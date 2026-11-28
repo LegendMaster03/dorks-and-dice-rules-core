@@ -143,6 +143,19 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
         Assert.Equal(hp, character.Values["hit-points.maximum"].Value);
         Assert.Equal(30, character.Values["movement.walk"].Value);
         Assert.Equal("unsupported", character.Values["save.will"].Status);
+        var raw = new NativeCharacterProjector(catalog).Project(new(
+            catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int>
+            {
+                ["strength"] = 14, ["dexterity"] = 12, ["constitution"] = 14,
+                ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 16
+            }, [new("class.warlock", level, "warlock")], HitPointGains: gains,
+            BaseWalkSpeed: 30, AbilityScoresAreBaseInputs: true));
+        Assert.Equal(level == 5 ? "unsupported" : "resolved", raw.Values["ability.strength.score"].Status);
+        Assert.Equal(level == 5 ? "unsupported" : "resolved", raw.Values["hit-points.maximum"].Status);
+        Assert.Equal(proficiency, raw.Values["proficiency.bonus"].Value);
+        Assert.Equal(30, raw.Values["movement.walk"].Value);
+        Assert.Equal(level == 5, raw.Issues.Any(x => x.Code == "ability-improvement-allocation-unresolved"));
     }
 
     [Fact]

@@ -16,7 +16,10 @@ public sealed record NativeCharacterRequest(
     IReadOnlyDictionary<string, int>? CurrentResources = null,
     IReadOnlyList<string>? ConditionIds = null,
     IReadOnlyDictionary<string, int>? HitPointGains = null,
-    int? BaseWalkSpeed = null);
+    int? BaseWalkSpeed = null,
+    // Ordinary callers supply already composed primary ability inputs. A host
+    // with raw creation scores must declare that distinction explicitly.
+    bool AbilityScoresAreBaseInputs = false);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null);

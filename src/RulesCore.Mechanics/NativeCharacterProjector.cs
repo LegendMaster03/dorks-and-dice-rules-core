@@ -372,6 +372,15 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("invocation-budget-exceeded", "class.warlock",
                     "Selected invocations exceed the current native class level's elective budget.");
         }
+        // The current native ASI feature defines an entitlement/choice, not
+        // an applied allocation. Do not silently treat creation scores as
+        // fully composed after a class grants this unresolved improvement.
+        var unallocatedAbilityImprovement = request.AbilityScoresAreBaseInputs && granted.Any(id =>
+            id == "class-feature.warlock.ability-score-improvement" ||
+            (catalog.TryGetById(id, out var feature) && feature is not null &&
+                Object(feature.Definition, "definition", out var definition) &&
+                Object(definition, "mechanics", out var mechanics) &&
+                String(mechanics, "kind") == "asi-or-eligible-feat"));
         foreach (var id in granted.ToArray())
             if (!catalog.TryGetById(id, out var feature) || feature is null ||
                 feature.Category != "classFeature")
@@ -414,6 +423,16 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
 
         NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog,
             request.ConditionIds ?? [], values, issues);
+        if (unallocatedAbilityImprovement)
+        {
+            foreach (var key in values.Keys.Where(key => key.StartsWith("ability.", StringComparison.Ordinal) ||
+                key.StartsWith("save.", StringComparison.Ordinal) || key == "initiative" ||
+                key == "hit-points.maximum" || key.StartsWith("ac.", StringComparison.Ordinal) ||
+                key.EndsWith(".total", StringComparison.Ordinal)).ToArray())
+                values[key] = new("unsupported", null, "Authoritative class ability improvement allocation is required.");
+            Issue("ability-improvement-allocation-unresolved", "advancements",
+                "Creation scores do not establish the applied ASI or feat choice. Class level, proficiency, movement and independent resources remain available.");
+        }
         return Finish(issues.Count == 0 ? "resolved" : "partial");
 
         NativeResource Resource(string id, int maximum, string recovery, int? spellLevel = null)
