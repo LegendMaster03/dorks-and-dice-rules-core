@@ -58,6 +58,18 @@ public static class RulesCoreApplication
                 new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         }
 
+        // A separately provisioned server-only evidence key enables the narrow
+        // Life Experiences plan provider. Delegation remains mandatory; it
+        // alone does not authenticate persisted source/choice state.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["CharacterAuthority:LifeExperiencesSigningKey"]))
+        {
+            var authorityKey = SignedLifeExperienceAuthorityProvider.DecodeKey(
+                builder.Configuration["CharacterAuthority:LifeExperiencesSigningKey"]!);
+            builder.Services.AddSingleton<INativeLifeExperienceHostAuthorityProvider>(services =>
+                new SignedLifeExperienceAuthorityProvider(
+                    services.GetRequiredService<NativeCatalogStore>(), authorityKey, TimeProvider.System));
+        }
+
         // Integration tests may replace HTTP transport after host service registration.
         configureServices?.Invoke(builder.Services);
         var app = builder.Build();

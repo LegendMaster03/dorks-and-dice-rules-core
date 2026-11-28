@@ -36,7 +36,8 @@ public static class NativeLifeExperienceEndpoints
     public sealed record PreviewRequest(string RulesetId, string Fingerprint,
         NativeLifeExperienceProposal Proposal);
     public sealed record VerifiedRequest(Guid CharacterId, long OriginRevision,
-        string RulesetId, string Fingerprint, NativeLifeExperienceProposal Proposal);
+        string RulesetId, string Fingerprint, NativeLifeExperienceProposal Proposal,
+        long? CharacterRevision = null, LifeExperienceSignedEvidence? AuthorityEvidence = null);
 
     public static void MapNativeLifeExperiencePreview(this RouteGroupBuilder group)
     {
@@ -86,6 +87,7 @@ public static class NativeLifeExperienceEndpoints
             {
                 contractVersion = 1, rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
                 characterId = request.CharacterId, originRevision = request.OriginRevision,
+                characterRevision = request.CharacterRevision,
                 previewOnly = true, committed = false, result
             }, statusCode: result.EarnedProjection is not null ? 200 : 422);
         });
