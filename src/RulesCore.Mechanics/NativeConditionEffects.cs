@@ -304,7 +304,11 @@ public static class NativeConditionEffects
             var abilityDependent = abilities.Any(ability =>
                 key.StartsWith("ability." + ability + ".", StringComparison.Ordinal) ||
                 key == "save." + ability || key == "initiative" && ability == "dexterity" ||
-                key == "hit-points.maximum" && ability == "constitution");
+                key == "hit-points.maximum" && ability == "constitution" ||
+                key == "save.fortitude" && ability == "constitution" ||
+                key == "save.reflex" && ability == "dexterity" ||
+                key == "save.will" && ability == "wisdom" ||
+                key.StartsWith("ac.", StringComparison.Ordinal) && ability == "dexterity");
             var trainingValue = key.EndsWith(".total", StringComparison.Ordinal);
             var unsupported = abilityDependent ||
                 (saves && key.StartsWith("save.", StringComparison.Ordinal)) ||

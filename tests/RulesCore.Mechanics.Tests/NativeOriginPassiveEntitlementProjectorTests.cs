@@ -115,6 +115,28 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
     }
 
     [Fact]
+    public void VerifiedOrcOriginDoesNotSuppressIndependentPrimaryTotals()
+    {
+        var catalog = Catalog();
+        var origin = Direct(catalog, "species.orc");
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var coverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, origin);
+        Assert.Equal("resolved", coverage.Status);
+        Assert.True(coverage.PreviewOnly);
+        Assert.True(coverage.AbilityScores);
+        Assert.True(coverage.SavingThrows);
+        Assert.True(coverage.Initiative);
+        Assert.True(coverage.MaximumHitPoints);
+        Assert.True(coverage.TrainingTotals);
+        // Removing evidence invalidates coverage; a trait ID alone proves nothing.
+        var forged = origin with
+        {
+            EvaluatedProposal = origin.EvaluatedProposal with { Manifestations = [] }
+        };
+        Assert.False(NativeOriginPrimaryProjectionCoverage.Project(catalog, forged).AbilityScores);
+    }
+
+    [Fact]
     public void ElfProjectsTwoSkillBonusesAndScopedFeySavingThrowAdvantage()
     {
         var catalog = Catalog();

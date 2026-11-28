@@ -263,7 +263,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (!contributions.ContainsKey("dexterity") && abilityMods.TryGetValue("dexterity", out var dexterity))
                 contributions.Add("dexterity", dexterity);
             var recognized = new HashSet<string>(["armor", "shield", "natural-armor", "dexterity", "dodge", "size", "deflection"], StringComparer.Ordinal);
-            if (contributions.Keys.Any(k => !recognized.Contains(k)))
+            if (!contributions.ContainsKey("dexterity"))
+                Issue("defense-input-required", "defense", "An authoritative Dexterity contribution is missing.");
+            else if (contributions.Keys.Any(k => !recognized.Contains(k)))
                 Issue("defense-effects-unsupported", "defense", "Unknown or unconverted contribution.");
             else
             {
