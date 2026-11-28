@@ -22,7 +22,7 @@ public static class NativeOriginPrimaryProjectionCoverage
     private static readonly HashSet<string> IndependentFields = new(StringComparer.Ordinal)
     {
         "id", "name", "description", "reviewNotes",
-        "rule", "activation", "temporaryHitPoints", "uses",
+        "activation", "temporaryHitPoints", "uses",
         "damageResistance", "originBindings",
         "spell", "level", "atWill", "freeUses", "recharge",
         "slotCasting", "freeCastSpellLevel", "spellcastingAbilityFrom",
@@ -68,6 +68,9 @@ public static class NativeOriginPrimaryProjectionCoverage
                 if (IndependentFields.Contains(property.Name)) continue;
                 switch (property.Name)
                 {
+                    case "rule" when property.Value.ValueKind == System.Text.Json.JsonValueKind.String &&
+                        property.Value.GetString() == "rule.low-light-vision":
+                        break;
                     case "hitPointsPerCharacterLevel":
                     case "hitPointMaximumBonus":
                         // The separate native progression projector can compute

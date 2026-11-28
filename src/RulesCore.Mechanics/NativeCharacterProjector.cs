@@ -244,9 +244,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 : new("unsupported", null, "No explicit native extended-save progression.");
         }
         if (abilityMods.TryGetValue("dexterity", out var dex))
-            values["initiative"] = request.ConditionIds is { Count: > 0 }
-                ? new("unsupported", null, "Conditions have not been translated into initiative contributions.")
-                : new("resolved", dex);
+            // The per-value condition invalidation pass below withholds
+            // initiative when its dependencies are unresolved.
+            values["initiative"] = new("resolved", dex);
         if (request.BaseWalkSpeed is int walkSpeed)
         {
             var projectedSpeed = NativeConditionEffects.WalkSpeed(catalog,
