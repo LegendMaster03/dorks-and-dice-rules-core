@@ -16,7 +16,7 @@ public interface INativeLifeExperienceHostAuthorityProvider
 }
 
 public sealed record VerifiedLifeExperienceHostAuthorization(Guid CharacterId,
-    long OriginRevision, NativeLifeExperienceAuthorization Authorization);
+    long OriginRevision, NativeLifeExperienceAuthorization Authorization, long? CharacterRevision = null);
 
 /// <summary>
 /// Verify the character's current source occurrences and actual check event.
@@ -71,7 +71,9 @@ public static class NativeLifeExperienceEndpoints
                 return Error(401, "origin_actor_unauthenticated");
             var catalog = store.Snapshot;
             if (catalog is null) return Error(503, "native_catalog_unavailable");
-            if (request is null || request.CharacterId == Guid.Empty || request.OriginRevision < 1 ||
+            if (request is null || request.CharacterId == Guid.Empty || request.OriginRevision < 0 ||
+                request.CharacterRevision is < 0 ||
+                (request.OriginRevision == 0 && (request.CharacterRevision is null || request.AuthorityEvidence is null)) ||
                 !NativeLifeExperienceResolver.ValidProposal(request.Proposal))
                 return Error(400, "invalid_life_experience_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
@@ -80,7 +82,8 @@ public static class NativeLifeExperienceEndpoints
             if (provider is null) return Error(422, "life_experience_authority_unavailable");
             var verified = await provider.VerifyAsync(actor.UserId, request, context.RequestAborted);
             if (verified is null || verified.CharacterId != request.CharacterId ||
-                verified.OriginRevision != request.OriginRevision || verified.Authorization is null)
+                verified.OriginRevision != request.OriginRevision || verified.Authorization is null ||
+                verified.CharacterRevision != request.CharacterRevision)
                 return Error(422, "life_experience_authority_unverified");
             var result = new NativeLifeExperienceResolver(catalog).Resolve(request.Proposal, verified.Authorization);
             return Results.Json(new

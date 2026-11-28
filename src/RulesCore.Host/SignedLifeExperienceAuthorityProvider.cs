@@ -54,7 +54,7 @@ public sealed class SignedLifeExperienceAuthorityProvider(
     {
         var snapshot = catalogStore.Snapshot;
         if (snapshot is null || actorId == Guid.Empty || request.CharacterId == Guid.Empty ||
-            request.CharacterRevision is not >= 0 || request.OriginRevision < 1 ||
+            request.CharacterRevision is not >= 0 || request.OriginRevision < 0 ||
             request.RulesetId != snapshot.RulesetId || request.Fingerprint != snapshot.Fingerprint ||
             request.AuthorityEvidence is not { } evidence ||
             string.IsNullOrEmpty(evidence.Payload) || evidence.Payload.Length > 350_000 ||
@@ -115,7 +115,7 @@ public sealed class SignedLifeExperienceAuthorityProvider(
         // The native resolver reports those specific missing requirements and
         // withholds the entire earned projection.
         return new(request.CharacterId, request.OriginRevision,
-            new NativeLifeExperienceAuthorization(occurrences, UnavailableContext.Instance));
+            new NativeLifeExperienceAuthorization(occurrences, UnavailableContext.Instance), payload.CharacterRevision);
     }
 
     private static bool SameProposal(NativeLifeExperienceProposal left, NativeLifeExperienceProposal right)
