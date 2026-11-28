@@ -334,6 +334,7 @@ public static partial class NativeOriginApiEndpoints
                 darkvision = NativeOriginDarkvisionProjector.Project(catalog, result, request.CharacterLevel),
                 innateSpells = NativeOriginInnateSpellProgressionProjector.Project(catalog, result, request.CharacterLevel),
                 hitPointProgression = NativeOriginHitPointProgressionProjector.Project(catalog, result, request.CharacterLevel),
+                primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, result),
                 allocation = BiologicalAllocation(catalog, result),
                 result
             });

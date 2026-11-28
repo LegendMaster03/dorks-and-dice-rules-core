@@ -114,6 +114,72 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
         };
     }
 
+    [Theory]
+    [InlineData(1, 2, 10)]
+    [InlineData(5, 3, 34)]
+    public void OrcWarlockProjectsNativePrimaryNumbersAtLevel(int level, int proficiency, int hp)
+    {
+        var catalog = Catalog();
+        var origin = Direct(catalog, "species.orc");
+        var coverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, origin);
+        Assert.True(coverage.AbilityScores);
+        Assert.True(coverage.MaximumHitPoints);
+        // This is the independently supplied primary score baseline; it does
+        // not establish an ASI or claim that class choice grants were applied.
+        var gains = Enumerable.Range(1, level).ToDictionary(i => "warlock:" + i, i => i == 1 ? 8 : 4);
+        var character = new NativeCharacterProjector(catalog).Project(new(
+            catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int>
+            {
+                ["strength"] = 14, ["dexterity"] = 12, ["constitution"] = 14,
+                ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 16
+            },
+            [new("class.warlock", level, "warlock")],
+            HitPointGains: gains, BaseWalkSpeed: NativeOriginIntrinsicProjector.Project(origin).WalkingSpeedFeet!.Value,
+            ConditionIds: ["condition.wet"]));
+        Assert.Equal(2, character.Values["ability.strength.modifier"].Value);
+        Assert.Equal(proficiency, character.Values["proficiency.bonus"].Value);
+        Assert.Equal(1, character.Values["initiative"].Value);
+        Assert.Equal(hp, character.Values["hit-points.maximum"].Value);
+        Assert.Equal(30, character.Values["movement.walk"].Value);
+        Assert.Equal("unsupported", character.Values["save.will"].Status);
+        var raw = new NativeCharacterProjector(catalog).Project(new(
+            catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int>
+            {
+                ["strength"] = 14, ["dexterity"] = 12, ["constitution"] = 14,
+                ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 16
+            }, [new("class.warlock", level, "warlock")], HitPointGains: gains,
+            BaseWalkSpeed: 30, AbilityScoresAreBaseInputs: true));
+        Assert.Equal(level == 5 ? "unsupported" : "resolved", raw.Values["ability.strength.score"].Status);
+        Assert.Equal(level == 5 ? "unsupported" : "resolved", raw.Values["hit-points.maximum"].Status);
+        Assert.Equal(proficiency, raw.Values["proficiency.bonus"].Value);
+        Assert.Equal(30, raw.Values["movement.walk"].Value);
+        Assert.Equal(level == 5, raw.Issues.Any(x => x.Code == "ability-improvement-allocation-unresolved"));
+    }
+
+    [Fact]
+    public void VerifiedOrcOriginDoesNotSuppressIndependentPrimaryTotals()
+    {
+        var catalog = Catalog();
+        var origin = Direct(catalog, "species.orc");
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var coverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, origin);
+        Assert.Equal("resolved", coverage.Status);
+        Assert.True(coverage.PreviewOnly);
+        Assert.True(coverage.AbilityScores);
+        Assert.True(coverage.SavingThrows);
+        Assert.True(coverage.Initiative);
+        Assert.True(coverage.MaximumHitPoints);
+        Assert.True(coverage.TrainingTotals);
+        // Removing evidence invalidates coverage; a trait ID alone proves nothing.
+        var forged = origin with
+        {
+            EvaluatedProposal = origin.EvaluatedProposal with { Manifestations = [] }
+        };
+        Assert.False(NativeOriginPrimaryProjectionCoverage.Project(catalog, forged).AbilityScores);
+    }
+
     [Fact]
     public void ElfProjectsTwoSkillBonusesAndScopedFeySavingThrowAdvantage()
     {

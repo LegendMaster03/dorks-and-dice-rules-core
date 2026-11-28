@@ -63,6 +63,36 @@ public sealed class NativeOriginInnateSpellProgressionTests
                 ["intelligence"] = 8, ["wisdom"] = 15, ["charisma"] = 11
             }, [new("class.warlock", level, "warlock")]));
 
+    [Fact]
+    public void InfernalOriginDoesNotInvalidateIndependentRogueNumbers()
+    {
+        var catalog = Catalog();
+        var origin = Direct(catalog, "ancestry.tiefling.infernal");
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var coverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, origin);
+        Assert.Equal("resolved", coverage.Status);
+        Assert.True(coverage.AbilityScores);
+        Assert.True(coverage.MaximumHitPoints);
+        Assert.True(coverage.SavingThrows);
+        var character = new NativeCharacterProjector(catalog).Project(new(
+            catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int>
+            {
+                ["strength"] = 10, ["dexterity"] = 16, ["constitution"] = 14,
+                ["intelligence"] = 12, ["wisdom"] = 10, ["charisma"] = 14
+            },
+            [new("class.rogue", 1, "rogue")],
+            HitPointGains: new Dictionary<string, int> { ["rogue:1"] = 8 },
+            BaseWalkSpeed: NativeOriginIntrinsicProjector.Project(origin).WalkingSpeedFeet!.Value));
+        Assert.Equal(3, character.Values["ability.dexterity.modifier"].Value);
+        Assert.Equal(3, character.Values["initiative"].Value);
+        Assert.Equal(10, character.Values["hit-points.maximum"].Value);
+        Assert.Equal(30, character.Values["movement.walk"].Value);
+        Assert.Equal(5, character.Values["save.reflex"].Value);
+        // The pinned native Rogue rows do not publish a proficiency progression.
+        Assert.Equal("unsupported", character.Values["proficiency.bonus"].Status);
+    }
+
     [Theory]
     [InlineData(1, 2, 0)]
     [InlineData(2, 2, 0)]

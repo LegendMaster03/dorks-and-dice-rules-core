@@ -280,6 +280,7 @@ public static class NativeConditionEffects
         var abilities = new HashSet<string>(StringComparer.Ordinal);
         var saves = false;
         var training = false;
+        var initiative = false;
         foreach (var (id, effect) in Effects(catalog, conditionIds, conditionIssues))
         {
             var type = ReadString(effect, "type");
@@ -293,6 +294,8 @@ public static class NativeConditionEffects
             if (type == "saving-throw" ||
                 type == "roll-modifier" && ReadString(effect, "appliesTo") == "saving-throw")
                 saves = true;
+            if (type == "initiative" || type == "roll-modifier" && ReadString(effect, "appliesTo") == "initiative")
+                initiative = true;
             if (type == "check" || type == "roll-modifier" &&
                 ReadString(effect, "appliesTo") is "skill-check" or "ability-check")
                 training = true;
@@ -304,9 +307,13 @@ public static class NativeConditionEffects
             var abilityDependent = abilities.Any(ability =>
                 key.StartsWith("ability." + ability + ".", StringComparison.Ordinal) ||
                 key == "save." + ability || key == "initiative" && ability == "dexterity" ||
-                key == "hit-points.maximum" && ability == "constitution");
+                key == "hit-points.maximum" && ability == "constitution" ||
+                key == "save.fortitude" && ability == "constitution" ||
+                key == "save.reflex" && ability == "dexterity" ||
+                key == "save.will" && ability == "wisdom" ||
+                key.StartsWith("ac.", StringComparison.Ordinal) && ability == "dexterity");
             var trainingValue = key.EndsWith(".total", StringComparison.Ordinal);
-            var unsupported = abilityDependent ||
+            var unsupported = abilityDependent || (initiative && key == "initiative") ||
                 (saves && key.StartsWith("save.", StringComparison.Ordinal)) ||
                 trainingValue && (training || abilities.Count > 0) ||
                 unknown && key != "proficiency.bonus";
