@@ -15,6 +15,14 @@ public interface INativeOriginHostBiologicalAuthorityProvider
         Guid actorId, Guid characterId, IReadOnlyList<NativeOriginSourceReference> sources,
         string rulesetId, string fingerprint, CancellationToken cancellationToken);
 
+    // Request-aware verification permits exact revision-bound authority evidence.
+    // Existing providers retain their independent source-loading contract.
+    Task<IReadOnlyList<NativeOriginVerifiedManifestedContributor>?> VerifyRequestAsync(
+        Guid actorId, NativeOriginApiEndpoints.VerifiedBiologicalRequest request,
+        IReadOnlyList<NativeOriginSourceReference> sources, CancellationToken cancellationToken) =>
+        VerifyAsync(actorId, request.CharacterId, sources, request.RulesetId,
+            request.Fingerprint, cancellationToken);
+
     // Optional character-specific feat eligibility for this exact creation
     // draft; catalog membership alone is never sufficient.
     Task<INativeOriginFeatChoiceAuthority?> VerifyChoicesAsync(Guid actorId,
@@ -43,7 +51,8 @@ public sealed record VerifiedPermanentOriginAuthorization(
 public static partial class NativeOriginApiEndpoints
 {
     public sealed record VerifiedBiologicalRequest(
-        Guid CharacterId, string RulesetId, string Fingerprint, NativeOriginProposal Proposal);
+        Guid CharacterId, string RulesetId, string Fingerprint, NativeOriginProposal Proposal,
+        string? CreationEvidence = null);
 
     public sealed record VerifiedReconstructionRequest(
         Guid CharacterId, long OriginRevision, string RulesetId, string Fingerprint,
@@ -93,8 +102,8 @@ public static partial class NativeOriginApiEndpoints
 
             var provider = services.GetService<INativeOriginHostBiologicalAuthorityProvider>();
             if (provider is null) return Error(422, "biological_authority_unavailable");
-            var verified = await provider.VerifyAsync(actor.UserId, request.CharacterId,
-                sources, catalog.RulesetId, catalog.Fingerprint, context.RequestAborted);
+            var verified = await provider.VerifyRequestAsync(actor.UserId, request,
+                sources, context.RequestAborted);
             // Require one independently loaded exact current record per requested
             // parent. No fallback to a caller-supplied snapshot or stale revision.
             if (verified is null || verified.Count != sources.Length ||

@@ -379,8 +379,10 @@ public sealed class NativeMechanicsTests
         Assert.Equal(14, projection.Values["ac.normal"].Value);
         Assert.Equal(8, projection.Values["ac.touch"].Value);
         Assert.Equal(15, projection.Values["movement.walk"].Value);
-        // An applied condition is not automatically a complete attack/check evaluator.
-        Assert.Equal("unsupported", projection.Values["initiative"].Status);
+        // The approved Blinded condition has no initiative modifier. Its
+        // sight/attack restrictions must not erase an independent number.
+        Assert.Equal("resolved", projection.Values["initiative"].Status);
+        Assert.Equal(3, projection.Values["initiative"].Value);
     }
 
     [Fact]
@@ -391,7 +393,7 @@ public sealed class NativeMechanicsTests
         var wet = new NativeCharacterProjector(fixture.Catalog).Project(
             fixture.Input() with { ConditionIds = ["condition.wet"] });
         foreach (var key in new[] { "ability.dexterity.score", "ability.dexterity.modifier",
-                     "save.dexterity", "proficiency.bonus", "skill.listen.total" })
+                     "save.dexterity", "proficiency.bonus", "skill.listen.total", "initiative" })
             Assert.Equal(baseline.Values[key], wet.Values[key]);
     }
 

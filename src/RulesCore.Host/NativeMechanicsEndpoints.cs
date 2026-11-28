@@ -171,6 +171,7 @@ public static class NativeMechanicsEndpoints
                 options = page.Items.Select(item => new {
                     id = item.Id, name = item.Name, kind = item.Category,
                     lifeExperience = LifeExperienceOption(item),
+                    hitDieFaces = ClassHitDieFaces(item.Category, item.Definition),
                     // Bounded role facet for the component browser; do not
                     // disclose source bodies or infer roles from names.
                     componentCategory = item.Category == "construct-component" &&
@@ -460,6 +461,21 @@ public static class NativeMechanicsEndpoints
     }
 
     private sealed record LifeExperienceOptionSummary(string? ParentId, bool Selectable, string? Description);
+
+    // Bounded class metadata for verifying persisted per-level die outcomes.
+    // The catalog remains the sole authority for the die, not a Sheet lookup table.
+    private static int? ClassHitDieFaces(string category, JsonElement entity)
+    {
+        if (category != "class" || !entity.TryGetProperty("definition", out var definition) ||
+            definition.ValueKind != JsonValueKind.Object ||
+            !definition.TryGetProperty("hitDie", out var die) || die.ValueKind != JsonValueKind.Object ||
+            !die.TryGetProperty("number", out var count) || count.ValueKind != JsonValueKind.Number ||
+            !count.TryGetInt32(out var dice) || dice != 1 ||
+            !die.TryGetProperty("faces", out var faces) || faces.ValueKind != JsonValueKind.Number ||
+            !faces.TryGetInt32(out var maximum) || maximum is < 1 or > 1000)
+            return null;
+        return maximum;
+    }
 
     private static LifeExperienceOptionSummary? LifeExperienceOption(NativeRuleEntity entity)
     {
