@@ -79,6 +79,87 @@ public sealed class SignedLifeExperienceAuthorityProviderTests
         Assert.Null(await provider.VerifyAsync(actor, request with { AuthorityEvidence = Sign(payload with { Purpose = "other-operation" }) }, default));
     }
 
+
+    [Theory]
+    [InlineData("background.sage", "skill.perception", "cooking", false, 5)]
+    [InlineData("background.criminal", "skill.stealth", "thieves-tools", true, 3)]
+    public async Task StreetRaisedPairPreservesNativeCandidateBenefitsAndWithholdsEarnedGrants(
+        string backgroundId, string skill, string competency, bool duplicates, int itemCount)
+    {
+        var snapshot = Catalog();
+        var store = new NativeCatalogStore(snapshot.RulesetId);
+        store.Publish(snapshot);
+        var key = RandomNumberGenerator.GetBytes(32);
+        var clock = new FixedClock();
+        var provider = new SignedLifeExperienceAuthorityProvider(store, key, clock);
+        var actor = Guid.NewGuid();
+        var character = Guid.NewGuid();
+        var choices = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["upbringing.street-raised/street-raised-formative-skill"] = [skill],
+            ["upbringing.street-raised/street-raised-community-competency"] = [competency],
+            // These are proposed open language selections, not published or
+            // independently verified language identities.
+            ["upbringing.street-raised/street-raised-community-language"] = ["language.common"]
+        };
+        if (!duplicates) choices["background.sage/sage-learned-language"] = ["language.elvish"];
+        var proposal = new NativeLifeExperienceProposal("upbringing.street-raised", backgroundId, choices);
+        var resolver = new NativeLifeExperienceResolver(snapshot);
+        var discovered = resolver.Resolve(proposal);
+        foreach (var choice in discovered.Choices.Where(c => c.Kind == "equipment-type"))
+            choices[choice.Key] = choice.OptionIds.Take(choice.Count).ToArray();
+        discovered = resolver.Resolve(proposal);
+        if (duplicates)
+        {
+            var duplicateSkill = Assert.Single(discovered.Choices, c => c.Kind == "duplicate-skill");
+            var duplicateTool = Assert.Single(discovered.Choices, c => c.Kind == "duplicate-tool");
+            Assert.DoesNotContain("skill.stealth", duplicateSkill.OptionIds);
+            Assert.DoesNotContain("equipment.tool.thieves-tools", duplicateTool.OptionIds);
+            choices[duplicateSkill.Key] = [duplicateSkill.OptionIds[0]];
+            choices[duplicateTool.Key] = [duplicateTool.OptionIds[0]];
+        }
+        var now = clock.GetUtcNow().ToUnixTimeSeconds();
+        var payload = new SignedLifeExperienceAuthorityProvider.EvidencePayload(
+            SignedLifeExperienceAuthorityProvider.Purpose, actor, character, 7, 0,
+            snapshot.RulesetId, snapshot.Fingerprint, Guid.NewGuid(), Guid.NewGuid(), proposal, now, now + 120);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, Wire);
+        var proof = new LifeExperienceSignedEvidence(Convert.ToBase64String(bytes),
+            Convert.ToHexStringLower(HMACSHA256.HashData(key, bytes)));
+        var verified = await provider.VerifyAsync(actor, new(character, 0, snapshot.RulesetId,
+            snapshot.Fingerprint, proposal, 7, proof), default);
+        Assert.NotNull(verified);
+        var result = resolver.Resolve(proposal, verified.Authorization);
+        Assert.NotEqual("invalid", result.Status);
+        Assert.Null(result.EarnedProjection);
+        Assert.Equal(itemCount, result.StartingItems.Count);
+        Assert.All(result.StartingItems, item => Assert.Null(item.VerifiedItemId));
+        Assert.Contains(result.Issues, issue => issue.Code == "starting-item-unverified");
+        Assert.Contains(result.Issues, issue => issue.Code == "language-choice-unverified");
+        Assert.All(result.CandidateGrants, grant =>
+            Assert.Equal(verified.Authorization.SourceOccurrenceIds[grant.SourceId], grant.OccurrenceId));
+        Assert.All(result.CandidateGrants.Where(g => g.Kind == "skill-training"), g =>
+        {
+            Assert.True(g.Proficient);
+            Assert.Equal(0, g.Ranks);
+        });
+        if (duplicates)
+        {
+            Assert.Single(result.CandidateGrants.Where(g => g.Kind == "skill-training" && g.TargetId == "skill.stealth"));
+            Assert.Single(result.CandidateGrants.Where(g => g.OriginalTargetId == "skill.stealth"));
+            Assert.Single(result.EquipmentReplacements);
+            Assert.Empty(result.CandidateGrants.Where(g => g.Kind == "competency-training"));
+        }
+        else
+        {
+            Assert.Contains(result.CandidateGrants, g => g.TargetId == "skill.arcana");
+            Assert.Contains(result.CandidateGrants, g => g.TargetId == "skill.history");
+            var grant = Assert.Single(result.CandidateGrants, g => g.Kind == "competency-training");
+            Assert.Equal("competency.cooking", grant.TargetId);
+            Assert.True(grant.Proficient);
+            Assert.Equal(0, grant.Ranks);
+        }
+    }
+
     [Fact]
     public void InvalidKeyIsRejected()
     {
