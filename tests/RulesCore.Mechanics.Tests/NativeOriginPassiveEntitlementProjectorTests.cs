@@ -176,6 +176,13 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
         Assert.Equal("warlock:4", choice.Key);
         Assert.DoesNotContain(choice.Options, option => option.Value == "charisma,charisma");
         Assert.Equal("unsupported", incomplete.Values["hit-points.maximum"].Status);
+        var provisional = projector.Project(request with { IncludeProvisionalAbilityValues = true });
+        Assert.Equal("provisional", provisional.Values["hit-points.maximum"].Status);
+        Assert.Equal(34, provisional.Values["hit-points.maximum"].Value);
+        Assert.Equal("provisional", provisional.Values["ability.constitution.score"].Status);
+        Assert.Equal(14, provisional.Values["ability.constitution.score"].Value);
+        Assert.Equal("resolved", provisional.Values["proficiency.bonus"].Status);
+        Assert.Equal("incomplete", Assert.Single(provisional.AbilityImprovementChoices!).Status);
         var applied = projector.Project(request with
         {
             AbilityImprovements = new Dictionary<string, string> { ["warlock:4"] = "constitution,constitution" }
