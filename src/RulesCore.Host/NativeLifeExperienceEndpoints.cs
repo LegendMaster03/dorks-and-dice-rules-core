@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using RulesCore.Content;
 using RulesCore.Mechanics;
 
@@ -37,7 +39,9 @@ public static class NativeLifeExperienceEndpoints
         NativeLifeExperienceProposal Proposal);
     public sealed record VerifiedRequest(Guid CharacterId, long OriginRevision,
         string RulesetId, string Fingerprint, NativeLifeExperienceProposal Proposal,
-        long? CharacterRevision = null, LifeExperienceSignedEvidence? AuthorityEvidence = null);
+        long? CharacterRevision = null, LifeExperienceSignedEvidence? AuthorityEvidence = null,
+        SavedSourceSelection? SavedSources = null);
+    public sealed record SavedSourceSelection(Guid UpbringingSelectionId, Guid BackgroundSelectionId);
 
     public static void MapNativeLifeExperiencePreview(this RouteGroupBuilder group)
     {
@@ -73,11 +77,51 @@ public static class NativeLifeExperienceEndpoints
             if (catalog is null) return Error(503, "native_catalog_unavailable");
             if (request is null || request.CharacterId == Guid.Empty || request.OriginRevision < 0 ||
                 request.CharacterRevision is < 0 ||
-                (request.OriginRevision == 0 && (request.CharacterRevision is null || request.AuthorityEvidence is null)) ||
+                (request.OriginRevision == 0 && (request.CharacterRevision is null ||
+                    (request.AuthorityEvidence is null && request.SavedSources is null))) ||
                 !NativeLifeExperienceResolver.ValidProposal(request.Proposal))
                 return Error(400, "invalid_life_experience_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
+            // The authenticated character-owning service may supply its saved
+            // source selections directly. This branch calculates source-local
+            // benefits only; it never certifies history or commits inventory.
+            if (request.SavedSources is { } saved)
+            {
+                if (request.CharacterRevision is not >= 0 ||
+                    request.AuthorityEvidence is not null ||
+                    saved.UpbringingSelectionId == Guid.Empty ||
+                    saved.BackgroundSelectionId == Guid.Empty ||
+                    saved.UpbringingSelectionId == saved.BackgroundSelectionId)
+                    return Error(400, "invalid_saved_life_experience_sources");
+                var resolver = new NativeLifeExperienceResolver(catalog);
+                var sources = resolver.Resolve(new(request.Proposal.UpbringingId, request.Proposal.BackgroundId)).Sources;
+                if (sources.Count is < 2 or > 17 ||
+                    sources.Count(source => source.SourceId == request.Proposal.UpbringingId && !source.Inherited) != 1 ||
+                    sources.Count(source => source.SourceId == request.Proposal.BackgroundId && !source.Inherited) != 1)
+                    return Error(422, "life_experience_sources_unresolved");
+                var occurrences = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var source in sources)
+                {
+                    var selection = source.SourceId == request.Proposal.BackgroundId
+                        ? saved.BackgroundSelectionId : saved.UpbringingSelectionId;
+                    var occurrence = "life:" + Convert.ToHexStringLower(SHA256.HashData(
+                        Encoding.UTF8.GetBytes(selection.ToString("D") + ":" + source.SourceId)));
+                    if (!occurrences.TryAdd(source.SourceId, occurrence))
+                        return Error(422, "life_experience_sources_unresolved");
+                }
+                var evaluated = resolver.Resolve(request.Proposal,
+                    new NativeLifeExperienceAuthorization(occurrences, SavedSourceContext.Instance),
+                    resolveIndependentTraining: true);
+                return Results.Ok(new
+                {
+                    contractVersion = 1, rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
+                    characterId = request.CharacterId, originRevision = request.OriginRevision,
+                    characterRevision = request.CharacterRevision,
+                    previewOnly = true, committed = false, supportedScope = "saved-source-training",
+                    result = evaluated
+                });
+            }
             var provider = services.GetService<INativeLifeExperienceHostAuthorityProvider>();
             if (provider is null) return Error(422, "life_experience_authority_unavailable");
             var verified = await provider.VerifyAsync(actor.UserId, request, context.RequestAborted);
@@ -129,6 +173,15 @@ public static class NativeLifeExperienceEndpoints
                 checkEventId = request.CheckEventId, committed = false, result
             }, statusCode: result.Status == "resolved" ? 200 : 422);
         });
+    }
+
+    private sealed class SavedSourceContext : INativeLifeExperienceContextAuthority
+    {
+        public static readonly SavedSourceContext Instance = new();
+        public bool AuthorizesChoice(NativeLifeExperienceSource source, NativeLifeExperienceChoice choice,
+            string optionId) => false;
+        public NativeLifeExperienceItemProof? VerifyItem(NativeLifeExperienceSource source,
+            NativeLifeExperienceItemIntent intent) => null;
     }
 
     private static IResult Error(int status, string code) =>

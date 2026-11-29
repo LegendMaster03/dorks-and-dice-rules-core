@@ -970,6 +970,56 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task NativeOnlyBiologicalPreviewDoesNotRequireSigningProvider()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, dm: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var draft = new NativeOriginProposal("unsigned-native-donors", NativeOriginIntent.Mixed,
+            new("rule.creature-origination", "biological"),
+            [new("orc", new(NativeOriginInputKind.BiologicalParent),
+                new(NativeOriginSourceKind.Native, "species.orc")),
+             new("human", new(NativeOriginInputKind.BiologicalParent),
+                new(NativeOriginSourceKind.Native, "species.human"))], [], []);
+        async Task<(HttpStatusCode, JsonElement)> Send(NativeOriginProposal proposal)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Post,
+                "/api/mechanics/v1/origins/biological/verified-preview", JsonContent.Create(new
+                {
+                    characterId = SupernaturalCharacter, rulesetId = catalog.RulesetId,
+                    fingerprint = catalog.Fingerprint, proposal
+                }));
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+        var (discoveryStatus, discovery) = await Send(draft);
+        Assert.Equal(HttpStatusCode.OK, discoveryStatus);
+        Assert.False(discovery.GetProperty("committed").GetBoolean());
+        var offers = discovery.GetProperty("result").GetProperty("evaluatedProposal")
+            .GetProperty("candidates").Deserialize<NativeOriginCandidate[]>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        var foundation = offers.Where(x => x.ContributorId == "orc" &&
+            x.Identity.IntrinsicSlotId is "creatureType" or "size" or "walkingSpeedFeet").ToArray();
+        Assert.Equal(3, foundation.Length);
+        var selected = draft with
+        {
+            Manifestations = foundation.Select((x, i) =>
+                new NativeOriginManifestation("foundation-" + i, x.Id, SelectedValue: x.OfferedValue)).ToArray(),
+            BiologicalTransmission = new(foundation.Select(x => x.Id).ToArray())
+        };
+        var (status, body) = await Send(selected);
+        Assert.Equal(HttpStatusCode.OK, status);
+        var result = body.GetProperty("result");
+        Assert.Equal((int)NativeOriginConstructionStatus.Authorized, result.GetProperty("status").GetInt32());
+        Assert.Equal("within-allowance", result.GetProperty("creationAllocation").GetProperty("status").GetString());
+        Assert.False(body.GetProperty("committed").GetBoolean());
+        var parent = draft with { Contributors = [new("parent", new(NativeOriginInputKind.BiologicalParent),
+            new(NativeOriginSourceKind.ManifestedProfile, "private-profile", "revision-1"))] };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(parent)).Item1);
+    }
+
+    [Fact]
     public async Task VerifiedMixedBiologicalHttpAuthorizesNativeSkillChoices()
     {
         var provider = new VerifiedBiologicalTestAuthority();
