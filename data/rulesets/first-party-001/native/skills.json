@@ -27,7 +27,8 @@
     {
       "id": "skill.animal-empathy",
       "name": "Animal Empathy",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "charisma"
     },
     {
       "id": "skill.animal-handling",
@@ -41,7 +42,8 @@
     {
       "id": "skill.appraise",
       "name": "Appraise",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.arcana",
@@ -76,12 +78,14 @@
     {
       "id": "skill.autohypnosis",
       "name": "Autohypnosis",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "wisdom"
     },
     {
       "id": "skill.balance",
       "name": "Balance",
       "kind": "skill",
+      "defaultAbility": "dexterity",
       "parentSkill": "skill.acrobatics",
       "independentlyRanked": true
     },
@@ -89,13 +93,15 @@
       "id": "skill.climb",
       "name": "Climb",
       "kind": "skill",
+      "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
       "independentlyRanked": true
     },
     {
       "id": "skill.concentration",
       "name": "Concentration",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "constitution"
     },
     {
       "id": "skill.deception",
@@ -109,22 +115,26 @@
     {
       "id": "skill.decipher-script",
       "name": "Decipher Script",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.escape-artist",
       "name": "Escape Artist",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "dexterity"
     },
     {
       "id": "skill.gather-information",
       "name": "Gather Information",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "charisma"
     },
     {
       "id": "skill.hide",
       "name": "Hide",
       "kind": "skill",
+      "defaultAbility": "dexterity",
       "parentSkill": "skill.stealth",
       "independentlyRanked": true
     },
@@ -140,7 +150,8 @@
     {
       "id": "skill.innuendo",
       "name": "Innuendo",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "wisdom"
     },
     {
       "id": "skill.insight",
@@ -163,7 +174,8 @@
     {
       "id": "skill.intuit-direction",
       "name": "Intuit Direction",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "wisdom"
     },
     {
       "id": "skill.investigation",
@@ -178,18 +190,21 @@
       "id": "skill.jump",
       "name": "Jump",
       "kind": "skill",
+      "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
       "independentlyRanked": true
     },
     {
       "id": "skill.knowledge-psionics",
       "name": "Knowledge (Psionics)",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.listen",
       "name": "Listen",
       "kind": "skill",
+      "defaultAbility": "wisdom",
       "parentSkill": "skill.perception",
       "independentlyRanked": true
     },
@@ -206,6 +221,7 @@
       "id": "skill.move-silently",
       "name": "Move Silently",
       "kind": "skill",
+      "defaultAbility": "dexterity",
       "parentSkill": "skill.stealth",
       "independentlyRanked": true
     },
@@ -221,7 +237,8 @@
     {
       "id": "skill.open-lock",
       "name": "Open Lock",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "dexterity"
     },
     {
       "id": "skill.perception",
@@ -526,17 +543,20 @@
     {
       "id": "skill.psicraft",
       "name": "Psicraft",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.psionics",
       "name": "Psionics",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.read-lips",
       "name": "Read Lips",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.religion",
@@ -550,17 +570,20 @@
     {
       "id": "skill.ride",
       "name": "Ride",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "dexterity"
     },
     {
       "id": "skill.scry",
       "name": "Scry",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.search",
       "name": "Search",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.sleight-of-hand",
@@ -574,12 +597,14 @@
     {
       "id": "skill.spellcraft",
       "name": "Spellcraft",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.spot",
       "name": "Spot",
       "kind": "skill",
+      "defaultAbility": "wisdom",
       "parentSkill": "skill.perception",
       "independentlyRanked": true
     },
@@ -616,30 +641,35 @@
       "id": "skill.swim",
       "name": "Swim",
       "kind": "skill",
+      "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
       "independentlyRanked": true
     },
     {
       "id": "skill.the-planes",
       "name": "The Planes",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.tumble",
       "name": "Tumble",
       "kind": "skill",
+      "defaultAbility": "dexterity",
       "parentSkill": "skill.acrobatics",
       "independentlyRanked": true
     },
     {
       "id": "skill.use-magic-device",
       "name": "Use Magic Device",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "charisma"
     },
     {
       "id": "skill.use-psionic-device",
       "name": "Use Psionic Device",
-      "kind": "skill"
+      "kind": "skill",
+      "defaultAbility": "charisma"
     }
   ]
 }

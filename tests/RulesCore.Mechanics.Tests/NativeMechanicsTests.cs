@@ -51,7 +51,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void CompetencyStillRequiresAnActivityAbilityAndSkillsKeepTheirExistingBoundary()
+    public void CompetencyLevelResolvesWithoutAnActivityAbilityAndSkillsKeepTheirExistingBoundary()
     {
         using var fixture = new NativeFixture();
         var request = fixture.Input() with
@@ -70,7 +70,9 @@ public sealed class NativeMechanicsTests
         Assert.Equal("unsupported", projection.Values["competency.smithing.total"].Status);
         Assert.Contains(projection.Issues, issue =>
             issue.Code == "training-profile-conflict" && issue.Path == "skill.listen");
-        Assert.Contains(projection.Issues, issue =>
+        Assert.Equal(1, projection.Values["competency.smithing.level"].Value);
+        Assert.Equal(1, projection.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-ability-unresolved" &&
             issue.Path == "competency.smithing");
         Assert.DoesNotContain(projection.Issues, issue =>
@@ -92,9 +94,45 @@ public sealed class NativeMechanicsTests
         };
         var projection = new NativeCharacterProjector(fixture.Catalog).Project(request);
         Assert.Equal("unsupported", projection.Values["competency.smithing.total"].Status);
-        Assert.Contains(projection.Issues, issue =>
+        Assert.Equal(2, projection.Values["competency.smithing.level"].Value);
+        Assert.Equal(1, projection.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-ability-unresolved" &&
             issue.Path == "competency.smithing");
+    }
+
+    [Fact]
+    public void CompetencyLevelsRemainIndependentOfAbilitiesAndUnlistedEntriesStartAtZero()
+    {
+        using var fixture = new NativeFixture();
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var input = fixture.Input() with
+        {
+            Competencies = new Dictionary<string, NativeSkillTraining>
+            {
+                ["competency.smithing"] = new(Ranks: 3, Proficient: true, Ability: "intelligence")
+            }
+        };
+        var first = projector.Project(input);
+        var second = projector.Project(input with
+        {
+            AbilityScores = new Dictionary<string, int>(input.AbilityScores, StringComparer.Ordinal)
+                { ["intelligence"] = 16 }
+        });
+        Assert.Equal(3, first.Values["competency.smithing.level"].Value);
+        Assert.Equal(3, second.Values["competency.smithing.level"].Value);
+        Assert.Equal(1, first.Values["competency.smithing.proficient"].Value);
+        Assert.Equal(1, second.Values["competency.smithing.proficient"].Value);
+        Assert.Equal(4, first.Values["competency.smithing.total"].Value);
+        Assert.Equal(8, second.Values["competency.smithing.total"].Value);
+        Assert.Equal(0, second.Values["competency.cooking.level"].Value);
+        Assert.Equal(0, second.Values["competency.cooking.proficient"].Value);
+        var withoutScores = projector.Project(input with
+        {
+            AbilityScores = new Dictionary<string, int>()
+        });
+        Assert.Equal(3, withoutScores.Values["competency.smithing.level"].Value);
+        Assert.Equal("unsupported", withoutScores.Values["competency.smithing.total"].Status);
     }
 
     [Fact]

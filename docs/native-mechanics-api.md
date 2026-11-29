@@ -149,3 +149,7 @@ The direct `/origins/preview` response includes `primaryProjectionCoverage`. It 
 ### Native-only Biological creation evaluation
 
 Authenticated Character Sheet delegation to `/origins/biological/verified-preview` may evaluate a proposal containing only native catalog donors without a signing credential or independent character authority provider. Native allocation, source membership, finite choices and proposal validation remain enforced. The result is still an uncommitted proposal; Character Sheet must check access, current state and transactional persistence. Persisted-character donors still require access-checked, exact source records, and unresolved character-specific feat eligibility is not waived. Legacy callers explicitly supplying creation evidence retain the existing provider validation path.
+
+### Persistent Competency projection
+
+For a supplied effective `competencies` map, `values["competency.<id>.level"]` reports the native rank count and `values["competency.<id>.proficient"]` reports independent proficiency (1 or 0). Omitted identities in a supplied map start at zero; an entirely omitted map is not an assertion of untrained state. These values require no ability or proficiency bonus. `values["competency.<id>.total"]` remains the activity-specific check modifier and requires an explicitly selected activity ability. A missing task ability does not invalidate persistent training. Skill `.total` retains its native governing-ability and composite semantics.

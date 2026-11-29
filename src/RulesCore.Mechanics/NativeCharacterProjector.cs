@@ -327,7 +327,17 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             "Typed equipment contributions are missing; AC is not projected.");
 
         ProjectSkillGroup("skill", request.Skills, proficiency);
-        ProjectSkillGroup("competency", request.Competencies, proficiency);
+        // An omitted map is unknown; a supplied map is the effective training
+        // state, with unlisted native Competencies starting at zero.
+        if (request.Competencies is not null)
+        {
+            var effectiveCompetencies = new Dictionary<string, NativeSkillTraining>(
+                request.Competencies, StringComparer.Ordinal);
+            foreach (var entry in NativeTrainingPresentationCatalog.Read(catalog)
+                .Where(entry => entry.Kind == "competency"))
+                effectiveCompetencies.TryAdd(entry.Id, new());
+            ProjectSkillGroup("competency", effectiveCompetencies, proficiency);
+        }
         if (advancementUnresolved)
         {
             // Training eligibility and class-granted expertise can change the total.
@@ -541,9 +551,21 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     values[$"{id}.total"] = new("unsupported", null, "Select one approved numeric Skill profile.");
                     continue;
                 }
+                // Persistent Competency state is independent of an activity,
+                // ability modifier and proficiency bonus. Retain .total solely
+                // for the explicit activity-specific check contract.
+                if (prefix == "competency")
+                {
+                    values[$"{id}.level"] = new("resolved", state.Ranks);
+                    values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
+                    if (state.Ability is null)
+                    {
+                        values[$"{id}.total"] = new("unsupported", null,
+                            "An activity-specific ability is required for this check modifier.");
+                        continue;
+                    }
+                }
                 var ability = state.Ability ?? String(rule.Definition, "defaultAbility");
-                // A native Competency has no historical Craft/tool facets.
-                // Only the task's explicit ability (or a native default) applies.
                 if (ability is null || !abilityMods.TryGetValue(ability, out var abilityValue))
                 {
                     values[$"{id}.total"] = new("unsupported", null, "No approved governing ability for the selected facet.");
