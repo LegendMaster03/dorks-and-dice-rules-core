@@ -638,8 +638,27 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         {
             var count = request.HitPointGains.Count;
             if (count == totalLevel)
-                values["hit-points.maximum"] = new("resolved",
-                    checked(request.HitPointGains.Values.Sum() + constitution * totalLevel));
+            {
+                int? originBonus = request.OriginHitPointContribution is { } contribution
+                    ? NativeOriginHitPointProgressionProjector.EvaluateBonus(contribution, totalLevel) : 0;
+                if (originBonus is null)
+                {
+                    Issue("origin-hit-point-contribution-unresolved", "hit-points.maximum",
+                        "The supplied Origin HP contribution has an unsupported formula or invalid input.");
+                    values["hit-points.maximum"] = new("unsupported", null, "Origin hit point contribution unresolved.");
+                }
+                else
+                {
+                    var maximum = request.HitPointGains.Values.Sum(value => (long)value) +
+                        (long)constitution * totalLevel + originBonus.Value;
+                    if (maximum is < int.MinValue or > int.MaxValue)
+                    {
+                        Issue("hit-point-overflow", "hit-points.maximum", "Combined hit points exceed the transport range.");
+                        values["hit-points.maximum"] = new("unsupported", null, "Combined hit point calculation overflow.");
+                    }
+                    else values["hit-points.maximum"] = new("resolved", (int)maximum);
+                }
+            }
             else
                 Issue("hit-point-history-incomplete", "hit-points", "Expected a gain for every class level.");
         }

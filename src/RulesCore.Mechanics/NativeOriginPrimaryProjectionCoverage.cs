@@ -51,7 +51,8 @@ public static class NativeOriginPrimaryProjectionCoverage
         if (passives.Status is not ("none" or "resolved") || origin.Profile is not { } profile)
             return Unresolved();
 
-        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.Project(catalog, origin), passives);
+        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.Project(catalog, origin), passives,
+            NativeOriginHitPointProgressionProjector.Describe(catalog, origin));
     }
 
     /// <summary>
@@ -71,7 +72,8 @@ public static class NativeOriginPrimaryProjectionCoverage
             NativeOriginApprovedMixedIntrinsicProjector.Project(origin).Status != "resolved")
             return Unresolved();
         return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, origin),
-            NativeOriginPassiveEntitlementProjector.ProjectApprovedMixed(catalog, origin));
+            NativeOriginPassiveEntitlementProjector.ProjectApprovedMixed(catalog, origin),
+            NativeOriginHitPointProgressionProjector.Describe(catalog, origin));
     }
 
     /// <summary>
@@ -190,7 +192,8 @@ public static class NativeOriginPrimaryProjectionCoverage
     private static View Unresolved() => new("unresolved", false, false, false, false, false, false);
 
     private static View ProjectProfile(NativeOriginProfile profile, NativeOriginSkillProficiencyProjector.View proficiencies,
-        NativeOriginPassiveEntitlementProjector.View passives)
+        NativeOriginPassiveEntitlementProjector.View passives,
+        NativeOriginHitPointContribution? hitPointContribution)
     {
         var hp = true;
         var training = true;
@@ -227,9 +230,9 @@ public static class NativeOriginPrimaryProjectionCoverage
                         break;
                     case "hitPointsPerCharacterLevel":
                     case "hitPointMaximumBonus":
-                        // The separate native progression projector can compute
-                        // this contribution; an ordinary class-only HP sum cannot.
-                        hp = false;
+                        // Only the typed canonical progression from this exact
+                        // grant may enter the ordinary HP calculation.
+                        if (hitPointContribution?.GrantId != grant.Id) hp = false;
                         break;
                     case "skillBonuses":
                         if (!passives.Traits.Any(trait => trait.GrantId == grant.Id && trait.SkillBonuses.Count > 0))

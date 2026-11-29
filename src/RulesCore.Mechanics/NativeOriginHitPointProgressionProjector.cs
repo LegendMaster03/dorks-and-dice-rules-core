@@ -9,8 +9,38 @@ namespace RulesCore.Mechanics;
 /// authorize biological inheritance, award Hit Dice, or modify class HP gains.
 /// The result is a preview until the host verifies the saved Origin and character.
 /// </summary>
+public sealed record NativeOriginHitPointContribution(string GrantId, string Formula, int? PerLevelBonus = null);
+
 public static class NativeOriginHitPointProgressionProjector
 {
+    // The existing canonical projector recognizes exactly these two authored
+    // formulas. Describe the validated grant independently of current class
+    // level; the ordinary character kernel applies it at its resolved level.
+    public static NativeOriginHitPointContribution? Describe(
+        NativeCatalogSnapshot catalog, NativeOriginConstructionResult origin)
+    {
+        var validated = Project(catalog, origin, 1);
+        if (validated.Status != "resolved" || validated.GrantId is not { } grantId)
+            return null;
+        return validated.PerLevelBonus is int rate
+            ? new(grantId, "per-character-level", rate)
+            : new(grantId, "half-character-level-minimum-one");
+    }
+
+    public static int? EvaluateBonus(NativeOriginHitPointContribution contribution, int characterLevel)
+    {
+        if (string.IsNullOrWhiteSpace(contribution.GrantId) || contribution.GrantId.Length > 500 ||
+            characterLevel is <= 0 or > 1000)
+            return null;
+        return contribution.Formula switch
+        {
+            "per-character-level" when contribution.PerLevelBonus is > 0 and <= 1_000_000 =>
+                contribution.PerLevelBonus.Value * characterLevel,
+            "half-character-level-minimum-one" when contribution.PerLevelBonus is null =>
+                Math.Max(1, characterLevel / 2),
+            _ => null
+        };
+    }
     public sealed record View(
         string Status, int? CharacterLevel, int? PerLevelBonus,
         int? MaximumHitPointBonus, int? CombinedMaximumHitPoints,
@@ -92,14 +122,14 @@ public static class NativeOriginHitPointProgressionProjector
                 authored.TryGetProperty("hitPointMaximumBonus", out _))
                 return Unresolved("hp-progressions-not-verified");
             perLevel = value;
-            bonus = (long)value * characterLevel.Value;
+            bonus = EvaluateBonus(new(grant.Id, "per-character-level", value), characterLevel.Value)!.Value;
         }
         else if (authored.TryGetProperty("hitPointMaximumBonus", out var formula) &&
                  IsVerifiedHalfLevelBonus(formula))
         {
             // UA Abyssal Fortitude is ONE total maximum-HP increment.
             // It is not an additional half-level gain at each level-up.
-            bonus = Math.Max(1, characterLevel.Value / 2);
+            bonus = EvaluateBonus(new(grant.Id, "half-character-level-minimum-one"), characterLevel.Value)!.Value;
         }
         else
             return Unresolved("hp-progressions-not-verified");

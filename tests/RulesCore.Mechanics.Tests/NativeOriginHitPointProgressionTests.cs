@@ -134,6 +134,19 @@ public sealed class NativeOriginHitPointProgressionTests
             direct.Profile!.Underlying.InherentGrants.Single(
                 x => x.Id == projected.GrantId).Identity.MechanicalDefinitionId);
 
+        var contribution = NativeOriginHitPointProgressionProjector.Describe(catalog, direct);
+        Assert.NotNull(contribution);
+        Assert.Equal("per-character-level", contribution.Formula);
+        Assert.Equal(projected.GrantId, contribution.GrantId);
+        Assert.True(NativeOriginPrimaryProjectionCoverage.Project(catalog, direct).MaximumHitPoints);
+        var ordinary = new NativeCharacterProjector(catalog).Project(new NativeCharacterRequest(
+            catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["constitution"] = 14 },
+            [new("class.warlock", level, "warlock-level")],
+            HitPointGains: Enumerable.Range(1, level).ToDictionary(i => "level-" + i, _ => 6),
+            OriginHitPointContribution: contribution));
+        Assert.Equal(level * 9, ordinary.Values["hit-points.maximum"].Value);
+        Assert.Equal(2, ordinary.Values["ability.constitution.modifier"].Value);
         var character = Character(catalog, level);
         Assert.Equal("resolved", character.Values["advancement.total-level"].Status);
         Assert.Equal("resolved", character.Values["hit-points.maximum"].Status);
@@ -183,6 +196,27 @@ public sealed class NativeOriginHitPointProgressionTests
         Assert.Equal("resolved", projected.Status);
         Assert.Equal(5, projected.MaximumHitPointBonus);
         Assert.Equal(45, projected.CombinedMaximumHitPoints);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(5, 2)]
+    [InlineData(17, 8)]
+    public void OrdinaryHalfLevelContributionIsOneMaximumIncrement(int level, int bonus)
+    {
+        var catalog = Catalog();
+        var request = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["constitution"] = 14 },
+            [new("class.warlock", level, "warlock-level")],
+            HitPointGains: Enumerable.Range(1, level).ToDictionary(i => "level-" + i, _ => 6),
+            OriginHitPointContribution: new("abyssal", "half-character-level-minimum-one"));
+        var projector = new NativeCharacterProjector(catalog);
+        Assert.Equal(level * 8 + bonus, projector.Project(request).Values["hit-points.maximum"].Value);
+        var invalid = projector.Project(request with { OriginHitPointContribution = new("invalid", "unknown") });
+        Assert.Null(invalid.Values["hit-points.maximum"].Value);
+        Assert.Equal(2, invalid.Values["ability.constitution.modifier"].Value);
+        Assert.Contains(invalid.Issues, issue => issue.Code == "origin-hit-point-contribution-unresolved");
     }
 
     [Fact]
