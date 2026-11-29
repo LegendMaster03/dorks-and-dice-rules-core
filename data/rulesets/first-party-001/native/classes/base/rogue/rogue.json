@@ -705,17 +705,6 @@
     ],
     "inlineFeatures": [
       {
-        "id": "rogue.trapfinding",
-        "name": "Trapfinding",
-        "mechanics": {
-          "kind": "trap-expertise",
-          "otherClassesStillCanSearchAndDisable": true,
-          "advancedOrMagicalTrapWork": true,
-          "bypassTrapForPartyWithoutDisarmingIfDisableCheckExceedsDCBy": 10,
-          "checkMapping": "shared-competencies"
-        }
-      },
-      {
         "id": "rogue.trap-sense",
         "name": "Trap Sense",
         "mechanics": {
