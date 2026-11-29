@@ -32,21 +32,47 @@ public static class NativeOriginPrimaryProjectionCoverage
         "effectiveSizeCategoriesHigherForCarryingCapacity",
         "effectiveSizeCategoriesHigherForPushingDraggingLifting",
         "doesNotChange", "trigger", "hitPointsInstead",
-        "bonusDamageDice", "requiresCriticalHit", "savingThrows"
+        "bonusDamageDice", "requiresCriticalHit", "savingThrows",
+        // Attack-specific effects do not modify the ordinary primary numbers.
+        "savingThrow", "damage", "area", "areaFrom"
     };
 
     public static View Project(NativeCatalogSnapshot catalog, NativeOriginConstructionResult origin)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(origin);
-        static View Unresolved() => new("unresolved", false, false, false, false, false, false);
-
         // Reuse the existing source-occurrence and selected-grant verifier,
         // including its opaque-trait verification. No parsing of descriptions.
         var passives = NativeOriginPassiveEntitlementProjector.Project(catalog, origin);
         if (passives.Status is not ("none" or "resolved") || origin.Profile is not { } profile)
             return Unresolved();
 
+        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.Project(catalog, origin));
+    }
+
+    /// <summary>
+    /// Consume a freshly evaluated native-only mixed construction, after the
+    /// constructor has validated its selected and recombined grants. Do not
+    /// reapply the direct canonical-trait identity predicate to a configured
+    /// mixed grant. Never call this with a client-supplied persisted profile.
+    /// </summary>
+    public static View ProjectFreshMixed(NativeCatalogSnapshot catalog, NativeOriginConstructionResult origin)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(origin);
+        if (origin.Profile is not { } profile || !origin.IsMechanicallyAuthorized ||
+            profile.Adjudication.Adjudication != NativeOriginAdjudication.Supported ||
+            origin.EvaluatedProposal.Contributors.Any(contributor =>
+                contributor.Source.Kind != NativeOriginSourceKind.Native) ||
+            NativeOriginApprovedMixedIntrinsicProjector.Project(origin).Status != "resolved")
+            return Unresolved();
+        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, origin));
+    }
+
+    private static View Unresolved() => new("unresolved", false, false, false, false, false, false);
+
+    private static View ProjectProfile(NativeOriginProfile profile, NativeOriginSkillProficiencyProjector.View proficiencies)
+    {
         var hp = true;
         var training = true;
         foreach (var grant in profile.Underlying.InherentGrants)
@@ -63,8 +89,17 @@ public static class NativeOriginPrimaryProjectionCoverage
                 !NativeOriginBiologicalTraitShape.IsRecognized(effect))
                 return Unresolved();
 
+            var skillChoice = effect.TryGetProperty("grantType", out var grantType) &&
+                grantType.ValueKind == System.Text.Json.JsonValueKind.String &&
+                grantType.GetString() == "skill-proficiency";
+            if (skillChoice && !proficiencies.Proficiencies.Any(entry => entry.GrantId == grant.Id))
+                training = false;
             foreach (var property in effect.EnumerateObject())
             {
+                // The selected proficiency has its own typed native projector.
+                // Other grant types still need an explicit coverage rule.
+                if (skillChoice && property.Name is ("grantType" or "chooseFrom" or "choiceCount" or "when"))
+                    continue;
                 if (IndependentFields.Contains(property.Name)) continue;
                 switch (property.Name)
                 {

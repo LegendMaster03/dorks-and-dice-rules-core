@@ -57,6 +57,8 @@ public static class NativeCharacterTrainingComposer
             otherSkills.Count + life.Grants.Count > 500 ||
             otherCompetencies.Count + life.CompetencyGrants.Count > 500 ||
             skillAlternatives.Count > 500 || competencyAlternatives.Count > 500 ||
+            primary.EarnedCompetencyTraining is not null ||
+            primary.EarnedSkillProficiencies is not null ||
             primary.Skills?.Any(p => p.Value is null || p.Value.Proficient) == true ||
             primary.Competencies?.Any(p => p.Value is null || p.Value.Proficient || p.Value.Ranks != 0) == true)
             return Invalid("training-composition-input-invalid",
