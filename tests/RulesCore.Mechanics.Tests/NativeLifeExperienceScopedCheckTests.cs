@@ -216,6 +216,28 @@ public sealed class NativeLifeExperienceScopedCheckTests
         Assert.Null(resolver.Resolve(proposal).ResolvedTrainingGrants);
     }
 
+    [Theory]
+    [InlineData("upbringing.giant-foundling", "", "skill.intimidation")]
+    [InlineData("", "background.soldier", "skill.athletics")]
+    public void IndependentlySavedSourceResolvesTrainingWithoutOtherSource(
+        string upbringing, string background, string skill)
+    {
+        var resolver = new NativeLifeExperienceResolver(Catalog());
+        var proposal = new NativeLifeExperienceProposal(upbringing, background);
+        Assert.False(NativeLifeExperienceResolver.ValidProposal(proposal));
+        Assert.True(NativeLifeExperienceResolver.ValidProposal(proposal, independentSources: true));
+        var discovery = resolver.Resolve(proposal, resolveIndependentTraining: true);
+        var authority = new NativeLifeExperienceAuthorization(
+            discovery.Sources.ToDictionary(source => source.SourceId, source => source.OccurrenceId),
+            new NoItemContext());
+        var result = resolver.Resolve(proposal, authority, resolveIndependentTraining: true);
+        Assert.NotEqual("invalid", result.Status);
+        Assert.Contains(result.ResolvedTrainingGrants!, grant => grant.TargetId == skill && grant.Proficient);
+        Assert.Equal("resolved", result.ResolvedCompetencyTraining!.Status);
+        Assert.Null(result.EarnedProjection);
+        Assert.Equal("invalid", resolver.Resolve(proposal, authority).Status);
+    }
+
     private sealed class NoItemContext : INativeLifeExperienceContextAuthority
     {
         public bool AuthorizesChoice(NativeLifeExperienceSource source, NativeLifeExperienceChoice choice,
