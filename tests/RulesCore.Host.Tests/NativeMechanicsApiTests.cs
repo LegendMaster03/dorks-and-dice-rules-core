@@ -3944,6 +3944,35 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task ActualWarlockBatchUsesNativePrerequisitesAndRejectsStaleSnapshot()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        var fingerprint = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!.Fingerprint;
+        const string path = "/api/mechanics/v1/advancements/eligibility/batch";
+        var character = new { rulesetId = "first-party-001", fingerprint,
+            abilityScores = new { strength = 8, dexterity = 14, constitution = 14,
+                intelligence = 12, wisdom = 10, charisma = 16 },
+            advancements = new[] { new { classId = "class.warlock", level = 1, occurrenceId = "warlock" } },
+            selectedOptions = Array.Empty<string>() };
+        string[] candidateIds = ["patron.warlock.fiend", "pact.warlock.chain",
+            "invocation.eldritch-mind", "invocation.devils-sight"];
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            path, JsonContent.Create(new { rulesetId = "first-party-001", fingerprint, character, candidateIds })));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(candidateIds, result.EnumerateArray().Select(r => r.GetProperty("candidateId").GetString()));
+        Assert.Equal(new[] { "eligible", "eligible", "eligible", "ineligible" },
+            result.EnumerateArray().Select(r => r.GetProperty("status").GetString()));
+        using var stale = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            path, JsonContent.Create(new { rulesetId = "first-party-001", fingerprint = "stale", character, candidateIds })));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var anonymous = await fixture.Client.PostAsJsonAsync(path,
+            new { rulesetId = "first-party-001", fingerprint, character, candidateIds });
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
+    [Fact]
     public async Task LifeExperienceOptionSummariesExposeOnlyBoundedAuthoredHierarchy()
     {
         await using var fixture = new Fixture();
