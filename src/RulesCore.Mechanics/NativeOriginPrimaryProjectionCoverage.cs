@@ -228,6 +228,16 @@ public static class NativeOriginPrimaryProjectionCoverage
                     case "rule" when property.Value.ValueKind == System.Text.Json.JsonValueKind.String &&
                         property.Value.GetString() == "rule.low-light-vision":
                         break;
+                    // These are scoped senses and healing actions, not
+                    // adjustments to maximum HP or primary check values.
+                    case "sense" when property.Value.ValueKind == JsonValueKind.String &&
+                        property.Value.GetString() == "tremorsense":
+                    case "durationMinutes" when effect.TryGetProperty("sense", out var sense) &&
+                        sense.ValueKind == JsonValueKind.String && sense.GetString() == "tremorsense":
+                    case "hitDieHealing" when property.Value.ValueKind == JsonValueKind.Object &&
+                        property.Value.TryGetProperty("extraHitDiceGranted", out var extraDice) &&
+                        extraDice.ValueKind == JsonValueKind.False:
+                        break;
                     case "hitPointsPerCharacterLevel":
                     case "hitPointMaximumBonus":
                         // Only the typed canonical progression from this exact
