@@ -401,6 +401,10 @@ public sealed class NativeMechanicsTests
         Assert.Equal(16, projection.Values["ac.flat-footed"].Value);
         Assert.Equal(10, projection.Values["ac.touch-flat-footed"].Value);
         Assert.Contains("class-feature.demo.known", projection.FeatureIds);
+        var feature = Assert.Single(projection.GrantedFeatures!);
+        Assert.Equal("class-feature.demo.known", feature.Id);
+        Assert.Equal("Known", feature.Name);
+        Assert.Equal("classFeature", feature.Kind);
         Assert.Equal(3, projection.Resources.Single(r => r.Id == "resource.sorcery-points").Maximum);
         Assert.Equal(11, projection.Values["skill.listen.total"].Value);
         Assert.Equal(7, projection.Values["skill.perception.total"].Value);

@@ -44,7 +44,13 @@ public sealed record NativeCharacterProjection(
     IReadOnlyList<string> RequiredChoices,
     IReadOnlyList<NativeIssue> Issues,
     IReadOnlyList<NativeTrainingPresentation>? Training = null,
-    IReadOnlyList<NativeAbilityImprovementChoice>? AbilityImprovementChoices = null);
+    IReadOnlyList<NativeAbilityImprovementChoice>? AbilityImprovementChoices = null,
+    IReadOnlyList<NativeGrantedFeaturePresentation>? GrantedFeatures = null);
+
+/// <summary>Descriptive native grants, not an assertion that their effects are automated.</summary>
+public sealed record NativeGrantedFeaturePresentation(
+    string Id, string Name, string Kind, string? SourceId,
+    int? AcquisitionLevel, string? Description);
 
 public sealed record NativeAbilityImprovementOption(string Value, string DisplayName);
 public sealed record NativeAbilityImprovementChoice(string Key, string ClassId, int ClassLevel,

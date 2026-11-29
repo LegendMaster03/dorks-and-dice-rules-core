@@ -615,7 +615,29 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             resources.OrderBy(r => r.Id, StringComparer.Ordinal).ToArray(), required.ToArray(),
             issues.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal).ToArray(),
             status == "invalid" ? null : NativeTrainingPresentationCatalog.Read(catalog),
-            status == "invalid" ? null : improvementChoices);
+            status == "invalid" ? null : improvementChoices,
+            status == "invalid" ? null : ReadGrantedFeatures());
+
+        IReadOnlyList<NativeGrantedFeaturePresentation> ReadGrantedFeatures()
+        {
+            // Only validated progression grants belong here. A chosen option
+            // is not automatically an earned feature, nor does descriptive
+            // publication imply that its numerical effects are implemented.
+            var entries = new List<NativeGrantedFeaturePresentation>();
+            foreach (var id in granted)
+            {
+                if (!catalog.TryGetById(id, out var feature) || feature is null)
+                    continue;
+                var definition = feature.Definition;
+                var source = String(definition, "parentClass");
+                var description = String(definition, "description");
+                if (Object(definition, "definition", out var body))
+                    description ??= String(body, "description");
+                entries.Add(new(id, feature.Name, feature.Category, source,
+                    Number(definition, "classLevel"), description));
+            }
+            return entries;
+        }
     }
 
     /// <summary>
