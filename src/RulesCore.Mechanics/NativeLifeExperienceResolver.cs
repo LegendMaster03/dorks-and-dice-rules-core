@@ -89,8 +89,12 @@ public sealed record NativeLifeExperienceResult(
 /// </summary>
 public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
 {
-    public static bool ValidProposal(NativeLifeExperienceProposal? proposal) =>
-        proposal is not null && ValidId(proposal.UpbringingId) && ValidId(proposal.BackgroundId) &&
+    public static bool ValidProposal(NativeLifeExperienceProposal? proposal, bool independentSources = false) =>
+        proposal is not null &&
+        (ValidId(proposal.UpbringingId) && ValidId(proposal.BackgroundId) ||
+            independentSources &&
+            (ValidId(proposal.UpbringingId) && proposal.BackgroundId == "" ||
+             ValidId(proposal.BackgroundId) && proposal.UpbringingId == "")) &&
         (proposal.Selections?.Count ?? 0) <= 100 &&
         (proposal.StartingItemIds?.Count ?? 0) <= 100 &&
         (proposal.Selections?.All(pair => ValidKey(pair.Key) && pair.Value is { Count: <= 32 } &&
@@ -148,7 +152,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         grant.Kind is ("skill-training" or "competency-training")).ToArray() : null);
         }
 
-        if (!ValidProposal(proposal))
+        if (!ValidProposal(proposal, resolveIndependentTraining))
         {
             Invalid("invalid-life-experience-proposal", "proposal", "Bounded native selections are required.");
             return Finish();
@@ -156,8 +160,10 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
 
         // Only the selected Upbringing's actual cultural parent chain is
         // traversed. A Species default is never a second source.
-        AddChain(proposal.UpbringingId, "upbringing");
-        AddChain(proposal.BackgroundId, "background");
+        // Source-local reads may have one saved selection. Complete acquisition
+        // and legacy preview still require both sources.
+        if (proposal.UpbringingId.Length > 0) AddChain(proposal.UpbringingId, "upbringing");
+        if (proposal.BackgroundId.Length > 0) AddChain(proposal.BackgroundId, "background");
         if (invalid) return Finish();
 
         if (authorization is not null &&
