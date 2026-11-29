@@ -390,7 +390,8 @@ public sealed class NativeMechanicsTests
         var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
         Assert.Equal("resolved", Assert.Single(result.ClassSkillChoices!).Status);
         Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
-        Assert.Equal(4, result.Values["skill.spot.total"].Value);
+        // Native multiclass proficiency scaling remains unavailable; do not invent it.
+        Assert.Null(result.Values["skill.spot.total"].Value);
         Assert.Contains(result.Issues, issue => issue.Code == "class-skill-multiclass-unresolved");
     }
 
