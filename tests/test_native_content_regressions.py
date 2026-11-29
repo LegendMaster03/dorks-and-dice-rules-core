@@ -102,6 +102,15 @@ class NativeContentRegressionTests(unittest.TestCase):
                     self.assertEqual(native_choice[0]["id"],
                                      legacy.pop("implementedByEquipmentGrant"))
                     original["definition"]["legacySingleMartialWeaponChoice"] = legacy
+                if name == "rogue":
+                    # Compare the extracted rule to its original inline source.
+                    historical = source["definition"]["inlineFeatures"]
+                    trap = next(x for x in historical if x["id"] == "rogue.trapfinding")
+                    published = self.catalog[trap["id"]]
+                    self.assertEqual(trap["mechanics"], published["definition"]["mechanics"])
+                    self.assertEqual(trap["name"], published["name"])
+                    self.assertEqual(1, published["classLevel"])
+                    source["definition"]["inlineFeatures"] = [x for x in historical if x["id"] != trap["id"]]
                 self.assertEqual(source, original)
 
     def test_feature_dependencies_and_provenance(self):
@@ -112,6 +121,14 @@ class NativeContentRegressionTests(unittest.TestCase):
                 entry = read(path)
                 self.assertEqual("classFeature", entry["kind"])
                 self.assertEqual("class." + name, entry["parentClass"])
+                if entry["id"] == "rogue.trapfinding":
+                    source_class = read(WORKING / "classes/base/rogue.json")
+                    trap = next(x for x in source_class["definition"]["inlineFeatures"]
+                                if x["id"] == entry["id"])
+                    self.assertEqual(trap["name"], entry["name"])
+                    self.assertEqual(trap["mechanics"], entry["definition"]["mechanics"])
+                    self.assertIn(trap["id"], source_class["definition"]["progression"][0]["featureGrants"])
+                    continue
                 source = read(WORKING / "features/classes" / name / path.name)
                 self.assertEqual("retained-native-definition", source.pop("baselineStatus"))
                 if name == "druid" and path.name == "wild-companion-level-2.json":
