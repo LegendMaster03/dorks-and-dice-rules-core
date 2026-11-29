@@ -123,10 +123,27 @@ public sealed class NativeOriginAbyssalPoisonPricingTests
         Assert.Equal(expectedBonus, projected.MaximumHitPointBonus);
         Assert.Null(projected.PerLevelBonus);
         Assert.Null(projected.CombinedMaximumHitPoints);
+        var contribution = NativeOriginHitPointProgressionProjector.Describe(catalog, result);
+        Assert.NotNull(contribution);
+        Assert.Equal("half-character-level-minimum-one", contribution.Formula);
+        Assert.True(NativeOriginPrimaryProjectionCoverage.Project(catalog, result).MaximumHitPoints);
+        Assert.Equal(expectedBonus, NativeOriginHitPointProgressionProjector.EvaluateBonus(contribution, level));
         Assert.Equal("trait.abyssal-fortitude",
             Assert.Single(result.Profile!.Underlying.InherentGrants,
                 x => x.Id == projected.GrantId)
                 .Identity.MechanicalDefinitionId);
+    }
+
+    [Fact]
+    public void ChthonicHealingDoesNotWithholdPrimaryMaximumHp()
+    {
+        var catalog = Catalog();
+        var result = Direct(catalog, "chthonic");
+        var coverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, result);
+        Assert.Equal("resolved", coverage.Status);
+        Assert.True(coverage.MaximumHitPoints);
+        Assert.True(coverage.AbilityScores);
+        Assert.Null(NativeOriginHitPointProgressionProjector.Describe(catalog, result));
     }
 
     [Fact]

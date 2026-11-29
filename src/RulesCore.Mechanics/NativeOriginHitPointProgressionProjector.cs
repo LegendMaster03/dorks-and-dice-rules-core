@@ -122,14 +122,18 @@ public static class NativeOriginHitPointProgressionProjector
                 authored.TryGetProperty("hitPointMaximumBonus", out _))
                 return Unresolved("hp-progressions-not-verified");
             perLevel = value;
-            bonus = EvaluateBonus(new(grant.Id, "per-character-level", value), characterLevel.Value)!.Value;
+            if (EvaluateBonus(new(grant.Id, "per-character-level", value), characterLevel.Value) is not int calculated)
+                return Unresolved("hp-progressions-not-verified");
+            bonus = calculated;
         }
         else if (authored.TryGetProperty("hitPointMaximumBonus", out var formula) &&
                  IsVerifiedHalfLevelBonus(formula))
         {
             // UA Abyssal Fortitude is ONE total maximum-HP increment.
             // It is not an additional half-level gain at each level-up.
-            bonus = EvaluateBonus(new(grant.Id, "half-character-level-minimum-one"), characterLevel.Value)!.Value;
+            if (EvaluateBonus(new(grant.Id, "half-character-level-minimum-one"), characterLevel.Value) is not int calculated)
+                return Unresolved("hp-progressions-not-verified");
+            bonus = calculated;
         }
         else
             return Unresolved("hp-progressions-not-verified");

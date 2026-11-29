@@ -238,6 +238,16 @@ public static class NativeOriginPrimaryProjectionCoverage
                         property.Value.TryGetProperty("extraHitDiceGranted", out var extraDice) &&
                         extraDice.ValueKind == JsonValueKind.False:
                         break;
+                    case "damageResistanceReduction" when property.Value.ValueKind == JsonValueKind.Object &&
+                        property.Value.TryGetProperty("scope", out var damageScope) &&
+                        damageScope.ValueKind == JsonValueKind.String && damageScope.GetString() == "damage-you-deal":
+                    case "lifeSiphon" when property.Value.ValueKind == JsonValueKind.Object &&
+                        property.Value.TryGetProperty("healing", out var healing) &&
+                        healing.ValueKind == JsonValueKind.Object &&
+                        healing.TryGetProperty("obeysNormalHitPointMaximum", out var obeysMaximum) &&
+                        obeysMaximum.ValueKind == JsonValueKind.True:
+                    case "oncePerTurn" when effect.TryGetProperty("lifeSiphon", out _):
+                        break;
                     case "hitPointsPerCharacterLevel":
                     case "hitPointMaximumBonus":
                         // Only the typed canonical progression from this exact
