@@ -78,7 +78,8 @@ public sealed record NativeLifeExperienceResult(
     IReadOnlyList<NativeLifeExperienceCurrency> Currency,
     IReadOnlyList<NativeIssue> Issues,
     NativeLifeExperienceEarnedProjection? EarnedProjection,
-    IReadOnlyList<NativeLifeExperienceGrant>? ResolvedTrainingGrants = null);
+    IReadOnlyList<NativeLifeExperienceGrant>? ResolvedTrainingGrants = null,
+    NativeCompetencyGrantResult? ResolvedCompetencyTraining = null);
 
 /// <summary>
 /// Source-local selection and grant derivation over the native snapshot. The
@@ -89,8 +90,12 @@ public sealed record NativeLifeExperienceResult(
 /// </summary>
 public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
 {
-    public static bool ValidProposal(NativeLifeExperienceProposal? proposal) =>
-        proposal is not null && ValidId(proposal.UpbringingId) && ValidId(proposal.BackgroundId) &&
+    public static bool ValidProposal(NativeLifeExperienceProposal? proposal, bool independentSources = false) =>
+        proposal is not null &&
+        (ValidId(proposal.UpbringingId) && ValidId(proposal.BackgroundId) ||
+            independentSources &&
+            (ValidId(proposal.UpbringingId) && proposal.BackgroundId == "" ||
+             ValidId(proposal.BackgroundId) && proposal.UpbringingId == "")) &&
         (proposal.Selections?.Count ?? 0) <= 100 &&
         (proposal.StartingItemIds?.Count ?? 0) <= 100 &&
         (proposal.Selections?.All(pair => ValidKey(pair.Key) && pair.Value is { Count: <= 32 } &&
@@ -118,6 +123,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
         var invalid = false;
         var unavailable = false;
         var needsChoices = false;
+        var sourcesValidated = false;
         void Invalid(string code, string path, string detail)
         { invalid = true; issues.Add(new(code, path, detail)); }
         void Unavailable(string code, string path, string detail)
@@ -135,6 +141,17 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
                             CompetencyOccurrence(grant), grant.TargetId, grant.Ranks, grant.Proficient)).ToArray(),
                     equipment, equipmentReplacements.ToArray(), items.ToArray(), currency.ToArray()) : null;
+            var localTraining = resolveIndependentTraining && sourcesValidated && authorization is not null
+                ? grants.Where((grant, index) => !pendingDuplicateSkills.Contains(index) &&
+                    grant.Kind is ("skill-training" or "competency-training")).ToArray() : null;
+            // Apply the existing native default duplicate-proficiency rule to
+            // the independently resolved source occurrences only. This does
+            // not combine class/Origin/manual grants or create an acquisition.
+            var localCompetencies = localTraining is null ? null :
+                NativeCompetencyTraining.CombineValidated(catalog, localTraining
+                    .Where(grant => grant.Kind == "competency-training")
+                    .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
+                        CompetencyOccurrence(grant), grant.TargetId, grant.Ranks, grant.Proficient)).ToArray());
             return new(status, sources.ToArray(), choices.ToArray(), selectedPaths.ToArray(),
                 invalid ? [] : grants.ToArray(), invalid ? null : equipment,
                 invalid ? [] : equipmentReplacements.ToArray(),
@@ -143,12 +160,10 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 // A source-local training view is not an inventory acquisition
                 // plan or whole-character composition. Unresolved duplicate
                 // replacements cannot issue another proficiency.
-                resolveIndependentTraining && !invalid && authorization is not null
-                    ? grants.Where((grant, index) => !pendingDuplicateSkills.Contains(index) &&
-                        grant.Kind is ("skill-training" or "competency-training")).ToArray() : null);
+                localTraining, localCompetencies);
         }
 
-        if (!ValidProposal(proposal))
+        if (!ValidProposal(proposal, resolveIndependentTraining))
         {
             Invalid("invalid-life-experience-proposal", "proposal", "Bounded native selections are required.");
             return Finish();
@@ -156,8 +171,10 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
 
         // Only the selected Upbringing's actual cultural parent chain is
         // traversed. A Species default is never a second source.
-        AddChain(proposal.UpbringingId, "upbringing");
-        AddChain(proposal.BackgroundId, "background");
+        // Source-local reads may have one saved selection. Complete acquisition
+        // and legacy preview still require both sources.
+        if (proposal.UpbringingId.Length > 0) AddChain(proposal.UpbringingId, "upbringing");
+        if (proposal.BackgroundId.Length > 0) AddChain(proposal.BackgroundId, "background");
         if (invalid) return Finish();
 
         if (authorization is not null &&
@@ -172,6 +189,11 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             return Finish();
         }
 
+        // Only structurally validated, occurrence-bound sources can provide
+        // local training. An invalid or stale choice encountered below never
+        // contributes a grant, but does not erase independent fixed benefits.
+        // The full result remains invalid and cannot acquire inventory.
+        sourcesValidated = true;
         foreach (var entity in definitions)
         {
             var source = new NativeLifeExperienceSource(entity.Id,

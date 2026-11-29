@@ -51,6 +51,26 @@ public sealed class NativeCatalogTests
             issue.Code == "grant-definition-unavailable" && issue.Path == "rogue.trapfinding");
     }
 
+    [Theory]
+    [InlineData("rogue.evasion", 2)]
+    [InlineData("rogue.trap-sense", 3)]
+    public void RogueEarlyInlineGrantHasIndexedNativeIdentity(string featureId, int level)
+    {
+        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
+        Assert.True(catalog.TryGetById(featureId, out var feature));
+        Assert.Equal("classFeature", feature!.Category);
+        Assert.Equal(level, feature.Definition.GetProperty("classLevel").GetInt32());
+        var projection = new NativeCharacterProjector(catalog).Project(new NativeCharacterRequest(
+            catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 16,
+                ["constitution"] = 14, ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new NativeAdvancement("class.rogue", level, "rogue")]));
+        Assert.Contains(featureId, projection.FeatureIds);
+        Assert.DoesNotContain(projection.Issues, issue =>
+            issue.Code == "grant-definition-unavailable" && issue.Path == featureId);
+        if (level == 3) Assert.Contains("advancement.class.rogue.subclass", projection.RequiredChoices);
+    }
+
     [Fact]
     public void ConstructComponentPathSuppliesStableCatalogIdentity()
     {

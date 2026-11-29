@@ -67,6 +67,25 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 "Character input exceeds bounded numeric or collection limits.");
             return Finish("invalid");
         }
+        IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
+        if (request.IncludeManualConditionBaselines)
+        {
+            // An unknown linked condition is no more executable than a
+            // custom reminder. Do not ignore a published condition with an
+            // unresolved typed effect; only absent identities are manual.
+            var nativeConditions = new List<string>();
+            foreach (var id in conditionIds.Distinct(StringComparer.Ordinal))
+            {
+                if (!string.IsNullOrWhiteSpace(id) &&
+                    catalog.TryGetById(id, out var condition) && condition is not null &&
+                    condition.Category is ("condition" or "leveled-condition"))
+                    nativeConditions.Add(id);
+                else
+                    Issue("condition-manual-adjudication", id ?? "",
+                        "No native condition definition; calculated values exclude its manually adjudicated effects.");
+            }
+            conditionIds = nativeConditions;
+        }
         var effectiveScores = request.AbilityScores;
         if (request.AbilityScoresAreBaseInputs)
         {
@@ -96,6 +115,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var totalLevel = 0;
         var advancementUnresolved = false;
         var completedClasses = new Dictionary<string, int>(StringComparer.Ordinal);
+        var subclassMilestones = new Dictionary<string, int[]>(StringComparer.Ordinal);
         var seenOccurrences = new HashSet<string>(StringComparer.Ordinal);
         var spellcasters = 0;
         var warlockInvocationBudget = 0;
@@ -187,8 +207,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         if (feature.ValueKind == JsonValueKind.String)
                             granted.Add(feature.GetString()!);
             }
-            if (Boolean(current, "subclassMilestone") == true)
+            var milestones = rows.Where(row => Boolean(row.Value, "subclassMilestone") == true)
+                .Select(row => row.Key).OrderBy(level => level).ToArray();
+            if (milestones.Length > 0 && milestones[0] <= advancement.Level)
+            {
+                subclassMilestones[advancement.ClassId] = milestones;
                 required.Add($"advancement.{advancement.ClassId}.subclass");
+            }
             if (advancement.ClassId == "class.warlock" &&
                 Number(current, "invocationsElectiveTotal") is int count && count > 0)
                 warlockInvocationBudget = count;
@@ -260,7 +285,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         if (request.BaseWalkSpeed is int walkSpeed)
         {
             var projectedSpeed = NativeConditionEffects.WalkSpeed(catalog,
-                request.ConditionIds ?? [], walkSpeed);
+                conditionIds, walkSpeed);
             values["movement.walk"] = projectedSpeed.Result;
             issues.AddRange(projectedSpeed.Issues);
         }
@@ -282,7 +307,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 foreach (var profile in Enum.GetValues<NativeDefenseProfile>())
                 {
                     var result = NativeConditionEffects.ArmorClass(catalog,
-                        request.ConditionIds ?? [], profile, contributions);
+                        conditionIds, profile, contributions);
                     var profileId = profile switch {
                         NativeDefenseProfile.Normal => "normal",
                         NativeDefenseProfile.Touch => "touch",
@@ -350,6 +375,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("option-not-native", option, "Option is not in the authoritative native snapshot.");
                 continue;
             }
+            if (rule.Category == "subclass")
+            {
+                var parent = String(rule.Definition, "parentClass");
+                var evaluated = new NativeAdvancementEligibility(catalog).Evaluate(new NativeEligibilityRequest(
+                    request.RulesetId, request.Fingerprint, option,
+                    request with { SelectedOptions = (request.SelectedOptions ?? []).Where(id => id != option).ToArray() }));
+                if (parent is not null && evaluated.Status == "eligible" &&
+                    subclassMilestones.TryGetValue(parent, out var milestones) &&
+                    NativeAdvancementEligibility.TryGetSubclassGrants(catalog, rule, parent, milestones,
+                        completedClasses.GetValueOrDefault(parent), out var subclassGrants))
+                {
+                    required.Remove($"advancement.{parent}.subclass");
+                    foreach (var featureId in subclassGrants) granted.Add(featureId);
+                }
+                else Issue("option-evaluation-unavailable", option,
+                    string.Join(" ", evaluated.Requirements.Where(r => r.Status != "satisfied").Select(r => r.Detail)));
+                continue;
+            }
             if (rule.Category is "pact" or "patron" or "invocation" &&
                 String(rule.Definition, "parentClass") != "class.warlock")
                 Issue("option-parent-unavailable", option,
@@ -394,7 +437,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 String(mechanics, "kind") == "asi-or-eligible-feat"));
         foreach (var id in granted.ToArray())
             if (!catalog.TryGetById(id, out var feature) || feature is null ||
-                feature.Category != "classFeature")
+                feature.Category is not ("classFeature" or "subclassFeature"))
             {
                 granted.Remove(id);
                 Issue("grant-definition-unavailable", id,
@@ -433,16 +476,27 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             Issue("hit-point-input-required", "hit-points", "Per-level hit point gains required; no assumed dice rolls.");
 
         NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog,
-            request.ConditionIds ?? [], values, issues);
+            conditionIds, values, issues);
         if (unallocatedAbilityImprovement)
         {
             foreach (var key in values.Keys.Where(key => key.StartsWith("ability.", StringComparison.Ordinal) ||
                 key.StartsWith("save.", StringComparison.Ordinal) || key == "initiative" ||
                 key == "hit-points.maximum" || key.StartsWith("ac.", StringComparison.Ordinal) ||
                 key.EndsWith(".total", StringComparison.Ordinal)).ToArray())
-                values[key] = new("unsupported", null, "Authoritative class ability improvement allocation is required.");
+            {
+                // Never replace a genuine unresolved native dependency with a
+                // number. Only relabel already calculated pre-allocation values.
+                if (request.IncludeProvisionalAbilityValues)
+                {
+                    if (values[key].Status == "resolved" && values[key].Value is int baseline)
+                        values[key] = new("provisional", baseline,
+                            "Calculated from saved scores and applied improvements; an earned ability improvement is outstanding.");
+                }
+                else
+                    values[key] = new("unsupported", null, "Authoritative class ability improvement allocation is required.");
+            }
             Issue("ability-improvement-allocation-unresolved", "advancements",
-                "Creation scores do not establish the applied ASI or feat choice. Class level, proficiency, movement and independent resources remain available.");
+                "Creation scores do not establish the applied ASI or feat choice. Class level, proficiency, movement and independent resources remain available; opted-in provisional values exclude the outstanding allocation.");
         }
         return Finish(issues.Count == 0 ? "resolved" : "partial");
 

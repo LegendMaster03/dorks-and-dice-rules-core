@@ -20,7 +20,13 @@ public sealed record NativeCharacterRequest(
     // Ordinary callers supply already composed primary ability inputs. A host
     // with raw creation scores must declare that distinction explicitly.
     bool AbilityScoresAreBaseInputs = false,
-    IReadOnlyDictionary<string, string>? AbilityImprovements = null);
+    IReadOnlyDictionary<string, string>? AbilityImprovements = null,
+    // Ordinary sheet display may opt into the native pre-allocation baseline.
+    // Other consumers continue to receive unavailable dependent values.
+    bool IncludeProvisionalAbilityValues = false,
+    // The ordinary Sheet can show a native baseline excluding saved condition
+    // identities absent from the catalog. Actual native effects remain active.
+    bool IncludeManualConditionBaselines = false);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null);

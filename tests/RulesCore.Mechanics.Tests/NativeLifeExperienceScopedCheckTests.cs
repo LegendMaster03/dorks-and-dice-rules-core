@@ -216,6 +216,57 @@ public sealed class NativeLifeExperienceScopedCheckTests
         Assert.Null(resolver.Resolve(proposal).ResolvedTrainingGrants);
     }
 
+    [Theory]
+    [InlineData("upbringing.giant-foundling", "", "skill.intimidation")]
+    [InlineData("", "background.soldier", "skill.athletics")]
+    public void IndependentlySavedSourceResolvesTrainingWithoutOtherSource(
+        string upbringing, string background, string skill)
+    {
+        var resolver = new NativeLifeExperienceResolver(Catalog());
+        var proposal = new NativeLifeExperienceProposal(upbringing, background);
+        Assert.False(NativeLifeExperienceResolver.ValidProposal(proposal));
+        Assert.True(NativeLifeExperienceResolver.ValidProposal(proposal, independentSources: true));
+        var discovery = resolver.Resolve(proposal, resolveIndependentTraining: true);
+        var authority = new NativeLifeExperienceAuthorization(
+            discovery.Sources.ToDictionary(source => source.SourceId, source => source.OccurrenceId),
+            new NoItemContext());
+        var result = resolver.Resolve(proposal, authority, resolveIndependentTraining: true);
+        Assert.NotEqual("invalid", result.Status);
+        Assert.Contains(result.ResolvedTrainingGrants!, grant => grant.TargetId == skill && grant.Proficient);
+        Assert.Equal("resolved", result.ResolvedCompetencyTraining!.Status);
+        Assert.Null(result.EarnedProjection);
+        Assert.Equal("invalid", resolver.Resolve(proposal, authority).Status);
+    }
+
+    [Fact]
+    public void InvalidIndependentChoiceDoesNotDiscardOtherValidatedTraining()
+    {
+        var resolver = new NativeLifeExperienceResolver(Catalog());
+        var proposal = new NativeLifeExperienceProposal("upbringing.giant-foundling", "background.soldier");
+        var discovery = resolver.Resolve(proposal);
+        var authority = new NativeLifeExperienceAuthorization(
+            discovery.Sources.ToDictionary(source => source.SourceId, source => source.OccurrenceId),
+            new NoItemContext());
+        var duplicate = Assert.Single(discovery.Choices, choice => choice.Kind == "duplicate-skill");
+        var invalid = proposal with { Selections = new Dictionary<string, IReadOnlyList<string>>
+        {
+            [duplicate.Key] = ["skill.intimidation"],
+            ["background.soldier/equipment/soldier-gaming-set"] = ["equipment.tool.not-native"],
+            ["upbringing.giant-foundling/stale-choice"] = ["skill.insight"]
+        }};
+        var result = resolver.Resolve(invalid, authority, resolveIndependentTraining: true);
+        Assert.Equal("invalid", result.Status);
+        Assert.Null(result.EarnedProjection);
+        Assert.Empty(result.CandidateGrants);
+        Assert.Single(result.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.intimidation");
+        Assert.Contains(result.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.survival");
+        Assert.Contains(result.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.athletics");
+        Assert.DoesNotContain(result.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.insight");
+        Assert.Null(resolver.Resolve(invalid, new NativeLifeExperienceAuthorization(
+            new Dictionary<string, string>(), new NoItemContext()), resolveIndependentTraining: true).ResolvedTrainingGrants);
+        Assert.Null(resolver.Resolve(invalid, authority).ResolvedTrainingGrants);
+    }
+
     private sealed class NoItemContext : INativeLifeExperienceContextAuthority
     {
         public bool AuthorizesChoice(NativeLifeExperienceSource source, NativeLifeExperienceChoice choice,

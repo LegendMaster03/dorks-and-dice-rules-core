@@ -41,7 +41,7 @@ public static class NativeLifeExperienceEndpoints
         string RulesetId, string Fingerprint, NativeLifeExperienceProposal Proposal,
         long? CharacterRevision = null, LifeExperienceSignedEvidence? AuthorityEvidence = null,
         SavedSourceSelection? SavedSources = null);
-    public sealed record SavedSourceSelection(Guid UpbringingSelectionId, Guid BackgroundSelectionId);
+    public sealed record SavedSourceSelection(Guid? UpbringingSelectionId, Guid? BackgroundSelectionId);
 
     public static void MapNativeLifeExperiencePreview(this RouteGroupBuilder group)
     {
@@ -51,11 +51,15 @@ public static class NativeLifeExperienceEndpoints
             context.Response.Headers.CacheControl = "no-store";
             var catalog = store.Snapshot;
             if (catalog is null) return Error(503, "native_catalog_unavailable");
-            if (request is null || !NativeLifeExperienceResolver.ValidProposal(request.Proposal))
+            if (request is null || !NativeLifeExperienceResolver.ValidProposal(request.Proposal, independentSources: true))
                 return Error(400, "invalid_life_experience_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
-            var result = new NativeLifeExperienceResolver(catalog).Resolve(request.Proposal);
+            var partial = request.Proposal.UpbringingId.Length == 0 || request.Proposal.BackgroundId.Length == 0;
+            // Discovery of a single selected source is a read-only preview.
+            // Complete acquisition still requires the two-source contract.
+            var result = new NativeLifeExperienceResolver(catalog).Resolve(request.Proposal,
+                resolveIndependentTraining: partial);
             return Results.Ok(new
             {
                 contractVersion = 1, rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
@@ -79,7 +83,7 @@ public static class NativeLifeExperienceEndpoints
                 request.CharacterRevision is < 0 ||
                 (request.OriginRevision == 0 && (request.CharacterRevision is null ||
                     (request.AuthorityEvidence is null && request.SavedSources is null))) ||
-                !NativeLifeExperienceResolver.ValidProposal(request.Proposal))
+                !NativeLifeExperienceResolver.ValidProposal(request.Proposal, request.SavedSources is not null))
                 return Error(400, "invalid_life_experience_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
@@ -92,21 +96,28 @@ public static class NativeLifeExperienceEndpoints
                     request.AuthorityEvidence is not null ||
                     saved.UpbringingSelectionId == Guid.Empty ||
                     saved.BackgroundSelectionId == Guid.Empty ||
+                    (request.Proposal.UpbringingId.Length > 0) != saved.UpbringingSelectionId.HasValue ||
+                    (request.Proposal.BackgroundId.Length > 0) != saved.BackgroundSelectionId.HasValue ||
                     saved.UpbringingSelectionId == saved.BackgroundSelectionId)
                     return Error(400, "invalid_saved_life_experience_sources");
                 var resolver = new NativeLifeExperienceResolver(catalog);
-                var sources = resolver.Resolve(new(request.Proposal.UpbringingId, request.Proposal.BackgroundId)).Sources;
-                if (sources.Count is < 2 or > 17 ||
-                    sources.Count(source => source.SourceId == request.Proposal.UpbringingId && !source.Inherited) != 1 ||
-                    sources.Count(source => source.SourceId == request.Proposal.BackgroundId && !source.Inherited) != 1)
+                var sources = resolver.Resolve(new(request.Proposal.UpbringingId, request.Proposal.BackgroundId),
+                    resolveIndependentTraining: true).Sources;
+                if (sources.Count is < 1 or > 17 ||
+                    sources.Count(source => source.SourceId == request.Proposal.UpbringingId && !source.Inherited) !=
+                        (saved.UpbringingSelectionId.HasValue ? 1 : 0) ||
+                    sources.Count(source => source.SourceId == request.Proposal.BackgroundId && !source.Inherited) !=
+                        (saved.BackgroundSelectionId.HasValue ? 1 : 0))
                     return Error(422, "life_experience_sources_unresolved");
                 var occurrences = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var source in sources)
                 {
                     var selection = source.SourceId == request.Proposal.BackgroundId
                         ? saved.BackgroundSelectionId : saved.UpbringingSelectionId;
+                    if (selection is not Guid selectedId)
+                        return Error(422, "life_experience_sources_unresolved");
                     var occurrence = "life:" + Convert.ToHexStringLower(SHA256.HashData(
-                        Encoding.UTF8.GetBytes(selection.ToString("D") + ":" + source.SourceId)));
+                        Encoding.UTF8.GetBytes(selectedId.ToString("D") + ":" + source.SourceId)));
                     if (!occurrences.TryAdd(source.SourceId, occurrence))
                         return Error(422, "life_experience_sources_unresolved");
                 }

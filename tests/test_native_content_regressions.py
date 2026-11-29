@@ -105,12 +105,14 @@ class NativeContentRegressionTests(unittest.TestCase):
                 if name == "rogue":
                     # Compare the extracted rule to its original inline source.
                     historical = source["definition"]["inlineFeatures"]
-                    trap = next(x for x in historical if x["id"] == "rogue.trapfinding")
-                    published = self.catalog[trap["id"]]
-                    self.assertEqual(trap["mechanics"], published["definition"]["mechanics"])
-                    self.assertEqual(trap["name"], published["name"])
-                    self.assertEqual(1, published["classLevel"])
-                    source["definition"]["inlineFeatures"] = [x for x in historical if x["id"] != trap["id"]]
+                    extracted = {"rogue.trapfinding": 1, "rogue.evasion": 2, "rogue.trap-sense": 3}
+                    for id_, level in extracted.items():
+                        inline = next(x for x in historical if x["id"] == id_)
+                        published = self.catalog[id_]
+                        self.assertEqual(inline["mechanics"], published["definition"]["mechanics"])
+                        self.assertEqual(inline["name"], published["name"])
+                        self.assertEqual(level, published["classLevel"])
+                    source["definition"]["inlineFeatures"] = [x for x in historical if x["id"] not in extracted]
                 self.assertEqual(source, original)
 
     def test_feature_dependencies_and_provenance(self):
@@ -121,13 +123,13 @@ class NativeContentRegressionTests(unittest.TestCase):
                 entry = read(path)
                 self.assertEqual("classFeature", entry["kind"])
                 self.assertEqual("class." + name, entry["parentClass"])
-                if entry["id"] == "rogue.trapfinding":
+                if entry["id"] in {"rogue.trapfinding", "rogue.evasion", "rogue.trap-sense"}:
                     source_class = read(WORKING / "classes/base/rogue.json")
                     trap = next(x for x in source_class["definition"]["inlineFeatures"]
                                 if x["id"] == entry["id"])
                     self.assertEqual(trap["name"], entry["name"])
                     self.assertEqual(trap["mechanics"], entry["definition"]["mechanics"])
-                    self.assertIn(trap["id"], source_class["definition"]["progression"][0]["featureGrants"])
+                    self.assertIn(trap["id"], source_class["definition"]["progression"][entry["classLevel"] - 1]["featureGrants"])
                     continue
                 source = read(WORKING / "features/classes" / name / path.name)
                 self.assertEqual("retained-native-definition", source.pop("baselineStatus"))

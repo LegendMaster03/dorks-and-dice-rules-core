@@ -806,6 +806,72 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
     }
 
+    [Fact]
+    public async Task InfernalFixedUseLedgerIsIndependentOfUnpublishedRogueProficiency()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var proposal = new NativeOriginProposal("infernal-ledger-rogue", NativeOriginIntent.Direct,
+            new("rule.creature-origination", "biological"), [], [], [],
+            SelectedAncestryId: "ancestry.tiefling.infernal");
+        var engine = new NativeOriginConstructionEngine(catalog);
+        var discovered = engine.Evaluate(new(proposal, AutoManifestDirectDefaults: true)).EvaluatedProposal.Candidates;
+        var manifests = new List<NativeOriginManifestation>();
+        var size = discovered.Single(x => x.Identity.IntrinsicSlotId == "size" && x.RequiredChoices is { Count: > 0 });
+        manifests.Add(new("size", size.Id, Choices: [new(size.RequiredChoices!.Single().Id, ["medium"])]));
+        var ability = discovered.Single(x => x.Identity.IntrinsicSlotId == "spellcastingAbility");
+        manifests.Add(new("ability", ability.Id, Choices: [new(ability.RequiredChoices!.Single().Id, ["charisma"])]));
+        proposal = proposal with { Manifestations = manifests };
+        var origin = new NativeOriginFirstPartyChoiceEvaluator(catalog).Evaluate(proposal);
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["dexterity"] = 14, ["charisma"] = 14 },
+            [new("class.rogue", 1, "rogue")]);
+        var projection = new NativeCharacterProjector(catalog).Project(character);
+        Assert.Equal("resolved", projection.Values["advancement.total-level"].Status);
+        Assert.Contains(projection.Issues, i => i.Code == "proficiency-rule-unavailable");
+        var root = "/api/mechanics/v1/origins/innate-spells/ledger/";
+        async Task<JsonElement> Send(string path, object payload)
+        {
+            using var response = await fixture.Client.SendAsync(fixture.Authenticated(
+                HttpMethod.Post, root + path, JsonContent.Create(payload)));
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("result").GetProperty("state");
+        }
+        var initial = await Send("initialize-preview", new {
+            rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
+            proposal, committedProfile = origin.Profile, character
+        });
+        Assert.Equal(0, initial.GetProperty("revision").GetInt32());
+        Assert.Empty(initial.GetProperty("remainingFreeCasts").EnumerateObject());
+
+        // Level-three subclass content is not being granted or bypassed.
+        // This controlled native request tests only the earned level-dependent
+        // Origin usage calculation and must not require a spell catalog.
+        var advanced = character with { Advancements = [new("class.rogue", 3, "rogue")] };
+        var migrated = await Send("transition-preview", new {
+            rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
+            proposal, committedProfile = origin.Profile, character = advanced,
+            ledger = initial, previousCharacter = character
+        });
+        var pool = Assert.Single(migrated.GetProperty("remainingFreeCasts").EnumerateObject());
+        Assert.Equal(1, pool.Value.GetInt32());
+        var spent = await Send("transition-preview", new {
+            rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
+            proposal, committedProfile = origin.Profile, character = advanced, ledger = migrated,
+            command = new NativeOriginInnateSpellLedgerCommand(
+                NativeOriginInnateSpellLedgerActionKind.SpendFreeCast, 1, pool.Name)
+        });
+        Assert.Equal(0, spent.GetProperty("remainingFreeCasts").GetProperty(pool.Name).GetInt32());
+        var recovered = await Send("transition-preview", new {
+            rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
+            proposal, committedProfile = origin.Profile, character = advanced, ledger = spent,
+            command = new NativeOriginInnateSpellLedgerCommand(NativeOriginInnateSpellLedgerActionKind.LongRest, 2)
+        });
+        Assert.Equal(1, recovered.GetProperty("remainingFreeCasts").GetProperty(pool.Name).GetInt32());
+    }
+
     [Theory]
     [InlineData("species.elf", "trance", 4)]
     [InlineData("species.orc", "relentlessEndurance", 1)]

@@ -1,3 +1,5 @@
 # Trapfinding native identity reconciliation
 
 The retained working Rogue source defines `rogue.trapfinding` inline. Its level-one progression already grants that identity. The native catalog indexes standalone classFeature records, so the inline grant could not be resolved. The native definition has been extracted unchanged into `native/features/classes/rogue/trapfinding.json`, keeping the original ID, name and mechanics, with the class and level taken from the existing progression. The working source is preserved verbatim. The previous equipment qualification divergence remains intact. This is a representation change, not a new class rule or runtime feature implementation.
+
+The final stabilization pass applies the same extraction to `rogue.evasion` (level 2) and `rogue.trap-sense` (level 3). Both already have approved inline mechanics and existing progression grants. Their original IDs, names, mechanics and working source are preserved. This resolves the early feature indexing gap without publishing or inventing a Rogue subclass or implementing attack/damage automation.
