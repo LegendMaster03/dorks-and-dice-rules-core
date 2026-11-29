@@ -195,12 +195,12 @@ public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
             var parent = ReadString(candidate.Definition, "parentClass");
             if (parent is null || !catalog.TryGetById(parent, out var parentRule) ||
                 parentRule?.Category != "class" || !ReadDefinition(parentRule, out var parentDefinition) ||
-                !parentDefinition.TryGetProperty("progression", out var rows) || rows.ValueKind != JsonValueKind.Array)
+                !parentDefinition.TryGetProperty("progression", out var subclassRows) || subclassRows.ValueKind != JsonValueKind.Array)
             {
                 Add("parent-class", "unresolved", "Subclass has no published parent-class progression.");
                 return Finish();
             }
-            var milestones = rows.EnumerateArray().Where(row => ReadBool(row, "subclassMilestone") == true)
+            var milestones = subclassRows.EnumerateArray().Where(row => ReadBool(row, "subclassMilestone") == true)
                 .Select(row => ReadInt(row, "level")).Where(level => level is > 0).Select(level => level!.Value).ToArray();
             if (milestones.Length == 0)
             {
