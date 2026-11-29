@@ -25,6 +25,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var granted = new SortedSet<string>(StringComparer.Ordinal);
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
+        IReadOnlyList<NativeAbilityImprovementChoice>? improvementChoices = null;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -45,7 +46,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             request.AbilityScores.Count > 20 || request.Skills?.Count > 500 ||
             request.Competencies?.Count > 500 || request.DefenseContributions?.Count > 20 ||
             request.ConditionIds?.Count > 64 || request.HitPointGains?.Count > 1000 ||
-            request.CurrentResources?.Count > 200 ||
+            request.CurrentResources?.Count > 200 || request.AbilityImprovements?.Count > 100 ||
+            request.AbilityImprovements?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 80) == true ||
+            !request.AbilityScoresAreBaseInputs && request.AbilityImprovements?.Count > 0 ||
             request.BaseWalkSpeed is < 0 or > maxMagnitude ||
             request.Advancements.Any(a => a?.OccurrenceId?.Length > 128 || a?.ClassId?.Length > 160) ||
             request.SelectedOptions?.Any(id => id?.Length > 160) == true ||
@@ -64,11 +67,18 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 "Character input exceeds bounded numeric or collection limits.");
             return Finish("invalid");
         }
+        var effectiveScores = request.AbilityScores;
+        if (request.AbilityScoresAreBaseInputs)
+        {
+            var allocation = ResolveAbilityImprovements(request, ct);
+            effectiveScores = allocation.Scores;
+            improvementChoices = allocation.Choices;
+        }
         var abilityMods = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in AbilityKeys)
         {
             ct.ThrowIfCancellationRequested();
-            if (!request.AbilityScores.TryGetValue(key, out var score) || score is < 0 or > 1000)
+            if (!effectiveScores.TryGetValue(key, out var score) || score is < 0 or > 1000)
             {
                 values[$"ability.{key}.modifier"] = new("input-required", null, "Valid ability score required.");
                 Issue("ability-required", $"ability.{key}", "Missing or invalid score.");
@@ -375,7 +385,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         // The current native ASI feature defines an entitlement/choice, not
         // an applied allocation. Do not silently treat creation scores as
         // fully composed after a class grants this unresolved improvement.
-        var unallocatedAbilityImprovement = request.AbilityScoresAreBaseInputs && granted.Any(id =>
+        var unallocatedAbilityImprovement = request.AbilityScoresAreBaseInputs &&
+            !(improvementChoices is { Count: > 0 } && improvementChoices.All(choice => choice.Status == "resolved")) && granted.Any(id =>
             id == "class-feature.warlock.ability-score-improvement" ||
             (catalog.TryGetById(id, out var feature) && feature is not null &&
                 Object(feature.Definition, "definition", out var definition) &&
@@ -527,7 +538,89 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status, values.ToFrozenDictionary(StringComparer.Ordinal), granted.ToArray(),
             resources.OrderBy(r => r.Id, StringComparer.Ordinal).ToArray(), required.ToArray(),
             issues.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal).ToArray(),
-            status == "invalid" ? null : NativeTrainingPresentationCatalog.Read(catalog));
+            status == "invalid" ? null : NativeTrainingPresentationCatalog.Read(catalog),
+            status == "invalid" ? null : improvementChoices);
+    }
+
+    /// <summary>
+    /// Evaluate each actual earned improvement occurrence, in class-level order.
+    /// The native feature supplies allowed distributions and its own maximum.
+    /// No feat effects, multiclass order, or unknown ability policy is invented.
+    /// </summary>
+    private (IReadOnlyDictionary<string, int> Scores, IReadOnlyList<NativeAbilityImprovementChoice> Choices)
+        ResolveAbilityImprovements(NativeCharacterRequest request, CancellationToken ct)
+    {
+        var scores = new Dictionary<string, int>(request.AbilityScores, StringComparer.Ordinal);
+        var choices = new List<NativeAbilityImprovementChoice>();
+        foreach (var advancement in request.Advancements)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (advancement is null || advancement.Level < 1 || advancement.Level > 1000 ||
+                string.IsNullOrWhiteSpace(advancement.OccurrenceId) || string.IsNullOrWhiteSpace(advancement.ClassId) ||
+                !catalog.TryGetById(advancement.ClassId, out var entity) || entity is null ||
+                !Object(entity.Definition, "definition", out var definition) ||
+                !Array(definition, "progression", out var rows)) continue;
+            foreach (var row in rows.EnumerateArray().Where(r => Number(r, "level") is > 0)
+                .OrderBy(r => Number(r, "level")))
+            {
+                var level = Number(row, "level")!.Value;
+                if (level > advancement.Level || !Array(row, "featureGrants", out var grants)) continue;
+                foreach (var grant in grants.EnumerateArray())
+                {
+                    if (grant.ValueKind != JsonValueKind.String ||
+                        !catalog.TryGetById(grant.GetString()!, out var feature) || feature is null ||
+                        !Object(feature.Definition, "definition", out var featureDefinition) ||
+                        !Object(featureDefinition, "mechanics", out var mechanics) ||
+                        String(mechanics, "kind") != "asi-or-eligible-feat") continue;
+                    var key = advancement.OccurrenceId + ":" + level;
+                    var selected = request.AbilityImprovements?.GetValueOrDefault(key);
+                    var options = new List<NativeAbilityImprovementOption>();
+                    // Multiple classes have no approved order for cumulative
+                    // allocation. Preserve the required occurrence but withhold it.
+                    var hasDistribution = Array(mechanics, "abilityIncreaseOptions", out var distributions) ||
+                        Array(mechanics, "abilityOptions", out distributions);
+                    var maximum = Number(mechanics, "permanentMaximum");
+                    var noPermanentMaximum = Boolean(mechanics, "noPermanentAbilityMaximum") == true ||
+                        mechanics.TryGetProperty("permanentMaximum", out var cap) && cap.ValueKind == JsonValueKind.Null;
+                    if (request.Advancements.Count == 1 && hasDistribution &&
+                        (maximum is > 0 || noPermanentMaximum))
+                    {
+                        var limit = Math.Min(maximum ?? 1000, 1000);
+                        bool Fits(string ability, int increment) =>
+                            scores.TryGetValue(ability, out var score) && score >= 0 && score <= limit - increment;
+                        bool Allows(params int[] distribution) => distributions.EnumerateArray().Any(value =>
+                            value.ValueKind == JsonValueKind.Array &&
+                            value.GetArrayLength() == distribution.Length &&
+                            value.EnumerateArray().Zip(distribution).All(pair =>
+                                pair.First.ValueKind == JsonValueKind.Number &&
+                                pair.First.TryGetInt32(out var amount) && amount == pair.Second));
+                        string Label(string ability) => char.ToUpperInvariant(ability[0]) + ability[1..];
+                        for (var i = 0; i < AbilityKeys.Length; i++)
+                        {
+                            var first = AbilityKeys[i];
+                            if (Allows(2) && Fits(first, 2))
+                                options.Add(new(first + "," + first, "+2 " + Label(first)));
+                            if (!Allows(1, 1) || !Fits(first, 1)) continue;
+                            for (var j = i + 1; j < AbilityKeys.Length; j++)
+                            {
+                                var second = AbilityKeys[j];
+                                if (Fits(second, 1))
+                                    options.Add(new(first + "," + second, "+1 " + Label(first) + ", +1 " + Label(second)));
+                            }
+                        }
+                    }
+                    var valid = options.Any(option => option.Value == selected);
+                    // Missing or invalid choices do not partially establish a
+                    // final score. The caller below withholds dependent totals.
+                    if (valid)
+                        foreach (var ability in selected!.Split(',')) scores[ability]++;
+                    choices.Add(new(key, advancement.ClassId, level,
+                        valid ? "resolved" : options.Count == 0 ? "source-unavailable" :
+                        selected is null ? "incomplete" : "invalid", options, selected));
+                }
+            }
+        }
+        return (scores, choices);
     }
 
     private static bool Object(JsonElement element, string name, out JsonElement result)
