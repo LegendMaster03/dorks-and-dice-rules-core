@@ -67,6 +67,25 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 "Character input exceeds bounded numeric or collection limits.");
             return Finish("invalid");
         }
+        IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
+        if (request.IncludeManualConditionBaselines)
+        {
+            // An unknown linked condition is no more executable than a
+            // custom reminder. Do not ignore a published condition with an
+            // unresolved typed effect; only absent identities are manual.
+            var nativeConditions = new List<string>();
+            foreach (var id in conditionIds.Distinct(StringComparer.Ordinal))
+            {
+                if (!string.IsNullOrWhiteSpace(id) &&
+                    catalog.TryGetById(id, out var condition) && condition is not null &&
+                    condition.Category is ("condition" or "leveled-condition"))
+                    nativeConditions.Add(id);
+                else
+                    Issue("condition-manual-adjudication", id ?? "",
+                        "No native condition definition; calculated values exclude its manually adjudicated effects.");
+            }
+            conditionIds = nativeConditions;
+        }
         var effectiveScores = request.AbilityScores;
         if (request.AbilityScoresAreBaseInputs)
         {
@@ -266,7 +285,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         if (request.BaseWalkSpeed is int walkSpeed)
         {
             var projectedSpeed = NativeConditionEffects.WalkSpeed(catalog,
-                request.ConditionIds ?? [], walkSpeed);
+                conditionIds, walkSpeed);
             values["movement.walk"] = projectedSpeed.Result;
             issues.AddRange(projectedSpeed.Issues);
         }
@@ -288,7 +307,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 foreach (var profile in Enum.GetValues<NativeDefenseProfile>())
                 {
                     var result = NativeConditionEffects.ArmorClass(catalog,
-                        request.ConditionIds ?? [], profile, contributions);
+                        conditionIds, profile, contributions);
                     var profileId = profile switch {
                         NativeDefenseProfile.Normal => "normal",
                         NativeDefenseProfile.Touch => "touch",
@@ -457,7 +476,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             Issue("hit-point-input-required", "hit-points", "Per-level hit point gains required; no assumed dice rolls.");
 
         NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog,
-            request.ConditionIds ?? [], values, issues);
+            conditionIds, values, issues);
         if (unallocatedAbilityImprovement)
         {
             foreach (var key in values.Keys.Where(key => key.StartsWith("ability.", StringComparison.Ordinal) ||
