@@ -129,6 +129,28 @@ public sealed class NativeAdvancementEligibilityTests
             result => Assert.Equal("invalid", result.Status));
     }
 
+    [Fact]
+    public void PublishedSubclassRequiresParentMilestoneAndGrantsIndexedFeatures()
+    {
+        using var fixture = new Fixture();
+        var service = new NativeAdvancementEligibility(fixture.Catalog);
+        var candidate = fixture.Candidate("subclass.secondary.demo", 0);
+        Assert.Equal("ineligible", service.Evaluate(candidate).Status);
+        var atMilestone = candidate.Character with
+        {
+            Advancements = [new NativeAdvancement("class.secondary", 1, "secondary")]
+        };
+        Assert.Equal("eligible", service.Evaluate(candidate with { Character = atMilestone }).Status);
+        Assert.Equal("unresolved", service.Evaluate(candidate with
+        {
+            CandidateId = "subclass.secondary.unpublished-feature", Character = atMilestone
+        }).Status);
+        Assert.Equal("ineligible", service.Evaluate(candidate with
+        {
+            Character = atMilestone with { SelectedOptions = ["subclass.secondary.alternate"] }
+        }).Status);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(),
@@ -148,12 +170,17 @@ public sealed class NativeAdvancementEligibilityTests
                     {"level":2,"invocationsElectiveTotal":2}
                   ]}},
                   {"id":"class.secondary","name":"Secondary","kind":"class","definition":{"progression":[
-                    {"level":1}
+                    {"level":1,"subclassMilestone":true}
                   ]}}
                 ]
                 """);
             File.WriteAllText(Path.Combine(dir, "native", "options.json"), """
                 [
+                  {"id":"subclass.secondary.demo","name":"Demo","kind":"subclass","parentClass":"class.secondary","definition":{"progression":[{"level":1,"featureGrants":["class-feature.secondary.demo"]}]}},
+                  {"id":"subclass.secondary.alternate","name":"Alternate","kind":"subclass","parentClass":"class.secondary","definition":{"progression":[{"level":1,"featureGrants":["class-feature.secondary.alternate"]}]}},
+                  {"id":"subclass.secondary.unpublished-feature","name":"Incomplete","kind":"subclass","parentClass":"class.secondary","definition":{"progression":[{"level":1,"featureGrants":["class-feature.secondary.missing"]}]}},
+                  {"id":"class-feature.secondary.demo","name":"Demo Feature","kind":"classFeature","parentClass":"class.secondary","parentSubclass":"subclass.secondary.demo","classLevel":1,"definition":{}},
+                  {"id":"class-feature.secondary.alternate","name":"Alternate Feature","kind":"classFeature","parentClass":"class.secondary","parentSubclass":"subclass.secondary.alternate","classLevel":1,"definition":{}},
                   {"id":"patron.warlock.fiend","name":"Fiend","kind":"patron","parentClass":"class.warlock","availableAtWarlockLevel":1},
                   {"id":"patron.warlock.other","name":"Other","kind":"patron","parentClass":"class.warlock","availableAtWarlockLevel":1},
                   {"id":"pact.warlock.chain","name":"Chain","kind":"pact","parentClass":"class.warlock","availableAtWarlockLevel":1},
