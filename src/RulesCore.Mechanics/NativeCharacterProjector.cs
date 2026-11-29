@@ -520,6 +520,16 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             foreach (var entry in NativeTrainingPresentationCatalog.Read(catalog)
                 .Where(entry => entry.Kind == "competency"))
                 effectiveCompetencies.TryAdd(entry.Id, new());
+            foreach (var (id, state) in effectiveCompetencies)
+            {
+                // The editable allocation is separate from earned ranks. Core computes
+                // the remaining allocation allowance before capping the effective level.
+                if (unresolvedCompetencies.Contains(id)) continue;
+                var allocated = request.Competencies.GetValueOrDefault(id)?.Ranks ?? 0;
+                var earned = Math.Max(0, state.Ranks - allocated);
+                values[$"{id}.allocation-maximum"] = new("resolved",
+                    Math.Max(0, NativeCompetencyRankNames.MaximumLevel - earned));
+            }
             ProjectSkillGroup("competency", effectiveCompetencies, proficiency);
             foreach (var id in unresolvedCompetencies.Where(effectiveCompetencies.ContainsKey))
                 foreach (var suffix in new[] { ".level", ".proficient", ".total" })
@@ -781,7 +791,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 // for the explicit activity-specific check contract.
                 if (prefix == "competency")
                 {
-                    values[$"{id}.level"] = new("resolved", state.Ranks);
+                    var level = NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks);
+                    values[$"{id}.level"] = new("resolved", level,
+                        LevelName: NativeCompetencyRankNames.ForRank(level),
+                        MaximumLevel: NativeCompetencyRankNames.MaximumLevel);
                     values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
                     if (state.Ability is null)
                     {
@@ -802,7 +815,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     values[$"{id}.total"] = new("unsupported", null, "Proficiency bonus unresolved.");
                     continue;
                 }
-                values[$"{id}.total"] = new("resolved", checked(abilityValue + state.Ranks +
+                values[$"{id}.total"] = new("resolved", checked(abilityValue + (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : state.Ranks) +
                     (state.Proficient ? prof!.Value : 0) + state.MiscModifier));
             }
             // Composite children are calculated first, parent modifiers afterwards.

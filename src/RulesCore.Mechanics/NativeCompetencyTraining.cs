@@ -232,6 +232,10 @@ public static class NativeCompetencyTraining
             .ThenBy(resolution => resolution.OccurrenceId, StringComparer.Ordinal)
             .ToArray();
 
+        // Preserve the source occurrences and their audit results, but expose only
+        // the effective level to downstream prerequisites and character projections.
+        foreach (var id in training.Keys.ToArray())
+            training[id] = training[id] with { Ranks = NativeCompetencyRankNames.CapEffectiveLevel(training[id].Ranks) };
         return issues.Count == 0
             ? new("resolved", training, [], orderedResolutions)
             : new("invalid", new Dictionary<string, NativeCompetencyTrainingState>(),
@@ -256,7 +260,7 @@ public static class NativeCompetencyTraining
 
         var state = training.GetValueOrDefault(prerequisite.CompetencyId)
             ?? new NativeCompetencyTrainingState(0, false);
-        var satisfied = state.Ranks >= prerequisite.MinimumRanks &&
+        var satisfied = NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) >= prerequisite.MinimumRanks &&
             (!prerequisite.RequiresProficiency || state.Proficient);
         return new(satisfied ? "satisfied" : "not-satisfied", satisfied);
     }

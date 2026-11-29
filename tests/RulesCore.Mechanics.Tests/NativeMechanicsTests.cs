@@ -524,6 +524,21 @@ public sealed class NativeMechanicsTests
         Assert.Equal(1, result.Values["competency.smithing.proficient"].Value);
         Assert.Equal(6, result.Values["competency.smithing.total"].Value);
         Assert.Equal(0, result.Values["competency.alchemy.level"].Value);
+        Assert.Equal("Artisan", result.Values["competency.smithing.level"].LevelName);
+        Assert.Equal(NativeCompetencyRankNames.MaximumLevel, result.Values["competency.smithing.level"].MaximumLevel);
+        Assert.Equal(4, result.Values["competency.smithing.allocation-maximum"].Value);
+        Assert.Equal("Untrained", result.Values["competency.alchemy.level"].LevelName);
+        var capped = projector.Project(input with
+        {
+            Competencies = new Dictionary<string, NativeSkillTraining>
+            {
+                ["competency.smithing"] = new(Ranks: 5, Ability: "strength")
+            }
+        });
+        Assert.Equal(6, capped.Values["competency.smithing.level"].Value);
+        Assert.Equal("Grandmaster", capped.Values["competency.smithing.level"].LevelName);
+        Assert.Equal(8, capped.Values["competency.smithing.total"].Value);
+        Assert.Equal(4, capped.Values["competency.smithing.allocation-maximum"].Value);
         var suppressed = projector.Project(input with { SuppressedCompetencyProficiencies = ["competency.smithing"] });
         Assert.Equal(4, suppressed.Values["competency.smithing.level"].Value);
         Assert.Equal(0, suppressed.Values["competency.smithing.proficient"].Value);

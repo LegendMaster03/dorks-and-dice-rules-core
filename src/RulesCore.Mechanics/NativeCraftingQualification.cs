@@ -4,11 +4,13 @@ namespace RulesCore.Mechanics;
 /// Competency ranks are the progression: 0 Untrained, 1 Apprentice,
 /// 2 Journeyman, 3 Expert, 4 Artisan, 5 Master, 6 Grandmaster.
 /// The named milestones do not create a second progression track.
-/// Higher accumulated ranks retain Grandmaster capability without changing
-/// the separate character-grant aggregation or imposing a new gameplay cap.
+/// Grandmaster is the provisional maximum effective Competency level.
 /// </summary>
 public static class NativeCompetencyRankNames
 {
+    public const int MaximumLevel = 6;
+    public static int CapEffectiveLevel(int rank) => Math.Min(rank, MaximumLevel);
+
     public static string? ForRank(int rank) => rank switch
     {
         0 => "Untrained",
@@ -17,7 +19,7 @@ public static class NativeCompetencyRankNames
         3 => "Expert",
         4 => "Artisan",
         5 => "Master",
-        >= 6 and <= 1_000_000 => "Grandmaster",
+         >= MaximumLevel and <= 1_000_000 => "Grandmaster",
         _ => null
     };
 }
