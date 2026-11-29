@@ -123,6 +123,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
         var invalid = false;
         var unavailable = false;
         var needsChoices = false;
+        var sourcesValidated = false;
         void Invalid(string code, string path, string detail)
         { invalid = true; issues.Add(new(code, path, detail)); }
         void Unavailable(string code, string path, string detail)
@@ -140,7 +141,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
                             CompetencyOccurrence(grant), grant.TargetId, grant.Ranks, grant.Proficient)).ToArray(),
                     equipment, equipmentReplacements.ToArray(), items.ToArray(), currency.ToArray()) : null;
-            var localTraining = resolveIndependentTraining && !invalid && authorization is not null
+            var localTraining = resolveIndependentTraining && sourcesValidated && authorization is not null
                 ? grants.Where((grant, index) => !pendingDuplicateSkills.Contains(index) &&
                     grant.Kind is ("skill-training" or "competency-training")).ToArray() : null;
             // Apply the existing native default duplicate-proficiency rule to
@@ -188,6 +189,11 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             return Finish();
         }
 
+        // Only structurally validated, occurrence-bound sources can provide
+        // local training. An invalid or stale choice encountered below never
+        // contributes a grant, but does not erase independent fixed benefits.
+        // The full result remains invalid and cannot acquire inventory.
+        sourcesValidated = true;
         foreach (var entity in definitions)
         {
             var source = new NativeLifeExperienceSource(entity.Id,
