@@ -24,6 +24,7 @@ The following paths are relative to the appropriate `/api/**/mechanics/v1` base:
 | POST | `/characters/equipment-proficiencies`, `/characters/equipment-proficiencies/coverage` | Equipment qualification grants and coverage |
 | POST | `/characters/equipment-training`, `/characters/equipment-training/coverage` | Equipment training and Weapon Mastery eligibility |
 | POST | `/advancements/eligibility` | Native acquisition eligibility |
+| POST | `/advancements/eligibility/batch` | Ordered acquisition eligibility for up to 100 distinct candidates against one native character snapshot |
 | POST | `/characters/project` | Native character mechanics projection |
 | GET | `/origins/methods` | Authored method identities, optional creature-type defaults, executable transport scope |
 | GET | `/origins/presets` | Species/Ancestry hierarchy, selectability and authored acquisition metadata |
@@ -41,6 +42,8 @@ The following paths are relative to the appropriate `/api/**/mechanics/v1` base:
 | POST | `/resources/resolve` | Resource expenditure or recovery |
 
 The private mechanics surface additionally maps `GET /catalog/rules` and `POST /catalog/resolve`. Newer or incomplete mechanics must be verified against code and tests rather than inferred from this navigation table.
+
+The batch eligibility route uses the same authenticated mechanics boundary and native evaluator as the single-candidate route. Submit `rulesetId`, `fingerprint`, `character`, and `candidateIds` (1–100 distinct IDs). The response is an array of ordinary eligibility results in request order, including ineligible and unresolved candidates. A stale outer or character fingerprint returns HTTP 409; malformed candidate lists return HTTP 400. It is a read-only decision and does not grant features or change character state. Use a separate batch for each prospective replacement state; the caller excludes only the selection being replaced. Supply hit-die results to the existing single-class acquisition route, not the option-discovery batch.
 
 ## Character Origins preview contracts
 
