@@ -38,7 +38,13 @@ public static class NativeOriginPrimaryProjectionCoverage
         "savingThrow", "damage", "area", "areaFrom",
         // Authored rest duration and scoped sleep immunity are not
         // unconditional modifiers to primary values or Skill ranks.
-        "longRestHours", "sleepRequired", "magicalSleep"
+        "longRestHours", "sleepRequired", "magicalSleep",
+        // Reviewed scoped roll, traversal, perception and attack mechanics.
+        // Coverage concerns the unmodified primary numeric profile, not
+        // executable rerolls, contextual advantage, or alternate movement.
+        "reroll", "fearSavingThrowAdvantage", "occupiedSpaceTraversal",
+        "requiresSight", "suspendsTrait", "invisibility", "naturalWeapons", "wingMobility",
+        "grantsExtraAttacks", "grantsBonusActionAttack", "grantsSpecialShove"
     };
 
     public static View Project(NativeCatalogSnapshot catalog, NativeOriginConstructionResult origin)
@@ -232,6 +238,7 @@ public static class NativeOriginPrimaryProjectionCoverage
                     // adjustments to maximum HP or primary check values.
                     case "sense" when property.Value.ValueKind == JsonValueKind.String &&
                         property.Value.GetString() == "tremorsense":
+                    case "rangeFeet" when effect.TryGetProperty("reroll", out _):
                     case "durationMinutes" when effect.TryGetProperty("sense", out var sense) &&
                         sense.ValueKind == JsonValueKind.String && sense.GetString() == "tremorsense":
                     case "hitDieHealing" when property.Value.ValueKind == JsonValueKind.Object &&
