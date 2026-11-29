@@ -381,6 +381,36 @@ public static class NativeMechanicsEndpoints
                 : Results.Ok(result);
         });
 
+        // Catalog-option presentation may need dozens of candidate decisions for
+        // the same character. Evaluate against one snapshot, without issuing an
+        // independent HTTP request and timing header for every visible option.
+        group.MapPost("/advancements/eligibility/batch", (NativeEligibilityBatchRequest request,
+            NativeCatalogStore store, HttpContext context) =>
+        {
+            var start = Stopwatch.GetTimestamp();
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (request is null || request.Character is null)
+                return Error(400, "invalid_eligibility_request");
+            if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
+                request.Character.RulesetId != catalog.RulesetId ||
+                request.Character.Fingerprint != catalog.Fingerprint)
+                return Error(409, "ruleset_version_mismatch");
+            try
+            {
+                var results = new NativeAdvancementEligibility(catalog)
+                    .EvaluateBatch(request, context.RequestAborted);
+                Timing(context, "native-advancement-eligibility-batch", start);
+                // Ineligible and unresolved candidates are individual results,
+                // not a failure of the whole discovery operation.
+                return Results.Ok(results);
+            }
+            catch (ArgumentException)
+            {
+                return Error(400, "invalid_eligibility_batch");
+            }
+        });
+
         group.MapPost("/characters/project", (NativeCharacterRequest request,
             NativeCatalogStore store, HttpContext context) =>
         {
