@@ -392,7 +392,14 @@ public static class NativeCharacterSheetResolver
         SelectedOptions = source.SelectedOptions is null
             ? null : Array.AsReadOnly(source.SelectedOptions.ToArray()),
         ConditionIds = source.ConditionIds is null
-            ? null : Array.AsReadOnly(source.ConditionIds.ToArray())
+            ? null : Array.AsReadOnly(source.ConditionIds.ToArray()),
+        AbilityImprovements = source.AbilityImprovements?.ToFrozenDictionary(StringComparer.Ordinal),
+        ClassSkillSelections = source.ClassSkillSelections?.ToFrozenDictionary(StringComparer.Ordinal),
+        SuppressedSkillProficiencies = source.SuppressedSkillProficiencies is null
+            ? null : Array.AsReadOnly(source.SuppressedSkillProficiencies.ToArray()),
+        EarnedSkillProficiencies = source.EarnedSkillProficiencies is null
+            ? null : Array.AsReadOnly(source.EarnedSkillProficiencies.ToArray()),
+        SkillDuplicateSelections = source.SkillDuplicateSelections?.ToFrozenDictionary(StringComparer.Ordinal)
     };
 
     /// <summary>

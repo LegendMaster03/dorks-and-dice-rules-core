@@ -25,7 +25,9 @@ internal static class NativeClassSkillTraining
         {
             issues.Add(new("class-skill-multiclass-unresolved", "advancements",
                 "Class Skill selection for multiclass entry requires a native policy."));
-            return new(skills, choices, issues);
+            // Keep the initial class's already earned choices. The ordered
+            // history identifies the starting class; entering-class benefits
+            // remain a separate unresolved dependency.
         }
         if (request.Advancements.Count == 0) return new(skills, choices, issues);
         var advancement = request.Advancements[0];

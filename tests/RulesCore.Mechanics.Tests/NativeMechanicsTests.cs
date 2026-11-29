@@ -380,6 +380,47 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void EnteringAnotherClassDoesNotEraseStartingClassSkillTraining()
+    {
+        using var fixture = new NativeFixture(secondClass: true);
+        var input = fixture.Input() with {
+            Advancements = [new("class.demo", 3, "class-a"), new("class.secondary", 1, "class-b")],
+            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot" }
+        };
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
+        Assert.Equal("resolved", Assert.Single(result.ClassSkillChoices!).Status);
+        Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
+        Assert.Equal(4, result.Values["skill.spot.total"].Value);
+        Assert.Contains(result.Issues, issue => issue.Code == "class-skill-multiclass-unresolved");
+    }
+
+    [Fact]
+    public void CrossSourceSkillDuplicatePreservesOriginalAndResolvesReplacement()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with {
+            EarnedSkillProficiencies = [
+                new("origin", "origin-a", "skill.spot"),
+                new("background", "background-b", "skill.spot")],
+            ClassSkillSelections = new Dictionary<string, string>()
+        };
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var pending = projector.Project(input);
+        var choice = Assert.Single(pending.SkillDuplicateChoices!);
+        Assert.Equal("incomplete", choice.Status);
+        Assert.Equal(4, pending.Values["skill.spot.total"].Value);
+        Assert.False(pending.Values.ContainsKey("skill.perform-act.total"));
+        Assert.Contains(choice.Options, option => option.Value == "skill.perform-act");
+        var resolved = projector.Project(input with {
+            SkillDuplicateSelections = new Dictionary<string, string> { [choice.Key] = "skill.perform-act" }
+        });
+        Assert.Equal("resolved", Assert.Single(resolved.SkillDuplicateChoices!).Status);
+        Assert.Equal(4, resolved.Values["skill.spot.total"].Value);
+        Assert.Equal(3, resolved.Values["skill.perform-act.total"].Value);
+        Assert.Contains(resolved.EffectiveSkillGrants!, grant => grant.SkillId == "skill.perform-act");
+    }
+
+    [Fact]
     public void FourDefenseProfilesPreserveApprovedDifferences()
     {
         var parts = new Dictionary<string, int> {
