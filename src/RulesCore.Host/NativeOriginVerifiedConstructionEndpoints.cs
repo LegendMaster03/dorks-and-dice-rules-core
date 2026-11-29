@@ -5,9 +5,9 @@ namespace RulesCore.Host;
 
 /// <summary>
 /// Verify actor access to the proposed new character and the exact current
-/// revisions of all referenced biological parents (including an empty set for
-/// native-only donors). Even an empty set requires verified creation access. Only an authoritative
-/// application store may provide these records, never submitted profile JSON.
+/// revisions of referenced persisted biological parents. Native catalog donors
+/// need no character-source provider; the authenticated Character Sheet owns
+/// authorization to persist the resulting proposal.
 /// </summary>
 public interface INativeOriginHostBiologicalAuthorityProvider
 {
@@ -101,21 +101,29 @@ public static partial class NativeOriginApiEndpoints
                 return Error(400, "verified_parent_revision_required");
 
             var provider = services.GetService<INativeOriginHostBiologicalAuthorityProvider>();
-            if (provider is null) return Error(422, "biological_authority_unavailable");
-            var verified = await provider.VerifyRequestAsync(actor.UserId, request,
-                sources, context.RequestAborted);
-            // Require one independently loaded exact current record per requested
-            // parent. No fallback to a caller-supplied snapshot or stale revision.
-            if (verified is null || verified.Count != sources.Length ||
-                verified.Any(record => record?.Profile is null ||
-                    string.IsNullOrWhiteSpace(record.Revision)) ||
-                sources.Any(source => verified.Count(record =>
-                    record.Profile.Id == source.Id && record.Revision == source.Version) != 1))
-                return Error(422, "biological_parent_unverified");
+            IReadOnlyList<NativeOriginVerifiedManifestedContributor> verified = [];
+            INativeOriginFeatChoiceAuthority? featAuthority = null;
+            // Native donors contain no private character data. An authenticated
+            // Sheet request may evaluate them without a second signing secret.
+            // The Sheet still checks ownership and CAS before persisting.
+            if (sources.Length != 0 || request.CreationEvidence is not null)
+            {
+                if (provider is null) return Error(422, "biological_authority_unavailable");
+                var records = await provider.VerifyRequestAsync(actor.UserId, request,
+                    sources, context.RequestAborted);
+                // Persisted parents still require exact, access-checked records.
+                if (records is null || records.Count != sources.Length ||
+                    records.Any(record => record?.Profile is null ||
+                        string.IsNullOrWhiteSpace(record.Revision)) ||
+                    sources.Any(source => records.Count(record =>
+                        record.Profile.Id == source.Id && record.Revision == source.Version) != 1))
+                    return Error(422, "biological_parent_unverified");
+                verified = records;
+                featAuthority = await provider.VerifyChoicesAsync(actor.UserId, request, context.RequestAborted);
+            }
 
             var scope = new NativeTableDecisionScope("character", request.CharacterId.ToString("D"));
             var parentAuthority = new VerifiedParentAuthority(scope, verified);
-            var featAuthority = await provider.VerifyChoicesAsync(actor.UserId, request, context.RequestAborted);
             var result = new NativeOriginFirstPartyChoiceEvaluator(catalog).EvaluateVerifiedMixed(
                 new NativeOriginConstructionRequest(proposal, scope,
                     AutoManifestDirectDefaults: false,
@@ -132,6 +140,9 @@ public static partial class NativeOriginApiEndpoints
                 previewOnly = true,
                 committed = false,
                 parentRevisions = sources.Select(source => new { profileId = source.Id, revision = source.Version }),
+                intrinsics = NativeOriginApprovedMixedIntrinsicProjector.Project(result),
+                vision = NativeOriginVisionProjector.ProjectApprovedMixed(catalog, result),
+                primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, result),
                 result
             });
         });

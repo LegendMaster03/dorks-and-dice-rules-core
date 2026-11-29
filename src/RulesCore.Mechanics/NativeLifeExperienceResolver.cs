@@ -77,7 +77,8 @@ public sealed record NativeLifeExperienceResult(
     IReadOnlyList<NativeLifeExperienceItemIntent> StartingItems,
     IReadOnlyList<NativeLifeExperienceCurrency> Currency,
     IReadOnlyList<NativeIssue> Issues,
-    NativeLifeExperienceEarnedProjection? EarnedProjection);
+    NativeLifeExperienceEarnedProjection? EarnedProjection,
+    IReadOnlyList<NativeLifeExperienceGrant>? ResolvedTrainingGrants = null);
 
 /// <summary>
 /// Source-local selection and grant derivation over the native snapshot. The
@@ -97,7 +98,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
         (proposal.StartingItemIds?.All(pair => ValidKey(pair.Key) && ValidId(pair.Value)) ?? true);
 
     public NativeLifeExperienceResult Resolve(NativeLifeExperienceProposal proposal,
-        NativeLifeExperienceAuthorization? authorization = null)
+        NativeLifeExperienceAuthorization? authorization = null, bool resolveIndependentTraining = false)
     {
         var sources = new List<NativeLifeExperienceSource>();
         var choices = new List<NativeLifeExperienceChoice>();
@@ -107,6 +108,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
         var currency = new List<NativeLifeExperienceCurrency>();
         var equipmentReplacements = new List<NativeLifeExperienceEquipmentReplacement>();
         var issues = new List<NativeIssue>();
+        var pendingDuplicateSkills = new HashSet<int>();
         var seenChoices = new HashSet<string>(StringComparer.Ordinal);
         var seenItems = new HashSet<string>(StringComparer.Ordinal);
         var definitions = new List<NativeRuleEntity>();
@@ -127,7 +129,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 unavailable ? "unavailable" : "resolved";
             // No partial earned projection. Stateless calculation also never
             // authorizes acquisition, even when every choice is decidable.
-            var earned = status == "resolved" && authorization is not null && equipment?.Status == "resolved"
+            var earned = !resolveIndependentTraining && status == "resolved" && authorization is not null && equipment?.Status == "resolved"
                 ? new NativeLifeExperienceEarnedProjection(grants.ToArray(),
                     grants.Where(grant => grant.Kind == "competency-training")
                         .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
@@ -137,7 +139,13 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 invalid ? [] : grants.ToArray(), invalid ? null : equipment,
                 invalid ? [] : equipmentReplacements.ToArray(),
                 invalid ? [] : items.ToArray(), invalid ? [] : currency.ToArray(),
-                issues.ToArray(), earned);
+                issues.ToArray(), earned,
+                // A source-local training view is not an inventory acquisition
+                // plan or whole-character composition. Unresolved duplicate
+                // replacements cannot issue another proficiency.
+                resolveIndependentTraining && !invalid && authorization is not null
+                    ? grants.Where((grant, index) => !pendingDuplicateSkills.Contains(index) &&
+                        grant.Kind is ("skill-training" or "competency-training")).ToArray() : null);
         }
 
         if (!ValidProposal(proposal))
@@ -262,6 +270,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 skillTargets.Add(alternative[0]);
                 grants[index] = grant with { TargetId = alternative[0], OriginalTargetId = grant.TargetId };
             }
+            else pendingDuplicateSkills.Add(index);
         }
         // The approved specific-tool replacement is an Origin selection,
         // not a change to binary equipment coverage. Ask the common resolver

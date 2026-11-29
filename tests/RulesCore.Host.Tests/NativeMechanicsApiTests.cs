@@ -685,6 +685,26 @@ public sealed class NativeMechanicsApiTests
         Assert.Empty(answer.GetProperty("result")
             .GetProperty("state").GetProperty("remainingFreeCasts").EnumerateObject());
 
+        const string transition = "/api/mechanics/v1/origins/innate-spells/ledger/transition-preview";
+        var ledger = answer.GetProperty("result").GetProperty("state");
+        object Rest(long expectedRevision) => new
+        {
+            rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
+            proposal, committedProfile = origin.Profile, character, ledger,
+            command = new NativeOriginInnateSpellLedgerCommand(
+                NativeOriginInnateSpellLedgerActionKind.LongRest, expectedRevision)
+        };
+        using var recovered = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Post, transition, JsonContent.Create(Rest(0))));
+        Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        var recovery = await recovered.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, recovery.GetProperty("result").GetProperty("state").GetProperty("revision").GetInt32());
+        using var staleRecovery = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Post, transition, JsonContent.Create(Rest(1))));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, staleRecovery.StatusCode);
+        using var deniedRecovery = await fixture.Client.PostAsJsonAsync(transition, Rest(0));
+        Assert.Equal(HttpStatusCode.Unauthorized, deniedRecovery.StatusCode);
+
         // The direct bootstrap handler must reject malformed keys before
         // first-party choice normalization just like the ordinary preview.
         // Even a valid committed profile cannot justify malformed transport.
@@ -967,6 +987,56 @@ public sealed class NativeMechanicsApiTests
             { ManifestedProfile = provider.Parent.Underlying }] };
         Assert.Equal(HttpStatusCode.BadRequest,
             (await Send(forged, SupernaturalCharacter, catalog.Fingerprint)).Item1);
+    }
+
+    [Fact]
+    public async Task NativeOnlyBiologicalPreviewDoesNotRequireSigningProvider()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, dm: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var draft = new NativeOriginProposal("unsigned-native-donors", NativeOriginIntent.Mixed,
+            new("rule.creature-origination", "biological"),
+            [new("orc", new(NativeOriginInputKind.BiologicalParent),
+                new(NativeOriginSourceKind.Native, "species.orc")),
+             new("human", new(NativeOriginInputKind.BiologicalParent),
+                new(NativeOriginSourceKind.Native, "species.human"))], [], []);
+        async Task<(HttpStatusCode, JsonElement)> Send(NativeOriginProposal proposal)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Post,
+                "/api/mechanics/v1/origins/biological/verified-preview", JsonContent.Create(new
+                {
+                    characterId = SupernaturalCharacter, rulesetId = catalog.RulesetId,
+                    fingerprint = catalog.Fingerprint, proposal
+                }));
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+        var (discoveryStatus, discovery) = await Send(draft);
+        Assert.Equal(HttpStatusCode.OK, discoveryStatus);
+        Assert.False(discovery.GetProperty("committed").GetBoolean());
+        var offers = discovery.GetProperty("result").GetProperty("evaluatedProposal")
+            .GetProperty("candidates").Deserialize<NativeOriginCandidate[]>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        var foundation = offers.Where(x => x.ContributorId == "orc" &&
+            x.Identity.IntrinsicSlotId is "creatureType" or "size" or "walkingSpeedFeet").ToArray();
+        Assert.Equal(3, foundation.Length);
+        var selected = draft with
+        {
+            Manifestations = foundation.Select((x, i) =>
+                new NativeOriginManifestation("foundation-" + i, x.Id, SelectedValue: x.OfferedValue)).ToArray(),
+            BiologicalTransmission = new(foundation.Select(x => x.Id).ToArray())
+        };
+        var (status, body) = await Send(selected);
+        Assert.Equal(HttpStatusCode.OK, status);
+        var result = body.GetProperty("result");
+        Assert.Equal((int)NativeOriginConstructionStatus.Authorized, result.GetProperty("status").GetInt32());
+        Assert.Equal("within-allowance", result.GetProperty("creationAllocation").GetProperty("status").GetString());
+        Assert.False(body.GetProperty("committed").GetBoolean());
+        var parent = draft with { Contributors = [new("parent", new(NativeOriginInputKind.BiologicalParent),
+            new(NativeOriginSourceKind.ManifestedProfile, "private-profile", "revision-1"))] };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(parent)).Item1);
     }
 
     [Fact]
@@ -3941,6 +4011,35 @@ public sealed class NativeMechanicsApiTests
         var eligibility = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("eligible", eligibility.GetProperty("status").GetString());
         Assert.True(eligibility.GetProperty("eligible").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ActualWarlockBatchUsesNativePrerequisitesAndRejectsStaleSnapshot()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        var fingerprint = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!.Fingerprint;
+        const string path = "/api/mechanics/v1/advancements/eligibility/batch";
+        var character = new { rulesetId = "first-party-001", fingerprint,
+            abilityScores = new { strength = 8, dexterity = 14, constitution = 14,
+                intelligence = 12, wisdom = 10, charisma = 16 },
+            advancements = new[] { new { classId = "class.warlock", level = 1, occurrenceId = "warlock" } },
+            selectedOptions = Array.Empty<string>() };
+        string[] candidateIds = ["patron.warlock.fiend", "pact.warlock.chain",
+            "invocation.eldritch-mind", "invocation.devils-sight"];
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            path, JsonContent.Create(new { rulesetId = "first-party-001", fingerprint, character, candidateIds })));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(candidateIds, result.EnumerateArray().Select(r => r.GetProperty("candidateId").GetString()));
+        Assert.Equal(new[] { "eligible", "eligible", "eligible", "ineligible" },
+            result.EnumerateArray().Select(r => r.GetProperty("status").GetString()));
+        using var stale = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            path, JsonContent.Create(new { rulesetId = "first-party-001", fingerprint = "stale", character, candidateIds })));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var anonymous = await fixture.Client.PostAsJsonAsync(path,
+            new { rulesetId = "first-party-001", fingerprint, character, candidateIds });
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 
     [Fact]

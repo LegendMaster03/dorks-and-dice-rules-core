@@ -155,13 +155,24 @@ public static partial class NativeOriginApiEndpoints
     /// </summary>
     public sealed record DirectInnateSpellLedgerBootstrapRequest(
         string RulesetId, string Fingerprint, NativeOriginProposal Proposal,
-        NativeOriginProfile CommittedProfile, NativeCharacterRequest Character);
+        NativeOriginProfile CommittedProfile, NativeCharacterRequest Character,
+        NativeOriginInnateSpellLedgerState? Ledger = null,
+        NativeOriginInnateSpellLedgerCommand? Command = null,
+        NativeCharacterRequest? PreviousCharacter = null);
 
     public static void MapNativeDirectInnateSpellLedgerBootstrap(this RouteGroupBuilder group)
     {
         group.MapPost("/origins/innate-spells/ledger/initialize-preview", (
             DirectInnateSpellLedgerBootstrapRequest request,
             NativeCatalogStore store, HttpContext context) =>
+            Evaluate(request, store, context, false));
+        group.MapPost("/origins/innate-spells/ledger/transition-preview", (
+            DirectInnateSpellLedgerBootstrapRequest request,
+            NativeCatalogStore store, HttpContext context) =>
+            Evaluate(request, store, context, true));
+
+        static IResult Evaluate(DirectInnateSpellLedgerBootstrapRequest request,
+            NativeCatalogStore store, HttpContext context, bool transition)
         {
             context.Response.Headers.CacheControl = "no-store";
             var catalog = store.Snapshot;
@@ -175,6 +186,12 @@ public static partial class NativeOriginApiEndpoints
             if (request.Fingerprint != catalog.Fingerprint ||
                 request.Character.Fingerprint != catalog.Fingerprint)
                 return Error(409, "ruleset_version_mismatch");
+
+            if (!transition && (request.Ledger is not null || request.Command is not null ||
+                    request.PreviousCharacter is not null) ||
+                transition && (request.Ledger is null ||
+                    (request.Command is null) == (request.PreviousCharacter is null)))
+                return Error(400, "invalid_innate_spell_transition_request");
 
             var proposal = request.Proposal;
             // Only the existing initial, direct first-party construction
@@ -233,8 +250,31 @@ public static partial class NativeOriginApiEndpoints
                 proficiency.Status != "resolved" || proficiency.Value is not > 0)
                 return Error(422, "native_character_projection_unresolved");
 
-            var result = NativeOriginInnateSpellResourceLedger.Initialize(
-                catalog, rebuilt, character);
+            NativeOriginInnateSpellLedgerResult result;
+            if (!transition)
+                result = NativeOriginInnateSpellResourceLedger.Initialize(catalog, rebuilt, character);
+            else if (request.Command is { } command &&
+                     command.Kind is NativeOriginInnateSpellLedgerActionKind.SpendFreeCast or
+                         NativeOriginInnateSpellLedgerActionKind.ShortRest or
+                         NativeOriginInnateSpellLedgerActionKind.LongRest)
+                result = NativeOriginInnateSpellResourceLedger.Apply(catalog, rebuilt, character,
+                    request.Ledger!, command);
+            else if (request.PreviousCharacter is { } previous)
+            {
+                // Only the same native single-class progression is supported here;
+                // do not infer a multiclass history from a stored total level.
+                if (previous.Advancements is not { Count: 1 } ||
+                    request.Character.Advancements is not { Count: 1 } ||
+                    previous.Advancements[0].ClassId != request.Character.Advancements[0].ClassId ||
+                    previous.Advancements[0].OccurrenceId != request.Character.Advancements[0].OccurrenceId ||
+                    previous.Advancements[0].Level != request.Ledger!.CharacterLevel)
+                    return Error(422, "innate_spell_advancement_history_unresolved");
+                var previousProjection = new NativeCharacterProjector(catalog)
+                    .Project(previous, context.RequestAborted);
+                result = NativeOriginInnateSpellResourceLedger.Advance(catalog, rebuilt,
+                    previousProjection, character, request.Ledger!, request.Ledger!.Revision);
+            }
+            else return Error(400, "unsupported_innate_spell_transition");
             if (result.Status != "resolved" || result.State is null)
                 return Error(422, "native_innate_spell_bootstrap_unresolved");
 
@@ -247,7 +287,7 @@ public static partial class NativeOriginApiEndpoints
                 committedOriginMatched = true,
                 result
             });
-        });
+        }
     }
 
     private sealed class ScopedDmAuthority(

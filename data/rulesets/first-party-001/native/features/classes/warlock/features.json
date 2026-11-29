@@ -92,6 +92,11 @@
       "classLevel": 4,
       "definition": {
         "description": "Increase one ability score by 2 or two ability scores by 1, to a maximum of 20, or choose an eligible feat using your table's normal rules. Gain this feature again at Warlock 8, 12, 16, and 19. Use an ordinary eligible improvement at 19 for this round; Epic Boons remain outside this test.",
+        "mechanics": {
+          "kind": "asi-or-eligible-feat",
+          "abilityIncreaseOptions": [[2], [1, 1]],
+          "permanentMaximum": 20
+        },
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }

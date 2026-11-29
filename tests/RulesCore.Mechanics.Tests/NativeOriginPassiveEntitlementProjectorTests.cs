@@ -159,6 +159,49 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
     }
 
     [Fact]
+    public void WarlockAbilityImprovementsApplyOnlyEarnedNativeOccurrences()
+    {
+        var catalog = Catalog();
+        var projector = new NativeCharacterProjector(catalog);
+        var request = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int>
+            {
+                ["strength"] = 14, ["dexterity"] = 12, ["constitution"] = 14,
+                ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 19
+            }, [new("class.warlock", 5, "warlock")],
+            HitPointGains: Enumerable.Range(1, 5).ToDictionary(i => "warlock:" + i, i => i == 1 ? 8 : 4),
+            AbilityScoresAreBaseInputs: true);
+        var incomplete = projector.Project(request);
+        var choice = Assert.Single(incomplete.AbilityImprovementChoices!);
+        Assert.Equal("warlock:4", choice.Key);
+        Assert.DoesNotContain(choice.Options, option => option.Value == "charisma,charisma");
+        Assert.Equal("unsupported", incomplete.Values["hit-points.maximum"].Status);
+        var applied = projector.Project(request with
+        {
+            AbilityImprovements = new Dictionary<string, string> { ["warlock:4"] = "constitution,constitution" }
+        });
+        Assert.Equal("resolved", Assert.Single(applied.AbilityImprovementChoices!).Status);
+        Assert.Equal(16, applied.Values["ability.constitution.score"].Value);
+        Assert.Equal(39, applied.Values["hit-points.maximum"].Value);
+        Assert.Equal(3, applied.Values["proficiency.bonus"].Value);
+        var invalid = projector.Project(request with
+        {
+            AbilityImprovements = new Dictionary<string, string> { ["warlock:4"] = "charisma,charisma" }
+        });
+        Assert.Equal("invalid", Assert.Single(invalid.AbilityImprovementChoices!).Status);
+        Assert.Equal("unsupported", invalid.Values["hit-points.maximum"].Status);
+        var stale = projector.Project(request with
+        {
+            Advancements = [new("class.warlock", 1, "warlock")],
+            HitPointGains = new Dictionary<string, int> { ["warlock:1"] = 8 },
+            AbilityImprovements = new Dictionary<string, string> { ["warlock:4"] = "constitution,constitution" }
+        });
+        Assert.Empty(stale.AbilityImprovementChoices!);
+        Assert.Equal(14, stale.Values["ability.constitution.score"].Value);
+        Assert.Equal(10, stale.Values["hit-points.maximum"].Value);
+    }
+
+    [Fact]
     public void VerifiedOrcOriginDoesNotSuppressIndependentPrimaryTotals()
     {
         var catalog = Catalog();

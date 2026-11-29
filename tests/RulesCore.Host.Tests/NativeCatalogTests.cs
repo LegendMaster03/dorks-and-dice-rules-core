@@ -33,6 +33,25 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
+    public void RogueTrapfindingHasAnIndexedNativeDefinitionAndGrant()
+    {
+        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
+        Assert.True(catalog.TryGetById("rogue.trapfinding", out var trapfinding));
+        Assert.Equal("classFeature", trapfinding!.Category);
+        Assert.Equal("class.rogue", trapfinding.Definition.GetProperty("parentClass").GetString());
+        Assert.True(trapfinding.Definition.GetProperty("definition").GetProperty("mechanics")
+            .GetProperty("otherClassesStillCanSearchAndDisable").GetBoolean());
+        var projection = new NativeCharacterProjector(catalog).Project(new NativeCharacterRequest(
+            catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 16,
+                ["constitution"] = 14, ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new NativeAdvancement("class.rogue", 1, "rogue")]));
+        Assert.Contains("rogue.trapfinding", projection.FeatureIds);
+        Assert.DoesNotContain(projection.Issues, issue =>
+            issue.Code == "grant-definition-unavailable" && issue.Path == "rogue.trapfinding");
+    }
+
+    [Fact]
     public void ConstructComponentPathSuppliesStableCatalogIdentity()
     {
         using var f = new Fixture();

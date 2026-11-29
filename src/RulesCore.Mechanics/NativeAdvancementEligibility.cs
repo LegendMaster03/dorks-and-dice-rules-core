@@ -14,6 +14,14 @@ public sealed record NativeEligibilityRequest(
     NativeCharacterRequest Character,
     int? HitDieValue = null);
 
+/// <summary>Evaluate several candidates against one unchanged native character.
+/// Each result retains the single-candidate eligibility semantics and input order.</summary>
+public sealed record NativeEligibilityBatchRequest(
+    string RulesetId,
+    string Fingerprint,
+    NativeCharacterRequest Character,
+    IReadOnlyList<string> CandidateIds);
+
 public sealed record NativeEligibilityRequirement(
     string Key, string Status, string Detail);
 
@@ -33,6 +41,28 @@ public sealed record NativeEligibilityResult(
 /// </summary>
 public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
 {
+    public const int MaximumBatchSize = 100;
+
+    public IReadOnlyList<NativeEligibilityResult> EvaluateBatch(
+        NativeEligibilityBatchRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Character is null || request.CandidateIds is null ||
+            request.CandidateIds.Count is < 1 or > MaximumBatchSize ||
+            request.CandidateIds.Any(id => string.IsNullOrWhiteSpace(id) || id.Length > 160) ||
+            request.CandidateIds.Distinct(StringComparer.Ordinal).Count() != request.CandidateIds.Count)
+            throw new ArgumentException("A bounded list of distinct native candidate IDs is required.", nameof(request));
+
+        var results = new List<NativeEligibilityResult>(request.CandidateIds.Count);
+        foreach (var id in request.CandidateIds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            results.Add(Evaluate(new NativeEligibilityRequest(request.RulesetId,
+                request.Fingerprint, id, request.Character)));
+        }
+        return results;
+    }
+
     public NativeEligibilityResult Evaluate(NativeEligibilityRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

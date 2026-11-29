@@ -24,6 +24,7 @@ The following paths are relative to the appropriate `/api/**/mechanics/v1` base:
 | POST | `/characters/equipment-proficiencies`, `/characters/equipment-proficiencies/coverage` | Equipment qualification grants and coverage |
 | POST | `/characters/equipment-training`, `/characters/equipment-training/coverage` | Equipment training and Weapon Mastery eligibility |
 | POST | `/advancements/eligibility` | Native acquisition eligibility |
+| POST | `/advancements/eligibility/batch` | Ordered acquisition eligibility for up to 100 distinct candidates against one native character snapshot |
 | POST | `/characters/project` | Native character mechanics projection |
 | GET | `/origins/methods` | Authored method identities, optional creature-type defaults, executable transport scope |
 | GET | `/origins/presets` | Species/Ancestry hierarchy, selectability and authored acquisition metadata |
@@ -41,6 +42,8 @@ The following paths are relative to the appropriate `/api/**/mechanics/v1` base:
 | POST | `/resources/resolve` | Resource expenditure or recovery |
 
 The private mechanics surface additionally maps `GET /catalog/rules` and `POST /catalog/resolve`. Newer or incomplete mechanics must be verified against code and tests rather than inferred from this navigation table.
+
+The batch eligibility route uses the same authenticated mechanics boundary and native evaluator as the single-candidate route. Submit `rulesetId`, `fingerprint`, `character`, and `candidateIds` (1–100 distinct IDs). The response is an array of ordinary eligibility results in request order, including ineligible and unresolved candidates. A stale outer or character fingerprint returns HTTP 409; malformed candidate lists return HTTP 400. It is a read-only decision and does not grant features or change character state. Use a separate batch for each prospective replacement state; the caller excludes only the selection being replaced. Supply hit-die results to the existing single-class acquisition route, not the option-discovery batch.
 
 ## Character Origins preview contracts
 
@@ -142,3 +145,7 @@ Complete family operations fail with 422 rather than truncating above 256 scanne
 The direct `/origins/preview` response includes `primaryProjectionCoverage`. It is preview-only and describes only the Origin contribution layer, not a whole-character effective state. The server reuses the selected native trait/source verifier and a closed set of reviewed effect shapes; unknown mechanics remain unresolved. `maximumHitPoints` and `trainingTotals` are false when the ordinary class/check projector would omit a corresponding Origin effect. Consumers must revalidate the complete persisted Origin and current fingerprint before using coverage. Class, Life Experience, equipment, condition and manifestation dependencies remain separate. `/catalog/options` additionally exposes nullable `hitDieFaces` on native classes with a single bounded authored Hit Die; consumers may verify occurrence-specific saved die outcomes against that value.
 
 `/characters/project` accepts optional `abilityScoresAreBaseInputs` (default false). When true, the projector treats supplied scores as raw creation scores. An earned native ASI-or-feat entitlement without a composed allocation invalidates dependent effective numbers; it does not erase class-level proficiency, base movement, or independent resources. No ASI choice is inferred or applied by this flag. The verified primary-input caller remains responsible for authoritative score composition.
+
+### Native-only Biological creation evaluation
+
+Authenticated Character Sheet delegation to `/origins/biological/verified-preview` may evaluate a proposal containing only native catalog donors without a signing credential or independent character authority provider. Native allocation, source membership, finite choices and proposal validation remain enforced. The result is still an uncommitted proposal; Character Sheet must check access, current state and transactional persistence. Persisted-character donors still require access-checked, exact source records, and unresolved character-specific feat eligibility is not waived. Legacy callers explicitly supplying creation evidence retain the existing provider validation path.
