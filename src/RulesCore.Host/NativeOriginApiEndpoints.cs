@@ -434,6 +434,8 @@ public static partial class NativeOriginApiEndpoints
                 rulesetId = catalog.RulesetId,
                 fingerprint = catalog.Fingerprint,
                 previewOnly = true,
+                intrinsics = NativeOriginPrimaryProjectionCoverage.ProjectConstructIntrinsics(result),
+                primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.ProjectConstruct(catalog, result),
                 movementModes = NativeOriginMovementModeProjector.ProjectConstruct(catalog, result),
                 result
             });

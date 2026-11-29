@@ -1,3 +1,4 @@
+using System.Text.Json;
 using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
@@ -67,6 +68,119 @@ public static class NativeOriginPrimaryProjectionCoverage
             NativeOriginApprovedMixedIntrinsicProjector.Project(origin).Status != "resolved")
             return Unresolved();
         return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, origin));
+    }
+
+    /// <summary>
+    /// Interpret static characteristics of a freshly constructed, native initial
+    /// assembly. Nominal movement and powered functions are not live state.
+    /// </summary>
+    public static NativeOriginIntrinsicProjector.View ProjectConstructIntrinsics(
+        NativeConstructOriginConstructionResult result)
+    {
+        var origin = result.Origin;
+        if (!result.IsMechanicallyAuthorized || origin.Profile is not { } profile ||
+            origin.EvaluatedProposal.Intent != NativeOriginIntent.Custom ||
+            origin.EvaluatedProposal.Method.MethodId != "construct-assembly" ||
+            profile.Adjudication.Adjudication != NativeOriginAdjudication.Supported ||
+            !NativeOriginContractValidator.SameConfiguration(profile.Current, profile.Underlying) ||
+            profile.IndependentGrants.Count != 0 ||
+            (profile.PersistentInfluences?.Count ?? 0) != 0 ||
+            profile.ActiveTemporaryTransformation is not null ||
+            (profile.OtherActiveTemporaryTransformations?.Count ?? 0) != 0 ||
+            origin.Issues.Count != 0)
+            return new("unresolved", null, null, null, ["construct-static-foundation-unresolved"]);
+
+        var type = Read("creatureType");
+        var size = Read("size");
+        if (type is null || size is null)
+            return new("unresolved", null, null, null, ["construct-static-foundation-unresolved"]);
+        return new("partial", type, size, null, ["construct-operating-movement-unresolved"]);
+
+        NativeOriginIntrinsicProjector.IntrinsicValue<string>? Read(string slot)
+        {
+            var matches = profile.Current.InherentGrants.Where(g =>
+                g.Identity.Kind == NativeOriginCharacteristicKind.Intrinsic &&
+                g.Identity.IntrinsicSlotId == slot).ToArray();
+            if (matches.Length != 1) return null;
+            var grant = matches[0];
+            if (!MatchesFreshConstructOffer(origin, grant) ||
+                grant.EffectiveValue is not { ValueKind: JsonValueKind.String } value ||
+                string.IsNullOrWhiteSpace(value.GetString()))
+                return null;
+            return new(value.GetString()!, grant.Id, grant.Identity.Occurrence.Source.Id,
+                grant.Identity.Occurrence.OccurrencePath);
+        }
+    }
+
+    public static View ProjectConstruct(NativeCatalogSnapshot catalog,
+        NativeConstructOriginConstructionResult result)
+    {
+        if (ProjectConstructIntrinsics(result).Status != "partial" ||
+            result.Origin.Profile is not { } profile)
+            return Unresolved();
+        foreach (var grant in profile.Current.InherentGrants)
+        {
+            if (grant.Identity.Kind == NativeOriginCharacteristicKind.Intrinsic &&
+                grant.Identity.IntrinsicSlotId is "creatureType" or "size")
+                continue;
+            if (grant.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
+                !MatchesFreshConstructOffer(result.Origin, grant) ||
+                grant.Identity.MechanicalDefinitionId is not { } id ||
+                !catalog.TryGetById(id, out var definition) ||
+                definition?.Category != "origin-trait" ||
+                !definition.Definition.TryGetProperty("trait", out var canonical) ||
+                grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effect ||
+                !JsonElement.DeepEquals(canonical, effect) ||
+                !IsIndependentConstructFunction(effect))
+                return Unresolved();
+        }
+        // Physical armor is not a general AC modifier. If the assembly has
+        // protective surfaces, coverage of that dependency remains incomplete.
+        return new("resolved", true, true, true, true, true,
+            !result.Assembly.PhysicalSurfaces.Any(surface => surface.Role == "protective-surface"));
+    }
+
+    private static bool MatchesFreshConstructOffer(NativeOriginConstructionResult origin,
+        NativeOriginEffectiveGrant grant) =>
+        grant.Identity.Occurrence.Source.Kind == NativeOriginSourceKind.Native &&
+        grant.Authorization?.Adjudication == NativeOriginAdjudication.Supported &&
+        grant.SourceCandidateIds.Count == 1 &&
+        origin.EvaluatedProposal.Manifestations.Count(m => m.CandidateId == grant.SourceCandidateIds[0]) == 1 &&
+        origin.EvaluatedProposal.Candidates.Any(candidate =>
+            candidate.Id == grant.SourceCandidateIds[0] &&
+            candidate.Identity == grant.Identity &&
+            candidate.SelectionBasis.Eligibility == NativeOriginEligibility.Eligible &&
+            candidate.OfferedValue is { } offered && grant.EffectiveValue is { } actual &&
+            JsonElement.DeepEquals(offered, actual));
+
+    private static bool IsIndependentConstructFunction(JsonElement effect)
+    {
+        if (!effect.TryGetProperty("requiresOperationalComponent", out var operational) ||
+            operational.ValueKind != JsonValueKind.True)
+            return false;
+        // Exact reviewed field shapes, not a grant of active function or a
+        // claim that unknown future component effects are numerically inert.
+        foreach (var field in effect.EnumerateObject())
+        {
+            var known = field.Name switch
+            {
+                "id" or "name" or "description" or "reviewNotes" =>
+                    field.Value.ValueKind == JsonValueKind.String,
+                "requiresOperationalComponent" or "physicalManipulation" or "ordinaryAudibleCommunication" =>
+                    field.Value.ValueKind == JsonValueKind.True,
+                "sense" => field.Value.ValueKind == JsonValueKind.String && field.Value.GetString() == "ordinary-vision",
+                "movementMode" => field.Value.ValueKind == JsonValueKind.String &&
+                    field.Value.GetString() is "climb" or "fly" or "burrow" or "swim",
+                "walkingSpeedFeet" or "speedFeet" => field.Value.ValueKind == JsonValueKind.Number &&
+                    field.Value.TryGetInt32(out var speed) && speed is > 0 and <= 1_000_000,
+                "grantsFallProtection" or "grantsHover" or "negatesSuffocation" or
+                    "leavesPermanentTraversableTunnel" or "grantsWaterBreathing" =>
+                    field.Value.ValueKind == JsonValueKind.False,
+                _ => false
+            };
+            if (!known) return false;
+        }
+        return true;
     }
 
     private static View Unresolved() => new("unresolved", false, false, false, false, false, false);

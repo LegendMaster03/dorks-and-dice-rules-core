@@ -126,6 +126,28 @@ public sealed class NativeBasicConstructStartingTests
     }
 
     [Fact]
+    public void StaticConstructFoundationDoesNotRequireLivePowerOrExposeWalkingSpeed()
+    {
+        var (catalog, assembly) = Reference();
+        var built = Construct(catalog, assembly);
+        var foundation = NativeOriginPrimaryProjectionCoverage.ProjectConstructIntrinsics(built);
+        Assert.Equal("partial", foundation.Status);
+        Assert.Equal("construct", foundation.CreatureType!.Value);
+        Assert.Equal("medium", foundation.Size!.Value);
+        Assert.Null(foundation.WalkingSpeedFeet);
+        var coverage = NativeOriginPrimaryProjectionCoverage.ProjectConstruct(catalog, built);
+        Assert.Equal("resolved", coverage.Status);
+        Assert.True(coverage.AbilityScores);
+        Assert.True(coverage.TrainingTotals);
+        Assert.True(coverage.MaximumHitPoints);
+        Assert.True(coverage.Defenses);
+        var (_, armor) = Reference("construct-armored-starting-build-20261121.json");
+        var armored = NativeOriginPrimaryProjectionCoverage.ProjectConstruct(catalog, Construct(catalog, armor));
+        Assert.True(armored.AbilityScores);
+        Assert.False(armored.Defenses);
+    }
+
+    [Fact]
     public void BasicEngineSubstitutesFuelForFoodWithoutNewSurvivalRules()
     {
         var (catalog, assembly) = Reference();
