@@ -1,0 +1,44 @@
+{
+  "id": "rogue.trap-sense",
+  "name": "Trap Sense",
+  "kind": "classFeature",
+  "parentClass": "class.rogue",
+  "classLevel": 3,
+  "definition": {
+    "name": "Trap Sense",
+    "mechanics": {
+      "kind": "trap-defense",
+      "bonuses": [
+        [
+          3,
+          1
+        ],
+        [
+          6,
+          2
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          12,
+          4
+        ],
+        [
+          15,
+          5
+        ],
+        [
+          18,
+          6
+        ]
+      ],
+      "appliesTo": [
+        "trap-avoidance-saves",
+        "dodge-ac-against-trap-attack"
+      ],
+      "defenseConversion": "shared-native-defenses"
+    }
+  }
+}
