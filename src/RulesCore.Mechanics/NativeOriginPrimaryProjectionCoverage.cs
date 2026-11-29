@@ -48,7 +48,7 @@ public static class NativeOriginPrimaryProjectionCoverage
         if (passives.Status is not ("none" or "resolved") || origin.Profile is not { } profile)
             return Unresolved();
 
-        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.Project(catalog, origin));
+        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.Project(catalog, origin), passives);
     }
 
     /// <summary>
@@ -67,7 +67,8 @@ public static class NativeOriginPrimaryProjectionCoverage
                 contributor.Source.Kind != NativeOriginSourceKind.Native) ||
             NativeOriginApprovedMixedIntrinsicProjector.Project(origin).Status != "resolved")
             return Unresolved();
-        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, origin));
+        return ProjectProfile(profile, NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, origin),
+            NativeOriginPassiveEntitlementProjector.ProjectApprovedMixed(catalog, origin));
     }
 
     /// <summary>
@@ -185,7 +186,8 @@ public static class NativeOriginPrimaryProjectionCoverage
 
     private static View Unresolved() => new("unresolved", false, false, false, false, false, false);
 
-    private static View ProjectProfile(NativeOriginProfile profile, NativeOriginSkillProficiencyProjector.View proficiencies)
+    private static View ProjectProfile(NativeOriginProfile profile, NativeOriginSkillProficiencyProjector.View proficiencies,
+        NativeOriginPassiveEntitlementProjector.View passives)
     {
         var hp = true;
         var training = true;
@@ -227,6 +229,9 @@ public static class NativeOriginPrimaryProjectionCoverage
                         hp = false;
                         break;
                     case "skillBonuses":
+                        if (!passives.Traits.Any(trait => trait.GrantId == grant.Id && trait.SkillBonuses.Count > 0))
+                            training = false;
+                        break;
                     case "additionalRanksAtCharacterLevel1":
                     case "additionalRanksPerSubsequentCharacterLevel":
                     case "obeysNormalSkillRankLimits":

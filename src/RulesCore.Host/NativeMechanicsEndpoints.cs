@@ -102,6 +102,7 @@ public static class NativeMechanicsEndpoints
                     conditionValueIsolation = true,
                     nativeSkillSourceComposition = true,
                     nativeCompetencySourceComposition = true,
+                    nativeSkillModifierComposition = true,
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
                     originPreview = "stateless-first-party",

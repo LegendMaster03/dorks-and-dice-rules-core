@@ -403,7 +403,9 @@ public static class NativeCharacterSheetResolver
         EarnedCompetencyTraining = source.EarnedCompetencyTraining is null
             ? null : Array.AsReadOnly(source.EarnedCompetencyTraining.ToArray()),
         SuppressedCompetencyProficiencies = source.SuppressedCompetencyProficiencies is null
-            ? null : Array.AsReadOnly(source.SuppressedCompetencyProficiencies.ToArray())
+            ? null : Array.AsReadOnly(source.SuppressedCompetencyProficiencies.ToArray()),
+        EarnedSkillModifiers = source.EarnedSkillModifiers is null
+            ? null : Array.AsReadOnly(source.EarnedSkillModifiers.ToArray())
     };
 
     /// <summary>

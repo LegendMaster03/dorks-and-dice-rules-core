@@ -144,6 +144,7 @@ public static partial class NativeOriginApiEndpoints
                 vision = NativeOriginVisionProjector.ProjectApprovedMixed(catalog, result),
                 primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.ProjectFreshMixed(catalog, result),
                 skillProficiencies = NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, result),
+                passiveEntitlements = NativeOriginPassiveEntitlementProjector.ProjectApprovedMixed(catalog, result),
                 result
             });
         });

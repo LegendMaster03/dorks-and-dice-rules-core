@@ -251,6 +251,7 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
         Assert.Equal(new[] { "skill.listen", "skill.spot" },
             keen.SkillBonuses.Select(x => x.SkillId));
         Assert.All(keen.SkillBonuses, x => Assert.Equal(2, x.Amount));
+        Assert.True(NativeOriginPrimaryProjectionCoverage.Project(catalog, completed).TrainingTotals);
 
         var fey = Assert.Single(view.Traits, x =>
             x.DefinitionId == "trait.fey-ancestry");

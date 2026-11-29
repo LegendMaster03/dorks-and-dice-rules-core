@@ -53,6 +53,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             request.ClassSkillSelections?.Count > 100 || request.SuppressedSkillProficiencies?.Count > 500 ||
             request.EarnedSkillProficiencies?.Count > 500 || request.SkillDuplicateSelections?.Count > 500 ||
             request.EarnedCompetencyTraining?.Count > 500 || request.SuppressedCompetencyProficiencies?.Count > 500 ||
+            request.EarnedSkillModifiers?.Count > 500 ||
+            request.EarnedSkillModifiers?.Any(grant => grant is null ||
+                string.IsNullOrWhiteSpace(grant.SourceId) || grant.SourceId.Length > 240 ||
+                string.IsNullOrWhiteSpace(grant.OccurrenceId) || grant.OccurrenceId.Length > 500 ||
+                string.IsNullOrWhiteSpace(grant.SkillId) || grant.SkillId.Length > 160 ||
+                grant.Amount is <= 0 or > maxMagnitude) == true ||
             request.SuppressedCompetencyProficiencies?.Any(id => id is null || id.Length > 160) == true ||
             request.SkillDuplicateSelections?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 160) == true ||
             request.ClassSkillSelections?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 160) == true ||
@@ -387,6 +393,50 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             effectiveSkills = classTraining.Skills;
             issues.AddRange(classTraining.Issues);
         }
+        var unresolvedSkillModifiers = new HashSet<string>(StringComparer.Ordinal);
+        if (request.EarnedSkillModifiers is { Count: > 0 } modifierGrants)
+        {
+            var withModifiers = new Dictionary<string, NativeSkillTraining>(
+                effectiveSkills ?? new Dictionary<string, NativeSkillTraining>(), StringComparer.Ordinal);
+            var duplicates = modifierGrants.GroupBy(g => g.OccurrenceId, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var group in modifierGrants.GroupBy(g => g.SkillId, StringComparer.Ordinal))
+            {
+                if (!catalog.TryGetById(group.Key, out var definition) || definition?.Category != "skill")
+                {
+                    Issue("unknown-skill-modifier-target", group.Key, "Earned modifier does not target a native Skill.");
+                    continue;
+                }
+                if (group.Any(grant => duplicates.Contains(grant.OccurrenceId)))
+                {
+                    Issue("duplicate-skill-modifier-occurrence", group.Key, "One earned modifier occurrence was submitted more than once.");
+                    unresolvedSkillModifiers.Add(group.Key);
+                    continue;
+                }
+                // A single authored fixed bonus is a known numeric input.
+                // Overlapping earned bonuses still require an approved
+                // stacking rule; do not silently sum or select one.
+                if (group.Count() != 1)
+                {
+                    Issue("skill-modifier-overlap-unresolved", group.Key, "Multiple earned fixed modifiers need a stacking rule.");
+                    unresolvedSkillModifiers.Add(group.Key);
+                    continue;
+                }
+                var training = withModifiers.GetValueOrDefault(group.Key) ?? new();
+                var amount = (long)training.MiscModifier + group.Single().Amount;
+                if (amount is < -maxMagnitude or > maxMagnitude)
+                {
+                    Issue("skill-modifier-overflow", group.Key, "Combined modifier exceeds the transport limit.");
+                    unresolvedSkillModifiers.Add(group.Key);
+                    continue;
+                }
+                withModifiers[group.Key] = training with { MiscModifier = (int)amount };
+            }
+            // Ensure rejected targets have an entry even when the caller's
+            // manual map was sparse, so the affected numeric value is explicit.
+            foreach (var id in unresolvedSkillModifiers) withModifiers.TryAdd(id, new());
+            effectiveSkills = withModifiers;
+        }
         ProjectSkillGroup("skill", effectiveSkills, proficiency);
         // An omitted map is unknown; a supplied map is ordinary persistent
         // training state, with unlisted native Competencies starting at zero.
@@ -642,6 +692,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 if (prefix == "skill")
                     values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
                 // Composite parents are evaluated from their independently ranked children.
+                if (prefix == "skill" && unresolvedSkillModifiers.Contains(id))
+                {
+                    values[$"{id}.total"] = new("unsupported", null, "Earned Skill modifier composition unresolved.");
+                    continue;
+                }
                 if (prefix == "skill" && Array(rule.Definition, "childSkills", out _)) continue;
                 // Native Competencies permit independently earned ranks and
                 // proficiency on the same discipline. Preserve the older Skill
@@ -686,7 +741,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 foreach (var (id, state) in training)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (!catalog.TryGetById(id, out var rule) || rule is null ||
+                    if (unresolvedSkillModifiers.Contains(id) ||
+                        !catalog.TryGetById(id, out var rule) || rule is null ||
                         !Array(rule.Definition, "childSkills", out var children)) continue;
                     var totals = new List<int>();
                     foreach (var child in children.EnumerateArray())

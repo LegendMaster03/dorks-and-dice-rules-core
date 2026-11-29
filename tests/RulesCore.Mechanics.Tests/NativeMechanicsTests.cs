@@ -480,6 +480,39 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void FixedEarnedSkillModifiersEnterNativeChildTotalsBeforeComposite()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with
+        {
+            Skills = new Dictionary<string, NativeSkillTraining>
+            {
+                ["skill.listen"] = new(MiscModifier: 1),
+                ["skill.spot"] = new(),
+                ["skill.perception"] = new()
+            },
+            EarnedSkillModifiers = [
+                new("species.elf", "keen-listen", "skill.listen", 2),
+                new("species.elf", "keen-spot", "skill.spot", 2)]
+        };
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var baseline = projector.Project(input with { EarnedSkillModifiers = null });
+        var result = projector.Project(input);
+        foreach (var id in new[] { "skill.listen", "skill.spot", "skill.perception" })
+            Assert.Equal(baseline.Values[id + ".total"].Value + 2, result.Values[id + ".total"].Value);
+        var duplicate = projector.Project(input with { EarnedSkillModifiers =
+            [input.EarnedSkillModifiers![0], input.EarnedSkillModifiers[0], input.EarnedSkillModifiers[1]] });
+        Assert.Null(duplicate.Values["skill.listen.total"].Value);
+        Assert.Null(duplicate.Values["skill.perception.total"].Value);
+        Assert.Equal(result.Values["skill.spot.total"].Value, duplicate.Values["skill.spot.total"].Value);
+        Assert.Contains(duplicate.Issues, issue => issue.Code == "duplicate-skill-modifier-occurrence");
+        var overlap = projector.Project(input with { EarnedSkillModifiers =
+            [.. input.EarnedSkillModifiers!, new("species.halfling", "hearing", "skill.listen", 2)] });
+        Assert.Null(overlap.Values["skill.listen.total"].Value);
+        Assert.Contains(overlap.Issues, issue => issue.Code == "skill-modifier-overlap-unresolved");
+    }
+
+    [Fact]
     public void FourDefenseProfilesPreserveApprovedDifferences()
     {
         var parts = new Dictionary<string, int> {
