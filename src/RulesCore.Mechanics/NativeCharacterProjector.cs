@@ -821,21 +821,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 .Concat(classTargets).Distinct(StringComparer.Ordinal).ToArray();
             var alternatives = request.SkillDuplicateSelections ?? new Dictionary<string, string>();
             var result = NativeCharacterTrainingComposer.ComposeSkillProficiencies(catalog,
-                request.EarnedSkillProficiencies!, alternatives, ct, additional);
-            var rejected = result.Status == "invalid";
-            if (rejected)
-            {
-                issues.AddRange(result.Issues);
-                // A stale replacement does not erase other earned original
-                // proficiencies. Re-discover the choices against known sources.
-                result = NativeCharacterTrainingComposer.ComposeSkillProficiencies(catalog,
-                    request.EarnedSkillProficiencies!, new Dictionary<string, string>(), ct, additional);
-            }
+                request.EarnedSkillProficiencies!, alternatives, ct, additional,
+                retainIndependentSelections: true);
+            issues.AddRange(result.Issues);
             if (result.Status == "invalid")
-            {
-                issues.AddRange(result.Issues);
                 return baseSkills;
-            }
             var replacements = result.Replacements.ToDictionary(x => x.OccurrenceId,
                 x => x.ReplacementSkillId, StringComparer.Ordinal);
             effectiveSkillGrants = result.Grants.Select(grant => grant with
@@ -853,7 +843,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 var grant = result.Grants.Single(x => x.OccurrenceId == choice.OccurrenceId);
                 var selected = alternatives.GetValueOrDefault(choice.OccurrenceId);
                 return new NativeSkillDuplicateSelection(choice.OccurrenceId, grant.SourceId, choice.OriginalSkillId,
-                    rejected && selected is not null ? "invalid" : "incomplete", Options(choice.EligibleSkillIds), selected);
+                    selected is not null ? "invalid" : "incomplete", Options(choice.EligibleSkillIds), selected);
             }).ToList();
             // Offer legal edits to already resolved alternatives, not only the
             // incomplete slots. Remove all other currently occupied targets.

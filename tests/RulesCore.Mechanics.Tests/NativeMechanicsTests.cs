@@ -447,6 +447,39 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void RejectedReplacementPreservesAnIndependentValidSavedReplacement()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with
+        {
+            Skills = new Dictionary<string, NativeSkillTraining> { ["skill.spot"] = new(), ["skill.listen"] = new() },
+            EarnedSkillProficiencies = [
+                new("origin", "spot-a", "skill.spot"), new("background", "spot-b", "skill.spot"),
+                new("origin", "listen-a", "skill.listen"), new("upbringing", "listen-b", "skill.listen")],
+            SkillDuplicateSelections = new Dictionary<string, string> {
+                ["spot-b"] = "skill.perform-act", ["listen-a"] = "skill.unknown" }
+        };
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
+        Assert.Equal("resolved", result.SkillDuplicateChoices!.Single(c => c.Key == "spot-b").Status);
+        Assert.Equal("invalid", result.SkillDuplicateChoices!.Single(c => c.Key == "listen-a").Status);
+        Assert.Equal(1, result.Values["skill.perform-act.proficient"].Value);
+        Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
+        Assert.Equal(1, result.Values["skill.listen.proficient"].Value);
+        Assert.Contains(result.Issues, issue => issue.Code == "training-skill-alternative-invalid" && issue.Path == "listen-a");
+        var strict = NativeCharacterTrainingComposer.ComposeSkillProficiencies(
+            fixture.Catalog, input.EarnedSkillProficiencies!, input.SkillDuplicateSelections!);
+        Assert.Equal("invalid", strict.Status);
+
+        var conflict = new NativeCharacterProjector(fixture.Catalog).Project(input with {
+            SkillDuplicateSelections = new Dictionary<string, string> {
+                ["spot-b"] = "skill.perform-act", ["listen-a"] = "skill.perform-act" }
+        });
+        Assert.Equal(2, conflict.SkillDuplicateChoices!.Count);
+        Assert.All(conflict.SkillDuplicateChoices!, choice => Assert.Equal("invalid", choice.Status));
+        Assert.DoesNotContain(conflict.EffectiveSkillGrants!, grant => grant.SkillId == "skill.perform-act");
+    }
+
+    [Fact]
     public void NativeCompetencyCompositionAddsEachEarnedOccurrenceAndAllocationOnce()
     {
         using var fixture = new NativeFixture();
