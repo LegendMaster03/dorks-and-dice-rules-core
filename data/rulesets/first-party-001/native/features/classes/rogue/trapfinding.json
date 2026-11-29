@@ -1,0 +1,17 @@
+{
+  "id": "rogue.trapfinding",
+  "name": "Trapfinding",
+  "kind": "classFeature",
+  "parentClass": "class.rogue",
+  "classLevel": 1,
+  "definition": {
+    "name": "Trapfinding",
+    "mechanics": {
+      "kind": "trap-expertise",
+      "otherClassesStillCanSearchAndDisable": true,
+      "advancedOrMagicalTrapWork": true,
+      "bypassTrapForPartyWithoutDisarmingIfDisableCheckExceedsDCBy": 10,
+      "checkMapping": "shared-competencies"
+    }
+  }
+}
