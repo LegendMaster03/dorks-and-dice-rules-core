@@ -208,10 +208,13 @@ public sealed class NativeLifeExperienceScopedCheckTests
         Assert.Single(partial.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.intimidation");
         Assert.Contains(partial.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.athletics");
         var duplicate = Assert.Single(partial.Choices, choice => choice.Kind == "duplicate-skill");
+        Assert.Contains("skill.insight", partial.UnresolvedTrainingTargetIds!);
+        Assert.DoesNotContain("skill.insight", partial.UnresolvedAppliedTrainingTargetIds!);
         selections[duplicate.Key] = ["skill.insight"];
         var resolved = resolver.Resolve(proposal, authorization, resolveIndependentTraining: true);
         Assert.Null(resolved.EarnedProjection);
         Assert.Contains(resolved.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.insight");
+        Assert.DoesNotContain("skill.insight", resolved.UnresolvedAppliedTrainingTargetIds!);
         Assert.Contains(resolved.Issues, issue => issue.Code == "starting-item-unverified");
         Assert.Null(resolver.Resolve(proposal).ResolvedTrainingGrants);
     }

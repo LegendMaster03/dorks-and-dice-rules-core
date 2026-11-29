@@ -447,20 +447,37 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             var unresolvedCompetencies = new HashSet<string>(StringComparer.Ordinal);
             if (request.EarnedCompetencyTraining is { } grants)
             {
-                var combined = NativeCompetencyTraining.CombineValidated(catalog, grants);
                 var suppressed = (request.SuppressedCompetencyProficiencies ?? []).ToHashSet(StringComparer.Ordinal);
-                issues.AddRange(combined.Issues);
-                if (combined.Status != "resolved")
+                // Validate occurrence reuse across targets before applying the
+                // default AddRank reducer independently for each discipline.
+                // A malformed or overflowing grant to one discipline does not
+                // erase valid independent grants to another.
+                var duplicateOccurrences = grants.Where(grant => grant is not null &&
+                        !string.IsNullOrWhiteSpace(grant.OccurrenceId))
+                    .GroupBy(grant => grant.OccurrenceId, StringComparer.Ordinal)
+                    .Where(group => group.Count() > 1).Select(group => group.Key)
+                    .ToHashSet(StringComparer.Ordinal);
+                foreach (var occurrence in duplicateOccurrences)
+                    Issue("duplicate-competency-grant-occurrence", occurrence, "One grant occurrence can contribute only once.");
+                if (grants.Any(grant => grant is null || string.IsNullOrWhiteSpace(grant.CompetencyId)))
+                    Issue("invalid-competency-grant", "competencies", "An earned grant has no identifiable target.");
+                foreach (var group in grants.Where(grant => grant is not null &&
+                    !string.IsNullOrWhiteSpace(grant.CompetencyId)).GroupBy(grant => grant.CompetencyId, StringComparer.Ordinal))
                 {
-                    // Invalid grant composition cannot silently turn known
-                    // earned training into untrained zero. Unrelated rows
-                    // still use their independent ordinary allocations.
-                    foreach (var grant in grants)
-                        if (grant is not null && !string.IsNullOrWhiteSpace(grant.CompetencyId))
-                            unresolvedCompetencies.Add(grant.CompetencyId);
-                }
-                else foreach (var (id, training) in combined.Training)
-                {
+                    var id = group.Key;
+                    if (group.Any(grant => duplicateOccurrences.Contains(grant.OccurrenceId)))
+                    {
+                        unresolvedCompetencies.Add(id);
+                        continue;
+                    }
+                    var combined = NativeCompetencyTraining.CombineValidated(catalog, group.ToArray());
+                    issues.AddRange(combined.Issues);
+                    if (combined.Status != "resolved")
+                    {
+                        unresolvedCompetencies.Add(id);
+                        continue;
+                    }
+                    var training = combined.Training[id];
                     var allocated = effectiveCompetencies.GetValueOrDefault(id) ?? new();
                     if (allocated.Ranks > maxMagnitude - training.Ranks)
                     {

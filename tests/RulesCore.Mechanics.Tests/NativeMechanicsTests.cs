@@ -477,6 +477,23 @@ public sealed class NativeMechanicsTests
         Assert.Null(invalid.Values["competency.smithing.level"].Value);
         Assert.Equal(0, invalid.Values["competency.alchemy.level"].Value);
         Assert.Contains(invalid.Issues, issue => issue.Code == "duplicate-competency-grant-occurrence");
+        var isolated = projector.Project(input with
+        {
+            EarnedCompetencyTraining = [input.EarnedCompetencyTraining![0],
+                input.EarnedCompetencyTraining[0], new("background", "cooking", "competency.cooking", Ranks: 2, Proficient: true)]
+        });
+        Assert.Null(isolated.Values["competency.smithing.level"].Value);
+        Assert.Equal(2, isolated.Values["competency.cooking.level"].Value);
+        Assert.Equal(1, isolated.Values["competency.cooking.proficient"].Value);
+        var crossTargetReuse = projector.Project(input with
+        {
+            EarnedCompetencyTraining = [input.EarnedCompetencyTraining![0],
+                input.EarnedCompetencyTraining[0] with { CompetencyId = "competency.cooking" },
+                new("background", "navigation", "competency.navigation", Ranks: 1)]
+        });
+        Assert.Null(crossTargetReuse.Values["competency.smithing.level"].Value);
+        Assert.Null(crossTargetReuse.Values["competency.cooking.level"].Value);
+        Assert.Equal(1, crossTargetReuse.Values["competency.navigation.level"].Value);
     }
 
     [Fact]
