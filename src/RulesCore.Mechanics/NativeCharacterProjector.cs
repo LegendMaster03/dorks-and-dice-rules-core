@@ -524,7 +524,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             {
                 // The editable allocation is separate from earned ranks. Core computes
                 // the remaining allocation allowance before capping the effective level.
-                if (unresolvedCompetencies.Contains(id)) continue;
+                if (unresolvedCompetencies.Contains(id) ||
+                    !catalog.TryGetById(id, out var definition) || definition?.Category != "competency") continue;
                 var allocated = request.Competencies.GetValueOrDefault(id)?.Ranks ?? 0;
                 var earned = Math.Max(0, state.Ranks - allocated);
                 values[$"{id}.allocation-maximum"] = new("resolved",

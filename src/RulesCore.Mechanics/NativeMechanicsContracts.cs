@@ -45,7 +45,10 @@ public sealed record NativeCharacterRequest(
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null,
-    string? LevelName = null, int? MaximumLevel = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? LevelName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? MaximumLevel = null);
 public sealed record NativeIssue(string Code, string Path, string Detail);
 public sealed record NativeResource(string Id, int Maximum, int? Current,
     string Recovery, int? SpellLevel = null);
