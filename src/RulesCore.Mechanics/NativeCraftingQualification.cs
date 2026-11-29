@@ -8,20 +8,16 @@ namespace RulesCore.Mechanics;
 /// </summary>
 public static class NativeCompetencyRankNames
 {
-    public const int MaximumLevel = 6;
+    // The provisional cap is the final defined level. Extending the scale
+    // requires defining the new level's name here, not changing a consumer.
+    private static readonly string[] LevelNames =
+        ["Untrained", "Apprentice", "Journeyman", "Expert", "Artisan", "Master", "Grandmaster"];
+
+    public static int MaximumLevel => LevelNames.Length - 1;
     public static int CapEffectiveLevel(int rank) => Math.Min(rank, MaximumLevel);
 
-    public static string? ForRank(int rank) => rank switch
-    {
-        0 => "Untrained",
-        1 => "Apprentice",
-        2 => "Journeyman",
-        3 => "Expert",
-        4 => "Artisan",
-        5 => "Master",
-        >= 6 and <= 1_000_000 => "Grandmaster",
-        _ => null
-    };
+    public static string? ForRank(int rank) => rank is >= 0 and <= 1_000_000
+        ? LevelNames[CapEffectiveLevel(rank)] : null;
 }
 
 /// <summary>

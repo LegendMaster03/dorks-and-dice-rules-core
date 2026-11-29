@@ -527,6 +527,8 @@ public sealed class NativeMechanicsTests
         Assert.Equal("Artisan", result.Values["competency.smithing.level"].LevelName);
         Assert.Equal(NativeCompetencyRankNames.MaximumLevel, result.Values["competency.smithing.level"].MaximumLevel);
         Assert.Equal(4, result.Values["competency.smithing.allocation-maximum"].Value);
+        Assert.Equal(2, result.Values["competency.smithing.earned-ranks"].Value);
+        Assert.Equal(6, result.Values["competency.alchemy.allocation-maximum"].Value);
         Assert.Equal("Untrained", result.Values["competency.alchemy.level"].LevelName);
         var capped = projector.Project(input with
         {
@@ -539,6 +541,20 @@ public sealed class NativeMechanicsTests
         Assert.Equal("Grandmaster", capped.Values["competency.smithing.level"].LevelName);
         Assert.Equal(8, capped.Values["competency.smithing.total"].Value);
         Assert.Equal(4, capped.Values["competency.smithing.allocation-maximum"].Value);
+        var earnedAtCap = projector.Project(input with
+        {
+            EarnedCompetencyTraining = [
+                new("origin", "one", "competency.smithing", Ranks: 6, Proficient: true),
+                new("background", "two", "competency.smithing", Proficient: true)]
+        });
+        Assert.Equal(6, earnedAtCap.Values["competency.smithing.level"].Value);
+        Assert.Equal(6, earnedAtCap.Values["competency.smithing.earned-ranks"].Value);
+        Assert.Equal(0, earnedAtCap.Values["competency.smithing.allocation-maximum"].Value);
+        Assert.Equal(1, earnedAtCap.Values["competency.smithing.proficient"].Value);
+        var composed = projector.Project(input with { EarnedCompetencyTraining = null });
+        Assert.Equal(2, composed.Values["competency.smithing.level"].Value);
+        Assert.DoesNotContain("competency.smithing.allocation-maximum", composed.Values.Keys);
+        Assert.DoesNotContain("competency.smithing.earned-ranks", composed.Values.Keys);
         var suppressed = projector.Project(input with { SuppressedCompetencyProficiencies = ["competency.smithing"] });
         Assert.Equal(4, suppressed.Values["competency.smithing.level"].Value);
         Assert.Equal(0, suppressed.Values["competency.smithing.proficient"].Value);
@@ -548,6 +564,9 @@ public sealed class NativeMechanicsTests
             EarnedCompetencyTraining = [input.EarnedCompetencyTraining![0], input.EarnedCompetencyTraining[0]]
         });
         Assert.Null(invalid.Values["competency.smithing.level"].Value);
+        Assert.Null(invalid.Values["competency.smithing.level"].LevelName);
+        Assert.Equal(NativeCompetencyRankNames.MaximumLevel, invalid.Values["competency.smithing.level"].MaximumLevel);
+        Assert.DoesNotContain("competency.smithing.allocation-maximum", invalid.Values.Keys);
         Assert.Equal(0, invalid.Values["competency.alchemy.level"].Value);
         Assert.Contains(invalid.Issues, issue => issue.Code == "duplicate-competency-grant-occurrence");
         var isolated = projector.Project(input with
