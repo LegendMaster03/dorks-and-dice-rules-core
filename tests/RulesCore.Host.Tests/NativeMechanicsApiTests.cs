@@ -1530,6 +1530,50 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task OrdinarySavedGuildTradeGrantsOneRankWithoutFictionalHistoryCertificate()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var selectionId = Guid.NewGuid();
+        async Task<JsonElement> Send(string competencyId)
+        {
+            var proposal = new NativeLifeExperienceProposal("", "background.guild-artisan",
+                new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["background.guild-artisan/guild-artisan-trade"] = [competencyId]
+                });
+            using var request = fixture.Authenticated(HttpMethod.Post,
+                "/api/mechanics/v1/origins/life-experiences/verified-plan",
+                JsonContent.Create(new
+                {
+                    characterId = SupernaturalCharacter, originRevision = 0, characterRevision = 1,
+                    rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint, proposal,
+                    savedSources = new { upbringingSelectionId = (Guid?)null, backgroundSelectionId = selectionId }
+                }));
+            using var response = await fixture.Client.SendAsync(request);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.GetRawText());
+            Assert.Equal("saved-source-training", body.GetProperty("supportedScope").GetString());
+            Assert.False(body.GetProperty("committed").GetBoolean());
+            return body.GetProperty("result");
+        }
+        var resolved = await Send("competency.smithing");
+        var grant = Assert.Single(resolved.GetProperty("resolvedTrainingGrants").EnumerateArray(),
+            g => g.GetProperty("targetId").GetString() == "competency.smithing");
+        Assert.Equal(1, grant.GetProperty("ranks").GetInt32());
+        Assert.False(grant.GetProperty("proficient").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, resolved.GetProperty("earnedProjection").ValueKind);
+        var invalid = await Send("competency.navigation");
+        Assert.DoesNotContain(invalid.GetProperty("resolvedTrainingGrants").EnumerateArray(),
+            g => g.GetProperty("kind").GetString() == "competency-training");
+        Assert.Contains(invalid.GetProperty("unresolvedAppliedTrainingTargetIds").EnumerateArray(),
+            value => value.GetString() == "competency.navigation");
+        Assert.Contains(invalid.GetProperty("resolvedTrainingGrants").EnumerateArray(),
+            g => g.GetProperty("targetId").GetString() == "skill.insight");
+    }
+
+    [Fact]
     public async Task VerifiedLifeExperienceHttpRequiresWholeSelectionAndMatchingOrdinaryInventory()
     {
         await using var fixture = new Fixture();
