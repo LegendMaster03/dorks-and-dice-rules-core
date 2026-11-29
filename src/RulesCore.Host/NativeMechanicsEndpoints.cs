@@ -172,6 +172,10 @@ public static class NativeMechanicsEndpoints
                     id = item.Id, name = item.Name, kind = item.Category,
                     lifeExperience = LifeExperienceOption(item),
                     hitDieFaces = ClassHitDieFaces(item.Category, item.Definition),
+                    parentClass = item.Category == "subclass" &&
+                        item.Definition.TryGetProperty("parentClass", out var parentClass) &&
+                        parentClass.ValueKind == JsonValueKind.String
+                            ? parentClass.GetString() : null,
                     // Bounded role facet for the component browser; do not
                     // disclose source bodies or infer roles from names.
                     componentCategory = item.Category == "construct-component" &&
