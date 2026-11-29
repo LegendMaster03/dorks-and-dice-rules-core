@@ -57,6 +57,9 @@ public static class NativeCharacterTrainingComposer
             otherSkills.Count + life.Grants.Count > 500 ||
             otherCompetencies.Count + life.CompetencyGrants.Count > 500 ||
             skillAlternatives.Count > 500 || competencyAlternatives.Count > 500 ||
+            // This older composition endpoint separately projects Origin HP;
+            // accepting already-composed Origin HP would award it twice.
+            primary.OriginHitPointContribution is not null ||
             primary.EarnedCompetencyTraining is not null ||
             primary.EarnedSkillProficiencies is not null ||
             primary.Skills?.Any(p => p.Value is null || p.Value.Proficient) == true ||
