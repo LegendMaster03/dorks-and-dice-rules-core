@@ -476,6 +476,33 @@ public sealed class NativeMechanicsTests
         Assert.Equal(7, projection.Values["skill.perception.total"].Value);
     }
 
+    [Theory]
+    [InlineData(0, 0, 12, 12, 10, 10)]
+    [InlineData(2, 0, 14, 12, 12, 10)]
+    [InlineData(2, 1, 15, 12, 13, 10)]
+    public void OrdinaryDefenseContributionsDoNotRequireEquipmentCertification(
+        int armor, int shield, int normal, int touch, int flat, int touchFlat)
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input();
+        var scores = new Dictionary<string, int>(input.AbilityScores!, StringComparer.Ordinal)
+            { ["dexterity"] = 14 };
+        var components = new Dictionary<string, int> { ["size"] = 0 };
+        if (armor != 0) components["armor"] = armor;
+        if (shield != 0) components["shield"] = shield;
+        var projection = new NativeCharacterProjector(fixture.Catalog).Project(input with
+        {
+            AbilityScores = scores, DefenseContributions = components
+        });
+        foreach (var (key, expected) in new[] { ("ac.normal", normal), ("ac.touch", touch),
+                     ("ac.flat-footed", flat), ("ac.touch-flat-footed", touchFlat) })
+        {
+            Assert.Equal("resolved", projection.Values[key].Status);
+            Assert.Equal(expected, projection.Values[key].Value);
+        }
+        Assert.DoesNotContain(projection.Issues, issue => issue.Code == "equipment-grants-unverified");
+    }
+
     [Fact]
     public void ApprovedBlindedEffectsSuppressPositiveDexterityAndHalveMovement()
     {

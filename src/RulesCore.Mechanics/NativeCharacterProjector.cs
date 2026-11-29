@@ -326,9 +326,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     values[$"ac.{profileId}"] = result.Result;
                     issues.AddRange(result.Issues);
                 }
-                // Typed numbers are not yet independently granted by native items.
-                Issue("equipment-grants-unverified", "defense",
-                    "Supplied AC components are not derived from authorized native equipment grants.");
+                // Typed contributions are the caller's ordinary effective
+                // character inputs. The native condition/defense calculation
+                // validates the supported components; it does not require an
+                // independently certified equipment grant for those numbers.
             }
         }
         else Issue("defense-input-required", "defense",

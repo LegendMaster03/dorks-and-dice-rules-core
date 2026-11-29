@@ -7,6 +7,7 @@ The native mechanics API is authenticated and versioned. It evaluates the curren
 - Ordinary Tools use the `PublicOnly` `/api/mechanics/v1` route family with Site-issued authenticated delegation. The private first-party tunnel uses `PrivateOnly` `/api/private/mechanics/v1` with a separate authentication boundary.
 - `GET /ruleset` provides the current ruleset ID, fingerprint, and supported capabilities. Requests that carry a fingerprint must target the same snapshot; use the API's mismatch response to refresh rather than combining data from different snapshots.
 - Native mechanics routes evaluate submitted state; they do not own persisted character state, infer missing choices, grant source access, or imply that every narrative rule is executable.
+- The ordinary character projector accepts typed defense contributions as character-state inputs (including explicit manual values). The native formula validates recognized bounded components and calculates each supported defense profile, including condition effects. A missing independently certified equipment grant is not a calculation issue. The caller remains responsible for supplying actual applicable contributions; this contract does not automatically interpret item occurrences or invent missing effects.
 - Private-only `GET /catalog/rules` and `POST /catalog/resolve` support native identity search and batch resolution. The ordinary mechanics surface includes a narrower `GET /catalog/options` for permitted option discovery, not an unrestricted source browser.
 
 ## Implemented route families
