@@ -101,6 +101,7 @@ public static class NativeMechanicsEndpoints
                 capabilities = new { characterProjection = true, resourceResolution = true,
                     conditionValueIsolation = true,
                     nativeSkillSourceComposition = true,
+                    nativeCompetencySourceComposition = true,
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
                     originPreview = "stateless-first-party",

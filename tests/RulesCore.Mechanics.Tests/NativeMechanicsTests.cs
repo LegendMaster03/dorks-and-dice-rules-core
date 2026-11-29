@@ -422,6 +422,64 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void SourceReplacementCannotDisplaceAnExistingClassSkillChoice()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with
+        {
+            EarnedSkillProficiencies = [new("origin", "origin-a", "skill.perform-act"),
+                new("background", "background-b", "skill.perform-act")],
+            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot" }
+        };
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var pending = projector.Project(input);
+        var duplicate = Assert.Single(pending.SkillDuplicateChoices!);
+        Assert.Equal("resolved", Assert.Single(pending.ClassSkillChoices!).Status);
+        Assert.DoesNotContain(duplicate.Options, option => option.Value == "skill.spot");
+        var stale = projector.Project(input with
+        {
+            SkillDuplicateSelections = new Dictionary<string, string> { [duplicate.Key] = "skill.spot" }
+        });
+        Assert.Equal("resolved", Assert.Single(stale.ClassSkillChoices!).Status);
+        Assert.Equal("invalid", Assert.Single(stale.SkillDuplicateChoices!).Status);
+        Assert.Equal(1, stale.Values["skill.spot.proficient"].Value);
+        Assert.Equal(1, stale.Values["skill.perform-act.proficient"].Value);
+    }
+
+    [Fact]
+    public void NativeCompetencyCompositionAddsEachEarnedOccurrenceAndAllocationOnce()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with
+        {
+            Competencies = new Dictionary<string, NativeSkillTraining>
+            {
+                ["competency.smithing"] = new(Ranks: 2, Ability: "strength")
+            },
+            EarnedCompetencyTraining = [
+                new("origin", "origin-smith", "competency.smithing", Ranks: 1, Proficient: true),
+                new("background", "background-smith", "competency.smithing", Proficient: true)]
+        };
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var result = projector.Project(input);
+        Assert.Equal(4, result.Values["competency.smithing.level"].Value);
+        Assert.Equal(1, result.Values["competency.smithing.proficient"].Value);
+        Assert.Equal(6, result.Values["competency.smithing.total"].Value);
+        Assert.Equal(0, result.Values["competency.alchemy.level"].Value);
+        var suppressed = projector.Project(input with { SuppressedCompetencyProficiencies = ["competency.smithing"] });
+        Assert.Equal(4, suppressed.Values["competency.smithing.level"].Value);
+        Assert.Equal(0, suppressed.Values["competency.smithing.proficient"].Value);
+        Assert.Equal(4, suppressed.Values["competency.smithing.total"].Value);
+        var invalid = projector.Project(input with
+        {
+            EarnedCompetencyTraining = [input.EarnedCompetencyTraining![0], input.EarnedCompetencyTraining[0]]
+        });
+        Assert.Null(invalid.Values["competency.smithing.level"].Value);
+        Assert.Equal(0, invalid.Values["competency.alchemy.level"].Value);
+        Assert.Contains(invalid.Issues, issue => issue.Code == "duplicate-competency-grant-occurrence");
+    }
+
+    [Fact]
     public void FourDefenseProfilesPreserveApprovedDifferences()
     {
         var parts = new Dictionary<string, int> {

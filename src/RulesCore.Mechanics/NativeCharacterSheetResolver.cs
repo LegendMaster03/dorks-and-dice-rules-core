@@ -399,7 +399,11 @@ public static class NativeCharacterSheetResolver
             ? null : Array.AsReadOnly(source.SuppressedSkillProficiencies.ToArray()),
         EarnedSkillProficiencies = source.EarnedSkillProficiencies is null
             ? null : Array.AsReadOnly(source.EarnedSkillProficiencies.ToArray()),
-        SkillDuplicateSelections = source.SkillDuplicateSelections?.ToFrozenDictionary(StringComparer.Ordinal)
+        SkillDuplicateSelections = source.SkillDuplicateSelections?.ToFrozenDictionary(StringComparer.Ordinal),
+        EarnedCompetencyTraining = source.EarnedCompetencyTraining is null
+            ? null : Array.AsReadOnly(source.EarnedCompetencyTraining.ToArray()),
+        SuppressedCompetencyProficiencies = source.SuppressedCompetencyProficiencies is null
+            ? null : Array.AsReadOnly(source.SuppressedCompetencyProficiencies.ToArray())
     };
 
     /// <summary>

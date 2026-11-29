@@ -32,7 +32,11 @@ public sealed record NativeCharacterRequest(
     IReadOnlyDictionary<string, string>? ClassSkillSelections = null,
     IReadOnlyList<string>? SuppressedSkillProficiencies = null,
     IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EarnedSkillProficiencies = null,
-    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null);
+    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null,
+    // Raw, distinct earned occurrences supplement the ordinary manually
+    // allocated Competency map. Do not supply previously reduced grant ranks.
+    IReadOnlyList<NativeCompetencyTrainingGrant>? EarnedCompetencyTraining = null,
+    IReadOnlyList<string>? SuppressedCompetencyProficiencies = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null);
