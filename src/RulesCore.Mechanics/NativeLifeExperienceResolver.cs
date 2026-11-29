@@ -79,7 +79,8 @@ public sealed record NativeLifeExperienceResult(
     IReadOnlyList<NativeIssue> Issues,
     NativeLifeExperienceEarnedProjection? EarnedProjection,
     IReadOnlyList<NativeLifeExperienceGrant>? ResolvedTrainingGrants = null,
-    NativeCompetencyGrantResult? ResolvedCompetencyTraining = null);
+    NativeCompetencyGrantResult? ResolvedCompetencyTraining = null,
+    IReadOnlyList<NativeLifeExperienceGrant>? ResolvedFeatureGrants = null);
 
 /// <summary>
 /// Source-local selection and grant derivation over the native snapshot. The
@@ -160,7 +161,9 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 // A source-local training view is not an inventory acquisition
                 // plan or whole-character composition. Unresolved duplicate
                 // replacements cannot issue another proficiency.
-                localTraining, localCompetencies);
+                localTraining, localCompetencies,
+                resolveIndependentTraining && sourcesValidated && authorization is not null
+                    ? grants.Where(grant => grant.Kind == "manual-feature").ToArray() : null);
         }
 
         if (!ValidProposal(proposal, resolveIndependentTraining))
