@@ -15,6 +15,12 @@ public sealed record NativeCharacterSkillReplacement(
 public sealed record NativeCharacterSkillDuplicateChoice(
     string OccurrenceId, string OriginalSkillId, IReadOnlyList<string> EligibleSkillIds);
 
+public sealed record NativeSkillProficiencyComposition(
+    string Status, IReadOnlyList<NativeCharacterSkillProficiencyGrant> Grants,
+    IReadOnlyList<NativeCharacterSkillReplacement> Replacements,
+    IReadOnlyList<NativeCharacterSkillDuplicateChoice> RequiredChoices,
+    IReadOnlyList<NativeIssue> Issues);
+
 public sealed record NativeCharacterTrainingComposition(
     string Status, IReadOnlyList<NativeCharacterSkillProficiencyGrant> SkillGrants,
     IReadOnlyList<NativeCharacterSkillReplacement> SkillReplacements,
@@ -43,11 +49,7 @@ public static class NativeCharacterTrainingComposer
     {
         NativeCharacterTrainingComposition Invalid(string code, string detail) =>
             new("invalid", [], [], [], null, null, [new(code, "training", detail)]);
-        bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 512;
-        bool SelectableSkill(string id) => catalog.TryGetById(id, out var entity) &&
-            entity?.Category == "skill" &&
-            (!entity.Definition.TryGetProperty("selectable", out var value) ||
-                value.ValueKind != System.Text.Json.JsonValueKind.False);
+
 
         if (primary is null || life?.Grants is null || life.CompetencyGrants is null ||
             otherSkills is null || otherCompetencies is null ||
@@ -67,56 +69,13 @@ public static class NativeCharacterTrainingComposer
             .Select(g => new NativeCharacterSkillProficiencyGrant(g.SourceId,
                 "life:" + g.OccurrenceId + ":" + g.GrantPath + ":" + (g.OriginalTargetId ?? g.TargetId),
                 g.TargetId))).ToArray();
-        var occurrences = new HashSet<string>(StringComparer.Ordinal);
-        if (skills.Any(g => g is null || !ValidId(g.SourceId) || !ValidId(g.OccurrenceId) ||
-            !ValidId(g.SkillId) || !SelectableSkill(g.SkillId) || !occurrences.Add(g.OccurrenceId)))
-            return Invalid("training-skill-occurrence-invalid",
-                "Each distinct earned Skill occurrence must target a selectable native Skill.");
-
-        var occupied = skills.Select(g => g.SkillId).ToHashSet(StringComparer.Ordinal);
-        var replacements = new List<NativeCharacterSkillReplacement>();
-        var required = new List<NativeCharacterSkillDuplicateChoice>();
-        var usedAlternatives = new HashSet<string>(StringComparer.Ordinal);
-        var selected = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var group in skills.GroupBy(g => g.SkillId, StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.Ordinal))
-        {
-            var entries = group.OrderBy(g => g.OccurrenceId, StringComparer.Ordinal).ToArray();
-            var supplied = entries.Where(g => skillAlternatives.ContainsKey(g.OccurrenceId)).ToArray();
-            if (supplied.Length > entries.Length - 1)
-                return Invalid("training-skill-alternative-excess", "One proficiency must retain each original Skill.");
-            foreach (var grant in supplied)
-            {
-                var alternative = skillAlternatives[grant.OccurrenceId];
-                if (!ValidId(alternative) || !SelectableSkill(alternative) || !occupied.Add(alternative))
-                    return Invalid("training-skill-alternative-invalid",
-                        "A duplicate proficiency alternative must be a distinct unproficient native Skill.");
-                usedAlternatives.Add(grant.OccurrenceId);
-                selected.Add(grant.OccurrenceId, alternative);
-                replacements.Add(new(grant.OccurrenceId, grant.SkillId, alternative));
-            }
-            // Discovery is deterministic, but the owning application can
-            // choose which actual duplicate occurrence receives the alternative.
-            foreach (var grant in entries.Where(g => !selected.ContainsKey(g.OccurrenceId)).Skip(1))
-                required.Add(new(grant.OccurrenceId, grant.SkillId, []));
-        }
-        if (usedAlternatives.Count != skillAlternatives.Count)
-            return Invalid("training-skill-alternative-unknown", "An alternative references an unknown occurrence.");
-        if (required.Count > 0)
-        {
-            var eligibleIds = new List<string>();
-            for (var offset = 0; ; offset += 100)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var page = catalog.Search(null, "skill", offset, 100);
-                eligibleIds.AddRange(page.Items.Select(entity => entity.Id)
-                    .Where(id => SelectableSkill(id) && !occupied.Contains(id)));
-                if (page.Items.Length < 100) break;
-            }
-            var eligible = eligibleIds.Order(StringComparer.Ordinal).ToArray();
-            return new("needs-choices", [], replacements, required.Select(choice =>
-                choice with { EligibleSkillIds = eligible }).ToArray(), null, null, []);
-        }
+        var skillComposition = ComposeSkillProficiencies(catalog, skills, skillAlternatives, cancellationToken);
+        if (skillComposition.Status != "resolved")
+            return new(skillComposition.Status, [], skillComposition.Replacements,
+                skillComposition.RequiredChoices, null, null, skillComposition.Issues);
+        var replacements = skillComposition.Replacements;
+        var selected = replacements.ToDictionary(value => value.OccurrenceId,
+            value => value.ReplacementSkillId, StringComparer.Ordinal);
 
         // Reuse the common Competency reducer, including rank vs breadth
         // duplicate policies. The host authenticates cross-source alternatives.
@@ -157,4 +116,82 @@ public static class NativeCharacterTrainingComposer
             replacements, [], combined, projection, projection.Issues,
             projection.Status == "invalid" ? null : composed);
     }
+
+    /// <summary>
+    /// Common native Skill duplicate handling. The ordinary Sheet can consume
+    /// already established originals while replacement choices remain open.
+    /// Full composition retains its existing all-choices-resolved contract.
+    /// </summary>
+    public static NativeSkillProficiencyComposition ComposeSkillProficiencies(
+        NativeCatalogSnapshot catalog,
+        IReadOnlyList<NativeCharacterSkillProficiencyGrant> skills,
+        IReadOnlyDictionary<string, string> skillAlternatives,
+        CancellationToken cancellationToken = default,
+        IReadOnlyCollection<string>? occupiedAdditional = null)
+    {
+        NativeSkillProficiencyComposition Invalid(string code, string detail) =>
+            new("invalid", [], [], [], [new(code, "training", detail)]);
+        bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 512;
+        bool SelectableSkill(string id) => catalog.TryGetById(id, out var entity) &&
+            entity?.Category == "skill" &&
+            (!entity.Definition.TryGetProperty("selectable", out var value) ||
+                value.ValueKind != System.Text.Json.JsonValueKind.False);
+        if (skills is null || skillAlternatives is null || skills.Count > 500 ||
+            skillAlternatives.Count > 500)
+            return Invalid("training-composition-input-invalid", "Use bounded native Skill grant occurrences.");
+        var occurrences = new HashSet<string>(StringComparer.Ordinal);
+        if (skills.Any(g => g is null || !ValidId(g.SourceId) || !ValidId(g.OccurrenceId) ||
+            !ValidId(g.SkillId) || !SelectableSkill(g.SkillId) || !occurrences.Add(g.OccurrenceId)))
+            return Invalid("training-skill-occurrence-invalid",
+                "Each distinct earned Skill occurrence must target a selectable native Skill.");
+
+        var occupied = skills.Select(g => g.SkillId).ToHashSet(StringComparer.Ordinal);
+        if (occupiedAdditional is not null) occupied.UnionWith(occupiedAdditional);
+        var replacements = new List<NativeCharacterSkillReplacement>();
+        var required = new List<NativeCharacterSkillDuplicateChoice>();
+        var usedAlternatives = new HashSet<string>(StringComparer.Ordinal);
+        var selected = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in skills.GroupBy(g => g.SkillId, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var entries = group.OrderBy(g => g.OccurrenceId, StringComparer.Ordinal).ToArray();
+            var supplied = entries.Where(g => skillAlternatives.ContainsKey(g.OccurrenceId)).ToArray();
+            if (supplied.Length > entries.Length - 1)
+                return Invalid("training-skill-alternative-excess", "One proficiency must retain each original Skill.");
+            foreach (var grant in supplied)
+            {
+                var alternative = skillAlternatives[grant.OccurrenceId];
+                if (!ValidId(alternative) || !SelectableSkill(alternative) || !occupied.Add(alternative))
+                    return Invalid("training-skill-alternative-invalid",
+                        "A duplicate proficiency alternative must be a distinct unproficient native Skill.");
+                usedAlternatives.Add(grant.OccurrenceId);
+                selected.Add(grant.OccurrenceId, alternative);
+                replacements.Add(new(grant.OccurrenceId, grant.SkillId, alternative));
+            }
+            // Discovery is deterministic, but the owning application can
+            // choose which actual duplicate occurrence receives the alternative.
+            foreach (var grant in entries.Where(g => !selected.ContainsKey(g.OccurrenceId)).Skip(1))
+                required.Add(new(grant.OccurrenceId, grant.SkillId, []));
+        }
+        if (usedAlternatives.Count != skillAlternatives.Count)
+            return Invalid("training-skill-alternative-unknown", "An alternative references an unknown occurrence.");
+        if (required.Count > 0)
+        {
+            var eligibleIds = new List<string>();
+            for (var offset = 0; ; offset += 100)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var page = catalog.Search(null, "skill", offset, 100);
+                eligibleIds.AddRange(page.Items.Select(entity => entity.Id)
+                    .Where(id => SelectableSkill(id) && !occupied.Contains(id)));
+                if (page.Items.Length < 100) break;
+            }
+            var eligible = eligibleIds.Order(StringComparer.Ordinal).ToArray();
+            return new("needs-choices", skills, replacements, required.Select(choice =>
+                choice with { EligibleSkillIds = eligible }).ToArray(), []);
+        }
+
+        return new("resolved", skills, replacements, [], []);
+    }
+
 }

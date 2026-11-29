@@ -26,7 +26,13 @@ public sealed record NativeCharacterRequest(
     bool IncludeProvisionalAbilityValues = false,
     // The ordinary Sheet can show a native baseline excluding saved condition
     // identities absent from the catalog. Actual native effects remain active.
-    bool IncludeManualConditionBaselines = false);
+    bool IncludeManualConditionBaselines = false,
+    // Optional owner-held selections of the initial Class's authored Skill choices.
+    // Null preserves callers that already supply completely composed Skill inputs.
+    IReadOnlyDictionary<string, string>? ClassSkillSelections = null,
+    IReadOnlyList<string>? SuppressedSkillProficiencies = null,
+    IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EarnedSkillProficiencies = null,
+    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null);
@@ -44,7 +50,24 @@ public sealed record NativeCharacterProjection(
     IReadOnlyList<string> RequiredChoices,
     IReadOnlyList<NativeIssue> Issues,
     IReadOnlyList<NativeTrainingPresentation>? Training = null,
-    IReadOnlyList<NativeAbilityImprovementChoice>? AbilityImprovementChoices = null);
+    IReadOnlyList<NativeAbilityImprovementChoice>? AbilityImprovementChoices = null,
+    IReadOnlyList<NativeGrantedFeaturePresentation>? GrantedFeatures = null,
+    IReadOnlyList<NativeClassSkillChoice>? ClassSkillChoices = null,
+    IReadOnlyList<NativeSkillDuplicateSelection>? SkillDuplicateChoices = null,
+    IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EffectiveSkillGrants = null);
+
+public sealed record NativeSkillDuplicateSelection(string Key, string SourceId,
+    string OriginalSkillId, string Status, IReadOnlyList<NativeClassSkillOption> Options,
+    string? SelectedValue);
+
+public sealed record NativeClassSkillOption(string Value, string DisplayName);
+public sealed record NativeClassSkillChoice(string Key, string ClassId, string OccurrenceId,
+    string Status, IReadOnlyList<NativeClassSkillOption> Options, string? SelectedValue);
+
+/// <summary>Descriptive native grants, not an assertion that their effects are automated.</summary>
+public sealed record NativeGrantedFeaturePresentation(
+    string Id, string Name, string Kind, string? SourceId,
+    int? AcquisitionLevel, string? Description);
 
 public sealed record NativeAbilityImprovementOption(string Value, string DisplayName);
 public sealed record NativeAbilityImprovementChoice(string Key, string ClassId, int ClassLevel,

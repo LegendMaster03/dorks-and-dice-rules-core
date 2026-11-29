@@ -26,6 +26,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
         IReadOnlyList<NativeAbilityImprovementChoice>? improvementChoices = null;
+        IReadOnlyList<NativeClassSkillChoice>? classSkillChoices = null;
+        IReadOnlyList<NativeSkillDuplicateSelection>? skillDuplicateChoices = null;
+        IReadOnlyList<NativeCharacterSkillProficiencyGrant>? effectiveSkillGrants = null;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -47,6 +50,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             request.Competencies?.Count > 500 || request.DefenseContributions?.Count > 20 ||
             request.ConditionIds?.Count > 64 || request.HitPointGains?.Count > 1000 ||
             request.CurrentResources?.Count > 200 || request.AbilityImprovements?.Count > 100 ||
+            request.ClassSkillSelections?.Count > 100 || request.SuppressedSkillProficiencies?.Count > 500 ||
+            request.EarnedSkillProficiencies?.Count > 500 || request.SkillDuplicateSelections?.Count > 500 ||
+            request.SkillDuplicateSelections?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 160) == true ||
+            request.ClassSkillSelections?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 160) == true ||
+            request.SuppressedSkillProficiencies?.Any(id => id is null || id.Length > 160) == true ||
             request.AbilityImprovements?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 80) == true ||
             !request.AbilityScoresAreBaseInputs && request.AbilityImprovements?.Count > 0 ||
             request.BaseWalkSpeed is < 0 or > maxMagnitude ||
@@ -326,8 +334,31 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         else Issue("defense-input-required", "defense",
             "Typed equipment contributions are missing; AC is not projected.");
 
-        ProjectSkillGroup("skill", request.Skills, proficiency);
-        ProjectSkillGroup("competency", request.Competencies, proficiency);
+        var effectiveSkills = request.Skills;
+        if (request.EarnedSkillProficiencies is not null)
+        {
+            var sourceTraining = ComposeSourceSkillProficiencies();
+            effectiveSkills = sourceTraining;
+        }
+        if (request.ClassSkillSelections is not null && !advancementUnresolved)
+        {
+            var classTraining = NativeClassSkillTraining.Resolve(catalog, request with { Skills = effectiveSkills });
+            classSkillChoices = classTraining.Choices;
+            effectiveSkills = classTraining.Skills;
+            issues.AddRange(classTraining.Issues);
+        }
+        ProjectSkillGroup("skill", effectiveSkills, proficiency);
+        // An omitted map is unknown; a supplied map is the effective training
+        // state, with unlisted native Competencies starting at zero.
+        if (request.Competencies is not null)
+        {
+            var effectiveCompetencies = new Dictionary<string, NativeSkillTraining>(
+                request.Competencies, StringComparer.Ordinal);
+            foreach (var entry in NativeTrainingPresentationCatalog.Read(catalog)
+                .Where(entry => entry.Kind == "competency"))
+                effectiveCompetencies.TryAdd(entry.Id, new());
+            ProjectSkillGroup("competency", effectiveCompetencies, proficiency);
+        }
         if (advancementUnresolved)
         {
             // Training eligibility and class-granted expertise can change the total.
@@ -530,6 +561,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     Issue("negative-ranks", id, "Ranks can not be negative.");
                     continue;
                 }
+                // A binary earned proficiency remains independently visible
+                // even if its numeric profile or composite is not executable.
+                if (prefix == "skill")
+                    values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
                 // Composite parents are evaluated from their independently ranked children.
                 if (prefix == "skill" && Array(rule.Definition, "childSkills", out _)) continue;
                 // Native Competencies permit independently earned ranks and
@@ -541,9 +576,21 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     values[$"{id}.total"] = new("unsupported", null, "Select one approved numeric Skill profile.");
                     continue;
                 }
+                // Persistent Competency state is independent of an activity,
+                // ability modifier and proficiency bonus. Retain .total solely
+                // for the explicit activity-specific check contract.
+                if (prefix == "competency")
+                {
+                    values[$"{id}.level"] = new("resolved", state.Ranks);
+                    values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
+                    if (state.Ability is null)
+                    {
+                        values[$"{id}.total"] = new("unsupported", null,
+                            "An activity-specific ability is required for this check modifier.");
+                        continue;
+                    }
+                }
                 var ability = state.Ability ?? String(rule.Definition, "defaultAbility");
-                // A native Competency has no historical Craft/tool facets.
-                // Only the task's explicit ability (or a native default) applies.
                 if (ability is null || !abilityMods.TryGetValue(ability, out var abilityValue))
                 {
                     values[$"{id}.total"] = new("unsupported", null, "No approved governing ability for the selected facet.");
@@ -593,7 +640,100 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             resources.OrderBy(r => r.Id, StringComparer.Ordinal).ToArray(), required.ToArray(),
             issues.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal).ToArray(),
             status == "invalid" ? null : NativeTrainingPresentationCatalog.Read(catalog),
-            status == "invalid" ? null : improvementChoices);
+            status == "invalid" ? null : improvementChoices,
+            status == "invalid" ? null : ReadGrantedFeatures(),
+            status == "invalid" ? null : classSkillChoices,
+            status == "invalid" ? null : skillDuplicateChoices,
+            status == "invalid" ? null : effectiveSkillGrants);
+
+        IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies()
+        {
+            var baseSkills = new Dictionary<string, NativeSkillTraining>(
+                request.Skills ?? new Dictionary<string, NativeSkillTraining>(), StringComparer.Ordinal);
+            var additional = baseSkills.Where(pair => pair.Value.Proficient).Select(pair => pair.Key).ToArray();
+            var alternatives = request.SkillDuplicateSelections ?? new Dictionary<string, string>();
+            var result = NativeCharacterTrainingComposer.ComposeSkillProficiencies(catalog,
+                request.EarnedSkillProficiencies!, alternatives, ct, additional);
+            var rejected = result.Status == "invalid";
+            if (rejected)
+            {
+                issues.AddRange(result.Issues);
+                // A stale replacement does not erase other earned original
+                // proficiencies. Re-discover the choices against known sources.
+                result = NativeCharacterTrainingComposer.ComposeSkillProficiencies(catalog,
+                    request.EarnedSkillProficiencies!, new Dictionary<string, string>(), ct, additional);
+            }
+            if (result.Status == "invalid")
+            {
+                issues.AddRange(result.Issues);
+                return baseSkills;
+            }
+            var replacements = result.Replacements.ToDictionary(x => x.OccurrenceId,
+                x => x.ReplacementSkillId, StringComparer.Ordinal);
+            effectiveSkillGrants = result.Grants.Select(grant => grant with
+            { SkillId = replacements.GetValueOrDefault(grant.OccurrenceId) ?? grant.SkillId }).ToArray();
+            var suppressed = (request.SuppressedSkillProficiencies ?? []).ToHashSet(StringComparer.Ordinal);
+            foreach (var grant in effectiveSkillGrants)
+                if (!suppressed.Contains(grant.SkillId))
+                    baseSkills[grant.SkillId] = (baseSkills.GetValueOrDefault(grant.SkillId) ?? new()) with
+                    { Proficient = true };
+            NativeClassSkillOption[] Options(IEnumerable<string> ids) => ids.Select(id =>
+                catalog.TryGetById(id, out var entity) && entity is not null ? new NativeClassSkillOption(id, entity.Name) : null)
+                .OfType<NativeClassSkillOption>().ToArray();
+            var choices = result.RequiredChoices.Select(choice =>
+            {
+                var grant = result.Grants.Single(x => x.OccurrenceId == choice.OccurrenceId);
+                var selected = alternatives.GetValueOrDefault(choice.OccurrenceId);
+                return new NativeSkillDuplicateSelection(choice.OccurrenceId, grant.SourceId, choice.OriginalSkillId,
+                    rejected && selected is not null ? "invalid" : "incomplete", Options(choice.EligibleSkillIds), selected);
+            }).ToList();
+            // Offer legal edits to already resolved alternatives, not only the
+            // incomplete slots. Remove all other currently occupied targets.
+            if (result.Replacements.Count > 0)
+            {
+                var occupied = effectiveSkillGrants.Select(grant => grant.SkillId).Concat(additional)
+                    .ToHashSet(StringComparer.Ordinal);
+                var eligible = new List<string>();
+                for (var offset = 0; ; offset += 100)
+                {
+                    var page = catalog.Search(category: "skill", offset: offset, limit: 100);
+                    eligible.AddRange(page.Items.Where(item =>
+                        !item.Definition.TryGetProperty("selectable", out var flag) || flag.ValueKind != JsonValueKind.False)
+                        .Select(item => item.Id));
+                    if (offset + page.Items.Length >= page.Total) break;
+                }
+                foreach (var replacement in result.Replacements)
+                {
+                    var grant = result.Grants.Single(x => x.OccurrenceId == replacement.OccurrenceId);
+                    choices.Add(new(replacement.OccurrenceId, grant.SourceId, replacement.OriginalSkillId,
+                        "resolved", Options(eligible.Where(id => !occupied.Contains(id) || id == replacement.ReplacementSkillId)),
+                        replacement.ReplacementSkillId));
+                }
+            }
+            skillDuplicateChoices = choices;
+            return baseSkills;
+        }
+
+        IReadOnlyList<NativeGrantedFeaturePresentation> ReadGrantedFeatures()
+        {
+            // Only validated progression grants belong here. A chosen option
+            // is not automatically an earned feature, nor does descriptive
+            // publication imply that its numerical effects are implemented.
+            var entries = new List<NativeGrantedFeaturePresentation>();
+            foreach (var id in granted)
+            {
+                if (!catalog.TryGetById(id, out var feature) || feature is null)
+                    continue;
+                var definition = feature.Definition;
+                var source = String(definition, "parentClass");
+                var description = String(definition, "description");
+                if (Object(definition, "definition", out var body))
+                    description ??= String(body, "description");
+                entries.Add(new(id, feature.Name, feature.Category, source,
+                    Number(definition, "classLevel"), description));
+            }
+            return entries;
+        }
     }
 
     /// <summary>

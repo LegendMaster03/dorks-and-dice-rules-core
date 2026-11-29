@@ -23,7 +23,7 @@ resulting check modifier =
   + explicitly applicable other modifiers
 ```
 
-The character projector now permits rank + proficiency on **Competencies**, calculates the combined modifier when the Ability and proficiency bonus are available, and reports a missing-Ability or unavailable-proficiency result as unsupported. It continues to enforce the older combined-profile restriction for **Skills**, whose broader rank/proficiency reconciliation is separate.
+The character projector exposes persistent Competency level and proficiency independently of abilities. The separate activity-specific `.total` calculation permits rank + proficiency, calculates the combined modifier when the task Ability and proficiency bonus are available, and reports a missing-Ability or unavailable-proficiency check modifier as unsupported without invalidating persistent training. It continues to enforce the older combined-profile restriction for **Skills**, whose broader rank/proficiency reconciliation is separate.
 
 This **initial numeric behavior** enables ordinary playtesting and must be revisited against bounded accuracy, Skill scaling, high rank totals, multiclass proficiency, and progression costs. The only implemented rank bound is a **transport safety limit**, not a ruleset maximum. A rank threshold can qualify the item rarity for crafting, but does not automatically grant advanced techniques, crafting speed, improved recipe quality, materials, tool ownership, or success.
 

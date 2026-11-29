@@ -33,6 +33,17 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
+    public void IndependentlyCalculableNativeSkillsHaveGoverningAbilities()
+    {
+        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
+        var abilities = new[] { "strength", "dexterity", "constitution", "intelligence",
+            "wisdom", "charisma" };
+        foreach (var skill in NativeTrainingPresentationCatalog.Read(catalog)
+            .Where(entry => entry.Kind == "skill" && entry.SupportsRanks))
+            Assert.Contains(skill.GoverningAbility, abilities);
+    }
+
+    [Fact]
     public void RogueTrapfindingHasAnIndexedNativeDefinitionAndGrant()
     {
         var catalog = NativeCatalogLoader.Load(RepositoryLocation());

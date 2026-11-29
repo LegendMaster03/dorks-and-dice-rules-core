@@ -51,7 +51,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void CompetencyStillRequiresAnActivityAbilityAndSkillsKeepTheirExistingBoundary()
+    public void CompetencyLevelResolvesWithoutAnActivityAbilityAndSkillsKeepTheirExistingBoundary()
     {
         using var fixture = new NativeFixture();
         var request = fixture.Input() with
@@ -70,7 +70,9 @@ public sealed class NativeMechanicsTests
         Assert.Equal("unsupported", projection.Values["competency.smithing.total"].Status);
         Assert.Contains(projection.Issues, issue =>
             issue.Code == "training-profile-conflict" && issue.Path == "skill.listen");
-        Assert.Contains(projection.Issues, issue =>
+        Assert.Equal(1, projection.Values["competency.smithing.level"].Value);
+        Assert.Equal(1, projection.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-ability-unresolved" &&
             issue.Path == "competency.smithing");
         Assert.DoesNotContain(projection.Issues, issue =>
@@ -92,9 +94,45 @@ public sealed class NativeMechanicsTests
         };
         var projection = new NativeCharacterProjector(fixture.Catalog).Project(request);
         Assert.Equal("unsupported", projection.Values["competency.smithing.total"].Status);
-        Assert.Contains(projection.Issues, issue =>
+        Assert.Equal(2, projection.Values["competency.smithing.level"].Value);
+        Assert.Equal(1, projection.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-ability-unresolved" &&
             issue.Path == "competency.smithing");
+    }
+
+    [Fact]
+    public void CompetencyLevelsRemainIndependentOfAbilitiesAndUnlistedEntriesStartAtZero()
+    {
+        using var fixture = new NativeFixture();
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var input = fixture.Input() with
+        {
+            Competencies = new Dictionary<string, NativeSkillTraining>
+            {
+                ["competency.smithing"] = new(Ranks: 3, Proficient: true, Ability: "intelligence")
+            }
+        };
+        var first = projector.Project(input);
+        var second = projector.Project(input with
+        {
+            AbilityScores = new Dictionary<string, int>(input.AbilityScores, StringComparer.Ordinal)
+                { ["intelligence"] = 16 }
+        });
+        Assert.Equal(3, first.Values["competency.smithing.level"].Value);
+        Assert.Equal(3, second.Values["competency.smithing.level"].Value);
+        Assert.Equal(1, first.Values["competency.smithing.proficient"].Value);
+        Assert.Equal(1, second.Values["competency.smithing.proficient"].Value);
+        Assert.Equal(4, first.Values["competency.smithing.total"].Value);
+        Assert.Equal(8, second.Values["competency.smithing.total"].Value);
+        Assert.Equal(0, second.Values["competency.cooking.level"].Value);
+        Assert.Equal(0, second.Values["competency.cooking.proficient"].Value);
+        var withoutScores = projector.Project(input with
+        {
+            AbilityScores = new Dictionary<string, int>()
+        });
+        Assert.Equal(3, withoutScores.Values["competency.smithing.level"].Value);
+        Assert.Equal("unsupported", withoutScores.Values["competency.smithing.total"].Status);
     }
 
     [Fact]
@@ -318,6 +356,72 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void NativeClassTrainingValidatesSelectedSkillAndPreservesIndependentInputs()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with {
+            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot" }
+        };
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
+        Assert.Equal("resolved", Assert.Single(result.ClassSkillChoices!).Status);
+        Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
+        Assert.Equal(4, result.Values["skill.spot.total"].Value);
+        Assert.Equal(11, result.Values["skill.listen.total"].Value);
+        var missing = new NativeCharacterProjector(fixture.Catalog).Project(input with {
+            ClassSkillSelections = new Dictionary<string, string>()
+        });
+        Assert.Equal("incomplete", Assert.Single(missing.ClassSkillChoices!).Status);
+        Assert.Equal(0, missing.Values["skill.spot.proficient"].Value);
+        var suppressed = new NativeCharacterProjector(fixture.Catalog).Project(input with {
+            SuppressedSkillProficiencies = ["skill.spot"]
+        });
+        Assert.Equal(0, suppressed.Values["skill.spot.proficient"].Value);
+        Assert.Equal(2, suppressed.Values["skill.spot.total"].Value);
+    }
+
+    [Fact]
+    public void EnteringAnotherClassDoesNotEraseStartingClassSkillTraining()
+    {
+        using var fixture = new NativeFixture(secondClass: true);
+        var input = fixture.Input() with {
+            Advancements = [new("class.demo", 3, "class-a"), new("class.secondary", 1, "class-b")],
+            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot" }
+        };
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
+        Assert.Equal("resolved", Assert.Single(result.ClassSkillChoices!).Status);
+        Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
+        // Native multiclass proficiency scaling remains unavailable; do not invent it.
+        Assert.Null(result.Values["skill.spot.total"].Value);
+        Assert.Contains(result.Issues, issue => issue.Code == "class-skill-multiclass-unresolved");
+    }
+
+    [Fact]
+    public void CrossSourceSkillDuplicatePreservesOriginalAndResolvesReplacement()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with {
+            EarnedSkillProficiencies = [
+                new("origin", "origin-a", "skill.spot"),
+                new("background", "background-b", "skill.spot")],
+            ClassSkillSelections = new Dictionary<string, string>()
+        };
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var pending = projector.Project(input);
+        var choice = Assert.Single(pending.SkillDuplicateChoices!);
+        Assert.Equal("incomplete", choice.Status);
+        Assert.Equal(4, pending.Values["skill.spot.total"].Value);
+        Assert.False(pending.Values.ContainsKey("skill.perform-act.total"));
+        Assert.Contains(choice.Options, option => option.Value == "skill.perform-act");
+        var resolved = projector.Project(input with {
+            SkillDuplicateSelections = new Dictionary<string, string> { [choice.Key] = "skill.perform-act" }
+        });
+        Assert.Equal("resolved", Assert.Single(resolved.SkillDuplicateChoices!).Status);
+        Assert.Equal(4, resolved.Values["skill.spot.total"].Value);
+        Assert.Equal(3, resolved.Values["skill.perform-act.total"].Value);
+        Assert.Contains(resolved.EffectiveSkillGrants!, grant => grant.SkillId == "skill.perform-act");
+    }
+
+    [Fact]
     public void FourDefenseProfilesPreserveApprovedDifferences()
     {
         var parts = new Dictionary<string, int> {
@@ -363,6 +467,10 @@ public sealed class NativeMechanicsTests
         Assert.Equal(16, projection.Values["ac.flat-footed"].Value);
         Assert.Equal(10, projection.Values["ac.touch-flat-footed"].Value);
         Assert.Contains("class-feature.demo.known", projection.FeatureIds);
+        var feature = Assert.Single(projection.GrantedFeatures!);
+        Assert.Equal("class-feature.demo.known", feature.Id);
+        Assert.Equal("Known", feature.Name);
+        Assert.Equal("classFeature", feature.Kind);
         Assert.Equal(3, projection.Resources.Single(r => r.Id == "resource.sorcery-points").Maximum);
         Assert.Equal(11, projection.Values["skill.listen.total"].Value);
         Assert.Equal(7, projection.Values["skill.perception.total"].Value);
@@ -705,6 +813,7 @@ public sealed class NativeMechanicsTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(root, "native", "class.json"), """
                 {"id":"class.demo","name":"Demo","kind":"class","definition":{
+                  "skillChoices":{"count":1,"from":["listen","spot","perform-act"]},
                   "savingThrowProficiencies":["dexterity"],
                   "progression":[
                     {"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.demo.known"]},
