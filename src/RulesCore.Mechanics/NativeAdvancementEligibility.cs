@@ -102,7 +102,7 @@ public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
             return Finish();
         }
         kind = candidate.Category;
-        if (kind is not ("class" or "patron" or "pact" or "invocation"))
+        if (kind is not ("class" or "patron" or "pact" or "invocation" or "subclass"))
         {
             Add("candidate-kind", "unresolved", "This option kind has no executable eligibility policy.");
             return Finish();
@@ -190,6 +190,41 @@ public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
             return Finish();
         }
 
+        if (kind == "subclass")
+        {
+            var parent = ReadString(candidate.Definition, "parentClass");
+            if (parent is null || !catalog.TryGetById(parent, out var parentRule) ||
+                parentRule?.Category != "class" || !ReadDefinition(parentRule, out var parentDefinition) ||
+                !parentDefinition.TryGetProperty("progression", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            {
+                Add("parent-class", "unresolved", "Subclass has no published parent-class progression.");
+                return Finish();
+            }
+            var milestones = rows.EnumerateArray().Where(row => ReadBool(row, "subclassMilestone") == true)
+                .Select(row => ReadInt(row, "level")).Where(level => level is > 0).Select(level => level!.Value).ToArray();
+            if (milestones.Length == 0)
+            {
+                Add("subclass-milestone", "unresolved", "Parent class has no published subclass milestone.");
+                return Finish();
+            }
+            var classLevel = classLevels.GetValueOrDefault(parent);
+            var minimum = milestones.Min();
+            Add("minimum-class-level", classLevel >= minimum ? "satisfied" : "failed",
+                $"Requires {parent} level {minimum}; current level is {classLevel}.");
+            var competing = selected.Any(id => catalog.TryGetById(id, out var other) &&
+                other?.Category == "subclass" && ReadString(other.Definition, "parentClass") == parent);
+            Add("exclusive-choice", competing ? "failed" : "satisfied",
+                competing ? "A subclass is already selected for this parent class." : "No competing subclass selection.");
+            // Only an explicitly normalized, published progression can settle
+            // this milestone. A working candidate or unmodeled prerequisite
+            // must not become an eligible subclass by name alone.
+            if (!TryGetSubclassGrants(catalog, candidate, parent, milestones, classLevel, out _))
+                Add("subclass-progression", "unresolved",
+                    "Subclass progression or feature grants are not published in the supported native format.");
+            else Add("subclass-progression", "satisfied", "Published subclass grants are indexed.");
+            return Finish();
+        }
+
         if (ReadString(candidate.Definition, "parentClass") != "class.warlock")
         {
             Add("parent-class", "unresolved", "This option has no supported parent-class rule.");
@@ -272,6 +307,48 @@ public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
         }
         else Add("invocation-budget", "unresolved", "The native Warlock progression is not available.");
         return Finish();
+    }
+
+    // Support only the common native progression/feature identity shape.
+    // Unknown prerequisite or advancement fields remain a content boundary.
+    internal static bool TryGetSubclassGrants(NativeCatalogSnapshot catalog, NativeRuleEntity candidate,
+        string parent, IReadOnlyList<int> milestones, int level, out IReadOnlyList<string> grants)
+    {
+        grants = [];
+        if (!ReadDefinition(candidate, out var definition) ||
+            candidate.Definition.EnumerateObject().Any(p => p.Name is not
+                ("id" or "name" or "kind" or "parentClass" or "definition" or "description" or "baselineStatus" or "source")) ||
+            definition.EnumerateObject().Any(p => p.Name is not ("name" or "description" or "progression")) ||
+            !definition.TryGetProperty("progression", out var progression) || progression.ValueKind != JsonValueKind.Array)
+            return false;
+        var rows = new Dictionary<int, string[]>();
+        foreach (var row in progression.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object ||
+                row.EnumerateObject().Any(p => p.Name is not ("level" or "featureGrants")) ||
+                ReadInt(row, "level") is not int rowLevel || !milestones.Contains(rowLevel) ||
+                !row.TryGetProperty("featureGrants", out var list) || list.ValueKind != JsonValueKind.Array)
+                return false;
+            var ids = new List<string>();
+            foreach (var value in list.EnumerateArray())
+            {
+                if (value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } id ||
+                    !catalog.TryGetById(id, out var feature) || feature is null ||
+                    feature.Category is not ("classFeature" or "subclassFeature") ||
+                    ReadString(feature.Definition, "parentClass") != parent ||
+                    ReadString(feature.Definition, "parentSubclass") != candidate.Id ||
+                    ReadInt(feature.Definition, "classLevel") != rowLevel)
+                    return false;
+                ids.Add(id);
+            }
+            if (ids.Count == 0 || ids.Distinct(StringComparer.Ordinal).Count() != ids.Count ||
+                !rows.TryAdd(rowLevel, ids.ToArray())) return false;
+        }
+        if (milestones.Where(m => m <= level).Any(m => !rows.ContainsKey(m)) || rows.Count == 0)
+            return false;
+        grants = rows.Where(row => row.Key <= level).OrderBy(row => row.Key)
+            .SelectMany(row => row.Value).Distinct(StringComparer.Ordinal).ToArray();
+        return true;
     }
 
     private static bool ReadDefinition(NativeRuleEntity rule, out JsonElement definition)
