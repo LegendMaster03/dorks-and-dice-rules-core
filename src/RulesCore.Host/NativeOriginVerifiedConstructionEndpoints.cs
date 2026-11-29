@@ -140,6 +140,9 @@ public static partial class NativeOriginApiEndpoints
                 previewOnly = true,
                 committed = false,
                 parentRevisions = sources.Select(source => new { profileId = source.Id, revision = source.Version }),
+                intrinsics = NativeOriginApprovedMixedIntrinsicProjector.Project(result),
+                vision = NativeOriginVisionProjector.ProjectApprovedMixed(catalog, result),
+                primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, result),
                 result
             });
         });
