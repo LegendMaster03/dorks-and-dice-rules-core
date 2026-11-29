@@ -101,6 +101,34 @@ public sealed class NativeAdvancementEligibilityTests
         Assert.Equal("unresolved", service.Evaluate(duplicateClass).Status);
     }
 
+    [Fact]
+    public void BatchPreservesNativeDecisionsAndCandidateOrder()
+    {
+        using var fixture = new Fixture();
+        var service = new NativeAdvancementEligibility(fixture.Catalog);
+        var first = fixture.Candidate("invocation.basic", 1);
+        string[] ids = ["invocation.basic", "invocation.chain-gift", "invocation.cantrip", "invocation.unknown"];
+        var batch = new NativeEligibilityBatchRequest(first.RulesetId, first.Fingerprint, first.Character, ids);
+        var results = service.EvaluateBatch(batch);
+        Assert.Equal(ids, results.Select(r => r.CandidateId));
+        Assert.Equal(new[] { "eligible", "ineligible", "unresolved", "unresolved" },
+            results.Select(r => r.Status));
+        foreach (var result in results)
+        {
+            var single = service.Evaluate(first with { CandidateId = result.CandidateId });
+            Assert.Equal(single.Status, result.Status);
+            Assert.Equal(single.Eligible, result.Eligible);
+            Assert.Equal(single.Requirements.ToArray(), result.Requirements.ToArray());
+        }
+        Assert.Throws<ArgumentException>(() => service.EvaluateBatch(batch with { CandidateIds = [] }));
+        Assert.Throws<ArgumentException>(() => service.EvaluateBatch(batch with { CandidateIds = ["invocation.basic", "invocation.basic"] }));
+        Assert.Throws<ArgumentException>(() => service.EvaluateBatch(batch with {
+            CandidateIds = Enumerable.Range(0, NativeAdvancementEligibility.MaximumBatchSize + 1)
+                .Select(i => "invocation." + i).ToArray() }));
+        Assert.All(service.EvaluateBatch(batch with { Fingerprint = "stale" }),
+            result => Assert.Equal("invalid", result.Status));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(),
