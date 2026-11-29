@@ -100,6 +100,7 @@ public static class NativeMechanicsEndpoints
                 fingerprint = catalog.Fingerprint,
                 capabilities = new { characterProjection = true, resourceResolution = true,
                     conditionValueIsolation = true,
+                    nativeSkillSourceComposition = true,
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
                     originPreview = "stateless-first-party",

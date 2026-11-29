@@ -30,7 +30,9 @@ public sealed record NativeCharacterRequest(
     // Optional owner-held selections of the initial Class's authored Skill choices.
     // Null preserves callers that already supply completely composed Skill inputs.
     IReadOnlyDictionary<string, string>? ClassSkillSelections = null,
-    IReadOnlyList<string>? SuppressedSkillProficiencies = null);
+    IReadOnlyList<string>? SuppressedSkillProficiencies = null,
+    IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EarnedSkillProficiencies = null,
+    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null);
@@ -50,7 +52,13 @@ public sealed record NativeCharacterProjection(
     IReadOnlyList<NativeTrainingPresentation>? Training = null,
     IReadOnlyList<NativeAbilityImprovementChoice>? AbilityImprovementChoices = null,
     IReadOnlyList<NativeGrantedFeaturePresentation>? GrantedFeatures = null,
-    IReadOnlyList<NativeClassSkillChoice>? ClassSkillChoices = null);
+    IReadOnlyList<NativeClassSkillChoice>? ClassSkillChoices = null,
+    IReadOnlyList<NativeSkillDuplicateSelection>? SkillDuplicateChoices = null,
+    IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EffectiveSkillGrants = null);
+
+public sealed record NativeSkillDuplicateSelection(string Key, string SourceId,
+    string OriginalSkillId, string Status, IReadOnlyList<NativeClassSkillOption> Options,
+    string? SelectedValue);
 
 public sealed record NativeClassSkillOption(string Value, string DisplayName);
 public sealed record NativeClassSkillChoice(string Key, string ClassId, string OccurrenceId,
