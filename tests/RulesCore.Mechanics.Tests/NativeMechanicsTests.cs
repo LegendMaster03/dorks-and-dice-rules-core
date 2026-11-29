@@ -411,6 +411,27 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void ManualUnknownConditionBaselinePreservesKnownNativeEffects()
+    {
+        using var fixture = new NativeFixture();
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var input = fixture.Input() with { ConditionIds = ["condition.blinded"], BaseWalkSpeed = 30 };
+        var known = projector.Project(input);
+        var manual = projector.Project(input with {
+            ConditionIds = ["condition.blinded", "condition.unknown"],
+            IncludeManualConditionBaselines = true
+        });
+        Assert.Equal("partial", manual.Status);
+        Assert.Equal(known.Values.Count, manual.Values.Count);
+        foreach (var (key, value) in known.Values)
+            Assert.Equal(value, manual.Values[key]);
+        Assert.Contains(manual.Issues, issue => issue.Code == "condition-manual-adjudication" &&
+            issue.Path == "condition.unknown");
+        Assert.NotEqual("resolved", NativeConditionEffects.RollMode(fixture.Catalog,
+            ["condition.unknown"], new("ability-check", "affected-creature", "dexterity")).Status);
+    }
+
+    [Fact]
     public void TypedNativeRollEffectsRespectAttackRolesAndCancelOpposites()
     {
         using var fixture = new NativeFixture();
