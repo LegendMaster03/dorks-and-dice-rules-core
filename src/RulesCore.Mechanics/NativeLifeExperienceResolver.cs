@@ -83,7 +83,10 @@ public sealed record NativeLifeExperienceResult(
     IReadOnlyList<NativeLifeExperienceGrant>? ResolvedFeatureGrants = null,
     // Null means the source coverage is unknown. An empty collection means
     // no unresolved persistent training dependency was identified.
-    IReadOnlyList<string>? UnresolvedTrainingTargetIds = null);
+    IReadOnlyList<string>? UnresolvedTrainingTargetIds = null,
+    // Prospective unselected choices do not change the current saved total.
+    // Null retains the distinction that source coverage is unavailable.
+    IReadOnlyList<string>? UnresolvedAppliedTrainingTargetIds = null);
 
 /// <summary>
 /// Source-local selection and grant derivation over the native snapshot. The
@@ -119,6 +122,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
         var issues = new List<NativeIssue>();
         var pendingDuplicateSkills = new HashSet<int>();
         var pendingTraining = new HashSet<string>(StringComparer.Ordinal);
+        var unresolvedAppliedTraining = new HashSet<string>(StringComparer.Ordinal);
         var unknownTrainingCoverage = false;
         var seenChoices = new HashSet<string>(StringComparer.Ordinal);
         var seenItems = new HashSet<string>(StringComparer.Ordinal);
@@ -159,8 +163,12 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                     .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
                         CompetencyOccurrence(grant), grant.TargetId, grant.Ranks, grant.Proficient)).ToArray());
             if (localCompetencies is { Status: not "resolved" } && localTraining is not null)
-                pendingTraining.UnionWith(localTraining.Where(grant => grant.Kind == "competency-training")
-                    .Select(grant => grant.TargetId));
+            {
+                var affected = localTraining.Where(grant => grant.Kind == "competency-training")
+                    .Select(grant => grant.TargetId).ToArray();
+                pendingTraining.UnionWith(affected);
+                unresolvedAppliedTraining.UnionWith(affected);
+            }
             return new(status, sources.ToArray(), choices.ToArray(), selectedPaths.ToArray(),
                 invalid ? [] : grants.ToArray(), invalid ? null : equipment,
                 invalid ? [] : equipmentReplacements.ToArray(),
@@ -173,7 +181,9 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 resolveIndependentTraining && sourcesValidated && authorization is not null
                     ? grants.Where(grant => grant.Kind == "manual-feature").ToArray() : null,
                 localTraining is not null && !unknownTrainingCoverage
-                    ? pendingTraining.Order(StringComparer.Ordinal).ToArray() : null);
+                    ? pendingTraining.Order(StringComparer.Ordinal).ToArray() : null,
+                localTraining is not null && !unknownTrainingCoverage
+                    ? unresolvedAppliedTraining.Order(StringComparer.Ordinal).ToArray() : null);
         }
 
         if (!ValidProposal(proposal, resolveIndependentTraining))
@@ -241,9 +251,10 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                     var choice = Select(new(path, "benefit-option", 1, optionIds));
                     if (choice is not { Count: 1 })
                     {
+                        var submitted = proposal.Selections?.GetValueOrDefault(path) ?? [];
                         foreach (var possible in options)
                             foreach (var child in Array(possible, "benefits"))
-                                CollectPossibleTraining(child);
+                                CollectPossibleTraining(child, submitted.Contains(Text(possible, "id") ?? "", StringComparer.Ordinal));
                         continue;
                     }
                     var optionId = choice[0];
@@ -464,14 +475,14 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
 
         // Only unresolved training branches affect training coverage; a
         // language, item, or unrelated equipment choice is not a dependency.
-        void CollectPossibleTraining(JsonElement benefit)
+        void CollectPossibleTraining(JsonElement benefit, bool submitted)
         {
             var kind = Text(benefit, "grantType");
             if (kind == "benefit-choice")
             {
                 foreach (var option in Array(benefit, "options"))
                     foreach (var child in Array(option, "benefits"))
-                        CollectPossibleTraining(child);
+                        CollectPossibleTraining(child, submitted);
             }
             if (kind is not ("skill-training" or "competency-training")) return;
             var domain = kind == "skill-training" ? "skill" : "competency";
@@ -480,25 +491,35 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             {
                 if (!catalog.TryGetById(categoryId, out var category) || category?.Category != "competency-category")
                 {
-                    unknownTrainingCoverage = true;
+                    // An unchosen branch has no current numerical effect.
+                    if (submitted) unknownTrainingCoverage = true;
                     return;
                 }
                 ids = Strings(category.Definition, "competencyIds");
             }
             if (Text(benefit, domain) is string fixedId) ids = ids.Append(fixedId);
-            pendingTraining.UnionWith(ids.Where(id => Eligible(id, domain)));
+            var targets = ids.Where(id => Eligible(id, domain)).ToArray();
+            pendingTraining.UnionWith(targets);
+            if (submitted) unresolvedAppliedTraining.UnionWith(targets);
         }
 
         IReadOnlyList<string>? Select(NativeLifeExperienceChoice choice, bool open = false)
         {
-            void MarkPending()
+            void MarkPending(IReadOnlyList<string>? submitted = null, bool invalidDefinition = false)
             {
-                if (choice.Kind is "skill" or "competency" or "duplicate-skill")
-                    pendingTraining.UnionWith(choice.OptionIds);
+                if (choice.Kind is not ("skill" or "competency" or "duplicate-skill")) return;
+                pendingTraining.UnionWith(choice.OptionIds);
+                if (invalidDefinition)
+                    unresolvedAppliedTraining.UnionWith(choice.OptionIds);
+                else if (submitted is not null)
+                {
+                    var domain = choice.Kind == "competency" ? "competency" : "skill";
+                    unresolvedAppliedTraining.UnionWith(submitted.Where(id => Eligible(id, domain)));
+                }
             }
             if (!seenChoices.Add(choice.Key) || choice.Count is < 1 or > 32)
             {
-                MarkPending();
+                MarkPending(invalidDefinition: true);
                 Unavailable("invalid-life-experience-choice-definition", choice.Key, "Native choice identity or count is invalid.");
                 return null;
             }
@@ -508,7 +529,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             if (selected.Count != choice.Count || selected.Distinct(StringComparer.Ordinal).Count() != selected.Count ||
                 (!open && selected.Any(x => !choice.OptionIds.Contains(x, StringComparer.Ordinal))))
             {
-                MarkPending();
+                MarkPending(selected);
                 Invalid("invalid-life-experience-selection", choice.Key, "Select the required number of distinct eligible options.");
                 return null;
             }
@@ -546,7 +567,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                     targets = Select(choice);
                     if (targets is not null && constraint is not null &&
                         targets.Any(id => authorization?.ContextAuthority.AuthorizesChoice(source, choice, id) != true))
-                    { pendingTraining.UnionWith(targets); Unavailable("contextual-choice-unverified", path, "Source-specific eligibility needs independent authority."); return; }
+                    { pendingTraining.UnionWith(targets); unresolvedAppliedTraining.UnionWith(targets); Unavailable("contextual-choice-unverified", path, "Source-specific eligibility needs independent authority."); return; }
                 }
                 else targets = Text(benefit, domain) is string fixedId ? [fixedId] : null;
                 if (targets is null) return;
@@ -560,7 +581,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         !training.TryGetProperty("proficient", out var prof) ||
                         prof.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
                         (rank == 0 && prof.ValueKind == JsonValueKind.False))
-                    { pendingTraining.UnionWith(targets); Unavailable("competency-grant-unavailable", path, "Native ranks and proficiency must be explicitly authored."); return; }
+                    { pendingTraining.UnionWith(targets); unresolvedAppliedTraining.UnionWith(targets); Unavailable("competency-grant-unavailable", path, "Native ranks and proficiency must be explicitly authored."); return; }
                     ranks = rank;
                     proficient = prof.GetBoolean();
                 }

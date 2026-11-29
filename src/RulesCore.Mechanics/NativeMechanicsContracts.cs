@@ -4,6 +4,9 @@ namespace RulesCore.Mechanics;
 public sealed record NativeAdvancement(string ClassId, int Level, string OccurrenceId);
 public sealed record NativeSkillTraining(int Ranks = 0, bool Proficient = false,
     int MiscModifier = 0, string? Ability = null);
+/// <summary>One fixed numerical Skill bonus from a distinct earned source occurrence.</summary>
+public sealed record NativeCharacterSkillModifierGrant(string SourceId, string OccurrenceId, string SkillId, int Amount);
+
 public sealed record NativeCharacterRequest(
     string RulesetId,
     string Fingerprint,
@@ -32,7 +35,13 @@ public sealed record NativeCharacterRequest(
     IReadOnlyDictionary<string, string>? ClassSkillSelections = null,
     IReadOnlyList<string>? SuppressedSkillProficiencies = null,
     IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EarnedSkillProficiencies = null,
-    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null);
+    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null,
+    // Raw, distinct earned occurrences supplement the ordinary manually
+    // allocated Competency map. Do not supply previously reduced grant ranks.
+    IReadOnlyList<NativeCompetencyTrainingGrant>? EarnedCompetencyTraining = null,
+    IReadOnlyList<string>? SuppressedCompetencyProficiencies = null,
+    IReadOnlyList<NativeCharacterSkillModifierGrant>? EarnedSkillModifiers = null,
+    NativeOriginHitPointContribution? OriginHitPointContribution = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null);

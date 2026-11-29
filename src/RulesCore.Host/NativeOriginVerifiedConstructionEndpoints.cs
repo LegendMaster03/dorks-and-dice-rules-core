@@ -142,7 +142,10 @@ public static partial class NativeOriginApiEndpoints
                 parentRevisions = sources.Select(source => new { profileId = source.Id, revision = source.Version }),
                 intrinsics = NativeOriginApprovedMixedIntrinsicProjector.Project(result),
                 vision = NativeOriginVisionProjector.ProjectApprovedMixed(catalog, result),
-                primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, result),
+                originHitPointContribution = NativeOriginHitPointProgressionProjector.Describe(catalog, result),
+                primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.ProjectFreshMixed(catalog, result),
+                skillProficiencies = NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, result),
+                passiveEntitlements = NativeOriginPassiveEntitlementProjector.ProjectApprovedMixed(catalog, result),
                 result
             });
         });

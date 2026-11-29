@@ -115,6 +115,28 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
     }
 
     [Theory]
+    [InlineData("species.halfling")]
+    [InlineData("species.gnome")]
+    public void ScopedOriginActionsDoNotWithholdStaticPrimaryNumbers(string species)
+    {
+        var catalog = Catalog();
+        var origin = Direct(catalog, species);
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var coverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, origin);
+        Assert.Equal("resolved", coverage.Status);
+        Assert.True(coverage.AbilityScores);
+        Assert.True(coverage.SavingThrows);
+        Assert.True(coverage.Initiative);
+        Assert.True(coverage.MaximumHitPoints);
+        Assert.True(coverage.TrainingTotals);
+        // Origin coverage does not supply a size modifier or execute a roll.
+        Assert.True(coverage.Defenses);
+        if (species == "species.halfling")
+            Assert.Contains(NativeOriginPassiveEntitlementProjector.Project(catalog, origin).Traits,
+                trait => trait.SkillBonuses.Any(bonus => bonus.SkillId == "skill.listen" && bonus.Amount == 2));
+    }
+
+    [Theory]
     [InlineData(1, 2, 10)]
     [InlineData(5, 3, 34)]
     public void OrcWarlockProjectsNativePrimaryNumbersAtLevel(int level, int proficiency, int hp)
@@ -251,6 +273,7 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
         Assert.Equal(new[] { "skill.listen", "skill.spot" },
             keen.SkillBonuses.Select(x => x.SkillId));
         Assert.All(keen.SkillBonuses, x => Assert.Equal(2, x.Amount));
+        Assert.True(NativeOriginPrimaryProjectionCoverage.Project(catalog, completed).TrainingTotals);
 
         var fey = Assert.Single(view.Traits, x =>
             x.DefinitionId == "trait.fey-ancestry");

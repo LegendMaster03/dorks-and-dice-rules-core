@@ -190,7 +190,17 @@ public static class NativeLifeExperienceEndpoints
     {
         public static readonly SavedSourceContext Instance = new();
         public bool AuthorizesChoice(NativeLifeExperienceSource source, NativeLifeExperienceChoice choice,
-            string optionId) => false;
+            string optionId) =>
+            // The selected craft is itself the player's declaration of their
+            // guild trade. The native finite category and count are already
+            // checked by the resolver. No separate proof of a fictional trade
+            // is needed to grant this ordinary rank. Other contextual effects,
+            // languages, and inventory remain outside this bounded read.
+            source.SourceId == "background.guild-artisan" &&
+            choice.Key == "background.guild-artisan/guild-artisan-trade" &&
+            choice.Kind == "competency" &&
+            choice.ContextConstraint == "appropriate-to-character-guild-trade" &&
+            choice.OptionIds.Contains(optionId, StringComparer.Ordinal);
         public NativeLifeExperienceItemProof? VerifyItem(NativeLifeExperienceSource source,
             NativeLifeExperienceItemIntent intent) => null;
     }
