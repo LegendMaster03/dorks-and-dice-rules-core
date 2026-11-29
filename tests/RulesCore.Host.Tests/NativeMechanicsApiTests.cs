@@ -18,13 +18,13 @@ namespace RulesCore.Host.Tests;
 public sealed class NativeMechanicsApiTests
 {
     private sealed class SiteHandler(string source, bool ordinary = false,
-        bool dm = false) : HttpMessageHandler
+        bool dm = false, bool validActor = false) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken ct) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
                 Content = new StringContent(JsonSerializer.Serialize(new {
                     contractVersion = 1, toolKey = "rules-core", siteMode = "dorks-and-dice",
-                    user = new { id = dm
+                    user = new { id = dm || validActor
                         ? "d66a7a7b-bc0f-4677-829d-0ccf40470d2f"
                         : "unit-test" },
                     privateTunnelSourceToolKey = ordinary ? null : source,
@@ -58,7 +58,8 @@ public sealed class NativeMechanicsApiTests
             INativeConstructHostSoulCustodyAuthorityProvider? soulCustodyAuthority = null,
             INativeConstructHostSustenanceAuthorityProvider? sustenanceAuthority = null,
             INativeConstructHostModificationAuthorityProvider? modificationAuthority = null,
-            INativeCharacterHostTrainingAuthorityProvider? trainingAuthority = null)
+            INativeCharacterHostTrainingAuthorityProvider? trainingAuthority = null,
+            bool validActor = false)
         {
             var package = Path.Combine(_root, "first-party-001");
             Directory.CreateDirectory(Path.Combine(package, "native"));
@@ -205,7 +206,7 @@ public sealed class NativeMechanicsApiTests
                 });
             }, services => {
                 services.AddHttpClient<CharacterSheetMechanicsTicketValidator>()
-                    .ConfigurePrimaryHttpMessageHandler(() => new SiteHandler(source, ordinary, dm));
+                    .ConfigurePrimaryHttpMessageHandler(() => new SiteHandler(source, ordinary, dm, validActor));
                 if (supernaturalAuthority is not null)
                     services.AddSingleton(supernaturalAuthority);
                 if (biologicalAuthority is not null)
@@ -1533,7 +1534,7 @@ public sealed class NativeMechanicsApiTests
     public async Task OrdinarySavedGuildTradeGrantsOneRankWithoutFictionalHistoryCertificate()
     {
         await using var fixture = new Fixture();
-        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true, validActor: true);
         var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
         var selectionId = Guid.NewGuid();
         async Task<JsonElement> Send(string competencyId)
