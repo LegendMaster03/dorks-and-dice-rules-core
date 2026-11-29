@@ -19,7 +19,8 @@ public sealed record NativeCharacterRequest(
     int? BaseWalkSpeed = null,
     // Ordinary callers supply already composed primary ability inputs. A host
     // with raw creation scores must declare that distinction explicitly.
-    bool AbilityScoresAreBaseInputs = false);
+    bool AbilityScoresAreBaseInputs = false,
+    IReadOnlyDictionary<string, string>? AbilityImprovements = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null);
@@ -36,7 +37,12 @@ public sealed record NativeCharacterProjection(
     IReadOnlyList<NativeResource> Resources,
     IReadOnlyList<string> RequiredChoices,
     IReadOnlyList<NativeIssue> Issues,
-    IReadOnlyList<NativeTrainingPresentation>? Training = null);
+    IReadOnlyList<NativeTrainingPresentation>? Training = null,
+    IReadOnlyList<NativeAbilityImprovementChoice>? AbilityImprovementChoices = null);
+
+public sealed record NativeAbilityImprovementOption(string Value, string DisplayName);
+public sealed record NativeAbilityImprovementChoice(string Key, string ClassId, int ClassLevel,
+    string Status, IReadOnlyList<NativeAbilityImprovementOption> Options, string? SelectedValue);
 
 /// <summary>Safe display structure, separate from numerical results and raw definitions.</summary>
 public sealed record NativeTrainingPresentation(
