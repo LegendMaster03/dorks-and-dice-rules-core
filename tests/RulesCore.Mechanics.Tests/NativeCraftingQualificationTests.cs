@@ -117,8 +117,8 @@ public sealed class NativeCraftingQualificationTests
     [InlineData(4, 4, true)]
     [InlineData(6, 5, true)]
     [InlineData(6, 7, false)]
-    [InlineData(7, 7, true)]
-    [InlineData(8, 7, true)]
+    [InlineData(7, 7, false)]
+    [InlineData(8, 7, false)]
     public void InstructorCanNeverTeachBeyondOwnRank(
         int instructor, int target, bool expected)
     {

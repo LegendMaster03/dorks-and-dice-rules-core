@@ -520,10 +520,29 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             foreach (var entry in NativeTrainingPresentationCatalog.Read(catalog)
                 .Where(entry => entry.Kind == "competency"))
                 effectiveCompetencies.TryAdd(entry.Id, new());
+            foreach (var (id, state) in effectiveCompetencies)
+            {
+                // Only explicit raw occurrence input (including an empty list)
+                // establishes the allocation/earned split. A precomposed map
+                // may contain earned ranks that cannot be disaggregated here.
+                if (request.EarnedCompetencyTraining is null ||
+                    unresolvedCompetencies.Contains(id) ||
+                    !catalog.TryGetById(id, out var definition) || definition?.Category != "competency") continue;
+                var allocated = request.Competencies.GetValueOrDefault(id)?.Ranks ?? 0;
+                var earned = NativeCompetencyRankNames.CapEffectiveLevel(Math.Max(0, state.Ranks - allocated));
+                values[$"{id}.earned-ranks"] = new("resolved", earned);
+                values[$"{id}.allocation-maximum"] = new("resolved",
+                    NativeCompetencyRankNames.MaximumLevel - earned);
+            }
             ProjectSkillGroup("competency", effectiveCompetencies, proficiency);
             foreach (var id in unresolvedCompetencies.Where(effectiveCompetencies.ContainsKey))
-                foreach (var suffix in new[] { ".level", ".proficient", ".total" })
+            {
+                foreach (var suffix in new[] { ".proficient", ".total" })
                     values[id + suffix] = new("unsupported", null, "Earned Competency training could not be composed.");
+                values[id + ".level"] = new("unsupported", null,
+                    "Earned Competency training could not be composed.",
+                    MaximumLevel: NativeCompetencyRankNames.MaximumLevel);
+            }
         }
         else if (request.EarnedCompetencyTraining is not null)
             Issue("competency-input-required", "competencies", "Earned grants require the ordinary allocated training map.");
@@ -781,7 +800,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 // for the explicit activity-specific check contract.
                 if (prefix == "competency")
                 {
-                    values[$"{id}.level"] = new("resolved", state.Ranks);
+                    var level = NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks);
+                    values[$"{id}.level"] = new("resolved", level,
+                        LevelName: NativeCompetencyRankNames.ForRank(level),
+                        MaximumLevel: NativeCompetencyRankNames.MaximumLevel);
                     values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
                     if (state.Ability is null)
                     {
@@ -802,7 +824,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     values[$"{id}.total"] = new("unsupported", null, "Proficiency bonus unresolved.");
                     continue;
                 }
-                values[$"{id}.total"] = new("resolved", checked(abilityValue + state.Ranks +
+                values[$"{id}.total"] = new("resolved", checked(abilityValue + (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : state.Ranks) +
                     (state.Proficient ? prof!.Value : 0) + state.MiscModifier));
             }
             // Composite children are calculated first, parent modifiers afterwards.

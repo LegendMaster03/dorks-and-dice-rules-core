@@ -4,22 +4,20 @@ namespace RulesCore.Mechanics;
 /// Competency ranks are the progression: 0 Untrained, 1 Apprentice,
 /// 2 Journeyman, 3 Expert, 4 Artisan, 5 Master, 6 Grandmaster.
 /// The named milestones do not create a second progression track.
-/// Higher accumulated ranks retain Grandmaster capability without changing
-/// the separate character-grant aggregation or imposing a new gameplay cap.
+/// Grandmaster is the provisional maximum effective Competency level.
 /// </summary>
 public static class NativeCompetencyRankNames
 {
-    public static string? ForRank(int rank) => rank switch
-    {
-        0 => "Untrained",
-        1 => "Apprentice",
-        2 => "Journeyman",
-        3 => "Expert",
-        4 => "Artisan",
-        5 => "Master",
-        >= 6 and <= 1_000_000 => "Grandmaster",
-        _ => null
-    };
+    // The provisional cap is the final defined level. Extending the scale
+    // requires defining the new level's name here, not changing a consumer.
+    private static readonly string[] LevelNames =
+        ["Untrained", "Apprentice", "Journeyman", "Expert", "Artisan", "Master", "Grandmaster"];
+
+    public static int MaximumLevel => LevelNames.Length - 1;
+    public static int CapEffectiveLevel(int rank) => Math.Min(rank, MaximumLevel);
+
+    public static string? ForRank(int rank) => rank is >= 0 and <= 1_000_000
+        ? LevelNames[CapEffectiveLevel(rank)] : null;
 }
 
 /// <summary>
@@ -97,7 +95,7 @@ public static class NativeCraftingQualification
         if (request.CrafterRanks is not int ranks ||
             ranks is < 0 or > TransportRankLimit)
             missing.Add("competency-rank-unresolved");
-        else if (required is int minimum && ranks < minimum)
+        else if (required is int minimum && NativeCompetencyRankNames.CapEffectiveLevel(ranks) < minimum)
             denied.Add("competency-rank-below-item-rarity");
 
         if (request.HasRequiredKnowledge is null)
@@ -144,9 +142,11 @@ public static class NativeCraftingQualification
             return new("unresolved", null, "competency-rank-unresolved");
 
         // Untrained instructors (rank 0) cannot teach rank 1 or beyond.
-        // Training to rank 0 is not an advancement. Numeric ranks above
-        // Grandmaster's threshold are still compared, not silently capped.
-        return target <= instructor
+        // Training to rank 0 is not an advancement. No instructor can teach
+        // a level above the Core-owned effective progression cap.
+        if (target > NativeCompetencyRankNames.MaximumLevel)
+            return new("ineligible", false, "competency-level-cap-exceeded");
+        return target <= NativeCompetencyRankNames.CapEffectiveLevel(instructor)
             ? new("eligible", true)
             : new("ineligible", false, "instructor-rank-below-target");
     }
