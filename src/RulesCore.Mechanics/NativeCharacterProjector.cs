@@ -440,9 +440,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 key.StartsWith("save.", StringComparison.Ordinal) || key == "initiative" ||
                 key == "hit-points.maximum" || key.StartsWith("ac.", StringComparison.Ordinal) ||
                 key.EndsWith(".total", StringComparison.Ordinal)).ToArray())
-                values[key] = new("unsupported", null, "Authoritative class ability improvement allocation is required.");
+            {
+                // Never replace a genuine unresolved native dependency with a
+                // number. Only relabel already calculated pre-allocation values.
+                if (request.IncludeProvisionalAbilityValues)
+                {
+                    if (values[key].Status == "resolved" && values[key].Value is int baseline)
+                        values[key] = new("provisional", baseline,
+                            "Calculated from saved scores and applied improvements; an earned ability improvement is outstanding.");
+                }
+                else
+                    values[key] = new("unsupported", null, "Authoritative class ability improvement allocation is required.");
+            }
             Issue("ability-improvement-allocation-unresolved", "advancements",
-                "Creation scores do not establish the applied ASI or feat choice. Class level, proficiency, movement and independent resources remain available.");
+                "Creation scores do not establish the applied ASI or feat choice. Class level, proficiency, movement and independent resources remain available; opted-in provisional values exclude the outstanding allocation.");
         }
         return Finish(issues.Count == 0 ? "resolved" : "partial");
 
