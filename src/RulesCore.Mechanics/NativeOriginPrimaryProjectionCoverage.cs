@@ -35,7 +35,10 @@ public static class NativeOriginPrimaryProjectionCoverage
         "doesNotChange", "trigger", "hitPointsInstead",
         "bonusDamageDice", "requiresCriticalHit", "savingThrows",
         // Attack-specific effects do not modify the ordinary primary numbers.
-        "savingThrow", "damage", "area", "areaFrom"
+        "savingThrow", "damage", "area", "areaFrom",
+        // Authored rest duration and scoped sleep immunity are not
+        // unconditional modifiers to primary values or Skill ranks.
+        "longRestHours", "sleepRequired", "magicalSleep"
     };
 
     public static View Project(NativeCatalogSnapshot catalog, NativeOriginConstructionResult origin)
