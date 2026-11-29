@@ -51,11 +51,15 @@ public static class NativeLifeExperienceEndpoints
             context.Response.Headers.CacheControl = "no-store";
             var catalog = store.Snapshot;
             if (catalog is null) return Error(503, "native_catalog_unavailable");
-            if (request is null || !NativeLifeExperienceResolver.ValidProposal(request.Proposal))
+            if (request is null || !NativeLifeExperienceResolver.ValidProposal(request.Proposal, independentSources: true))
                 return Error(400, "invalid_life_experience_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
-            var result = new NativeLifeExperienceResolver(catalog).Resolve(request.Proposal);
+            var partial = request.Proposal.UpbringingId.Length == 0 || request.Proposal.BackgroundId.Length == 0;
+            // Discovery of a single selected source is a read-only preview.
+            // Complete acquisition still requires the two-source contract.
+            var result = new NativeLifeExperienceResolver(catalog).Resolve(request.Proposal,
+                resolveIndependentTraining: partial);
             return Results.Ok(new
             {
                 contractVersion = 1, rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
