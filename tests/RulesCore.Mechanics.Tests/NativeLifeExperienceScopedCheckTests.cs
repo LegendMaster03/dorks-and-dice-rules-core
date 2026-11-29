@@ -191,6 +191,40 @@ public sealed class NativeLifeExperienceScopedCheckTests
     }
 
     [Fact]
+    public void SavedLifeExperienceTrainingSurvivesUnresolvedStartingItemsAndDuplicateChoices()
+    {
+        var resolver = new NativeLifeExperienceResolver(Catalog());
+        var selections = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["background.soldier/equipment/soldier-gaming-set"] = ["equipment.tool.dice-set"]
+        };
+        var proposal = new NativeLifeExperienceProposal("upbringing.giant-foundling", "background.soldier", selections);
+        var discovery = resolver.Resolve(proposal);
+        var authorization = new NativeLifeExperienceAuthorization(
+            discovery.Sources.ToDictionary(source => source.SourceId, source => source.OccurrenceId),
+            new NoItemContext());
+        var partial = resolver.Resolve(proposal, authorization, resolveIndependentTraining: true);
+        Assert.Null(partial.EarnedProjection);
+        Assert.Single(partial.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.intimidation");
+        Assert.Contains(partial.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.athletics");
+        var duplicate = Assert.Single(partial.Choices, choice => choice.Kind == "duplicate-skill");
+        selections[duplicate.Key] = ["skill.insight"];
+        var resolved = resolver.Resolve(proposal, authorization, resolveIndependentTraining: true);
+        Assert.Null(resolved.EarnedProjection);
+        Assert.Contains(resolved.ResolvedTrainingGrants!, grant => grant.TargetId == "skill.insight");
+        Assert.Contains(resolved.Issues, issue => issue.Code == "starting-item-unverified");
+        Assert.Null(resolver.Resolve(proposal).ResolvedTrainingGrants);
+    }
+
+    private sealed class NoItemContext : INativeLifeExperienceContextAuthority
+    {
+        public bool AuthorizesChoice(NativeLifeExperienceSource source, NativeLifeExperienceChoice choice,
+            string optionId) => false;
+        public NativeLifeExperienceItemProof? VerifyItem(NativeLifeExperienceSource source,
+            NativeLifeExperienceItemIntent intent) => null;
+    }
+
+    [Fact]
     public void LifeExperienceDuplicateSkillChoiceIsSourceQualifiedAndNeverAnExtraRank()
     {
         var resolver = new NativeLifeExperienceResolver(Catalog());

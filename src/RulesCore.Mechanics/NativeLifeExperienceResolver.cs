@@ -129,7 +129,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 unavailable ? "unavailable" : "resolved";
             // No partial earned projection. Stateless calculation also never
             // authorizes acquisition, even when every choice is decidable.
-            var earned = status == "resolved" && authorization is not null && equipment?.Status == "resolved"
+            var earned = !resolveIndependentTraining && status == "resolved" && authorization is not null && equipment?.Status == "resolved"
                 ? new NativeLifeExperienceEarnedProjection(grants.ToArray(),
                     grants.Where(grant => grant.Kind == "competency-training")
                         .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
