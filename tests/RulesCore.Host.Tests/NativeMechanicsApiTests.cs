@@ -685,6 +685,26 @@ public sealed class NativeMechanicsApiTests
         Assert.Empty(answer.GetProperty("result")
             .GetProperty("state").GetProperty("remainingFreeCasts").EnumerateObject());
 
+        const string transition = "/api/mechanics/v1/origins/innate-spells/ledger/transition-preview";
+        var ledger = answer.GetProperty("result").GetProperty("state");
+        object Rest(long expectedRevision) => new
+        {
+            rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
+            proposal, committedProfile = origin.Profile, character, ledger,
+            command = new NativeOriginInnateSpellLedgerCommand(
+                NativeOriginInnateSpellLedgerActionKind.LongRest, expectedRevision)
+        };
+        using var recovered = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Post, transition, JsonContent.Create(Rest(0))));
+        Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        var recovery = await recovered.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, recovery.GetProperty("result").GetProperty("state").GetProperty("revision").GetInt32());
+        using var staleRecovery = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Post, transition, JsonContent.Create(Rest(1))));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, staleRecovery.StatusCode);
+        using var deniedRecovery = await fixture.Client.PostAsJsonAsync(transition, Rest(0));
+        Assert.Equal(HttpStatusCode.Unauthorized, deniedRecovery.StatusCode);
+
         // The direct bootstrap handler must reject malformed keys before
         // first-party choice normalization just like the ordinary preview.
         // Even a valid committed profile cannot justify malformed transport.
