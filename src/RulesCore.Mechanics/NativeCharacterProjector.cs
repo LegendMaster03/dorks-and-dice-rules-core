@@ -343,6 +343,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         else Issue("defense-input-required", "defense",
             "Typed equipment contributions are missing; AC is not projected.");
 
+        var unresolvedSkillGrants = new HashSet<string>(StringComparer.Ordinal);
         var effectiveSkills = request.Skills;
         if (request.EarnedSkillProficiencies is not null)
         {
@@ -353,11 +354,33 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 request.Skills ?? new Dictionary<string, NativeSkillTraining>(), StringComparer.Ordinal);
             var originals = new Dictionary<string, NativeSkillTraining>(baseSkills, StringComparer.Ordinal);
             var suppressed = (request.SuppressedSkillProficiencies ?? []).ToHashSet(StringComparer.Ordinal);
+            // Reject every reuse of an occurrence, not just whichever one
+            // appears later. Known affected targets are withheld independently.
+            var reusedOccurrences = request.EarnedSkillProficiencies.Where(grant => grant is not null &&
+                    !string.IsNullOrWhiteSpace(grant.OccurrenceId))
+                .GroupBy(grant => grant.OccurrenceId, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+            var validGrants = new List<NativeCharacterSkillProficiencyGrant>();
             foreach (var grant in request.EarnedSkillProficiencies)
-                if (grant is not null && !string.IsNullOrWhiteSpace(grant.SkillId) &&
-                    !suppressed.Contains(grant.SkillId))
-                    originals[grant.SkillId] = (originals.GetValueOrDefault(grant.SkillId) ?? new()) with
-                    { Proficient = true };
+            {
+                if (!NativeCharacterTrainingComposer.IsValidSkillGrant(catalog, grant) ||
+                    reusedOccurrences.Contains(grant!.OccurrenceId))
+                {
+                    var target = grant?.SkillId;
+                    Issue("training-skill-occurrence-invalid", target ?? "training",
+                        "Each distinct earned Skill occurrence must target a selectable native Skill.");
+                    if (!string.IsNullOrWhiteSpace(target) &&
+                        NativeCharacterTrainingComposer.IsSelectableSkill(catalog, target) &&
+                        !suppressed.Contains(target))
+                        unresolvedSkillGrants.Add(target);
+                    continue;
+                }
+                validGrants.Add(grant!);
+                // Suppression overrides the result, not the identity of an
+                // earned original or its eligibility as a duplicate choice.
+                originals[grant!.SkillId] = (originals.GetValueOrDefault(grant.SkillId) ?? new()) with
+                { Proficient = true };
+            }
             var classTargets = new HashSet<string>(StringComparer.Ordinal);
             if (request.ClassSkillSelections is not null && !advancementUnresolved)
             {
@@ -373,7 +396,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         baseSkills[id] = (baseSkills.GetValueOrDefault(id) ?? new()) with { Proficient = true };
                 }
             }
-            effectiveSkills = ComposeSourceSkillProficiencies(baseSkills, classTargets);
+            effectiveSkills = ComposeSourceSkillProficiencies(baseSkills, classTargets, validGrants);
+            foreach (var target in unresolvedSkillGrants)
+                baseSkills.TryAdd(target, new());
             // Conversely, an already resolved replacement is not offered as
             // a free Class slot alternative. Keep the current selections.
             if (classSkillChoices is not null && effectiveSkillGrants is not null)
@@ -726,7 +751,15 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 // A binary earned proficiency remains independently visible
                 // even if its numeric profile or composite is not executable.
                 if (prefix == "skill")
+                {
+                    if (unresolvedSkillGrants.Contains(id) && !state.Proficient)
+                    {
+                        values[$"{id}.proficient"] = new("unsupported", null, "Earned Skill occurrence unresolved.");
+                        values[$"{id}.total"] = new("unsupported", null, "Earned Skill occurrence unresolved.");
+                        continue;
+                    }
                     values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
+                }
                 // Composite parents are evaluated from their independently ranked children.
                 if (prefix == "skill" && unresolvedSkillModifiers.Contains(id))
                 {
@@ -778,6 +811,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 {
                     ct.ThrowIfCancellationRequested();
                     if (unresolvedSkillModifiers.Contains(id) ||
+                        unresolvedSkillGrants.Contains(id) && !state.Proficient ||
                         !catalog.TryGetById(id, out var rule) || rule is null ||
                         !Array(rule.Definition, "childSkills", out var children)) continue;
                     var totals = new List<int>();
@@ -815,21 +849,25 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : effectiveSkillGrants);
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
-            Dictionary<string, NativeSkillTraining> baseSkills, IReadOnlyCollection<string> classTargets)
+            Dictionary<string, NativeSkillTraining> baseSkills, IReadOnlyCollection<string> classTargets,
+            IReadOnlyList<NativeCharacterSkillProficiencyGrant> validGrants)
         {
             var additional = baseSkills.Where(pair => pair.Value.Proficient).Select(pair => pair.Key)
                 .Concat(classTargets).Distinct(StringComparer.Ordinal).ToArray();
             var alternatives = request.SkillDuplicateSelections ?? new Dictionary<string, string>();
             var result = NativeCharacterTrainingComposer.ComposeSkillProficiencies(catalog,
-                request.EarnedSkillProficiencies!, alternatives, ct, additional,
+                validGrants, alternatives, ct, additional,
                 retainIndependentSelections: true);
             issues.AddRange(result.Issues);
             if (result.Status == "invalid")
                 return baseSkills;
             var replacements = result.Replacements.ToDictionary(x => x.OccurrenceId,
                 x => x.ReplacementSkillId, StringComparer.Ordinal);
-            effectiveSkillGrants = result.Grants.Select(grant => grant with
-            { SkillId = replacements.GetValueOrDefault(grant.OccurrenceId) ?? grant.SkillId }).ToArray();
+            var pendingOccurrences = result.RequiredChoices.Select(choice => choice.OccurrenceId)
+                .ToHashSet(StringComparer.Ordinal);
+            effectiveSkillGrants = result.Grants.Where(grant => !pendingOccurrences.Contains(grant.OccurrenceId))
+                .Select(grant => grant with
+                { SkillId = replacements.GetValueOrDefault(grant.OccurrenceId) ?? grant.SkillId }).ToArray();
             var suppressed = (request.SuppressedSkillProficiencies ?? []).ToHashSet(StringComparer.Ordinal);
             foreach (var grant in effectiveSkillGrants)
                 if (!suppressed.Contains(grant.SkillId))

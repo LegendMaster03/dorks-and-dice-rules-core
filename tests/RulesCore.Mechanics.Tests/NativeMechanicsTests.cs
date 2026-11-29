@@ -480,6 +480,31 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void InvalidSkillOccurrenceDoesNotDiscardIndependentEarnedTraining()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with {
+            Skills = new Dictionary<string, NativeSkillTraining> { ["skill.perception"] = new() },
+            EarnedSkillProficiencies = [
+                new("origin", "reused", "skill.spot"),
+                new("background", "reused", "skill.listen"),
+                new("upbringing", "independent", "skill.perform-act")]
+        };
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
+        Assert.Null(result.Values["skill.spot.proficient"].Value);
+        Assert.Null(result.Values["skill.listen.total"].Value);
+        Assert.Null(result.Values["skill.perception.total"].Value);
+        Assert.Equal(1, result.Values["skill.perform-act.proficient"].Value);
+        Assert.Equal("independent", Assert.Single(result.EffectiveSkillGrants!).OccurrenceId);
+        var pending = new NativeCharacterProjector(fixture.Catalog).Project(input with {
+            EarnedSkillProficiencies = [new("origin", "spot-a", "skill.spot"), new("background", "spot-b", "skill.spot")]
+        });
+        Assert.Single(pending.SkillDuplicateChoices!);
+        Assert.Single(pending.EffectiveSkillGrants!);
+        Assert.Equal(1, pending.Values["skill.spot.proficient"].Value);
+    }
+
+    [Fact]
     public void NativeCompetencyCompositionAddsEachEarnedOccurrenceAndAllocationOnce()
     {
         using var fixture = new NativeFixture();

@@ -137,17 +137,12 @@ public static class NativeCharacterTrainingComposer
     {
         NativeSkillProficiencyComposition Invalid(string code, string detail) =>
             new("invalid", [], [], [], [new(code, "training", detail)]);
-        bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 512;
-        bool SelectableSkill(string id) => catalog.TryGetById(id, out var entity) &&
-            entity?.Category == "skill" &&
-            (!entity.Definition.TryGetProperty("selectable", out var value) ||
-                value.ValueKind != System.Text.Json.JsonValueKind.False);
+        bool SelectableSkill(string id) => IsSelectableSkill(catalog, id);
         if (skills is null || skillAlternatives is null || skills.Count > 500 ||
             skillAlternatives.Count > 500)
             return Invalid("training-composition-input-invalid", "Use bounded native Skill grant occurrences.");
         var occurrences = new HashSet<string>(StringComparer.Ordinal);
-        if (skills.Any(g => g is null || !ValidId(g.SourceId) || !ValidId(g.OccurrenceId) ||
-            !ValidId(g.SkillId) || !SelectableSkill(g.SkillId) || !occurrences.Add(g.OccurrenceId)))
+        if (skills.Any(g => !IsValidSkillGrant(catalog, g) || !occurrences.Add(g.OccurrenceId)))
             return Invalid("training-skill-occurrence-invalid",
                 "Each distinct earned Skill occurrence must target a selectable native Skill.");
 
@@ -160,8 +155,13 @@ public static class NativeCharacterTrainingComposer
         // another submitted replacement is invalid. Conflicting submissions
         // to the same target are rejected together, not by dictionary order.
         var conflictingTargets = retainIndependentSelections
-            ? skillAlternatives.Where(pair => occurrences.Contains(pair.Key))
-                .GroupBy(pair => pair.Value, StringComparer.Ordinal)
+            ? skills.GroupBy(grant => grant.SkillId, StringComparer.Ordinal)
+                .Select(group => (Count: group.Count(), Supplied: group
+                    .Where(grant => skillAlternatives.ContainsKey(grant.OccurrenceId)).ToArray()))
+                .Where(group => group.Supplied.Length < group.Count)
+                .SelectMany(group => group.Supplied.Select(grant => skillAlternatives[grant.OccurrenceId]))
+                .Where(target => ValidId(target) && SelectableSkill(target) && !occupied.Contains(target))
+                .GroupBy(target => target, StringComparer.Ordinal)
                 .Where(group => group.Count() > 1).Select(group => group.Key)
                 .ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
@@ -227,4 +227,14 @@ public static class NativeCharacterTrainingComposer
         return new(selectionIssues.Count == 0 ? "resolved" : "needs-choices", skills, replacements, [], selectionIssues);
     }
 
+    internal static bool IsValidSkillGrant(NativeCatalogSnapshot catalog, NativeCharacterSkillProficiencyGrant? grant) =>
+        grant is not null && ValidId(grant.SourceId) && ValidId(grant.OccurrenceId) &&
+        ValidId(grant.SkillId) && IsSelectableSkill(catalog, grant.SkillId);
+
+    internal static bool IsSelectableSkill(NativeCatalogSnapshot catalog, string id) =>
+        catalog.TryGetById(id, out var entity) && entity?.Category == "skill" &&
+        (!entity.Definition.TryGetProperty("selectable", out var value) ||
+            value.ValueKind != System.Text.Json.JsonValueKind.False);
+
+    private static bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 512;
 }
