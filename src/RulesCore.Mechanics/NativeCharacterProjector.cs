@@ -96,6 +96,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var totalLevel = 0;
         var advancementUnresolved = false;
         var completedClasses = new Dictionary<string, int>(StringComparer.Ordinal);
+        var subclassMilestones = new Dictionary<string, int[]>(StringComparer.Ordinal);
         var seenOccurrences = new HashSet<string>(StringComparer.Ordinal);
         var spellcasters = 0;
         var warlockInvocationBudget = 0;
@@ -187,8 +188,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         if (feature.ValueKind == JsonValueKind.String)
                             granted.Add(feature.GetString()!);
             }
-            if (Boolean(current, "subclassMilestone") == true)
+            var milestones = rows.Where(row => Boolean(row.Value, "subclassMilestone") == true)
+                .Select(row => row.Key).OrderBy(level => level).ToArray();
+            if (milestones.Length > 0 && milestones[0] <= advancement.Level)
+            {
+                subclassMilestones[advancement.ClassId] = milestones;
                 required.Add($"advancement.{advancement.ClassId}.subclass");
+            }
             if (advancement.ClassId == "class.warlock" &&
                 Number(current, "invocationsElectiveTotal") is int count && count > 0)
                 warlockInvocationBudget = count;
@@ -350,6 +356,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("option-not-native", option, "Option is not in the authoritative native snapshot.");
                 continue;
             }
+            if (rule.Category == "subclass")
+            {
+                var parent = String(rule.Definition, "parentClass");
+                var evaluated = new NativeAdvancementEligibility(catalog).Evaluate(new NativeEligibilityRequest(
+                    request.RulesetId, request.Fingerprint, option,
+                    request with { SelectedOptions = (request.SelectedOptions ?? []).Where(id => id != option).ToArray() }));
+                if (parent is not null && evaluated.Status == "eligible" &&
+                    subclassMilestones.TryGetValue(parent, out var milestones) &&
+                    NativeAdvancementEligibility.TryGetSubclassGrants(catalog, rule, parent, milestones,
+                        completedClasses.GetValueOrDefault(parent), out var subclassGrants))
+                {
+                    required.Remove($"advancement.{parent}.subclass");
+                    foreach (var featureId in subclassGrants) granted.Add(featureId);
+                }
+                else Issue("option-evaluation-unavailable", option,
+                    string.Join(" ", evaluated.Requirements.Where(r => r.Status != "satisfied").Select(r => r.Detail)));
+                continue;
+            }
             if (rule.Category is "pact" or "patron" or "invocation" &&
                 String(rule.Definition, "parentClass") != "class.warlock")
                 Issue("option-parent-unavailable", option,
@@ -394,7 +418,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 String(mechanics, "kind") == "asi-or-eligible-feat"));
         foreach (var id in granted.ToArray())
             if (!catalog.TryGetById(id, out var feature) || feature is null ||
-                feature.Category != "classFeature")
+                feature.Category is not ("classFeature" or "subclassFeature"))
             {
                 granted.Remove(id);
                 Issue("grant-definition-unavailable", id,
