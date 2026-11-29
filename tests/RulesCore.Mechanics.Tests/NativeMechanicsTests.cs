@@ -356,6 +356,30 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void NativeClassTrainingValidatesSelectedSkillAndPreservesIndependentInputs()
+    {
+        using var fixture = new NativeFixture();
+        var input = fixture.Input() with {
+            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot" }
+        };
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
+        Assert.Equal("resolved", Assert.Single(result.ClassSkillChoices!).Status);
+        Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
+        Assert.Equal(4, result.Values["skill.spot.total"].Value);
+        Assert.Equal(11, result.Values["skill.listen.total"].Value);
+        var missing = new NativeCharacterProjector(fixture.Catalog).Project(input with {
+            ClassSkillSelections = new Dictionary<string, string>()
+        });
+        Assert.Equal("incomplete", Assert.Single(missing.ClassSkillChoices!).Status);
+        Assert.Equal(0, missing.Values["skill.spot.proficient"].Value);
+        var suppressed = new NativeCharacterProjector(fixture.Catalog).Project(input with {
+            SuppressedSkillProficiencies = ["skill.spot"]
+        });
+        Assert.Equal(0, suppressed.Values["skill.spot.proficient"].Value);
+        Assert.Equal(2, suppressed.Values["skill.spot.total"].Value);
+    }
+
+    [Fact]
     public void FourDefenseProfilesPreserveApprovedDifferences()
     {
         var parts = new Dictionary<string, int> {
@@ -747,6 +771,7 @@ public sealed class NativeMechanicsTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(root, "native", "class.json"), """
                 {"id":"class.demo","name":"Demo","kind":"class","definition":{
+                  "skillChoices":{"count":1,"from":["listen","spot","perform-act"]},
                   "savingThrowProficiencies":["dexterity"],
                   "progression":[
                     {"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.demo.known"]},

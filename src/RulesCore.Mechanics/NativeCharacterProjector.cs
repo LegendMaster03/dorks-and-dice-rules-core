@@ -26,6 +26,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
         IReadOnlyList<NativeAbilityImprovementChoice>? improvementChoices = null;
+        IReadOnlyList<NativeClassSkillChoice>? classSkillChoices = null;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -47,6 +48,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             request.Competencies?.Count > 500 || request.DefenseContributions?.Count > 20 ||
             request.ConditionIds?.Count > 64 || request.HitPointGains?.Count > 1000 ||
             request.CurrentResources?.Count > 200 || request.AbilityImprovements?.Count > 100 ||
+            request.ClassSkillSelections?.Count > 100 || request.SuppressedSkillProficiencies?.Count > 500 ||
+            request.ClassSkillSelections?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 160) == true ||
+            request.SuppressedSkillProficiencies?.Any(id => id is null || id.Length > 160) == true ||
             request.AbilityImprovements?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 80) == true ||
             !request.AbilityScoresAreBaseInputs && request.AbilityImprovements?.Count > 0 ||
             request.BaseWalkSpeed is < 0 or > maxMagnitude ||
@@ -326,7 +330,15 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         else Issue("defense-input-required", "defense",
             "Typed equipment contributions are missing; AC is not projected.");
 
-        ProjectSkillGroup("skill", request.Skills, proficiency);
+        var effectiveSkills = request.Skills;
+        if (request.ClassSkillSelections is not null && !advancementUnresolved)
+        {
+            var classTraining = NativeClassSkillTraining.Resolve(catalog, request);
+            classSkillChoices = classTraining.Choices;
+            effectiveSkills = classTraining.Skills;
+            issues.AddRange(classTraining.Issues);
+        }
+        ProjectSkillGroup("skill", effectiveSkills, proficiency);
         // An omitted map is unknown; a supplied map is the effective training
         // state, with unlisted native Competencies starting at zero.
         if (request.Competencies is not null)
@@ -540,6 +552,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     Issue("negative-ranks", id, "Ranks can not be negative.");
                     continue;
                 }
+                // A binary earned proficiency remains independently visible
+                // even if its numeric profile or composite is not executable.
+                if (prefix == "skill")
+                    values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
                 // Composite parents are evaluated from their independently ranked children.
                 if (prefix == "skill" && Array(rule.Definition, "childSkills", out _)) continue;
                 // Native Competencies permit independently earned ranks and
@@ -616,7 +632,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             issues.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal).ToArray(),
             status == "invalid" ? null : NativeTrainingPresentationCatalog.Read(catalog),
             status == "invalid" ? null : improvementChoices,
-            status == "invalid" ? null : ReadGrantedFeatures());
+            status == "invalid" ? null : ReadGrantedFeatures(),
+            status == "invalid" ? null : classSkillChoices);
 
         IReadOnlyList<NativeGrantedFeaturePresentation> ReadGrantedFeatures()
         {
