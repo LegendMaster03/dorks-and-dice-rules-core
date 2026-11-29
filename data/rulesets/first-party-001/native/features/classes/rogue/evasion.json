@@ -1,0 +1,19 @@
+{
+  "id": "rogue.evasion",
+  "name": "Evasion",
+  "kind": "classFeature",
+  "parentClass": "class.rogue",
+  "classLevel": 2,
+  "definition": {
+    "name": "Evasion",
+    "mechanics": {
+      "kind": "evasion",
+      "level": 2,
+      "save": "dexterity-for-half-damage",
+      "onSuccess": "no-damage",
+      "onFailure": "half-damage",
+      "unavailableIf": "incapacitated",
+      "absorbsHistoricalImprovedEvasion": true
+    }
+  }
+}
