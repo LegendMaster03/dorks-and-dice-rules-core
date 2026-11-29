@@ -556,10 +556,11 @@
       ]
     },
     "class.rogue": {
-      "reconciliationDocument": "docs/rewrite/character-origins/pillars-1-and-3-weapon-proficiency-mastery-audit-20261110.md",
-      "reason": "Selected native class uses canonical equipment qualification grants, while its retained working source predates the typed equipment grant contract.",
+      "reconciliationDocument": "docs/content-promotion/functional-remediation-a-trapfinding-20261128.md",
+      "reason": "Selected native class uses canonical equipment qualification grants, while its retained working source predates the typed equipment grant contract. Extracted already-authored Trapfinding inline definition to an indexed classFeature, preserving working evidence.",
       "changedPaths": [
-        "/definition/equipmentProficiencyGrants"
+        "/definition/equipmentProficiencyGrants",
+        "/definition/inlineFeatures"
       ]
     },
     "class.sorcerer": {
