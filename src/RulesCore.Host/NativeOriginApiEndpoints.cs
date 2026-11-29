@@ -235,19 +235,18 @@ public static partial class NativeOriginApiEndpoints
 
             var character = new NativeCharacterProjector(catalog)
                 .Project(request.Character, context.RequestAborted);
-            // Absent independent equipment AC, native base movement and
-            // rolled HP inputs do not change this projection's verified total
-            // level or native proficiency. These exact informational gaps
-            // may coexist with a safe read-only innate-spell course. No
-            // progression, feature, option or condition issue is exempted.
+            // Innate pools depend on earned Origin grants and total level.
+            // Only proficiency-scaled pools need a resolved proficiency bonus
+            // (the ledger's native ForCharacter evaluator checks that dependency).
+            // Missing class features, HP, AC or spell automation do not invalidate
+            // a fixed-use innate grant. Retain malformed selected-option and
+            // advancement-history validation, rather than an all-issues gate.
             if (character.Status is not ("resolved" or "partial") ||
-                character.Issues.Any(issue => issue.Code is not (
-                    "hit-point-input-required" or "movement-input-required" or
-                    "defense-input-required")) ||
+                character.Issues.Any(issue => issue.Code is
+                    "option-not-native" or "option-occurrence-unresolved" or
+                    "class-derived-results-withheld") ||
                 !character.Values.TryGetValue("advancement.total-level", out var total) ||
-                total.Status != "resolved" || total.Value is not > 0 ||
-                !character.Values.TryGetValue("proficiency.bonus", out var proficiency) ||
-                proficiency.Status != "resolved" || proficiency.Value is not > 0)
+                total.Status != "resolved" || total.Value is not > 0)
                 return Error(422, "native_character_projection_unresolved");
 
             NativeOriginInnateSpellLedgerResult result;
