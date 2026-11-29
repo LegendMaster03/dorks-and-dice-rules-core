@@ -277,10 +277,10 @@ def matches_preserved_working_evidence(native_record, working_record, working_pa
         return False
     if source_status is None:
         working_status = working_record.get("status")
-        # The provisional Competency source predates per-record status fields.
+        # Provisional Competency and Skill source mirrors predate per-record status fields.
         # Accept only the exact historical file's declared status, together
         # with a record-specific ledger entry and exact changedPaths below.
-        if not working_status and working_path == WORKING / "competencies.json":
+        if not working_status and working_path in (WORKING / "competencies.json", WORKING / "skills.json"):
             working_status = read_json(working_path).get("_meta", {}).get("status")
         if not working_status or divergence.get("sourceWorkingStatus") != working_status:
             return False
