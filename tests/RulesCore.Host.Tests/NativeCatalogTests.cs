@@ -38,9 +38,33 @@ public sealed class NativeCatalogTests
         var catalog = NativeCatalogLoader.Load(RepositoryLocation());
         var abilities = new[] { "strength", "dexterity", "constitution", "intelligence",
             "wisdom", "charisma" };
-        foreach (var skill in NativeTrainingPresentationCatalog.Read(catalog)
-            .Where(entry => entry.Kind == "skill" && entry.SupportsRanks))
+        var skills = NativeTrainingPresentationCatalog.Read(catalog)
+            .Where(entry => entry.Kind == "skill" && entry.ComponentIds.Count == 0).ToArray();
+        Assert.NotEmpty(skills);
+        foreach (var skill in skills)
+        {
+            Assert.False(skill.SupportsRanks);
             Assert.Contains(skill.GoverningAbility, abilities);
+        }
+    }
+
+    [Fact]
+    public void NativeTrainingUsageDescriptionsMatchAuthoredCatalog()
+    {
+        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
+        var training = NativeTrainingPresentationCatalog.Read(catalog);
+        Assert.Contains(training, entry => entry.Kind == "skill");
+        Assert.Contains(training, entry => entry.Kind == "skill-family");
+        Assert.Contains(training, entry => entry.Kind == "competency");
+        foreach (var entry in training)
+        {
+            Assert.NotNull(entry.Description);
+            Assert.NotEmpty(entry.Description!);
+            Assert.All(entry.Description!, paragraph => Assert.False(string.IsNullOrWhiteSpace(paragraph)));
+            Assert.True(catalog.TryGetById(entry.Id, out var definition));
+            Assert.Equal(definition!.Definition.GetProperty("description").EnumerateArray()
+                .Select(item => item.GetString()), entry.Description);
+        }
     }
 
     [Fact]
