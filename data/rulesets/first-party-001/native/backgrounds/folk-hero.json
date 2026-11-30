@@ -10,10 +10,11 @@
       "id": "folk-hero-deed-skills",
       "name": "Defining Deed Skills",
       "grantType": "skill-training",
-      "description": "Choose two distinct Skills reflecting your experiences and the actions through which you earned community recognition: Animal Handling, Survival, Athletics, Medicine, Persuasion, Insight, Intimidation, or Investigation. Training in composite Athletics does not independently train its Climb, Jump, or Swim components.",
+      "description": "Choose two distinct Skills reflecting your experiences and the actions through which you earned community recognition: Animal Handling, Survival, Tracking, Athletics, Medicine, Persuasion, Insight, Intimidation, or Investigation. Training in composite Athletics does not independently train its Climb, Jump, or Swim components.",
       "chooseFrom": [
         "skill.animal-handling",
         "skill.survival",
+        "skill.tracking",
         "skill.athletics",
         "skill.medicine",
         "skill.persuasion",

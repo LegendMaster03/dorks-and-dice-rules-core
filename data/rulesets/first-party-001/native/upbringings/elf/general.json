@@ -16,7 +16,8 @@
       "chooseOne": [
         "skill.insight",
         "skill.perception",
-        "skill.survival"
+        "skill.survival",
+        "skill.tracking"
       ],
       "grantType": "skill-training",
       "choiceCount": 1

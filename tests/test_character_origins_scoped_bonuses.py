@@ -91,7 +91,7 @@ class OriginScopedBonusTests(unittest.TestCase):
         skill = benefit(parent, "cultural-training")
         self.assertEqual("skill-training", skill["grantType"])
         self.assertEqual(1, skill["choiceCount"])
-        self.assertEqual({"skill.insight", "skill.perception", "skill.survival"},
+        self.assertEqual({"skill.insight", "skill.perception", "skill.survival", "skill.tracking"},
                          set(skill["chooseOne"]))
         for child_path in ("elf/drow.json", "elf/wood.json", "elf/high.json"):
             with self.subTest(child=child_path):

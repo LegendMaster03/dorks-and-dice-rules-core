@@ -19,7 +19,7 @@ This decision applies the [system-wide integration criteria](native-rules-design
 ## Follow-up review (not implemented by this decision)
 
 - Drow and Wood Elf scoped +2 tracking benefits are now independently targeted to Tracking. Their other fieldcraft scopes retain Survival. The existing check resolver applies one matching benefit without granting additional training.
-- Review existing Survival training grants and choice pools individually; do not automatically duplicate training or ranks. Historical non-Warlock class drafts await separate redesign.
+- Preserve access to the tracking capability previously included in Survival by offering Tracking as an alternative in eight existing relevant Life Experience Skill pools: General Elf, Forest Gnome, General Goliath, Wilderness-Raised, Street-Raised, Hermit, Explorer, and Folk Hero. All existing options, choice counts, distinctness constraints and other grants remain unchanged. Giant Foundling's fixed Survival training remains appropriate to general subsistence and hazard avoidance among giants; no automatic second training grant. Spy and other pools without Survival are not expanded merely because tracking is conceivable. Historical non-Warlock class drafts await separate redesign.
 - Review explicit tracking procedures, trail difficulty, cadence, speed, consequences, trace concealment and any advanced features. Loot Tavern's broader multi-approach search procedure is a candidate for adaptation, not a finalized native procedure; Hex Crawl already provides generic journey-process infrastructure.
 - Source conversion must distinguish tracking-specific benefits from broad Survival training. No universal conversion alias, legacy data migration or automatic dual grant is introduced.
 
