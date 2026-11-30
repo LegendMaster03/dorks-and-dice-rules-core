@@ -124,7 +124,7 @@ public sealed class NativeManufacturingProcedure(
             "skill-proficiency" => NativeCraftingRecipeQualifications.SkillProficiency(scope, requirement, participants),
             "magical-rarity" => NativeManufacturingQualifications.Rarity(scope, requirement, participants, definition.Rarity),
             "recipe-knowledge" when scope.Recipe?.Reference.DefinitionId == requirement.SubjectId =>
-                NativeManufacturingQualifications.Knowledge(scope, requirement, participants, scope.Recipe.Reference, verifiedKnowledge),
+                NativeManufacturingQualifications.Knowledge(scope, requirement, participants, scope.Recipe?.Reference, verifiedKnowledge),
             "technique-knowledge" => NativeManufacturingQualifications.Knowledge(scope, requirement, participants,
                 definition.Knowledge.SingleOrDefault(r => r.DefinitionId == requirement.SubjectId), verifiedKnowledge),
             "tool" or "equipment" or "facility" or "verified-fact" =>
@@ -212,7 +212,9 @@ public sealed class NativeManufacturingProcedure(
             {
                 var configuration = verifiedQuirkConfiguration?.Invoke(scope);
                 if (configuration is null || configuration.Policy is null ||
-                    configuration.Policy.ProcedureId != Descriptor.Id || configuration.Policy.RequiresPotencyEvidence)
+                    configuration.Policy.ProcedureId != Descriptor.Id || configuration.Policy.RequiresPotencyEvidence ||
+                    configuration.Policy.TotalBoonAllowance < outcome.Boons ||
+                    configuration.Policy.AbsoluteQuirkLimit < outcome.Boons + outcome.Flaws)
                     return Fail("manufacturing-quirk-policy-unresolved");
                 var quirks = NativeCraftingQuirks.Resolve(scope, products.Single(), outcome,
                     configuration.Policy, configuration.Rules, attempt,
