@@ -28,7 +28,8 @@ public sealed record NativeCraftingRecipeStageDefinition(string Id, IReadOnlyLis
     IReadOnlyList<NativeCraftingRecipeCheckDefinition>? Checks = null,
     NativeCraftingRecipeMechanic? Failure = null,
     NativeCraftingRecipeMechanic? Retry = null,
-    IReadOnlyList<NativeCraftingRecipePoolRequirement>? Pools = null);
+    IReadOnlyList<NativeCraftingRecipePoolRequirement>? Pools = null,
+    NativeCraftingRecipeAttendancePolicy? Attendance = null);
 
 /// <summary>Opt-in, procedure-owned schema for the supported authored
 /// components. No data-defined registration, executable code, or global
@@ -53,6 +54,16 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
         NativeCraftingRecipePools.ValidateRequirements(pools) && pools.All(p =>
             descriptor.ParticipantRoles.Contains(p.ParticipantRole) &&
             (p.ContributionKey is null || descriptor.ContributionKeys?.Contains(p.ContributionKey) == true));
+
+    public NativeCraftingParameterRule AttendanceRule(string key, bool required = false, bool allowOverride = false,
+        JsonElement? defaultValue = null) =>
+        NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingRecipeAttendancePolicy>(key, JsonValueKind.Object,
+            ValidateAttendance, required, allowOverride, defaultValue);
+
+    public bool ValidateAttendance(NativeCraftingRecipeAttendancePolicy policy) =>
+        NativeCraftingRecipeAttendance.ValidPolicy(policy) &&
+        descriptor.ParticipantRoles.Contains(policy.Role) &&
+        (policy.ContributionKey is null || descriptor.ContributionKeys?.Contains(policy.ContributionKey) == true);
 
     public NativeCraftingParameterRule ProductRule(string key, bool required = false, bool allowOverride = false,
         JsonElement? defaultValue = null) =>
@@ -81,6 +92,7 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
             (s.Work is { } w && (w.ActiveLabor < 0 || w.Elapsed < 0)) ||
             (s.Materials is not null && !NativeCraftingRecipeMaterials.ValidateRequirements(s.Materials)) ||
             (s.Pools is not null && !ValidatePools(s.Pools)) ||
+            (s.Attendance is not null && !ValidateAttendance(s.Attendance)) ||
             (s.Products is not null && !ValidateProducts(s.Products)) ||
             (s.Checks is not null && !ValidateChecks(s.Checks)) ||
             (s.Failure is not null && Mechanic(s.Failure, failureMechanics) is null) ||

@@ -781,6 +781,95 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("handoff", NativeCraftingPlanStatus.Resolved, true)]
+    [InlineData("parallel", NativeCraftingPlanStatus.Resolved, true)]
+    [InlineData("gap", NativeCraftingPlanStatus.Resolved, false)]
+    [InlineData("unattended", NativeCraftingPlanStatus.Resolved, false)]
+    [InlineData("missing", NativeCraftingPlanStatus.NeedsInput, null)]
+    [InlineData("overlap", NativeCraftingPlanStatus.Unresolved, null)]
+    [InlineData("stale-window", NativeCraftingPlanStatus.Unresolved, null)]
+    [InlineData("wrong-context", NativeCraftingPlanStatus.Unresolved, null)]
+    [InlineData("duplicate-event", NativeCraftingPlanStatus.Unresolved, null)]
+    public void ContinuousAttendanceUsesBoundEvidenceAndRealElapsedCoverage(string scenario,
+        NativeCraftingPlanStatus expected, bool? coverage)
+    {
+        var descriptor = Descriptor(["attendance"], []) with {
+            InputKeys = new HashSet<string> { "attendance" }
+        };
+        var policy = new NativeCraftingRecipeDefinitionPolicy(descriptor);
+        var attendance = new NativeCraftingRecipeAttendancePolicy("crafter",
+            MinimumConcurrentParticipants: 1, RequireContinuous: scenario != "unattended");
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement> {
+            ["attendance"] = NativeCraftingRecipeDefinitionCodec.Encode(attendance)
+        });
+        NativeCraftingRecipeAttendanceSlice[] first = scenario switch {
+            "parallel" => [new(0, 4, true)],
+            "unattended" => [new(0, 2, true)],
+            "overlap" => [new(0, 3, true), new(2, 4, true)],
+            _ => [new(0, 3, true)]
+        };
+        NativeCraftingRecipeAttendanceSlice[] second = scenario switch {
+            "parallel" => [new(2, 6, true)],
+            "gap" => [new(4, 6, true)],
+            "unattended" => [],
+            _ => [new(3, 6, true)]
+        };
+        NativeCraftingVerifiedInput Input(string actor, string occurrence, string eventId,
+            NativeCraftingRecipeAttendanceSlice[] slices, bool wrong = false) =>
+            new("root", "attendance", "proof-" + occurrence, NativeCraftingInputOrigin.VerifiedEvent,
+                NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeAttendanceEvidence(slices)),
+                ParticipantRole: "crafter", CharacterId: actor, OccurrenceId: occurrence, EventId: eventId,
+                Context: new(MechanicalContext: Json(new { stage = "cure", start = 0L, end = wrong ? 5L : 6L })));
+        _authority.Context = _authority.Context with {
+            Roles = [new("crafter", "character"), new("crafter", "assistant")],
+            Inputs = scenario == "missing" ? [Input("character", "a", "event-a", first)] : [
+                Input("character", "a", "event-a", first),
+                Input("assistant", "b", scenario == "duplicate-event" ? "event-a" : "event-b",
+                    second, scenario == "wrong-context")]
+        };
+
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [policy.AttendanceRule("attendance", true)]);
+            if (!parameters.Resolved ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeAttendancePolicy>(
+                    parameters.Values["attendance"], out var selected))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "attendance-parameters");
+            var target = new NativeCraftingWorkTarget(scenario == "parallel" ? 8 : scenario == "unattended" ? 2 : 6,
+                6, AllowsUnattendedElapsed: scenario == "unattended", AllowsCombinedLabor: true);
+            var result = NativeCraftingRecipeAttendance.Claim(scope, selected!, target,
+                new(0, 0), 0, 6, scenario == "stale-window" ? 1L : null,
+                "attendance", "cure", [new("character", "a"), new("assistant", "b")]);
+            if (result.Status == NativeCraftingPlanStatus.NeedsInput)
+                return new(NativeCraftingPlanStatus.NeedsInput, "attendance", [], [], result.RequiredInputs);
+            if (result.Status != NativeCraftingPlanStatus.Resolved)
+                return Stop(result.Status, result.Issue!);
+            Assert.Equal(coverage, result.ContinuousCoverage);
+            if (scenario == "gap")
+            {
+                Assert.Null(result.Work);
+                return new(NativeCraftingPlanStatus.Resolved, "confirmed-interruption", [], [], [],
+                    Completion: NativeCraftingCompletionKind.Operation);
+            }
+            Assert.True(result.Work!.TargetsMet);
+            Assert.Equal(6L, result.Work.Amount!.Elapsed);
+            Assert.Equal(target.ActiveLabor, result.Work.Amount.ActiveLabor);
+            return new(NativeCraftingPlanStatus.Resolved, "complete", [],
+                [new("cured", Ref("cured"), 1, NativeCraftingProductKind.Final, [], [])], [],
+                Completion: NativeCraftingCompletionKind.Invocation);
+        });
+        var result = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        if (scenario is "handoff" or "parallel" or "unattended")
+        {
+            Assert.Single(result.Products);
+            Assert.Equal(2, result.ConsumedInputs!.Count);
+        }
+        else Assert.Empty(result.Products);
+        if (expected != NativeCraftingPlanStatus.Resolved) Assert.Empty(result.ConsumedInputs ?? []);
+    }
+
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
         new("manufacturing", NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
