@@ -1,6 +1,6 @@
 # Quirk workstream handoff
 
-Code and fixture contract revision: `f8e8813ca5f3e4c68c9f1be1211595c203a25fd7`. Base: `44412f35ce5782607271656fc4257f4a4b946a12`. This identifies the implementation, not the subsequent documentation-only revision.
+Code and fixture contract revision: `f8e8813ca5f3e4c68c9f1be1211595c203a25fd7`. Base: `44412f35ce5782607271656fc4257f4a4b946a12`. Initial code revision; integrated candidate: `9149d617b372899641a2043da1ce1e1d65a30daa`, incorporating `main` at `abf1debd62dea5cc6cbab034f2df42d654175d95` (PR #236, generalized Emphasis). The final documentation-only revision is the PR head.
 
 Own new quirk definitions, bounded selection/outcome policy primitives, resolved occurrences, reusable quirk and essence mechanics, and their tests. NativeCraftingQuirkDefinition identifies a definition and general effect references. NativeCraftingQuirkOccurrence carries distinct occurrence identity, definition, origin kind/ID and properties. NativeCraftingProperty refers to general property/effect definitions and source occurrence with optional data. NativeCraftingProduct holds resolved properties and quirks.
 
