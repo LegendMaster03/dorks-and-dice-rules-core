@@ -37,12 +37,12 @@
       "count": 1,
       "options": [
         {
-          "optionId": "navigation",
+          "optionId": "navigator-tools",
           "effect": {
-            "domain": "competency",
-            "targetId": "competency.navigation",
-            "ranks": 1,
-            "proficient": false
+            "domain": "equipment",
+            "grantKind": "fixed",
+            "grantId": "guild-merchant-navigator-tools",
+            "targetId": "equipment.tool.navigators-tools"
           }
         },
         {
@@ -70,15 +70,6 @@
           }
         },
         {
-          "optionId": "forgery",
-          "effect": {
-            "domain": "competency",
-            "targetId": "competency.forgery",
-            "ranks": 1,
-            "proficient": false
-          }
-        },
-        {
           "optionId": "thieves-tools",
           "effect": {
             "domain": "equipment",
@@ -88,10 +79,10 @@
           }
         },
         {
-          "optionId": "calligraphy",
+          "optionId": "inscription",
           "effect": {
             "domain": "competency",
-            "targetId": "competency.calligraphy",
+            "targetId": "competency.inscription",
             "ranks": 1,
             "proficient": false
           }
@@ -117,19 +108,10 @@
           }
         },
         {
-          "optionId": "calligraphy",
+          "optionId": "inscription",
           "effect": {
             "domain": "competency",
-            "targetId": "competency.calligraphy",
-            "ranks": 0,
-            "proficient": true
-          }
-        },
-        {
-          "optionId": "painting",
-          "effect": {
-            "domain": "competency",
-            "targetId": "competency.painting",
+            "targetId": "competency.inscription",
             "ranks": 0,
             "proficient": true
           }
@@ -178,12 +160,37 @@
           }
         },
         {
-          "optionId": "forgery",
+          "optionId": "inscription",
           "effect": {
             "domain": "competency",
-            "targetId": "competency.forgery",
+            "targetId": "competency.inscription",
             "ranks": 0,
             "proficient": true
+          }
+        }
+      ]
+    },
+    {
+      "sourceId": "background.explorer",
+      "benefitId": "explorer-field-competency",
+      "count": 1,
+      "options": [
+        {
+          "optionId": "navigator-tools",
+          "effect": {
+            "domain": "equipment",
+            "grantKind": "fixed",
+            "grantId": "explorer-navigator-tools",
+            "targetId": "equipment.tool.navigators-tools"
+          }
+        },
+        {
+          "optionId": "inscription",
+          "effect": {
+            "domain": "competency",
+            "targetId": "competency.inscription",
+            "ranks": 1,
+            "proficient": false
           }
         }
       ]

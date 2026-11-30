@@ -168,13 +168,13 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
     def test_mixed_choices_are_option_scoped_and_exclusive(self):
         cases = (
             ("background.spy", "spy-tradecraft-competency", "thieves-tools",
-             "equipment.tool.thieves-tools", 4),
+             "equipment.tool.thieves-tools", 3),
             ("upbringing.street-raised", "street-raised-community-competency",
              "thieves-tools", "equipment.tool.thieves-tools", 4),
             ("background.entertainer", "entertainer-performance-method",
              "musical-instrument", "equipment.group.tool.musical-instrument", 2),
             ("upbringing.aristocratic", "aristocratic-formative-competency",
-             "gaming-set", "equipment.group.tool.gaming-set", 4),
+             "gaming-set", "equipment.group.tool.gaming-set", 3),
         )
         for origin_id, benefit_id, equipment_option, target_id, number in cases:
             with self.subTest(origin=origin_id):
@@ -205,7 +205,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
                                       self.competencies)
 
     def test_guild_merchant_trade_language_is_exclusive_of_navigation(self):
-        """The fifth mixed-domain benefit is language OR Competency, not both.
+        """The fifth mixed-domain benefit is language OR equipment proficiency, not both.
 
         This tests the approved authored shape, not the future Character
         authorization runtime. A selected branch must suppress the other.
@@ -215,13 +215,14 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         self.assertEqual("benefit-choice", outer["grantType"])
         self.assertEqual(1, outer["choiceCount"])
         options = {x["id"]: x for x in outer["options"]}
-        self.assertEqual({"navigation", "additional-trade-language"}, set(options))
+        self.assertEqual({"navigator-tools", "additional-trade-language"}, set(options))
 
-        nav = self.assert_single(options["navigation"]["benefits"])
-        self.assertEqual("competency-training", nav["grantType"])
-        self.assertEqual("competency.navigation", nav["competency"])
-        self.assertEqual({"ranks": 1, "proficient": False},
-                         nav["competencyTraining"])
+        nav = self.assert_single(options["navigator-tools"]["benefits"])
+        self.assertEqual("qualification-training", nav["grantType"])
+        self.assertEqual("equipment.tool.navigators-tools", nav["equipmentTypeId"])
+        self.assertNotIn("competencyTraining", nav)
+        self.assertEqual([{"id": "guild-merchant-navigator-tools", "targetId": "equipment.tool.navigators-tools"}],
+                         options["navigator-tools"]["equipmentProficiencyGrants"]["fixed"])
         self.assertNotIn("extraLanguages", nav)
 
         language = self.assert_single(
@@ -232,15 +233,13 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         self.assertNotIn("competency", language)
         self.assertNotIn("competencyTraining", language)
 
-        for option in options.values():
-            self.assertNotIn("equipmentProficiencyGrants", option)
+        self.assertNotIn("equipmentProficiencyGrants", options["additional-trade-language"])
         self.assertNotIn("equipmentProficiencyGrants", merchant)
         self.assertNotIn("weaponMasteryGrants", merchant)
 
     def test_ordinary_competencies_do_not_imply_separate_tool_grants(self):
         for origin_id, trained_id in (
-            ("background.charlatan", "charlatan-forgery"),
-            ("background.sailor", "sailor-navigation"),
+            ("background.charlatan", "charlatan-inscription"),
             ("upbringing.gnome.rock", "tinkering"),
         ):
             with self.subTest(origin=origin_id):

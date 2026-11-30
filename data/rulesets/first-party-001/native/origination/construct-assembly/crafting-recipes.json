@@ -136,7 +136,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 1,
         "dependencies": [],
         "inputs": [
@@ -399,7 +399,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 2,
         "dependencies": [],
         "inputs": [
@@ -564,7 +564,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 2,
         "dependencies": [],
         "inputs": [
@@ -587,7 +587,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 1,
         "dependencies": [],
         "inputs": [
@@ -789,7 +789,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 1,
         "dependencies": [],
         "inputs": [
@@ -904,7 +904,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 2,
         "dependencies": [],
         "inputs": [
@@ -950,7 +950,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 2,
         "dependencies": [],
         "inputs": [
@@ -1265,7 +1265,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 1,
         "dependencies": [],
         "inputs": [
@@ -1292,7 +1292,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 1,
         "dependencies": [],
         "inputs": [
@@ -1319,7 +1319,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 2,
         "dependencies": [],
         "inputs": [
@@ -1804,7 +1804,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 2,
         "dependencies": [],
         "inputs": [
@@ -2438,7 +2438,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 2,
         "dependencies": [],
         "inputs": [
@@ -2470,7 +2470,7 @@
     "stages": [
       {
         "stepId": "manufacture",
-        "competencyId": "competency.carpentry",
+        "competencyId": "competency.woodworking",
         "minimumRanks": 1,
         "dependencies": [],
         "inputs": [

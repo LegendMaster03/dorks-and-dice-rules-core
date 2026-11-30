@@ -13,7 +13,7 @@ The native JSON describes the Dorks & Dice ruleset rather than imposing the sour
 
 ## Skills
 
-The 44 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
+The 44 selected native Skills retain the existing composite and family structures. Neither the former `skill.forgery` nor `competency.forgery` is a native advancement identity; reproduction uses the appropriate manufacturing discipline. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
 
 A Skill has proficiency and level in character state. Its normal Ability-score interactions and any explicit composite calculations belong to the Skill mechanics. Those calculations are not automatically imposed on Competencies.
 
@@ -29,13 +29,13 @@ The [communication and interpretation review](skill-communication-interpretation
 
 The [Appraise review](skill-appraise-review-20261129.md) retains Appraise as an Intelligence-based Skill for estimating commercial value, distinct from technical assessment, identification, and negotiation.
 
-The [orientation review](skill-orientation-review-20261129.md) retires Intuit Direction. Navigation and Cartography remain unchanged. The subsequent [Tracking review](skill-tracking-review-20261129.md) adds independent Wisdom-based Tracking and retains standalone Survival; harvesting remains unchanged.
+The [orientation review](skill-orientation-review-20261129.md) retires Intuit Direction. Navigation and Cartography were unchanged by that review, but were subsequently reconciled in the Competency audit. The subsequent [Tracking review](skill-tracking-review-20261129.md) adds independent Wisdom-based Tracking and retains standalone Survival; harvesting remains unchanged.
 
 The [physical manipulation review](skill-physical-manipulation-review-20261129.md) renames Open Lock to Lockpicking without changing its stable ID. Ordinary Dexterity checks remain available when no specialized Skill applies.
 
 ## Competencies
 
-The native catalog contains **26** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
+The native catalog contains **16** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
 
 - **`proficiency`:** binary proficiency as part of the competency itself, not a separately tracked tool proficiency;
 - **`level`:** an independently represented advancement dimension for the same competency;
@@ -44,18 +44,26 @@ The native catalog contains **26** competency identities. The approved `competen
 
 The profile expresses the agreed shape of the capability; the initial character-projector calculation now uses independent rank and proficiency contributions. The profile still does **not** define a maximum rank, Journeyman/Expert/Master thresholds, advancement costs, or special techniques.
 
-`associatedTools` lists applicable equipment identities such as Alchemist's Supplies, Carpenter's Tools, Smith's Tools, and Forgery Kit. These names do not create additional training entries or establish possession of an item. Competencies that do not currently have a named tool association are still full competencies.
+`associatedAbilities` lists ordinary ability associations for activity checks; an explicit procedure-specific ability rule takes precedence. Competency level and proficiency do not depend on ability scores. The approved crafting audit retires Locksmithing into Tinkering and renames Gemcutting to Jewelry Making and Poisoning to Poison Making without changing the retained IDs.
+
+The subsequent textile and leather audit consolidates Basketweaving into Weaving (Constitution or Dexterity) and Cobbling into Leatherworking (Dexterity). Weaving includes basketry and textile fabrication; Leatherworking includes hide preparation and leather footwear. Cobbler's Tools and Leatherworker's Tools remain distinct equipment associated with Leatherworking. Other material-appropriate methods remain available for footwear; explicitly authored checks may use another ability, including Intelligence for appropriate footwear procedures.
+
+The subsequent mineral and ceramic audit retains Stonemasonry (Strength) and Pottery (Dexterity or Intelligence), and renames Glassblowing to Glassworking (Constitution, Dexterity or Intelligence) while retaining `competency.glassblowing` and Glassblower's Tools. Sculpting is retired as an independent advancement identity; sculptural fabrication uses the appropriate material-specific Competency and technique knowledge, with no universal replacement or automatic rank transfer. A separate artistic-production subsystem remains a future design question.
+
+The writing and visual arts audit consolidates Calligraphy and Cartography into Inscription (`competency.inscription`, Dexterity, Intelligence or Wisdom), associated with the proposed combined Inscription Tools. Painting and Bookbinding are retired as independent Competencies; magical painting manufacture uses Inscription, while ordinary visual arts and the former Aristocratic Painting training option are deferred to the Bard/Perform review. Book construction uses applicable methods and techniques. Painter's Supplies remain ordinary equipment, not a Competency association; individual recipes may require them. Navigator's Tools retain a separate binary qualification following retirement of the Navigation Competency. Physical item records, pricing and contents of Inscription Tools are deferred to equipment reconciliation; original edition records remain unchanged.
+
+`associatedTools` lists applicable equipment identities such as Alchemist's Supplies, Inscription Tools, and Smith's Tools. These names do not create additional training entries or establish possession of an item. Competencies that do not currently have a named tool association are still full competencies.
 
 For example:
 
 - **Alchemy:** one competency, with Alchemist's Supplies as associated equipment.
-- **Carpentry:** one competency, with Carpenter's Tools as associated equipment.
-- **Bow manufacture:** may use Carpentry, Woodcarving, or another appropriate method competency depending on the activity and recipe. Bowmaking is not a separate native competency or level. The superseded intermediate Bowmaking definition has been removed.
+- **Woodworking:** one competency covering carpentry, joinery, woodcarving and bowmaking, associated with Carpenter's Tools and Woodcarver's Tools; Dexterity or Strength applies according to the activity.
+- **Bow manufacture:** may use Woodworking or another appropriate method competency depending on the activity and recipe. Bowmaking is not a separate native competency or level. The superseded intermediate Bowmaking definition has been removed.
 - **Trap construction:** uses the applicable method, materials, equipment, spell or feature for the particular trap; no universal `competency.trapmaking` advancement track remains. Detection, disarming, placement and construction remain distinct activities. The superseded intermediate Trapmaking definition has been removed.
 - **Ship construction:** uses applicable manufacturing methods and vessel-specific rules when they are reconciled. Shipmaking is not a standalone native proficiency/level. The superseded intermediate Shipmaking definition has been removed; *VoidSea* construction, repair, and progression remain deferred to a naval-system review.
 - **Smithing:** one competency, associated with Smith's Tools. Metal weapons and armor can use Smithing where appropriate, while items made using other materials or techniques use their applicable competencies. No universal weapon- or armor-specific advancement track is introduced.
-- **Forgery:** one competency, with Forgery Kit as associated equipment. There is no separate native `skill.forgery` advancement identity or an obligation to retain its intermediate definition.
-- **Lockpicking:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Locksmithing or any other manufacturing competency.
+- **Forgery:** retired; reproduce an item using the applicable material-specific Competency. Forgery Kit remains an equipment candidate. Navigation is retired; Navigator's Tools is a binary equipment qualification. Applicable Skills resolve navigation.
+- **Lockpicking:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Tinkering or any other manufacturing competency.
 - **Trap disarming:** an activity using the relevant Skill, Competency, equipment, spell, or feature appropriate to the trap. Neither Trap Disarming nor a general Disable Device Skill constitutes a separate native advancement track.
 - **Thieves' Tools:** remain equipment, not a leveled competency. Their proficiency can be granted as a narrow, binary equipment qualification under the shared weapon/armor/shield/tool model. Possession, equipment proficiency, and the Lockpicking Skill remain distinct; their check interaction has not yet been selected.
 
@@ -81,7 +89,7 @@ Item-specific benefits can later be expressed through applicable modifiers or fe
 
 The current branch's [Competency Baseline v1 contract](competency-baseline-v1.md) permits independently earned **ranks** and **proficiency** on one native Competency, and evaluates the ordinary character check modifier as the applicable Ability modifier plus ranks plus one normal Proficiency Bonus when proficient, plus explicit other modifiers. The final rank cap, costs, milestone techniques and advanced feature stacking remain pending.
 
-Separate feature or origin grants may supply ranks, proficiency, or both; properly validated, distinct occurrences may accumulate ranks. A pure post-validation grant reducer and typed rank/proficiency prerequisite helper exist, but neither establishes source ownership or validates a player's choices. Tool-to-Competency conversion requires a reviewed mapping; Thieves' Tools remain the separately granted, nonleveling equipment qualification exception. Do not silently apply `associatedTools` as a second proficiency bonus or an equipment ownership grant.
+Separate feature or origin grants may supply ranks, proficiency, or both; properly validated, distinct occurrences may accumulate ranks. A pure post-validation grant reducer and typed rank/proficiency prerequisite helper exist, but neither establishes source ownership or validates a player's choices. Tool-to-Competency conversion requires a reviewed mapping; Thieves' Tools and Navigator's Tools remain separately granted, nonleveling equipment qualifications. Do not silently apply `associatedTools` as a second proficiency bonus or an equipment ownership grant.
 
 This mechanics slice is **not yet an end-to-end Character Sheet or crafting integration**, and it has not been compiled in the current session.
 

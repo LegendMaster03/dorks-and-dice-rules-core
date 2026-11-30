@@ -25,7 +25,7 @@
     {
       "id": "spy-tradecraft-competency",
       "name": "Tradecraft Training Choice",
-      "description": "Choose one training choice reflecting your intelligence work: Disguise, Forgery, or Calligraphy Competency training, or the separate Thieves' Tools equipment qualification. This grant does not include ownership of the relevant equipment.",
+      "description": "Choose one training choice reflecting your intelligence work: Disguise or Inscription Competency training, or Thieves' Tools proficiency. Equipment ownership is not granted.",
       "grantType": "benefit-choice",
       "choiceCount": 1,
       "options": [
@@ -36,20 +36,6 @@
             {
               "grantType": "competency-training",
               "competency": "competency.disguise",
-              "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
-              }
-            }
-          ]
-        },
-        {
-          "id": "forgery",
-          "name": "Forgery Training",
-          "benefits": [
-            {
-              "grantType": "competency-training",
-              "competency": "competency.forgery",
               "competencyTraining": {
                 "ranks": 1,
                 "proficient": false
@@ -77,12 +63,12 @@
           }
         },
         {
-          "id": "calligraphy",
-          "name": "Calligraphy Training",
+          "id": "inscription",
+          "name": "Inscription Training",
           "benefits": [
             {
               "grantType": "competency-training",
-              "competency": "competency.calligraphy",
+              "competency": "competency.inscription",
               "competencyTraining": {
                 "ranks": 1,
                 "proficient": false
@@ -147,12 +133,12 @@
   "reviewNotes": [
     "Spy is an independent native Background, not a variant or inheriting subtype of Criminal.",
     "Two distinct Skills are chosen from Deception, Stealth, Investigation, Insight, Perception, and Persuasion. The general native choice executor must eventually honor choiceCount 2 for this grant.",
-    "Choose exactly one tradecraft outcome: native Disguise, Forgery, or Calligraphy Competency training, or Thieves' Tools equipment proficiency. The Thieves' Tools grant is authored only under its selected option; origin choice authorization is needed before emitting that option as an executable source. Calligraphy does not automatically grant codebreaking.",
+    "Choose exactly one tradecraft outcome: native Disguise or Inscription Competency training, or Thieves' Tools equipment proficiency. The Thieves' Tools grant is authored only under its selected option; origin choice authorization is needed before emitting that option as an executable source. Inscription does not automatically grant codebreaking.",
     "Learn one language relevant to prior intelligence activity. It need not be foreign or secret and may be Common where justified.",
     "Intelligence Sources is a bounded information-contact feature. It does not provide Criminal Contact's guaranteed channel into an underworld network, nor Sage's Researcher knowledge-source identification.",
     "No automatic false identity or Charlatan feature, free disguises, cryptographic bypass, guaranteed infiltration, criminal allegiance, Origin feat, ability score increases, or class capabilities.",
     "Starting equipment is ordinary inventory, with item identity and materialization deferred to later implementation.",
     "Native consumer execution of multi-skill and competency choices, and general duplication and benefit balance review, are deferred.",
-    "The chosen Disguise, Forgery, or Calligraphy Competency grants one rank and no automatic proficiency. The Thieves' Tools alternative grants only its separate binary equipment qualification."
+    "The chosen Disguise or Inscription Competency grants one rank and no automatic proficiency. The Thieves' Tools alternative grants only its separate binary equipment qualification."
   ]
 }

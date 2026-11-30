@@ -17,7 +17,7 @@ public sealed class NativeCraftingResolutionTests
         using var fixture = new Fixture();
         var result = new NativeCraftingResolver(fixture.Catalog).ResolveManufacturing(
             fixture.Request() with {
-                Competency = new("Woodcarving", competency, true),
+                Competency = new("Woodworking", competency, true),
                 ManualAbilityModifier = ability,
                 D20Roll = die, OtherModifier = other, TargetDc = dc
             });

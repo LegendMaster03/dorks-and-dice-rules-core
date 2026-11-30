@@ -25,38 +25,6 @@
       ]
     },
     {
-      "id": "competency.basketweaving",
-      "name": "Basketweaving",
-      "kind": "competency",
-      "trainingIdentity": "competency.basketweaving",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        }
-      ]
-    },
-    {
-      "id": "competency.bookbinding",
-      "name": "Bookbinding",
-      "kind": "competency",
-      "trainingIdentity": "competency.bookbinding",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        }
-      ]
-    },
-    {
       "id": "competency.brewing",
       "name": "Brewing",
       "kind": "competency",
@@ -65,78 +33,6 @@
         {
           "type": "tool-proficiency",
           "tool": "Brewer's Supplies"
-        }
-      ]
-    },
-    {
-      "id": "competency.calligraphy",
-      "name": "Calligraphy",
-      "kind": "competency",
-      "trainingIdentity": "competency.calligraphy",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Calligrapher's Supplies"
-        }
-      ]
-    },
-    {
-      "id": "competency.carpentry",
-      "name": "Carpentry",
-      "kind": "competency",
-      "trainingIdentity": "competency.carpentry",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Carpenter's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.cartography",
-      "name": "Cartography",
-      "kind": "competency",
-      "trainingIdentity": "competency.cartography",
-      "facets": [
-        {
-          "type": "tool-proficiency",
-          "tool": "Cartographer's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.cobbling",
-      "name": "Cobbling",
-      "kind": "competency",
-      "trainingIdentity": "competency.cobbling",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Cobbler's Tools"
         }
       ]
     },
@@ -217,54 +113,6 @@
       ]
     },
     {
-      "id": "competency.locksmithing",
-      "name": "Locksmithing",
-      "kind": "competency",
-      "trainingIdentity": "competency.locksmithing",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        }
-      ]
-    },
-    {
-      "id": "competency.navigation",
-      "name": "Navigation",
-      "kind": "competency",
-      "trainingIdentity": "competency.navigation",
-      "facets": [
-        {
-          "type": "tool-proficiency",
-          "tool": "Navigator's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.painting",
-      "name": "Painting",
-      "kind": "competency",
-      "trainingIdentity": "competency.painting",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Painter's Supplies"
-        }
-      ]
-    },
-    {
       "id": "competency.poisoning",
       "name": "Poisoning",
       "kind": "competency",
@@ -293,22 +141,6 @@
         {
           "type": "tool-proficiency",
           "tool": "Potter's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.sculpting",
-      "name": "Sculpting",
-      "kind": "competency",
-      "trainingIdentity": "competency.sculpting",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
         }
       ]
     },
@@ -373,18 +205,6 @@
         {
           "type": "tool-proficiency",
           "tool": "Weaver's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.woodcarving",
-      "name": "Woodcarving",
-      "kind": "competency",
-      "trainingIdentity": "competency.woodcarving",
-      "facets": [
-        {
-          "type": "tool-proficiency",
-          "tool": "Woodcarver's Tools"
         }
       ]
     }

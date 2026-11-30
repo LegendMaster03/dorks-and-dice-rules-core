@@ -15,11 +15,9 @@ NATIVE = (Path(__file__).resolve().parents[1]
 # Source-backed legacy tool/Competency training mapped into one native capability.
 # These current allocations are neither a fixed corpus total nor general Origin rules.
 CONVERTED_BACKGROUNDS = {
-    "charlatan": {"charlatan-disguise-kit": None, "charlatan-forgery": None},
+    "charlatan": {"charlatan-disguise-kit": None, "charlatan-inscription": None},
     "entertainer": {"entertainer-performance-method": "disguise-kit"},
     "guild-artisan": {"guild-artisan-trade": None},
-    "guild-merchant": {"guild-merchant-professional-choice": "navigation"},
-    "sailor": {"sailor-navigation": None},
 }
 CONVERTED_UPBRINGINGS = {
     "dwarf/general": {"crafting-tradition": None},
@@ -28,18 +26,18 @@ CONVERTED_UPBRINGINGS = {
 
 # Independently authored choices use individually approved effects.
 APPROVED_NATIVE_ALLOCATIONS = (
-    ("backgrounds", "explorer", "explorer-field-competency", None,
+    ("backgrounds", "explorer", "explorer-field-competency", "inscription",
      {"ranks": 1, "proficient": False}),
     ("backgrounds", "spy", "spy-tradecraft-competency",
-     ("disguise", "forgery", "calligraphy"),
+     ("disguise", "inscription"),
      {"ranks": 1, "proficient": False}),
     ("upbringings", "aristocratic", "aristocratic-formative-competency",
-     ("calligraphy", "painting", "cooking"),
+     ("inscription", "cooking"),
      {"ranks": 0, "proficient": True}),
     ("upbringings", "goliath/general", "clan-craft", None,
      {"ranks": 0, "proficient": True}),
     ("upbringings", "street-raised", "street-raised-community-competency",
-     ("disguise", "cooking", "forgery"),
+     ("disguise", "cooking", "inscription"),
      {"ranks": 0, "proficient": True}),
 )
 

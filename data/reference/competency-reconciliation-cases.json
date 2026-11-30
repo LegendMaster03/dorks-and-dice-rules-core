@@ -35,8 +35,8 @@
       }
     },
     {
-      "id": "forgery-unified-native",
-      "kind": "native-single-competency",
+      "id": "forgery-method-based",
+      "kind": "native-crafting-output-reconciliation",
       "input": {
         "sourceMechanics": [
           "Forgery (historical skill)",
@@ -44,9 +44,11 @@
         ]
       },
       "expect": {
-        "competency": "competency.forgery",
+        "retiredNativeCompetency": "competency.forgery",
         "noSeparateNativeSkill": "skill.forgery",
-        "associatedTool": "Forgery Kit"
+        "manufacture": "applicable-method-competency",
+        "presentation": "applicable-skill",
+        "equipment": "Forgery Kit; equipment reconciliation pending"
       }
     },
     {
@@ -86,8 +88,7 @@
       "expect": {
         "retiredNativeCompetency": "competency.bowmaking",
         "applicableCompetencies": [
-          "competency.carpentry",
-          "competency.woodcarving"
+          "competency.woodworking"
         ],
         "selection": "by-recipe-and-activity",
         "automaticLevelConversion": false,

@@ -6,7 +6,8 @@
     "associatedTools": "Equipment associations, not separate tool-proficiency training profiles or ownership grants",
     "relationshipContract": "Parent/child competency references follow Skill hierarchy structure; numerical composition and inheritance require a separate rule",
     "previousSourceFacets": "Historical Craft, tool, and skill representations remain in working/reference material, not native character facets",
-    "reconciliation": "Smithing is a single method-oriented native competency associated with Smith's Tools; armorsmithing and weaponsmithing are not independent training identities. Item-specific modifiers remain subject to separate rules."
+    "reconciliation": "Smithing is a single method-oriented native competency associated with Smith's Tools; armorsmithing and weaponsmithing are not independent training identities. Item-specific modifiers remain subject to separate rules.",
+    "associatedAbilities": "Default applicable ability associations for activity checks, not modifiers to Competency level or proficiency. Explicit procedure-specific ability rules take precedence."
   },
   "competencies": [
     {
@@ -21,29 +22,10 @@
       },
       "associatedTools": [
         "Alchemist's Supplies"
+      ],
+      "associatedAbilities": [
+        "intelligence"
       ]
-    },
-    {
-      "id": "competency.basketweaving",
-      "name": "Basketweaving",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
-    },
-    {
-      "id": "competency.bookbinding",
-      "name": "Bookbinding",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
     },
     {
       "id": "competency.brewing",
@@ -57,62 +39,9 @@
       },
       "associatedTools": [
         "Brewer's Supplies"
-      ]
-    },
-    {
-      "id": "competency.calligraphy",
-      "name": "Calligraphy",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Calligrapher's Supplies"
-      ]
-    },
-    {
-      "id": "competency.carpentry",
-      "name": "Carpentry",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Carpenter's Tools"
-      ]
-    },
-    {
-      "id": "competency.cartography",
-      "name": "Cartography",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Cartographer's Tools"
-      ]
-    },
-    {
-      "id": "competency.cobbling",
-      "name": "Cobbling",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Cobbler's Tools"
+      ],
+      "associatedAbilities": [
+        "constitution"
       ]
     },
     {
@@ -127,6 +56,9 @@
       },
       "associatedTools": [
         "Cook's Utensils"
+      ],
+      "associatedAbilities": [
+        "constitution"
       ]
     },
     {
@@ -141,25 +73,15 @@
       },
       "associatedTools": [
         "Disguise Kit"
-      ]
-    },
-    {
-      "id": "competency.forgery",
-      "name": "Forgery",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Forgery Kit"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "charisma"
       ]
     },
     {
       "id": "competency.gemcutting",
-      "name": "Gemcutting",
+      "name": "Jewelry Making",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
@@ -169,11 +91,15 @@
       },
       "associatedTools": [
         "Jeweler's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence"
       ]
     },
     {
       "id": "competency.glassblowing",
-      "name": "Glassblowing",
+      "name": "Glassworking",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
@@ -183,6 +109,11 @@
       },
       "associatedTools": [
         "Glassblower's Tools"
+      ],
+      "associatedAbilities": [
+        "constitution",
+        "dexterity",
+        "intelligence"
       ]
     },
     {
@@ -197,6 +128,28 @@
       },
       "associatedTools": [
         "Herbalism Kit"
+      ],
+      "associatedAbilities": [
+        "intelligence"
+      ]
+    },
+    {
+      "id": "competency.inscription",
+      "name": "Inscription",
+      "kind": "competency",
+      "profile": {
+        "proficiency": "binary",
+        "level": "progressive",
+        "levelScale": "pending-reconciliation",
+        "abilityResolution": "per-activity"
+      },
+      "associatedTools": [
+        "Inscription Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence",
+        "wisdom"
       ]
     },
     {
@@ -210,51 +163,16 @@
         "abilityResolution": "per-activity"
       },
       "associatedTools": [
-        "Leatherworker's Tools"
-      ]
-    },
-    {
-      "id": "competency.locksmithing",
-      "name": "Locksmithing",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
-    },
-    {
-      "id": "competency.navigation",
-      "name": "Navigation",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Navigator's Tools"
-      ]
-    },
-    {
-      "id": "competency.painting",
-      "name": "Painting",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Painter's Supplies"
+        "Leatherworker's Tools",
+        "Cobbler's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity"
       ]
     },
     {
       "id": "competency.poisoning",
-      "name": "Poisoning",
+      "name": "Poison Making",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
@@ -264,6 +182,10 @@
       },
       "associatedTools": [
         "Poisoner's Kit"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence"
       ]
     },
     {
@@ -278,18 +200,11 @@
       },
       "associatedTools": [
         "Potter's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence"
       ]
-    },
-    {
-      "id": "competency.sculpting",
-      "name": "Sculpting",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
     },
     {
       "id": "competency.smithing",
@@ -303,6 +218,10 @@
       },
       "associatedTools": [
         "Smith's Tools"
+      ],
+      "associatedAbilities": [
+        "constitution",
+        "strength"
       ]
     },
     {
@@ -317,6 +236,9 @@
       },
       "associatedTools": [
         "Mason's Tools"
+      ],
+      "associatedAbilities": [
+        "strength"
       ]
     },
     {
@@ -331,6 +253,9 @@
       },
       "associatedTools": [
         "Tinker's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity"
       ]
     },
     {
@@ -345,11 +270,15 @@
       },
       "associatedTools": [
         "Weaver's Tools"
+      ],
+      "associatedAbilities": [
+        "constitution",
+        "dexterity"
       ]
     },
     {
-      "id": "competency.woodcarving",
-      "name": "Woodcarving",
+      "id": "competency.woodworking",
+      "name": "Woodworking",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
@@ -358,7 +287,12 @@
         "abilityResolution": "per-activity"
       },
       "associatedTools": [
+        "Carpenter's Tools",
         "Woodcarver's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "strength"
       ]
     }
   ],
@@ -371,27 +305,19 @@
       "description": "Eligible native manufacturing and material-working methods, not separate product categories. An Origin must still authorize the chosen method, and category membership does not confer proficiency, ranks, or equipment.",
       "competencyIds": [
         "competency.alchemy",
-        "competency.basketweaving",
-        "competency.bookbinding",
         "competency.brewing",
-        "competency.calligraphy",
-        "competency.carpentry",
-        "competency.cartography",
-        "competency.cobbling",
         "competency.cooking",
         "competency.gemcutting",
         "competency.glassblowing",
         "competency.herbalism",
+        "competency.inscription",
         "competency.leatherworking",
-        "competency.locksmithing",
-        "competency.painting",
         "competency.pottery",
-        "competency.sculpting",
         "competency.smithing",
         "competency.stonemasonry",
         "competency.tinkering",
         "competency.weaving",
-        "competency.woodcarving"
+        "competency.woodworking"
       ]
     }
   ]

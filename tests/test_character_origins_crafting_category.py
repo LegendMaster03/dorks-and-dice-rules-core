@@ -45,10 +45,10 @@ class CharacterOriginsCraftingCategoryTests(unittest.TestCase):
         self.assertEqual(len(members), len(set(members)))
         self.assertTrue(set(members) <= self.competencies.keys())
         self.assertTrue({
-            "competency.smithing", "competency.carpentry",
-            "competency.woodcarving", "competency.leatherworking",
-            "competency.weaving", "competency.calligraphy",
-            "competency.cartography", "competency.cooking",
+            "competency.smithing", "competency.woodworking",
+            "competency.leatherworking",
+            "competency.weaving", "competency.inscription",
+            "competency.cooking",
             "competency.tinkering", "competency.stonemasonry",
         } <= set(members))
         self.assertFalse({

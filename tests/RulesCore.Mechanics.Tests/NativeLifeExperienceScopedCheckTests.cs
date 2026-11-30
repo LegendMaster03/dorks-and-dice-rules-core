@@ -172,8 +172,7 @@ public sealed class NativeLifeExperienceScopedCheckTests
     }
 
     [Theory]
-    [InlineData("calligraphy", "competency.calligraphy")]
-    [InlineData("painting", "competency.painting")]
+    [InlineData("inscription", "competency.inscription")]
     [InlineData("cooking", "competency.cooking")]
     public void AristocraticCompetencyBranchesDoNotLeakGamingSetQualification(string selected, string expected)
     {
@@ -194,6 +193,32 @@ public sealed class NativeLifeExperienceScopedCheckTests
         Assert.Equal(0, grant.Ranks);
         selections["upbringing.aristocratic/equipment/aristocratic-gaming-set"] = ["equipment.tool.flute"];
         Assert.Equal("invalid", resolver.Resolve(proposal).Status);
+    }
+
+    [Theory]
+    [InlineData("background.explorer", "explorer-field-competency", "navigator-tools", true, false)]
+    [InlineData("background.explorer", "explorer-field-competency", "inscription", false, true)]
+    [InlineData("background.guild-merchant", "guild-merchant-professional-choice", "navigator-tools", true, false)]
+    [InlineData("background.guild-merchant", "guild-merchant-professional-choice", "additional-trade-language", false, false)]
+    [InlineData("background.sailor", null, null, true, false)]
+    public void ReconciledNavigationGrantsPreserveExclusiveTraining(
+        string background, string? benefit, string? selected, bool navigatorTools, bool inscription)
+    {
+        var resolver = new NativeLifeExperienceResolver(Catalog());
+        var selections = new Dictionary<string, IReadOnlyList<string>>();
+        if (benefit is not null && selected is not null)
+            selections[background + "/" + benefit] = [selected];
+        var proposal = new NativeLifeExperienceProposal("", background, selections);
+        var discovery = resolver.Resolve(proposal, resolveIndependentTraining: true);
+        Assert.NotEqual("invalid", discovery.Status);
+        Assert.Equal(navigatorTools, discovery.CandidateEquipment!.Qualifications.Any(
+            item => item.QualificationId == "equipment.tool.navigators-tools"));
+        Assert.Equal(inscription, discovery.CandidateGrants.Any(
+            grant => grant.Kind == "competency-training" && grant.TargetId == "competency.inscription" &&
+                grant.Ranks == 1 && !grant.Proficient));
+        Assert.DoesNotContain(discovery.CandidateGrants,
+            grant => grant.TargetId == "competency.navigation");
+        Assert.Null(discovery.EarnedProjection);
     }
 
     [Fact]

@@ -627,6 +627,15 @@
       "groupIds": [
         "equipment.group.tool.musical-instrument"
       ]
+    },
+    {
+      "id": "equipment.tool.navigators-tools",
+      "name": "Navigator's Tools",
+      "kind": "equipment-type",
+      "equipmentCategory": "tool",
+      "groupIds": [
+        "equipment.group.tool.all"
+      ]
     }
   ]
 }
