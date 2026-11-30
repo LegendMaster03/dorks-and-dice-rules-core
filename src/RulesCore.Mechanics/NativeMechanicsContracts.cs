@@ -41,7 +41,8 @@ public sealed record NativeCharacterRequest(
     IReadOnlyList<NativeCompetencyTrainingGrant>? EarnedCompetencyTraining = null,
     IReadOnlyList<string>? SuppressedCompetencyProficiencies = null,
     IReadOnlyList<NativeCharacterSkillModifierGrant>? EarnedSkillModifiers = null,
-    NativeOriginHitPointContribution? OriginHitPointContribution = null);
+    NativeOriginHitPointContribution? OriginHitPointContribution = null,
+    IReadOnlyList<NativeInventoryOccurrenceInput>? InventoryOccurrences = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null,
@@ -67,7 +68,9 @@ public sealed record NativeCharacterProjection(
     IReadOnlyList<NativeGrantedFeaturePresentation>? GrantedFeatures = null,
     IReadOnlyList<NativeClassSkillChoice>? ClassSkillChoices = null,
     IReadOnlyList<NativeSkillDuplicateSelection>? SkillDuplicateChoices = null,
-    IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EffectiveSkillGrants = null);
+    IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EffectiveSkillGrants = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeInventoryProjection? Inventory = null);
 
 public sealed record NativeSkillDuplicateSelection(string Key, string SourceId,
     string OriginalSkillId, string Status, IReadOnlyList<NativeClassSkillOption> Options,

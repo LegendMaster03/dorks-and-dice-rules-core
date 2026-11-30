@@ -1,0 +1,46 @@
+[
+  {
+    "id": "baseitem.longsword",
+    "name": "Longsword",
+    "kind": "item",
+    "equipmentTypeId": "equipment.weapon.longsword",
+    "weight": 3,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "working/items/equipment/longsword.json",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.shield",
+    "name": "Shield",
+    "kind": "item",
+    "equipmentTypeId": "equipment.shield.shield",
+    "weight": 6,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "working/items/equipment/shield.json",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.chain-mail",
+    "name": "Chain Mail",
+    "kind": "item",
+    "equipmentTypeId": "equipment.armor.chain-mail",
+    "weight": 55,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "working/items/equipment/chain-mail.json",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.leather-armor",
+    "name": "Leather Armor",
+    "kind": "item",
+    "equipmentTypeId": "equipment.armor.leather",
+    "weight": 10,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "working/items/equipment/leather-armor.json",
+    "status": "inventory-facts-only"
+  }
+]

@@ -131,6 +131,7 @@ public static class NativeMechanicsEndpoints
                     innateSpellLedgerBootstrap = privateTunnel ? "unavailable" : "source-matched-preview",
                     startingEquipmentResolution = "authored-grants-only",
                     equipmentQualifications = "authored-scopes-only",
+                    inventoryProjection = "occurrence-mass-v1",
                      equipmentTraining = "proficiency-and-mastery-flags",
                      manufacturingResolution = "manual-competency-subset",
                      harvestingResolution = "type-monster-manual-edits",

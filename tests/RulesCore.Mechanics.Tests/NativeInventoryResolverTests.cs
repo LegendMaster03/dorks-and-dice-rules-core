@@ -1,0 +1,89 @@
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeInventoryResolverTests
+{
+    [Fact]
+    public void DistinctOccurrencesAndFractionalMassArePreserved()
+    {
+        using var f = new Fixture();
+        var result = NativeInventoryResolver.Project(f.Catalog, [
+            new("a", "item.demo", 3, true, false, false),
+            new("b", "item.demo", 1, true, true, false),
+            new("stored", null, 1, false, false, false)]);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(2m, result.CarriedWeightPounds);
+        Assert.Equal(3, result.Items.Count);
+        Assert.Equal("equipment.demo", result.Items[1].EquipmentTypeId);
+        Assert.Equal("weapon", result.Items[1].EquipmentCategory);
+        Assert.Equal(.5m, result.Items[1].UnitWeightPounds);
+        Assert.Null(result.Items[2].UnitWeightPounds);
+    }
+
+    [Fact]
+    public void MissingMassIsNotZeroAndZeroMassIsNotMissing()
+    {
+        using var f = new Fixture();
+        Assert.Null(NativeInventoryResolver.Project(f.Catalog,
+            [new("a", "item.missing", 1, true, false, false)]).CarriedWeightPounds);
+        Assert.Equal(0m, NativeInventoryResolver.Project(f.Catalog,
+            [new("a", "item.zero", 1, true, false, false)]).CarriedWeightPounds);
+        Assert.Equal(0m, NativeInventoryResolver.Project(f.Catalog, []).CarriedWeightPounds);
+    }
+
+    [Fact]
+    public void ContainerAndConflictingCarriageDoNotProduceAnExactTotal()
+    {
+        using var f = new Fixture();
+        Assert.Null(NativeInventoryResolver.Project(f.Catalog, [
+            new("a", "item.demo", 1, true, false, false),
+            new("b", "item.demo", 1, true, false, false, "a")]).CarriedWeightPounds);
+        Assert.Null(NativeInventoryResolver.Project(f.Catalog,
+            [new("a", "item.demo", 1, false, true, false)]).CarriedWeightPounds);
+    }
+
+    [Fact]
+    public void DuplicateIdsMissingParentsCyclesAndInvalidQuantitiesFailClosed()
+    {
+        using var f = new Fixture();
+        var item = new NativeInventoryOccurrenceInput("a", "item.demo", 1, true, false, false);
+        foreach (NativeInventoryOccurrenceInput[] inputs in new NativeInventoryOccurrenceInput[][] {
+            [item, item], [item with { Quantity = 0 }],
+            [item with { ContainerOccurrenceId = "missing" }],
+            [item with { ContainerOccurrenceId = "b" }, item with { OccurrenceId = "b", ContainerOccurrenceId = "a" }]
+        })
+        {
+            var result = NativeInventoryResolver.Project(f.Catalog, inputs);
+            Assert.Equal("invalid", result.Status);
+            Assert.Empty(result.Items);
+            Assert.Null(result.CarriedWeightPounds);
+        }
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        private readonly string _path = Path.Combine(Path.GetTempPath(),
+            "inventory-" + Guid.NewGuid().ToString("N"));
+        public NativeCatalogSnapshot Catalog { get; }
+        public Fixture()
+        {
+            var package = Path.Combine(_path, "first-party-001");
+            Directory.CreateDirectory(Path.Combine(package, "native"));
+            File.WriteAllText(Path.Combine(package, "manifest.json"),
+                """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(package, "native", "items.json"),
+                """
+                [
+                  {"id":"equipment.demo","name":"Demo weapon","kind":"equipment-type","equipmentCategory":"weapon","groupIds":[]},
+                  {"id":"item.demo","name":"Demo","kind":"item","equipmentTypeId":"equipment.demo","weight":0.5,"weightUnit":"lb","requiresAttunement":false},
+                  {"id":"item.zero","name":"Zero","kind":"item","weight":0,"weightUnit":"lb"}
+                ]
+                """);
+            Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_path, "first-party-001"));
+        }
+        public void Dispose() => Directory.Delete(_path, true);
+    }
+}
