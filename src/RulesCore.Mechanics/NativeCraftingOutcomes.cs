@@ -15,7 +15,7 @@ public static class NativeCraftingOutcomes
         IReadOnlyList<NativeCraftingOutcomeBand> policy)
     {
         if (policy is null || policy.Count is < 1 or > 128 ||
-            policy[0].MinimumMargin != long.MinValue ||
+            policy[0]?.MinimumMargin != long.MinValue ||
             policy.Any(b => b is null || b.Boons is < 0 or > 128 ||
                 b.Flaws is < 0 or > 128 || b.Boons + b.Flaws > 128 ||
                 (b.Catastrophic && (b.Boons != 0 || b.Flaws != 0)))) return null;
@@ -40,11 +40,24 @@ public sealed record NativeCraftingPotencyResult(NativeCraftingEssence? Essence,
     bool Eligible, int TotalBoonAllowance);
 public static class NativeCraftingPotency
 {
+    // Map the exact independently verified holding definition to an authorized
+    // potency. Resource expenditure remains owned by the invoking procedure.
+    public static NativeCraftingPotencyResult? EvaluateHolding(NativeCraftingScope scope,
+        string holdingId, IReadOnlyDictionary<NativeCraftingReference, int> authorizedPotencies,
+        int minimumPotency, IReadOnlyList<NativeCraftingPotencyBand> policy)
+    {
+        if (scope is null || !NativeCraftingQuirks.Id(holdingId) || authorizedPotencies is null ||
+            !scope.Context.Holdings.TryGetValue(holdingId, out var holding) ||
+            scope.RemainingHoldingQuantity(holdingId) is not > 0 ||
+            !authorizedPotencies.TryGetValue(holding.Definition, out var potency)) return null;
+        return Evaluate(new(holding.Definition, holdingId, potency), minimumPotency, policy);
+    }
+
     public static NativeCraftingPotencyResult? Evaluate(NativeCraftingEssence? essence,
         int minimumPotency, IReadOnlyList<NativeCraftingPotencyBand> policy)
     {
         if (minimumPotency < 0 || policy is null || policy.Count is < 1 or > 128 ||
-            policy[0].MinimumPotency != 0 ||
+            policy[0]?.MinimumPotency != 0 ||
             policy.Any(b => b is null || b.MinimumPotency < 0 ||
                 b.TotalBoonAllowance is < 0 or > 128) ||
             (essence is not null && (essence.Potency <= 0 ||
