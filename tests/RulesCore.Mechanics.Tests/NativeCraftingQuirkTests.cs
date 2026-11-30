@@ -244,8 +244,11 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         // The general attunement owner is still required; these are references,
         // not an assertion that the character's capacity has been modified.
         Assert.Equal("effect-references-selected-general-application-required", selection.Reason);
-        var authorized = NativeCraftingQuirkStacking.Select([new("ring", one), new("amulet", two)],
-            [new(Ref("additional-attunement"), Stackable: true)]);
+        var stackable = Rule("authorized-stackable");
+        var authorized = NativeCraftingQuirkStacking.Select([
+            new("ring", Occurrence(stackable, "enchanting", "four")),
+            new("amulet", Occurrence(stackable, "enchanting", "five"))],
+            [new(Ref("effect-authorized-stackable"), Stackable: true)]);
         Assert.Equal(2, authorized.Selected.Count);
     }
 
