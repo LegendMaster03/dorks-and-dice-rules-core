@@ -85,7 +85,7 @@ The current **16** native Competencies have **16** definitions with named associ
 | Brewer's Supplies | `competency.brewing` |
 | Inscription Tools (combined Calligrapher's Supplies and Cartographer's Tools) | `competency.inscription` |
 | Carpenter's Tools | `competency.woodworking` |
-| Cobbler's Tools | `competency.leatherworking` |
+| Cobbler's Tools | Ordinary equipment; no direct Competency association (superseding the earlier Leatherworking mapping). |
 | Cook's Utensils | `competency.cooking` |
 | Disguise Kit | `competency.disguise` |
 | Glassblower's Tools | `competency.glassblowing` |
