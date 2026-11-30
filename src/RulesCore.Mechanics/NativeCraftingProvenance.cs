@@ -134,7 +134,9 @@ public static class NativeCraftingProvenance
         var additions = new List<NativeCraftingProductionReceipt> { receipt };
         if (receipt.OriginalAllowanceReceiptId is { } original)
             additions.Add(source.ProductionReceipts!.Single(r => r.ReceiptId == original));
-        var all = (destination.ProductionReceipts ?? []).ToDictionary(r => r.ReceiptId, StringComparer.Ordinal);
+        var all = new Dictionary<string, NativeCraftingProductionReceipt>(StringComparer.Ordinal);
+        foreach (var r in destination.ProductionReceipts ?? [])
+            if (!ValidReceipt(r) || !all.TryAdd(r.ReceiptId, r)) return null;
         foreach (var r in additions)
         {
             if (all.TryGetValue(r.ReceiptId, out var prior))
