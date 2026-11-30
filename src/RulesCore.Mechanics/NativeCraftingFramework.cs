@@ -64,6 +64,7 @@ public sealed class NativeCraftingFramework
                 previous.Intermediates.Any(x => !Id(x.InvocationId) || !Id(x.ProcedureId) ||
                     (x.Definition is not null && !ReferenceValid(x.Definition)) || !ProductValid(x.Product) ||
                     x.Product.Kind != NativeCraftingProductKind.Intermediate ||
+                    previous.CommittedConsequenceIds.Contains("product:" + x.Product.ProductId) ||
                     !previous.CommittedConsequenceIds.Contains(IntermediateOccurrenceId(x.InvocationId, x.Product.ProductId))) ||
                 previous.Intermediates.Select(x => (x.InvocationId, x.Product.ProductId)).Distinct().Count() != previous.Intermediates.Count)))
             return Stop(NativeCraftingPlanStatus.Unresolved, "activity-or-state-revision-mismatch");
@@ -874,6 +875,8 @@ public sealed class NativeCraftingFramework
             intermediateProductIds.Contains(p.ProductId) || consequenceIds.Contains(LedgerId("intermediate-product:", p.ProductId))))
             result = Fail("intermediate-publication-requires-transfer");
         var awards = ordinaryProducts.Concat(publishedIntermediates.Select(p => p.Product)).ToArray();
+        if (result.Status == NativeCraftingPlanStatus.Resolved && awards.Length > 128)
+            result = Fail("product-award-limit");
         if (result.Status == NativeCraftingPlanStatus.Resolved &&
             awards.Any(p => !ClaimInternal("product:" + p.ProductId)))
             result = Fail("duplicate-product-occurrence");

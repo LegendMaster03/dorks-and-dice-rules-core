@@ -1837,7 +1837,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     public void StagedTransformationDispositionPreservesOriginalAndCommittedWork(string scenario, NativeCraftingPlanStatus expected)
     {
         var persistent = scenario is "abandon" or "stale-abandon" or "missing-item-abandon" or "stale-release" or "stale-retain";
-        Recipe("root-recipe", "forging");
+        Recipe("root-recipe", "forging", scenario == "catastrophic" ?
+            [new("finish-check", new("technique", "default", "crafter"), Phase: NativeCraftingRequirementPhase.Completion)] : []);
         Recipe("child-recipe", "enchanting");
         var original = Product("original");
         var transformed = original with { Properties = [new("enchantment", Ref("effect"), "child")] };
@@ -1862,6 +1863,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             Assert.Equal(change, Assert.Single(scope.StagedItemChanges).Change);
             if (scenario == "pending") return new(NativeCraftingPlanStatus.NeedsInput, "missing", [], [], [new("roll", "check")]);
             if (scenario == "unresolved") return new(NativeCraftingPlanStatus.Unresolved, "unavailable", [], [], []);
+            if (scenario == "catastrophic")
+                Assert.False(scope.EvaluateRequirement("finish-check", NativeCraftingRequirementPhase.Completion, "failure").Satisfied);
             var releasing = scenario is "stale-release" or "release-and-discard";
             var retaining = scenario == "stale-retain";
             return Done(scenario is "destroy" or "catastrophic" ? [new("destroy-original", "existing", 1)] : [], []) with
@@ -1879,8 +1882,11 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             Descriptor = root.Descriptor with {
                 SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
                 Transitions = [new(null, "working"), new("working", "working"), new("working", "abandoned")],
-                CompletionLifecycleStates = new HashSet<string> { "abandoned" }
-            }};
+                CompletionLifecycleStates = new HashSet<string> { "abandoned" },
+                SupportedRequirementPhases = new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
+                    ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Completion } }
+            }, RequirementPlanner = _ => scenario == "catastrophic" ?
+                [new(NativeCraftingRequirementPhase.Completion, "failure", CompletionBoundary: NativeCraftingCompletionKind.Invocation)] : [] };
         var framework = new NativeCraftingFramework(_catalog, _authority, [root, child]);
         var request = _request with { ActivityId = persistent ? "activity" : null };
         var plan = framework.Resolve(request);
@@ -1910,6 +1916,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             return;
         }
         Assert.Equal(change, Assert.Single(plan.DiscardedComposedItemChanges!).Change);
+        if (scenario == "catastrophic") Assert.False(Assert.Single(plan.RequirementOutcomes!).Satisfied);
         Assert.Equal(persistent ? 0 : scenario is "destroy" or "catastrophic" ? 2 : 1, plan.Resources.Count);
         Assert.Equal(scenario is "destroy" or "catastrophic", plan.Resources.Any(u => u.HoldingId == "existing"));
         if (persistent)
@@ -1965,7 +1972,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         var resume = scenario is "resume-transfer" or "failure-transfer";
         var transfer = scenario is "immediate-transfer" or "resume-transfer" or "failure-transfer" or "partial-batch" or "mixed" or "duplicate-transfer" or "overdraw";
         var batch = scenario == "partial-batch";
-        Recipe("root-recipe", "forging");
+        Recipe("root-recipe", "forging", scenario == "failure-transfer" ?
+            [new("finish-check", new("technique", "default", "crafter"), Phase: NativeCraftingRequirementPhase.Completion)] : []);
         Recipe("child-recipe", "enchanting");
         var blank = Product("blank", NativeCraftingProductKind.Intermediate) with { Quantity = 3,
             Properties = [new("quality", Ref("effect"), "child")],
@@ -1984,6 +1992,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             Assert.Equal(3, Assert.Single(scope.Intermediates).Product.Quantity);
             if (scenario == "pending") return new(NativeCraftingPlanStatus.NeedsInput, "missing", [], [], [new("roll", "check")]);
             if (scenario == "unresolved") return new(NativeCraftingPlanStatus.Unresolved, "unavailable", [], [], []);
+            if (scenario == "failure-transfer")
+                Assert.False(scope.EvaluateRequirement("finish-check", NativeCraftingRequirementPhase.Completion, "failure").Satisfied);
             var retaining = scenario == "retain" || batch || scenario == "copy";
             var quantity = scenario is "partial-batch" or "mixed" ? 1 : scenario == "overdraw" ? 4 : 3;
             var move = new NativeCraftingIntermediateTransfer("move", "child", "blank", quantity, "award");
@@ -2004,8 +2014,11 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
                 SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
                 Transitions = [new(null, "working"), new(null, "closed"), new("working", "closed")],
                 CompletionLifecycleStates = new HashSet<string> { "closed" },
-                AllowsPartialBatchOutputs = batch || scenario == "copy"
-            }};
+                AllowsPartialBatchOutputs = batch || scenario == "copy",
+                SupportedRequirementPhases = new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
+                    ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Completion } }
+            }, RequirementPlanner = scope => scenario == "failure-transfer" && scope.Context.Activity is not null ?
+                [new(NativeCraftingRequirementPhase.Completion, "failure", CompletionBoundary: NativeCraftingCompletionKind.Activity)] : [] };
         _authority.Context = _authority.Context with { ActivityId = immediate ? null : "activity" };
         var request = _request with { ActivityId = immediate ? null : "activity" };
         var framework = new NativeCraftingFramework(_catalog, _authority, [root, child]);
@@ -2031,6 +2044,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             return;
         }
         Assert.Equal(resume ? 0 : 1, plan.Resources.Count);
+        if (scenario == "failure-transfer") Assert.False(Assert.Single(plan.RequirementOutcomes!).Satisfied);
         if (transfer)
         {
             var published = Assert.Single(plan.PublishedIntermediates!);
@@ -2098,6 +2112,49 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         else
         {
             Assert.Equal("persistent-ledger-limit", plan.Outcome);
+            Assert.Empty(plan.Resources);
+            Assert.Null(plan.NextActivity);
+        }
+    }
+
+
+    [Theory]
+    [InlineData(4095, NativeCraftingPlanStatus.Resolved)]
+    [InlineData(4096, NativeCraftingPlanStatus.Unresolved)]
+    [InlineData(4097, NativeCraftingPlanStatus.Unresolved)]
+    public void RequirementReceiptCapacityFailsAtomically(int count, NativeCraftingPlanStatus expected)
+    {
+        var option = new NativeCraftingRequirementOption("technique", "forge", "crafter");
+        Recipe("root-recipe", "manufacturing", [new("periodic", option,
+            Phase: NativeCraftingRequirementPhase.Execution, PhaseKey: "session")]);
+        var receipts = Enumerable.Range(0, count).Select(i => new NativeCraftingRequirementReceipt(
+            "manufacturing", Ref("root-recipe"),
+            new("root", "periodic", NativeCraftingRequirementPhase.Execution, "prior-" + i, "session",
+                option, ["character"], true, "verified-technique"))).ToArray();
+        _authority.Context = _authority.Context with { ActivityId = "activity", Activity = Activity("working") with {
+            RequirementReceipts = receipts } };
+        var root = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            scope.EvaluateRequirement("periodic", NativeCraftingRequirementPhase.Execution, "current", "session");
+            return Done([new("session-cost", "ore", 1)], []) with {
+                ActivityUpdate = new("working", 1, JsonSerializer.SerializeToElement(new { })) };
+        });
+        root = root with { Mode = _ => NativeCraftingExecutionKind.Persistent, Descriptor = root.Descriptor with {
+            SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            Transitions = [new("working", "working")],
+            SupportedRequirementPhases = new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
+                ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Execution } }
+            }, RequirementPlanner = _ => [new(NativeCraftingRequirementPhase.Execution, "current", "session")] };
+        var plan = new NativeCraftingFramework(_catalog, _authority, [root]).Resolve(_request with { ActivityId = "activity", ActivityRevision = 0 });
+        Assert.Equal(expected, plan.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Equal(4096, plan.NextActivity!.RequirementReceipts!.Count);
+            Assert.Single(plan.Resources);
+        }
+        else
+        {
+            Assert.Equal(count > 4096 ? "persistent-ledger-limit" : "requirement-receipt-limit", plan.Outcome);
             Assert.Empty(plan.Resources);
             Assert.Null(plan.NextActivity);
         }
