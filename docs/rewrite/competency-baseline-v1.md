@@ -13,7 +13,7 @@
 
 ## Initial check calculation
 
-For an activity that explicitly selects an applicable Competency and governing Ability:
+For an activity that explicitly selects an applicable Competency and governing Ability (using the catalog's `associatedAbilities` where applicable, with explicit procedure-specific overrides):
 
 ```text
 resulting check modifier =
@@ -77,7 +77,7 @@ These fields are the minimal contract for future explicit rank-gated feats, feat
 
 ## Existing equipment associations for source conversion
 
-The current **26** native Competencies have **22** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
+The current **25** native Competencies have **22** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
 
 | Associated source equipment | Candidate native Competency |
 | --- | --- |
@@ -104,9 +104,9 @@ The current **26** native Competencies have **22** definitions with named associ
 | Weaver's Tools | `competency.weaving` |
 | Woodcarver's Tools | `competency.woodcarving` |
 
-Four currently selected Competencies have no named associated tool in the catalog: `competency.basketweaving`, `competency.bookbinding`, `competency.locksmithing`, `competency.sculpting`. They remain full trainable Competencies; that absence does not prevent origin, class, feat, or practice-based rank grants.
+Three currently selected Competencies have no named associated tool in the catalog: `competency.basketweaving`, `competency.bookbinding`, `competency.sculpting`. They remain full trainable Competencies; that absence does not prevent origin, class, feat, or practice-based rank grants.
 
-**Exception:** Thieves' Tools do not map to a leveled Competency. Their separate binary equipment proficiency can interact with `skill.open-lock` and relevant trap procedures only as specified by the actual equipment/check rules. Do not map Thieves' Tools to Locksmithing or a retired Trap Disarming identity.
+**Exception:** Thieves' Tools do not map to a leveled Competency. Their separate binary equipment proficiency can interact with `skill.open-lock` and relevant trap procedures only as specified by the actual equipment/check rules. Do not map Thieves' Tools to Tinkering or a retired Trap Disarming or Locksmithing identity.
 
 The crosswalk is **identity guidance**, not a universal conversion effect. When an actual Background/Upbringing/Class/feat source is reconciled, separately assign its **rank increment**, **proficiency grant**, or both. Also validate the source-grant choice and its entitlement before aggregation.
 

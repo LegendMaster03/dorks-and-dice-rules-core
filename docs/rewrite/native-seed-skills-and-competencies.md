@@ -35,7 +35,7 @@ The [physical manipulation review](skill-physical-manipulation-review-20261129.m
 
 ## Competencies
 
-The native catalog contains **26** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
+The native catalog contains **25** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
 
 - **`proficiency`:** binary proficiency as part of the competency itself, not a separately tracked tool proficiency;
 - **`level`:** an independently represented advancement dimension for the same competency;
@@ -43,6 +43,8 @@ The native catalog contains **26** competency identities. The approved `competen
 - **`abilityResolution`:** activity-dependent rather than inherited from historical Craft rules.
 
 The profile expresses the agreed shape of the capability; the initial character-projector calculation now uses independent rank and proficiency contributions. The profile still does **not** define a maximum rank, Journeyman/Expert/Master thresholds, advancement costs, or special techniques.
+
+`associatedAbilities` lists ordinary ability associations for activity checks; an explicit procedure-specific ability rule takes precedence. Competency level and proficiency do not depend on ability scores. The approved crafting audit retires Locksmithing into Tinkering and renames Gemcutting to Jewelry Making and Poisoning to Poison Making without changing the retained IDs.
 
 `associatedTools` lists applicable equipment identities such as Alchemist's Supplies, Carpenter's Tools, Smith's Tools, and Forgery Kit. These names do not create additional training entries or establish possession of an item. Competencies that do not currently have a named tool association are still full competencies.
 
@@ -55,7 +57,7 @@ For example:
 - **Ship construction:** uses applicable manufacturing methods and vessel-specific rules when they are reconciled. Shipmaking is not a standalone native proficiency/level. The superseded intermediate Shipmaking definition has been removed; *VoidSea* construction, repair, and progression remain deferred to a naval-system review.
 - **Smithing:** one competency, associated with Smith's Tools. Metal weapons and armor can use Smithing where appropriate, while items made using other materials or techniques use their applicable competencies. No universal weapon- or armor-specific advancement track is introduced.
 - **Forgery:** one competency, with Forgery Kit as associated equipment. There is no separate native `skill.forgery` advancement identity or an obligation to retain its intermediate definition.
-- **Lockpicking:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Locksmithing or any other manufacturing competency.
+- **Lockpicking:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Tinkering or any other manufacturing competency.
 - **Trap disarming:** an activity using the relevant Skill, Competency, equipment, spell, or feature appropriate to the trap. Neither Trap Disarming nor a general Disable Device Skill constitutes a separate native advancement track.
 - **Thieves' Tools:** remain equipment, not a leveled competency. Their proficiency can be granted as a narrow, binary equipment qualification under the shared weapon/armor/shield/tool model. Possession, equipment proficiency, and the Lockpicking Skill remain distinct; their check interaction has not yet been selected.
 

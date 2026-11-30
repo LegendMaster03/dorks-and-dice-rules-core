@@ -217,22 +217,6 @@
       ]
     },
     {
-      "id": "competency.locksmithing",
-      "name": "Locksmithing",
-      "kind": "competency",
-      "trainingIdentity": "competency.locksmithing",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        }
-      ]
-    },
-    {
       "id": "competency.navigation",
       "name": "Navigation",
       "kind": "competency",

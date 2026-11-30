@@ -513,7 +513,7 @@ See `docs/rewrite/monster-variant-family-model.md` for the family model, reviewe
 **Approved structural direction:** Expand the existing weapon/armor proficiency concept into one coherent **equipment proficiency** qualification framework. The same general grant and eligibility structure may encompass **weapon**, **armor**, **shield**, and **tool** proficiency, without assuming that each category has the same mechanical benefit. This extends the equipment-training model; it does not revive a general independently leveled tool-competency track.
 
 - **Skills** represent the trained execution of applicable actions, such as `skill.open-lock`.
-- **Competencies** represent independently advancing learned disciplines, such as Smithing, Locksmithing, and Tinkering.
+- **Competencies** represent independently advancing learned disciplines, such as Smithing and Tinkering (including lock manufacturing).
 - **Equipment proficiency** represents a narrower qualification in using designated equipment or equipment categories. It is a separate fact from owning or being allowed to use the equipment, and it has no independent proficiency levels or rank progression.
 - **Equipment** itself is a physical item or category; possession, qualification, and successful use are distinct facts.
 

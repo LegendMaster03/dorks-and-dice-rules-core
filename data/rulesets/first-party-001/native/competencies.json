@@ -169,7 +169,7 @@
     },
     {
       "id": "competency.gemcutting",
-      "name": "Gemcutting",
+      "name": "Jewelry Making",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
@@ -179,6 +179,10 @@
       },
       "associatedTools": [
         "Jeweler's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence"
       ]
     },
     {
@@ -225,17 +229,6 @@
       "associatedTools": [
         "Leatherworker's Tools"
       ]
-    },
-    {
-      "id": "competency.locksmithing",
-      "name": "Locksmithing",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
     },
     {
       "id": "competency.navigation",
@@ -320,6 +313,10 @@
       },
       "associatedTools": [
         "Smith's Tools"
+      ],
+      "associatedAbilities": [
+        "constitution",
+        "strength"
       ]
     },
     {
@@ -348,6 +345,9 @@
       },
       "associatedTools": [
         "Tinker's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity"
       ]
     },
     {
@@ -400,7 +400,6 @@
         "competency.glassblowing",
         "competency.herbalism",
         "competency.leatherworking",
-        "competency.locksmithing",
         "competency.painting",
         "competency.pottery",
         "competency.sculpting",

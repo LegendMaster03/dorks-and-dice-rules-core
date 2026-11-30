@@ -582,6 +582,7 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
         "/profile",
@@ -613,6 +614,7 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
         "/profile",
@@ -668,6 +670,7 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
         "/profile",
@@ -679,8 +682,10 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
+        "/name",
         "/profile",
         "/trainingIdentity"
       ]
@@ -701,6 +706,7 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
         "/profile",
@@ -713,16 +719,6 @@
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
         "/associatedTools",
-        "/facets",
-        "/profile",
-        "/trainingIdentity"
-      ]
-    },
-    "competency.locksmithing": {
-      "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
-      "changedPaths": [
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -755,8 +751,10 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
+        "/name",
         "/profile",
         "/trainingIdentity"
       ]
@@ -787,6 +785,7 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
         "/profile",
@@ -809,6 +808,7 @@
       "sourceWorkingStatus": "provisional",
       "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
       "changedPaths": [
+        "/associatedAbilities",
         "/associatedTools",
         "/facets",
         "/profile",

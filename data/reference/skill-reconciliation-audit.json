@@ -132,7 +132,7 @@
       "name": "Open Lock",
       "disposition": "import-alias",
       "scope": "opening-locks-without-intended-keys",
-      "notes": "Historical Open Lock maps to the native Lockpicking Skill (stable ID skill.open-lock). Thieves' Tools remain equipment, and Locksmithing remains a separate manufacturing Competency.",
+      "notes": "Historical Open Lock maps to the native Lockpicking Skill (stable ID skill.open-lock). Thieves' Tools remain equipment, and Lock manufacturing is covered by Tinkering; Locksmithing is retired as a separate Competency.",
       "nativeSkill": "skill.open-lock"
     },
     {
