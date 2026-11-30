@@ -80,6 +80,77 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.Null(skills["skill.demo"].Ability);
     }
 
+    [Theory]
+    [InlineData(false, false, NativeCraftingPlanStatus.Ineligible)]
+    [InlineData(true, false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData(true, true, NativeCraftingPlanStatus.Resolved)]
+    public void NativeHandlerRequiresVerifiedCapabilityAndExecutesThroughFoundation(bool qualified, bool checkless,
+        NativeCraftingPlanStatus expected)
+    {
+        var reference = Ref("enchanting-recipe");
+        var profile = new NativeEnchantingRecipeProfile(
+            new("product", Ref("magic-product"), 1, NativeCraftingProductKind.Final),
+            [], [], null, 0, 5, [], checkless ? null : new("skill.demo", 15, ["intelligence"]),
+            checkless, "pool", []);
+        var selection = new NativeEnchantingSelection([], [], "intelligence", "verified-casting-context");
+        var recipe = new NativeCraftingRecipe(reference, "enchanting", [],
+            new Dictionary<string, System.Text.Json.JsonElement> {
+                ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
+            });
+        var character = new NativeCharacterRequest(_catalog.RulesetId, _catalog.Fingerprint,
+            new Dictionary<string, int> { ["intelligence"] = 14 }, [],
+            Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) });
+        var participant = new NativeCraftingParticipant("actor", 1, character,
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
+        var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+            Guid.NewGuid(), new("enchanting", reference));
+        var authority = new HandlerAuthority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = participant },
+            new Dictionary<string, NativeCraftingHolding>(), new HashSet<Guid>(), [new("crafter", "actor")]), recipe);
+        var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([])]);
+        var plan = framework.Resolve(request);
+        Assert.Equal(NativeCraftingPlanStatus.NeedsInput, plan.Status);
+        for (var i = 0; i < 4 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            foreach (var input in plan.RequiredInputs)
+            {
+                var binding = input.Binding;
+                var value = input.Kind == "check"
+                    ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 11))
+                    : System.Text.Json.JsonSerializer.SerializeToElement(
+                        binding?.Context?.RequirementId != "spellcasting-capability" || qualified);
+                var n = authority.Context.Inputs?.Count ?? 0;
+                authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
+                    .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", input.Key.Split('/').Last(),
+                        "proof-" + n, NativeCraftingInputOrigin.VerifiedEvent, value,
+                        binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                        input.OccurrenceId, "event-" + n, binding?.Context)).ToArray() };
+            }
+            plan = framework.Resolve(request);
+        }
+        Assert.True(plan.Status == expected, plan.Outcome);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            var receipt = Assert.Single(Assert.Single(plan.Products).ProductionReceipts!);
+            Assert.Equal(reference, receipt.Recipe);
+            Assert.Equal(request.OperationId, receipt.OperationId);
+            Assert.Equal(0, receipt.EffectiveBoonAllowance);
+        }
+        else Assert.Empty(plan.Products);
+    }
+
+    private sealed class HandlerAuthority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe)
+        : INativeCraftingAuthority
+    {
+        public NativeCraftingVerifiedContext Context { get; set; } = context;
+        public NativeCraftingVerifiedContext? Load(NativeCraftingRequest request) => Context;
+        public NativeCraftingRecipe? GetRecipe(NativeCraftingVerifiedContext context, NativeCraftingReference reference) =>
+            reference == recipe.Reference ? recipe : null;
+    }
+
     private static NativeCraftingReference Ref(string id) => new(id, "synthetic", "v1");
     public void Dispose() => Directory.Delete(_directory, true);
 }

@@ -93,7 +93,9 @@ public static class NativeCraftingQuirkReworking
                 Math.Min(receipt.EffectiveBoonAllowance, potency?.TotalBoonAllowance ?? receipt.EffectiveBoonAllowance)) };
             effectivePotency = historical;
         }
-        else if (policy.RequiresPotencyEvidence || potency is not null || priorAllowanceInputKey is not null)
+        else if (policy.RequiresPotencyEvidence || potency is not null || priorAllowanceInputKey is not null ||
+            (original.ApplicableAllowanceReceiptIds ?? []).Any(id =>
+                NativeCraftingProvenance.ApplicableAllowance(original, id, policy.ProcedureId) is not null))
         {
             // Existing durable evidence must be explicitly selected; do not
             // use legacy external history to reset or bypass its allowance.
