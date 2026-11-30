@@ -164,7 +164,10 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
         Assert.Equal(1, character.Values["initiative"].Value);
         Assert.Equal(hp, character.Values["hit-points.maximum"].Value);
         Assert.Equal(30, character.Values["movement.walk"].Value);
-        Assert.Equal("unsupported", character.Values["save.will"].Status);
+        Assert.Equal(2, character.Values["save.fortitude"].Value);
+        Assert.Equal(1, character.Values["save.reflex"].Value);
+        Assert.Equal(1, character.Values["save.will"].Value);
+        Assert.Equal(1 + proficiency, character.Values["save.wisdom"].Value);
         var raw = new NativeCharacterProjector(catalog).Project(new(
             catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string, int>
