@@ -1227,6 +1227,204 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         else Assert.Empty(result.Resources);
     }
 
+    private sealed record AttendanceProgress(NativeCraftingWorkAmount Work, long End);
+
+    [Fact]
+    public void PersistentAttendanceResumesWithoutOverlappingOrReplayingCreditedIntervals()
+    {
+        var descriptor = Descriptor([], []) with {
+            InputKeys = new HashSet<string> { "attendance" },
+            SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            Transitions = [new(null, "working"), new("working", "working")]
+        };
+        _request = _request with { ActivityId = "attendance-work" };
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement>());
+        _authority.Context = _authority.Context with {
+            ActivityId = "attendance-work",
+            Roles = [new("crafter", "character"), new("crafter", "assistant")]
+        };
+        long start = 0, end = 4;
+        string attempt = "first";
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var previous = scope.Context.Activity?.Progress.Deserialize<AttendanceProgress>();
+            var result = NativeCraftingRecipeAttendance.Claim(scope, new("crafter", 2),
+                new(20, 20, AllowsCombinedLabor: true),
+                previous?.Work ?? new(0, 0), start, end, previous?.End,
+                "attendance", "forge", [new("character", attempt + "-a"), new("assistant", attempt + "-b")]);
+            if (result.Status != NativeCraftingPlanStatus.Resolved)
+                return Stop(result.Status, result.Issue ?? "attendance-unresolved");
+            return new(NativeCraftingPlanStatus.Resolved, "working", [], [], [],
+                ActivityUpdate: new("working", 1, Json(new AttendanceProgress(result.Work!.Amount!, end))),
+                Completion: NativeCraftingCompletionKind.Operation);
+        }, _ => NativeCraftingExecutionKind.Persistent);
+        var framework = new NativeCraftingFramework(_catalog, _authority, [handler]);
+        NativeCraftingPlan Run(long from, long to, string occurrence, string eventPrefix,
+            NativeCraftingRecipeAttendanceSlice[] first, NativeCraftingRecipeAttendanceSlice[] second)
+        {
+            start = from; end = to; attempt = occurrence;
+            _request = _request with { OperationId = Guid.NewGuid(), ActivityRevision = _authority.Context.Activity?.Revision };
+            NativeCraftingVerifiedInput Input(string actor, string suffix, NativeCraftingRecipeAttendanceSlice[] slices) =>
+                new("root", "attendance", "proof-" + occurrence + suffix, NativeCraftingInputOrigin.VerifiedEvent,
+                    NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeAttendanceEvidence(slices)),
+                    ParticipantRole: "crafter", CharacterId: actor, OccurrenceId: occurrence + suffix,
+                    EventId: eventPrefix + suffix, Context: new(MechanicalContext: Json(new { stage = "forge", start, end })));
+            _authority.Context = _authority.Context with {
+                Inputs = [Input("character", "-a", first), Input("assistant", "-b", second)]
+            };
+            return framework.Resolve(_request);
+        }
+
+        var first = Run(0, 4, "first", "event-first", [new(0, 4, true)], [new(2, 4, true)]);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        Assert.Equal(new AttendanceProgress(new(4, 2), 4), first.NextActivity!.Progress.Deserialize<AttendanceProgress>());
+        Commit(first);
+        Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, framework.Resolve(first.Request).Status);
+
+        // An overlapping interval with fresh evidence is still not creditable.
+        var overlap = Run(3, 5, "overlap", "event-overlap", [new(3, 5, true)], [new(3, 5, true)]);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, overlap.Status);
+        Assert.Null(overlap.NextActivity);
+        Assert.Empty(overlap.ConsumedInputs ?? []);
+
+        // Gap between operations is interrupted time, not implicitly worked time.
+        var resumed = Run(6, 9, "resumed", "event-resumed", [new(6, 9, true)], [new(6, 9, false)]);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, resumed.Status);
+        Assert.Equal(new AttendanceProgress(new(7, 5), 9), resumed.NextActivity!.Progress.Deserialize<AttendanceProgress>());
+        Commit(resumed);
+
+        // A new occurrence cannot reuse a committed canonical event.
+        var replay = Run(9, 10, "replay", "event-resumed", [new(9, 10, true)], [new(9, 10, true)]);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, replay.Status);
+        Assert.Null(replay.NextActivity);
+        Assert.Empty(replay.ConsumedInputs ?? []);
+    }
+
+    [Theory]
+    [InlineData("explicit", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("ordinary-only", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("extract", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("denied", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("missing-selection", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("wrong-definition", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("duplicate", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("split", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("multi-output-quantity", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("unsupported", NativeCraftingPlanStatus.Unresolved)]
+    public void RecipePropagationMovesOnlyExplicitIntactIntermediateOccurrences(string scenario,
+        NativeCraftingPlanStatus expected)
+    {
+        var quirk = new NativeCraftingQuirkOccurrence("original-quirk", Ref("quirk"),
+            "manufacturing", "producer", [new("original-effect", Ref("effect"), "original-quirk", Json("selected"))]);
+        var ordinary = new NativeCraftingProperty("hardness", Strength, "material-origin", Json(7));
+        var unrelated = new NativeCraftingQuirkOccurrence("unselected-quirk", Ref("other-quirk"),
+            "manufacturing", "producer", []);
+        var source = new NativeCraftingProduct("blank", Blank, scenario == "split" ? 2 : 1,
+            NativeCraftingProductKind.Intermediate, [ordinary, .. quirk.Properties], [quirk, unrelated]);
+
+        NativeCraftingRecipeQuirkPropagationRule[] rules = scenario is "ordinary-only" or "extract" ? [] :
+            [new("keep", "blank", scenario == "wrong-definition" ? Ref("different") : quirk.Definition, "finished")];
+        if (scenario == "duplicate") rules = [.. rules, new("again", "blank", quirk.Definition, "other")];
+        var descriptor = Descriptor(["propagation"], []) with {
+            SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            Transitions = [new(null, "working"), new("working", "closed")],
+            CompletionLifecycleStates = new HashSet<string> { "closed" }
+        };
+        var policy = new NativeCraftingRecipeDefinitionPolicy(descriptor,
+            allowQuirkPropagation: scenario != "unsupported");
+        _request = _request with { ActivityId = "propagation" };
+        _authority.Context = _authority.Context with { ActivityId = "propagation" };
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement> {
+            ["propagation"] = NativeCraftingRecipeDefinitionCodec.Encode(rules)
+        });
+        var handler = new Procedure(descriptor, scope =>
+        {
+            if (scope.Context.Activity is null)
+                return new(NativeCraftingPlanStatus.Resolved, "prepare", [], [source], [],
+                    ActivityUpdate: new("working", 1, Json(new { stage = 1 })),
+                    Completion: NativeCraftingCompletionKind.Stage);
+
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [policy.QuirkPropagationRule("propagation", true)]);
+            if (!parameters.Resolved ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeQuirkPropagationRule[]>(
+                    parameters.Values["propagation"], out var authored))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "propagation-parameters");
+            var material = NativeCraftingRecipeMaterials.Plan(scope,
+                [new("blank", 1, new(Definitions: [Blank]))],
+                [new("blank", "use", "blank", 1, ProducerInvocationId: "root")]);
+            if (material.Status != NativeCraftingPlanStatus.Resolved) return Stop(material.Status, material.Issue!);
+
+            var property = NativeCraftingRecipeMaterials.SelectProperty(material, "use",
+                scenario == "extract" ? "original-effect" : "hardness", "result-hardness");
+            if (property is null) return Stop(NativeCraftingPlanStatus.Unresolved, "property-unavailable");
+            Assert.Equal("material-origin", property.SourceOccurrenceId);
+            Assert.Equal(7, property.Value!.Value.GetInt32());
+
+            var outputs = new Dictionary<string, NativeCraftingProduct> {
+                ["finished"] = new("finished-result", Ref("finished"), scenario == "multi-output-quantity" ? 2 : 1,
+                    NativeCraftingProductKind.Final, [property], [])
+            };
+            NativeCraftingRecipeQuirkPropagationSelection[] selections = authored!.Length == 0 || scenario == "missing-selection" ? [] :
+                [new("keep", "use", quirk.OccurrenceId)];
+            if (scenario == "duplicate")
+            {
+                outputs["other"] = new("other-result", Ref("other"), 1, NativeCraftingProductKind.Final, [], []);
+                selections = [.. selections, new("again", "use", quirk.OccurrenceId)];
+            }
+            // The independent integration branch exercises actual Quirk policy.
+            // This fixture only verifies Recipe selection/accounting and the
+            // invocation of the compiled authorization boundary.
+            var propagated = NativeCraftingRecipeQuirkPropagation.Apply(material, authored!, selections,
+                outputs, _ => true, (_, occurrence, _) => scenario != "denied" && occurrence == quirk);
+            if (propagated.Status != NativeCraftingPlanStatus.Resolved)
+                return Stop(propagated.Status, propagated.Issue!);
+            return new(NativeCraftingPlanStatus.Resolved, "finish", material.Resources,
+                propagated.Products.Values.ToArray(), [],
+                ActivityUpdate: new("closed", 1, Json(new { stage = 2 })),
+                IntermediateUses: material.IntermediateUses, Completion: NativeCraftingCompletionKind.Activity);
+        }, _ => NativeCraftingExecutionKind.Persistent);
+
+        var framework = new NativeCraftingFramework(_catalog, _authority, [handler]);
+        var prepared = framework.Resolve(_request);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, prepared.Status);
+        Assert.Single(prepared.NextActivity!.Intermediates);
+        Commit(prepared);
+        _request = _request with { OperationId = Guid.NewGuid(), ActivityRevision = prepared.NextActivity.Revision };
+        var result = framework.Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Single(result.IntermediateUses!);
+            Assert.Empty(result.NextActivity!.Intermediates);
+            var product = Assert.Single(result.Products);
+            Assert.Contains(product.Properties, p => p.PropertyId == "result-hardness" && p.SourceOccurrenceId == ordinary.SourceOccurrenceId);
+            if (scenario == "explicit")
+            {
+                var retained = Assert.Single(product.Quirks);
+                Assert.Equal(quirk.OccurrenceId, retained.OccurrenceId);
+                Assert.Equal(quirk.Definition, retained.Definition);
+                Assert.Equal(quirk.OriginKind, retained.OriginKind);
+                Assert.Equal(quirk.OriginId, retained.OriginId);
+                var effect = Assert.Single(retained.Properties);
+                Assert.Equal("original-effect", effect.PropertyId);
+                Assert.Equal(quirk.OccurrenceId, effect.SourceOccurrenceId);
+                Assert.Equal("selected", effect.Value!.Value.GetString());
+                Assert.Contains(product.Properties, p => p.PropertyId == effect.PropertyId && p.SourceOccurrenceId == effect.SourceOccurrenceId);
+            }
+            else
+            {
+                Assert.Empty(product.Quirks);
+                Assert.Single(product.Properties);
+            }
+        }
+        else
+        {
+            Assert.Empty(result.Products);
+            Assert.Empty(result.IntermediateUses ?? []);
+            Assert.Null(result.NextActivity);
+        }
+    }
+
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
         new("manufacturing", NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },

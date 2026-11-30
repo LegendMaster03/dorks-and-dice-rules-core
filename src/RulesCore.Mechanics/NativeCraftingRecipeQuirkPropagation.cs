@@ -56,6 +56,17 @@ public static class NativeCraftingRecipeQuirkPropagation
             outputs.Any(p => !Id(p.Key) || !validateQuirkProduct(p.Value)) ||
             outputs.Values.Select(p => p.ProductId).Distinct(StringComparer.Ordinal).Count() != outputs.Count)
             return Fail("invalid-quirk-propagation");
+        // The targets must not already contain source occurrences or detached
+        // source effect copies, even when no propagation rule was requested.
+        var sourceQuirks = plan.Materials.Where(m => m.Product is not null)
+            .SelectMany(m => m.Product!.Quirks).ToArray();
+        var sourceOccurrenceIds = sourceQuirks.Select(q => q.OccurrenceId).ToHashSet(StringComparer.Ordinal);
+        var sourceEffectIds = sourceQuirks.SelectMany(q => q.Properties).Select(p => p.PropertyId)
+            .ToHashSet(StringComparer.Ordinal);
+        if (outputs.Values.Any(p => p.Quirks.Any(q => sourceOccurrenceIds.Contains(q.OccurrenceId)) ||
+            p.Properties.Any(prop => sourceOccurrenceIds.Contains(prop.SourceOccurrenceId) ||
+                sourceEffectIds.Contains(prop.PropertyId))))
+            return Fail("unrequested-source-quirk-projection");
         var usedRules = new HashSet<string>(StringComparer.Ordinal);
         var usedOccurrences = new HashSet<string>(StringComparer.Ordinal);
         foreach (var q in outputs.Values.SelectMany(p => p.Quirks))
@@ -76,6 +87,7 @@ public static class NativeCraftingRecipeQuirkPropagation
             if (source.Reusable || allocation.ProducerInvocationId is not { } producer ||
                 allocation.RequirementId != rule.MaterialRequirementId ||
                 allocation.Quantity != 1 || source.Product is not { Quantity: 1 } product ||
+                product.ProductId != allocation.MaterialId || product.Definition != source.Definition ||
                 !validateQuirkProduct(product) ||
                 plan.IntermediateUses.Count(u => u.UseId == allocation.UseId &&
                     u.InvocationId == producer && u.ProductId == allocation.MaterialId &&
