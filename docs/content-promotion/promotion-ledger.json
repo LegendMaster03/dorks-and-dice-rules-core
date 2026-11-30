@@ -875,14 +875,6 @@
         "/defaultAbility"
       ]
     },
-    "skill.decipher-script": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.escape-artist": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
@@ -892,14 +884,6 @@
       ]
     },
     "skill.hide": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.innuendo": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
       "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
@@ -954,14 +938,6 @@
       "changedPaths": [
         "/defaultAbility",
         "/description"
-      ]
-    },
-    "skill.read-lips": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
       ]
     },
     "skill.ride": {

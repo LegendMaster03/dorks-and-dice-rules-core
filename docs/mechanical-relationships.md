@@ -97,6 +97,8 @@ Animal Empathy maps to Animal Handling under the [approved animal interaction re
 
 The [information acquisition review](rewrite/skill-information-acquisition-review-20261129.md) retires Gather Information. Search (systematic examination to locate evidence) and Investigation (analysis and inference from available evidence) remain separate pending playtesting; neither is a mandatory prerequisite for the other.
 
+The [communication and interpretation review](rewrite/skill-communication-interpretation-review-20261129.md) retires Innuendo, Read Lips, and Decipher Script without automatic replacement training. Lip reading remains a specialized capability for future design; linguistic analysis does not automatically translate unknown languages.
+
 ## Deferred relationships
 
 The current relationship catalog intentionally leaves `Escape Artist`, `Ride` and unresolved Craft/Perform tool correspondences independent unless reviewed evidence establishes a lossless relationship.

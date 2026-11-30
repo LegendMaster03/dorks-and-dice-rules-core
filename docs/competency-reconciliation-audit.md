@@ -43,7 +43,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Climb | 3 | Contributor to Athletics with Jump and Swim. |
 | Concentration | 7 | Retired from native training; concentration checks remain casting and maintenance procedures. |
 | Craft | Family taxonomy | Parent/category. Specialties remain independent. Only reviewed specialty/tool identities are linked. |
-| Decipher Script | 7 | Preserved standalone. |
+| Decipher Script | 7 | Retired; use relevant language proficiency, knowledge skills and Investigation. |
 | Diplomacy | 2 | Directly normalizes to Persuasion. |
 | Disable Device | 5 | Scoped relationship to Thieves' Tools with scope `disable-device`; does not grant unrestricted Thieves' Tools proficiency. |
 | Disguise | 5 | Related to Disguise Kit, but does not share unrestricted training identity. The historical skill covers broader disguise use than tool proficiency alone. |
@@ -53,7 +53,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Handle Animal | 2 | Directly normalizes to Animal Handling. |
 | Heal | 2 | Directly normalizes to Medicine. |
 | Hide | 3 | Contributor to Stealth with Move Silently. |
-| Innuendo | 7 | Preserved standalone. |
+| Innuendo | 7 | Retired; resolve covert communication through applicable interpersonal and interpretive mechanics. |
 | Intimidate | 2 | Directly normalizes to Intimidation. |
 | Intuit Direction | 7 | Preserved standalone. |
 | Jump | 3 | Contributor to Athletics with Climb and Swim. |
@@ -64,7 +64,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Perform | Family taxonomy | Independent specialties. Not collapsed into Performance. Instrument facets require specific source-supported correspondence. |
 | Pick Pocket (3e) | 2 | Directly normalizes to Sleight of Hand for 3e sources. |
 | Profession | Historical family taxonomy | Retired from native training; use relevant capabilities by activity. |
-| Read Lips | 7 | Preserved standalone. |
+| Read Lips | 7 | Retired as a Skill; specialized lip-reading capability deferred. |
 | Ride | 7 | Preserved standalone. |
 | Scry | 7 | Retired from native training; scrying remains a supernatural mechanic. |
 | Search | 7 | Retained for systematic examination and locating evidence, provisionally distinct from Investigation (interpretation). |

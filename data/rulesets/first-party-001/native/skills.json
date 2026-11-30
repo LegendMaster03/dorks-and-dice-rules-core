@@ -95,12 +95,6 @@
       ]
     },
     {
-      "id": "skill.decipher-script",
-      "name": "Decipher Script",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
-    },
-    {
       "id": "skill.escape-artist",
       "name": "Escape Artist",
       "kind": "skill",
@@ -122,12 +116,6 @@
       "description": [
         "Recall lore about historical events, people, nations, and cultures."
       ]
-    },
-    {
-      "id": "skill.innuendo",
-      "name": "Innuendo",
-      "kind": "skill",
-      "defaultAbility": "wisdom"
     },
     {
       "id": "skill.insight",
@@ -335,12 +323,6 @@
       "description": [
         "Recall lore about psionic phenomena. Identify, analyze, and understand psionic manifestations and their operation."
       ]
-    },
-    {
-      "id": "skill.read-lips",
-      "name": "Read Lips",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.religion",

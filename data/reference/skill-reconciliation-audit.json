@@ -43,8 +43,9 @@
     },
     {
       "name": "Decipher Script",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.decipher-script"
+      "disposition": "task-specific-resolution",
+      "scope": "linguistic-interpretation-by-method",
+      "notes": "Use applicable language proficiency, knowledge, and Investigation; no automatic translation of unknown languages."
     },
     {
       "name": "Diplomacy",
@@ -97,8 +98,9 @@
     },
     {
       "name": "Innuendo",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.innuendo"
+      "disposition": "task-specific-resolution",
+      "scope": "covert-communication-by-method",
+      "notes": "Resolve sending and interpreting hidden meaning using applicable interpersonal, language, code knowledge or investigative mechanics."
     },
     {
       "name": "Intimidate",
@@ -149,8 +151,9 @@
     },
     {
       "name": "Read Lips",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.read-lips"
+      "disposition": "task-specific-resolution",
+      "scope": "specialized-capability-deferred",
+      "notes": "Preserve lip reading for future qualification, feature or characteristic design; visual awareness alone does not confer it."
     },
     {
       "name": "Ride",

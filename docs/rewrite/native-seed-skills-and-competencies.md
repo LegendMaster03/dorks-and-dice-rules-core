@@ -13,7 +13,7 @@ The native JSON describes the Dorks & Dice ruleset rather than imposing the sour
 
 ## Skills
 
-The 47 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
+The 44 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
 
 A Skill has proficiency and level in character state. Its normal Ability-score interactions and any explicit composite calculations belong to the Skill mechanics. Those calculations are not automatically imposed on Competencies.
 
@@ -24,6 +24,8 @@ The [approved retirements](skill-audit-approved-retirements-20261129.md) also re
 The [approved Animal Handling consolidation](skill-animal-interaction-consolidation-20261129.md) retires Animal Empathy as a separate Skill and retains Wisdom for the combined capability. Animal training procedures are deferred.
 
 The [information acquisition review](skill-information-acquisition-review-20261129.md) retires Gather Information and clarifies the distinct scopes of Search and Investigation; their separation is subject to playtesting.
+
+The [communication and interpretation review](skill-communication-interpretation-review-20261129.md) retires Innuendo, Read Lips, and Decipher Script. Lip reading is retained as a specialized capability for future design; other applications use the appropriate existing mechanics.
 
 ## Competencies
 
