@@ -60,18 +60,9 @@ public static class NativeCraftingRecipeMaterials
         if (requirements.Count > 128 || allocations.Count > 128)
             return Fail("recipe-material-limit");
 
-        var byId = new Dictionary<string, NativeCraftingMaterialRequirement>(StringComparer.Ordinal);
-        foreach (var req in requirements)
-        {
-            if (req is null || !Id(req.Id) || req.Quantity <= 0 ||
-                req.RetainedQuantity < 0 || req.RetainedQuantity > req.Quantity ||
-                (req.Reusable && req.RetainedQuantity != 0) ||
-                !ValidSelector(req.Default) || !byId.TryAdd(req.Id, req) ||
-                (req.Alternatives is { } alternatives &&
-                    (alternatives.Count > 128 || alternatives.Any(p =>
-                        !Id(p.Key) || p.Key == "default" || !ValidSelector(p.Value)))))
-                return Fail("invalid-recipe-material-requirement");
-        }
+        if (!ValidateRequirements(requirements))
+            return Fail("invalid-recipe-material-requirement");
+        var byId = requirements.ToDictionary(r => r.Id, StringComparer.Ordinal);
 
         var uses = new HashSet<string>(StringComparer.Ordinal);
         var balance = new Dictionary<(string? Producer, string Material), long>();
@@ -208,6 +199,19 @@ public static class NativeCraftingRecipeMaterials
         return property is null ? null : property with {
             PropertyId = resultPropertyId, Value = property.Value?.Clone()
         };
+    }
+
+    /// <summary>Structural validation shared by authored parameter codecs and
+    /// runtime allocation. This does not establish actual item availability.</summary>
+    public static bool ValidateRequirements(IReadOnlyList<NativeCraftingMaterialRequirement> requirements)
+    {
+        if (requirements is null || requirements.Count > 128) return false;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        return requirements.All(req => req is not null && Id(req.Id) && ids.Add(req.Id) &&
+            req.Quantity > 0 && req.RetainedQuantity >= 0 && req.RetainedQuantity <= req.Quantity &&
+            (!req.Reusable || req.RetainedQuantity == 0) && ValidSelector(req.Default) &&
+            (req.Alternatives is null || req.Alternatives.Count <= 128 &&
+                req.Alternatives.All(p => Id(p.Key) && p.Key != "default" && ValidSelector(p.Value))));
     }
 
     private static bool ValidSelector(NativeCraftingMaterialSelector? selector) =>
