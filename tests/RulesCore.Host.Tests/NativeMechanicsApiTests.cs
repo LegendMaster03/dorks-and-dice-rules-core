@@ -59,7 +59,7 @@ public sealed class NativeMechanicsApiTests
             INativeConstructHostSustenanceAuthorityProvider? sustenanceAuthority = null,
             INativeConstructHostModificationAuthorityProvider? modificationAuthority = null,
             INativeCharacterHostTrainingAuthorityProvider? trainingAuthority = null,
-            bool validActor = false)
+            bool validActor = false, bool syntheticTrainingClass = false)
         {
             var package = Path.Combine(_root, "first-party-001");
             Directory.CreateDirectory(Path.Combine(package, "native"));
@@ -157,7 +157,7 @@ public sealed class NativeMechanicsApiTests
                 """);
             // Use an isolated copy of the real native package for synthetic
             // future-catalog tests. No fixture spell or feat enters production.
-            if (syntheticOpenChoiceCatalog)
+            if (syntheticOpenChoiceCatalog || syntheticTrainingClass)
             {
                 if (!realNativeContent) throw new InvalidOperationException("Native source fixture required.");
                 var sourceNative = Path.Combine(NativeContentRoot(), "first-party-001", "native");
@@ -169,6 +169,10 @@ public sealed class NativeMechanicsApiTests
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.Copy(file, target);
                 }
+            }
+            if (syntheticOpenChoiceCatalog)
+            {
+                var fixtureNative = Path.Combine(package, "native");
                 File.WriteAllText(Path.Combine(fixtureNative, "synthetic-open-choice-catalog.json"), """
                     [
                       {"id":"spell.fixture-cantrip-a","kind":"spell","name":"Fixture Cantrip A",
@@ -198,11 +202,18 @@ public sealed class NativeMechanicsApiTests
                      "level":0,"spellListIds":["wizard"]}
                     """);
             }
+            if (syntheticTrainingClass)
+            {
+                // Synthetic advancement and tool grants exercise integration without approving any legacy Class.
+                File.WriteAllText(Path.Combine(package, "native", "synthetic-training-class.json"), """
+                    {"id":"class.fixture-training","name":"Fixture Training Class","kind":"class","definition":{"classType":"base","band":1,"levelRange":[1,5],"hitDie":{"number":1,"faces":8},"equipmentProficiencyGrants":{"fixed":[{"id":"group-weapon-simple","targetId":"equipment.group.weapon.simple"},{"id":"weapon-shortbow","targetId":"equipment.weapon.shortbow"},{"id":"tool-thieves-tools","targetId":"equipment.tool.thieves-tools"}]},"progression":[{"level":1,"featureGrants":[],"baseAttackBonus":0,"baseSaves":{"fortitude":0,"reflex":2,"will":0}},{"level":2,"featureGrants":[],"baseAttackBonus":1,"baseSaves":{"fortitude":0,"reflex":3,"will":0}},{"level":3,"featureGrants":[],"baseAttackBonus":2,"baseSaves":{"fortitude":0,"reflex":3,"will":0}},{"level":4,"featureGrants":[],"baseAttackBonus":3,"baseSaves":{"fortitude":0,"reflex":4,"will":0}},{"level":5,"featureGrants":[],"baseAttackBonus":3,"baseSaves":{"fortitude":0,"reflex":4,"will":0}}]}}
+                    """);
+            }
             App = RulesCoreApplication.Create([], builder => {
                 builder.WebHost.UseUrls("http://127.0.0.1:0");
                 builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> {
                     ["RulesCore:ApiSurface"] = surface,
-                    ["Rulesets:ContentRoot"] = realNativeContent && !syntheticOpenChoiceCatalog ? NativeContentRoot() : _root,
+                    ["Rulesets:ContentRoot"] = realNativeContent && !syntheticOpenChoiceCatalog && !syntheticTrainingClass ? NativeContentRoot() : _root,
                     ["Rulesets:DefaultRuleset"] = "first-party-001",
                     ["ToolHost:BaseUrl"] = "https://site.test"
                 });
@@ -810,12 +821,12 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
-    public async Task InfernalFixedUseLedgerIsIndependentOfUnpublishedRogueProficiency()
+    public async Task InfernalFixedUseLedgerIsIndependentOfUnpublishedClassProficiency()
     {
         await using var fixture = new Fixture();
-        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true, syntheticTrainingClass: true);
         var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
-        var proposal = new NativeOriginProposal("infernal-ledger-rogue", NativeOriginIntent.Direct,
+        var proposal = new NativeOriginProposal("infernal-ledger-fixture", NativeOriginIntent.Direct,
             new("rule.creature-origination", "biological"), [], [], [],
             SelectedAncestryId: "ancestry.tiefling.infernal");
         var engine = new NativeOriginConstructionEngine(catalog);
@@ -830,7 +841,7 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
         var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string, int> { ["dexterity"] = 14, ["charisma"] = 14 },
-            [new("class.rogue", 1, "rogue")]);
+            [new("class.fixture-training", 1, "fixture-training")]);
         var projection = new NativeCharacterProjector(catalog).Project(character);
         Assert.Equal("resolved", projection.Values["advancement.total-level"].Status);
         Assert.Contains(projection.Issues, i => i.Code == "proficiency-rule-unavailable");
@@ -852,7 +863,7 @@ public sealed class NativeMechanicsApiTests
         // Level-three subclass content is not being granted or bypassed.
         // This controlled native request tests only the earned level-dependent
         // Origin usage calculation and must not require a spell catalog.
-        var advanced = character with { Advancements = [new("class.rogue", 3, "rogue")] };
+        var advanced = character with { Advancements = [new("class.fixture-training", 3, "fixture-training")] };
         var migrated = await Send("transition-preview", new {
             rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
             proposal, committedProfile = origin.Profile, character = advanced,
@@ -2759,7 +2770,7 @@ public sealed class NativeMechanicsApiTests
         var lifeAuthority = new VerifiedLifeExperienceTestAuthority();
         await using var fixture = new Fixture();
         await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
-            realNativeContent: true, dm: true, trainingAuthority: provider);
+            realNativeContent: true, dm: true, trainingAuthority: provider, syntheticTrainingClass: true);
         var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
         var proposal = new NativeLifeExperienceProposal("upbringing.elf.wood", "background.entertainer",
             new Dictionary<string, IReadOnlyList<string>>
@@ -2774,7 +2785,7 @@ public sealed class NativeMechanicsApiTests
         var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 10, ["constitution"] = 10,
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
-            [new("class.rogue", 1, "class-1")]);
+            [new("class.fixture-training", 1, "class-1")]);
         const string endpoint = "/api/mechanics/v1/characters/training/resolve";
         async Task<HttpResponseMessage> Send(long revision = 2)
         {
@@ -2788,8 +2799,8 @@ public sealed class NativeMechanicsApiTests
         using var missing = await Send();
         Assert.Equal(HttpStatusCode.UnprocessableEntity, missing.StatusCode);
         provider.Stored = new(SupernaturalCharacter, 1, 2, primary, proposal, life!.Authorization,
-            [new("class.rogue", "class-skill-1", "skill.survival")],
-            [new("class.rogue", "class-competency-1", "competency.disguise", Proficient: true)],
+            [new("class.fixture-training", "class-skill-1", "skill.survival")],
+            [new("class.fixture-training", "class-competency-1", "competency.disguise", Proficient: true)],
             new Dictionary<string, string>(), new Dictionary<string, string>(),
             NativeCompetencyDuplicateProficiencyPolicy.AddRank);
         using var stale = await Send(1);
@@ -2829,7 +2840,7 @@ public sealed class NativeMechanicsApiTests
             VerifiedOrigin = dwarf,
             Primary = primary with
             {
-                Advancements = [new("class.rogue", 5, "class-1")],
+                Advancements = [new("class.fixture-training", 5, "class-1")],
                 HitPointGains = Enumerable.Range(1, 5).ToDictionary(i => "level-" + i, _ => 6)
             }
         };
@@ -2854,7 +2865,7 @@ public sealed class NativeMechanicsApiTests
             OpenChoiceProposal(catalog, "ancestry.tiefling.infernal", "unused"));
         Assert.Equal(NativeOriginConstructionStatus.Authorized, tiefling.Status);
         var previousCharacter = new NativeCharacterProjector(catalog).Project(primary with
-        { Advancements = [new("class.rogue", 3, "class-1")] });
+        { Advancements = [new("class.fixture-training", 3, "class-1")] });
         var initial = NativeOriginInnateSpellResourceLedger.Initialize(catalog, tiefling, previousCharacter);
         Assert.Equal("resolved", initial.Status);
         var hellish = Assert.Single(tiefling.Profile!.Underlying.InherentGrants,
@@ -2914,12 +2925,12 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
-    public async Task VerifiedCharacterEquipmentReconcilesCriminalAndRogueToolDuplicate()
+    public async Task VerifiedCharacterEquipmentReconcilesCriminalAndFixtureToolDuplicate()
     {
         var provider = new CharacterTrainingTestAuthority();
         await using var fixture = new Fixture();
         await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
-            realNativeContent: true, dm: true, trainingAuthority: provider);
+            realNativeContent: true, dm: true, trainingAuthority: provider, syntheticTrainingClass: true);
         var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
         var proposal = new NativeLifeExperienceProposal("upbringing.elf.wood", "background.criminal",
             new Dictionary<string, IReadOnlyList<string>>
@@ -2936,11 +2947,11 @@ public sealed class NativeMechanicsApiTests
         var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 10, ["constitution"] = 10,
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
-            [new("class.rogue", 1, "class-1")]);
+            [new("class.fixture-training", 1, "class-1")]);
         provider.Stored = new(SupernaturalCharacter, 1, 2, primary, proposal, authorization, [], [],
             new Dictionary<string, string>(), new Dictionary<string, string>(),
             NativeCompetencyDuplicateProficiencyPolicy.AddRank,
-            new(catalog.RulesetId, catalog.Fingerprint, [new("class.rogue", "class-1")]));
+            new(catalog.RulesetId, catalog.Fingerprint, [new("class.fixture-training", "class-1")]));
         const string endpoint = "/api/mechanics/v1/characters/training/resolve";
         async Task<HttpResponseMessage> Send()
         {
@@ -2961,7 +2972,7 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("equipment.tool.thieves-tools", choice.GetProperty("originalQualificationId").GetString());
         Assert.DoesNotContain(choice.GetProperty("eligibleQualificationIds").EnumerateArray(),
             x => x.GetString() == "equipment.tool.dice-set");
-        var provenance = new NativeEquipmentQualificationProvenance("class.rogue", "class-1", "tool-thieves-tools");
+        var provenance = new NativeEquipmentQualificationProvenance("class.fixture-training", "class-1", "tool-thieves-tools");
         provider.Stored = provider.Stored with
         {
             EquipmentAlternatives = [new(provenance, "equipment.tool.thieves-tools", "equipment.tool.playing-card-set")]

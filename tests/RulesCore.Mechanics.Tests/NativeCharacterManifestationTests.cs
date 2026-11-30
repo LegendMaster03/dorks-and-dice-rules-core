@@ -1686,12 +1686,12 @@ public sealed class NativeCharacterManifestationTests
         var unaggregated = Character(speed: walk).PrimaryMechanics with
         {
             Fingerprint = catalog.Fingerprint,
-            Advancements = [new("class.rogue", 1, "class-1")]
+            Advancements = [new("class.warlock", 1, "class-1")]
         };
         NativeCharacterTrainingComposition Compose(NativeCharacterRequest primary) =>
             NativeCharacterTrainingComposer.Compose(catalog, primary, life.EarnedProjection,
-                [new("class.rogue", "class-skill-1", "skill.survival")],
-                [new("class.rogue", "class-competency-1", "competency.disguise", Proficient: true)],
+                [new("fixture.independent-training", "class-skill-1", "skill.survival")],
+                [new("fixture.independent-training", "class-competency-1", "competency.disguise", Proficient: true)],
                 new Dictionary<string, string> { ["class-skill-1"] = "skill.stealth" },
                 new Dictionary<string, string>(), NativeCompetencyDuplicateProficiencyPolicy.AddRank);
         var composed = Compose(unaggregated);
@@ -1714,7 +1714,7 @@ public sealed class NativeCharacterManifestationTests
         Assert.True(effective.Skills!["skill.survival"].Proficient);
         Assert.Equal(1, effective.Competencies!["competency.disguise"].Ranks);
 
-        var advanced = Compose(unaggregated with { Advancements = [new("class.rogue", 2, "class-1")] });
+        var advanced = Compose(unaggregated with { Advancements = [new("class.warlock", 2, "class-1")] });
         Assert.NotNull(advanced.ComposedPrimary);
         var latest = state with { PrimaryMechanics = advanced.ComposedPrimary };
         var ended = Plan(latest, active, "e2",
