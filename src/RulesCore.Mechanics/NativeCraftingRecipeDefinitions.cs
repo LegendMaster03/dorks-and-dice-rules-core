@@ -27,7 +27,8 @@ public sealed record NativeCraftingRecipeStageDefinition(string Id, IReadOnlyLis
     IReadOnlyList<NativeCraftingRecipeProductDefinition>? Products = null,
     IReadOnlyList<NativeCraftingRecipeCheckDefinition>? Checks = null,
     NativeCraftingRecipeMechanic? Failure = null,
-    NativeCraftingRecipeMechanic? Retry = null);
+    NativeCraftingRecipeMechanic? Retry = null,
+    IReadOnlyList<NativeCraftingRecipePoolRequirement>? Pools = null);
 
 /// <summary>Opt-in, procedure-owned schema for the supported authored
 /// components. No data-defined registration, executable code, or global
@@ -43,6 +44,16 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
         JsonElement? defaultValue = null) =>
         NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingMaterialRequirement[]>(key, JsonValueKind.Array,
             NativeCraftingRecipeMaterials.ValidateRequirements, required, allowOverride, defaultValue);
+    public NativeCraftingParameterRule PoolRule(string key, bool required = false, bool allowOverride = false,
+        JsonElement? defaultValue = null) =>
+        NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingRecipePoolRequirement[]>(key, JsonValueKind.Array,
+            ValidatePools, required, allowOverride, defaultValue);
+
+    public bool ValidatePools(IReadOnlyList<NativeCraftingRecipePoolRequirement> pools) =>
+        NativeCraftingRecipePools.ValidateRequirements(pools) && pools.All(p =>
+            descriptor.ParticipantRoles.Contains(p.ParticipantRole) &&
+            (p.ContributionKey is null || descriptor.ContributionKeys?.Contains(p.ContributionKey) == true));
+
     public NativeCraftingParameterRule ProductRule(string key, bool required = false, bool allowOverride = false,
         JsonElement? defaultValue = null) =>
         NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingRecipeProductDefinition[]>(key, JsonValueKind.Array,
@@ -69,6 +80,7 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
         if (stages is null || stages.Count > 100 || stages.Any(s => s is null ||
             (s.Work is { } w && (w.ActiveLabor < 0 || w.Elapsed < 0)) ||
             (s.Materials is not null && !NativeCraftingRecipeMaterials.ValidateRequirements(s.Materials)) ||
+            (s.Pools is not null && !ValidatePools(s.Pools)) ||
             (s.Products is not null && !ValidateProducts(s.Products)) ||
             (s.Checks is not null && !ValidateChecks(s.Checks)) ||
             (s.Failure is not null && Mechanic(s.Failure, failureMechanics) is null) ||

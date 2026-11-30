@@ -656,6 +656,131 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("valid", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("overdraw", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("wrong-spell", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("wrong-actor", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("replayed-spell", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("missing-pool", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("prior-spend", NativeCraftingPlanStatus.Ineligible)]
+    public void AuthoredPoolCostsUseVerifiedBalancesAndSpellIdentity(string scenario, NativeCraftingPlanStatus expected)
+    {
+        var spell = Ref("spell.test");
+        var descriptor = Descriptor(["pools"], []);
+        var policy = new NativeCraftingRecipeDefinitionPolicy(descriptor);
+        NativeCraftingRecipePoolRequirement[] costs = [
+            new("fee", "crafter", "currency.copper", 3),
+            new("labor", "crafter", "currency.copper", scenario == "overdraw" ? 5 : 2),
+            new("ritual", "helper", "spell-slot.1", 1, Spell: spell)
+        ];
+        if (scenario == "replayed-spell")
+            costs = [.. costs, new("ritual-again", "helper", "spell-slot.1", 1, Spell: spell)];
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement> {
+            ["pools"] = NativeCraftingRecipeDefinitionCodec.Encode(costs)
+        });
+        _authority.Context = _authority.Context with {
+            ResourcePools = scenario == "missing-pool" ? [] : [
+                new("character", new("currency.copper", 10, 6, "unsupported"), "money"),
+                new("assistant", new("spell-slot.1", 3, 3, "long-rest", 1), "slots")],
+            SpellExpenditures = [new("cast", "assistant", "spell-slot.1", 1,
+                scenario == "wrong-spell" ? Ref("spell.other") : spell, "spell-proof")]
+        };
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [policy.PoolRule("pools", true)]);
+            if (!parameters.Resolved ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipePoolRequirement[]>(
+                    parameters.Values["pools"], out var authored))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "pool-parameters");
+            if (scenario == "prior-spend" && !scope.RecordExpenditures(spends:
+                [new("prior", "character", "currency.copper", 2)]))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "prior");
+            NativeCraftingRecipePoolAllocation[] allocations = [
+                new("fee", "pay", "character", 3),
+                new("labor", "pay-labor", "character", scenario == "overdraw" ? 5 : 2),
+                new("ritual", "ritual-slot", scenario == "wrong-actor" ? "character" : "assistant", 1, "cast")
+            ];
+            if (scenario == "replayed-spell")
+                allocations = [.. allocations, new("ritual-again", "second-slot", "assistant", 1, "cast")];
+            var plan = NativeCraftingRecipePools.Plan(scope, authored!, allocations);
+            return plan.Status == NativeCraftingPlanStatus.Resolved ?
+                new(NativeCraftingPlanStatus.Resolved, "complete", [], [], [], PoolSpends: plan.Spends,
+                    Completion: NativeCraftingCompletionKind.Invocation) :
+                Stop(plan.Status, plan.Issue!);
+        });
+        var result = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        if (expected != NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Empty(result.PoolChanges ?? []);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            return;
+        }
+        Assert.Equal(3, result.PoolChanges!.Count);
+        Assert.Equal(1, result.PoolChanges[1].Change.Current);
+        Assert.Equal(2, result.PoolChanges[2].Change.Current);
+        Assert.Equal(spell, result.PoolChanges[2].Spell!.Spell);
+    }
+
+    [Theory]
+    [InlineData("valid", "eligible")]
+    [InlineData("wrong-revision", "unresolved")]
+    [InlineData("wrong-source", "ineligible")]
+    [InlineData("stale-instructor", "unresolved")]
+    [InlineData("unknown-instructor", "unresolved")]
+    [InlineData("low-instructor-level", "ineligible")]
+    [InlineData("replay", "ineligible")]
+    [InlineData("unknown-history", "unresolved")]
+    [InlineData("already-known", "ineligible")]
+    [InlineData("unauthorized", "ineligible")]
+    [InlineData("specialized-advancement", "ineligible")]
+    [InlineData("unavailable-definition", "unresolved")]
+    public void AcquisitionRequiresExactActorTrainerDefinitionAndEvent(string scenario, string expected)
+    {
+        _authority.Definition = scenario == "unavailable-definition" ? null :
+            new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement>());
+        var participants = _authority.Context.Participants.ToDictionary(p => p.Key, p => p.Value);
+        var instructor = participants["assistant"];
+        participants["assistant"] = instructor with {
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
+                ["competency.smithing"] = new(scenario == "low-instructor-level" ? 1 : 3, false)
+            }
+        };
+        _authority.Context = _authority.Context with { Participants = participants };
+        var policy = new NativeCraftingRecipeLearningPolicy(Recipe, "competency.smithing", 2, false,
+            [NativeRecipeAcquisitionKind.Trainer, NativeRecipeAcquisitionKind.FundamentalAdvancement]);
+        bool advancement = scenario == "specialized-advancement";
+        var evidence = new NativeCraftingRecipeAcquisitionEvidence(
+            scenario == "wrong-revision" ? Recipe with { Revision = "2" } : Recipe,
+            "character", 4, advancement ? NativeRecipeAcquisitionKind.FundamentalAdvancement :
+                NativeRecipeAcquisitionKind.Trainer, "learn-event", "learning-proof",
+            scenario != "unauthorized", advancement ? null : "assistant",
+            advancement ? null : scenario == "stale-instructor" ? 1 : 2);
+        NativeCraftingRecipeKnowledgeEvidence[]? trainerKnowledge = scenario == "unknown-instructor" ? null :
+            [new("assistant", 2, scenario == "wrong-source" ? Recipe with { SourceId = "other" } : Recipe, "trainer-proof")];
+        NativeCraftingRecipeKnowledgeEvidence[] learnerKnowledge = scenario == "already-known" ?
+            [new("character", 4, Recipe, "prior-knowledge")] : [];
+        IReadOnlySet<string>? events = scenario == "unknown-history" ? null :
+            new HashSet<string>(scenario == "replay" ? ["learn-event"] : []);
+        var result = NativeCraftingRecipeAcquisition.Evaluate(_catalog, _authority, _authority.Context,
+            policy, evidence, learnerKnowledge, trainerKnowledge, committedAcquisitionEvents: events);
+        Assert.Equal(expected, result.Status);
+        if (expected == "eligible")
+        {
+            Assert.True(result.CanLearn);
+            Assert.Equal(new NativeCraftingRecipeKnowledgeEvidence("character", 4, Recipe, "learning-proof"),
+                result.KnowledgeCandidate);
+            Assert.Equal("learn-event", result.EventId);
+        }
+        else
+        {
+            Assert.Null(result.KnowledgeCandidate);
+            Assert.Null(result.EventId);
+        }
+    }
+
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
         new("manufacturing", NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
