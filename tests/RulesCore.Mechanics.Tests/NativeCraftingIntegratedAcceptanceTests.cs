@@ -5,7 +5,7 @@ using Xunit;
 
 namespace RulesCore.Mechanics.Tests;
 
-/// <summary>Integration-only acceptance probes. Characterizations of defects are not permanent regression requirements.</summary>
+/// <summary>Integration-only acceptance probes; normative expectations at the stabilized Recipe revision.</summary>
 public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "recipe-" + Guid.NewGuid().ToString("N"));
@@ -75,14 +75,12 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
     private static NativeCraftingQuirkPolicy QuirkPolicy(string procedure, int cap = 8, bool essence = false) =>
         new("fixture-policy", procedure, "pool", 8, cap, RequiresPotencyEvidence: essence);
 
-    // These cases deliberately characterize the pinned implementation's
-    // incorrect credit. Replace them with normative expectations after R-01.
     [Theory]
-    [InlineData("interrupted", false, 0, 4, 2, 6, 8, 6)]
-    [InlineData("sequential", false, 0, 3, 3, 6, 6, 6)]
-    [InlineData("unattended", true, 0, 2, 4, 6, 4, 6)]
+    [InlineData("interrupted", false, 0, 4, 2, 6, 4, 2)]
+    [InlineData("sequential", false, 0, 3, 3, 6, 0, 0)]
+    [InlineData("unattended", true, 0, 2, 4, 6, 0, 6)]
     [InlineData("collaborative", false, 0, 6, 0, 6, 12, 6)]
-    public void R01_CharacterizeConcurrencyCredit(string scenario, bool unattended,
+    public void R01_ConcurrentCoverageGatesLaborAndElapsed(string scenario, bool unattended,
         long aStart, long aEnd, long bStart, long bEnd, long observedLabor, long observedElapsed)
     {
         _request = _request with { Selection = new("manufacturing") };
@@ -116,17 +114,15 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
         Assert.Equal(2, plan.ConsumedInputs!.Count);
     }
 
-    // A property-only or provenance-only selector must be legal. These are
-    // current negative reproductions, not desired behavior.
     [Theory]
-    [InlineData("property", NativeCraftingPlanStatus.Unresolved)]
-    [InlineData("provenance", NativeCraftingPlanStatus.Unresolved)]
-    [InlineData("combined", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("property", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("provenance", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("combined", NativeCraftingPlanStatus.Resolved)]
     [InlineData("exact", NativeCraftingPlanStatus.Resolved)]
     [InlineData("category", NativeCraftingPlanStatus.Resolved)]
     [InlineData("category-missing", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("category-denied", NativeCraftingPlanStatus.Ineligible)]
-    public void R02_CharacterizeIndependentSelectors(string scenario, NativeCraftingPlanStatus observed)
+    public void R02_IndependentSelectors(string scenario, NativeCraftingPlanStatus observed)
     {
         _request = _request with { Selection = new("manufacturing") };
         var selector = scenario switch {
@@ -147,8 +143,6 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
         });
         var plan = Run(handler);
         Assert.Equal(observed, plan.Status);
-        if (scenario is "property" or "provenance" or "combined")
-            Assert.Equal("invalid-recipe-material-requirement", plan.Outcome);
         if (observed != NativeCraftingPlanStatus.Resolved) Assert.Empty(plan.Resources);
     }
 
@@ -233,9 +227,12 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
     [InlineData("extract")]
     [InlineData("repeat")]
     [InlineData("choice")]
+    [InlineData("denied")]
+    [InlineData("preinsert")]
+    [InlineData("duplicate")]
     public void I01_CombinedManufacturingIntermediateAndAuthoredProduct(string scenario)
     {
-        var rule = Quirk("mundane");
+        var rule = Quirk("mundane") with { RequiredProperties = new HashSet<NativeCraftingReference> { Strength } };
         var reference = Recipe;
         _request = _request with { Selection = new("forging") };
         var childDescriptor = Descriptor(["materials"], []) with {
@@ -274,7 +271,7 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
             var output = result.Product!;
             // Test an exact valid projection of a quirk property into the
             // top-level property list. The whole occurrence remains present.
-            if (scenario == "extract")
+            if (scenario is "extract" or "propagate")
                 output = output with { Properties = [.. output.Properties, output.Quirks[0].Properties[0]] };
             return new(result.Status, "blank", material.Resources, [output], [],
                 Completion: NativeCraftingCompletionKind.Invocation);
@@ -282,7 +279,7 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
         var rootDescriptor = Descriptor([], []) with { Id = "forging",
             ChildProcedures = new HashSet<string> { "manufacturing" } };
         var outputPolicy = new NativeCraftingRecipeDefinitionPolicy(rootDescriptor,
-            propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> { ["copy"] = [] });
+            propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> { ["copy"] = [] }, allowQuirkPropagation: true);
         var root = new Procedure(rootDescriptor, scope =>
         {
             var blank = scope.Invoke(new("make", new(Definition: reference)));
@@ -300,8 +297,30 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
                     p.Id == "extracted" ? quirk.Properties[0].PropertyId : "inherent", p.Id),
                 scenario == "repeat" ? [quirk, quirk with { OccurrenceId = "duplicate", Properties = [
                     quirk.Properties[0] with { PropertyId = "duplicate-prop", SourceOccurrenceId = "duplicate" } ] }]
-                    : scenario == "propagate" ? [quirk] : null);
+                    : scenario == "preinsert" ? [quirk] : null);
             if (output is null) return Stop(NativeCraftingPlanStatus.Unresolved, "product");
+            bool Valid(NativeCraftingProduct candidate) =>
+                NativeCraftingQuirks.Resolve(scope, candidate, NativeCraftingOutcomes.Checkless(),
+                    QuirkPolicy("forging"), [rule], "validate", "selection", "secondary").Status ==
+                        NativeCraftingPlanStatus.Resolved;
+            var authoredRules = scenario is "propagate" or "denied" or "duplicate"
+                ? new NativeCraftingRecipeQuirkPropagationRule[] { new("prop", "blank", rule.Definition.Reference, "output") }
+                : [];
+            if (scenario == "duplicate")
+                authoredRules = [.. authoredRules, new("prop2", "blank", rule.Definition.Reference, "output")];
+            Assert.True(outputPolicy.ValidateQuirkPropagation(authoredRules));
+            var serialized = NativeCraftingRecipeDefinitionCodec.Encode(authoredRules);
+            Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeQuirkPropagationRule[]>(
+                serialized, out var verifiedRules));
+            var selections = authoredRules.Select(r => new NativeCraftingRecipeQuirkPropagationSelection(
+                r.Id, "consume", quirk.OccurrenceId)).ToArray();
+            var transferred = NativeCraftingRecipeQuirkPropagation.Apply(materials, verifiedRules!, selections,
+                new Dictionary<string, NativeCraftingProduct> { ["output"] = output }, Valid,
+                (_, q, destination) => scenario != "denied" && q.Definition == rule.Definition.Reference &&
+                    rule.RequiredProperties!.All(p => destination.Properties.Any(x => x.Definition == p)));
+            if (transferred.Status != NativeCraftingPlanStatus.Resolved)
+                return Stop(transferred.Status, transferred.Issue!);
+            output = transferred.Products["output"];
             var validated = NativeCraftingQuirks.Resolve(scope, output, NativeCraftingOutcomes.Checkless(),
                 QuirkPolicy("forging"), [rule], "validate", "selection", "secondary");
             if (validated.Status != NativeCraftingPlanStatus.Resolved)
@@ -319,7 +338,7 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
         Add(Assert.Single(plan.RequiredInputs), scenario == "choice" ? NativeCraftingQuirks.ChoiceId(rule.Definition.Reference) : 1,
             "selection-event", scenario == "choice" ? NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent);
         plan = Run(root, child);
-        if (scenario is "repeat" or "choice")
+        if (scenario is "repeat" or "choice" or "extract" or "denied" or "preinsert" or "duplicate")
         {
             Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
             Assert.Empty(plan.Products);
@@ -338,12 +357,10 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
             Assert.Equal("manufacturing", quirk.OriginKind);
             Assert.Equal("make", quirk.OriginId);
             Assert.Equal(quirk.OccurrenceId, Assert.Single(quirk.Properties).SourceOccurrenceId);
+            Assert.Contains(final.Properties, p => p.PropertyId == quirk.Properties[0].PropertyId && p.SourceOccurrenceId == quirk.OccurrenceId);
         }
         else Assert.Empty(final.Quirks);
-        // Defect characterization: the extracted effect survives without its
-        // quirk occurrence, bypassing repeatability and applicability checks.
-        if (scenario == "extract")
-            Assert.Contains(final.Properties, p => p.Definition == rule.Definition.EffectDefinitions[0]);
+
     }
 
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>

@@ -25,3 +25,7 @@ Contract version is 7; v6 procedure interface signatures are retained. Adapt exp
 ## Recipe implementation candidate
 
 See [Recipe execution progress and integration handoff](crafting-framework-recipe-execution-progress.md) for the additive helpers, synthetic fixtures, procedure-specific integration responsibilities, DM authority adapter gap, and remaining acceptance work. Foundation v7 remains authoritative. No shared contract changes, Quirk implementation, or F-10 registration are included.
+
+## Stabilization handoff
+
+See [Recipe–Quirk propagation contract](crafting-framework-recipe-quirk-propagation.md) and [implementation progress](crafting-framework-recipe-execution-progress.md) for R-01, R-02 and I-01. Minimum simultaneous participation gates attended time and active labor; independent unattended duration is explicit. Any nonempty supported selector dimension can constrain material eligibility. Ordinary property derivation must reject quirk-derived effects; use the opt-in intact occurrence transfer boundary with Quirk-owned validation and authorization instead. No Foundation changes are required for singular intact transfer. Durable Q-01 history, allowance and general effect integration remain external.
