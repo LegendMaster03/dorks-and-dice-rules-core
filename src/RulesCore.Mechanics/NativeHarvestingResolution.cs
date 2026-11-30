@@ -66,6 +66,11 @@ public sealed record NativeHarvestingOutcome(
 /// </summary>
 public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
 {
+    // The native Skill catalog owns the display name. Only the identity is authored here.
+    private sealed record HarvestingCreatureTypeDefinition(
+        string Key, string DisplayName, string SkillKey,
+        IReadOnlyList<NativeHarvestingComponent> DefaultComponents);
+
     private const string ProcedureId = "procedure.harvesting.loot-tavern-lite";
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
@@ -78,15 +83,20 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
             throw new InvalidOperationException("No approved native harvesting procedure is loaded.");
         var source = Read<NativeHarvestingSource>(rule.Definition, "source");
         var procedure = Read<NativeHarvestingProcedure>(rule.Definition, "procedure");
-        var types = Read<NativeHarvestingCreatureType[]>(rule.Definition, "creatureTypes");
-        if (types.Length == 0 || types.Length > 100 ||
-            types.Any(type => string.IsNullOrWhiteSpace(type.SkillKey) ||
+        var definitions = Read<HarvestingCreatureTypeDefinition[]>(rule.Definition, "creatureTypes");
+        if (definitions.Length == 0 || definitions.Length > 100)
+            throw new InvalidOperationException("Native harvesting definitions are incomplete.");
+        var types = new List<NativeHarvestingCreatureType>(definitions.Length);
+        foreach (var type in definitions)
+        {
+            if (string.IsNullOrWhiteSpace(type.SkillKey) ||
                 !catalog.TryGetById(type.SkillKey, out var skill) || skill?.Category != "skill" ||
-                skill.Name != type.SkillDisplayName ||
                 type.DefaultComponents is null ||
                 type.DefaultComponents.Count > 200 ||
-                type.DefaultComponents.Any(c => c.ComponentDc is < 1 or > 100000)))
-            throw new InvalidOperationException("Native harvesting definitions are incomplete.");
+                type.DefaultComponents.Any(c => c.ComponentDc is < 1 or > 100000))
+                throw new InvalidOperationException("Native harvesting definitions are incomplete.");
+            types.Add(new(type.Key, type.DisplayName, skill.Id, skill.Name, type.DefaultComponents));
+        }
         return new(1, catalog.RulesetId, catalog.Fingerprint, source, types, procedure);
     }
 

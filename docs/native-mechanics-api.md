@@ -13,7 +13,7 @@ The native mechanics API is authenticated and versioned. It evaluates the curren
 
 ## Harvesting Skill identity
 
-Harvesting creature-type and resolved-table responses expose `skillKey` and `skillDisplayName` for the same catalog Skill used in both assessment (Intelligence) and carving (Dexterity). Helpers use proficiency in that Skill, not a manufacturing Competency. The creature mappings, DCs, roll modes, and helper contribution rules remain unchanged. Consumers should read these canonical fields rather than translate historical competency-shaped keys.
+Harvesting creature-type and resolved-table responses expose `skillKey` and `skillDisplayName` for the same catalog Skill used in both assessment (Intelligence) and carving (Dexterity). Only `skillKey` is authored in the harvesting procedure; `skillDisplayName` is resolved from the current Skill catalog. Helpers use proficiency in that Skill, not a manufacturing Competency. The creature mappings, DCs, roll modes, and helper contribution rules remain unchanged. Consumers should read these canonical fields rather than translate historical competency-shaped keys.
 
 ## Implemented route families
 

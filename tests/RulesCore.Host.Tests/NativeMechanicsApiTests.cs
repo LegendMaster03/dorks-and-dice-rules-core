@@ -112,7 +112,6 @@ public sealed class NativeMechanicsApiTests
                      "standardHelpActionApplies":false}},
                  "creatureTypes":[{"key":"dragon","displayName":"Dragon",
                    "skillKey":"skill.survival",
-                   "skillDisplayName":"Survival",
                    "defaultComponents":[{"key":"eye","displayName":"Eye","componentDc":5},
                      {"key":"scale","displayName":"Scale","componentDc":10}]}]}
                 """);

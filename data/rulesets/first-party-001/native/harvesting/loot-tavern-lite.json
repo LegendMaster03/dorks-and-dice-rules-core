@@ -45,7 +45,6 @@
       "key": "aberration",
       "displayName": "Aberration",
       "skillKey": "skill.arcana",
-      "skillDisplayName": "Arcana",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -143,7 +142,6 @@
       "key": "beast",
       "displayName": "Beast",
       "skillKey": "skill.survival",
-      "skillDisplayName": "Survival",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -281,7 +279,6 @@
       "key": "celestial",
       "displayName": "Celestial",
       "skillKey": "skill.religion",
-      "skillDisplayName": "Religion",
       "defaultComponents": [
         {
           "key": "eye",
@@ -369,7 +366,6 @@
       "key": "construct",
       "displayName": "Construct",
       "skillKey": "skill.investigation",
-      "skillDisplayName": "Investigation",
       "defaultComponents": [
         {
           "key": "phial-of-blood",
@@ -437,7 +433,6 @@
       "key": "dragon",
       "displayName": "Dragon",
       "skillKey": "skill.survival",
-      "skillDisplayName": "Survival",
       "defaultComponents": [
         {
           "key": "eye",
@@ -510,7 +505,6 @@
       "key": "elemental",
       "displayName": "Elemental",
       "skillKey": "skill.arcana",
-      "skillDisplayName": "Arcana",
       "defaultComponents": [
         {
           "key": "eye",
@@ -543,7 +537,6 @@
       "key": "fey",
       "displayName": "Fey",
       "skillKey": "skill.arcana",
-      "skillDisplayName": "Arcana",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -681,7 +674,6 @@
       "key": "fiend",
       "displayName": "Fiend",
       "skillKey": "skill.religion",
-      "skillDisplayName": "Religion",
       "defaultComponents": [
         {
           "key": "eye",
@@ -779,7 +771,6 @@
       "key": "giant",
       "displayName": "Giant",
       "skillKey": "skill.medicine",
-      "skillDisplayName": "Medicine",
       "defaultComponents": [
         {
           "key": "flesh",
@@ -832,7 +823,6 @@
       "key": "humanoid",
       "displayName": "Humanoid",
       "skillKey": "skill.medicine",
-      "skillDisplayName": "Medicine",
       "defaultComponents": [
         {
           "key": "eye",
@@ -895,7 +885,6 @@
       "key": "monstrosity",
       "displayName": "Monstrosity",
       "skillKey": "skill.survival",
-      "skillDisplayName": "Survival",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -1033,7 +1022,6 @@
       "key": "ooze",
       "displayName": "Ooze",
       "skillKey": "skill.nature",
-      "skillDisplayName": "Nature",
       "defaultComponents": [
         {
           "key": "phial-of-acid",
@@ -1061,7 +1049,6 @@
       "key": "plant",
       "displayName": "Plant",
       "skillKey": "skill.nature",
-      "skillDisplayName": "Nature",
       "defaultComponents": [
         {
           "key": "phial-of-sap",
@@ -1124,7 +1111,6 @@
       "key": "undead",
       "displayName": "Undead",
       "skillKey": "skill.medicine",
-      "skillDisplayName": "Medicine",
       "defaultComponents": [
         {
           "key": "eye",

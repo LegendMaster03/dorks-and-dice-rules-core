@@ -23,6 +23,25 @@ public sealed class NativeHarvestingResolutionTests
     }
 
     [Fact]
+    public void HarvestingUsesTheCurrentSkillNameWithoutChangingTheProcedure()
+    {
+        using var fixture = new Fixture(skillName: "Field Survival");
+        var resolver = new NativeHarvestingResolver(fixture.Catalog);
+        Assert.Equal("Field Survival", Assert.Single(resolver.GetCatalog(fixture.Catalog.Fingerprint).CreatureTypes).SkillDisplayName);
+        Assert.Equal("Field Survival", resolver.Resolve(fixture.Request()).SkillDisplayName);
+    }
+
+    [Theory]
+    [InlineData("skill.unknown")]
+    [InlineData("monster.demo-dragon")]
+    public void HarvestingRejectsMissingOrNonSkillReferences(string skillKey)
+    {
+        using var fixture = new Fixture(skillKey: skillKey);
+        Assert.Throws<InvalidOperationException>(() =>
+            new NativeHarvestingResolver(fixture.Catalog).GetCatalog(fixture.Catalog.Fingerprint));
+    }
+
+    [Fact]
     public void EditsPreserveExistingOrderAndOverrideOriginWithoutInventingComponents()
     {
         using var fixture = new Fixture();
@@ -103,7 +122,7 @@ public sealed class NativeHarvestingResolutionTests
             Path.Combine(Path.GetTempPath(), "native-harvesting-" + Guid.NewGuid().ToString("N"));
         public NativeCatalogSnapshot Catalog { get; }
 
-        public Fixture()
+        public Fixture(string skillName = "Survival", string skillKey = "skill.survival")
         {
             var directory = Path.Combine(_root, "first-party-001");
             Directory.CreateDirectory(Path.Combine(directory, "native"));
@@ -111,7 +130,7 @@ public sealed class NativeHarvestingResolutionTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(directory, "native", "skill-survival.json"), """
                 {"id":"skill.survival","name":"Survival","kind":"skill","defaultAbility":"wisdom"}
-                """);
+                """.Replace("\"name\":\"Survival\"", "\"name\":" + System.Text.Json.JsonSerializer.Serialize(skillName), StringComparison.Ordinal));
             File.WriteAllText(Path.Combine(directory, "native", "harvesting.json"), """
                 {
                   "id": "procedure.harvesting.loot-tavern-lite",
@@ -133,7 +152,6 @@ public sealed class NativeHarvestingResolutionTests
                   },
                   "creatureTypes": [{
                     "key":"dragon","displayName":"Dragon","skillKey":"skill.survival",
-                    "skillDisplayName":"Survival",
                     "defaultComponents":[
                       {"key":"eye","displayName":"Eye","componentDc":5},
                       {"key":"scale","displayName":"Scale","componentDc":10},
@@ -141,7 +159,7 @@ public sealed class NativeHarvestingResolutionTests
                     ]
                   }]
                 }
-                """);
+                """.Replace("\"skillKey\":\"skill.survival\"", "\"skillKey\":" + System.Text.Json.JsonSerializer.Serialize(skillKey), StringComparison.Ordinal));
             File.WriteAllText(Path.Combine(directory, "native", "dragon.json"), """
                 {"id":"monster.demo-dragon","name":"Dragon Test","kind":"monster",
                  "definition":{"type":{"type":"dragon"},"size":["H"],
