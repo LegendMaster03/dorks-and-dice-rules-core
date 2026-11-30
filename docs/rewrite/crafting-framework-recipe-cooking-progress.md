@@ -1,0 +1,27 @@
+# Recipe Cooking — Workstream G initial implementation
+
+Status: partial development candidate, not an acceptance candidate. Baseline 847a4fce61122ec1d4b3e734b84f1a7f2a710659; Foundation v7. This increment introduces a trusted native immediate checkless ordinary-meal handler, not a complete Cooking subsystem.
+
+## Contract
+
+Register `NativeRecipeCookingProcedure` explicitly with `NativeCraftingFramework`, providing an independently trusted `INativeRecipeCookingEvidence` implementation. The handler selects an exact authorized recipe/technique with procedure ID `recipe-cooking`. The initial descriptor requires one cook with effective Cooking Competency facts (rank zero is permitted) and independently verified knowledge of the selected recipe. Additional competency, knowledge and facility requirements are evaluated through Foundation. The evidence adapter must verify exact recipe/actor/requirement binding and occurrence-specific material facts; it is not a generic authorization bypass.
+
+Authored parameters: `materials` and `products`, validated by the shared Recipe definitions policy. Exactly one final product is supported. Verified root configuration (not authored parameters): `allocations`, `batchId` (nonempty canonical UUID). The host must reserve the batch identity uniquely and reuse it for retries, and atomically commit the Foundation receipt and resource/product changes. Reusable material allocations can represent equipment. No fallback for unknown materials/properties or recipe parameters.
+
+The batch is a standard `NativeCraftingProduct` whose positive quantity represents interchangeable portions. A single batch has one property/quirk projection. No per-portion grants, new inventory, digestion engine, or split transaction is implemented. Wild Cooking can reuse this representation without invoking this procedure, but durable split/consumption accounting and unique effect awards remain integration work. The initial property derivations are authored-reference (reference only), material-property (shared selection, never detached quirk effects), and creator-level (effective Cooking level from verified participant). Storage and consumption references may be retained, not interpreted.
+
+## Policy and references
+
+Heliana v2.02 chapter 5, especially pp. 141–152, supports a distinct graduated culinary outcome policy and a provisional essence-based boon ceiling. The source describes one, two and three permitted boons at rare, very rare and legendary essence respectively; uncommon permits zero. The native culinary bands are therefore 0/0/1/2/3 for no essence/frail/robust/potent/mythic, independently of Enchanting. Deific culinary policy is not authorized by this reference; do not extrapolate it. The lowest check band produces four flaws, not destruction. Both policies are exposed for later checked cooking; this increment does not yet call them from production. No proprietary recipes, effect tables or prose have been imported.
+
+Amuse-Bouche v0.90 demonstrates staged preparation and later competition adjudication. These are not mandatory recipe-cooking stages. Preserve the independent Wild Cooking and Competition ownership boundaries.
+
+## Remaining work / dependencies
+
+- Checked production: verified die/roll mode, native ability projection and effective Cooking level, explicit additional modifier authority, check binding and authored alternative abilities; multi-check outcomes and recipe exceptions.
+- Magical meal production: exact native essence references and expenditure, culinary potency and Quirk resolution, recipe-specific pools, concealed projections and Q-01 durable allowance/source receipts. This candidate rejects native essence use rather than pretending to resolve magical production. The handler is restricted to trusted ordinary definitions; an explicit magical-vs-ordinary product qualification adapter and rarity gates are still required before broader registration.
+- Stages, persistent activity, collaboration, recurring costs, retries and intermediate accounting; I-02 destination eligibility coordination.
+- Portion split, consumption event uniqueness, general item/effect persistence, consumer-authorized character effect eligibility/duration/stacking, authoritative time and storage. The existing NativeOriginPhysiologyProjector covers amphibious/altitude traits, not arbitrary meal digestibility; NativeDailyRationEvaluator handles authenticated ration sufficiency, including substitute resource kinds, not digestive compatibility. NativeConstructSustenancePlan and verified sustenance endpoints already provide distinct fuel semantics; do not infer that a construct can eat biological meals. Character-specific physiology and effect interpretation must stay outside Cooking.
+- Native inventory has harvested raw components and essence identities but the source creature, edible status, quality and freshness are occurrence facts; no assumption follows from a component identity. Recipe-specific meal/ingredient/consumption property definitions require an authored catalog review. No comprehensive catalog is imported here.
+
+Validation: focused tests exercise the actual Foundation route, checkless rank-zero production, ordinary resource accounting, a shared four-portion output, knowledge failure/unavailability, insufficient material, duplicate operation rejection, unsupported parameter rejection, and the provisional numerical policy boundaries. Full CI and all 29 assignment scenarios are required before acceptance.
