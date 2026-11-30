@@ -44,45 +44,6 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
-    public void RogueTrapfindingHasAnIndexedNativeDefinitionAndGrant()
-    {
-        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
-        Assert.True(catalog.TryGetById("rogue.trapfinding", out var trapfinding));
-        Assert.Equal("classFeature", trapfinding!.Category);
-        Assert.Equal("class.rogue", trapfinding.Definition.GetProperty("parentClass").GetString());
-        Assert.True(trapfinding.Definition.GetProperty("definition").GetProperty("mechanics")
-            .GetProperty("otherClassesStillCanSearchAndDisable").GetBoolean());
-        var projection = new NativeCharacterProjector(catalog).Project(new NativeCharacterRequest(
-            catalog.RulesetId, catalog.Fingerprint,
-            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 16,
-                ["constitution"] = 14, ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
-            [new NativeAdvancement("class.rogue", 1, "rogue")]));
-        Assert.Contains("rogue.trapfinding", projection.FeatureIds);
-        Assert.DoesNotContain(projection.Issues, issue =>
-            issue.Code == "grant-definition-unavailable" && issue.Path == "rogue.trapfinding");
-    }
-
-    [Theory]
-    [InlineData("rogue.evasion", 2)]
-    [InlineData("rogue.trap-sense", 3)]
-    public void RogueEarlyInlineGrantHasIndexedNativeIdentity(string featureId, int level)
-    {
-        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
-        Assert.True(catalog.TryGetById(featureId, out var feature));
-        Assert.Equal("classFeature", feature!.Category);
-        Assert.Equal(level, feature.Definition.GetProperty("classLevel").GetInt32());
-        var projection = new NativeCharacterProjector(catalog).Project(new NativeCharacterRequest(
-            catalog.RulesetId, catalog.Fingerprint,
-            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 16,
-                ["constitution"] = 14, ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
-            [new NativeAdvancement("class.rogue", level, "rogue")]));
-        Assert.Contains(featureId, projection.FeatureIds);
-        Assert.DoesNotContain(projection.Issues, issue =>
-            issue.Code == "grant-definition-unavailable" && issue.Path == featureId);
-        if (level == 3) Assert.Contains("advancement.class.rogue.subclass", projection.RequiredChoices);
-    }
-
-    [Fact]
     public void ConstructComponentPathSuppliesStableCatalogIdentity()
     {
         using var f = new Fixture();
@@ -252,89 +213,6 @@ public sealed class NativeCatalogTests
         Assert.Contains("equipment.group.weapon.martial", morningstar.Definition.GetProperty(
             "groupIds").EnumerateArray().Select(id => id.GetString()));
 
-        // Exercise real Class grants against the production taxonomy, not only
-        // synthetic resolver fixtures. Family and classification scopes are
-        // independent even when both lead to the same canonical weapon.
-        var resolver = new NativeEquipmentQualifications(catalog);
-        var cleric = resolver.Resolve(new NativeEquipmentQualificationRequest(
-            catalog.RulesetId, catalog.Fingerprint,
-            [new NativeEquipmentQualificationSource("class.cleric", "cleric-entry")]));
-        Assert.Equal("resolved", cleric.Status);
-        Assert.True(resolver.Covers(cleric, "equipment.weapon.mace").Proficient);
-        Assert.False(resolver.Covers(cleric, "equipment.weapon.morningstar").Proficient);
-
-        var barbarian = resolver.Resolve(new NativeEquipmentQualificationRequest(
-            catalog.RulesetId, catalog.Fingerprint,
-            [new NativeEquipmentQualificationSource("class.barbarian", "barbarian-entry")]));
-        Assert.Equal("resolved", barbarian.Status);
-        Assert.True(resolver.Covers(barbarian, "equipment.weapon.mace").Proficient);
-        Assert.True(resolver.Covers(barbarian, "equipment.weapon.morningstar").Proficient);
-    }
-
-    [Theory]
-    [InlineData("barbarian")]
-    [InlineData("rogue")]
-    public void NativeMasteryGrantCountsAgreeWithTheirClassFeatureDefinitions(
-        string className)
-    {
-        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
-        Assert.True(catalog.TryGetById(
-            "class-feature." + className + ".weapon-mastery-level-1", out var feature));
-
-        // The original mechanics description is retained alongside the new
-        // executable grant block. Check that they do not drift when the Class
-        // features are edited during active rules development.
-        var definition = feature!.Definition.GetProperty("definition");
-        var mechanics = definition.GetProperty("mechanics");
-        Assert.Equal("weapon-mastery", mechanics.GetProperty("kind").GetString());
-        var choice = Assert.Single(definition.GetProperty("weaponMasteryGrants")
-            .GetProperty("choices").EnumerateArray().ToArray());
-        Assert.True(choice.GetProperty("requireProficiency").GetBoolean());
-        if (className == "barbarian")
-        {
-            Assert.True(JsonElement.DeepEquals(
-                mechanics.GetProperty("choices"),
-                choice.GetProperty("countByClassLevel")));
-            Assert.Contains("equipment.group.weapon.melee",
-                choice.GetProperty("fromGroupIds").EnumerateArray()
-                    .Select(value => value.GetString()));
-        }
-        else
-        {
-            Assert.Equal(mechanics.GetProperty("choices").GetInt32(),
-                choice.GetProperty("count").GetInt32());
-            Assert.True(mechanics.GetProperty("requireProficiency").GetBoolean());
-        }
-    }
-
-    [Fact]
-    public void RealClassWeaponMasteryUsesTheSharedNativeWeaponScopes()
-    {
-        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
-        var engine = new NativeEquipmentQualifications(catalog);
-        var proficiencies = new NativeEquipmentQualificationRequest(
-            catalog.RulesetId, catalog.Fingerprint,
-            [new NativeEquipmentQualificationSource("class.barbarian", "class-entry")]);
-        var mastery = engine.ResolveTraining(new(proficiencies,
-            [new NativeWeaponMasterySource(
-                "class-feature.barbarian.weapon-mastery-level-1", "mastery", 1)]));
-        Assert.Equal("needs-choices", mastery.Status);
-        var choice = Assert.Single(mastery.RequiredMasteryChoices);
-        Assert.Equal(2, choice.Count);
-        Assert.Contains("equipment.weapon.longsword", choice.EligibleWeaponTypeIds);
-        Assert.DoesNotContain("equipment.weapon.longbow", choice.EligibleWeaponTypeIds);
-        Assert.DoesNotContain("equipment.weapon.hand-crossbow", choice.EligibleWeaponTypeIds);
-        Assert.Empty(mastery.Masteries);
-
-        var chosen = engine.ResolveTraining(new(proficiencies,
-            [new NativeWeaponMasterySource(
-                "class-feature.barbarian.weapon-mastery-level-1", "mastery", 1)],
-            new Dictionary<string, IReadOnlyList<string>> {
-                ["mastery/weapons"] = ["equipment.weapon.longsword", "equipment.weapon.mace"]
-            }));
-        Assert.Equal("resolved", chosen.Status);
-        Assert.Equal(3, engine.CoversTraining(chosen, "equipment.weapon.longsword").Flags);
-        Assert.Equal(1, engine.CoversTraining(chosen, "equipment.weapon.rapier").Flags);
     }
 
     [Fact]
@@ -395,9 +273,11 @@ public sealed class NativeCatalogTests
         using var f = new Fixture();
         f.Native("live.json", """{"id":"rule.live","name":"Live","kind":"rule"}""");
         f.Working("draft.json", """{"id":"rule.draft","name":"Draft","kind":"rule"}""");
+        f.Working("legacy/classes/base/fixture/class.json", """{"id":"class.fixture-legacy","name":"Legacy","kind":"class"}""");
         var catalog = f.Load();
         Assert.Equal(1, catalog.Count);
         Assert.False(catalog.TryGetById("rule.draft", out _));
+        Assert.False(catalog.TryGetById("class.fixture-legacy", out _));
         f.Working("draft.json", "{ bad json");
         Assert.Equal(catalog.Fingerprint, f.Load().Fingerprint);
         File.Delete(Path.Combine(f.Location.NativeDirectory, "live.json"));

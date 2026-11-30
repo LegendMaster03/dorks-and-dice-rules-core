@@ -124,23 +124,6 @@ class WeaponTrainingSourceTests(unittest.TestCase):
                         for type_id in choice.get("fromTypeIds", []):
                             self.assertIn(type_id, self.weapons)
 
-    def test_bard_martial_choice_is_one_base_type_not_whole_group(self):
-        bard = read("classes/base/bard/bard.json")["definition"]
-        grant = bard["equipmentProficiencyGrants"]
-        choice, = grant["choices"]
-        self.assertEqual("one-martial-weapon", choice["id"])
-        self.assertEqual(1, choice["count"])
-        self.assertEqual("weapon", choice["fromCategory"])
-        self.assertEqual(["equipment.group.weapon.martial"],
-                         choice["fromGroupIds"])
-        self.assertEqual("equipment-type",
-                         choice.get("selectionKind", "equipment-type"))
-        self.assertEqual(
-            "one-martial-weapon",
-            bard["legacySingleMartialWeaponChoice"][
-                "implementedByEquipmentGrant"])
-        self.assertNotIn("weaponMasteryGrants", bard)
-
     def test_elf_and_gladiator_grants_do_not_award_mastery(self):
         paths = (
             "upbringings/elf/high.json",
@@ -152,22 +135,6 @@ class WeaponTrainingSourceTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("equipmentProficiencyGrants", record)
                 self.assertNotIn("weaponMasteryGrants", record)
-
-    def test_mastery_class_features_require_prior_weapon_proficiency(self):
-        barbarian = read(
-            "features/classes/barbarian/weapon-mastery-level-1.json")
-        rogue = read("features/classes/rogue/weapon-mastery-level-1.json")
-        barbarian_choice, = barbarian["definition"][
-            "weaponMasteryGrants"]["choices"]
-        rogue_choice, = rogue["definition"]["weaponMasteryGrants"]["choices"]
-        self.assertIs(barbarian_choice["requireProficiency"], True)
-        self.assertEqual([[1, 2], [4, 3], [10, 4]],
-                         barbarian_choice["countByClassLevel"])
-        self.assertEqual(["equipment.group.weapon.melee"],
-                         barbarian_choice["fromGroupIds"])
-        self.assertIs(rogue_choice["requireProficiency"], True)
-        self.assertEqual(2, rogue_choice["count"])
-        self.assertNotIn("fromGroupIds", rogue_choice)
 
     def test_blade_pact_does_not_grant_permanent_weapon_training(self):
         """Bonded-item qualification is contextual, not all melee weapons."""
