@@ -59,8 +59,10 @@ public sealed class NativeCraftingFramework
                 previous.CommittedConsequenceIds.Any(x => !Id(x)) ||
                 previous.CommittedConsequenceIds.Distinct(StringComparer.Ordinal).Count() != previous.CommittedConsequenceIds.Count ||
                 previous.Intermediates.Count > 128 ||
-                previous.Intermediates.Any(x => !Id(x.InvocationId) || !ProductValid(x.Product) ||
-                    x.Product.Kind != NativeCraftingProductKind.Intermediate) ||
+                previous.Intermediates.Any(x => !Id(x.InvocationId) || !Id(x.ProcedureId) ||
+                    (x.Definition is not null && !ReferenceValid(x.Definition)) || !ProductValid(x.Product) ||
+                    x.Product.Kind != NativeCraftingProductKind.Intermediate ||
+                    !previous.CommittedConsequenceIds.Contains(IntermediateOccurrenceId(x.InvocationId, x.Product.ProductId))) ||
                 previous.Intermediates.Select(x => (x.InvocationId, x.Product.ProductId)).Distinct().Count() != previous.Intermediates.Count)))
             return Stop(NativeCraftingPlanStatus.Unresolved, "activity-or-state-revision-mismatch");
         if (context.Participants.Count > 128 || context.Roles.Count > 256 ||
@@ -115,7 +117,7 @@ public sealed class NativeCraftingFramework
         var poolChanges = new List<NativeCraftingPoolChange>();
         var itemChanges = new List<NativeCraftingItemChange>();
         var intermediateUses = new List<NativeCraftingIntermediateUse>();
-        var intermediate = (previous?.Intermediates ?? []).ToDictionary(x => (x.InvocationId, x.Product.ProductId), x => x.Product);
+        var intermediate = (previous?.Intermediates ?? []).ToDictionary(x => (x.InvocationId, x.Product.ProductId), x => x);
         var consequenceIds = new HashSet<string>(previous?.CommittedConsequenceIds ?? [], StringComparer.Ordinal);
         var pending = new List<NativeCraftingInput>();
         NativeCraftingExecutionKind? rootExecution = null;
@@ -186,7 +188,7 @@ public sealed class NativeCraftingFramework
                     return Fail("invalid-substitution");
                 var scope = new NativeCraftingScope(_catalog, context, recipe, invocation, descriptor, configuration,
                     child => Invoke(child, descriptor),
-                    () => intermediate.Select(p => new NativeCraftingIntermediate(p.Key.Item1, p.Value)).ToArray());
+                    () => intermediate.Values.ToArray());
                 var execution = procedure.DetermineExecution(scope);
                 if (execution is null || !Enum.IsDefined(execution.Value) ||
                     !descriptor.SupportedExecutions.Contains(execution.Value))
@@ -353,18 +355,19 @@ public sealed class NativeCraftingFramework
                 {
                     var key = (use.InvocationId, use.ProductId);
                     if (!Claim(use.UseId) || use.Quantity <= 0 || !intermediate.TryGetValue(key, out var product) ||
-                        product.Quantity < use.Quantity) return Fail("intermediate-use-unresolved-or-duplicate");
-                    if (product.Quantity == use.Quantity) intermediate.Remove(key);
-                    else intermediate[key] = product with { Quantity = product.Quantity - use.Quantity };
+                        product.Product.Quantity < use.Quantity) return Fail("intermediate-use-unresolved-or-duplicate");
+                    if (product.Product.Quantity == use.Quantity) intermediate.Remove(key);
+                    else intermediate[key] = product with { Product = product.Product with { Quantity = product.Product.Quantity - use.Quantity } };
                     intermediateUses.Add(use);
                 }
                 foreach (var product in step.Products.Where(p => p.Kind == NativeCraftingProductKind.Intermediate))
                 {
                     // Stable occurrence identity cannot be regenerated in a later
                     // operation, even after the intermediate has been consumed.
-                    var id = "intermediate:" + invocation.Id + ":" + product.ProductId;
+                    var id = IntermediateOccurrenceId(invocation.Id, product.ProductId);
                     if (!Claim(id) || intermediate.Count >= 128 ||
-                        !intermediate.TryAdd((invocation.Id, product.ProductId), product))
+                        !intermediate.TryAdd((invocation.Id, product.ProductId),
+                            new(invocation.Id, product, descriptor.Id, recipe?.Reference)))
                         return Fail("duplicate-intermediate");
                 }
                 return step;
@@ -386,7 +389,7 @@ public sealed class NativeCraftingFramework
             nextActivity = new(request.ActivityId!, previous is null ? 0 : previous.Revision + 1,
                 evidence[0].ProcedureId, request.Selection.Definition, update.Lifecycle, update.SchemaVersion,
                 update.Progress.Clone(), consequenceIds.Order(StringComparer.Ordinal).ToArray(),
-                intermediate.Select(p => new NativeCraftingIntermediate(p.Key.Item1, p.Value)).ToArray(),
+                intermediate.Values.ToArray(),
                 request.RulesetId, request.Fingerprint, request.CharacterId);
         return new(2, request, context.AuthorityEvidenceId, result.Status, result.Outcome,
             evidence.ToArray(), resolved ? uses.ToArray() : [],
@@ -398,6 +401,9 @@ public sealed class NativeCraftingFramework
             resolved ? intermediateUses.ToArray() : []);
     }
 
+    private static string IntermediateOccurrenceId(string invocationId, string productId) =>
+        "intermediate:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(new[] { invocationId, productId })));
     private static bool ParametersValid(IReadOnlyDictionary<string, JsonElement>? values, NativeCraftingProcedureDescriptor d) =>
         values is null || (values.Count <= 128 && values.All(p => d.ParameterKeys.Contains(p.Key) && DataValid(p.Value)));
     private static bool OptionValid(NativeCraftingRequirementOption o, NativeCraftingProcedureDescriptor d) =>

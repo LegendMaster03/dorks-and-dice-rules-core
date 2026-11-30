@@ -74,7 +74,8 @@ public sealed record NativeCraftingQualificationChoice(string InvocationId, stri
 
 // Procedure-owned progress is a bounded, versioned object. Lifecycle, identity,
 // revision and committed consequence ledger are independently enforced.
-public sealed record NativeCraftingIntermediate(string InvocationId, NativeCraftingProduct Product);
+public sealed record NativeCraftingIntermediate(string InvocationId, NativeCraftingProduct Product,
+    string ProcedureId, NativeCraftingReference? Definition);
 public sealed record NativeCraftingIntermediateUse(string UseId, string InvocationId, string ProductId, long Quantity);
 public sealed record NativeCraftingActivityState(string ActivityId, long Revision,
     string ProcedureId, NativeCraftingReference? Definition, string Lifecycle,
