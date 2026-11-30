@@ -225,22 +225,6 @@
       ]
     },
     {
-      "id": "competency.sculpting",
-      "name": "Sculpting",
-      "kind": "competency",
-      "trainingIdentity": "competency.sculpting",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        }
-      ]
-    },
-    {
       "id": "competency.smithing",
       "name": "Smithing",
       "kind": "competency",

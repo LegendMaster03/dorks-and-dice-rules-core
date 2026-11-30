@@ -148,7 +148,7 @@
     },
     {
       "id": "competency.glassblowing",
-      "name": "Glassblowing",
+      "name": "Glassworking",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
@@ -158,6 +158,11 @@
       },
       "associatedTools": [
         "Glassblower's Tools"
+      ],
+      "associatedAbilities": [
+        "constitution",
+        "dexterity",
+        "intelligence"
       ]
     },
     {
@@ -253,18 +258,11 @@
       },
       "associatedTools": [
         "Potter's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence"
       ]
-    },
-    {
-      "id": "competency.sculpting",
-      "name": "Sculpting",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
     },
     {
       "id": "competency.smithing",
@@ -296,6 +294,9 @@
       },
       "associatedTools": [
         "Mason's Tools"
+      ],
+      "associatedAbilities": [
+        "strength"
       ]
     },
     {
@@ -373,7 +374,6 @@
         "competency.leatherworking",
         "competency.painting",
         "competency.pottery",
-        "competency.sculpting",
         "competency.smithing",
         "competency.stonemasonry",
         "competency.tinkering",
