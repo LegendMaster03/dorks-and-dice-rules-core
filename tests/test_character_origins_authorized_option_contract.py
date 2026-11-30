@@ -44,16 +44,17 @@ class AuthorizedOriginOptionContractTests(unittest.TestCase):
             entry["id"] for entry in read(NATIVE / "competencies.json")["competencies"]
         }
 
-    def test_matrix_anchors_all_five_exclusive_source_choices(self):
+    def test_matrix_anchors_all_six_exclusive_source_choices(self):
         """An example is a reference to one native choice, not a new rule."""
         self.assertEqual(1, self.cases["contractVersion"])
         case_keys = {(case["sourceId"], case["benefitId"])
                      for case in self.cases["choices"]}
-        self.assertEqual(5, len(case_keys))
+        self.assertEqual(6, len(case_keys))
         self.assertEqual({
             ("background.entertainer", "entertainer-performance-method"),
             ("background.guild-merchant", "guild-merchant-professional-choice"),
             ("background.spy", "spy-tradecraft-competency"),
+            ("background.explorer", "explorer-field-competency"),
             ("upbringing.aristocratic", "aristocratic-formative-competency"),
             ("upbringing.street-raised", "street-raised-community-competency"),
         }, case_keys)

@@ -1467,15 +1467,15 @@ public sealed class NativeMechanicsApiTests
         Assert.Contains("equipment.tool.thieves-tools", qualifications);
         Assert.Contains("equipment.weapon.longbow", qualifications);
 
-        selections["background.spy/spy-tradecraft-competency"] = ["forgery"];
+        selections["background.spy/spy-tradecraft-competency"] = ["inscription"];
         (_, body) = await Send(proposal, catalog.Fingerprint);
         result = body.GetProperty("result");
         Assert.DoesNotContain(result.GetProperty("candidateEquipment").GetProperty("qualifications").EnumerateArray(),
             x => x.GetProperty("qualificationId").GetString() == "equipment.tool.thieves-tools");
-        var forgery = Assert.Single(result.GetProperty("candidateGrants").EnumerateArray(),
-            x => x.GetProperty("targetId").GetString() == "competency.forgery");
-        Assert.Equal(1, forgery.GetProperty("ranks").GetInt32());
-        Assert.False(forgery.GetProperty("proficient").GetBoolean());
+        var inscription = Assert.Single(result.GetProperty("candidateGrants").EnumerateArray(),
+            x => x.GetProperty("targetId").GetString() == "competency.inscription");
+        Assert.Equal(1, inscription.GetProperty("ranks").GetInt32());
+        Assert.False(inscription.GetProperty("proficient").GetBoolean());
 
         selections["background.spy/spy-field-skills"] = ["skill.stealth", "skill.stealth"];
         (_, body) = await Send(proposal, catalog.Fingerprint);

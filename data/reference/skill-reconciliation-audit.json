@@ -72,8 +72,8 @@
     },
     {
       "name": "Forgery",
-      "disposition": "native-competency",
-      "nativeCompetency": "competency.forgery"
+      "disposition": "task-specific-resolution",
+      "notes": "Reproduce using the relevant manufacturing Competency; presenting the item as authentic may use Deception."
     },
     {
       "name": "Gather Information",

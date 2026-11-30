@@ -77,7 +77,7 @@ These fields are the minimal contract for future explicit rank-gated feats, feat
 
 ## Existing equipment associations for source conversion
 
-The current **18** native Competencies have **18** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
+The current **16** native Competencies have **16** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
 
 | Associated source equipment | Candidate native Competency |
 | --- | --- |
@@ -88,13 +88,11 @@ The current **18** native Competencies have **18** definitions with named associ
 | Cobbler's Tools | `competency.leatherworking` |
 | Cook's Utensils | `competency.cooking` |
 | Disguise Kit | `competency.disguise` |
-| Forgery Kit | `competency.forgery` |
 | Glassblower's Tools | `competency.glassblowing` |
 | Herbalism Kit | `competency.herbalism` |
 | Jeweler's Tools | `competency.gemcutting` |
 | Leatherworker's Tools | `competency.leatherworking` |
 | Mason's Tools | `competency.stonemasonry` |
-| Navigator's Tools | `competency.navigation` |
 | Poisoner's Kit | `competency.poisoning` |
 | Potter's Tools | `competency.pottery` |
 | Smith's Tools | `competency.smithing` |
@@ -102,7 +100,7 @@ The current **18** native Competencies have **18** definitions with named associ
 | Weaver's Tools | `competency.weaving` |
 | Woodcarver's Tools | `competency.woodworking` |
 
-All current Competencies have named associated equipment. Painter's Supplies remain ordinary equipment without a separate Competency association.
+All current Competencies have named associated equipment. Navigator's Tools are a binary equipment qualification; Forgery Kit is specialized equipment pending reconciliation. Painter's Supplies remain ordinary equipment without a separate Competency association.
 
 **Exception:** Thieves' Tools do not map to a leveled Competency. Their separate binary equipment proficiency can interact with `skill.open-lock` and relevant trap procedures only as specified by the actual equipment/check rules. Do not map Thieves' Tools to Tinkering or a retired Trap Disarming or Locksmithing identity.
 

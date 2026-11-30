@@ -35,7 +35,7 @@ The [physical manipulation review](skill-physical-manipulation-review-20261129.m
 
 ## Competencies
 
-The native catalog contains **18** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
+The native catalog contains **16** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
 
 - **`proficiency`:** binary proficiency as part of the competency itself, not a separately tracked tool proficiency;
 - **`level`:** an independently represented advancement dimension for the same competency;
@@ -52,7 +52,7 @@ The subsequent mineral and ceramic audit retains Stonemasonry (Strength) and Pot
 
 The writing and visual arts audit consolidates Calligraphy and Cartography into Inscription (`competency.inscription`, Dexterity, Intelligence or Wisdom), associated with the proposed combined Inscription Tools. Painting and Bookbinding are retired as independent Competencies; magical painting manufacture uses Inscription, while ordinary visual arts and the former Aristocratic Painting training option are deferred to the Bard/Perform review. Book construction uses applicable methods and techniques. Painter's Supplies remain ordinary equipment, not a Competency association; individual recipes may require them. Navigator's Tools and Navigation remain distinct. Physical item records, pricing and contents of Inscription Tools are deferred to equipment reconciliation; original edition records remain unchanged.
 
-`associatedTools` lists applicable equipment identities such as Alchemist's Supplies, Inscription Tools, Smith's Tools, and Forgery Kit. These names do not create additional training entries or establish possession of an item. Competencies that do not currently have a named tool association are still full competencies.
+`associatedTools` lists applicable equipment identities such as Alchemist's Supplies, Inscription Tools, Smith's Tools, and Inscription Tools. These names do not create additional training entries or establish possession of an item. Competencies that do not currently have a named tool association are still full competencies.
 
 For example:
 
@@ -62,7 +62,7 @@ For example:
 - **Trap construction:** uses the applicable method, materials, equipment, spell or feature for the particular trap; no universal `competency.trapmaking` advancement track remains. Detection, disarming, placement and construction remain distinct activities. The superseded intermediate Trapmaking definition has been removed.
 - **Ship construction:** uses applicable manufacturing methods and vessel-specific rules when they are reconciled. Shipmaking is not a standalone native proficiency/level. The superseded intermediate Shipmaking definition has been removed; *VoidSea* construction, repair, and progression remain deferred to a naval-system review.
 - **Smithing:** one competency, associated with Smith's Tools. Metal weapons and armor can use Smithing where appropriate, while items made using other materials or techniques use their applicable competencies. No universal weapon- or armor-specific advancement track is introduced.
-- **Forgery:** one competency, with Forgery Kit as associated equipment. There is no separate native `skill.forgery` advancement identity or an obligation to retain its intermediate definition.
+- **Forgery:** retired; reproduce an item using the applicable material-specific Competency. Forgery Kit remains an equipment candidate. Navigation is retired; Navigator's Tools is a binary equipment qualification. Applicable Skills resolve navigation.
 - **Lockpicking:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Tinkering or any other manufacturing competency.
 - **Trap disarming:** an activity using the relevant Skill, Competency, equipment, spell, or feature appropriate to the trap. Neither Trap Disarming nor a general Disable Device Skill constitutes a separate native advancement track.
 - **Thieves' Tools:** remain equipment, not a leveled competency. Their proficiency can be granted as a narrow, binary equipment qualification under the shared weapon/armor/shield/tool model. Possession, equipment proficiency, and the Lockpicking Skill remain distinct; their check interaction has not yet been selected.

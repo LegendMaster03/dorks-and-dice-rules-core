@@ -67,8 +67,7 @@ class GoliathUpbringingTests(unittest.TestCase):
         competency = by_id["clan-craft"]
         self.assertEqual("competency-training", competency["grantType"])
         self.assertEqual(1, competency["choiceCount"])
-        self.assertEqual({"competency.cooking", "competency.leatherworking",
-                          "competency.navigation"}, set(competency["chooseOne"]))
+        self.assertEqual({"competency.cooking", "competency.leatherworking"}, set(competency["chooseOne"]))
         self.assertTrue(set(competency["chooseOne"]) <= self.competencies)
 
     def test_giant_foundling_converts_original_cultural_benefits(self):
