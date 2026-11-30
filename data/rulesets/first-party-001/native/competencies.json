@@ -73,6 +73,10 @@
       },
       "associatedTools": [
         "Disguise Kit"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "charisma"
       ]
     },
     {
