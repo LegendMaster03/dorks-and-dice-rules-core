@@ -39,3 +39,7 @@ Human Adaptable Learning is the indexed native Skill rank schedule (four first-l
 ## Approved authored conversion
 
 Each previously proficiency-only Competency benefit is now an explicit +1 level grant. The existing transport fields remain `ranks: 1, proficient: false` until schema cleanup. Existing explicit level grants are unchanged. No blanket conversion of saved character proficiency flags or duplicate-proficiency policies is authorized. The static catalog test checks all authored Origin Competency grants have a positive level and no proficiency; the authorized option matrix has been reconciled.
+
+## Follow-through: active policies and authoring
+
+The experimental duplicate Competency proficiency rule has been removed from the active catalog. The current Origin duplicate-training policy sums explicit level increases from distinct authorized source occurrences, capped by Core. Life Experience authoring now requires positive level grants and rejects proficiency-only or mixed proficiency effects. New supernatural progression authoring rejects SkillRanks and CompetencyProficient characteristics. Legacy stored effect shapes remain readable for provenance but their retired fields do not affect native calculations. Manufacturing still has an explicit qualification/disadvantage dependency in NativeCraftingResolution; replacing that with a level threshold or dropping the penalty requires a procedure-specific design decision. No new threshold is assumed.
