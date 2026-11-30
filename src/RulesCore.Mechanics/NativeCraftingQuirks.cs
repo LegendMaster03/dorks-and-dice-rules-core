@@ -206,11 +206,12 @@ public static class NativeCraftingQuirks
         var capped = false;
         void Enqueue(NativeCraftingQuirkKind kind, int count, IReadOnlyList<(string, string)> ancestors)
         {
-            // Reserve space for already queued boon selections rather than
-            // allocating a fresh allowance to each nested producer.
+            // Do not consume budget for an explicitly skipped selection.
+            // Nested producers share the actual committed-in-plan boon count;
+            // the independent queue/iteration limit bounds skipped requests.
             if (kind == NativeCraftingQuirkKind.Boon)
             {
-                var remaining = Math.Max(0, boonLimit - boonCount - pending.Count(p => p.Kind == kind));
+                var remaining = Math.Max(0, boonLimit - boonCount);
                 if (count > remaining) { capped = true; count = remaining; }
             }
             for (var i = 0; i < count; i++) pending.Enqueue((kind, ancestors));
@@ -247,19 +248,16 @@ public static class NativeCraftingQuirks
                     existing.Any(q => StableId(q.Definition) == identity &&
                         (!rule.Repeatable || !byReference[q.Definition].Repeatable)))
                     continue;
-                if (rule.RequiredConditions is not null)
-                {
-                    if (rule.RequiredConditions.Any(c => conditions?.Any(f => f.Key == c && !f.Value) == true))
-                        continue;
-                    if (rule.RequiredConditions.Any(c => conditions?.Any(f => f.Key == c) != true))
-                        return Fail("quirk-condition-unresolved");
-                }
-                if (rule.MinimumPotency is not null || rule.MaximumPotency is not null)
-                {
-                    if (potency is null) return Fail("quirk-potency-unresolved");
-                    if ((rule.MinimumPotency is int min && potency.Potency < min) ||
-                        (rule.MaximumPotency is int max && potency.Potency > max)) continue;
-                }
+                // Rule out known incompatibilities first. Missing facts matter
+                // only if the rule is still a possible outcome.
+                if (rule.RequiredConditions?.Any(c => conditions?.Any(f => f.Key == c && !f.Value) == true) == true)
+                    continue;
+                if (potency is not null && ((rule.MinimumPotency is int min && potency.Potency < min) ||
+                    (rule.MaximumPotency is int max && potency.Potency > max))) continue;
+                if (rule.RequiredConditions?.Any(c => conditions?.Any(f => f.Key == c) != true) == true)
+                    return Fail("quirk-condition-unresolved");
+                if ((rule.MinimumPotency is not null || rule.MaximumPotency is not null) && potency is null)
+                    return Fail("quirk-potency-unresolved");
                 candidates.Add(rule);
             }
             if (candidates.Select(r => StableId(r.Definition.Reference)).Distinct().Count() != candidates.Count)
