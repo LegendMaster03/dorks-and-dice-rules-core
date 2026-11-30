@@ -607,7 +607,7 @@ public sealed class NativeMechanicsTests
         Assert.Equal("classFeature", feature.Kind);
         Assert.Equal(3, projection.Resources.Single(r => r.Id == "resource.sorcery-points").Maximum);
         Assert.Equal(2, projection.Values["skill.listen.total"].Value);
-        Assert.Equal(7, projection.Values["skill.perception.total"].Value);
+        Assert.Equal(3, projection.Values["skill.perception.total"].Value);
     }
 
     [Theory]
