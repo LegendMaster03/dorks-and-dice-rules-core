@@ -65,8 +65,9 @@ public static class NativeInventoryResolver
             string? typeId = null, category = null, inventoryCategory = null;
             decimal? weight = null;
             bool? attunement = null;
-            if (item.DefinitionId is not null &&
-                catalog.TryGetById(item.DefinitionId, out var entity) && entity is { Category: "item" })
+            var entity = item.DefinitionId is not null &&
+                catalog.TryGetById(item.DefinitionId, out var found) ? found : null;
+            if (entity is { Category: "item" })
             {
                 // Only explicit native facts are used; source-edition AC,
                 // template tags and display names are not interpreted.
@@ -74,7 +75,8 @@ public static class NativeInventoryResolver
                 if (definition.TryGetProperty("inventoryCategory", out var inventoryKind) &&
                     inventoryKind.ValueKind == JsonValueKind.String &&
                     inventoryKind.GetString() is "weapon" or "armor" or "shield" or "tool" or
-                        "ammunition" or "focus" or "gear" or "trade-good" or "food" or "tack")
+                        "ammunition" or "focus" or "gear" or "trade-good" or "food" or "tack" or
+                        "harvest-component" or "essence")
                     inventoryCategory = inventoryKind.GetString();
                 if (definition.TryGetProperty("equipmentTypeId", out var link) &&
                     link.ValueKind == JsonValueKind.String && link.GetString() is { } key &&
@@ -93,6 +95,12 @@ public static class NativeInventoryResolver
                 if (definition.TryGetProperty("requiresAttunement", out var required) &&
                     required.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     attunement = required.GetBoolean();
+            }
+            else if (entity is { Category: "crafting-material" or "construct-material" })
+            {
+                inventoryCategory = "material";
+                // Recipe-unit mass is not an authored inventory-unit mass.
+                // Retain identity, but do not convert or infer its weight.
             }
             else issues.Add(new("item-definition-unresolved", item.OccurrenceId,
                 "No concrete native item definition is available."));

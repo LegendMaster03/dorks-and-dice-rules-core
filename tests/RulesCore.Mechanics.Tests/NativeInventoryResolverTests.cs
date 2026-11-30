@@ -98,6 +98,26 @@ public sealed class NativeInventoryResolverTests
         Assert.Equal("partial", item.Status);
     }
 
+    [Fact]
+    public void HarvestAndEssenceDefinitionsHaveNoInventedWeightOrQualification()
+    {
+        using var f = new Fixture();
+        var result = NativeInventoryResolver.Project(f.Catalog, [
+            new("part", "item.harvest-component.eye", 2, true, false, false),
+            new("essence", "item.crafting-essence.frail", 1, true, false, false),
+            new("material", "crafting-material.test", 2, true, false, false)]);
+        Assert.Equal("partial", result.Status);
+        Assert.Null(result.CarriedWeightPounds);
+        Assert.Equal(new[] { "harvest-component", "essence", "material" },
+            result.Items.Select(item => item.InventoryCategory).ToArray());
+        Assert.All(result.Items, item =>
+        {
+            Assert.Null(item.EquipmentTypeId);
+            Assert.Null(item.UnitWeightPounds);
+        });
+        Assert.DoesNotContain(result.Issues, issue => issue.Code == "item-definition-unresolved");
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _path = Path.Combine(Path.GetTempPath(),
@@ -115,7 +135,10 @@ public sealed class NativeInventoryResolverTests
                   {"id":"equipment.demo","name":"Demo weapon","kind":"equipment-type","equipmentCategory":"weapon","groupIds":[]},
                   {"id":"item.demo","name":"Demo","kind":"item","equipmentTypeId":"equipment.demo","weight":0.5,"weightUnit":"lb","requiresAttunement":false},
                   {"id":"item.zero","name":"Zero","kind":"item","weight":0,"weightUnit":"lb"},
-                  {"id":"item.unqualified","name":"Unqualified weapon","kind":"item","inventoryCategory":"weapon","weight":2,"weightUnit":"lb"}
+                  {"id":"item.unqualified","name":"Unqualified weapon","kind":"item","inventoryCategory":"weapon","weight":2,"weightUnit":"lb"},
+                  {"id":"item.harvest-component.eye","name":"Eye","kind":"item","inventoryCategory":"harvest-component","requiresAttunement":false},
+                  {"id":"item.crafting-essence.frail","name":"Frail Essence","kind":"item","inventoryCategory":"essence","requiresAttunement":false},
+                  {"id":"crafting-material.test","name":"Test material","kind":"crafting-material","massPoundsPerUnit":5}
                 ]
                 """);
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_path, "first-party-001"));
