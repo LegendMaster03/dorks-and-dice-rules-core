@@ -4,11 +4,12 @@ using System.Text.Json;
 namespace RulesCore.Mechanics;
 
 /// <summary>
-/// Native Manufacturing procedure, initial immediate-production increment.
-/// Only explicitly authored, checkless material-to-product recipes are supported.
+/// Native Manufacturing procedure, immediate-production increment.
+/// Supports checkless recipes and singular checked production with explicit policy.
 /// No inventory, activity or event persistence is performed here.
 /// </summary>
-public sealed class NativeManufacturingProcedure : INativeCraftingProcedure
+public sealed class NativeManufacturingProcedure(
+    Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration = null) : INativeCraftingProcedure
 {
     public const string SelectionKey = "manufacturing-materials";
     private static IReadOnlySet<string> Keys(params string[] keys) =>
@@ -18,15 +19,17 @@ public sealed class NativeManufacturingProcedure : INativeCraftingProcedure
         "manufacturing", NativeCraftingSubsystem.Manufacturing,
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
         Keys("competency", "skill-proficiency"),
-        Keys("materials", "products"),
-        Keys("crafter"), Keys(SelectionKey), Keys("competency"), Keys(), [],
+        Keys("materials", "products", "checks", "activity-ability"),
+        Keys("crafter"), Keys(SelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
+            NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey), Keys("competency"), Keys(), [],
         RequiredParticipantRoles: Keys("crafter"),
         ContributionKeys: Keys("production"),
         InheritableParticipantRoles: Keys("crafter"));
 
-    private NativeCraftingRecipeDefinitionPolicy Policy => new(Descriptor);
+    private NativeCraftingRecipeDefinitionPolicy Policy => new(Descriptor, checkMechanics: NativeManufacturingChecks.Schemas);
 
-    private (NativeCraftingMaterialRequirement[] Materials, NativeCraftingRecipeProductDefinition[] Products)?
+    private (NativeCraftingMaterialRequirement[] Materials, NativeCraftingRecipeProductDefinition[] Products,
+        NativeCraftingRecipeCheckDefinition? Check, string? ActivityAbility)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -36,7 +39,10 @@ public sealed class NativeManufacturingProcedure : INativeCraftingProcedure
 
         var policy = Policy;
         var resolved = NativeCraftingRecipeParameters.Resolve(scope,
-            [policy.MaterialRule("materials", required: true), policy.ProductRule("products", required: true)]);
+            [policy.MaterialRule("materials", required: true), policy.ProductRule("products", required: true),
+                policy.CheckRule("checks"),
+                new("activity-ability", JsonValueKind.String, AllowOverride: true,
+                    Validate: v => NativeManufacturingChecks.Ability(v.GetString()))]);
         if (!resolved.Resolved ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingMaterialRequirement[]>(
                 resolved.Values["materials"], out var materials) || materials is null ||
@@ -53,7 +59,24 @@ public sealed class NativeManufacturingProcedure : INativeCraftingProcedure
         // composition must not be accepted and then lost in the product.
         if (materials.Any(m => m.RetainedQuantity != 0))
             return null;
-        return (materials, products);
+        NativeCraftingRecipeCheckDefinition? check = null;
+        if (resolved.Values.TryGetValue("checks", out var checkValue))
+        {
+            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(checkValue,
+                out var checks) || checks is null || checks.Length > 1)
+                return null;
+            check = checks.SingleOrDefault();
+        }
+        var activityAbility = resolved.Values.TryGetValue("activity-ability", out var overrideValue)
+            ? overrideValue.GetString() : null;
+        // A shared check over multiple products, or multiple checks over one
+        // product, requires explicit allocation/quality semantics. No implicit
+        // aggregation, worst-check rule, or batch quirk copying is introduced.
+        if (check is not null && (check.InputKey != NativeManufacturingChecks.CheckKey ||
+                products.Length != 1 || products[0].Quantity != 1) ||
+            check is null && activityAbility is not null)
+            return null;
+        return (materials, products, check, activityAbility);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -127,6 +150,40 @@ public sealed class NativeManufacturingProcedure : INativeCraftingProcedure
                 (_, _) => null);
             if (product is null) return Fail("manufacturing-product-unresolved");
             products.Add(product);
+        }
+        if (definition.Check is { } check)
+        {
+            var attempt = Identity("attempt", input.EventId!, scope.Invocation.Id, check.Id);
+            var result = NativeManufacturingChecks.Resolve(scope, Policy, check, attempt, definition.ActivityAbility);
+            if (result.Status == NativeCraftingPlanStatus.NeedsInput)
+                return new(result.Status, result.Reason, [], [], result.Inputs ?? []);
+            if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is not { } outcome)
+                return Fail(result.Reason);
+            // Default checked Manufacturing consumes the allocated production
+            // inputs on catastrophe. Reusable equipment was never debited.
+            // Other authored consequences remain unsupported in this slice.
+            if (outcome.Catastrophic)
+                return new(NativeCraftingPlanStatus.Resolved, "manufacturing-catastrophic-failure",
+                    plan.Resources, [], [], IntermediateUses: plan.IntermediateUses,
+                    Completion: NativeCraftingCompletionKind.Invocation);
+
+            if (outcome.Boons != 0 || outcome.Flaws != 0)
+            {
+                var configuration = verifiedQuirkConfiguration?.Invoke(scope);
+                if (configuration is null || configuration.Policy is null ||
+                    configuration.Policy.ProcedureId != Descriptor.Id || configuration.Policy.RequiresPotencyEvidence)
+                    return Fail("manufacturing-quirk-policy-unresolved");
+                var quirks = NativeCraftingQuirks.Resolve(scope, products.Single(), outcome,
+                    configuration.Policy, configuration.Rules, attempt,
+                    NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey,
+                    configuration.Eligible, configuration.Excluded, configuration.Conditions,
+                    performer: result.Performer);
+                if (quirks.Status == NativeCraftingPlanStatus.NeedsInput)
+                    return new(quirks.Status, quirks.Reason, [], [], quirks.RequiredInputs);
+                if (quirks.Status != NativeCraftingPlanStatus.Resolved || quirks.Product is null)
+                    return Fail(quirks.Reason);
+                products[0] = quirks.Product;
+            }
         }
         return new(NativeCraftingPlanStatus.Resolved, "manufacturing-completed",
             plan.Resources, products, [], IntermediateUses: plan.IntermediateUses,
