@@ -5,6 +5,7 @@ namespace RulesCore.Mechanics;
 // Internal native extension contracts. These are not HTTP request DTOs or
 // evidence of ownership. Only the authoritative host may construct context.
 public enum NativeCraftingSubsystem { Manufacturing, Enchanting, Cooking }
+public sealed record NativeCraftingRoute(string ProcedureId, NativeCraftingSubsystem Subsystem, bool Deferred);
 public enum NativeCraftingExecutionKind { Immediate, Persistent }
 public enum NativeCraftingPlanStatus { Unresolved, Ineligible, NeedsInput, Resolved, AlreadyCommitted }
 public enum NativeCraftingProductKind { Intermediate, Final, Recovery }

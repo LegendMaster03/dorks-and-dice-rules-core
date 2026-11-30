@@ -31,6 +31,17 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             new HashSet<Guid>()));
     }
 
+    [Theory]
+    [InlineData("manufacturing", NativeCraftingSubsystem.Cooking)]
+    [InlineData("salvaging", NativeCraftingSubsystem.Manufacturing)]
+    public void DeferredOrMismatchedRoutesRemainUnresolved(string id, NativeCraftingSubsystem subsystem)
+    {
+        Recipe("root-recipe", id);
+        var plan = Run(Procedure(id, subsystem, _ => Done([], [Product("final")])));
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
+        Assert.Empty(plan.Products);
+    }
+
     [Fact]
     public void ImmediateResolutionReturnsIndependentProductAndResourceConsequences()
     {

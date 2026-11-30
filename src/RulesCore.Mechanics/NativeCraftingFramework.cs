@@ -6,6 +6,17 @@ namespace RulesCore.Mechanics;
 /// A composed invocation never receives its own operation or commit boundary.</summary>
 public sealed class NativeCraftingFramework
 {
+    // Routing describes the approved architecture, not implemented capabilities.
+    // No registered handler means unavailable; deferred routes cannot execute.
+    public static IReadOnlyList<NativeCraftingRoute> Routes { get; } = Array.AsReadOnly<NativeCraftingRoute>([
+        new("manufacturing", NativeCraftingSubsystem.Manufacturing, false),
+        new("forging", NativeCraftingSubsystem.Manufacturing, false),
+        new("salvaging", NativeCraftingSubsystem.Manufacturing, true),
+        new("enchanting", NativeCraftingSubsystem.Enchanting, false),
+        new("disenchanting", NativeCraftingSubsystem.Enchanting, true),
+        new("recipe-cooking", NativeCraftingSubsystem.Cooking, false),
+        new("wild-cooking", NativeCraftingSubsystem.Cooking, false)
+    ]);
     private readonly NativeCatalogSnapshot _catalog;
     private readonly INativeCraftingAuthority _authority;
     private readonly Dictionary<string, INativeCraftingProcedure> _procedures;
@@ -73,6 +84,9 @@ public sealed class NativeCraftingFramework
                 !_procedures.TryGetValue(recipe.ProcedureId, out var procedure))
                 return Fail("recipe-or-procedure-unavailable");
             var descriptor = procedure.Descriptor;
+            var route = Routes.SingleOrDefault(r => r.ProcedureId == recipe.ProcedureId);
+            if (route is null || route.Deferred || route.Subsystem != descriptor.Subsystem)
+                return Fail("unsupported-procedure-route");
             if (parent is null && descriptor.Execution == NativeCraftingExecutionKind.Persistent && request.ActivityId is null)
                 return Fail("persistent-activity-id-required");
             if (descriptor.RequiredParticipantRoles?.Any(role => !descriptor.ParticipantRoles.Contains(role) ||
@@ -149,7 +163,8 @@ public sealed class NativeCraftingFramework
                 {
                     if (step.Resources.Count != 0 || step.Products.Count != 0 ||
                         step.NextState is not null || step.RequiredInputs.Count == 0 ||
-                        step.RequiredInputs.Any(i => !descriptor.InputKeys.Contains(i.Key)))
+                        step.RequiredInputs.Any(i => !descriptor.InputKeys.Contains(i.Key) || !Id(i.Kind)) ||
+                        step.RequiredInputs.Select(i => i.Key).Distinct(StringComparer.Ordinal).Count() != step.RequiredInputs.Count)
                         return Fail("invalid-interaction");
                     pending.AddRange(step.RequiredInputs.Select(i => i with { Key = invocation.Id + "/" + i.Key }));
                     failure = step;
