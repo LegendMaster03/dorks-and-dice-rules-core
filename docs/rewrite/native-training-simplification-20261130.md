@@ -14,7 +14,7 @@ This draft changes native projection, catalog capabilities, the Competency reduc
 
 ## Required follow-through before merge
 
-- Audit every authored native Skill rank or Competency proficiency grant, choice, prerequisite and duplicate policy. Redesign Adaptable Learning and affected sources individually; do not automatically replace grants with bonuses or levels. Until a replacement is approved, label retired benefits explicitly.
+- Audit every authored native Skill rank or Competency proficiency grant, choice, prerequisite and duplicate policy. Redesign Adaptable Learning individually. Convert authored proficiency-only Competency grants to one explicit level per owner approval; do not convert arbitrary saved records or Skill ranks. Until a replacement is approved, label retired benefits explicitly.
 - Reconcile Life Experiences choice discovery and source validation, manifestation/influence writers, verified training composition, Origin facet metadata, endpoint schemas, and native catalog validation. Remove retired grant pathways and compatibility fields where safe; preserve historical external profiles.
 - Decide migration handling for existing saved records without deleting data or automatically converting retired grants. Explicit allocated Competency levels are retained; levels previously derived only from duplicate proficiency must not be recreated.
 - Integrate Character Sheet input mutation validation, projection, details, editing controls, guidance and saved-state handling. Review any other native consumers.
@@ -22,9 +22,9 @@ This draft changes native projection, catalog capabilities, the Competency reduc
 
 ## Authored content audit (initial indexed catalog search)
 
-The following eight proficiency-only benefit paths require individual reconciliation before a release. They currently confer no level under the new reducer. Do not convert them automatically or present the retired choice as useful.
+The owner approved converting the following eight authored proficiency-only benefit paths to one explicit level on 2026-11-30. All eight have been converted, retaining source identities, choice counts and equipment alternatives.
 
-| Source | Retired benefit |
+| Source | Converted benefit |
 | --- | --- |
 | General Dwarf Upbringing | Crafting Tradition: choose Smithing, Brewing or Stonemasonry |
 | Rock Gnome Upbringing | Tinkering |
@@ -35,3 +35,7 @@ The following eight proficiency-only benefit paths require individual reconcilia
 Existing explicit +1 level benefits in Spy (Disguise, Inscription), Explorer (Inscription), Charlatan (Disguise, Inscription), Guild Artisan (selected guild trade), and Entertainer (Disguise) are retained. Their wording must be updated to use level terminology; no replacement benefit is needed for those explicit increases.
 
 Human Adaptable Learning is the indexed native Skill rank schedule (four first-level, one each subsequent level). It is retired by the draft entitlement projection; its authored trait, inherited grant and public description still require reconciliation. The independently granted Skillful proficiency and Versatile Origin Feat remain distinct and must not be removed. The native duplicate Competency proficiency rule and species/subspecies/upbringing rule still require retirement or correction. The search is not a complete recursive validation of every native entity or schema.
+
+## Approved authored conversion
+
+Each previously proficiency-only Competency benefit is now an explicit +1 level grant. The existing transport fields remain `ranks: 1, proficient: false` until schema cleanup. Existing explicit level grants are unchanged. No blanket conversion of saved character proficiency flags or duplicate-proficiency policies is authorized. The static catalog test checks all authored Origin Competency grants have a positive level and no proficiency; the authorized option matrix has been reconciled.
