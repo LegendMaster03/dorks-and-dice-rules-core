@@ -202,7 +202,7 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         var second = Rule("b");
         var old = Occurrence(manufacturing, "manufacturing", "m");
         var product = Product() with { Quirks = [old], Properties = [Material()] };
-        var proc = ResolveProduct(product, new(13, 3, 0, false),
+        var proc = ResolveProduct(product, new(5, 1, 0, false),
             Policy("enchanting") with { TotalBoonAllowance = 2 }, [manufacturing, first, second],
             eligible: new HashSet<NativeCraftingReference> { first.Definition.Reference, second.Definition.Reference });
         var plan = Supply(proc, (NativeCraftingInputOrigin.VerifiedEvent, 1), (NativeCraftingInputOrigin.VerifiedEvent, 1));
@@ -480,6 +480,44 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         var plan = Supply(proc, (NativeCraftingInputOrigin.VerifiedEvent, 1));
         Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
         Assert.Equal(expected, Assert.Single(Assert.Single(plan.Products).Quirks).Definition.DefinitionId);
+    }
+
+    [Theory]
+    [InlineData(1, "b")]
+    [InlineData(3, "b")]
+    [InlineData(4, "b")]
+    [InlineData(5, "c")]
+    public void ExplicitSubstitutionPreservesTheOriginalWeightedRow(int ticket, string expected)
+    {
+        var a = Rule("a", weight: 3) with {
+            RequiredProperties = new HashSet<NativeCraftingReference> { Ref("absent") },
+            InapplicableFallback = Ref("b") };
+        var b = Rule("b");
+        var c = Rule("c");
+        var plan = Supply(ResolveProduct(Product(), new(5, 1, 0, false), Policy(), [a, b, c]),
+            (NativeCraftingInputOrigin.VerifiedEvent, ticket));
+        Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+        Assert.Equal(expected, Assert.Single(Assert.Single(plan.Products).Quirks).Definition.DefinitionId);
+    }
+
+    [Theory]
+    [InlineData("excluded-target")]
+    [InlineData("cycle")]
+    [InlineData("wrong-classification")]
+    public void FallbackCannotBypassRestrictionsOrCreateCycles(string scenario)
+    {
+        var a = Rule("a", weight: 3) with {
+            RequiredProperties = new HashSet<NativeCraftingReference> { Ref("absent") },
+            InapplicableFallback = Ref("b") };
+        var b = Rule("b");
+        if (scenario == "cycle") b = b with { InapplicableFallback = Ref("a") };
+        if (scenario == "wrong-classification") b = b with { Kind = NativeCraftingQuirkKind.Flaw };
+        var plan = Run(ResolveProduct(Product(), new(5, 1, 0, false), Policy(), [a, b],
+            excluded: scenario == "excluded-target" ? new HashSet<NativeCraftingReference> { Ref("b") } : null));
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
+        Assert.Equal(scenario == "excluded-target" ? "quirk-pool-exhausted" : "invalid-quirk-fallback", plan.Outcome);
+        Assert.Empty(plan.RequiredInputs);
+        Assert.Empty(plan.Products);
     }
 
     [Fact]
