@@ -1,0 +1,20 @@
+name: Basic item source reconciliation candidate
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    if: github.head_ref == 'feature/native-inventory-projection-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Generate candidate and emit exact data
+        run: python3 tools/reconcile_basic_inventory.py --write --emit
+      - name: Validate unchanged native-working boundary
+        run: python3 tools/validate_ruleset_split.py
