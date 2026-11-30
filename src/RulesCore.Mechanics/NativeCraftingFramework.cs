@@ -541,9 +541,11 @@ public sealed class NativeCraftingFramework
                         (selected.ContributionKey is null || c.Key == selected.ContributionKey)).ToArray();
                     var occurrenceInputs = invocationInputs.Where(i => i.Context?.RequirementId == id &&
                         i.Context.RequirementOccurrenceId == occurrence && i.Context.PhaseKey == phaseKey).ToArray();
-                    if (occurrenceInputs.Any(i => i.CharacterId is not null &&
-                        (i.ParticipantRole != selected.ParticipantRole || !participants.Any(p => p.CharacterId == i.CharacterId) ||
-                            (selected.ContributionKey is not null && i.ContributionKey != selected.ContributionKey))))
+                    if (occurrenceInputs.Any(i =>
+                        (selected.ContributionKey is not null && (i.CharacterId is null ||
+                            i.ContributionKey != selected.ContributionKey)) ||
+                        (i.CharacterId is not null &&
+                            (i.ParticipantRole != selected.ParticipantRole || !participants.Any(p => p.CharacterId == i.CharacterId)))))
                     {
                         Fail("requirement-input-participant-mismatch");
                         return new(invocation.Id, id, phase, occurrence, phaseKey, selected,
