@@ -1,0 +1,185 @@
+{
+  "status": "candidate-inventory-facts-only",
+  "sourceScope": "Both edition-local structured SRD catalogs: nonmagical base items, portable gear, tools, ammunition, food, trade goods and tack. Excludes mounts, livestock, vehicles, ships, services, magic items, groups and variant templates.",
+  "counts": {
+    "source5e": 244,
+    "source55e": 216,
+    "canonical": 257,
+    "massResolved": 195,
+    "conflicts": 8,
+    "unknown": 54,
+    "qualificationLinks": 34,
+    "stagedMirrors": 256,
+    "missingWorking": 1
+  },
+  "categories": {
+    "ammunition": 10,
+    "armor": 12,
+    "focus": 12,
+    "food": 8,
+    "gear": 113,
+    "shield": 1,
+    "tack": 7,
+    "tool": 37,
+    "trade-good": 18,
+    "unresolved": 1,
+    "weapon": 38
+  },
+  "renamedSourceIds": {
+    "item.acid-vial": "item.acid",
+    "item.alchemist-s-fire-flask": "item.alchemist-s-fire",
+    "item.antitoxin-vial": "item.antitoxin",
+    "item.basic-poison-vial": "item.basic-poison",
+    "item.ball-bearings-bag-of-1-000": "item.ball-bearings",
+    "item.caltrops-bag-of-20": "item.caltrops",
+    "item.chain-10-feet": "item.chain",
+    "item.costume-clothes": "item.costume",
+    "item.holy-water-flask": "item.holy-water",
+    "item.ink-1-ounce-bottle": "item.ink",
+    "item.iron-spikes-10": "item.iron-spikes",
+    "item.ladder-10-foot": "item.ladder",
+    "item.oil-flask": "item.oil",
+    "item.paper-one-sheet": "item.paper",
+    "item.parchment-one-sheet": "item.parchment",
+    "item.perfume-vial": "item.perfume",
+    "item.pole-10-foot": "item.pole",
+    "item.playing-cards": "item.playing-card-set",
+    "item.rations-1-day": "item.rations",
+    "item.robes": "item.robe",
+    "item.steel-mirror": "item.mirror",
+    "item.two-person-tent": "item.tent",
+    "item.loaf-of-bread": "item.bread-loaf",
+    "item.hunk-of-cheese": "item.cheese-wedge",
+    "baseitem.bolt": "baseitem.crossbow-bolt",
+    "baseitem.bolts-20": "baseitem.crossbow-bolts-20",
+    "baseitem.needle": "baseitem.blowgun-needle",
+    "baseitem.needles-50": "baseitem.blowgun-needles-50",
+    "item.net": "baseitem.net"
+  },
+  "weightConflicts": [
+    {
+      "id": "baseitem.warhammer",
+      "sourceWeights": {
+        "dnd-5e": 2,
+        "dnd-5-5e": 5
+      }
+    },
+    {
+      "id": "item.burglar-s-pack",
+      "sourceWeights": {
+        "dnd-5e": 44.5,
+        "dnd-5-5e": 42
+      }
+    },
+    {
+      "id": "item.diplomat-s-pack",
+      "sourceWeights": {
+        "dnd-5e": 36,
+        "dnd-5-5e": 39
+      }
+    },
+    {
+      "id": "item.dungeoneer-s-pack",
+      "sourceWeights": {
+        "dnd-5e": 61.5,
+        "dnd-5-5e": 55
+      }
+    },
+    {
+      "id": "item.entertainer-s-pack",
+      "sourceWeights": {
+        "dnd-5e": 38,
+        "dnd-5-5e": 58.5
+      }
+    },
+    {
+      "id": "item.explorer-s-pack",
+      "sourceWeights": {
+        "dnd-5e": 59,
+        "dnd-5-5e": 55
+      }
+    },
+    {
+      "id": "item.priest-s-pack",
+      "sourceWeights": {
+        "dnd-5e": 24,
+        "dnd-5-5e": 29
+      }
+    },
+    {
+      "id": "item.scholar-s-pack",
+      "sourceWeights": {
+        "dnd-5e": 10,
+        "dnd-5-5e": 22
+      }
+    }
+  ],
+  "unresolvedWeightIds": [
+    "baseitem.sling",
+    "item.ale-gallon",
+    "item.ale-mug",
+    "item.antitoxin",
+    "item.assassin-s-blood",
+    "item.basic-poison",
+    "item.bell",
+    "item.bread-loaf",
+    "item.burnt-othur-fumes",
+    "item.candle",
+    "item.canvas-1-sq-yd",
+    "item.chalk-1-piece",
+    "item.cheese-wedge",
+    "item.chunk-of-meat",
+    "item.common-wine-bottle",
+    "item.common-wine-pitcher",
+    "item.cotton-cloth-1-sq-yd",
+    "item.crawler-mucus-contact",
+    "item.dice-set",
+    "item.dragonchess-set",
+    "item.drow-poison",
+    "item.emblem",
+    "item.essence-of-ether",
+    "item.fine-wine-bottle",
+    "item.ink",
+    "item.ink-pen",
+    "item.linen-1-sq-yd",
+    "item.magnifying-glass",
+    "item.malice",
+    "item.map",
+    "item.midnight-tears",
+    "item.oil-of-taggit",
+    "item.pale-tincture",
+    "item.paper",
+    "item.parchment",
+    "item.perfume",
+    "item.playing-card-set",
+    "item.purple-worm-poison",
+    "item.sealing-wax",
+    "item.serpent-venom",
+    "item.signal-whistle",
+    "item.signet-ring",
+    "item.silk-1-sq-yd",
+    "item.soap",
+    "item.spider-s-sting",
+    "item.sprig-of-mistletoe",
+    "item.string",
+    "item.three-dragon-ante-set",
+    "item.torpor",
+    "item.totem",
+    "item.trinket",
+    "item.truth-serum",
+    "item.vial",
+    "item.wyvern-poison"
+  ],
+  "categoryConflicts": [
+    {
+      "id": "baseitem.net",
+      "sourceCategories": [
+        "gear",
+        "weapon"
+      ]
+    }
+  ],
+  "withoutStagedMirror": [
+    "baseitem.firearm-bullet"
+  ]
+}

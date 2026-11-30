@@ -84,6 +84,20 @@ public sealed class NativeInventoryResolverTests
         Assert.Equal("invalid", NativeInventoryResolver.Project(f.Catalog, items).Status);
     }
 
+    [Fact]
+    public void PhysicalClassificationDoesNotCreateQualificationIdentity()
+    {
+        using var f = new Fixture();
+        var result = NativeInventoryResolver.Project(f.Catalog,
+            [new("a", "item.unqualified", 1, true, true, false)]);
+        var item = Assert.Single(result.Items);
+        Assert.Equal("weapon", item.InventoryCategory);
+        Assert.Null(item.EquipmentTypeId);
+        Assert.Null(item.EquipmentCategory);
+        Assert.Equal(2m, result.CarriedWeightPounds);
+        Assert.Equal("partial", item.Status);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _path = Path.Combine(Path.GetTempPath(),
@@ -100,7 +114,8 @@ public sealed class NativeInventoryResolverTests
                 [
                   {"id":"equipment.demo","name":"Demo weapon","kind":"equipment-type","equipmentCategory":"weapon","groupIds":[]},
                   {"id":"item.demo","name":"Demo","kind":"item","equipmentTypeId":"equipment.demo","weight":0.5,"weightUnit":"lb","requiresAttunement":false},
-                  {"id":"item.zero","name":"Zero","kind":"item","weight":0,"weightUnit":"lb"}
+                  {"id":"item.zero","name":"Zero","kind":"item","weight":0,"weightUnit":"lb"},
+                  {"id":"item.unqualified","name":"Unqualified weapon","kind":"item","inventoryCategory":"weapon","weight":2,"weightUnit":"lb"}
                 ]
                 """);
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_path, "first-party-001"));

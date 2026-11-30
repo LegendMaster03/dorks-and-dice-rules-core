@@ -436,13 +436,15 @@
     "baseitem.longsword": {
       "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
       "sourceBaselineStatus": "retained-native-definition",
-      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
       "changedPaths": [
         "/definition",
         "/equipmentTypeId",
+        "/inventoryCategory",
         "/kind",
         "/requiresAttunement",
         "/sourceReference",
+        "/srdReferences",
         "/status",
         "/weight",
         "/weightUnit"
@@ -451,13 +453,15 @@
     "baseitem.shield": {
       "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
       "changedPaths": [
         "/candidateDefinitions",
         "/equipmentTypeId",
+        "/inventoryCategory",
         "/kind",
         "/requiresAttunement",
         "/sourceReference",
+        "/srdReferences",
         "/status",
         "/weight",
         "/weightUnit"
@@ -466,13 +470,15 @@
     "baseitem.chain-mail": {
       "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
       "changedPaths": [
         "/candidateDefinitions",
         "/equipmentTypeId",
+        "/inventoryCategory",
         "/kind",
         "/requiresAttunement",
         "/sourceReference",
+        "/srdReferences",
         "/status",
         "/weight",
         "/weightUnit"
@@ -481,13 +487,15 @@
     "baseitem.leather-armor": {
       "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
       "changedPaths": [
         "/candidateDefinitions",
         "/equipmentTypeId",
+        "/inventoryCategory",
         "/kind",
         "/requiresAttunement",
         "/sourceReference",
+        "/srdReferences",
         "/status",
         "/weight",
         "/weightUnit"
@@ -1069,6 +1077,3844 @@
       "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/description"
+      ]
+    },
+    "baseitem.alchemist-s-supplies": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.arrow": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.arrows-20": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.bagpipes": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.battleaxe": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.blowgun": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.blowgun-needle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.blowgun-needles-50": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.breastplate": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.brewer-s-supplies": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.calligrapher-s-supplies": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.carpenter-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.cartographer-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.chain-shirt": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.club": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.cobbler-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.cook-s-utensils": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.crossbow-bolt": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.crossbow-bolts-20": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.crystal": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.dagger": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.dart": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.drum": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.dulcimer": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.firearm-bullets-10": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.flail": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.flute": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.glaive": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.glassblower-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.greataxe": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.greatclub": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.greatsword": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.halberd": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.half-plate-armor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.hand-crossbow": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.handaxe": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.heavy-crossbow": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.hide-armor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.horn": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.javelin": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.jeweler-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.lance": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.leatherworker-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.light-crossbow": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.light-hammer": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.longbow": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.lute": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.lyre": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.mace": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.mason-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.maul": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.morningstar": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.musket": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.net": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.orb": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.padded-armor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.painter-s-supplies": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.pan-flute": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.pike": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.pistol": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.plate-armor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.potter-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.quarterstaff": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.rapier": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.ring-mail": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.rod": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.scale-mail": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.scimitar": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.shawm": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.shortbow": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.shortsword": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.sickle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.sling": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "baseitem.sling-bullet": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.sling-bullets-20": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.smith-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.spear": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.splint-armor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.staff": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.studded-leather-armor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.tinker-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.trident": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.viol": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.wand": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.war-pick": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.warhammer": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "baseitem.weaver-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.whip": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.woodcarver-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.wooden-staff": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.abacus": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.acid": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.alchemist-s-fire": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.ale-gallon": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.ale-mug": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.amulet": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.antitoxin": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.assassin-s-blood": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.backpack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.ball-bearing": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.ball-bearings": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.barrel": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.basic-poison": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.basket": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.bedroll": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.bell": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.bit-and-bridle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.blanket": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.block-and-tackle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.book": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.bread-loaf": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.bucket": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.bullseye-lantern": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.burglar-s-pack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.burnt-othur-fumes": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.caltrop": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.caltrops": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.candle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.canvas-1-sq-yd": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.chain": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.chalk-1-piece": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.cheese-wedge": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.chest": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.chunk-of-meat": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.cinnamon": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.climber-s-kit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.cloves": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.common-clothes": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.common-wine-bottle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.common-wine-pitcher": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.component-pouch": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.copper": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.costume": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.cotton-cloth-1-sq-yd": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.crawler-mucus-contact": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.crossbow-bolt-case": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.crowbar": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.dice-set": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.diplomat-s-pack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.disguise-kit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.dragonchess-set": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.drow-poison": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.dungeoneer-s-pack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.emblem": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.entertainer-s-pack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.essence-of-ether": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.exotic-saddle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.explorer-s-pack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.feed-per-day": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.fine-clothes": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.fine-wine-bottle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.fishing-tackle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.flask": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.flour": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.forgery-kit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.ginger": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.glass-bottle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.gold": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.grappling-hook": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.hammer": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.healer-s-kit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.hempen-rope-50-feet": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.herbalism-kit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.holy-water": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.hooded-lantern": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.hourglass": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.hunting-trap": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.ink": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.ink-pen": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.iron": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.iron-pot": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.iron-spike": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.iron-spikes": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.jug": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.ladder": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.lamp": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.linen-1-sq-yd": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.lock": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.magnifying-glass": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.malice": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.manacles": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.map": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.map-or-scroll-case": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.merchant-s-scale": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.mess-kit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.midnight-tears": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.military-saddle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.miner-s-pick": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.mirror": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.navigator-s-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.oil": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.oil-of-taggit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.pack-saddle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.pale-tincture": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.paper": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.parchment": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.pepper": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.perfume": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.pitcher": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.piton": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.platinum": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.playing-card-set": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.poisoner-s-kit": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.pole": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.portable-ram": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.pouch": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.priest-s-pack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.purple-worm-poison": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.quiver": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.rations": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.reliquary": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.riding-saddle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.robe": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.rope": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.sack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.saddlebags": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.saffron": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.salt": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.scholar-s-pack": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.sealing-wax": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.serpent-venom": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.shovel": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.signal-whistle": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.signet-ring": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.silk": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.silk-1-sq-yd": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.silk-rope-50-feet": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.silver": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.sledgehammer": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.soap": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.spellbook": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.spider-s-sting": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.sprig-of-mistletoe": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.spyglass": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.string": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.tankard": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.tent": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.thieves-tools": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.three-dragon-ante-set": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.tinderbox": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.torch": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.torpor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.totem": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.traveler-s-clothes": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.trinket": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.truth-serum": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.vial": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.waterskin": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.wheat": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.whetstone": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "item.wyvern-poison": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weightResolution"
+      ]
+    },
+    "item.yew-wand": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "changedPaths": [
+        "/definition",
+        "/inventoryCategory",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/srdReferences",
+        "/status",
+        "/weight",
+        "/weightUnit"
       ]
     }
   },

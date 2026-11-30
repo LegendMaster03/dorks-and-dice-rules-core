@@ -13,7 +13,7 @@ public sealed record NativeInventoryOccurrenceInput(
 public sealed record NativeInventoryItemProjection(
     string OccurrenceId, string? DefinitionId, string? EquipmentTypeId,
     string? EquipmentCategory, decimal? UnitWeightPounds, bool? RequiresAttunement,
-    bool? EffectiveCarried, string Status);
+    bool? EffectiveCarried, string Status, string? InventoryCategory = null);
 
 public sealed record NativeInventoryProjection(
     string Status, IReadOnlyList<NativeInventoryItemProjection> Items,
@@ -62,7 +62,7 @@ public static class NativeInventoryResolver
         foreach (var item in occurrences)
         {
             var issueStart = issues.Count;
-            string? typeId = null, category = null;
+            string? typeId = null, category = null, inventoryCategory = null;
             decimal? weight = null;
             bool? attunement = null;
             if (item.DefinitionId is not null &&
@@ -71,6 +71,11 @@ public static class NativeInventoryResolver
                 // Only explicit native facts are used; source-edition AC,
                 // template tags and display names are not interpreted.
                 var definition = entity.Definition;
+                if (definition.TryGetProperty("inventoryCategory", out var inventoryKind) &&
+                    inventoryKind.ValueKind == JsonValueKind.String &&
+                    inventoryKind.GetString() is "weapon" or "armor" or "shield" or "tool" or
+                        "ammunition" or "focus" or "gear" or "trade-good" or "food" or "tack")
+                    inventoryCategory = inventoryKind.GetString();
                 if (definition.TryGetProperty("equipmentTypeId", out var link) &&
                     link.ValueKind == JsonValueKind.String && link.GetString() is { } key &&
                     catalog.TryGetById(key, out var type) && type is { Category: "equipment-type" } &&
@@ -120,7 +125,8 @@ public static class NativeInventoryResolver
             else if (carried == true)
                 total += weight!.Value * item.Quantity;
             results.Add(new(item.OccurrenceId, item.DefinitionId, typeId, category,
-                weight, attunement, carried, issues.Count == issueStart ? "resolved" : "partial"));
+                weight, attunement, carried, issues.Count == issueStart ? "resolved" : "partial",
+                inventoryCategory ?? category));
         }
 
         return new(issues.Count == 0 ? "resolved" : "partial", results,
