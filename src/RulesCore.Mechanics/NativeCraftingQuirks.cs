@@ -17,7 +17,7 @@ public sealed record NativeCraftingQuirkRule(
     IReadOnlySet<string>? RequiredConditions = null,
     IReadOnlyList<string>? SecondaryOptions = null,
     NativeCraftingReference? SecondaryEffect = null,
-    NativeCraftingQuirkSelectionMode SecondaryMode = NativeCraftingQuirkSelectionMode.AuthorizedChoice,
+    NativeCraftingQuirkSelectionMode SecondaryMode = NativeCraftingQuirkSelectionMode.WeightedEvent,
     int AdditionalBoons = 0, int AdditionalFlaws = 0);
 
 public sealed record NativeCraftingQuirkPolicy(string Id, string ProcedureId, string Pool,
@@ -58,6 +58,8 @@ public static class NativeCraftingQuirks
         rule.Definition.EffectDefinitions.Distinct().Count() == rule.Definition.EffectDefinitions.Count &&
         (rule.RequiredProperties is null || rule.RequiredProperties.All(ValidReference)) &&
         (rule.ForbiddenProperties is null || rule.ForbiddenProperties.All(ValidReference)) &&
+        (rule.RequiredProperties is null || rule.ForbiddenProperties is null ||
+            !rule.RequiredProperties.Overlaps(rule.ForbiddenProperties)) &&
         (rule.RequiredConditions is null || rule.RequiredConditions.All(Id)) &&
         (rule.SecondaryOptions is null ? rule.SecondaryEffect is null :
             rule.SecondaryOptions.Count is > 0 and <= 128 && rule.SecondaryOptions.All(Id) &&
@@ -137,6 +139,9 @@ public static class NativeCraftingQuirks
             product.RecoverySourceId, Properties = product.Properties.OrderBy(p => p.PropertyId, StringComparer.Ordinal).ToArray(),
             Quirks = product.Quirks.OrderBy(q => q.OccurrenceId, StringComparer.Ordinal).ToArray() });
         var byReference = rules.ToDictionary(r => r.Definition.Reference);
+        if ((recipeEligible is not null && recipeEligible.Any(r => !ValidReference(r) || !byReference.ContainsKey(r))) ||
+            (excluded is not null && excluded.Any(r => !ValidReference(r) || !byReference.ContainsKey(r))))
+            return Fail("invalid-quirk-pool-restriction");
         // Do not infer a previous quirk's classification from its name.
         if (product.Quirks.Any(q => !byReference.ContainsKey(q.Definition)))
             return Fail("existing-quirk-definition-unavailable");
