@@ -602,6 +602,60 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         };
     }
 
+    [Theory]
+    [InlineData("success", NativeCraftingPlanStatus.Resolved, true)]
+    [InlineData("failed-check", NativeCraftingPlanStatus.Resolved, false)]
+    [InlineData("retry-blocked", NativeCraftingPlanStatus.Ineligible, null)]
+    [InlineData("retry-unknown", NativeCraftingPlanStatus.Unresolved, null)]
+    [InlineData("retry-permitted", NativeCraftingPlanStatus.Resolved, true)]
+    [InlineData("wrong-origin", NativeCraftingPlanStatus.Ineligible, null)]
+    [InlineData("unknown-origin", NativeCraftingPlanStatus.Unresolved, null)]
+    public void RelicAssemblyUsesMatchingHoldingsAndConditionalRetry(
+        string scenario, NativeCraftingPlanStatus expected, bool? assembled)
+    {
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement>());
+        var procedure = new Procedure(Descriptor([], []), scope =>
+        {
+            // Synthetic independently verified check and history evidence.
+            // The helper must ignore the caller's legacy aggregate fragment list.
+            var attempt = new NativeRelicAssemblyRequest(
+                new("site-a", false, null, 2,
+                    [new("unrelated-site", true, 100)], true, true, true, 2),
+                HistoryCheckTotal: scenario == "failed-check" ? 10 : 16,
+                PreviousAttemptFailed: scenario.StartsWith("retry-", StringComparison.Ordinal),
+                AdditionalMatchingFragmentsSinceFailure: scenario == "retry-unknown" ? null :
+                    scenario == "retry-permitted" ? 1 : 0);
+            var relic = NativeCraftingRecipeRelic.Resolve(scope, attempt, [Ore],
+                [new("fragments", "fragment-use", "ore", 2)], allocation =>
+                    scenario == "unknown-origin" ? null : new(allocation.MaterialId,
+                        allocation.ProducerInvocationId, Ore, "fragment-origin",
+                        ProvenanceIds: [scenario == "wrong-origin" ? "site-b" : "site-a"]));
+            Assert.Equal(assembled, relic.Assembled);
+            if (relic.Status != NativeCraftingPlanStatus.Resolved)
+            {
+                Assert.Null(relic.Materials);
+                return Stop(relic.Status, relic.Reasons.First());
+            }
+            // Authored fixture policy retains fragments on confirmed failure.
+            return new(NativeCraftingPlanStatus.Resolved, relic.Assembled == true ? "restored" : "failed",
+                relic.Assembled == true ? relic.Materials!.Resources : [],
+                relic.Assembled == true ? [new("relic", Ref("relic"), 1, NativeCraftingProductKind.Final, [], [])] : [],
+                [], Completion: NativeCraftingCompletionKind.Invocation);
+        });
+        var plan = new NativeCraftingFramework(_catalog, _authority, [procedure]).Resolve(_request);
+        Assert.Equal(expected, plan.Status);
+        if (assembled == true)
+        {
+            Assert.Equal(2L, Assert.Single(plan.Resources).ConsumedQuantity);
+            Assert.Single(plan.Products);
+        }
+        else
+        {
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.Products);
+        }
+    }
+
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
         new("manufacturing", NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
