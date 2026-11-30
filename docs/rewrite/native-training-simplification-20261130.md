@@ -19,3 +19,19 @@ This draft changes native projection, catalog capabilities, the Competency reduc
 - Decide migration handling for existing saved records without deleting data or automatically converting retired grants. Explicit allocated Competency levels are retained; levels previously derived only from duplicate proficiency must not be recreated.
 - Integrate Character Sheet input mutation validation, projection, details, editing controls, guidance and saved-state handling. Review any other native consumers.
 - Replace tests asserting retired behavior with tests of the approved current mechanics. Verify all applicable CI and integrated browser tests against exact coordinated revisions. This initial branch is not merge-ready.
+
+## Authored content audit (initial indexed catalog search)
+
+The following eight proficiency-only benefit paths require individual reconciliation before a release. They currently confer no level under the new reducer. Do not convert them automatically or present the retired choice as useful.
+
+| Source | Retired benefit |
+| --- | --- |
+| General Dwarf Upbringing | Crafting Tradition: choose Smithing, Brewing or Stonemasonry |
+| Rock Gnome Upbringing | Tinkering |
+| General Goliath Upbringing | Clan Craft: choose Cooking or Leatherworking |
+| Street-Raised Upbringing | Disguise, Cooking and Inscription branches of mixed choice (three paths) |
+| Aristocratic Upbringing | Inscription and Cooking branches of mixed choice (two paths) |
+
+Existing explicit +1 level benefits in Spy (Disguise, Inscription), Explorer (Inscription), Charlatan (Disguise, Inscription), Guild Artisan (selected guild trade), and Entertainer (Disguise) are retained. Their wording must be updated to use level terminology; no replacement benefit is needed for those explicit increases.
+
+Human Adaptable Learning is the indexed native Skill rank schedule (four first-level, one each subsequent level). It is retired by the draft entitlement projection; its authored trait, inherited grant and public description still require reconciliation. The independently granted Skillful proficiency and Versatile Origin Feat remain distinct and must not be removed. The native duplicate Competency proficiency rule and species/subspecies/upbringing rule still require retirement or correction. The search is not a complete recursive validation of every native entity or schema.
