@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace RulesCore.Mechanics;
 
 public enum NativeCraftingQuirkTransformation { Replace, AuthorizedAddition }
@@ -18,7 +20,7 @@ public static class NativeCraftingQuirkReworking
         IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
         IReadOnlySet<NativeCraftingReference>? excluded = null,
         IReadOnlyDictionary<string, bool>? conditions = null,
-        NativeCraftingInputBinding? performer = null)
+        NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null)
     {
         NativeCraftingQuirkReworkResult Fail(string reason) =>
             new(NativeCraftingPlanStatus.Unresolved, reason, null, []);
@@ -26,7 +28,8 @@ public static class NativeCraftingQuirkReworking
             !NativeCraftingQuirks.Id(changeId) || expectedRevision < 0 || policy is null ||
             replaceOccurrences is null || !Enum.IsDefined(transformation) ||
             replaceOccurrences.Any(id => !NativeCraftingQuirks.Id(id)) ||
-            (transformation == NativeCraftingQuirkTransformation.AuthorizedAddition && replaceOccurrences.Count != 0))
+            (transformation == NativeCraftingQuirkTransformation.AuthorizedAddition && replaceOccurrences.Count != 0) ||
+            (transformation == NativeCraftingQuirkTransformation.Replace && replaceOccurrences.Count == 0))
             return Fail("invalid-quirk-transformation");
         var matches = scope.Context.ExistingItems.Where(i => i.HoldingId == holdingId).ToArray();
         if (matches.Length != 1 || matches[0].Revision != expectedRevision ||
@@ -51,8 +54,17 @@ public static class NativeCraftingQuirkReworking
             Properties = original.Properties.Where(p => !replaceOccurrences.Contains(p.SourceOccurrenceId)).ToArray(),
             Quirks = original.Quirks.Where(q => !replaceOccurrences.Contains(q.OccurrenceId)).ToArray()
         };
+        // Bind random/choice evidence to the exact existing item revision and
+        // replacement authorization, not merely the retained item projection.
+        var reworkBinding = new NativeCraftingInputBinding(performer?.ParticipantRole,
+            performer?.CharacterId, performer?.ContributionKey,
+            new NativeCraftingInputContext(performer?.Context?.RequirementId,
+                performer?.Context?.RequirementOccurrenceId, performer?.Context?.PhaseKey,
+                JsonSerializer.SerializeToElement(new { holdingId, expectedRevision, changeId,
+                    transformation, replaceOccurrences = replaceOccurrences.Order(StringComparer.Ordinal).ToArray(),
+                    priorContext = performer?.Context?.MechanicalContext })));
         var result = NativeCraftingQuirks.Resolve(scope, retained, outcome, policy, rules,
-            attemptId, selectionInputKey, secondaryInputKey, recipeEligible, excluded, conditions, performer);
+            attemptId, selectionInputKey, secondaryInputKey, recipeEligible, excluded, conditions, reworkBinding, potency);
         if (result.Status != NativeCraftingPlanStatus.Resolved || result.Catastrophic || result.Product is null)
             return new(result.Status, result.Reason, null, result.RequiredInputs, result.Catastrophic);
         if (result.Product.Quirks.Any(q => replaceOccurrences.Contains(q.OccurrenceId)))
