@@ -16,14 +16,16 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "manifest.json"),
             """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
         File.WriteAllText(Path.Combine(folder, "native", "items.json"),
-            """[
+            """
+            [
             {"id":"item.crafting-essence.frail","name":"Frail","kind":"item","inventoryCategory":"essence","essenceGrade":"frail"},
             {"id":"item.crafting-essence.robust","name":"Robust","kind":"item","inventoryCategory":"essence","essenceGrade":"robust"},
             {"id":"item.crafting-essence.potent","name":"Potent","kind":"item","inventoryCategory":"essence","essenceGrade":"potent"},
             {"id":"item.crafting-essence.mythic","name":"Mythic","kind":"item","inventoryCategory":"essence","essenceGrade":"mythic"},
             {"id":"item.crafting-essence.deific","name":"Deific","kind":"item","inventoryCategory":"essence","essenceGrade":"deific"},
             {"id":"item.fake","name":"Frail","kind":"item","inventoryCategory":"essence","essenceGrade":"frail"}
-            ]""");
+            ]
+            """);
         File.WriteAllText(Path.Combine(folder, "native", "skills.json"),
             """{"id":"skill.demo","name":"Demo","kind":"skill","defaultAbility":"wisdom"}""");
         _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
