@@ -57,6 +57,7 @@ public static class NativeCraftingRecipeAttendance
         NativeCraftingRecipeAttendanceResult Fail(string issue) =>
             new(NativeCraftingPlanStatus.Unresolved, null, null, [], issue);
         if (!ValidPolicy(policy) || start < 0 || end <= start || !Id(inputKey) || !Id(stageId) ||
+            (previousEnd is null && (previous.ActiveLabor != 0 || previous.Elapsed != 0)) ||
             (previousEnd is long cursor && (cursor < 0 || start < cursor ||
                 (policy.RequireContinuous && start != cursor))) ||
             actors.Count > 128)

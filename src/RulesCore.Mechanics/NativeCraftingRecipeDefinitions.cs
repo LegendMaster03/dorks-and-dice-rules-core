@@ -12,7 +12,7 @@ public sealed record NativeCraftingRecipeCheckDefinition(string Id, string Input
     string ParticipantRole, NativeCraftingRecipeMechanic Mechanic, string? ContributionKey = null);
 
 public sealed record NativeCraftingRecipePropertyDefinition(string Id, NativeCraftingReference Definition,
-    NativeCraftingRecipeMechanic Derivation);
+    NativeCraftingRecipeMechanic Derivation, bool Dynamic = false);
 
 public sealed record NativeCraftingRecipeProductDefinition(string Id, NativeCraftingReference Definition,
     long Quantity, NativeCraftingProductKind Kind,
@@ -39,7 +39,8 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
     IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? checkMechanics = null,
     IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? propertyMechanics = null,
     IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? failureMechanics = null,
-    IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? retryMechanics = null)
+    IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? retryMechanics = null,
+    IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? dynamicCreatorPropertyMechanics = null)
 {
     public NativeCraftingParameterRule MaterialRule(string key, bool required = false, bool allowOverride = false,
         JsonElement? defaultValue = null) =>
@@ -144,13 +145,15 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
         var properties = new List<NativeCraftingProperty>();
         foreach (var authored in definition.Properties ?? [])
         {
-            var parameters = Mechanic(authored.Derivation, propertyMechanics);
+            var parameters = Mechanic(authored.Derivation,
+                authored.Dynamic ? dynamicCreatorPropertyMechanics : propertyMechanics);
             if (parameters is null) return null;
             var property = resolveProperty(authored, parameters);
             if (property is null || property.PropertyId != authored.Id ||
                 property.Definition != authored.Definition || !Id(property.SourceOccurrenceId) ||
                 (property.Value is { } value && (value.ValueKind == JsonValueKind.Undefined ||
-                    value.GetRawText().Length > 65536)))
+                    value.GetRawText().Length > 65536)) ||
+                (authored.Dynamic && NativeCraftingRecipeCreatorProperties.ReadBinding(property, authored) is null))
                 return null;
             properties.Add(property with { Value = property.Value?.Clone() });
         }
@@ -163,7 +166,8 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
         if (properties.Count > 128) return false;
         var ids = new HashSet<string>(StringComparer.Ordinal);
         return properties.All(p => p is not null && Id(p.Id) && ids.Add(p.Id) &&
-            ReferenceValid(p.Definition) && Mechanic(p.Derivation, propertyMechanics) is not null);
+            ReferenceValid(p.Definition) && Mechanic(p.Derivation,
+                p.Dynamic ? dynamicCreatorPropertyMechanics : propertyMechanics) is not null);
     }
 
     private static NativeCraftingParameterResult? Mechanic(NativeCraftingRecipeMechanic? mechanic,

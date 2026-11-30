@@ -414,6 +414,11 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         Assert.Equal(1, setupChecks);
         Commit(end);
         Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, framework.Resolve(end.Request).Status);
+        // A fresh operation identity is not permission to repeat a terminal completion.
+        var repeatedCompletion = RunOperation(new(terminal, "period-4"), "after-close", NativeCraftingPlanStatus.Unresolved);
+        Assert.Empty(repeatedCompletion.Resources);
+        Assert.Empty(repeatedCompletion.Products);
+        Assert.Null(repeatedCompletion.NextActivity);
 
         NativeCraftingPlan RunOperation(Operation operation, string occurrence,
             NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Resolved)
@@ -460,6 +465,7 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
 
     private static IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanOperation(NativeCraftingScope scope)
     {
+        if (scope.Context.Activity?.Lifecycle == "closed") return null;
         var verified = ReadOperation(scope, true);
         var stages = ReadStages(scope);
         return verified is { } value && stages is not null ? Checkpoints(value.Operation, value.Occurrence,
@@ -503,6 +509,8 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
 
     private static NativeCraftingStep ResolveOperation(NativeCraftingScope scope)
     {
+        if (scope.Context.Activity?.Lifecycle == "closed")
+            return Stop(NativeCraftingPlanStatus.Unresolved, "closed-activity");
         var verified = ReadOperation(scope, false);
         if (verified is not { } value) return Stop(NativeCraftingPlanStatus.Unresolved, "operation");
         var operation = value.Operation;
@@ -868,6 +876,131 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         }
         else Assert.Empty(result.Products);
         if (expected != NativeCraftingPlanStatus.Resolved) Assert.Empty(result.ConsumedInputs ?? []);
+    }
+
+    [Theory]
+    [InlineData("native", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("table", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("foreign-scope", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("stale", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("unauthorized", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("unsupported", NativeCraftingPlanStatus.Unresolved)]
+    public void NativeAndVerifiedTableRecipeDataResolveThroughSameRepresentation(
+        string scenario, NativeCraftingPlanStatus expected)
+    {
+        var reference = scenario == "native" ? Ref("recipe") : Recipe;
+        _request = _request with { Selection = new(Definition: reference) };
+        var descriptor = Descriptor(["quantity"], []);
+        NativeCraftingParameterRule[] rules = [new("quantity", JsonValueKind.Number, true,
+            Validate: v => v.TryGetInt32(out var quantity) && quantity is > 0 and <= 4)];
+        var authored = new NativeCraftingRecipe(scenario == "stale" ?
+            reference with { Revision = "older" } : reference, "manufacturing", [],
+            new Dictionary<string, JsonElement> { ["quantity"] = Json(scenario == "unsupported" ? 0 : 2) });
+        var data = NativeCraftingRecipeDefinitionCodec.Encode(authored);
+        bool ValidPolicy(NativeCraftingRecipe recipe) =>
+            recipe.ProcedureId == descriptor.Id && NativeCraftingRecipeParameters.Resolve(recipe.Parameters, null, rules).Resolved;
+        var trustedScope = new NativeTableDecisionScope("campaign", "campaign-a");
+        var target = new NativeTableDecisionTarget("recipe", reference.DefinitionId);
+        var decision = new NativeTableRuleDecision("decision-1", new("dm", "authorization"),
+            scenario == "foreign-scope" ? new("campaign", "campaign-b") : trustedScope, target, data);
+        _authority.Definition = scenario == "native" ?
+            NativeCraftingRecipeSources.ReadAuthorized(reference, data, ValidPolicy) :
+            NativeCraftingRecipeSources.ReadTableDecision(reference, trustedScope, target, decision,
+                (loaded, scope, requested) => scenario != "unauthorized" &&
+                    loaded == decision && scope == trustedScope && requested == reference, ValidPolicy);
+
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var configuration = NativeCraftingRecipeParameters.Resolve(scope, rules);
+            if (!configuration.Resolved) return Stop(NativeCraftingPlanStatus.Unresolved, "parameters");
+            return new(NativeCraftingPlanStatus.Resolved, "complete", [],
+                [new("result", Ref("item"), configuration.Values["quantity"].GetInt32(),
+                    NativeCraftingProductKind.Final, [], [])], [], Completion: NativeCraftingCompletionKind.Invocation);
+        });
+        var result = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Equal(reference, Assert.Single(result.Invocations).Definition);
+            Assert.Equal(2L, Assert.Single(result.Products).Quantity);
+        }
+        else Assert.Empty(result.Products);
+    }
+
+    [Theory]
+    [InlineData("captured", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("dynamic", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("unsupported-dynamic", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("wrong-contributor", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("unknown-value", NativeCraftingPlanStatus.Unresolved)]
+    public void CreatorPropertiesCaptureByDefaultAndExplicitlyBindDynamicValues(string scenario,
+        NativeCraftingPlanStatus expected)
+    {
+        var descriptor = Descriptor(["products"], []) with { ContributionKeys = new HashSet<string> { "finish" } };
+        var supported = new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
+            ["creator-level"] = []
+        };
+        var policy = new NativeCraftingRecipeDefinitionPolicy(descriptor,
+            propertyMechanics: supported,
+            dynamicCreatorPropertyMechanics: scenario == "unsupported-dynamic" ? null : supported);
+        var authored = new NativeCraftingRecipePropertyDefinition("creator", Creator,
+            new("creator-level"), Dynamic: scenario is "dynamic" or "unsupported-dynamic");
+        var product = new NativeCraftingRecipeProductDefinition("result", Ref("result"),
+            1, NativeCraftingProductKind.Final, [authored]);
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement> {
+            ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new[] { product })
+        });
+        _authority.Context = _authority.Context with {
+            Contributions = [new("root", "finish", "helper", "assistant", "contributor-proof")]
+        };
+        JsonElement? ResolveValue(NativeCraftingParticipant actor) =>
+            scenario == "unknown-value" || !actor.Competencies.TryGetValue("competency.tinkering", out var level)
+                ? null : Json(level.Ranks);
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [policy.ProductRule("products", true)]);
+            if (!parameters.Resolved ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeProductDefinition[]>(
+                    parameters.Values["products"], out var products))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "products");
+            var built = policy.BuildProduct(products!.Single(), "result", (definition, _) =>
+                NativeCraftingRecipeCreatorProperties.Create(scope, definition, "helper",
+                    scenario == "wrong-contributor" ? "character" : "assistant", ResolveValue, "finish"));
+            return built is null ? Stop(NativeCraftingPlanStatus.Unresolved, "creator-property") :
+                new(NativeCraftingPlanStatus.Resolved, "created", [], [built], [],
+                    Completion: NativeCraftingCompletionKind.Invocation);
+        });
+        var result = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        if (expected != NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Empty(result.Products);
+            return;
+        }
+        var property = Assert.Single(Assert.Single(result.Products).Properties);
+        var creator = _authority.Context.Participants["assistant"];
+        var later = creator with {
+            StateRevision = creator.StateRevision + 1, EvidenceId = "later-proof",
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
+                ["competency.tinkering"] = new(5, false)
+            }
+        };
+        Assert.Equal("actor-assistant", property.SourceOccurrenceId);
+        if (scenario == "captured")
+        {
+            Assert.Equal(3, property.Value!.Value.GetInt32());
+            Assert.Null(NativeCraftingRecipeCreatorProperties.ResolveDynamic(property, authored, Recipe, later, ResolveValue));
+        }
+        else
+        {
+            Assert.Equal("assistant", NativeCraftingRecipeCreatorProperties.ReadBinding(property, authored)!.CharacterId);
+            Assert.Equal(5, NativeCraftingRecipeCreatorProperties.ResolveDynamic(property, authored, Recipe, later, ResolveValue)!.Value.GetInt32());
+            Assert.Null(NativeCraftingRecipeCreatorProperties.ResolveDynamic(property, authored,
+                Recipe with { Revision = "2" }, later, ResolveValue));
+            Assert.Null(NativeCraftingRecipeCreatorProperties.ResolveDynamic(property, authored, Recipe,
+                later with { CharacterId = "other" }, ResolveValue));
+            Assert.Null(NativeCraftingRecipeCreatorProperties.ResolveDynamic(property, authored, Recipe, null, ResolveValue));
+        }
     }
 
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
