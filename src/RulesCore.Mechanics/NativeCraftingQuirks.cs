@@ -38,6 +38,13 @@ public static class NativeCraftingQuirks
         value is not null && Id(value.DefinitionId) && Id(value.SourceId) && Id(value.Revision);
     private static string Hash<T>(T value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value))));
+    private static bool ValidProperties(IReadOnlyList<NativeCraftingProperty>? properties) =>
+        properties is not null && properties.Count <= 128 &&
+        properties.All(p => p is not null && Id(p.PropertyId) && ValidReference(p.Definition) &&
+            Id(p.SourceOccurrenceId) && (p.Value is null ||
+                (p.Value.Value.ValueKind != JsonValueKind.Undefined && p.Value.Value.GetRawText().Length <= 65536))) &&
+        properties.Select(p => p.PropertyId).Distinct(StringComparer.Ordinal).Count() == properties.Count;
+
     private static (string, string) StableId(NativeCraftingReference reference) =>
         (reference.SourceId, reference.DefinitionId);
 
@@ -108,10 +115,11 @@ public static class NativeCraftingQuirks
             (outcome.Margin is null && (outcome.Boons != 0 || outcome.Flaws != 0 || outcome.Catastrophic)) ||
             rules is null || rules.Count > 128 || rules.Any(r => !ValidRule(r)) ||
             rules.Select(r => r.Definition.Reference).Distinct().Count() != rules.Count ||
-            product.Quirks is null || product.Properties is null ||
+            product.Quirks is null || !ValidProperties(product.Properties) || product.Quantity <= 0 || !Enum.IsDefined(product.Kind) ||
             product.Quirks.Count > 128 ||
             product.Quirks.Any(q => q is null || !Id(q.OccurrenceId) || !ValidReference(q.Definition) ||
-                !Id(q.OriginKind) || !Id(q.OriginId) || q.Properties is null) ||
+                !Id(q.OriginKind) || !Id(q.OriginId) || !ValidProperties(q.Properties) ||
+                q.Properties.Any(p => p.SourceOccurrenceId != q.OccurrenceId)) ||
             product.Quirks.Select(q => q.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != product.Quirks.Count)
             return Fail("invalid-quirk-resolution");
 
@@ -120,6 +128,9 @@ public static class NativeCraftingQuirks
         if (product.Quirks.Any(q => !byReference.ContainsKey(q.Definition)))
             return Fail("existing-quirk-definition-unavailable");
         var existing = product.Quirks.ToList();
+        if (existing.GroupBy(q => StableId(q.Definition)).Any(g => g.Count() > 1 &&
+            g.Any(q => !byReference[q.Definition].Repeatable)))
+            return Fail("existing-nonrepeatable-quirk-duplicated");
         var scoped = existing.Where(q => q.OriginKind == policy.ProcedureId).ToArray();
         var boonCount = scoped.Count(q => byReference[q.Definition].Kind == NativeCraftingQuirkKind.Boon);
         var scopedCount = scoped.Length;
@@ -186,9 +197,9 @@ public static class NativeCraftingQuirks
             var selectionOccurrence = "quirk-" + Hash(new { product.ProductId, scope.Invocation.Id, attemptId, step });
             var options = candidates.Select(r => r.Definition.Reference).ToArray();
             var tickets = candidates.Sum(r => r.Weight);
-            var binding = Bind(new { policy.Id, policy.ProcedureId, policy.Pool, product.ProductId,
+            var binding = Bind(new { policy.Id, policy.ProcedureId, policy.Pool, policy.TotalBoonAllowance, policy.AbsoluteQuirkLimit, product.ProductId,
                 attemptId, step, kind = next.Kind.ToString(), mode = policy.SelectionMode.ToString(),
-                candidates = candidates.Select(r => new { r.Definition.Reference, r.Weight }).ToArray(),
+                poolHash = Hash(candidates.Select(r => new { r.Definition.Reference, r.Weight }).ToArray()),
                 tickets, boonCount, scopedCount });
             var input = scope.GetInput(selectionInputKey, selectionOccurrence, binding);
             if (input is null)
