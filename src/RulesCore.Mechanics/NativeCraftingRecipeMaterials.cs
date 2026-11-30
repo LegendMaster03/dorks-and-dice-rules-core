@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace RulesCore.Mechanics;
 
 /// <summary>All authored selector dimensions are conjunctive; members of one
@@ -8,7 +10,18 @@ public sealed record NativeCraftingMaterialSelector(
     IReadOnlyList<string>? Categories = null,
     IReadOnlyList<string>? SourceIds = null,
     IReadOnlyList<string>? ProvenanceIds = null,
-    IReadOnlyList<NativeCraftingReference>? RequiredProperties = null);
+    IReadOnlyList<NativeCraftingReference>? RequiredProperties = null,
+    IReadOnlyList<NativeCraftingMaterialPropertyRequirement>? PropertyRequirements = null);
+
+public enum NativeCraftingMaterialPropertyOrigin { Ordinary, Quirk, Any }
+public enum NativeCraftingMaterialPropertyQualification { Recorded, Applicable }
+
+/// <summary>Exact reference, explicit origin and qualification mode. Ordinary
+/// includes inherent material properties. Recorded does not prove applicability;
+/// Applicable requires independently verified contextual eligibility, not effect
+/// application. Both fields are required in explicitly authored entries.</summary>
+public sealed record NativeCraftingMaterialPropertyRequirement(NativeCraftingReference Definition,
+    NativeCraftingMaterialPropertyOrigin Origin, NativeCraftingMaterialPropertyQualification Qualification);
 
 public sealed record NativeCraftingMaterialRequirement(
     string Id, long Quantity, NativeCraftingMaterialSelector Default,
@@ -49,7 +62,9 @@ public static class NativeCraftingRecipeMaterials
     public static NativeCraftingMaterialPlan Plan(
         NativeCraftingScope scope, IReadOnlyList<NativeCraftingMaterialRequirement> requirements,
         IReadOnlyList<NativeCraftingMaterialAllocation> allocations,
-        Func<NativeCraftingMaterialAllocation, NativeCraftingMaterialFacts?>? verifiedFacts = null)
+        Func<NativeCraftingMaterialAllocation, NativeCraftingMaterialFacts?>? verifiedFacts = null,
+        Func<NativeCraftingMaterialBinding, bool>? validateQuirkProjection = null,
+        Func<NativeCraftingMaterialBinding, NativeCraftingProperty, NativeCraftingQuirkOccurrence?, bool?>? verifiedApplicability = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(requirements);
@@ -161,15 +176,17 @@ public static class NativeCraftingRecipeMaterials
                 if (!provenance.Any(p => facts.ProvenanceIds.Contains(p, StringComparer.Ordinal)))
                     return Fail("material-provenance-mismatch", true);
             }
-            if (selector.RequiredProperties is { Count: > 0 } properties)
+            var binding = new NativeCraftingMaterialBinding(allocation, definition, req.Reusable, product, facts?.EvidenceId);
+            if (selector.RequiredProperties is not null || selector.PropertyRequirements is not null)
             {
-                var actual = product is null ? facts?.Properties :
-                    product.Properties.Select(p => p.Definition).ToArray();
-                if (actual is null) return Fail("material-properties-unresolved");
-                if (!properties.All(actual.Contains)) return Fail("material-properties-mismatch", true);
+                var status = QualifyProperties(selector, binding, facts, validateQuirkProjection, verifiedApplicability);
+                if (status != NativeCraftingPlanStatus.Resolved)
+                    return Fail(status == NativeCraftingPlanStatus.Ineligible ?
+                        "material-properties-mismatch" : "material-properties-unresolved",
+                        status == NativeCraftingPlanStatus.Ineligible);
             }
 
-            bindings.Add(new(allocation, definition, req.Reusable, product, facts?.EvidenceId));
+            bindings.Add(binding);
             if (!req.Reusable)
             {
                 if (allocation.ProducerInvocationId is { } invocation)
@@ -183,6 +200,128 @@ public static class NativeCraftingRecipeMaterials
             return Fail("incomplete-recipe-material-selection");
         return new(NativeCraftingPlanStatus.Resolved, resources.ToArray(),
             intermediates.ToArray(), bindings.ToArray());
+    }
+
+    // Structural attribution only: no quirk rule or effect interpretation.
+    // A top-level mirror is an exact copy of one nested property, not another
+    // candidate. Reject conflicting IDs, values, definitions or occurrence
+    // attribution even if a different property could satisfy the requirement.
+    private static List<(NativeCraftingProperty Property, NativeCraftingQuirkOccurrence? Quirk)>?
+        PropertyCandidates(NativeCraftingProduct product)
+    {
+        if (!ValidPropertyList(product.Properties) || product.Quirks is not { Count: <= 128 })
+            return null;
+        var occurrences = new HashSet<string>(StringComparer.Ordinal);
+        var nested = new Dictionary<string, (NativeCraftingProperty Property, NativeCraftingQuirkOccurrence? Quirk)>(
+            StringComparer.Ordinal);
+        foreach (var quirk in product.Quirks)
+        {
+            if (quirk is null || !Id(quirk.OccurrenceId) || !occurrences.Add(quirk.OccurrenceId) ||
+                !ReferenceValid(quirk.Definition) || !Id(quirk.OriginKind) || !Id(quirk.OriginId) ||
+                !ValidPropertyList(quirk.Properties))
+                return null;
+            foreach (var property in quirk.Properties)
+                if (property.SourceOccurrenceId != quirk.OccurrenceId ||
+                    !nested.TryAdd(property.PropertyId, (property, quirk)))
+                    return null;
+        }
+
+        var candidates = nested.Values.ToList();
+        foreach (var property in product.Properties)
+        {
+            if (nested.TryGetValue(property.PropertyId, out var original))
+            {
+                if (!SameProjection(property, original.Property)) return null;
+            }
+            else
+            {
+                if (occurrences.Contains(property.SourceOccurrenceId)) return null;
+                candidates.Add((property, null));
+            }
+        }
+        return candidates;
+    }
+
+    private static bool ValidPropertyList(IReadOnlyList<NativeCraftingProperty>? properties) =>
+        properties is { Count: <= 128 } && properties.All(p => p is not null &&
+            Id(p.PropertyId) && ReferenceValid(p.Definition) && Id(p.SourceOccurrenceId) &&
+            (p.Value is null || (p.Value.Value.ValueKind != JsonValueKind.Undefined &&
+                p.Value.Value.GetRawText().Length <= 65536))) &&
+        properties.Select(p => p.PropertyId).Distinct(StringComparer.Ordinal).Count() == properties.Count;
+
+    private static bool SameProjection(NativeCraftingProperty a, NativeCraftingProperty b) =>
+        a.PropertyId == b.PropertyId && a.Definition == b.Definition &&
+        a.SourceOccurrenceId == b.SourceOccurrenceId &&
+        (a.Value is null ? b.Value is null : b.Value is not null &&
+            JsonElement.DeepEquals(a.Value.Value, b.Value.Value));
+
+    private static NativeCraftingPlanStatus QualifyProperties(NativeCraftingMaterialSelector selector,
+        NativeCraftingMaterialBinding binding, NativeCraftingMaterialFacts? facts,
+        Func<NativeCraftingMaterialBinding, bool>? validateQuirkProjection,
+        Func<NativeCraftingMaterialBinding, NativeCraftingProperty, NativeCraftingQuirkOccurrence?, bool?>? verifiedApplicability)
+    {
+        // The legacy flat list establishes recorded reference membership only.
+        // It cannot independently prove an occurrence's origin or applicability.
+        if (binding.Product is null)
+        {
+            if (selector.PropertyRequirements is not null || facts?.Properties is null)
+                return NativeCraftingPlanStatus.Unresolved;
+            return selector.RequiredProperties!.All(facts.Properties.Contains) ?
+                NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Ineligible;
+        }
+
+        var candidates = PropertyCandidates(binding.Product);
+        if (candidates is null) return NativeCraftingPlanStatus.Unresolved;
+
+        // Legacy references remain recorded membership, without an origin
+        // filter. A nested effect and its optional exact mirror are equivalent.
+        // A Quirk-owned validator must verify any quirk projection used as proof.
+        var requirements = (selector.RequiredProperties ?? []).Select(p =>
+            new NativeCraftingMaterialPropertyRequirement(p, NativeCraftingMaterialPropertyOrigin.Any,
+                NativeCraftingMaterialPropertyQualification.Recorded))
+            .Concat(selector.PropertyRequirements ?? []);
+        bool? quirkProjectionValid = null;
+        bool unresolved = false, mismatch = false;
+        foreach (var requirement in requirements)
+        {
+            bool eligible = false, unknown = false;
+            // An independently qualifying ordinary property need not rely on
+            // a quirk whose exact mechanical definition is unavailable.
+            foreach (var candidate in candidates.Where(c => c.Property.Definition == requirement.Definition &&
+                (requirement.Origin == NativeCraftingMaterialPropertyOrigin.Any ||
+                    (requirement.Origin == NativeCraftingMaterialPropertyOrigin.Ordinary && c.Quirk is null) ||
+                    (requirement.Origin == NativeCraftingMaterialPropertyOrigin.Quirk && c.Quirk is not null)))
+                .OrderBy(c => c.Quirk is not null))
+            {
+                if (candidate.Quirk is not null)
+                {
+                    quirkProjectionValid ??= validateQuirkProjection?.Invoke(binding) == true;
+                    if (quirkProjectionValid != true) { unknown = true; continue; }
+                }
+                bool? result = requirement.Qualification == NativeCraftingMaterialPropertyQualification.Recorded ?
+                    true : verifiedApplicability?.Invoke(binding, candidate.Property, candidate.Quirk);
+                if (result == true) { eligible = true; break; }
+                if (result is null) unknown = true;
+            }
+            if (!eligible)
+            {
+                // A missing nested match is conclusive only if the complete
+                // applicable quirk projection was independently validated.
+                // Unknown quirk definitions cannot establish property absence.
+                if (requirement.Origin != NativeCraftingMaterialPropertyOrigin.Ordinary &&
+                    binding.Product.Quirks.Count > 0)
+                {
+                    quirkProjectionValid ??= validateQuirkProjection?.Invoke(binding) == true;
+                    if (quirkProjectionValid != true) unknown = true;
+                }
+                if (unknown) unresolved = true;
+                else mismatch = true;
+            }
+        }
+        // A confirmed mismatch in another ANDed property does not disguise
+        // unsupported evidence. No material consequence is returned either way.
+        return unresolved ? NativeCraftingPlanStatus.Unresolved : mismatch ?
+            NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Resolved;
     }
 
     // No quirk or property propagates automatically. A procedure may explicitly
@@ -224,13 +363,17 @@ public static class NativeCraftingRecipeMaterials
         selector is not null &&
         (selector.Definitions is { Count: > 0 } || selector.Categories is { Count: > 0 } ||
             selector.SourceIds is { Count: > 0 } || selector.ProvenanceIds is { Count: > 0 } ||
-            selector.RequiredProperties is { Count: > 0 }) &&
+            selector.RequiredProperties is { Count: > 0 } || selector.PropertyRequirements is { Count: > 0 }) &&
         ValidReferences(selector.Definitions) && ValidIds(selector.Categories) &&
         ValidIds(selector.SourceIds) && ValidIds(selector.ProvenanceIds) &&
-        ValidReferences(selector.RequiredProperties) &&
+        ValidReferences(selector.RequiredProperties) && ValidPropertyRequirements(selector.PropertyRequirements) &&
         selector.Definitions?.Count != 0 && selector.Categories?.Count != 0 &&
         selector.SourceIds?.Count != 0 && selector.ProvenanceIds?.Count != 0 &&
-        selector.RequiredProperties?.Count != 0;
+        selector.RequiredProperties?.Count != 0 && selector.PropertyRequirements?.Count != 0;
+    private static bool ValidPropertyRequirements(IReadOnlyList<NativeCraftingMaterialPropertyRequirement>? values) =>
+        values is null || values.Count <= 128 && values.All(r => r is not null &&
+            ReferenceValid(r.Definition) && Enum.IsDefined(r.Origin) && Enum.IsDefined(r.Qualification)) &&
+            values.Distinct().Count() == values.Count;
     private static bool ValidReferences(IReadOnlyList<NativeCraftingReference>? values) =>
         values is null || values.Count <= 128 && values.All(ReferenceValid) &&
             values.Distinct().Count() == values.Count;
