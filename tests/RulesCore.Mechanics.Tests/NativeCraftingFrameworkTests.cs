@@ -254,7 +254,9 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
                 var choice = scope.GetInput("stage-choice");
                 if (check is null || choice is null)
                     return new(NativeCraftingPlanStatus.NeedsInput, "production-input-required", [], [],
-                        [new("roll", "check"), new("stage-choice", "choice")]);
+                        new[] { check is null ? new NativeCraftingInput("roll", "check") : null,
+                            choice is null ? new NativeCraftingInput("stage-choice", "choice") : null }
+                            .OfType<NativeCraftingInput>().ToArray());
                 Assert.Equal(NativeCraftingInputOrigin.VerifiedEvent, check.Origin);
                 Assert.Equal(NativeCraftingInputOrigin.VerifiedChoice, choice.Origin);
                 Assert.Equal(15, NativeRolls.Resolve(NativeRollMode.Normal, check.Value.GetInt32()).Selected);
@@ -630,11 +632,11 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         {
             Assert.Equal(2, plan.ParticipantRevisions!.Count);
             Assert.Equal(inherit ? "character" : "helper",
-                Assert.Single(plan.RequirementOutcomes!.Where(o => o.InvocationId == "child")).ParticipantIds.Single());
+                Assert.Single(plan.RequirementOutcomes!, o => o.InvocationId == "child").ParticipantIds.Single());
             var binding = plan.Invocations.Single(i => i.InvocationId == "child");
             Assert.Equal("child-role", Assert.Single(binding.RoleScopes!).EvidenceId);
             Assert.Equal(inherit ? "character" : "helper",
-                Assert.Single(binding.EffectiveRoles!.Where(x => x.Role == "crafter")).CharacterId);
+                Assert.Single(binding.EffectiveRoles!, x => x.Role == "crafter").CharacterId);
         }
         else Assert.Empty(plan.Products);
     }
@@ -705,7 +707,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
                 ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Execution,
                     NativeCraftingRequirementPhase.Stage, NativeCraftingRequirementPhase.Completion }
             }
-        }};
+        }, RequirementPlanner = _ => [new(phase, "period-1", phaseKey)] };
         var plan = Run(procedure);
         Assert.Equal(expected, plan.Status);
         Assert.Equal(phase != NativeCraftingRequirementPhase.Initiation, ran);
@@ -819,12 +821,366 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
                 new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
                     ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Execution }
                 }},
-            RequirementEvaluator = (scope, _, _) => new(scope.RemainingHoldingQuantity("ore") is > 0, "fuel-evidence")
+            RequirementEvaluator = (scope, _, _) => new(scope.RemainingHoldingQuantity("ore") is > 0, "fuel-evidence"),
+            RequirementPlanner = _ => [
+                new(NativeCraftingRequirementPhase.Execution, "period-1", "periodic"),
+                new(NativeCraftingRequirementPhase.Execution, "period-2", "periodic")
+            ]
         };
         var plan = Run(p);
         Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
         Assert.Equal(new bool?[] { true, false }, plan.RequirementOutcomes!.Select(o => o.Satisfied));
         Assert.Single(plan.Resources);
+    }
+
+
+    [Theory]
+    [InlineData(1, "complete", NativeCraftingPlanStatus.Resolved)]
+    [InlineData(3, "complete", NativeCraftingPlanStatus.Resolved)]
+    [InlineData(5, "pending", NativeCraftingPlanStatus.NeedsInput)]
+    [InlineData(3, "duplicate-occurrence", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData(3, "duplicate-event", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData(3, "wrong-performer", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData(3, "reusable-evidence", NativeCraftingPlanStatus.Resolved)]
+    public void RecipeDefinedRepeatedInputsUseOneKeyAndExactPerformers(int count, string scenario,
+        NativeCraftingPlanStatus expected)
+    {
+        Recipe("root-recipe", "manufacturing");
+        _authority.Recipes["root-recipe"] = _authority.Recipes["root-recipe"] with
+        {
+            Parameters = new Dictionary<string, JsonElement> { ["check-count"] = JsonSerializer.SerializeToElement(count) }
+        };
+        var primary = _authority.Context.Participants["character"];
+        var helper = primary with { CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-evidence" };
+        string Actor(int i) => i % 2 == 0 ? "character" : "helper";
+        var supplied = scenario == "pending" ? 1 : count;
+        var inputs = Enumerable.Range(0, supplied).Select(i =>
+            new NativeCraftingVerifiedInput("root", "roll", "proof-" + i, NativeCraftingInputOrigin.VerifiedEvent,
+                JsonSerializer.SerializeToElement(10 + i), "crafter",
+                scenario == "wrong-performer" && i == 1 ? "character" : Actor(i), "work",
+                OccurrenceId: "check-" + (scenario == "duplicate-occurrence" && i == 1 ? 0 : i),
+                EventId: scenario is "duplicate-event" or "reusable-evidence" ? "shared-event" : "event-" + i)).ToArray();
+        _authority.Context = _authority.Context with
+        {
+            Participants = new Dictionary<string, NativeCraftingParticipant> { ["character"] = primary, ["helper"] = helper },
+            Roles = [new("crafter", "character"), new("crafter", "helper")],
+            Contributions = [new("root", "work", "crafter", "character", "primary-work"),
+                new("root", "work", "crafter", "helper", "helper-work")],
+            Inputs = inputs
+        };
+        var p = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            var n = scope.Recipe!.Parameters["check-count"].GetInt32();
+            Assert.Equal(supplied, scope.InputOccurrences("roll").Count);
+            var outstanding = new List<NativeCraftingInput>();
+            for (var i = 0; i < n; i++)
+            {
+                var binding = new NativeCraftingInputBinding("crafter", Actor(i), "work");
+                var occurrence = "check-" + i;
+                var input = scope.GetInput("roll", occurrence, binding);
+                if (input is null)
+                    outstanding.Add(new("roll", "check", OccurrenceId: occurrence, Binding: binding));
+                else
+                    Assert.Equal(10 + i, NativeRolls.Resolve(NativeRollMode.Normal, input.Value.GetInt32()).Selected);
+            }
+            return outstanding.Count > 0
+                ? new(NativeCraftingPlanStatus.NeedsInput, "checks", [], [], outstanding)
+                : Done([], [Product("finished")]);
+        });
+        p = p with { Descriptor = p.Descriptor with
+        {
+            ParameterKeys = new HashSet<string> { "check-count" },
+            ContributionKeys = new HashSet<string> { "work" },
+            ReusableEvidenceInputKeys = scenario == "reusable-evidence" ? new HashSet<string> { "roll" } : null
+        }};
+        var plan = new NativeCraftingFramework(_catalog, _authority, [p])
+            .Resolve(_request with { ParticipantRevisions = [new("helper", 7)] });
+        Assert.Equal(expected, plan.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Equal(count, plan.ConsumedInputs!.Count);
+            Assert.Equal(Enumerable.Range(0, count).Select(Actor), plan.ConsumedInputs.Select(i => i.CharacterId));
+        }
+        else
+        {
+            Assert.Empty(plan.ConsumedInputs ?? []);
+            Assert.Empty(plan.Products);
+            if (expected == NativeCraftingPlanStatus.NeedsInput)
+            {
+                Assert.Equal(count - supplied, plan.RequiredInputs.Count);
+                Assert.All(plan.RequiredInputs, i => Assert.Equal("root/roll", i.Key));
+                Assert.Equal("helper", plan.RequiredInputs[0].Binding!.CharacterId);
+                Assert.Equal("check-1", plan.RequiredInputs[0].OccurrenceId);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("new-occurrence", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("same-occurrence", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("same-event", NativeCraftingPlanStatus.Unresolved)]
+    public void CommittedInputsCannotBeReusedOnResumption(string scenario, NativeCraftingPlanStatus expected)
+    {
+        Recipe("root-recipe", "manufacturing");
+        var p = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            var resumed = scope.Context.Activity is not null;
+            if (resumed)
+            {
+                Assert.True(scope.IsInputOccurrenceCommitted("roll", "first"));
+                Assert.DoesNotContain(scope.InputOccurrences("roll"), i => i.OccurrenceId == "first");
+            }
+            var id = resumed && scenario != "same-occurrence" ? "second" : "first";
+            var input = scope.GetInput("roll", id);
+            if (input is null) return new(NativeCraftingPlanStatus.Unresolved, "check-unavailable", [], [], []);
+            Assert.Equal(input, scope.GetInput("roll", id)); // repeated read of the same occurrence is idempotent
+            return Done([], []) with { ActivityUpdate = new(resumed ? "complete" : "working", 1,
+                JsonSerializer.SerializeToElement(new { check = input.OccurrenceId })) };
+        });
+        p = p with { Descriptor = p.Descriptor with {
+            SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            Transitions = [new(null, "working"), new("working", "complete")]
+        }, Mode = _ => NativeCraftingExecutionKind.Persistent };
+        var firstInput = new NativeCraftingVerifiedInput("root", "roll", "proof-1", NativeCraftingInputOrigin.VerifiedEvent,
+            JsonSerializer.SerializeToElement(15), OccurrenceId: "first", EventId: "event-1");
+        _authority.Context = _authority.Context with { ActivityId = "activity", Inputs = [firstInput] };
+        var framework = new NativeCraftingFramework(_catalog, _authority, [p]);
+        var request = _request with { ActivityId = "activity" };
+        var first = framework.Resolve(request);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        Assert.Single(first.ConsumedInputs!);
+        var nextInput = firstInput with { OccurrenceId = "second", EvidenceId = "proof-2",
+            EventId = scenario == "same-event" ? "event-1" : "event-2" };
+        _authority.Context = _authority.Context with { Activity = first.NextActivity,
+            Inputs = [firstInput, nextInput], CommittedOperations = new HashSet<Guid> { request.OperationId } };
+        var next = framework.Resolve(request with { OperationId = Guid.NewGuid(), ActivityRevision = 0 });
+        Assert.Equal(expected, next.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+            Assert.Equal("second", Assert.Single(next.ConsumedInputs!).OccurrenceId);
+        else
+        {
+            Assert.Empty(next.ConsumedInputs!);
+            Assert.Null(next.NextActivity);
+        }
+    }
+
+    [Theory]
+    [InlineData("complete", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("missing", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("confirmed-unmet", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("omitted", NativeCraftingPlanStatus.Unresolved)]
+    public void RecurringRequirementsReceiveExactOccurrenceAndEvidence(string scenario, NativeCraftingPlanStatus expected)
+    {
+        Recipe("root-recipe", "manufacturing", [new("spell", new("technique", "spell", "crafter"),
+            Phase: NativeCraftingRequirementPhase.Execution, PhaseKey: "working-day")]);
+        var ids = new[] { "day-1", "day-2", "day-3" };
+        _authority.Context = _authority.Context with
+        {
+            Inputs = ids.Where(id => scenario != "missing" || id != "day-2").Select(id =>
+                new NativeCraftingVerifiedInput("root", "roll", "proof-" + id, NativeCraftingInputOrigin.VerifiedEvent,
+                    JsonSerializer.SerializeToElement(scenario != "confirmed-unmet" || id != "day-2"),
+                    "crafter", "character", OccurrenceId: id, EventId: "cast-" + id,
+                    Context: new("spell", id, "working-day"))).ToArray()
+        };
+        var p = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            var unmet = false;
+            foreach (var id in ids.Where(id => scenario != "omitted" || id != "day-2"))
+            {
+                var outcome = scope.EvaluateRequirement("spell", NativeCraftingRequirementPhase.Execution, id, "working-day");
+                unmet |= outcome.Satisfied == false;
+            }
+            return unmet ? Done([new("spoiled-material", "ore", 1)], []) : Done([], [Product("finished")]);
+        });
+        p = p with
+        {
+            Descriptor = p.Descriptor with { SupportedRequirementPhases =
+                new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
+                    ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Execution }
+                }},
+            RequirementPlanner = _ => ids.Select(id => new NativeCraftingRequirementCheckpoint(
+                NativeCraftingRequirementPhase.Execution, id, "working-day")).ToArray(),
+            OccurrenceEvaluator = (_, occurrence) =>
+            {
+                Assert.Equal("spell", occurrence.RequirementId);
+                Assert.Equal("working-day", occurrence.PhaseKey);
+                Assert.Equal(NativeCraftingRequirementPhase.Execution, occurrence.Phase);
+                var input = occurrence.Inputs.SingleOrDefault();
+                if (input is null) return new(null);
+                Assert.Equal("cast-" + occurrence.OccurrenceId, input.EventId);
+                Assert.Equal("character", input.CharacterId);
+                return new(input.Value.GetBoolean(), input.EvidenceId);
+            }
+        };
+        var plan = Run(p);
+        Assert.Equal(expected, plan.Status);
+        Assert.Equal(scenario == "omitted" ? 2 : 3, plan.RequirementOutcomes!.Count);
+        if (scenario == "missing") Assert.Null(plan.RequirementOutcomes.Single(o => o.OccurrenceId == "day-2").Satisfied);
+        if (scenario == "confirmed-unmet")
+        {
+            Assert.False(plan.RequirementOutcomes.Single(o => o.OccurrenceId == "day-2").Satisfied);
+            Assert.Single(plan.Resources);
+            Assert.Empty(plan.Products);
+        }
+        if (expected != NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs!);
+        }
+    }
+
+    [Theory]
+    [InlineData("progress", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("missing-checkpoint", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("omitted-check", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("complete", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("reuse-receipt", NativeCraftingPlanStatus.Resolved)]
+    public void TimedApplicabilityAllowsFutureStageAndGuardsCompletion(string scenario, NativeCraftingPlanStatus expected)
+    {
+        Recipe("root-recipe", "manufacturing", [
+            new("stage", new("technique", "forge", "crafter"), Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "finish"),
+            new("final", new("technique", "forge", "crafter"), Phase: NativeCraftingRequirementPhase.Completion)
+        ]);
+        var checks = 0;
+        var p = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            var complete = scenario != "progress" && (scenario != "reuse-receipt" || scope.Context.Activity is not null);
+            if (scenario is "complete" or "reuse-receipt")
+                scope.EvaluateRequirement("stage", NativeCraftingRequirementPhase.Stage, "stage-1", "finish");
+            if (complete && scenario is "complete" or "reuse-receipt")
+            {
+                var result = scope.EvaluateRequirement("final", NativeCraftingRequirementPhase.Completion, "final-1");
+                Assert.True(result.Satisfied);
+            }
+            return Done([], complete ? [Product("finished")] : []) with { ActivityUpdate = new(
+                complete ? "complete" : "working", 1, JsonSerializer.SerializeToElement(new { })) };
+        });
+        p = p with
+        {
+            Mode = _ => NativeCraftingExecutionKind.Persistent,
+            Descriptor = p.Descriptor with
+            {
+                SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+                Transitions = [new(null, "working"), new(null, "complete"), new("working", "complete")],
+                CompletionLifecycleStates = new HashSet<string> { "complete" },
+                SupportedRequirementPhases = new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
+                    ["technique"] = new HashSet<NativeCraftingRequirementPhase> {
+                        NativeCraftingRequirementPhase.Stage, NativeCraftingRequirementPhase.Completion }
+                }
+            },
+            RequirementPlanner = scope => scenario switch
+            {
+                "progress" or "missing-checkpoint" => [],
+                "reuse-receipt" when scope.Context.Activity is null => [new(NativeCraftingRequirementPhase.Stage, "stage-1", "finish")],
+                _ => [new(NativeCraftingRequirementPhase.Stage, "stage-1", "finish"),
+                    new(NativeCraftingRequirementPhase.Completion, "final-1")]
+            },
+            OccurrenceEvaluator = (_, occurrence) => { checks++; return new(true, "proof-" + occurrence.OccurrenceId); }
+        };
+        _authority.Context = _authority.Context with { ActivityId = "activity" };
+        var request = _request with { ActivityId = "activity" };
+        var framework = new NativeCraftingFramework(_catalog, _authority, [p]);
+        var plan = framework.Resolve(request);
+        Assert.Equal(expected, plan.Status);
+        if (scenario == "reuse-receipt")
+        {
+            Assert.Equal(1, checks);
+            Assert.Single(plan.NextActivity!.RequirementReceipts!);
+            _authority.Context = _authority.Context with { Activity = plan.NextActivity,
+                CommittedOperations = new HashSet<Guid> { request.OperationId } };
+            var resumed = framework.Resolve(request with { OperationId = Guid.NewGuid(), ActivityRevision = 0 });
+            Assert.Equal(NativeCraftingPlanStatus.Resolved, resumed.Status);
+            Assert.Equal(2, checks); // stage receipt reused; only completion evaluated anew
+            Assert.True(resumed.RequirementOutcomes!.Single(o => o.RequirementId == "stage").PreviouslyCommitted);
+            Assert.Equal(2, resumed.NextActivity!.RequirementReceipts!.Count);
+        }
+        else if (expected == NativeCraftingPlanStatus.Unresolved)
+        {
+            Assert.Null(plan.NextActivity);
+            Assert.Empty(plan.Products);
+        }
+    }
+
+    [Theory]
+    [InlineData("complete", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("overdraw", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("duplicate", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("pending", NativeCraftingPlanStatus.NeedsInput)]
+    public void OrderedIntermediateExpenditureIsVisibleToLaterChildren(string scenario, NativeCraftingPlanStatus expected)
+    {
+        Recipe("root-recipe", "forging");
+        var producer = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing,
+            _ => Done([], [Product("blank", NativeCraftingProductKind.Intermediate) with { Quantity = 3 }]));
+        var consumer = Procedure("enchanting", NativeCraftingSubsystem.Enchanting, scope =>
+        {
+            var item = Assert.Single(scope.Intermediates);
+            Assert.Equal(2L, item.Product.Quantity);
+            Assert.Equal("producer", item.InvocationId);
+            Assert.Equal("manufacturing", item.ProcedureId);
+            return Done([], []) with { IntermediateUses = [
+                new(scenario == "duplicate" ? "early" : "late", "producer", "blank",
+                    scenario == "overdraw" ? 3 : 2)
+            ] };
+        });
+        var root = Procedure("forging", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            scope.Invoke(new("producer", new(ProcedureId: "manufacturing")));
+            Assert.True(scope.RecordExpenditures(intermediateUses: [new("early", "producer", "blank", 1)]));
+            scope.Invoke(new("consumer", new(ProcedureId: "enchanting")));
+            if (scenario == "pending")
+                return new(NativeCraftingPlanStatus.NeedsInput, "check", [], [], [new("roll", "check")]);
+            return Done([], [Product("final")]);
+        }, ["manufacturing", "enchanting"]);
+        var plan = Run(root, producer, consumer);
+        Assert.Equal(expected, plan.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+            Assert.Equal(new long[] { 1, 2 }, plan.IntermediateUses!.Select(u => u.Quantity));
+        else
+        {
+            Assert.Empty(plan.IntermediateUses!);
+            Assert.Empty(plan.Products);
+            Assert.Null(plan.NextActivity);
+        }
+    }
+
+    [Fact]
+    public void OrderedIntermediateConsumptionPersistsWithoutReapplyingOnResume()
+    {
+        Recipe("root-recipe", "manufacturing");
+        var p = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            if (scope.Context.Activity is null)
+                return Done([], [Product("blank", NativeCraftingProductKind.Intermediate) with { Quantity = 3 }]) with
+                { ActivityUpdate = new("working", 1, JsonSerializer.SerializeToElement(new { })) };
+            if (scope.Context.Activity.Revision == 0)
+            {
+                Assert.True(scope.RecordExpenditures(intermediateUses: [new("first-use", "root", "blank", 1)]));
+                Assert.Equal(2L, Assert.Single(scope.Intermediates).Product.Quantity);
+                return Done([], []) with { ActivityUpdate = new("working", 1, JsonSerializer.SerializeToElement(new { })) };
+            }
+            Assert.Equal(2L, Assert.Single(scope.Intermediates).Product.Quantity);
+            scope.RecordExpenditures(intermediateUses: [new("first-use", "root", "blank", 1)]);
+            return Done([], []) with { ActivityUpdate = new("working", 1, JsonSerializer.SerializeToElement(new { })) };
+        });
+        p = p with { Descriptor = p.Descriptor with {
+            SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            Transitions = [new(null, "working"), new("working", "working")]
+        }, Mode = _ => NativeCraftingExecutionKind.Persistent };
+        _authority.Context = _authority.Context with { ActivityId = "activity" };
+        var request = _request with { ActivityId = "activity" };
+        var framework = new NativeCraftingFramework(_catalog, _authority, [p]);
+        var first = framework.Resolve(request);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        _authority.Context = _authority.Context with { Activity = first.NextActivity };
+        var second = framework.Resolve(request with { OperationId = Guid.NewGuid(), ActivityRevision = 0 });
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, second.Status);
+        Assert.Equal(2L, Assert.Single(second.NextActivity!.Intermediates).Product.Quantity);
+        _authority.Context = _authority.Context with { Activity = second.NextActivity };
+        var replay = framework.Resolve(request with { OperationId = Guid.NewGuid(), ActivityRevision = 1 });
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, replay.Status);
+        Assert.Empty(replay.IntermediateUses!);
+        Assert.Null(replay.NextActivity);
     }
 
     private NativeCraftingActivityState Activity(string lifecycle) =>
@@ -849,13 +1205,19 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     private sealed record FixtureProcedure(NativeCraftingProcedureDescriptor Descriptor,
         Func<NativeCraftingScope, NativeCraftingStep> Handler,
         Func<NativeCraftingScope, NativeCraftingExecutionKind?>? Mode = null,
-        Func<NativeCraftingScope, NativeCraftingRequirementOption, IReadOnlyList<NativeCraftingParticipant>, NativeCraftingRequirementDecision>? RequirementEvaluator = null) : INativeCraftingProcedure
+        Func<NativeCraftingScope, NativeCraftingRequirementOption, IReadOnlyList<NativeCraftingParticipant>, NativeCraftingRequirementDecision>? RequirementEvaluator = null,
+        Func<NativeCraftingScope, IReadOnlyList<NativeCraftingRequirementCheckpoint>?>? RequirementPlanner = null,
+        Func<NativeCraftingScope, NativeCraftingRequirementOccurrenceContext, NativeCraftingRequirementDecision>? OccurrenceEvaluator = null) : INativeCraftingProcedure
     {
         public NativeCraftingStep Resolve(NativeCraftingScope scope) => Handler(scope);
         public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
             Mode is null ? NativeCraftingExecutionKind.Immediate : Mode(scope);
+        public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
+            RequirementPlanner?.Invoke(scope);
         public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
-            NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants) =>
+            NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
+            NativeCraftingRequirementOccurrenceContext occurrence) =>
+            OccurrenceEvaluator is not null ? OccurrenceEvaluator(scope, occurrence) :
             RequirementEvaluator is not null ? RequirementEvaluator(scope, requirement, participants) : requirement.SubjectId switch
             {
                 "forge" => new(true, "verified-technique"),
