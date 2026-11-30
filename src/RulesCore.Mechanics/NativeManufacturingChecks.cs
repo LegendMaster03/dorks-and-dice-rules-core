@@ -84,7 +84,9 @@ internal static class NativeManufacturingChecks
         var state = actor.Competencies.GetValueOrDefault(competency);
         if (state is { Ranks: < 0 or > 1000000 }) return Fail("manufacturing-competency-level-invalid");
         var level = NativeCompetencyRankNames.CapEffectiveLevel(state?.Ranks ?? 0);
-        var projected = new NativeCharacterProjector(scope.Catalog).Project(actor.Character);
+        var projected = new NativeCharacterProjector(scope.Catalog).Project(actor.Character with {
+            IncludeProvisionalAbilityValues = false, IncludeManualConditionBaselines = false
+        });
         if (projected.Status == "invalid") return Fail("manufacturing-character-invalid");
         int? abilityModifier = projected.Values.TryGetValue("ability." + ability + ".modifier", out var numeric) &&
             numeric.Status == "resolved" ? numeric.Value : null;
