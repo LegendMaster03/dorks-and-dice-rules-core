@@ -51,16 +51,18 @@ public sealed class NativeLifeExperienceScopedCheckTests
     }
 
     [Theory]
-    [InlineData("upbringing.elf.wood", "forest-foraging")]
-    [InlineData("upbringing.elf.drow", "underground-tracking")]
-    public void SurvivalBonusesStackWithTrainingButNotMerelyLocation(string upbringing, string scope)
+    [InlineData("upbringing.elf.wood", "forest-foraging", "skill.survival")]
+    [InlineData("upbringing.elf.drow", "underground-foraging", "skill.survival")]
+    [InlineData("upbringing.elf.wood", "forest-tracking", "skill.tracking")]
+    [InlineData("upbringing.elf.drow", "underground-tracking", "skill.tracking")]
+    public void FieldcraftBonusesStackWithTrainingButNotMerelyLocation(string upbringing, string scope, string skill)
     {
         var sources = new Dictionary<string, string>
         {
             [upbringing] = "verified-child", ["upbringing.elf.general"] = "verified-parent"
         };
         var resolver = new NativeScopedSkillCheckResolver(Catalog());
-        var input = new NativeScopedSkillCheckInput(upbringing, sources, "skill.survival", "intelligence",
+        var input = new NativeScopedSkillCheckInput(upbringing, sources, skill, "wisdom",
             [scope], 3, 3, 7, true);
         var result = resolver.Resolve(input);
         Assert.Equal("resolved", result.Status);
@@ -76,6 +78,10 @@ public sealed class NativeLifeExperienceScopedCheckTests
         var mereLocation = resolver.Resolve(input with { ActivityScopeIds = ["in-forest", "underground"] });
         Assert.Equal(7, mereLocation.Total);
         Assert.Empty(mereLocation.AppliedEffects);
+        var otherSkill = resolver.Resolve(input with
+        { SkillId = skill == "skill.tracking" ? "skill.survival" : "skill.tracking" });
+        Assert.Equal(7, otherSkill.Total);
+        Assert.Empty(otherSkill.AppliedEffects);
         sources.Remove("upbringing.elf.general");
         Assert.Equal("invalid", resolver.Resolve(input).Status);
     }

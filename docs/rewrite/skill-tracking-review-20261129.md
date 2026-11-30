@@ -18,7 +18,7 @@ This decision applies the [system-wide integration criteria](native-rules-design
 
 ## Follow-up review (not implemented by this decision)
 
-- Reconcile Drow and Wood Elf Upbringing scoped +2 tracking benefits with the new Skill while preserving their approved scope and avoiding double counting. The current authored effects explicitly target Survival and thus do not yet apply to Tracking; this is an identified integration gap.
+- Drow and Wood Elf scoped +2 tracking benefits are now independently targeted to Tracking. Their other fieldcraft scopes retain Survival. The existing check resolver applies one matching benefit without granting additional training.
 - Review existing Survival training grants and choice pools individually; do not automatically duplicate training or ranks. Historical non-Warlock class drafts await separate redesign.
 - Review explicit tracking procedures, trail difficulty, cadence, speed, consequences, trace concealment and any advanced features. Loot Tavern's broader multi-approach search procedure is a candidate for adaptation, not a finalized native procedure; Hex Crawl already provides generic journey-process infrastructure.
 - Source conversion must distinguish tracking-specific benefits from broad Survival training. No universal conversion alias, legacy data migration or automatic dual grant is introduced.

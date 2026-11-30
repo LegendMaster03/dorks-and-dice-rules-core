@@ -52,10 +52,10 @@ class OriginScopedBonusTests(unittest.TestCase):
     def test_elf_survival_modifiers_are_task_scoped_not_skill_training(self):
         cases = (
             ("elf/drow.json", "subterranean-survival",
-             {"underground-navigation", "underground-tracking",
+             {"underground-navigation",
               "underground-foraging", "subterranean-hazards"}),
             ("elf/wood.json", "woodland-fieldcraft",
-             {"forest-navigation", "forest-tracking",
+             {"forest-navigation",
               "forest-foraging", "natural-woodland-hazards"}),
         )
         for path, name, expected_scope in cases:
@@ -68,6 +68,21 @@ class OriginScopedBonusTests(unittest.TestCase):
                 self.assertTrue(b["stacksWithTraining"])
                 self.assertEqual(expected_scope, set(b["scope"]))
                 self.assertNotIn("proficiencyBonusMultiplier", b)
+                self.assertNotIn("grantType", b)
+                self.assertNotIn("competency", b)
+
+    def test_elf_tracking_modifiers_preserve_original_scope(self):
+        cases = (
+            ("elf/drow.json", "subterranean-tracking", "underground-tracking"),
+            ("elf/wood.json", "woodland-tracking", "forest-tracking"),
+        )
+        for path, name, scope in cases:
+            with self.subTest(record=path):
+                b = benefit(load(path), name)
+                self.assertEqual("skill.tracking", b["skill"])
+                self.assertEqual([scope], b["scope"])
+                self.assertEqual(2, b["bonus"])
+                self.assertTrue(b["stacksWithTraining"])
                 self.assertNotIn("grantType", b)
                 self.assertNotIn("competency", b)
 
