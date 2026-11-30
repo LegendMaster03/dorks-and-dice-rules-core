@@ -347,6 +347,28 @@ public sealed class NativeMechanicsTests
         }
     }
 
+    [Theory]
+    [InlineData(4, 1, 4)]
+    [InlineData(6, 2, 5)]
+    [InlineData(9, 2, 8)]
+    [InlineData(100, 1, 100)]
+    [InlineData(int.MaxValue, 1, int.MaxValue)]
+    public void EmphasisCancelsOpposingFacesOnAnyDie(int sides, int first, int second)
+    {
+        Assert.Equal("reroll-required", NativeRolls.Resolve(NativeRollMode.Emphasis, first, second, sides: sides).Status);
+        Assert.Equal("counteract", NativeRolls.Resolve(NativeRollMode.Emphasis, first, second, "counteract", sides).EffectKey);
+    }
+
+    [Fact]
+    public void GeneralizedEmphasisKeepsIdenticalFacesAndSelectsSymmetricExtremes()
+    {
+        Assert.Equal(5, NativeRolls.Resolve(NativeRollMode.Emphasis, 5, 5, sides: 9).Selected);
+        Assert.Equal(9, NativeRolls.Resolve(NativeRollMode.Emphasis, 3, 9, sides: 10).Selected);
+        Assert.Equal(9, NativeRolls.Resolve(NativeRollMode.Emphasis, 9, 3, sides: 10).Selected);
+        Assert.Equal("invalid-dice", NativeRolls.Resolve(NativeRollMode.Emphasis, 1, 7, sides: 6).Status);
+        Assert.Equal("invalid-dice", NativeRolls.Resolve(NativeRollMode.Normal, 1, sides: 0).Status);
+    }
+
     [Fact]
     public void EmphasisSpecialCancellationOverridesReroll()
     {
