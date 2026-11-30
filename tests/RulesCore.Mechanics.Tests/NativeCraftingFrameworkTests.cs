@@ -1210,6 +1210,10 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     [InlineData("persistent-batch", true, NativeCraftingPlanStatus.Resolved)]
     [InlineData("persistent-batch", false, NativeCraftingPlanStatus.Unresolved)]
     [InlineData("persistent-batch-activity-only", false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("persistent-batch-unauthorized", true, NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("persistent-wrong-checkpoint", true, NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("immediate-operation-gate", false, NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("immediate-operation-gate", true, NativeCraftingPlanStatus.Resolved)]
     public void CompletionBoundariesProtectOutputsAndItemTransformations(string scenario, bool evaluate,
         NativeCraftingPlanStatus expected)
     {
@@ -1220,7 +1224,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             persistent ? NativeCraftingCompletionKind.Activity : NativeCraftingCompletionKind.Invocation;
         Recipe("root-recipe", "manufacturing", [new("final", new("technique", "forge", "crafter"),
             Phase: NativeCraftingRequirementPhase.Completion,
-            CompletionBoundary: scenario == "persistent-batch-activity-only" ? NativeCraftingCompletionKind.Activity : null)]);
+            CompletionBoundary: scenario == "persistent-batch-activity-only" ? NativeCraftingCompletionKind.Activity :
+                scenario == "immediate-operation-gate" ? NativeCraftingCompletionKind.Operation : null)]);
         var original = Product("existing");
         _authority.Context = _authority.Context with
         {
@@ -1246,12 +1251,13 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
                 SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
                 Transitions = [new(null, "working"), new(null, "complete")],
                 CompletionLifecycleStates = new HashSet<string> { "complete" },
-                AllowsPartialBatchOutputs = batch,
+                AllowsPartialBatchOutputs = batch && scenario != "persistent-batch-unauthorized",
                 SupportedRequirementPhases = new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
                     ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Completion } }
             },
             RequirementPlanner = _ => evaluate ? [new(NativeCraftingRequirementPhase.Completion, "finish",
-                CompletionBoundary: boundary)] : [] };
+                CompletionBoundary: scenario == "persistent-wrong-checkpoint" ? NativeCraftingCompletionKind.Batch :
+                    scenario == "immediate-operation-gate" ? NativeCraftingCompletionKind.Operation : boundary)] : [] };
         var plan = new NativeCraftingFramework(_catalog, _authority, [p]).Resolve(_request with {
             ActivityId = persistent ? "activity" : null });
         Assert.Equal(expected, plan.Status);
@@ -1435,6 +1441,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     [InlineData("planner-claim", NativeCraftingPlanStatus.Unresolved, 0)]
     [InlineData("planner-expenditure", NativeCraftingPlanStatus.Unresolved, 0)]
     [InlineData("planner-composition", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("planner-evaluate", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("resolve-inspect", NativeCraftingPlanStatus.Unresolved, 0)]
     [InlineData("planner-unresolved", NativeCraftingPlanStatus.Unresolved, 0)]
     [InlineData("resolve-unresolved", NativeCraftingPlanStatus.Unresolved, 0)]
     public void PlanningInspectionCannotClaimOrExpendEvidence(string scenario, NativeCraftingPlanStatus expected, int consumed)
@@ -1448,6 +1456,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         var p = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
         {
             Assert.True(scope.EvaluateRequirement("continuous", NativeCraftingRequirementPhase.Execution, "session").Satisfied);
+            if (scenario == "resolve-inspect") Assert.Null(scope.InspectInput("roll", "check", binding));
             if (scenario is "claim" or "resolve-unresolved")
             {
                 var evidence = scope.GetInput("roll", "check", binding);
@@ -1472,6 +1481,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
                 if (scenario == "planner-expenditure") Assert.False(scope.RecordExpenditures([new("bad", "ore", 1)]));
                 if (scenario == "planner-composition") Assert.Equal(NativeCraftingPlanStatus.Unresolved,
                     scope.Invoke(new("child", new(ProcedureId: "enchanting"))).Status);
+                if (scenario == "planner-evaluate") Assert.Null(scope.EvaluateRequirement("continuous",
+                    NativeCraftingRequirementPhase.Execution, "session").Satisfied);
                 return scenario == "planner-unresolved" ? null : [new(NativeCraftingRequirementPhase.Execution, "session")];
             }
         };

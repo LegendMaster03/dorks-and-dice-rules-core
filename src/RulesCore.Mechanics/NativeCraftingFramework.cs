@@ -395,8 +395,8 @@ public sealed class NativeCraftingFramework
                     if (!Id(requirement.Id) || requirement.Id.Contains('/') || !Enum.IsDefined(requirement.Phase) ||
                         (requirement.Phase == NativeCraftingRequirementPhase.Initiation && requirement.PhaseKey is not null) ||
                         (requirement.Phase == NativeCraftingRequirementPhase.Stage && requirement.PhaseKey is null) ||
-                        (requirement.CompletionBoundary is { } boundary &&
-                            (requirement.Phase != NativeCraftingRequirementPhase.Completion || !Enum.IsDefined(boundary))) ||
+                        (requirement.CompletionBoundary is { } declaredBoundary &&
+                            (requirement.Phase != NativeCraftingRequirementPhase.Completion || !Enum.IsDefined(declaredBoundary))) ||
                         (requirement.PhaseKey is not null && !Id(requirement.PhaseKey)) ||
                         !OptionValid(selected, descriptor, requirement.Phase) ||
                         (requirement.Alternatives is { } alternatives && (alternatives.Count > 32 ||
@@ -559,6 +559,7 @@ public sealed class NativeCraftingFramework
                     r.Requirement.Phase == NativeCraftingRequirementPhase.Initiation))
                 {
                     var outcome = Evaluate(entry.Requirement.Id, NativeCraftingRequirementPhase.Initiation, "gate", null);
+                    if (failure is not null) return failure;
                     if (outcome.Satisfied is null) return Fail("requirement-unresolved");
                     if (outcome.Satisfied == false) return Fail("requirement-not-satisfied", NativeCraftingPlanStatus.Ineligible);
                     requirementEvidence.Add(entry.Requirement.Id, outcome.EvidenceId!);
@@ -668,8 +669,10 @@ public sealed class NativeCraftingFramework
                         (execution != NativeCraftingExecutionKind.Persistent || !descriptor.AllowsPartialBatchOutputs)) ||
                     (materialResult && boundary is NativeCraftingCompletionKind.Operation or NativeCraftingCompletionKind.Stage))
                     return Fail("completion-declaration-invalid");
-                if (timed.Any(r => CompletionDue(r.Requirement, boundary) &&
-                    !completionCheckpoints.Any(a => a.Key.Id == r.Requirement.Id && a.Value == boundary)))
+                if (timed.Any(r => (CompletionDue(r.Requirement, boundary) ||
+                    CompletionDue(r.Requirement, NativeCraftingCompletionKind.Operation)) &&
+                    !completionCheckpoints.Any(a => a.Key.Id == r.Requirement.Id &&
+                        a.Value == (r.Requirement.CompletionBoundary ?? boundary))))
                     return Fail("completion-requirement-not-applicable");
                 evidence[evidenceIndex] = evidence[evidenceIndex] with { Completion = boundary };
                 step = step with { Completion = boundary };
@@ -869,7 +872,11 @@ public sealed class NativeCraftingScope
         // Preserve the original verified state without exposing unclaimed input
         // payloads or other invocations' receipts through the public context.
         Context = new(context.RulesetId, context.Fingerprint, context.CharacterId, context.StateRevision,
-            context.ActivityId, context.Activity is { } activity ? activity with { RequirementReceipts = committedRequirements } : null,
+            context.ActivityId, context.Activity is { } activity ? activity with {
+                RequirementReceipts = Array.AsReadOnly(committedRequirements.ToArray()),
+                CommittedConsequenceIds = Array.AsReadOnly(activity.CommittedConsequenceIds.ToArray()),
+                Intermediates = Array.AsReadOnly(activity.Intermediates.ToArray())
+            } : null,
             new System.Collections.ObjectModel.ReadOnlyDictionary<string, NativeCraftingHolding>(
                 context.Holdings.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal)),
             Array.AsReadOnly((context.ResourcePools ?? []).ToArray()),
@@ -884,7 +891,7 @@ public sealed class NativeCraftingScope
         _roles = roles.ToArray(); Requirements = requirements.ToArray();
         _remainingHolding = remainingHolding; _remainingPool = remainingPool; _recordExpenditures = recordExpenditures;
         _readInput = readInput; _inspectInput = inspectInput; _reject = reject;
-        _isInputCommitted = isInputCommitted; CommittedRequirements = committedRequirements;
+        _isInputCommitted = isInputCommitted; CommittedRequirements = Array.AsReadOnly(committedRequirements.ToArray());
     }
     public NativeCatalogSnapshot Catalog { get; }
     public NativeCraftingScopeContext Context { get; }
