@@ -34,7 +34,7 @@ public sealed class NativeCraftingFramework
     public NativeCraftingPlan Resolve(NativeCraftingRequest request)
     {
         NativeCraftingPlan Stop(NativeCraftingPlanStatus status, string reason) =>
-            new(4, request, null, status, reason, [], [], [], []);
+            new(5, request, null, status, reason, [], [], [], []);
         if (request.RulesetId != _catalog.RulesetId || request.Fingerprint != _catalog.Fingerprint ||
             !Id(request.CharacterId) || !SelectionValid(request.Selection) || request.StateRevision < 0 ||
             request.OperationId == Guid.Empty ||
@@ -264,7 +264,7 @@ public sealed class NativeCraftingFramework
         }
 
         NativeCraftingStep Invoke(NativeCraftingInvocation invocation, NativeCraftingProcedureDescriptor? parent,
-            IReadOnlyList<NativeCraftingRoleAssignment>? parentRoles = null)
+            IReadOnlyList<NativeCraftingRoleAssignment>? parentRoles = null, string? parentInvocationId = null)
         {
             if (failure is not null) return failure;
             if (!Id(invocation.Id) || !SelectionValid(invocation.Selection) ||
@@ -340,15 +340,29 @@ public sealed class NativeCraftingFramework
                     (parent is null && substitutions.Count != 0))
                     return Fail("invalid-substitution");
                 var scope = new NativeCraftingScope(_catalog, context, recipe, invocation, descriptor, configuration,
-                    child => Invoke(child, descriptor, effectiveRoles),
+                    child => Invoke(child, descriptor, effectiveRoles, invocation.Id),
                     () => intermediate.Values.ToArray(), effectiveRoles, requirements,
                     RemainingHolding, RemainingPool, RecordExpenditures,
                     (key, occurrence, binding) => ReadInput(invocationInputs.SingleOrDefault(i =>
                         i.Key == key && i.OccurrenceId == occurrence), descriptor, binding),
+                    (key, occurrence, binding) =>
+                    {
+                        var input = invocationInputs.SingleOrDefault(i => i.Key == key && i.OccurrenceId == occurrence);
+                        if (input is null || IsInputCommitted(invocation.Id, key, occurrence)) return null;
+                        if (binding is not null && !BindingMatches(input, binding))
+                        {
+                            Fail("input-occurrence-binding-mismatch");
+                            return null;
+                        }
+                        return input;
+                    },
+                    reason => { Fail(reason); },
                     (key, occurrence) => IsInputCommitted(invocation.Id, key, occurrence),
                     receipts.Where(r => r.Outcome.InvocationId == invocation.Id &&
-                        r.ProcedureId == descriptor.Id && r.Definition == recipe?.Reference).ToArray());
+                        r.ProcedureId == descriptor.Id && r.Definition == recipe?.Reference &&
+                        r.ParentInvocationId == parentInvocationId).ToArray());
                 var execution = procedure.DetermineExecution(scope);
+                if (failure is not null) return failure;
                 if (execution is null || !Enum.IsDefined(execution.Value) ||
                     !descriptor.SupportedExecutions.Contains(execution.Value))
                     return Fail("execution-unresolved");
@@ -368,12 +382,21 @@ public sealed class NativeCraftingFramework
                 if (invocationChoices.Any(c => !requirements.Any(r => r.Id == c.RequirementId)))
                     return Fail("unknown-qualification-choice");
                 var selectedRequirements = new Dictionary<string, (NativeCraftingRequirement Requirement, NativeCraftingRequirementOption Option)>(StringComparer.Ordinal);
+                var choiceProofs = new Dictionary<string, string>(StringComparer.Ordinal);
+                var invocationReceipts = receipts.Where(r => r.Outcome.InvocationId == invocation.Id).ToArray();
+                if (invocationReceipts.Any(r => r.ProcedureId != descriptor.Id ||
+                    r.Definition != recipe?.Reference || r.ParentInvocationId != parentInvocationId ||
+                    !requirements.Any(req => req.Id == r.Outcome.RequirementId &&
+                        req.Phase == r.Outcome.Phase && req.PhaseKey == r.Outcome.PhaseKey)))
+                    return Fail("requirement-occurrence-source-mismatch");
                 foreach (var requirement in requirements)
                 {
                     var selected = requirement.Default;
                     if (!Id(requirement.Id) || requirement.Id.Contains('/') || !Enum.IsDefined(requirement.Phase) ||
                         (requirement.Phase == NativeCraftingRequirementPhase.Initiation && requirement.PhaseKey is not null) ||
                         (requirement.Phase == NativeCraftingRequirementPhase.Stage && requirement.PhaseKey is null) ||
+                        (requirement.CompletionBoundary is { } boundary &&
+                            (requirement.Phase != NativeCraftingRequirementPhase.Completion || !Enum.IsDefined(boundary))) ||
                         (requirement.PhaseKey is not null && !Id(requirement.PhaseKey)) ||
                         !OptionValid(selected, descriptor, requirement.Phase) ||
                         (requirement.Alternatives is { } alternatives && (alternatives.Count > 32 ||
@@ -383,6 +406,18 @@ public sealed class NativeCraftingFramework
                                 !OptionValid(a.Value.Replacement, descriptor, requirement.Phase)))))
                         return Fail("unsupported-requirement");
                     var choice = invocationChoices.SingleOrDefault(c => c.RequirementId == requirement.Id);
+                    var savedGate = requirement.Phase == NativeCraftingRequirementPhase.Initiation
+                        ? invocationReceipts.SingleOrDefault(r => r.Outcome.RequirementId == requirement.Id &&
+                            r.Outcome.Phase == NativeCraftingRequirementPhase.Initiation && r.Outcome.OccurrenceId == "gate")
+                        : null;
+                    if (savedGate is not null)
+                    {
+                        if (savedGate.SubstitutionId != substitutions.GetValueOrDefault(requirement.Id) ||
+                            (choice is not null && choice.OptionId != savedGate.ChoiceId))
+                            return Fail("initiation-choice-or-substitution-mismatch");
+                        if (choice is null && savedGate.ChoiceId is not null)
+                            choice = new(invocation.Id, requirement.Id, savedGate.ChoiceId, savedGate.ChoiceEvidenceId!);
+                    }
                     if (substitutions.TryGetValue(requirement.Id, out var substitute))
                     {
                         if (choice is not null || !descriptor.SubstitutableRequirementKeys.Contains(selected.MechanicKey) ||
@@ -407,6 +442,7 @@ public sealed class NativeCraftingFramework
                         }
                         selectedChoices.Add(requirement.Id, choice.OptionId);
                         requirementEvidence.Add(requirement.Id + "/choice", choice.EvidenceId);
+                        choiceProofs.Add(requirement.Id, choice.EvidenceId);
                     }
                     else if (choice is not null) return Fail("unexpected-qualification-choice");
 
@@ -414,6 +450,7 @@ public sealed class NativeCraftingFramework
                 }
 
                 var applicable = new HashSet<(string Id, NativeCraftingRequirementPhase Phase, string Occurrence, string? Key)>();
+                var completionCheckpoints = new Dictionary<(string Id, NativeCraftingRequirementPhase Phase, string Occurrence, string? Key), NativeCraftingCompletionKind>();
                 NativeCraftingRequirementOutcome Evaluate(string id, NativeCraftingRequirementPhase phase,
                     string occurrence, string? phaseKey)
                 {
@@ -429,13 +466,20 @@ public sealed class NativeCraftingFramework
                             new("", "", ""), [], null, null);
                     }
                     var selected = entry.Option;
+                    NativeCraftingCompletionKind? checkpointBoundary = completionCheckpoints.TryGetValue(
+                        (id, phase, occurrence, phaseKey), out var plannedBoundary) ? plannedBoundary : null;
                     var prior = receipts.SingleOrDefault(r => r.Outcome.InvocationId == invocation.Id &&
                         r.Outcome.RequirementId == id && r.Outcome.OccurrenceId == occurrence &&
                         r.Outcome.Phase == phase && r.Outcome.PhaseKey == phaseKey);
-                    if (phase != NativeCraftingRequirementPhase.Initiation && prior is not null)
+                    if (prior is not null)
                     {
                         if (prior.ProcedureId != descriptor.Id || prior.Definition != recipe?.Reference ||
-                            prior.Outcome.Option != selected)
+                            prior.ParentInvocationId != parentInvocationId || prior.Outcome.Option != selected ||
+                            prior.ChoiceId != selectedChoices.GetValueOrDefault(id) ||
+                            prior.SubstitutionId != substitutions.GetValueOrDefault(id) ||
+                            prior.Outcome.CompletionBoundary != checkpointBoundary ||
+                            (phase == NativeCraftingRequirementPhase.Execution && phaseKey is null) ||
+                            phase == NativeCraftingRequirementPhase.Completion)
                         {
                             Fail("requirement-occurrence-source-mismatch");
                             return prior.Outcome with { Satisfied = null };
@@ -443,6 +487,12 @@ public sealed class NativeCraftingFramework
                         var saved = prior.Outcome with { PreviouslyCommitted = true };
                         requirementOutcomes.Add(saved);
                         return saved;
+                    }
+                    if (phase == NativeCraftingRequirementPhase.Initiation && previous is not null &&
+                        (parent is null || invocationReceipts.Length != 0))
+                    {
+                        Fail("initiation-receipt-missing");
+                        return new(invocation.Id, id, phase, occurrence, phaseKey, selected, [], null, null);
                     }
                     var participants = scope.ParticipantsForRole(selected.ParticipantRole);
                     if (selected.ContributionKey is not null)
@@ -464,7 +514,7 @@ public sealed class NativeCraftingFramework
                     }
                     var verified = occurrenceInputs.Select(i => ReadInput(i, descriptor, null)).ToArray();
                     var occurrenceContext = new NativeCraftingRequirementOccurrenceContext(invocation.Id, id, phase,
-                        occurrence, phaseKey, applicableContributions, verified.OfType<NativeCraftingVerifiedInput>().ToArray());
+                        occurrence, phaseKey, applicableContributions, verified.OfType<NativeCraftingVerifiedInput>().ToArray(), checkpointBoundary);
                     NativeCraftingRequirementDecision decision;
                     if (failure is not null)
                         decision = new(null);
@@ -487,15 +537,20 @@ public sealed class NativeCraftingFramework
                             decision = new(satisfied, context.AuthorityEvidenceId);
                         }
                     }
-                    else decision = procedure.EvaluateRequirement(scope, selected, participants, occurrenceContext);
+                    else decision = scope.EvaluateEvidence(() =>
+                        procedure.EvaluateRequirement(scope, selected, participants, occurrenceContext));
                     var outcome = new NativeCraftingRequirementOutcome(invocation.Id, id, phase, occurrence, phaseKey,
                         selected, participants.Select(p => p.CharacterId).ToArray(),
-                        Id(decision.EvidenceId) ? decision.Satisfied : null, decision.EvidenceId, occurrenceContext.Inputs);
+                        Id(decision.EvidenceId) ? decision.Satisfied : null, decision.EvidenceId, occurrenceContext.Inputs,
+                        CompletionBoundary: checkpointBoundary);
                     requirementOutcomes.Add(outcome);
-                    if (phase != NativeCraftingRequirementPhase.Initiation && outcome.Satisfied is not null)
+                    if (outcome.Satisfied is not null &&
+                        (phase != NativeCraftingRequirementPhase.Initiation || outcome.Satisfied == true))
                     {
                         if (receipts.Count >= 4096) Fail("requirement-receipt-limit");
-                        else receipts.Add(new(descriptor.Id, recipe?.Reference, outcome));
+                        else receipts.Add(new(descriptor.Id, recipe?.Reference, outcome, parentInvocationId,
+                            selectedChoices.GetValueOrDefault(id), choiceProofs.GetValueOrDefault(id),
+                            substitutions.GetValueOrDefault(id)));
                     }
                     return outcome;
                 }
@@ -509,25 +564,35 @@ public sealed class NativeCraftingFramework
                     requirementEvidence.Add(entry.Requirement.Id, outcome.EvidenceId!);
                 }
                 if (choiceInputs.Count != 0) return Need(invocation.Id, choiceInputs);
+                scope.SetInitiationOutcomes(requirementOutcomes.Where(o => o.InvocationId == invocation.Id &&
+                    o.Phase == NativeCraftingRequirementPhase.Initiation).ToArray());
                 var timed = selectedRequirements.Values.Where(r =>
                     r.Requirement.Phase != NativeCraftingRequirementPhase.Initiation).ToArray();
                 if (timed.Length != 0)
                 {
                     var checkpoints = procedure.PlanRequirements(scope);
+                    if (failure is not null) return failure;
                     if (checkpoints is null || checkpoints.Count > 512 ||
                         checkpoints.Distinct().Count() != checkpoints.Count ||
                         checkpoints.Any(c => !Id(c.OccurrenceId) || c.Phase == NativeCraftingRequirementPhase.Initiation ||
-                            !timed.Any(r => r.Requirement.Phase == c.Phase && r.Requirement.PhaseKey == c.PhaseKey)))
+                            (c.Phase == NativeCraftingRequirementPhase.Completion) != (c.CompletionBoundary is not null) ||
+                            (c.CompletionBoundary is { } b && !Enum.IsDefined(b)) ||
+                            !timed.Any(r => MatchesCheckpoint(r.Requirement, c))))
                         return Fail("requirement-applicability-unresolved");
                     foreach (var checkpoint in checkpoints)
-                        foreach (var entry in timed.Where(r => r.Requirement.Phase == checkpoint.Phase &&
-                            r.Requirement.PhaseKey == checkpoint.PhaseKey))
-                            applicable.Add((entry.Requirement.Id, checkpoint.Phase, checkpoint.OccurrenceId, checkpoint.PhaseKey));
+                        foreach (var entry in timed.Where(r => MatchesCheckpoint(r.Requirement, checkpoint)))
+                        {
+                            var key = (entry.Requirement.Id, checkpoint.Phase, checkpoint.OccurrenceId, checkpoint.PhaseKey);
+                            if (!applicable.Add(key)) return Fail("duplicate-applicable-requirement");
+                            if (checkpoint.CompletionBoundary is { } completionKind)
+                                completionCheckpoints.Add(key, completionKind);
+                        }
                     if (applicable.Count > 4096 || timed.Any(r => r.Requirement.Phase == NativeCraftingRequirementPhase.Execution &&
                         r.Requirement.PhaseKey is null && !applicable.Any(a => a.Id == r.Requirement.Id)))
                         return Fail("execution-requirement-not-applicable");
                     if (execution == NativeCraftingExecutionKind.Persistent && parent is null &&
-                        timed.Any(r => r.Requirement.Phase == NativeCraftingRequirementPhase.Completion) &&
+                        timed.Any(r => r.Requirement.Phase == NativeCraftingRequirementPhase.Completion &&
+                            r.Requirement.CompletionBoundary is null or NativeCraftingCompletionKind.Activity) &&
                         (descriptor.CompletionLifecycleStates is not { Count: > 0 } ||
                             descriptor.CompletionLifecycleStates.Any(state => !descriptor.Transitions.Any(t => t.To == state))))
                         return Fail("completion-lifecycle-undefined");
@@ -542,6 +607,7 @@ public sealed class NativeCraftingFramework
                     Fail("gate-evaluation-not-permitted");
                     return new(invocation.Id, id, phase, occurrence, key, new("", "", ""), [], null, null);
                 }
+                var evidenceIndex = evidence.Count;
                 evidence.Add(new(invocation.Id, recipe?.Reference, descriptor.Id, execution.Value,
                     substitutions.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
                     requirementEvidence, selectedChoices,
@@ -555,7 +621,7 @@ public sealed class NativeCraftingFramework
                 {
                     if (step.Resources.Count != 0 || step.Products.Count != 0 || step.ActivityUpdate is not null ||
                         step.ComposedProgress is not null || step.PoolSpends?.Count > 0 || step.ItemChanges?.Count > 0 ||
-                        step.IntermediateUses?.Count > 0 || step.CompletesActivity || step.RequiredInputs.Count == 0 ||
+                        step.IntermediateUses?.Count > 0 || step.Completion is not null || step.RequiredInputs.Count == 0 ||
                         step.RequiredInputs.Count > 512 ||
                         step.RequiredInputs.Any(i => !descriptor.InputKeys.Contains(i.Key) || !Id(i.Kind) ||
                             !Id(i.OccurrenceId) || i.InvocationId is not null ||
@@ -580,12 +646,33 @@ public sealed class NativeCraftingFramework
                 if (applicable.Any(a => !requirementOutcomes.Any(o => o.InvocationId == invocation.Id &&
                     o.RequirementId == a.Id && o.Phase == a.Phase && o.OccurrenceId == a.Occurrence && o.PhaseKey == a.Key)))
                     return Fail("applicable-requirement-not-evaluated");
-                var completes = step.CompletesActivity ||
-                    (step.ActivityUpdate is { } completion && descriptor.CompletionLifecycleStates?.Contains(completion.Lifecycle) == true) ||
-                    (execution == NativeCraftingExecutionKind.Immediate && step.Products.Any(p => p.Kind == NativeCraftingProductKind.Final));
-                if (completes && timed.Any(r => r.Requirement.Phase == NativeCraftingRequirementPhase.Completion &&
-                    !applicable.Any(a => a.Id == r.Requirement.Id)))
+                var materialResult = step.Products.Any(p => p.Kind != NativeCraftingProductKind.Intermediate) ||
+                    step.ItemChanges?.Count > 0;
+                var terminalLifecycle = step.ActivityUpdate is { } completion &&
+                    descriptor.CompletionLifecycleStates?.Contains(completion.Lifecycle) == true;
+                // Legacy immediate outputs are invocation completion. Persistent
+                // outputs and persistent child progress require explicit semantics.
+                var boundary = step.Completion ?? (execution == NativeCraftingExecutionKind.Immediate && materialResult
+                    ? NativeCraftingCompletionKind.Invocation : NativeCraftingCompletionKind.Operation);
+                if (!Enum.IsDefined(boundary) ||
+                    (execution == NativeCraftingExecutionKind.Persistent && (materialResult || parent is not null || terminalLifecycle) &&
+                        step.Completion is null) ||
+                    (execution == NativeCraftingExecutionKind.Immediate && timed.Any(r =>
+                        r.Requirement.Phase == NativeCraftingRequirementPhase.Completion) && step.Completion is null) ||
+                    (boundary == NativeCraftingCompletionKind.Activity &&
+                        (parent is not null || execution != NativeCraftingExecutionKind.Persistent || !terminalLifecycle)) ||
+                    (terminalLifecycle && boundary != NativeCraftingCompletionKind.Activity) ||
+                    (boundary == NativeCraftingCompletionKind.Invocation && parent is null &&
+                        execution == NativeCraftingExecutionKind.Persistent) ||
+                    (boundary == NativeCraftingCompletionKind.Batch &&
+                        (execution != NativeCraftingExecutionKind.Persistent || !descriptor.AllowsPartialBatchOutputs)) ||
+                    (materialResult && boundary is NativeCraftingCompletionKind.Operation or NativeCraftingCompletionKind.Stage))
+                    return Fail("completion-declaration-invalid");
+                if (timed.Any(r => CompletionDue(r.Requirement, boundary) &&
+                    !completionCheckpoints.Any(a => a.Key.Id == r.Requirement.Id && a.Value == boundary)))
                     return Fail("completion-requirement-not-applicable");
+                evidence[evidenceIndex] = evidence[evidenceIndex] with { Completion = boundary };
+                step = step with { Completion = boundary };
                 if (step.RequiredInputs.Count != 0 ||
                     (parent is null && (execution == NativeCraftingExecutionKind.Persistent) != (step.ActivityUpdate is not null)) ||
                     (step.ActivityUpdate is { } update && (parent is not null || update.SchemaVersion < 1 ||
@@ -643,7 +730,7 @@ public sealed class NativeCraftingFramework
                 update.Progress.Clone(), consequenceIds.Order(StringComparer.Ordinal).ToArray(),
                 intermediate.Values.ToArray(),
                 request.RulesetId, request.Fingerprint, request.CharacterId, receipts.ToArray());
-        return new(4, request, context.AuthorityEvidenceId, result.Status, result.Outcome,
+        return new(5, request, context.AuthorityEvidenceId, result.Status, result.Outcome,
             evidence.ToArray(), resolved ? uses.ToArray() : [],
             resolved ? root.Products.Where(p => p.Kind != NativeCraftingProductKind.Intermediate).ToArray() : [],
             result.Status == NativeCraftingPlanStatus.NeedsInput ? pending.ToArray() : [],
@@ -684,8 +771,17 @@ public sealed class NativeCraftingFramework
         receipts is null || (receipts.Count <= 4096 &&
             receipts.All(r => Id(r.ProcedureId) && (r.Definition is null || ReferenceValid(r.Definition)) &&
                 Id(r.Outcome.InvocationId) && Id(r.Outcome.RequirementId) && Id(r.Outcome.OccurrenceId) &&
-                Enum.IsDefined(r.Outcome.Phase) && r.Outcome.Phase != NativeCraftingRequirementPhase.Initiation &&
+                Enum.IsDefined(r.Outcome.Phase) &&
+                (r.Outcome.Phase != NativeCraftingRequirementPhase.Initiation ||
+                    (r.Outcome.OccurrenceId == "gate" && r.Outcome.PhaseKey is null && r.Outcome.Satisfied == true)) &&
+                (r.ParentInvocationId is null || Id(r.ParentInvocationId)) &&
+                ((r.ChoiceId is null && r.ChoiceEvidenceId is null) ||
+                    (Id(r.ChoiceId) && Id(r.ChoiceEvidenceId))) &&
+                (r.SubstitutionId is null || (Id(r.SubstitutionId) && r.ChoiceId is null)) &&
                 (r.Outcome.PhaseKey is null || Id(r.Outcome.PhaseKey)) &&
+                (r.Outcome.Phase == NativeCraftingRequirementPhase.Completion
+                    ? r.Outcome.CompletionBoundary is { } boundary && Enum.IsDefined(boundary)
+                    : r.Outcome.CompletionBoundary is null) &&
                 r.Outcome.Satisfied is not null && Id(r.Outcome.EvidenceId) && !r.Outcome.PreviouslyCommitted &&
                 (r.Outcome.Inputs is null || (r.Outcome.Inputs.Count <= 512 &&
                     r.Outcome.Inputs.All(i => i.InvocationId == r.Outcome.InvocationId &&
@@ -699,6 +795,13 @@ public sealed class NativeCraftingFramework
                     r.Outcome.Inputs.Select(i => (i.Key, i.OccurrenceId)).Distinct().Count() == r.Outcome.Inputs.Count))) &&
             receipts.Select(r => (r.Outcome.InvocationId, r.Outcome.RequirementId, r.Outcome.Phase,
                 r.Outcome.OccurrenceId, r.Outcome.PhaseKey)).Distinct().Count() == receipts.Count);
+    private static bool MatchesCheckpoint(NativeCraftingRequirement requirement, NativeCraftingRequirementCheckpoint checkpoint) =>
+        requirement.Phase == checkpoint.Phase && requirement.PhaseKey == checkpoint.PhaseKey &&
+        (checkpoint.CompletionBoundary is null || CompletionDue(requirement, checkpoint.CompletionBoundary.Value));
+    private static bool CompletionDue(NativeCraftingRequirement requirement, NativeCraftingCompletionKind boundary) =>
+        requirement.Phase == NativeCraftingRequirementPhase.Completion &&
+        (requirement.CompletionBoundary is { } explicitBoundary ? explicitBoundary == boundary :
+            boundary is NativeCraftingCompletionKind.Batch or NativeCraftingCompletionKind.Invocation or NativeCraftingCompletionKind.Activity);
     private static bool ParametersValid(IReadOnlyDictionary<string, JsonElement>? values, NativeCraftingProcedureDescriptor d) =>
         values is null || (values.Count <= 128 && values.All(p => d.ParameterKeys.Contains(p.Key) && DataValid(p.Value)));
     private static bool OptionValid(NativeCraftingRequirementOption o, NativeCraftingProcedureDescriptor d,
@@ -740,6 +843,12 @@ public sealed class NativeCraftingScope
     private readonly Func<string, string, NativeResource?> _remainingPool;
     private readonly Func<IReadOnlyList<NativeCraftingResourceUse>, IReadOnlyList<NativeCraftingPoolSpend>, IReadOnlyList<NativeCraftingIntermediateUse>, bool> _recordExpenditures;
     private readonly Func<string, string, NativeCraftingInputBinding?, NativeCraftingVerifiedInput?> _readInput;
+    private readonly Func<string, string, NativeCraftingInputBinding?, NativeCraftingVerifiedInput?> _inspectInput;
+    private readonly Action<string> _reject;
+    private readonly IReadOnlyDictionary<string, NativeCraftingParticipant> _participants;
+    private readonly IReadOnlyList<NativeCraftingContributionAssignment> _contributions;
+    private readonly IReadOnlyList<NativeCraftingInputOccurrence> _inputOccurrences;
+    private bool _planning = true;
     private readonly Func<string, string, bool> _isInputCommitted;
     private Func<string, NativeCraftingRequirementPhase, string, string?, NativeCraftingRequirementOutcome>? _evaluateRequirement;
     private bool _evaluatingRequirement;
@@ -753,40 +862,70 @@ public sealed class NativeCraftingScope
         Func<string, long?> remainingHolding, Func<string, string, NativeResource?> remainingPool,
         Func<IReadOnlyList<NativeCraftingResourceUse>, IReadOnlyList<NativeCraftingPoolSpend>, IReadOnlyList<NativeCraftingIntermediateUse>, bool> recordExpenditures,
         Func<string, string, NativeCraftingInputBinding?, NativeCraftingVerifiedInput?> readInput,
-        Func<string, string, bool> isInputCommitted, IReadOnlyList<NativeCraftingRequirementReceipt> committedRequirements)
+        Func<string, string, NativeCraftingInputBinding?, NativeCraftingVerifiedInput?> inspectInput,
+        Action<string> reject, Func<string, string, bool> isInputCommitted, IReadOnlyList<NativeCraftingRequirementReceipt> committedRequirements)
     {
-        Catalog = catalog; Context = context; Recipe = recipe; Invocation = invocation;
+        Catalog = catalog; Recipe = recipe; Invocation = invocation;
+        // Preserve the original verified state without exposing unclaimed input
+        // payloads or other invocations' receipts through the public context.
+        Context = new(context.RulesetId, context.Fingerprint, context.CharacterId, context.StateRevision,
+            context.ActivityId, context.Activity is { } activity ? activity with { RequirementReceipts = committedRequirements } : null,
+            new System.Collections.ObjectModel.ReadOnlyDictionary<string, NativeCraftingHolding>(
+                context.Holdings.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal)),
+            Array.AsReadOnly((context.ResourcePools ?? []).ToArray()),
+            Array.AsReadOnly((context.ExistingItems ?? []).ToArray()),
+            Array.AsReadOnly((context.SpellExpenditures ?? []).ToArray()));
+        _participants = context.Participants;
+        _contributions = (context.Contributions ?? []).Where(c => c.InvocationId == invocation.Id).ToArray();
+        _inputOccurrences = (context.Inputs ?? []).Where(i => i.InvocationId == invocation.Id && descriptor.InputKeys.Contains(i.Key))
+            .Select(i => new NativeCraftingInputOccurrence(i.Key, i.OccurrenceId,
+                new(i.ParticipantRole, i.CharacterId, i.ContributionKey, i.Context), i.Origin, i.EvidenceId)).ToArray();
         Configuration = configuration; _descriptor = descriptor; _invoke = invoke; _intermediates = intermediates;
         _roles = roles.ToArray(); Requirements = requirements.ToArray();
         _remainingHolding = remainingHolding; _remainingPool = remainingPool; _recordExpenditures = recordExpenditures;
-        _readInput = readInput; _isInputCommitted = isInputCommitted; CommittedRequirements = committedRequirements;
+        _readInput = readInput; _inspectInput = inspectInput; _reject = reject;
+        _isInputCommitted = isInputCommitted; CommittedRequirements = committedRequirements;
     }
     public NativeCatalogSnapshot Catalog { get; }
-    public NativeCraftingVerifiedContext Context { get; }
+    public NativeCraftingScopeContext Context { get; }
     public NativeCraftingRecipe? Recipe { get; }
     public NativeCraftingInvocation Invocation { get; }
     public IReadOnlyDictionary<string, JsonElement>? Configuration { get; }
     public IReadOnlyList<NativeCraftingParticipant> ParticipantsForRole(string role) =>
         _descriptor.ParticipantRoles.Contains(role)
-            ? _roles.Where(r => r.Role == role).Select(r => Context.Participants[r.CharacterId]).ToArray() : [];
+            ? _roles.Where(r => r.Role == role).Select(r => _participants[r.CharacterId]).ToArray() : [];
     public IReadOnlyList<NativeCraftingContributionAssignment> Contributors(string key) =>
         _descriptor.ContributionKeys?.Contains(key) == true
-            ? (Context.Contributions ?? []).Where(c => c.InvocationId == Invocation.Id && c.Key == key).ToArray() : [];
+            ? _contributions.Where(c => c.Key == key).ToArray() : [];
     public IReadOnlyList<NativeCraftingIntermediate> Intermediates => _intermediates();
+    // Planning may inspect without claiming; execution must explicitly claim.
+    public NativeCraftingVerifiedInput? InspectInput(string key, string occurrenceId = "default",
+        NativeCraftingInputBinding? binding = null)
+    {
+        if (!_planning) { _reject("input-inspection-outside-planning"); return null; }
+        return _descriptor.InputKeys.Contains(key) ? _inspectInput(key, occurrenceId, binding) : null;
+    }
     public NativeCraftingVerifiedInput? GetInput(string key, string occurrenceId = "default",
-        NativeCraftingInputBinding? binding = null) => _descriptor.InputKeys.Contains(key)
-        ? _readInput(key, occurrenceId, binding) : null;
+        NativeCraftingInputBinding? binding = null)
+    {
+        if (!_compositionEnabled || _evaluatingRequirement)
+        {
+            _reject("input-claim-outside-resolution");
+            return null;
+        }
+        return _descriptor.InputKeys.Contains(key) ? _readInput(key, occurrenceId, binding) : null;
+    }
     public bool IsInputOccurrenceCommitted(string key, string occurrenceId = "default") =>
         _isInputCommitted(key, occurrenceId);
     // Metadata discovery is read-only; GetInput claims the chosen occurrence.
     public IReadOnlyList<NativeCraftingInputOccurrence> InputOccurrences(string key) =>
         _descriptor.InputKeys.Contains(key)
-            ? (Context.Inputs ?? []).Where(i => i.InvocationId == Invocation.Id && i.Key == key &&
-                !_isInputCommitted(i.Key, i.OccurrenceId))
-                .Select(i => new NativeCraftingInputOccurrence(i.Key, i.OccurrenceId,
-                    new(i.ParticipantRole, i.CharacterId, i.ContributionKey, i.Context), i.Origin, i.EvidenceId)).ToArray()
+            ? _inputOccurrences.Where(i => i.Key == key && !_isInputCommitted(i.Key, i.OccurrenceId)).ToArray()
             : [];
     public IReadOnlyList<NativeCraftingRequirementReceipt> CommittedRequirements { get; }
+    public IReadOnlyList<NativeCraftingRequirementOutcome> InitiationOutcomes { get; private set; } = [];
+    internal void SetInitiationOutcomes(IReadOnlyList<NativeCraftingRequirementOutcome> outcomes) =>
+        InitiationOutcomes = Array.AsReadOnly(outcomes.ToArray());
     public IReadOnlyList<NativeCraftingRequirement> Requirements { get; }
     public long? RemainingHoldingQuantity(string holdingId) => _remainingHolding(holdingId);
     public NativeResource? RemainingResource(string characterId, string resourceId) =>
@@ -798,20 +937,37 @@ public sealed class NativeCraftingScope
         IReadOnlyList<NativeCraftingIntermediateUse>? intermediateUses = null) =>
         _compositionEnabled && !_evaluatingRequirement
             ? _recordExpenditures(resources ?? [], spends ?? [], intermediateUses ?? [])
-            : throw new InvalidOperationException("Expenditures are only available during resolution.");
+            : RejectExpenditure();
+    private bool RejectExpenditure() { _reject("expenditure-outside-resolution"); return false; }
     public NativeCraftingRequirementOutcome EvaluateRequirement(string id, NativeCraftingRequirementPhase phase,
         string occurrenceId, string? phaseKey = null)
     {
         if (!_compositionEnabled || _evaluatingRequirement || _evaluateRequirement is null)
-            throw new InvalidOperationException("Requirement evaluation is only available during resolution.");
+        {
+            _reject("requirement-evaluation-outside-resolution");
+            return new(Invocation.Id, id, phase, occurrenceId, phaseKey, new("", "", ""), [], null, null);
+        }
         _evaluatingRequirement = true;
         try { return _evaluateRequirement(id, phase, occurrenceId, phaseKey); }
         finally { _evaluatingRequirement = false; }
     }
+    internal NativeCraftingRequirementDecision EvaluateEvidence(Func<NativeCraftingRequirementDecision> evaluate)
+    {
+        var wasPlanning = _planning;
+        var wasEvaluating = _evaluatingRequirement;
+        _planning = false; _evaluatingRequirement = true;
+        try { return evaluate(); }
+        finally { _planning = wasPlanning; _evaluatingRequirement = wasEvaluating; }
+    }
     internal void SetRequirementEvaluator(Func<string, NativeCraftingRequirementPhase, string, string?, NativeCraftingRequirementOutcome> evaluate) =>
         _evaluateRequirement = evaluate;
-    internal void EnableComposition() => _compositionEnabled = true;
+    internal void EnableComposition() { _planning = false; _compositionEnabled = true; }
     internal void DisableComposition() => _compositionEnabled = false;
     public NativeCraftingStep Invoke(NativeCraftingInvocation child) =>
-        _compositionEnabled && !_evaluatingRequirement ? _invoke(child) : throw new InvalidOperationException("Composition is only available during resolution.");
+        _compositionEnabled && !_evaluatingRequirement ? _invoke(child) : RejectComposition();
+    private NativeCraftingStep RejectComposition()
+    {
+        _reject("composition-outside-resolution");
+        return new(NativeCraftingPlanStatus.Unresolved, "composition-outside-resolution", [], [], []);
+    }
 }

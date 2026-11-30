@@ -12,6 +12,8 @@ public enum NativeCraftingDefinitionKind { Recipe, Technique }
 public enum NativeCraftingParticipantQuantifier { Any, All, Collective }
 public enum NativeCraftingRoleScopeKind { Explicit, Activity, Parent }
 public enum NativeCraftingRequirementPhase { Initiation, Execution, Stage, Completion }
+// A resolved operation is not necessarily a completed stage, batch, invocation or activity.
+public enum NativeCraftingCompletionKind { Operation, Stage, Batch, Invocation, Activity }
 
 public sealed record NativeCraftingReference(string DefinitionId, string SourceId, string Revision);
 public sealed record NativeCraftingSelection(string? ProcedureId = null, NativeCraftingReference? Definition = null);
@@ -28,7 +30,7 @@ public sealed record NativeCraftingRequirement(string Id, NativeCraftingRequirem
     IReadOnlyDictionary<string, NativeCraftingRequirementOption>? Alternatives = null,
     IReadOnlyDictionary<string, NativeCraftingContextualSubstitution>? ContextualSubstitutions = null,
     NativeCraftingRequirementPhase Phase = NativeCraftingRequirementPhase.Initiation,
-    string? PhaseKey = null);
+    string? PhaseKey = null, NativeCraftingCompletionKind? CompletionBoundary = null);
 public sealed record NativeCraftingTransition(string? From, string To);
 public sealed record NativeCraftingProcedureDescriptor(
     string Id, NativeCraftingSubsystem Subsystem, IReadOnlySet<NativeCraftingExecutionKind> SupportedExecutions,
@@ -42,7 +44,8 @@ public sealed record NativeCraftingProcedureDescriptor(
     IReadOnlySet<string>? InheritableParticipantRoles = null,
     IReadOnlyDictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>>? SupportedRequirementPhases = null,
     IReadOnlySet<string>? ReusableEvidenceInputKeys = null,
-    IReadOnlySet<string>? CompletionLifecycleStates = null);
+    IReadOnlySet<string>? CompletionLifecycleStates = null,
+    bool AllowsPartialBatchOutputs = false);
 public sealed record NativeCraftingRecipe(
     NativeCraftingReference Reference, string ProcedureId,
     IReadOnlyList<NativeCraftingRequirement> Requirements,
@@ -134,6 +137,13 @@ public sealed record NativeCraftingVerifiedContext(string RulesetId, string Fing
     IReadOnlyList<NativeCraftingExistingItem>? ExistingItems = null,
     IReadOnlyList<NativeCraftingInvocationRoleScope>? InvocationRoles = null,
     IReadOnlyList<NativeCraftingInputEventUse>? PriorInputEventUses = null);
+// Handler-facing snapshot deliberately excludes raw authority inputs, event-use records and receipts for other invocations.
+public sealed record NativeCraftingScopeContext(string RulesetId, string Fingerprint,
+    string CharacterId, long StateRevision, string? ActivityId, NativeCraftingActivityState? Activity,
+    IReadOnlyDictionary<string, NativeCraftingHolding> Holdings,
+    IReadOnlyList<NativeCraftingResourcePool> ResourcePools,
+    IReadOnlyList<NativeCraftingExistingItem> ExistingItems,
+    IReadOnlyList<NativeCraftingSpellExpenditure> SpellExpenditures);
 public sealed record NativeCraftingInvocation(string Id, NativeCraftingSelection Selection,
     IReadOnlyDictionary<string, string>? Substitutions = null,
     IReadOnlyDictionary<string, JsonElement>? Parameters = null);
@@ -157,22 +167,24 @@ public sealed record NativeCraftingInput(string Key, string Kind, string? Prompt
     IReadOnlyList<string>? Options = null, string OccurrenceId = "default",
     NativeCraftingInputBinding? Binding = null, string? InvocationId = null);
 public sealed record NativeCraftingRequirementCheckpoint(NativeCraftingRequirementPhase Phase,
-    string OccurrenceId, string? PhaseKey = null);
+    string OccurrenceId, string? PhaseKey = null, NativeCraftingCompletionKind? CompletionBoundary = null);
 public sealed record NativeCraftingRequirementOccurrenceContext(string InvocationId, string RequirementId,
     NativeCraftingRequirementPhase Phase, string OccurrenceId, string? PhaseKey,
     IReadOnlyList<NativeCraftingContributionAssignment> Contributions,
-    IReadOnlyList<NativeCraftingVerifiedInput> Inputs);
+    IReadOnlyList<NativeCraftingVerifiedInput> Inputs, NativeCraftingCompletionKind? CompletionBoundary = null);
 public sealed record NativeCraftingRequirementDecision(bool? Satisfied, string? EvidenceId = null);
 // False is a confirmed failure; null is unresolved and never authorizes effects.
 public sealed record NativeCraftingRequirementOutcome(string InvocationId, string RequirementId,
     NativeCraftingRequirementPhase Phase, string OccurrenceId, string? PhaseKey,
     NativeCraftingRequirementOption Option, IReadOnlyList<string> ParticipantIds,
     bool? Satisfied, string? EvidenceId,
-    IReadOnlyList<NativeCraftingVerifiedInput>? Inputs = null, bool PreviouslyCommitted = false);
+    IReadOnlyList<NativeCraftingVerifiedInput>? Inputs = null, bool PreviouslyCommitted = false,
+    NativeCraftingCompletionKind? CompletionBoundary = null);
 // Saved only by the root transaction. Source and procedure bind a receipt to
 // the exact selected definition, including a recipe-free invocation.
 public sealed record NativeCraftingRequirementReceipt(string ProcedureId, NativeCraftingReference? Definition,
-    NativeCraftingRequirementOutcome Outcome);
+    NativeCraftingRequirementOutcome Outcome, string? ParentInvocationId = null,
+    string? ChoiceId = null, string? ChoiceEvidenceId = null, string? SubstitutionId = null);
 public sealed record NativeCraftingStep(
     NativeCraftingPlanStatus Status, string Outcome,
     IReadOnlyList<NativeCraftingResourceUse> Resources,
@@ -183,7 +195,7 @@ public sealed record NativeCraftingStep(
     IReadOnlyList<NativeCraftingPoolSpend>? PoolSpends = null,
     IReadOnlyList<NativeCraftingItemChange>? ItemChanges = null,
     IReadOnlyList<NativeCraftingIntermediateUse>? IntermediateUses = null,
-    bool CompletesActivity = false);
+    NativeCraftingCompletionKind? Completion = null);
 public sealed record NativeCraftingInvocationEvidence(string InvocationId,
     NativeCraftingReference? Definition, string ProcedureId, NativeCraftingExecutionKind Execution,
     IReadOnlyDictionary<string, string> Substitutions,
@@ -192,7 +204,8 @@ public sealed record NativeCraftingInvocationEvidence(string InvocationId,
     IReadOnlyList<NativeCraftingContributionAssignment> Contributions,
     IReadOnlyList<NativeCraftingVerifiedInput> Inputs,
     IReadOnlyList<NativeCraftingRoleAssignment>? EffectiveRoles = null,
-    IReadOnlyList<NativeCraftingInvocationRoleScope>? RoleScopes = null);
+    IReadOnlyList<NativeCraftingInvocationRoleScope>? RoleScopes = null,
+    NativeCraftingCompletionKind? Completion = null);
 public sealed record NativeCraftingPlan(
     int ContractVersion, NativeCraftingRequest Request, string? AuthorityEvidenceId,
     NativeCraftingPlanStatus Status, string Outcome,
