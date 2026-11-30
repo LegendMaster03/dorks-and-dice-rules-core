@@ -1,5 +1,10 @@
 namespace RulesCore.Mechanics;
 
+/// <summary>Exact selection of an ordinary property from a material allocation
+/// into one authored output. It is not a source qualification or entitlement.</summary>
+public sealed record NativeCraftingOrdinaryPropertyTransfer(string UseId, string SourcePropertyId,
+    string OutputId, string DestinationPropertyId);
+
 /// <summary>
 /// Additive destination eligibility boundary shared by compiled crafting
 /// procedures. Source qualification, transfer permission, and destination
@@ -10,12 +15,61 @@ namespace RulesCore.Mechanics;
 public static class NativeCraftingDestinationEligibility
 {
     /// <summary>
-    /// Transfer one explicitly selected ordinary property. This initial
-    /// boundary supports singular consumed material and singular products only.
-    /// The procedure must coordinate all outputs and invoke this once for a
-    /// given source property; no multi-output conservation policy is inferred.
+    /// Apply explicit ordinary property transfers to the complete output set.
+    /// Each source occurrence/definition may transfer at most once; no split,
+    /// batch copying, or extraction from reusable equipment is inferred.
     /// </summary>
-    public static NativeCraftingProduct? TransferOrdinaryProperty(
+    public static IReadOnlyDictionary<string, NativeCraftingProduct>? TransferOrdinaryProperties(
+        NativeCraftingMaterialPlan plan,
+        IReadOnlyList<NativeCraftingOrdinaryPropertyTransfer> transfers,
+        IReadOnlyDictionary<string, NativeCraftingProduct> outputs,
+        Func<NativeCraftingMaterialBinding, NativeCraftingProperty, bool?> sourceApplicable,
+        Func<NativeCraftingMaterialBinding, NativeCraftingProperty, NativeCraftingProduct, bool?> transferAuthorized,
+        Func<NativeCraftingProperty, NativeCraftingProduct, bool?> destinationEligible)
+    {
+        if (plan.Status != NativeCraftingPlanStatus.Resolved || transfers.Count > 128 || outputs.Count > 128 ||
+            outputs.Any(p => !NativeCraftingQuirks.Id(p.Key) || !NativeCraftingQuirks.ValidProduct(p.Value)) ||
+            outputs.Values.Select(p => p.ProductId).Distinct(StringComparer.Ordinal).Count() != outputs.Count)
+            return null;
+        var result = outputs.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        var used = new HashSet<(string, NativeCraftingReference)>();
+        var added = new List<(string OutputId, NativeCraftingProperty Property)>();
+        foreach (var transfer in transfers)
+        {
+            if (transfer is null || !NativeCraftingQuirks.Id(transfer.UseId) ||
+                !NativeCraftingQuirks.Id(transfer.SourcePropertyId) ||
+                !NativeCraftingQuirks.Id(transfer.DestinationPropertyId) ||
+                !NativeCraftingQuirks.Id(transfer.OutputId) ||
+                !outputs.TryGetValue(transfer.OutputId, out var original)) return null;
+            var projected = TransferOrdinaryProperty(plan, transfer.UseId, transfer.SourcePropertyId,
+                transfer.DestinationPropertyId, original, sourceApplicable, transferAuthorized, destinationEligible);
+            if (projected is null) return null;
+            var property = projected.Properties.Last();
+            if (!used.Add((property.SourceOccurrenceId, property.Definition)) ||
+                outputs.Values.SelectMany(p => p.Properties.Concat(p.Quirks.SelectMany(q => q.Properties)))
+                    .Any(p => p.SourceOccurrenceId == property.SourceOccurrenceId &&
+                        p.Definition == property.Definition)) return null;
+            var current = result[transfer.OutputId];
+            var next = current with { Properties = [.. current.Properties, property] };
+            if (!NativeCraftingQuirks.ValidProduct(next)) return null;
+            result[transfer.OutputId] = next;
+            added.Add((transfer.OutputId, property));
+        }
+
+        // Do not let an incidentally later transfer invalidate an earlier
+        // eligibility decision. The incoming property itself is not evidence.
+        foreach (var (outputId, property) in added)
+        {
+            var target = result[outputId];
+            var beforeProperty = target with {
+                Properties = target.Properties.Where(p => p.PropertyId != property.PropertyId).ToArray()
+            };
+            if (destinationEligible(property, beforeProperty) != true) return null;
+        }
+        return result;
+    }
+
+    private static NativeCraftingProduct? TransferOrdinaryProperty(
         NativeCraftingMaterialPlan plan, string useId, string sourcePropertyId,
         string destinationPropertyId, NativeCraftingProduct destination,
         Func<NativeCraftingMaterialBinding, NativeCraftingProperty, bool?> sourceApplicable,
