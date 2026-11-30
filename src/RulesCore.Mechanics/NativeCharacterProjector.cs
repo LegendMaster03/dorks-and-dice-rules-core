@@ -907,7 +907,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : ReadGrantedFeatures(),
             status == "invalid" ? null : classSkillChoices,
             status == "invalid" ? null : skillDuplicateChoices,
-            status == "invalid" ? null : effectiveSkillGrants);
+            status == "invalid" ? null : effectiveSkillGrants,
+             status == "invalid" || request.InventoryOccurrences is null ? null :
+                 NativeInventoryResolver.Project(catalog, request.InventoryOccurrences));
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
             Dictionary<string, NativeSkillTraining> baseSkills, IReadOnlyCollection<string> classTargets,

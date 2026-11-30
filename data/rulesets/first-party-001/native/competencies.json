@@ -187,8 +187,7 @@
         "abilityResolution": "per-activity"
       },
       "associatedTools": [
-        "Leatherworker's Tools",
-        "Cobbler's Tools"
+        "Leatherworker's Tools"
       ],
       "associatedAbilities": [
         "dexterity"

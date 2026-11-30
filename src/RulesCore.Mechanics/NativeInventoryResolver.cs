@@ -1,0 +1,143 @@
+using System.Text.Json;
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+// Character-owned input only. Never accepts player-supplied item statistics,
+// source authority, or effect grants. A null definition is a custom item.
+public sealed record NativeInventoryOccurrenceInput(
+    string OccurrenceId, string? DefinitionId, int Quantity,
+    bool IsCarried, bool IsEquipped, bool IsAttuned,
+    string? ContainerOccurrenceId = null);
+
+public sealed record NativeInventoryItemProjection(
+    string OccurrenceId, string? DefinitionId, string? EquipmentTypeId,
+    string? EquipmentCategory, decimal? UnitWeightPounds, bool? RequiresAttunement,
+    bool? EffectiveCarried, string Status, string? InventoryCategory = null);
+
+public sealed record NativeInventoryProjection(
+    string Status, IReadOnlyList<NativeInventoryItemProjection> Items,
+    decimal? CarriedWeightPounds, IReadOnlyList<NativeIssue> Issues);
+
+/// <summary>Snapshot-bound, read-only item facts and payload. This is not a
+/// permission check, crafting persistence adapter, or equipment effect engine.</summary>
+public static class NativeInventoryResolver
+{
+    public static NativeInventoryProjection Project(NativeCatalogSnapshot catalog,
+        IReadOnlyList<NativeInventoryOccurrenceInput> occurrences)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(occurrences);
+        var issues = new List<NativeIssue>();
+        var results = new List<NativeInventoryItemProjection>();
+        bool InvalidId(string? id) => string.IsNullOrWhiteSpace(id) || id.Length > 160;
+        if (occurrences.Count > 4096 || occurrences.Any(x => x is null ||
+            InvalidId(x.OccurrenceId) || x.Quantity < 1 ||
+            (x.DefinitionId is not null && InvalidId(x.DefinitionId)) ||
+            (x.ContainerOccurrenceId is not null && InvalidId(x.ContainerOccurrenceId))) ||
+            occurrences.Select(x => x.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != occurrences.Count)
+            return new("invalid", [], null, [new("invalid-inventory-input", "inventory",
+                "Inventory occurrence identities and quantities must be valid, bounded and unique.")]);
+
+        var byId = occurrences.ToDictionary(x => x.OccurrenceId, StringComparer.Ordinal);
+        // Validate even stored graphs. Missing parents and cycles are invalid
+        // rather than silently omitted or reassigned to the character.
+        var validated = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in occurrences)
+        {
+            var chain = new HashSet<string>(StringComparer.Ordinal);
+            string? cursor = item.OccurrenceId;
+            while (cursor is not null && !validated.Contains(cursor))
+            {
+                if (!chain.Add(cursor) || !byId.TryGetValue(cursor, out var next))
+                    return new("invalid", [], null, [new("invalid-container-graph", item.OccurrenceId,
+                        "Inventory container references must exist and be acyclic.")]);
+                cursor = next.ContainerOccurrenceId;
+            }
+            validated.UnionWith(chain);
+        }
+
+        decimal total = 0;
+        var massComplete = true;
+        foreach (var item in occurrences)
+        {
+            var issueStart = issues.Count;
+            string? typeId = null, category = null, inventoryCategory = null;
+            decimal? weight = null;
+            bool? attunement = null;
+            var entity = item.DefinitionId is not null &&
+                catalog.TryGetById(item.DefinitionId, out var found) ? found : null;
+            if (entity is { Category: "item" })
+            {
+                // Only explicit native facts are used; source-edition AC,
+                // template tags and display names are not interpreted.
+                var definition = entity.Definition;
+                if (definition.TryGetProperty("inventoryCategory", out var inventoryKind) &&
+                    inventoryKind.ValueKind == JsonValueKind.String &&
+                    inventoryKind.GetString() is "weapon" or "armor" or "shield" or "tool" or
+                        "ammunition" or "focus" or "gear" or "trade-good" or "food" or "tack" or
+                        "harvest-component" or "essence")
+                    inventoryCategory = inventoryKind.GetString();
+                if (definition.TryGetProperty("equipmentTypeId", out var link) &&
+                    link.ValueKind == JsonValueKind.String && link.GetString() is { } key &&
+                    catalog.TryGetById(key, out var type) && type is { Category: "equipment-type" } &&
+                    type.Definition.TryGetProperty("equipmentCategory", out var kind) &&
+                    kind.ValueKind == JsonValueKind.String)
+                {
+                    typeId = key;
+                    category = kind.GetString();
+                }
+                if (definition.TryGetProperty("weightUnit", out var unit) &&
+                    unit.ValueKind == JsonValueKind.String && unit.GetString() == "lb" &&
+                    definition.TryGetProperty("weight", out var mass) && mass.ValueKind == JsonValueKind.Number &&
+                    mass.TryGetDecimal(out var number) && number is >= 0 and <= 1_000_000)
+                    weight = number;
+                if (definition.TryGetProperty("requiresAttunement", out var required) &&
+                    required.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    attunement = required.GetBoolean();
+            }
+            else if (entity is { Category: "crafting-material" or "construct-material" })
+            {
+                inventoryCategory = "material";
+                // Recipe-unit mass is not an authored inventory-unit mass.
+                // Retain identity, but do not convert or infer its weight.
+            }
+            else issues.Add(new("item-definition-unresolved", item.OccurrenceId,
+                "No concrete native item definition is available."));
+            if (weight is null)
+                issues.Add(new("item-weight-unresolved", item.OccurrenceId, "Unit mass is not authored in pounds."));
+            if (item.IsEquipped && (typeId is null || item.Quantity != 1))
+                issues.Add(new("equipment-state-unresolved", item.OccurrenceId,
+                    "Equipped state requires a concrete equipment type and individual occurrence."));
+            if (item.IsAttuned && (attunement != true || item.Quantity != 1))
+                issues.Add(new("attunement-state-unresolved", item.OccurrenceId,
+                    "Attunement requires a supported definition and individual occurrence."));
+
+            bool? carried = item.IsCarried;
+            // Until additive, aggregate and dimensional container policies are
+            // defined, do not guess whether nested items contribute to payload.
+            if (item.ContainerOccurrenceId is not null)
+            {
+                carried = null;
+                issues.Add(new("container-load-unresolved", item.OccurrenceId,
+                    "Container mass and carriage policies are not resolved."));
+            }
+            if (item.IsEquipped && !item.IsCarried)
+            {
+                carried = null;
+                issues.Add(new("carriage-conflict", item.OccurrenceId,
+                    "Equipped but not carried; effective carriage is unresolved."));
+            }
+            if (carried is null || (carried == true && weight is null))
+                massComplete = false;
+            else if (carried == true)
+                total += weight!.Value * item.Quantity;
+            results.Add(new(item.OccurrenceId, item.DefinitionId, typeId, category,
+                weight, attunement, carried, issues.Count == issueStart ? "resolved" : "partial",
+                inventoryCategory ?? category));
+        }
+
+        return new(issues.Count == 0 ? "resolved" : "partial", results,
+            massComplete ? total : null, issues);
+    }
+}
