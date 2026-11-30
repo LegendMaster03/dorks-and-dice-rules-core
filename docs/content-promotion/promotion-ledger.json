@@ -955,14 +955,6 @@
         "/defaultAbility"
       ]
     },
-    "skill.knowledge-psionics": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.listen": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
@@ -987,20 +979,13 @@
         "/defaultAbility"
       ]
     },
-    "skill.psicraft": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.psionics": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
+      "reconciliationDocument": "docs/rewrite/skill-supernatural-consolidation-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Owner-approved consolidation of overlapping supernatural knowledge and technical understanding; preserve the historical working mirror.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.read-lips": {
@@ -1028,14 +1013,6 @@
       ]
     },
     "skill.search": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.spellcraft": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
       "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
@@ -1089,6 +1066,14 @@
       "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
       "changedPaths": [
         "/defaultAbility"
+      ]
+    },
+    "skill.arcana": {
+      "reconciliationDocument": "docs/rewrite/skill-supernatural-consolidation-20261129.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Owner-approved consolidation of overlapping supernatural knowledge and technical understanding; preserve the historical working mirror.",
+      "changedPaths": [
+        "/description/0"
       ]
     }
   },

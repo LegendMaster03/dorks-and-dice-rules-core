@@ -51,7 +51,7 @@
       "kind": "skill",
       "defaultAbility": "intelligence",
       "description": [
-        "Recall lore about spells, magic items, and the planes of existence."
+        "Recall lore about spells, magic items, and the planes of existence. Identify, analyze, and understand magical phenomena, spells, and their operation."
       ]
     },
     {
@@ -193,12 +193,6 @@
       "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
       "independentlyRanked": true
-    },
-    {
-      "id": "skill.knowledge-psionics",
-      "name": "Knowledge (Psionics)",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.listen",
@@ -541,16 +535,13 @@
       "defaultAbility": "wisdom"
     },
     {
-      "id": "skill.psicraft",
-      "name": "Psicraft",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
-    },
-    {
       "id": "skill.psionics",
       "name": "Psionics",
       "kind": "skill",
-      "defaultAbility": "intelligence"
+      "defaultAbility": "intelligence",
+      "description": [
+        "Recall lore about psionic phenomena. Identify, analyze, and understand psionic manifestations and their operation."
+      ]
     },
     {
       "id": "skill.read-lips",
@@ -593,12 +584,6 @@
       "description": [
         "Pick a pocket, conceal a handheld object, or perform legerdemain."
       ]
-    },
-    {
-      "id": "skill.spellcraft",
-      "name": "Spellcraft",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.spot",

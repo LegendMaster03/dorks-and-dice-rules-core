@@ -177,8 +177,8 @@
     },
     {
       "name": "Spellcraft",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.spellcraft"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.arcana"
     },
     {
       "name": "Spot",
@@ -217,13 +217,13 @@
     },
     {
       "name": "Knowledge (Psionics)",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.knowledge-psionics"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.psionics"
     },
     {
       "name": "Psicraft",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.psicraft"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.psionics"
     },
     {
       "name": "Use Psionic Device",

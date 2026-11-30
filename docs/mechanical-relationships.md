@@ -87,9 +87,13 @@ A shared learned competency is also separate from canonical source identity. Rev
 
 Scoped relationships remain distinct again: Open Lock and Disable Device relate only specific uses to Thieves' Tools and do not confer unrestricted tool proficiency. Disguise is related to Disguise Kit without asserting shared training identity.
 
+## Approved supernatural skill consolidation
+
+Spellcraft maps to Arcana; Psicraft and Knowledge (Psionics) map to Psionics. These are single native training identities, not automatic rank stacking or authorization to cast or manifest. See [decision record](rewrite/skill-supernatural-consolidation-20261129.md).
+
 ## Deferred relationships
 
-The current relationship catalog intentionally leaves `Search`, `Escape Artist`, `Spellcraft`, `Gather Information`, `Ride`, `Use Rope`, `Concentration`, `Use Magic Device`, and unresolved Craft/Perform/Profession tool correspondences independent unless reviewed evidence establishes a lossless relationship.
+The current relationship catalog intentionally leaves `Search`, `Escape Artist`, `Gather Information`, `Ride`, `Use Rope`, `Concentration`, `Use Magic Device`, and unresolved Craft/Perform/Profession tool correspondences independent unless reviewed evidence establishes a lossless relationship.
 
 Knowledge specialties are not deferred family relationships: `Knowledge (X)` uses the explicit normalized identity `X`.
 

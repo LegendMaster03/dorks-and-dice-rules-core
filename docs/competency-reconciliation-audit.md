@@ -70,7 +70,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Search | 7 | Preserved standalone. |
 | Sense Motive | 2 | Directly normalizes to Insight. |
 | Speak Language | 6 | Transformed into the language-proficiency subsystem. Historical source/rank evidence is preserved for compatibility, but Speak Language is excluded from the ordinary universal competency/skill catalog and receives no fabricated governing Ability. |
-| Spellcraft | 7 | Preserved standalone. |
+| Spellcraft | 2 | Consolidated into Arcana by the 2026-11-29 skill review. |
 | Spot | 3 | Contributor to Perception with Listen. |
 | Swim | 3 | Contributor to Athletics with Climb and Jump. |
 | Tumble | 3 | Contributor to Acrobatics with Balance. |
@@ -84,7 +84,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | --- | --- | --- |
 | Autohypnosis | 7 | Preserved standalone. |
 | Knowledge (Psionics) | 1 | Directly normalizes to Psionics under the Knowledge (X) rule. |
-| Psicraft | 7 | Preserved standalone. |
+| Psicraft | 2 | Consolidated into Psionics by the 2026-11-29 skill review. |
 | Use Psionic Device | 7 | Preserved standalone. |
 
 ## Specialized families
