@@ -34,16 +34,24 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [InlineData(3, 2)] [InlineData(4, 3)]
     public void CulinaryAllowanceIsSeparate(int potency, int allowance)
     {
-        var result = NativeCraftingPotency.Evaluate(potency == 0 ? null : new(Ref("essence"), "holding", potency),
-            0, NativeRecipeCookingPolicy.CulinaryPotency);
+        var result = NativeRecipeCookingPolicy.EvaluatePotency(potency == 0 ? null : new(Ref("essence"), "holding", potency), 0);
         Assert.NotNull(result);
         Assert.Equal(allowance, result!.TotalBoonAllowance);
+    }
+
+    [Fact]
+    public void UnsupportedCulinaryPotencyIsNotExtrapolated()
+    {
+        Assert.Null(NativeRecipeCookingPolicy.EvaluatePotency(new(Ref("deific"), "holding", 5), 0));
+        Assert.Null(NativeRecipeCookingPolicy.EvaluatePotency(null, 5));
     }
 
     [Theory]
     [InlineData("valid", NativeCraftingPlanStatus.Resolved)]
     [InlineData("knowledge-missing", NativeCraftingPlanStatus.Ineligible)]
     [InlineData("knowledge-unresolved", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("destination-denied", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("destination-unresolved", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("insufficient", NativeCraftingPlanStatus.Ineligible)]
     [InlineData("duplicate-operation", NativeCraftingPlanStatus.AlreadyCommitted)]
     [InlineData("unsupported", NativeCraftingPlanStatus.Unresolved)]
@@ -114,6 +122,8 @@ public sealed class NativeRecipeCookingTests : IDisposable
             NativeCraftingRequirementOccurrenceContext occurrence) =>
             Scenario == "knowledge-unresolved" ? new(null) :
                 new(Scenario != "knowledge-missing", "knowledge-evidence");
+        public bool? IsOrdinaryMeal(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) =>
+            Scenario == "destination-unresolved" ? null : Scenario != "destination-denied";
         public NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope,
             NativeCraftingMaterialAllocation allocation) => null;
     }

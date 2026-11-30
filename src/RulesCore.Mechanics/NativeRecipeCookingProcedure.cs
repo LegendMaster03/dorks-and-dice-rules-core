@@ -12,9 +12,13 @@ public static class NativeRecipeCookingPolicy
             new(long.MinValue, 0, 4), new(-12, 0, 3), new(-8, 0, 2),
             new(-4, 0, 1), new(0, 0, 0), new(5, 1, 0), new(9, 2, 0), new(13, 3, 0)]);
 
-    public static IReadOnlyList<NativeCraftingPotencyBand> CulinaryPotency { get; } =
+    private static IReadOnlyList<NativeCraftingPotencyBand> CulinaryPotency { get; } =
         Array.AsReadOnly<NativeCraftingPotencyBand>([
             new(0, 0), new(1, 0), new(2, 1), new(3, 2), new(4, 3)]);
+
+    public static NativeCraftingPotencyResult? EvaluatePotency(NativeCraftingEssence? essence, int minimum) =>
+        essence?.Potency > 4 || minimum > 4 ? null :
+            NativeCraftingPotency.Evaluate(essence, minimum, CulinaryPotency);
 }
 
 /// <summary>Trusted application adapter. Decisions must be bound to the exact
@@ -24,6 +28,10 @@ public interface INativeRecipeCookingEvidence
     NativeCraftingRequirementDecision Evaluate(NativeCraftingScope scope,
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
         NativeCraftingRequirementOccurrenceContext occurrence);
+    // A recipe author cannot grant a magical item or arbitrary destination by
+    // omitting magic-specific parameters. Confirm the exact ordinary meal output.
+    // This temporary narrow boundary does not replace shared I-02 eligibility.
+    bool? IsOrdinaryMeal(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product);
     NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope, NativeCraftingMaterialAllocation allocation);
 }
 
@@ -107,6 +115,9 @@ public sealed class NativeRecipeCookingProcedure(INativeRecipeCookingEvidence ev
             products[0].RecoverySourceId is not null || products[0].Quantity > int.MaxValue ||
             allocations!.Any(a => a.ProducerInvocationId is not null))
             return Stop("unsupported-cooking-product");
+        var ordinary = evidence.IsOrdinaryMeal(scope, products[0]);
+        if (ordinary != true) return Stop("ordinary-meal-destination-unverified",
+            ordinary == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
         var cooks = scope.ParticipantsForRole("cook");
         if (cooks.Count != 1 || !cooks[0].Competencies.TryGetValue(Cooking, out var training) ||
             NativeCompetencyRankNames.ForRank(training.Ranks) is null)
