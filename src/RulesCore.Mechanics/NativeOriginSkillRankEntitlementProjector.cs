@@ -4,9 +4,9 @@ using RulesCore.Content;
 namespace RulesCore.Mechanics;
 
 /// <summary>
-/// Read-only native Origin skill-rank entitlement schedule. It describes the
-/// additional ranks made available for player allocation; it cannot determine
-/// where they were spent, override rank limits, or amend a character's skills.
+/// Compatibility read for the retired native Origin Skill rank entitlement.
+/// It identifies verified former Adaptable Learning grants without issuing
+/// any rank schedule or replacement benefit.
 /// </summary>
 public static class NativeOriginSkillRankEntitlementProjector
 {
@@ -42,29 +42,14 @@ public static class NativeOriginSkillRankEntitlementProjector
         else if (origin.EvaluatedProposal.Intent != NativeOriginIntent.Direct)
             return Unresolved("unsupported-origin-intent");
 
-        // Only actual selected inherent grants count. Unmanifested parental
-        // offers and historical inherited evidence are never extra allowances.
+        // Preserve the selected trait identity for old clients and provenance.
+        // It no longer carries an executable allocation schedule.
         var grants = profile.Underlying.InherentGrants.Where(grant =>
-        {
-            if (grant.Identity.Kind != NativeOriginCharacteristicKind.Trait)
-                return false;
-            if (grant.EffectiveValue is { ValueKind: JsonValueKind.Object } value &&
-                (value.TryGetProperty("additionalRanksAtCharacterLevel1", out _) ||
-                 value.TryGetProperty("additionalRanksPerSubsequentCharacterLevel", out _)))
-                return true;
-            // The catalog is authoritative about whether a *selected* grant
-            // carries this entitlement. A saved profile that strips its
-            // executable fields must be rejected, never reported as "none".
-            return grant.Identity.MechanicalDefinitionId is { } candidateId &&
-                catalog.TryGetById(candidateId, out var candidateDefinition) &&
-                candidateDefinition is not null &&
-                candidateDefinition.Category == "origin-trait" &&
-                candidateDefinition.Definition.TryGetProperty("trait", out var trait) &&
-                trait.ValueKind == JsonValueKind.Object &&
-                (trait.TryGetProperty("additionalRanksAtCharacterLevel1", out _) ||
-                 trait.TryGetProperty("additionalRanksPerSubsequentCharacterLevel",
-                    out _));
-        }).ToArray();
+            grant.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
+            (grant.Identity.MechanicalDefinitionId == "trait.adaptable-learning" ||
+             grant.EffectiveValue is { ValueKind: JsonValueKind.Object } value &&
+             (value.TryGetProperty("additionalRanksAtCharacterLevel1", out _) ||
+              value.TryGetProperty("additionalRanksPerSubsequentCharacterLevel", out _)))).ToArray();
         if (grants.Length == 0)
             return characterLevel is > 0 and <= 1000
                 ? new("none", characterLevel, 0, 0, 0, 0, null, [])
@@ -83,16 +68,7 @@ public static class NativeOriginSkillRankEntitlementProjector
             canonical.ValueKind != JsonValueKind.Object ||
             grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } current ||
             !JsonElement.DeepEquals(current, canonical) ||
-            !canonical.TryGetProperty("additionalRanksAtCharacterLevel1", out var first) ||
-            !first.TryGetInt32(out var initial) || initial is <= 0 or > 1_000_000 ||
-            !canonical.TryGetProperty("additionalRanksPerSubsequentCharacterLevel",
-                out var subsequent) ||
-            !subsequent.TryGetInt32(out var later) || later is < 0 or > 1_000_000 ||
-            !canonical.TryGetProperty("allocation", out var allocation) ||
-            allocation.ValueKind != JsonValueKind.String ||
-            allocation.GetString() != "player-choice" ||
-            !canonical.TryGetProperty("obeysNormalSkillRankLimits", out var limits) ||
-            limits.ValueKind != JsonValueKind.True ||
+            id != "trait.adaptable-learning" ||
             !VerifiedSelectedGrant(origin, grant, mixed))
             return Unresolved("skill-rank-schedule-not-verified");
 
@@ -100,20 +76,13 @@ public static class NativeOriginSkillRankEntitlementProjector
             return Unresolved("character-level-required");
         if (characterLevel is <= 0 or > 1000)
             return Unresolved("invalid-character-level");
-        var total = (long)initial + (long)(characterLevel.Value - 1) * later;
-        if (total > int.MaxValue)
-            return Unresolved("skill-rank-schedule-overflow");
-
-        // These are entitlements, not a verified allocation or a remaining
-        // balance; no unapproved skill-cap formula is silently introduced.
         return new("retired", characterLevel, null, null, null, null, grant.Id,
             ["native-skill-ranks-retired; Adaptable Learning requires an approved replacement"]);
     }
 
     /// <summary>
-    /// Use the existing native character kernel solely to obtain a verified
-    /// aggregate level. Its Skills input does not yet encode a full per-level
-    /// spend ledger, so no rank mutations or legality claims are made here.
+    /// Use the native character kernel solely to identify the verified
+    /// aggregate level for the compatibility response.
     /// </summary>
     public static View ForCharacter(NativeCatalogSnapshot catalog,
         NativeOriginConstructionResult origin, NativeCharacterProjection character)
