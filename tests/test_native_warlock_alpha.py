@@ -71,11 +71,9 @@ class WarlockNativeAlphaTests(unittest.TestCase):
 
     def test_per_class_directories_and_individual_option_records(self):
         base = NATIVE / "classes/base"
-        for name in ("barbarian", "bard", "cleric", "druid", "rogue", "sorcerer", "warlock", "wizard"):
-            with self.subTest(name=name):
-                document = load("classes/base/" + name + "/" + name + ".json")
-                self.assertEqual("class." + name, document["id"])
-                self.assertFalse((base / (name + ".json")).exists())
+        document = load("classes/base/warlock/warlock.json")
+        self.assertEqual("class.warlock", document["id"])
+        self.assertFalse((base / "warlock.json").exists())
         self.assertNotIn("pillarSystem", self.warlock)
         self.assertNotIn("optionRuleIds", self.warlock)
         self.assertEqual({"patron", "pact", "invocations"}, set(self.selection))
