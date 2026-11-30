@@ -17,7 +17,7 @@ public static class NativeCraftingRecipeSources
             recipe is null || recipe.Reference != requested || !Id(recipe.ProcedureId) ||
             !Enum.IsDefined(recipe.Kind) || recipe.Parameters is null || recipe.Parameters.Count > 128 ||
             recipe.Requirements is null || recipe.Requirements.Count > 128 ||
-            recipe.Requirements.Any(r => r is null || !Id(r.Id) || r.Default is null) ||
+            recipe.Requirements.Any(r => !ValidRequirement(r)) ||
             recipe.Requirements.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != recipe.Requirements.Count ||
             !validateCompiledPolicy(recipe))
             return null;
@@ -46,6 +46,25 @@ public static class NativeCraftingRecipeSources
             return null;
         return ReadAuthorized(requested, decision.EffectiveOutcome, validateCompiledPolicy);
     }
+
+    private static bool ValidRequirement(NativeCraftingRequirement? requirement) =>
+        requirement is not null && Id(requirement.Id) && !requirement.Id.Contains('/') &&
+        Enum.IsDefined(requirement.Phase) && ValidOption(requirement.Default) &&
+        (requirement.PhaseKey is null || Id(requirement.PhaseKey)) &&
+        (requirement.CompletionBoundary is null || Enum.IsDefined(requirement.CompletionBoundary.Value)) &&
+        (requirement.Alternatives is null || requirement.Alternatives.Count <= 32 &&
+            requirement.Alternatives.All(p => Id(p.Key) && p.Key != "default" && ValidOption(p.Value))) &&
+        (requirement.ContextualSubstitutions is null || requirement.ContextualSubstitutions.Count <= 32 &&
+            requirement.ContextualSubstitutions.All(p => Id(p.Key) && p.Value is not null &&
+                Id(p.Value.ParentProcedureId) && ValidOption(p.Value.Replacement)));
+
+    private static bool ValidOption(NativeCraftingRequirementOption? option) =>
+        option is not null && Id(option.MechanicKey) && Id(option.SubjectId) &&
+        Id(option.ParticipantRole) && option.MinimumRanks >= 0 &&
+        Enum.IsDefined(option.Quantifier) && option.MinimumParticipants is >= 1 and <= 128 &&
+        (option.MaximumParticipants is null ||
+            (option.MaximumParticipants >= option.MinimumParticipants && option.MaximumParticipants <= 128)) &&
+        (option.ContributionKey is null || Id(option.ContributionKey));
 
     private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 200;
     private static bool ReferenceValid(NativeCraftingReference? value) =>

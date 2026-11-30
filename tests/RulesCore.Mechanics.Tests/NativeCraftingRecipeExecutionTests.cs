@@ -33,6 +33,8 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
             """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
         File.WriteAllText(Path.Combine(folder, "native", "competency.json"),
             """[{"id":"competency.smithing","name":"Smithing","kind":"competency"},{"id":"competency.tinkering","name":"Tinkering","kind":"competency"}]""");
+        File.WriteAllText(Path.Combine(folder, "native", "skill.json"),
+            """{"id":"skill.history","name":"History","kind":"skill","defaultAbility":"intelligence"}""");
         _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
         _request = new(_catalog.RulesetId, _catalog.Fingerprint, "character", 4, Guid.NewGuid(),
             new(Definition: Recipe), ParticipantRevisions: [new("assistant", 2)]);
@@ -1000,6 +1002,72 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
             Assert.Null(NativeCraftingRecipeCreatorProperties.ResolveDynamic(property, authored, Recipe,
                 later with { CharacterId = "other" }, ResolveValue));
             Assert.Null(NativeCraftingRecipeCreatorProperties.ResolveDynamic(property, authored, Recipe, null, ResolveValue));
+        }
+    }
+
+    [Theory]
+    [InlineData("qualified", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("not-proficient", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("unknown-skill", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("missing-facility", NativeCraftingPlanStatus.NeedsInput)]
+    [InlineData("no-facility", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("wrong-facility-context", NativeCraftingPlanStatus.Unresolved)]
+    public void NativeSkillAndBoundFacilityQualificationsRemainIndependentOfPerformance(
+        string scenario, NativeCraftingPlanStatus expected)
+    {
+        var descriptor = Descriptor([], ["skill-proficiency", "facility"]) with {
+            InputKeys = new HashSet<string> { "access" }
+        };
+        var participants = _authority.Context.Participants.ToDictionary(p => p.Key, p => p.Value);
+        var character = participants["character"];
+        participants["character"] = character with {
+            Character = character.Character with {
+                Skills = new Dictionary<string, NativeSkillTraining> {
+                    ["skill.history"] = new(Proficient: scenario != "not-proficient",
+                        MiscModifier: scenario == "not-proficient" ? 20 : 0)
+                },
+                AbilityScores = new Dictionary<string,int> { ["intelligence"] = 10 }
+            }
+        };
+        _authority.Definition = new(Recipe, "manufacturing", [
+            new("history", new("skill-proficiency",
+                scenario == "unknown-skill" ? "skill.missing" : "skill.history", "crafter")),
+            new("facility", new("facility", "workshop", "crafter"))
+        ], new Dictionary<string, JsonElement>());
+        var mechanical = Json(new { facility = "workshop" });
+        _authority.Context = _authority.Context with {
+            Participants = participants,
+            Inputs = scenario == "missing-facility" ? null : [
+                new("root", "access", "facility-proof", NativeCraftingInputOrigin.VerifiedEvent,
+                    Json(scenario != "no-facility"), ParticipantRole: "crafter",
+                    CharacterId: "character", OccurrenceId: "access-1", EventId: "facility-event",
+                    Context: new("facility", "gate", MechanicalContext:
+                        scenario == "wrong-facility-context" ? Json(new { facility = "other" }) : mechanical))
+            ]
+        };
+        var handler = new Procedure(descriptor, _ =>
+            new(NativeCraftingPlanStatus.Resolved, "complete", [],
+                [new("result", Ref("result"), 1, NativeCraftingProductKind.Final, [], [])], [],
+                Completion: NativeCraftingCompletionKind.Invocation),
+            Requirement: (scope, requirement, actors, occurrence) =>
+                requirement.MechanicKey switch {
+                    "skill-proficiency" => NativeCraftingRecipeQualifications.SkillProficiency(scope, requirement, actors),
+                    "facility" => NativeCraftingRecipeQualifications.VerifiedFact(requirement, actors,
+                        occurrence, "access", "access-1", mechanical, "character"),
+                    _ => new(null)
+                });
+        var result = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Single(result.Products);
+            Assert.Single(result.ConsumedInputs!);
+        }
+        else
+        {
+            Assert.Empty(result.Products);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.ConsumedInputs ?? []);
         }
     }
 
