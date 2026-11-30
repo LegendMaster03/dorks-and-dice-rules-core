@@ -11,3 +11,19 @@ The product, property, quirk definition and occurrence contracts are unchanged t
 ## Quirk implementation candidate
 
 See [Quirk and outcome resolution](crafting-framework-quirk-resolution.md) for the additive v7 API, procedure usage, source review, evidence and stacking policies, fixture coverage, and the specific unresolved item-provenance/allowance and general effect integration requirements. No shared Foundation contract or Recipe-owned file is changed. Acceptance requires complete CI on the exact candidate and coordination of the identified integration dependencies.
+
+## Follow-up acceptance corrections
+
+The selection evidence now binds the exact outcome, canonical rule and eligibility digest, source/target weighted table mapping, product state and preceding selection/secondary evidence. Potency restrictions and direct authored item-inapplicability substitutions are supported. Saved quirk property projections and conflicting effect revisions fail closed. Essence-governed rework must claim an independently verified historical allowance through the existing input occurrence contract; no new persistent item model or shared contract change is introduced. The prior cap cannot be raised by new essence or a new policy; potency changes remain a distinct future authorized transformation.
+
+### Q-01: Durable occurrence and allowance provenance (Foundation/host coordination)
+
+Concrete reproduction: resolve two separate recipe revisions that each run invocation "root" and produce the same quirk definition on a product at different times. The occurrence ID and quirk source revision alone distinguish the occurrences but cannot reconstruct the originating recipe revision. For a successful essence-governed check with zero boons/flaws, even an exact quirk list is empty and no selection evidence may exist. Reworking that item still needs its prior essence and effective allowance.
+
+Minimum integration requirement: retain an immutable producing operation/invocation reference and exact recipe/source/revision (explicit recipe-free identity) for each generated occurrence, and an independently verifiable applicable procedure allowance receipt on the product/item revision even when no quirks were generated. That receipt must identify original potency source, original effective allowance, and the applicable procedure/policy; transfer/aggregation and existing-item transformations preserve or explicitly supersede it under their own authorized mechanics. This may be an additive shared contract or an approved host receipt binding; do not duplicate the item inventory model. The new historical evidence request is the consumer boundary, not the receipt store. Tests for durable reconstruction, zero-quirk rework, and multi-operation transfer/restore require the production authority/persistence integration. No change to shared Foundation files is proposed as part of the parallel branch itself.
+
+### Q-02: General effect binding and Additional Attunement
+
+Concrete reproduction: two equipped items supply the same canonical Additional Attunement effect; an independently authorized class feature also increases capacity. The quirk helper selects the shared item effect once and preserves unrelated effect references, but cannot calculate effective capacity without a verified equipment/attunement applicability projection and the general effect reducer. The canonical effect identity must remain nonstackable across all applicable items and revisions; source aliases/equivalence and competing effect values require explicit general semantics. The eventual character calculation must consume the selected item effect together with separate authorized class modifiers, not count item quirks independently or suppress all capacity modifiers. No crafting-specific capacity calculation is introduced.
+
+Both gaps are explicit handoff dependencies; neither requires implementing complete gameplay procedures in this workstream.
