@@ -265,6 +265,10 @@ public static class NativeOriginPrimaryProjectionCoverage
                         if (!passives.Traits.Any(trait => trait.GrantId == grant.Id && trait.SkillBonuses.Count > 0))
                             training = false;
                         break;
+                    case "retiredSkillRankBenefit":
+                        // The recognized retired trait contributes no omitted
+                        // numeric modifier and cannot withhold unrelated Skills.
+                        break;
                     case "additionalRanksAtCharacterLevel1":
                     case "additionalRanksPerSubsequentCharacterLevel":
                     case "obeysNormalSkillRankLimits":

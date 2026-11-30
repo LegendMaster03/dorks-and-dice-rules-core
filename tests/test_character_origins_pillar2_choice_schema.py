@@ -75,26 +75,18 @@ class ChoiceSchemaTests(unittest.TestCase):
             "requires-catalog-resolution", record["schemaStatus"]
         )
 
-    def test_human_versatile_and_allocation_remain_distinct(self):
+    def test_human_versatile_retains_its_own_entitlement(self):
         feat = self.find(
             self.report, "species.human", "featCategory", "versatile"
-        )
-        ranks = self.find(
-            self.report, "species.human", "allocation", "adaptable-learning"
         )
         self.assertEqual("catalog-entitlement", feat["kind"])
         self.assertEqual("feat", feat["constraints"]["catalogType"])
         self.assertEqual("origin", feat["authoredValue"])
-        self.assertEqual("player-allocation", ranks["kind"])
-        self.assertEqual(4, ranks["constraints"][
-            "additionalRanksAtCharacterLevel1"
-        ])
-        self.assertEqual(
-            1, ranks["constraints"]["additionalRanksPerSubsequentCharacterLevel"]
-        )
-        self.assertEqual(
-            "requires-allocation-policy", ranks["schemaStatus"]
-        )
+        self.assertFalse(any(
+            observation["sourceId"] == "species.human"
+            and observation["authoredField"] == "allocation"
+            for observation in self.report["choiceObservations"]
+        ))
 
     def test_goliath_ability_choice_is_a_persistent_selection_candidate(self):
         record = self.find(

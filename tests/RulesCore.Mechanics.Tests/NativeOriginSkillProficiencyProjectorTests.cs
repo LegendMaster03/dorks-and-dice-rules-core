@@ -150,8 +150,8 @@ public sealed class NativeOriginSkillProficiencyProjectorTests
 
         var rank = NativeOriginSkillRankEntitlementProjector.Project(
             catalog, human, 1);
-        Assert.Equal("resolved", rank.Status);
-        Assert.Equal(4, rank.TotalEntitledExtraRanks);
+        Assert.Equal("retired", rank.Status);
+        Assert.Null(rank.TotalEntitledExtraRanks);
         Assert.DoesNotContain(view.Proficiencies, x =>
             x.SkillId is "feat.test-origin" or "trait.adaptable-learning");
 

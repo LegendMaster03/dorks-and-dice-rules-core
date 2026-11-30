@@ -265,22 +265,17 @@ class ProposedChoiceInstancesTests(unittest.TestCase):
         ):
             self.review(applicable, preview, choice(item, ["repulsion-breath"]))
 
-    def test_player_allocations_require_separate_rank_and_limit_policy(self):
+    def test_retired_human_allocation_creates_no_choice_or_grant(self):
         preview, applicable = self.projection(
             [direct("human", "species.human")],
             lambda x: x["sourceTraitOrFieldId"] ==
             "species.human#trait:adaptable-learning",
         )
-        item = self.one_item(applicable, "allocation")
+        self.assertEqual([], applicable["applicableNativeChoiceEvidence"])
         out = self.review(applicable, preview)
-        self.assertEqual(
-            "needs-allocation-or-schema-policy",
-            out["unresolvedChoiceRequirements"][0]["reason"],
-        )
-        with self.assertRaisesRegex(
-            ChoiceInstanceError, "cannot be independently selected"
-        ):
-            self.review(applicable, preview, choice(item, ["athletics"]))
+        self.assertEqual([], out["unresolvedChoiceRequirements"])
+        self.assertEqual([], out["proposedChoiceInstances"])
+        self.assertFalse(out["grantsIssued"])
 
     def test_unknown_or_unselected_entitlement_cannot_be_fabricated(self):
         preview, applicable = self.projection(

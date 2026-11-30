@@ -53,12 +53,14 @@ class HumanSpeciesReconciliationTests(unittest.TestCase):
         self.assertEqual("origin", feat["featCategory"])
         self.assertEqual(1, feat["choiceCount"])
 
-    def test_bonus_ranks_preserve_normal_rank_limits(self):
-        ranks = self.traits["adaptable-learning"]
-        self.assertEqual(4, ranks["additionalRanksAtCharacterLevel1"])
-        self.assertEqual(1, ranks["additionalRanksPerSubsequentCharacterLevel"])
-        self.assertEqual("player-choice", ranks["allocation"])
-        self.assertTrue(ranks["obeysNormalSkillRankLimits"])
+    def test_adaptable_learning_has_no_active_rank_schedule(self):
+        trait = self.traits["adaptable-learning"]
+        self.assertIn("retired", trait["description"])
+        self.assertTrue(trait["retiredSkillRankBenefit"])
+        self.assertNotIn("additionalRanksAtCharacterLevel1", trait)
+        self.assertNotIn("additionalRanksPerSubsequentCharacterLevel", trait)
+        self.assertNotIn("allocation", trait)
+        self.assertNotIn("obeysNormalSkillRankLimits", trait)
 
     def test_source_coverage_is_promoted_without_dropping_evidence(self):
         manifest = read(MANIFEST)

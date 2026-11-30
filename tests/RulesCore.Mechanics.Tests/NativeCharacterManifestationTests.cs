@@ -1686,7 +1686,11 @@ public sealed class NativeCharacterManifestationTests
         var unaggregated = Character(speed: walk).PrimaryMechanics with
         {
             Fingerprint = catalog.Fingerprint,
-            Advancements = [new("class.warlock", 1, "class-1")]
+            Advancements = [new("class.warlock", 1, "class-1")],
+            Skills = new Dictionary<string, NativeSkillTraining>
+                { ["skill.listen"] = new(Ranks: 4, MiscModifier: 1) },
+            Competencies = new Dictionary<string, NativeSkillTraining>
+                { ["competency.cooking"] = new(Proficient: true) }
         };
         NativeCharacterTrainingComposition Compose(NativeCharacterRequest primary) =>
             NativeCharacterTrainingComposer.Compose(catalog, primary, life.EarnedProjection,
@@ -1700,8 +1704,12 @@ public sealed class NativeCharacterManifestationTests
         Assert.True(composed.ComposedPrimary.Skills!["skill.survival"].Proficient);
         Assert.True(composed.ComposedPrimary.Skills["skill.stealth"].Proficient);
         Assert.Equal(1, composed.ComposedPrimary.Competencies!["competency.disguise"].Ranks);
-        Assert.True(composed.ComposedPrimary.Competencies["competency.disguise"].Proficient);
-        Assert.Null(unaggregated.Skills);
+        Assert.False(composed.ComposedPrimary.Competencies["competency.disguise"].Proficient);
+        Assert.Equal(0, composed.ComposedPrimary.Skills["skill.listen"].Ranks);
+        Assert.Equal(1, composed.ComposedPrimary.Skills["skill.listen"].MiscModifier);
+        Assert.False(composed.ComposedPrimary.Competencies["competency.cooking"].Proficient);
+        Assert.Equal(4, unaggregated.Skills!["skill.listen"].Ranks);
+        Assert.True(unaggregated.Competencies!["competency.cooking"].Proficient);
         Assert.Equal("invalid", Compose(composed.ComposedPrimary).Status);
 
         // Use the existing independently authorized form resolver, not a

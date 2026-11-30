@@ -28,7 +28,7 @@
     {
       "id": "clan-craft",
       "name": "Clan Craft",
-      "description": "Choose Cooking or Leatherworking, reflecting practical community traditions. The selected Competency gains proficiency but no ranks.",
+      "description": "Choose Cooking or Leatherworking, reflecting practical community traditions. Increase the selected Competency's level by one.",
       "grantType": "competency-training",
       "chooseOne": [
         "competency.cooking",
@@ -36,8 +36,8 @@
       ],
       "choiceCount": 1,
       "competencyTraining": {
-        "ranks": 0,
-        "proficient": true
+        "ranks": 1,
+        "proficient": false
       }
     }
   ],

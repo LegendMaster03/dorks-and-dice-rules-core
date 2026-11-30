@@ -189,8 +189,8 @@ public sealed class NativeLifeExperienceScopedCheckTests
         Assert.Empty(result.CandidateEquipment!.Qualifications);
         var grant = Assert.Single(result.CandidateGrants, grant => grant.Kind == "competency-training");
         Assert.Equal(expected, grant.TargetId);
-        Assert.True(grant.Proficient);
-        Assert.Equal(0, grant.Ranks);
+        Assert.False(grant.Proficient);
+        Assert.Equal(1, grant.Ranks);
         selections["upbringing.aristocratic/equipment/aristocratic-gaming-set"] = ["equipment.tool.flute"];
         Assert.Equal("invalid", resolver.Resolve(proposal).Status);
     }

@@ -31,9 +31,10 @@ public sealed record NativeCharacterTrainingComposition(
 
 /// <summary>
 /// Combine already-authorized class, inherent, acquired and Life Experience
-/// training occurrences. The primary request carries independently verified
-/// allocated Skill ranks and ordinary check inputs, not previously aggregated
-/// proficiency or Competency ranks. No source may be counted twice.
+/// training occurrences. The primary request carries ordinary check inputs,
+/// not previously aggregated Skill proficiency or Competency levels.
+/// Retired training fields are transport compatibility only; no source may
+/// be counted twice.
 /// </summary>
 public static class NativeCharacterTrainingComposer
 {
@@ -63,7 +64,7 @@ public static class NativeCharacterTrainingComposer
             primary.EarnedCompetencyTraining is not null ||
             primary.EarnedSkillProficiencies is not null ||
             primary.Skills?.Any(p => p.Value is null || p.Value.Proficient) == true ||
-            primary.Competencies?.Any(p => p.Value is null || p.Value.Proficient || p.Value.Ranks != 0) == true)
+            primary.Competencies?.Any(p => p.Value is null || p.Value.Ranks != 0) == true)
             return Invalid("training-composition-input-invalid",
                 "Use bounded source occurrences and unaggregated primary training inputs.");
 
@@ -82,8 +83,9 @@ public static class NativeCharacterTrainingComposer
         var selected = replacements.ToDictionary(value => value.OccurrenceId,
             value => value.ReplacementSkillId, StringComparer.Ordinal);
 
-        // Reuse the common Competency reducer, including rank vs breadth
-        // duplicate policies. The host authenticates cross-source alternatives.
+        // Reuse the common explicit-level reducer. The old duplicate policy
+        // and alternative map are accepted only as compatibility inputs;
+        // neither can award an additional level or an alternate Competency.
         var competency = otherCompetencies.Concat(life.CompetencyGrants).ToArray();
         if (competency.Any(g => g is null || g.DuplicateProficiencyAlternativeCompetencyId is not null) ||
             competencyAlternatives.Keys.Any(key => !competency.Any(g => g.OccurrenceId == key)))
@@ -98,11 +100,11 @@ public static class NativeCharacterTrainingComposer
             return new(combined.Status, [], replacements, [], combined, null, combined.Issues);
 
         var skillMap = (primary.Skills ?? new Dictionary<string, NativeSkillTraining>())
-            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            .ToDictionary(p => p.Key, p => p.Value with { Ranks = 0 }, StringComparer.Ordinal);
         foreach (var id in skills.Select(g => selected.GetValueOrDefault(g.OccurrenceId) ?? g.SkillId))
             skillMap[id] = (skillMap.GetValueOrDefault(id) ?? new()) with { Proficient = true };
         var competencyMap = (primary.Competencies ?? new Dictionary<string, NativeSkillTraining>())
-            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            .ToDictionary(p => p.Key, p => p.Value with { Proficient = false }, StringComparer.Ordinal);
         foreach (var (id, training) in combined.Training)
             competencyMap[id] = (competencyMap.GetValueOrDefault(id) ?? new()) with
             { Ranks = training.Ranks, Proficient = training.Proficient };

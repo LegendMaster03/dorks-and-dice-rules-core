@@ -33,12 +33,12 @@ APPROVED_NATIVE_ALLOCATIONS = (
      {"ranks": 1, "proficient": False}),
     ("upbringings", "aristocratic", "aristocratic-formative-competency",
      ("inscription", "cooking"),
-     {"ranks": 0, "proficient": True}),
+     {"ranks": 1, "proficient": False}),
     ("upbringings", "goliath/general", "clan-craft", None,
-     {"ranks": 0, "proficient": True}),
+     {"ranks": 1, "proficient": False}),
     ("upbringings", "street-raised", "street-raised-community-competency",
      ("disguise", "cooking", "inscription"),
-     {"ranks": 0, "proficient": True}),
+     {"ranks": 1, "proficient": False}),
 )
 
 def read(kind, name):
@@ -80,9 +80,9 @@ class CharacterOriginsCompetencyConversionTests(unittest.TestCase):
                         effect = node["competencyTraining"]
                         self.assertEqual({"ranks", "proficient"}, set(effect))
                         self.assertIs(type(effect["ranks"]), int)
-                        self.assertGreaterEqual(effect["ranks"], 0)
+                        self.assertGreater(effect["ranks"], 0)
                         self.assertIs(type(effect["proficient"]), bool)
-                        self.assertTrue(effect["ranks"] or effect["proficient"])
+                        self.assertFalse(effect["proficient"])
 
     def test_reviewed_earlier_background_benefits_contribute_one_rank(self):
         for name, benefits in CONVERTED_BACKGROUNDS.items():
@@ -97,7 +97,7 @@ class CharacterOriginsCompetencyConversionTests(unittest.TestCase):
                         self.assertEqual({"ranks": 1, "proficient": False},
                                          entry["competencyTraining"])
 
-    def test_reviewed_earlier_upbringing_benefits_grant_proficiency(self):
+    def test_reviewed_earlier_upbringing_benefits_grant_one_level(self):
         for name, benefits in CONVERTED_UPBRINGINGS.items():
             record = read("upbringings", name)
             with self.subTest(upbringing=name):
@@ -107,7 +107,7 @@ class CharacterOriginsCompetencyConversionTests(unittest.TestCase):
                     self.assertTrue(entries)
                     for entry in entries:
                         self.assertEqual("competency-training", entry["grantType"])
-                        self.assertEqual({"ranks": 0, "proficient": True},
+                        self.assertEqual({"ranks": 1, "proficient": False},
                                          entry["competencyTraining"])
 
     def test_native_training_choices_have_their_specific_approved_effects(self):

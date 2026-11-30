@@ -99,7 +99,7 @@ class ApplicableChoiceTests(unittest.TestCase):
         )
         report = self.apply(preview, whole)
         self.assertEqual(
-            ["allocation"], [
+            [], [
                 x["choiceEvidence"]["authoredField"]
                 for x in report["applicableNativeChoiceEvidence"]
             ],
