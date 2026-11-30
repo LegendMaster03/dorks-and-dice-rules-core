@@ -7,6 +7,12 @@ public sealed record NativeCraftingQuirkReworkResult(NativeCraftingPlanStatus St
     NativeCraftingItemChange? ItemChange, IReadOnlyList<NativeCraftingInput> RequiredInputs,
     bool Catastrophic = false);
 
+// Verified historical observation of the applicable allowance at the current
+// item revision. This is an input payload, not a second persistent item model.
+// A null payload is an independently verified absence of a prior allowance.
+public sealed record NativeCraftingPriorQuirkAllowance(NativeCraftingReference? Source,
+    string InvocationId, string PolicyId, NativeCraftingPotencyResult Potency, int EffectiveBoonAllowance);
+
 public static class NativeCraftingQuirkReworking
 {
     // Procedure authorizes the transformation and exact occurrence selection.
@@ -20,7 +26,8 @@ public static class NativeCraftingQuirkReworking
         IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
         IReadOnlySet<NativeCraftingReference>? excluded = null,
         IReadOnlyDictionary<string, bool>? conditions = null,
-        NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null)
+        NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null,
+        string? priorAllowanceInputKey = null)
     {
         NativeCraftingQuirkReworkResult Fail(string reason) =>
             new(NativeCraftingPlanStatus.Unresolved, reason, null, []);
@@ -36,6 +43,14 @@ public static class NativeCraftingQuirkReworking
             scope.StagedItemChanges.Any(s => s.Change.HoldingId == holdingId))
             return Fail("existing-item-revision-unavailable");
         var original = matches[0].Product;
+        if (!NativeCraftingQuirks.ValidProduct(original) || rules is null || rules.Count > 128 ||
+            rules.Any(r => !NativeCraftingQuirks.ValidRule(r)) ||
+            rules.Select(r => r.Definition.Reference).Distinct().Count() != rules.Count)
+            return Fail("invalid-existing-quirk-product");
+        var exactRules = rules.ToDictionary(r => r.Definition.Reference);
+        if (original.Quirks.Any(q => !exactRules.TryGetValue(q.Definition, out var rule) ||
+            !NativeCraftingQuirks.OccurrenceMatchesRule(q, rule)))
+            return Fail("existing-quirk-effect-projection-mismatch");
         var replaced = original.Quirks.Where(q => replaceOccurrences.Contains(q.OccurrenceId)).ToArray();
         if (replaced.Length != replaceOccurrences.Count ||
             replaced.Any(q => q.OriginKind != policy.ProcedureId))
@@ -47,13 +62,75 @@ public static class NativeCraftingQuirkReworking
         foreach (var p in original.Properties.Where(p => replaceOccurrences.Contains(p.SourceOccurrenceId)))
         {
             var occurrence = replaced.Single(q => q.OccurrenceId == p.SourceOccurrenceId);
-            if (!occurrence.Properties.Any(candidate => SameProperty(candidate, p)))
+            if (!occurrence.Properties.Any(candidate => NativeCraftingQuirks.SameProperty(candidate, p)))
                 return Fail("ambiguous-replaced-property-provenance");
         }
         var retained = original with {
             Properties = original.Properties.Where(p => !replaceOccurrences.Contains(p.SourceOccurrenceId)).ToArray(),
             Quirks = original.Quirks.Where(q => !replaceOccurrences.Contains(q.OccurrenceId)).ToArray()
         };
+        // Historical allowance cannot be inferred from existing quirks, which
+        // may be absent, nor from newly acquired essence. Claim the exact
+        // verified item-revision observation through Foundation.
+        NativeCraftingPriorQuirkAllowance? prior = null;
+        NativeCraftingVerifiedInput? history = null;
+        var effectivePolicy = policy;
+        var effectivePotency = potency;
+        if (policy.RequiresPotencyEvidence || potency is not null || priorAllowanceInputKey is not null)
+        {
+            if (!NativeCraftingQuirks.Id(priorAllowanceInputKey))
+                return Fail("prior-quirk-allowance-evidence-required");
+            var key = priorAllowanceInputKey!;
+            var historyOccurrence = "prior-allowance-" + Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+                    new { holdingId, expectedRevision, original.ProductId, policy.ProcedureId, attemptId })));
+            var historyBinding = new NativeCraftingInputBinding(performer?.ParticipantRole,
+                performer?.CharacterId, performer?.ContributionKey,
+                new NativeCraftingInputContext(performer?.Context?.RequirementId,
+                    performer?.Context?.RequirementOccurrenceId, performer?.Context?.PhaseKey,
+                    JsonSerializer.SerializeToElement(new { holdingId, expectedRevision, original.ProductId,
+                        policy.ProcedureId, attemptId, fact = "prior-quirk-allowance" })));
+            history = scope.GetInput(key, historyOccurrence, historyBinding);
+            if (history is null)
+            {
+                if (scope.IsInputOccurrenceCommitted(key, historyOccurrence) ||
+                    scope.InputOccurrences(key).Any(i => i.OccurrenceId == historyOccurrence))
+                    return Fail("invalid-or-committed-allowance-evidence");
+                return new(NativeCraftingPlanStatus.NeedsInput, "prior-quirk-allowance-evidence-required", null,
+                    [new(key, "verified-item-quirk-allowance", OccurrenceId: historyOccurrence, Binding: historyBinding)]);
+            }
+            if (history.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
+                !NativeCraftingQuirks.Id(history.EventId ?? history.EvidenceId))
+                return Fail("invalid-prior-quirk-allowance-evidence");
+            if (history.Value.ValueKind == JsonValueKind.Object)
+            {
+                // Null Source is explicitly recipe-free; omission is not.
+                if (!history.Value.TryGetProperty(nameof(NativeCraftingPriorQuirkAllowance.Source), out _) ||
+                    !history.Value.TryGetProperty(nameof(NativeCraftingPriorQuirkAllowance.EffectiveBoonAllowance), out _))
+                    return Fail("invalid-prior-quirk-allowance-evidence");
+                try { prior = history.Value.Deserialize<NativeCraftingPriorQuirkAllowance>(); }
+                catch (JsonException) { return Fail("invalid-prior-quirk-allowance-evidence"); }
+                if (prior is null || !NativeCraftingQuirks.Id(prior.InvocationId) ||
+                    !NativeCraftingQuirks.Id(prior.PolicyId) ||
+                    (prior.Source is not null && !NativeCraftingQuirks.ValidReference(prior.Source)) ||
+                    !NativeCraftingPotency.ValidResult(prior.Potency) ||
+                    prior.EffectiveBoonAllowance < 0 || prior.EffectiveBoonAllowance > prior.Potency.TotalBoonAllowance)
+                    return Fail("invalid-prior-quirk-allowance-evidence");
+                // No implicit upgrade/downgrade policy. A different essence
+                // potency requires a separately reviewed transformation.
+                if (potency is not null && (!NativeCraftingPotency.ValidResult(potency) ||
+                    potency.Potency != prior.Potency.Potency))
+                    return Fail("quirk-potency-change-unsupported");
+                effectivePolicy = policy with { TotalBoonAllowance = Math.Min(policy.TotalBoonAllowance,
+                    Math.Min(prior.EffectiveBoonAllowance, potency?.TotalBoonAllowance ?? prior.EffectiveBoonAllowance)) };
+                effectivePotency = prior.Potency;
+            }
+            else if (history.Value.ValueKind != JsonValueKind.Null ||
+                transformation != NativeCraftingQuirkTransformation.AuthorizedAddition ||
+                original.Quirks.Any(q => q.OriginKind == policy.ProcedureId))
+                return Fail("prior-quirk-allowance-unavailable");
+        }
+
         // Bind random/choice evidence to the exact existing item revision and
         // replacement authorization, not merely the retained item projection.
         var reworkBinding = new NativeCraftingInputBinding(performer?.ParticipantRole,
@@ -62,9 +139,10 @@ public static class NativeCraftingQuirkReworking
                 performer?.Context?.RequirementOccurrenceId, performer?.Context?.PhaseKey,
                 JsonSerializer.SerializeToElement(new { holdingId, expectedRevision, changeId,
                     transformation, replaceOccurrences = replaceOccurrences.Order(StringComparer.Ordinal).ToArray(),
-                    priorContext = performer?.Context?.MechanicalContext })));
-        var result = NativeCraftingQuirks.Resolve(scope, retained, outcome, policy, rules,
-            attemptId, selectionInputKey, secondaryInputKey, recipeEligible, excluded, conditions, reworkBinding, potency);
+                    priorContext = performer?.Context?.MechanicalContext, prior,
+                    priorEvent = history?.EventId ?? history?.EvidenceId, currentPotency = potency })));
+        var result = NativeCraftingQuirks.Resolve(scope, retained, outcome, effectivePolicy, rules,
+            attemptId, selectionInputKey, secondaryInputKey, recipeEligible, excluded, conditions, reworkBinding, effectivePotency);
         if (result.Status != NativeCraftingPlanStatus.Resolved || result.Catastrophic || result.Product is null)
             return new(result.Status, result.Reason, null, result.RequiredInputs, result.Catastrophic);
         if (result.Product.Quirks.Any(q => replaceOccurrences.Contains(q.OccurrenceId)))
@@ -73,11 +151,6 @@ public static class NativeCraftingQuirkReworking
             new(changeId, holdingId, expectedRevision, result.Product), []);
     }
 
-    private static bool SameProperty(NativeCraftingProperty a, NativeCraftingProperty b) =>
-        a.PropertyId == b.PropertyId && a.Definition == b.Definition &&
-        a.SourceOccurrenceId == b.SourceOccurrenceId &&
-        (a.Value is null ? b.Value is null : b.Value is not null &&
-            System.Text.Json.JsonElement.DeepEquals(a.Value.Value, b.Value.Value));
 }
 
 // The caller supplies already-applicable, independently verified occurrences.
@@ -104,12 +177,9 @@ public static class NativeCraftingQuirkStacking
             applicable.Any(a => a is null || !NativeCraftingQuirks.Id(a.ProductId) ||
                 a.Occurrence is null || !NativeCraftingQuirks.Id(a.Occurrence.OccurrenceId) ||
                 !NativeCraftingQuirks.ValidReference(a.Occurrence.Definition) ||
-                a.Occurrence.Properties is null || a.Occurrence.Properties.Count > 128 ||
-                a.Occurrence.Properties.Any(p => p is null ||
-                    !NativeCraftingQuirks.ValidReference(p.Definition) ||
-                    !NativeCraftingQuirks.Id(p.PropertyId) ||
-                    p.SourceOccurrenceId != a.Occurrence.OccurrenceId) ||
-                a.Occurrence.Properties.Select(p => p.PropertyId).Distinct(StringComparer.Ordinal).Count() != a.Occurrence.Properties.Count) ||
+                !NativeCraftingQuirks.Id(a.Occurrence.OriginKind) || !NativeCraftingQuirks.Id(a.Occurrence.OriginId) ||
+                !NativeCraftingQuirks.ValidProperties(a.Occurrence.Properties) ||
+                a.Occurrence.Properties.Any(p => p.SourceOccurrenceId != a.Occurrence.OccurrenceId)) ||
             applicable.Select(a => a.Occurrence.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != applicable.Count)
             return Fail("invalid-applicable-quirks");
         var policies = authorizations ?? [];
@@ -119,6 +189,12 @@ public static class NativeCraftingQuirkStacking
             policies.Select(p => p.Effect).Distinct().Count() != policies.Count)
             return Fail("invalid-effect-stacking-policy");
 
+        // A per-revision exception must not bypass the stable effect identity.
+        // Cross-revision equivalence/stacking needs a general effect decision.
+        if (applicable.SelectMany(a => a.Occurrence.Properties).Select(p => p.Definition)
+            .GroupBy(r => (r.SourceId, r.DefinitionId))
+            .Any(g => g.Select(r => r.Revision).Distinct(StringComparer.Ordinal).Count() > 1))
+            return Fail("general-effect-revision-semantics-unresolved");
         var byEffect = policies.ToDictionary(p => p.Effect);
         var selected = new List<NativeCraftingQuirkEffect>();
         var suppressed = new List<NativeCraftingQuirkEffect>();
