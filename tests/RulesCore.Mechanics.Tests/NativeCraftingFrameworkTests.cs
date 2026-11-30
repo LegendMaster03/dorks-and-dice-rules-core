@@ -842,6 +842,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     [InlineData(3, "duplicate-event", NativeCraftingPlanStatus.Unresolved)]
     [InlineData(3, "wrong-performer", NativeCraftingPlanStatus.Unresolved)]
     [InlineData(3, "reusable-evidence", NativeCraftingPlanStatus.Resolved)]
+    [InlineData(3, "prior-exclusive-event", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData(3, "prior-nonexclusive-event", NativeCraftingPlanStatus.Unresolved)]
     public void RecipeDefinedRepeatedInputsUseOneKeyAndExactPerformers(int count, string scenario,
         NativeCraftingPlanStatus expected)
     {
@@ -866,7 +868,9 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             Roles = [new("crafter", "character"), new("crafter", "helper")],
             Contributions = [new("root", "work", "crafter", "character", "primary-work"),
                 new("root", "work", "crafter", "helper", "helper-work")],
-            Inputs = inputs
+            Inputs = inputs,
+            PriorInputEventUses = scenario is "prior-exclusive-event" or "prior-nonexclusive-event"
+                ? [new("event-0", scenario == "prior-exclusive-event")] : []
         };
         var p = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
         {
@@ -899,11 +903,14 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         if (expected == NativeCraftingPlanStatus.Resolved)
         {
             Assert.Equal(count, plan.ConsumedInputs!.Count);
+            Assert.Equal(scenario == "reusable-evidence" ? 1 : count, plan.InputEventUses!.Count);
+            Assert.All(plan.InputEventUses, use => Assert.Equal(scenario != "reusable-evidence", use.Exclusive));
             Assert.Equal(Enumerable.Range(0, count).Select(Actor), plan.ConsumedInputs.Select(i => i.CharacterId));
         }
         else
         {
             Assert.Empty(plan.ConsumedInputs ?? []);
+            Assert.Empty(plan.InputEventUses ?? []);
             Assert.Empty(plan.Products);
             if (expected == NativeCraftingPlanStatus.NeedsInput)
             {

@@ -55,7 +55,7 @@ public sealed class NativeCraftingFramework
                 previous.Fingerprint != request.Fingerprint || previous.CharacterId != request.CharacterId ||
                 !Id(previous.ProcedureId) || !Id(previous.Lifecycle) || previous.Revision < 0 ||
                 previous.Revision == long.MaxValue || previous.SchemaVersion < 1 || !ProgressValid(previous.Progress) ||
-                previous.CommittedConsequenceIds.Count > 4096 || !ReceiptsValid(previous.RequirementReceipts) ||
+                previous.CommittedConsequenceIds.Count > 4096 || !ReceiptsValid(previous.RequirementReceipts, previous.CommittedConsequenceIds) ||
                 previous.CommittedConsequenceIds.Any(x => !Id(x)) ||
                 previous.CommittedConsequenceIds.Distinct(StringComparer.Ordinal).Count() != previous.CommittedConsequenceIds.Count ||
                 previous.Intermediates.Count > 128 ||
@@ -104,6 +104,10 @@ public sealed class NativeCraftingFramework
                 !Id(a.Role) || !context.Participants.ContainsKey(a.CharacterId)) ||
             assignments.Select(a => (a.InvocationId, a.Key, a.Role, a.CharacterId)).Distinct().Count() != assignments.Count))
             return Stop(NativeCraftingPlanStatus.Unresolved, "contribution-evidence-invalid");
+        var priorEventUses = context.PriorInputEventUses ?? [];
+        if (priorEventUses.Count > 512 || priorEventUses.Any(u => !Id(u.EventId)) ||
+            priorEventUses.Select(u => u.EventId).Distinct(StringComparer.Ordinal).Count() != priorEventUses.Count)
+            return Stop(NativeCraftingPlanStatus.Unresolved, "prior-input-event-evidence-invalid");
         var pools = context.ResourcePools ?? [];
         var spells = context.SpellExpenditures ?? [];
         var existingItems = context.ExistingItems ?? [];
@@ -126,6 +130,7 @@ public sealed class NativeCraftingFramework
         var requirementOutcomes = new List<NativeCraftingRequirementOutcome>();
         var receipts = (previous?.RequirementReceipts ?? []).ToList();
         var consumedInputs = new List<NativeCraftingVerifiedInput>();
+        var inputEventUses = new Dictionary<string, NativeCraftingInputEventUse>(StringComparer.Ordinal);
         var uses = new List<NativeCraftingResourceUse>();
         var poolChanges = new List<NativeCraftingPoolChange>();
         var itemChanges = new List<NativeCraftingItemChange>();
@@ -149,10 +154,12 @@ public sealed class NativeCraftingFramework
             return result;
         }
         bool ClaimInternal(string id) => Id(id) && consequenceIds.Count < 4096 && consequenceIds.Add(id);
-        bool Claim(string id) => !id.StartsWith("input-occurrence:", StringComparison.Ordinal) &&
+        bool Claim(string id) => Id(id) && !id.StartsWith("input-occurrence:", StringComparison.Ordinal) &&
             !id.StartsWith("input-event:", StringComparison.Ordinal) &&
             !id.StartsWith("input-exclusive:", StringComparison.Ordinal) &&
-            !id.StartsWith("spell-event:", StringComparison.Ordinal) && ClaimInternal(id);
+            !id.StartsWith("spell-event:", StringComparison.Ordinal) &&
+            !id.StartsWith("intermediate:", StringComparison.Ordinal) &&
+            !id.StartsWith("product:", StringComparison.Ordinal) && ClaimInternal(id);
         bool IsInputCommitted(string invocationId, string key, string occurrence) =>
             previous?.CommittedConsequenceIds.Contains(InputOccurrenceId(invocationId, key, occurrence)) == true;
         NativeCraftingVerifiedInput? ReadInput(NativeCraftingVerifiedInput? input,
@@ -172,7 +179,8 @@ public sealed class NativeCraftingFramework
             var eventKey = LedgerId("input-event:", eventId);
             var exclusiveKey = LedgerId("input-exclusive:", eventId);
             var reusable = descriptor.ReusableEvidenceInputKeys?.Contains(input.Key) == true;
-            if (!ClaimInternal(occurrenceId) || consequenceIds.Contains(exclusiveKey) ||
+            if (priorEventUses.Any(u => u.EventId == eventId && (u.Exclusive || !reusable)) ||
+                !ClaimInternal(occurrenceId) || consequenceIds.Contains(exclusiveKey) ||
                 (!reusable && consequenceIds.Contains(eventKey)) ||
                 (!consequenceIds.Contains(eventKey) && !ClaimInternal(eventKey)) ||
                 (!reusable && !ClaimInternal(exclusiveKey)))
@@ -181,6 +189,7 @@ public sealed class NativeCraftingFramework
                 return null;
             }
             consumedInputs.Add(input);
+            inputEventUses[eventId] = new(eventId, !reusable);
             return input;
         }
 
@@ -624,7 +633,7 @@ public sealed class NativeCraftingFramework
             rootExecution == NativeCraftingExecutionKind.Immediate && intermediate.Count != 0)
             result = Fail("unconsumed-intermediate-requires-persistent-root");
         if (result.Status == NativeCraftingPlanStatus.Resolved && root.Products
-            .Where(p => p.Kind != NativeCraftingProductKind.Intermediate).Any(p => !Claim("product:" + p.ProductId)))
+            .Where(p => p.Kind != NativeCraftingProductKind.Intermediate).Any(p => !ClaimInternal("product:" + p.ProductId)))
             result = Fail("duplicate-product-occurrence");
         var resolved = result.Status == NativeCraftingPlanStatus.Resolved;
         NativeCraftingActivityState? nextActivity = null;
@@ -644,7 +653,8 @@ public sealed class NativeCraftingFramework
             resolved ? intermediateUses.ToArray() : [],
             context.Participants.Values.OrderBy(p => p.CharacterId, StringComparer.Ordinal)
                 .Select(p => new NativeCraftingParticipantEvidence(p.CharacterId, p.StateRevision, p.EvidenceId)).ToArray(),
-            context.Roles.ToArray(), requirementOutcomes.ToArray(), resolved ? consumedInputs.ToArray() : []);
+            context.Roles.ToArray(), requirementOutcomes.ToArray(), resolved ? consumedInputs.ToArray() : [],
+            resolved ? inputEventUses.Values.ToArray() : []);
     }
 
     private static string LedgerId(string prefix, params string[] parts) =>
@@ -666,14 +676,27 @@ public sealed class NativeCraftingFramework
                 actual.RequirementId == expected.RequirementId &&
                 actual.RequirementOccurrenceId == expected.RequirementOccurrenceId &&
                 actual.PhaseKey == expected.PhaseKey &&
-                actual.MechanicalContext?.GetRawText() == expected.MechanicalContext?.GetRawText()));
-    private static bool ReceiptsValid(IReadOnlyList<NativeCraftingRequirementReceipt>? receipts) =>
+                ((actual.MechanicalContext is null && expected.MechanicalContext is null) ||
+                    (actual.MechanicalContext is { } actualData && expected.MechanicalContext is { } expectedData &&
+                        JsonElement.DeepEquals(actualData, expectedData)))));
+    private static bool ReceiptsValid(IReadOnlyList<NativeCraftingRequirementReceipt>? receipts,
+        IReadOnlyList<string> committedIds) =>
         receipts is null || (receipts.Count <= 4096 &&
             receipts.All(r => Id(r.ProcedureId) && (r.Definition is null || ReferenceValid(r.Definition)) &&
                 Id(r.Outcome.InvocationId) && Id(r.Outcome.RequirementId) && Id(r.Outcome.OccurrenceId) &&
                 Enum.IsDefined(r.Outcome.Phase) && r.Outcome.Phase != NativeCraftingRequirementPhase.Initiation &&
                 (r.Outcome.PhaseKey is null || Id(r.Outcome.PhaseKey)) &&
-                r.Outcome.Satisfied is not null && Id(r.Outcome.EvidenceId) && !r.Outcome.PreviouslyCommitted) &&
+                r.Outcome.Satisfied is not null && Id(r.Outcome.EvidenceId) && !r.Outcome.PreviouslyCommitted &&
+                (r.Outcome.Inputs is null || (r.Outcome.Inputs.Count <= 512 &&
+                    r.Outcome.Inputs.All(i => i.InvocationId == r.Outcome.InvocationId &&
+                        Id(i.Key) && Id(i.OccurrenceId) && Id(i.EvidenceId) && Enum.IsDefined(i.Origin) &&
+                        (i.EventId is null || Id(i.EventId)) && DataValid(i.Value) && InputContextValid(i.Context) &&
+                        i.Context?.RequirementId == r.Outcome.RequirementId &&
+                        i.Context.RequirementOccurrenceId == r.Outcome.OccurrenceId &&
+                        i.Context.PhaseKey == r.Outcome.PhaseKey &&
+                        committedIds.Contains(InputOccurrenceId(i.InvocationId, i.Key, i.OccurrenceId)) &&
+                        committedIds.Contains(LedgerId("input-event:", i.EventId ?? i.EvidenceId))) &&
+                    r.Outcome.Inputs.Select(i => (i.Key, i.OccurrenceId)).Distinct().Count() == r.Outcome.Inputs.Count))) &&
             receipts.Select(r => (r.Outcome.InvocationId, r.Outcome.RequirementId, r.Outcome.Phase,
                 r.Outcome.OccurrenceId, r.Outcome.PhaseKey)).Distinct().Count() == receipts.Count);
     private static bool ParametersValid(IReadOnlyDictionary<string, JsonElement>? values, NativeCraftingProcedureDescriptor d) =>

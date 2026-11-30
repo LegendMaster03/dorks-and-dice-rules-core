@@ -132,7 +132,8 @@ public sealed record NativeCraftingVerifiedContext(string RulesetId, string Fing
     IReadOnlyList<NativeCraftingResourcePool>? ResourcePools = null,
     IReadOnlyList<NativeCraftingSpellExpenditure>? SpellExpenditures = null,
     IReadOnlyList<NativeCraftingExistingItem>? ExistingItems = null,
-    IReadOnlyList<NativeCraftingInvocationRoleScope>? InvocationRoles = null);
+    IReadOnlyList<NativeCraftingInvocationRoleScope>? InvocationRoles = null,
+    IReadOnlyList<NativeCraftingInputEventUse>? PriorInputEventUses = null);
 public sealed record NativeCraftingInvocation(string Id, NativeCraftingSelection Selection,
     IReadOnlyDictionary<string, string>? Substitutions = null,
     IReadOnlyDictionary<string, JsonElement>? Parameters = null);
@@ -147,6 +148,9 @@ public sealed record NativeCraftingVerifiedInput(string InvocationId, string Key
     string EvidenceId, NativeCraftingInputOrigin Origin, JsonElement Value,
     string? ParticipantRole = null, string? CharacterId = null, string? ContributionKey = null,
     string OccurrenceId = "default", string? EventId = null, NativeCraftingInputContext? Context = null);
+// Authority supplies prior event use for events in the current evidence set.
+// Hosts atomically persist/merge resolved event use across root activities.
+public sealed record NativeCraftingInputEventUse(string EventId, bool Exclusive);
 public sealed record NativeCraftingInputOccurrence(string Key, string OccurrenceId,
     NativeCraftingInputBinding Binding, NativeCraftingInputOrigin Origin, string EvidenceId);
 public sealed record NativeCraftingInput(string Key, string Kind, string? Prompt = null,
@@ -204,7 +208,8 @@ public sealed record NativeCraftingPlan(
     IReadOnlyList<NativeCraftingParticipantEvidence>? ParticipantEvidence = null,
     IReadOnlyList<NativeCraftingRoleAssignment>? RoleAssignments = null,
     IReadOnlyList<NativeCraftingRequirementOutcome>? RequirementOutcomes = null,
-    IReadOnlyList<NativeCraftingVerifiedInput>? ConsumedInputs = null);
+    IReadOnlyList<NativeCraftingVerifiedInput>? ConsumedInputs = null,
+    IReadOnlyList<NativeCraftingInputEventUse>? InputEventUses = null);
 
 // Load verifies access, all participant revisions, exact saved activity (or
 // absence for a new ID), receipts, holdings, invocation roles, performance,
