@@ -9,7 +9,8 @@ namespace RulesCore.Mechanics;
 /// No inventory, activity or event persistence is performed here.
 /// </summary>
 public sealed class NativeManufacturingProcedure(
-    Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration = null) : INativeCraftingProcedure
+    Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration = null,
+    Func<NativeCraftingScope, NativeCraftingParticipant, IReadOnlyList<NativeCraftingRecipeKnowledgeEvidence>?>? verifiedKnowledge = null) : INativeCraftingProcedure
 {
     public const string SelectionKey = "manufacturing-materials";
     private static IReadOnlySet<string> Keys(params string[] keys) =>
@@ -18,10 +19,11 @@ public sealed class NativeManufacturingProcedure(
     public NativeCraftingProcedureDescriptor Descriptor { get; } = new(
         "manufacturing", NativeCraftingSubsystem.Manufacturing,
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
-        Keys("competency", "skill-proficiency"),
-        Keys("materials", "products", "checks", "activity-ability"),
+        Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
+            "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
+        Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge"),
         Keys("crafter"), Keys(SelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
-            NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey), Keys("competency"), Keys(), [],
+            NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey), Keys("competency"), Keys(), [],
         RequiredParticipantRoles: Keys("crafter"),
         ContributionKeys: Keys("production"),
         InheritableParticipantRoles: Keys("crafter"));
@@ -29,7 +31,8 @@ public sealed class NativeManufacturingProcedure(
     private NativeCraftingRecipeDefinitionPolicy Policy => new(Descriptor, checkMechanics: NativeManufacturingChecks.Schemas);
 
     private (NativeCraftingMaterialRequirement[] Materials, NativeCraftingRecipeProductDefinition[] Products,
-        NativeCraftingRecipeCheckDefinition? Check, string? ActivityAbility)?
+        NativeCraftingRecipeCheckDefinition? Check, string? ActivityAbility,
+        NativeCraftingItemRarity? Rarity, NativeCraftingReference[] Knowledge)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -42,7 +45,12 @@ public sealed class NativeManufacturingProcedure(
             [policy.MaterialRule("materials", required: true), policy.ProductRule("products", required: true),
                 policy.CheckRule("checks"),
                 new("activity-ability", JsonValueKind.String, AllowOverride: true,
-                    Validate: v => NativeManufacturingChecks.Ability(v.GetString()))]);
+                    Validate: v => NativeManufacturingChecks.Ability(v.GetString())),
+                new("rarity", JsonValueKind.String, Validate: v =>
+                    NativeCraftingQualification.TryParseRarity(v.GetString(), out _)),
+                NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingReference[]>("knowledge", JsonValueKind.Array,
+                    refs => refs.Length <= 128 && refs.All(NativeCraftingQuirks.ValidReference) &&
+                        refs.Select(r => r.DefinitionId).Distinct(StringComparer.Ordinal).Count() == refs.Length)]);
         if (!resolved.Resolved ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingMaterialRequirement[]>(
                 resolved.Values["materials"], out var materials) || materials is null ||
@@ -76,7 +84,28 @@ public sealed class NativeManufacturingProcedure(
                 products.Length != 1 || products[0].Quantity != 1) ||
             check is null && activityAbility is not null)
             return null;
-        return (materials, products, check, activityAbility);
+        NativeCraftingItemRarity? rarity = null;
+        if (resolved.Values.TryGetValue("rarity", out var rarityValue))
+        {
+            if (!NativeCraftingQualification.TryParseRarity(rarityValue.GetString(), out var parsed)) return null;
+            rarity = parsed;
+        }
+        // A declared magical rarity must be enforced by an unconditional
+        // rarity gate. Alternative competencies remain possible, but a
+        // substitution or alternative cannot remove the rarity restriction.
+        var rarityGates = scope.Requirements.Where(r => r.Default.MechanicKey == "magical-rarity").ToArray();
+        if ((rarity is not null) != (rarityGates.Length > 0) ||
+            rarityGates.Any(r => (r.Alternatives?.Values.Any(a => a.MechanicKey != "magical-rarity") == true) ||
+                (r.ContextualSubstitutions?.Values.Any(a => a.Replacement.MechanicKey != "magical-rarity") == true)))
+            return null;
+        NativeCraftingReference[] knowledge = [];
+        if (resolved.Values.TryGetValue("knowledge", out var knowledgeValue))
+        {
+            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingReference[]>(knowledgeValue, out var refs) ||
+                refs is null) return null;
+            knowledge = refs;
+        }
+        return (materials, products, check, activityAbility, rarity, knowledge);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -87,10 +116,22 @@ public sealed class NativeManufacturingProcedure(
 
     public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
-        NativeCraftingRequirementOccurrenceContext occurrence) =>
-        requirement.MechanicKey == "skill-proficiency"
-            ? NativeCraftingRecipeQualifications.SkillProficiency(scope, requirement, participants)
-            : new(null); // Individual competency gates are handled by Foundation.
+        NativeCraftingRequirementOccurrenceContext occurrence)
+    {
+        if (Definition(scope) is not { } definition) return new(null);
+        return requirement.MechanicKey switch
+        {
+            "skill-proficiency" => NativeCraftingRecipeQualifications.SkillProficiency(scope, requirement, participants),
+            "magical-rarity" => NativeManufacturingQualifications.Rarity(scope, requirement, participants, definition.Rarity),
+            "recipe-knowledge" when scope.Recipe?.Reference.DefinitionId == requirement.SubjectId =>
+                NativeManufacturingQualifications.Knowledge(scope, requirement, participants, scope.Recipe.Reference, verifiedKnowledge),
+            "technique-knowledge" => NativeManufacturingQualifications.Knowledge(scope, requirement, participants,
+                definition.Knowledge.SingleOrDefault(r => r.DefinitionId == requirement.SubjectId), verifiedKnowledge),
+            "tool" or "equipment" or "facility" or "verified-fact" =>
+                NativeManufacturingQualifications.Access(scope, requirement, participants, occurrence),
+            _ => new(null) // Ordinary individual competency gates are handled by Foundation.
+        };
+    }
 
     public NativeCraftingStep Resolve(NativeCraftingScope scope)
     {
