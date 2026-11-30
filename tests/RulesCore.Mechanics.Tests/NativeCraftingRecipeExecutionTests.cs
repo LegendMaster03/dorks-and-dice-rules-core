@@ -1,0 +1,488 @@
+using System.Text.Json;
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+/// <summary>Original synthetic procedures exercising the recipe helpers through
+/// Foundation v7; no production handler or third-party recipe is registered.</summary>
+public sealed class NativeCraftingRecipeExecutionTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "recipe-" + Guid.NewGuid().ToString("N"));
+    private readonly NativeCatalogSnapshot _catalog;
+    private readonly Authority _authority;
+    private NativeCraftingRequest _request;
+    private static NativeCraftingReference Ref(string id, string source = "fixture", string revision = "1") =>
+        new(id, source, revision);
+    private static JsonElement Json<T>(T value) => JsonSerializer.SerializeToElement(value);
+    private static readonly NativeCraftingReference Recipe = Ref("recipe", "custom");
+    private static readonly NativeCraftingReference Ore = Ref("ore");
+    private static readonly NativeCraftingReference Alloy = Ref("alloy");
+    private static readonly NativeCraftingReference Blank = Ref("blank-material");
+    private static readonly NativeCraftingReference Fuel = Ref("fuel");
+    private static readonly NativeCraftingReference Tool = Ref("tool");
+    private static readonly NativeCraftingReference Strength = Ref("strength");
+    private static readonly NativeCraftingReference Creator = Ref("creator-level");
+
+    public NativeCraftingRecipeExecutionTests()
+    {
+        var folder = Path.Combine(_directory, "first-party-001");
+        Directory.CreateDirectory(Path.Combine(folder, "native"));
+        File.WriteAllText(Path.Combine(folder, "manifest.json"),
+            """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+        File.WriteAllText(Path.Combine(folder, "native", "competency.json"),
+            """[{"id":"competency.smithing","name":"Smithing","kind":"competency"},{"id":"competency.tinkering","name":"Tinkering","kind":"competency"}]""");
+        _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
+        _request = new(_catalog.RulesetId, _catalog.Fingerprint, "character", 4, Guid.NewGuid(),
+            new(Definition: Recipe), ParticipantRevisions: [new("assistant", 2)]);
+        NativeCraftingParticipant Actor(string id, long revision, string competency, int level) =>
+            new(id, revision, new(_request.RulesetId, _request.Fingerprint, new Dictionary<string,int>(), []),
+                new Dictionary<string, NativeCompetencyTrainingState> { [competency] = new(level, false) },
+                "actor-" + id);
+        _authority = new(new(_request.RulesetId, _request.Fingerprint, "character", 4, "context",
+            new Dictionary<string, NativeCraftingParticipant> {
+                ["character"] = Actor("character", 4, "competency.smithing", 2),
+                ["assistant"] = Actor("assistant", 2, "competency.tinkering", 3)
+            },
+            new Dictionary<string, NativeCraftingHolding> {
+                ["ore"] = new("ore", Ore, 2), ["alloy"] = new("alloy", Alloy, 2),
+                ["fuel"] = new("fuel", Fuel, 8), ["tool"] = new("tool", Tool, 1)
+            }, new HashSet<Guid>(), [new("crafter", "character"), new("helper", "assistant")],
+            ExistingItems: [new("alloy", 0, new("alloy-item", Alloy, 2, NativeCraftingProductKind.Final,
+                [new("hardness", Strength, "material-origin", Json(7))], []))]));
+    }
+
+    [Theory]
+    [InlineData("valid", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("native", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("no-choice", NativeCraftingPlanStatus.NeedsInput)]
+    [InlineData("wrong-competency", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("wrong-provenance", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("unknown-facts", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("bad-substitution", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("overdraw", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("duplicate-use", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("stale", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("unauthorized", NativeCraftingPlanStatus.Unresolved)]
+    public void ExactRecipeQualificationMaterialAndProperties(string scenario, NativeCraftingPlanStatus expected)
+    {
+        var reference = scenario == "native" ? Ref("recipe") : Recipe;
+        _request = _request with { Selection = new(Definition: reference) };
+        var definition = new NativeCraftingRecipe(reference, "manufacturing", [
+            new("method", new("competency", "competency.smithing", "crafter", 3),
+                Alternatives: new Dictionary<string, NativeCraftingRequirementOption> {
+                    ["assistant-method"] = new("competency", "competency.tinkering", "helper", 2) }),
+            new("minimum", new("competency", "competency.smithing", "crafter", 2)),
+            new("knowledge", new("knowledge", "recipe", "crafter"))
+        ], new Dictionary<string, JsonElement> { ["quantity"] = Json(scenario == "overdraw" ? 3 : 2) });
+        _authority.Definition = scenario == "unauthorized" ? null :
+            scenario == "stale" ? definition with { Reference = reference with { Revision = "2" } } : definition;
+        _authority.Context = _authority.Context with {
+            QualificationChoices = scenario == "no-choice" ? null : [
+                new("root", "method", scenario == "wrong-competency" ? "default" : "assistant-method", "choice")]
+        };
+
+        var handler = new Procedure(Descriptor(["quantity"], ["competency", "knowledge"]), scope =>
+        {
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [
+                new("quantity", JsonValueKind.Number, true,
+                    Validate: value => value.TryGetInt64(out var n) && n is > 0 and <= 8)]);
+            if (!parameters.Resolved) return Stop(NativeCraftingPlanStatus.Unresolved, "parameter");
+            var quantity = parameters.Values["quantity"].GetInt64();
+            NativeCraftingMaterialRequirement[] requirements = [
+                new("metal", quantity, new(Definitions: [Ore]), RetainedQuantity: quantity,
+                    Alternatives: new Dictionary<string, NativeCraftingMaterialSelector> {
+                        ["alloy"] = new(Definitions: [Alloy], Categories: ["metal"], SourceIds: ["fixture"],
+                            ProvenanceIds: ["mine-a"], RequiredProperties: [Strength])
+                    }),
+                new("equipment", 1, new(Definitions: [Tool]), Reusable: true)
+            ];
+            NativeCraftingMaterialAllocation[] allocations = [
+                new("metal", "use-metal", "alloy", quantity, quantity,
+                    OptionId: scenario == "bad-substitution" ? "unapproved" : "alloy"),
+                new("equipment", scenario == "duplicate-use" ? "use-metal" : "tool-access", "tool", 1)
+            ];
+            var materials = NativeCraftingRecipeMaterials.Plan(scope, requirements, allocations,
+                allocation => scenario == "unknown-facts" ? null :
+                    new(allocation.MaterialId, allocation.ProducerInvocationId, Alloy, "material-facts",
+                        ["metal"], [scenario == "wrong-provenance" ? "mine-b" : "mine-a"]));
+            if (materials.Status != NativeCraftingPlanStatus.Resolved)
+                return Stop(materials.Status, materials.Issue!);
+            var retained = NativeCraftingRecipeMaterials.SelectProperty(materials,
+                "use-metal", "hardness", "retained-hardness");
+            if (retained is null) return Stop(NativeCraftingPlanStatus.Unresolved, "property");
+            var creator = scope.ParticipantsForRole("helper").Single();
+            var level = creator.Competencies["competency.tinkering"].Ranks;
+            return new(NativeCraftingPlanStatus.Resolved, "finished", materials.Resources,
+                [new("finished", Ref("result"), 1, NativeCraftingProductKind.Final,
+                    [retained, new("creator", Creator, creator.EvidenceId, Json(level))], [])], [],
+                Completion: NativeCraftingCompletionKind.Invocation);
+        }, Requirement: (scope, option, participants, _) =>
+        {
+            if (option.MechanicKey != "knowledge") return new(null);
+            var actor = participants.Single();
+            var known = NativeCraftingRecipeKnowledge.Evaluate(scope.Recipe!.Reference,
+                actor.CharacterId, actor.StateRevision,
+                [new(actor.CharacterId, actor.StateRevision, reference, "learned")]);
+            return new(known.Known, known.EvidenceId);
+        });
+        var plan = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, plan.Status);
+        if (expected != NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.Products);
+            Assert.Null(plan.NextActivity);
+            return;
+        }
+        Assert.Equal(7, plan.ContractVersion);
+        Assert.Equal(reference, Assert.Single(plan.Invocations).Definition);
+        var use = Assert.Single(plan.Resources);
+        Assert.Equal("alloy", use.HoldingId);
+        Assert.Equal(2L, use.ConsumedQuantity);
+        Assert.Equal(2L, use.RetainedQuantity);
+        var product = Assert.Single(plan.Products);
+        Assert.Equal("material-origin", product.Properties[0].SourceOccurrenceId);
+        Assert.Equal(7, product.Properties[0].Value!.Value.GetInt32());
+        Assert.Equal("actor-assistant", product.Properties[1].SourceOccurrenceId);
+        Assert.Equal(3, product.Properties[1].Value!.Value.GetInt32());
+        Assert.Null(plan.NextActivity);
+    }
+
+    [Fact]
+    public void ExactDiscoveryAndLearningNeverAcceptNewerOrUnauthorizedDefinition()
+    {
+        var request = new NativeRecipeLearningRequest("competency.smithing", Recipe.DefinitionId,
+            2, 2, false, NativeRecipeAcquisitionKind.Discovery, true);
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement>());
+        Assert.Equal(Recipe, NativeCraftingRecipeKnowledge.Discover(_authority, _authority.Context, Recipe)!.Reference);
+        Assert.True(NativeCraftingRecipeKnowledge.EvaluateLearning(_authority, _authority.Context, Recipe, request).CanLearn);
+        Assert.False(NativeCraftingRecipeKnowledge.EvaluateLearning(_authority, _authority.Context, Recipe,
+            request with { HasAuthorizedSource = false }).CanLearn);
+        Assert.Null(NativeCraftingRecipeKnowledge.EvaluateLearning(_authority, _authority.Context,
+            Recipe with { Revision = "2" }, request).CanLearn);
+        _authority.Definition = null;
+        Assert.Null(NativeCraftingRecipeKnowledge.Discover(_authority, _authority.Context, Recipe));
+    }
+
+    private sealed record Progress(string[] Completed, NativeCraftingWorkAmount Work, int Batches);
+    private sealed record Operation(string Action, string Period, long Elapsed = 0,
+        long Attended = 0, long[]? Labor = null);
+    private static readonly NativeCraftingRecipeStage[] Stages = [
+        new("refine", []), new("shape", []), new("assemble", ["refine", "shape"])];
+    private static readonly NativeCraftingWorkTarget WorkTarget = new(4, 5, true, true);
+    private static readonly NativeCraftingInputBinding WorkBinding = new("crafter", "character");
+
+    [Theory]
+    [InlineData("finish")]
+    [InlineData("abandon")]
+    [InlineData("failure")]
+    public void PersistentStagesReceiptsAndExplicitDisposition(string terminal)
+    {
+        _authority.Definition = new(Recipe, "manufacturing", [
+            new("setup", new("facility", "setup", "crafter")),
+            new("fuel", new("facility", "fuel", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Execution, PhaseKey: "period"),
+            new("refine-check", new("facility", "stage", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "refine"),
+            new("shape-check", new("facility", "stage", "helper"),
+                Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "shape"),
+            new("assemble-check", new("facility", "stage", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "assemble"),
+            new("complete", new("facility", "completion", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Completion)
+        ], new Dictionary<string, JsonElement> { ["persistent"] = Json(true) });
+        _request = _request with { ActivityId = "activity" };
+        _authority.Context = _authority.Context with { ActivityId = "activity" };
+        var descriptor = Descriptor(["persistent"], ["facility"]) with {
+            SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            InputKeys = new HashSet<string> { "operation" },
+            SupportedRequirementPhases = new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
+                ["facility"] = new HashSet<NativeCraftingRequirementPhase> {
+                    NativeCraftingRequirementPhase.Execution, NativeCraftingRequirementPhase.Stage,
+                    NativeCraftingRequirementPhase.Completion } },
+            Transitions = [new(null, "working"), new("working", "working"), new("working", "closed")],
+            CompletionLifecycleStates = new HashSet<string> { "closed" },
+            AllowsPartialBatchOutputs = true
+        };
+        int setupChecks = 0;
+        bool confirmedFailure = false;
+        bool unknownRequirement = false;
+        var handler = new Procedure(descriptor, ResolveOperation, scope =>
+        {
+            var config = NativeCraftingRecipeParameters.Resolve(scope, [new("persistent", JsonValueKind.True, true)]);
+            return config.Resolved && config.Values["persistent"].GetBoolean()
+                ? NativeCraftingExecutionKind.Persistent : null;
+        }, PlanOperation, (_, option, _, occurrence) =>
+        {
+            if (option.SubjectId == "setup") setupChecks++;
+            if (option.SubjectId == "fuel" && unknownRequirement) return new(null);
+            if (option.SubjectId == "completion" && confirmedFailure)
+                return new(false, "confirmed-failure-" + occurrence.OccurrenceId);
+            return new(true, "verified-" + occurrence.OccurrenceId);
+        });
+        var framework = new NativeCraftingFramework(_catalog, _authority, [handler]);
+
+        var first = RunOperation(new("refine", "period-1"), "one");
+        Assert.Equal(2, first.Resources.Count(r => r.HoldingId == "fuel"));
+        Assert.Single(first.Resources.Where(r => r.HoldingId == "ore"));
+        Assert.Empty(first.Products);
+        Assert.Equal(2L, Assert.Single(first.NextActivity!.Intermediates).Product.Quantity);
+        Commit(first);
+
+        var replay = framework.Resolve(first.Request);
+        Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, replay.Status);
+        Assert.Empty(replay.Resources);
+        Assert.Empty(replay.Products);
+
+        var second = RunOperation(new("shape", "period-1"), "two");
+        Assert.Empty(second.Resources);
+        Assert.Contains(second.RequirementOutcomes!, o =>
+            o.RequirementId == "fuel" && o.PreviouslyCommitted);
+        Commit(second);
+
+        var third = RunOperation(new("work", "period-2", 2, 2, [2]), "three");
+        Assert.Single(third.Resources);
+        Assert.Equal(new NativeCraftingWorkAmount(2, 2), ReadProgress(third.NextActivity).Work);
+        Commit(third);
+
+        unknownRequirement = true;
+        var unknown = RunOperation(new("work", "period-3", 2, 0, []), "unknown",
+            NativeCraftingPlanStatus.Unresolved);
+        Assert.Empty(unknown.Resources);
+        Assert.Empty(unknown.Products);
+        Assert.Null(unknown.NextActivity);
+        unknownRequirement = false;
+
+        var interrupted = RunOperation(new("work", "period-3", 2, 0, []), "four");
+        Assert.Equal(new NativeCraftingWorkAmount(2, 4), ReadProgress(interrupted.NextActivity).Work);
+        Commit(interrupted);
+        var resumed = RunOperation(new("work", "period-3", 2, 2, [2]), "five");
+        Assert.Empty(resumed.Resources);
+        Assert.Equal(new NativeCraftingWorkAmount(4, 5), ReadProgress(resumed.NextActivity).Work);
+        Assert.Contains("assemble", ReadProgress(resumed.NextActivity).Completed);
+        Commit(resumed);
+
+        var batch = RunOperation(new("batch", "period-3"), "six");
+        Assert.Equal(NativeCraftingCompletionKind.Batch, Assert.Single(batch.Invocations).Completion);
+        Assert.Equal(1L, Assert.Single(batch.Products).Quantity);
+        Assert.Equal(1L, Assert.Single(batch.NextActivity!.Intermediates).Product.Quantity);
+        Commit(batch);
+
+        confirmedFailure = terminal == "failure";
+        var end = RunOperation(new(terminal, "period-3"), "seven");
+        Assert.Equal(NativeCraftingCompletionKind.Activity, Assert.Single(end.Invocations).Completion);
+        Assert.Empty(end.NextActivity!.Intermediates);
+        Assert.Equal("closed", end.NextActivity.Lifecycle);
+        Assert.Single(end.Products);
+        Assert.Single(end.IntermediateUses!);
+        if (terminal != "finish") Assert.Single(end.PublishedIntermediates!);
+        else Assert.Empty(end.PublishedIntermediates ?? []);
+        if (terminal == "failure")
+            Assert.Contains(end.RequirementOutcomes!, o => o.RequirementId == "complete" && o.Satisfied == false);
+        Assert.Equal(1, setupChecks);
+        Commit(end);
+        Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, framework.Resolve(end.Request).Status);
+
+        NativeCraftingPlan RunOperation(Operation operation, string occurrence,
+            NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Resolved)
+        {
+            _request = _request with { OperationId = Guid.NewGuid(), ActivityRevision = _authority.Context.Activity?.Revision };
+            _authority.Context = _authority.Context with {
+                Inputs = [new("root", "operation", "proof-" + occurrence, NativeCraftingInputOrigin.VerifiedEvent,
+                    Json(operation), ParticipantRole: "crafter", CharacterId: "character",
+                    OccurrenceId: occurrence, EventId: "event-" + occurrence)]
+            };
+            var plan = framework.Resolve(_request);
+            Assert.Equal(status, plan.Status);
+            return plan;
+        }
+    }
+
+    private static Progress ReadProgress(NativeCraftingActivityState? activity) =>
+        activity is null ? new([], new(0, 0), 0) : activity.Progress.Deserialize<Progress>()!;
+
+    private static (Operation Operation, string Occurrence)? ReadOperation(NativeCraftingScope scope, bool planning)
+    {
+        var occurrence = scope.InputOccurrences("operation").SingleOrDefault();
+        if (occurrence is null) return null;
+        var input = planning ? scope.InspectInput("operation", occurrence.OccurrenceId, WorkBinding)
+            : scope.GetInput("operation", occurrence.OccurrenceId, WorkBinding);
+        if (input is null || input.Origin != NativeCraftingInputOrigin.VerifiedEvent) return null;
+        var operation = input.Value.Deserialize<Operation>();
+        return operation is null ? null : (operation, occurrence.OccurrenceId);
+    }
+
+    private static IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanOperation(NativeCraftingScope scope)
+    {
+        var verified = ReadOperation(scope, true);
+        return verified is { } value ? Checkpoints(value.Operation, value.Occurrence,
+            ReadProgress(scope.Context.Activity)) : null;
+    }
+
+    private static IReadOnlyList<NativeCraftingRequirementCheckpoint>? Checkpoints(
+        Operation operation, string occurrence, Progress progress)
+    {
+        var ready = NativeCraftingRecipeStages.Ready(Stages, progress.Completed);
+        if (!ready.Resolved) return null;
+        var result = new List<NativeCraftingRequirementCheckpoint> {
+            new(NativeCraftingRequirementPhase.Execution, operation.Period, "period") };
+        if (operation.Action is "refine" or "shape")
+        {
+            if (!ready.Ready.Contains(operation.Action)) return null;
+            result.Add(new(NativeCraftingRequirementPhase.Stage, "stage-" + operation.Action, operation.Action));
+        }
+        else if (operation.Action == "work")
+        {
+            if (!ready.Ready.Contains("assemble")) return null;
+            var work = NativeCraftingRecipeStages.Advance(WorkTarget, progress.Work, operation.Elapsed,
+                operation.Attended, operation.Labor ?? []);
+            if (!work.Resolved) return null;
+            if (work.TargetsMet) result.Add(new(NativeCraftingRequirementPhase.Stage, "stage-assemble", "assemble"));
+        }
+        else if (operation.Action is "batch" or "finish" or "abandon" or "failure")
+        {
+            if ((operation.Action is "batch" or "finish") && !progress.Completed.Contains("assemble"))
+                return null;
+            result.Add(new(NativeCraftingRequirementPhase.Completion, "complete-" + occurrence,
+                CompletionBoundary: operation.Action == "batch" ?
+                    NativeCraftingCompletionKind.Batch : NativeCraftingCompletionKind.Activity));
+        }
+        else return null;
+        return result;
+    }
+
+    private static NativeCraftingStep ResolveOperation(NativeCraftingScope scope)
+    {
+        var verified = ReadOperation(scope, false);
+        if (verified is not { } value) return Stop(NativeCraftingPlanStatus.Unresolved, "operation");
+        var operation = value.Operation;
+        var progress = ReadProgress(scope.Context.Activity);
+        var checkpoints = Checkpoints(operation, value.Occurrence, progress);
+        if (checkpoints is null) return Stop(NativeCraftingPlanStatus.Unresolved, "checkpoints");
+        var outcomes = NativeCraftingRecipeRequirements.EvaluateDue(scope, checkpoints);
+        if (outcomes.Any(o => o.Satisfied is null))
+            return Stop(NativeCraftingPlanStatus.Unresolved, "requirement");
+        if (outcomes.Any(o => o.Satisfied == false &&
+            !(operation.Action == "failure" && o.RequirementId == "complete")))
+            return Stop(NativeCraftingPlanStatus.Ineligible, "requirement");
+        if (operation.Action == "failure" && !outcomes.Any(o => o.RequirementId == "complete" && o.Satisfied == false))
+            return Stop(NativeCraftingPlanStatus.Unresolved, "failure-unconfirmed");
+        var resources = new List<NativeCraftingResourceUse>();
+        if (scope.InitiationOutcomes.Any(NativeCraftingRecipeRequirements.NewlySatisfied))
+            resources.Add(new("setup-fuel", "fuel", 1));
+        if (outcomes.Any(o => o.RequirementId == "fuel" && NativeCraftingRecipeRequirements.NewlySatisfied(o)))
+            resources.Add(new("fuel-" + operation.Period, "fuel", 1));
+        var products = new List<NativeCraftingProduct>();
+        var intermediateUses = new List<NativeCraftingIntermediateUse>();
+        var transfers = new List<NativeCraftingIntermediateTransfer>();
+        var boundary = NativeCraftingCompletionKind.Operation;
+        var closed = false;
+        switch (operation.Action)
+        {
+            case "refine":
+                var ore = NativeCraftingRecipeMaterials.Plan(scope, [new("ore", 2, new(Definitions: [Ore]))],
+                    [new("ore", "refine-ore", "ore", 2)]);
+                if (ore.Status != NativeCraftingPlanStatus.Resolved) return Stop(ore.Status, ore.Issue!);
+                resources.AddRange(ore.Resources);
+                products.Add(new("blank", Blank, 2, NativeCraftingProductKind.Intermediate,
+                    [new("refined", Strength, "refining-event", Json(7))], []));
+                progress = progress with { Completed = [.. progress.Completed, "refine"] };
+                boundary = NativeCraftingCompletionKind.Stage;
+                break;
+            case "shape":
+                progress = progress with { Completed = [.. progress.Completed, "shape"] };
+                boundary = NativeCraftingCompletionKind.Stage;
+                break;
+            case "work":
+                var work = NativeCraftingRecipeStages.Advance(WorkTarget, progress.Work,
+                    operation.Elapsed, operation.Attended, operation.Labor ?? []);
+                if (!work.Resolved) return Stop(NativeCraftingPlanStatus.Unresolved, "work");
+                progress = progress with { Work = work.Amount! };
+                if (work.TargetsMet)
+                {
+                    progress = progress with { Completed = [.. progress.Completed, "assemble"] };
+                    boundary = NativeCraftingCompletionKind.Stage;
+                }
+                break;
+            case "batch":
+                transfers.Add(new("batch-use-" + value.Occurrence, "root", "blank", 1, "batch-" + value.Occurrence));
+                progress = progress with { Batches = progress.Batches + 1 };
+                boundary = NativeCraftingCompletionKind.Batch;
+                break;
+            case "finish":
+                var remaining = scope.Intermediates.Single().Product.Quantity;
+                var material = NativeCraftingRecipeMaterials.Plan(scope, [new("blank", remaining, new(Definitions: [Blank]))],
+                    [new("blank", "assemble-blank", "blank", remaining, ProducerInvocationId: "root")]);
+                if (material.Status != NativeCraftingPlanStatus.Resolved) return Stop(material.Status, material.Issue!);
+                intermediateUses.AddRange(material.IntermediateUses);
+                var property = NativeCraftingRecipeMaterials.SelectProperty(material, "assemble-blank", "refined", "result");
+                if (property is null) return Stop(NativeCraftingPlanStatus.Unresolved, "property");
+                products.Add(new("finished", Ref("finished"), 1, NativeCraftingProductKind.Final, [property], []));
+                boundary = NativeCraftingCompletionKind.Activity;
+                closed = true;
+                break;
+            case "abandon":
+            case "failure":
+                foreach (var stock in scope.Intermediates)
+                    transfers.Add(new("salvage-" + stock.Product.ProductId, stock.InvocationId, stock.Product.ProductId,
+                        stock.Product.Quantity, "preserved-" + stock.Product.ProductId));
+                boundary = NativeCraftingCompletionKind.Activity;
+                closed = true;
+                break;
+        }
+        return new(NativeCraftingPlanStatus.Resolved, operation.Action, resources, products, [],
+            ActivityUpdate: new(closed ? "closed" : "working", 1, Json(progress)),
+            IntermediateUses: intermediateUses, Completion: boundary, IntermediateTransfers: transfers);
+    }
+
+    private void Commit(NativeCraftingPlan plan)
+    {
+        // Synthetic host persistence: apply only verified consequence plans.
+        var holdings = _authority.Context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+        foreach (var use in plan.Resources)
+            holdings[use.HoldingId] = holdings[use.HoldingId] with {
+                AvailableQuantity = holdings[use.HoldingId].AvailableQuantity - use.ConsumedQuantity };
+        _authority.Context = _authority.Context with {
+            Activity = plan.NextActivity, Holdings = holdings,
+            CommittedOperations = _authority.Context.CommittedOperations.Append(plan.Request.OperationId).ToHashSet(),
+            PriorInputEventUses = (_authority.Context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray()
+        };
+    }
+
+    private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
+        new("manufacturing", NativeCraftingSubsystem.Manufacturing,
+            new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
+            requirements.ToHashSet(), parameters.ToHashSet(), new HashSet<string> { "crafter", "helper" },
+            new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), []);
+    private static NativeCraftingStep Stop(NativeCraftingPlanStatus status, string reason) =>
+        new(status, reason, [], [], []);
+    private sealed record Procedure(NativeCraftingProcedureDescriptor Descriptor,
+        Func<NativeCraftingScope, NativeCraftingStep> Handler,
+        Func<NativeCraftingScope, NativeCraftingExecutionKind?>? Mode = null,
+        Func<NativeCraftingScope, IReadOnlyList<NativeCraftingRequirementCheckpoint>?>? Planner = null,
+        Func<NativeCraftingScope, NativeCraftingRequirementOption, IReadOnlyList<NativeCraftingParticipant>,
+            NativeCraftingRequirementOccurrenceContext, NativeCraftingRequirementDecision>? Requirement = null)
+        : INativeCraftingProcedure
+    {
+        public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
+            Mode is null ? NativeCraftingExecutionKind.Immediate : Mode(scope);
+        public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
+            Planner?.Invoke(scope);
+        public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
+            NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
+            NativeCraftingRequirementOccurrenceContext occurrence) =>
+            Requirement?.Invoke(scope, requirement, participants, occurrence) ?? new(null);
+        public NativeCraftingStep Resolve(NativeCraftingScope scope) => Handler(scope);
+    }
+    private sealed class Authority(NativeCraftingVerifiedContext context) : INativeCraftingAuthority
+    {
+        public NativeCraftingVerifiedContext Context { get; set; } = context;
+        public NativeCraftingRecipe? Definition { get; set; }
+        public NativeCraftingVerifiedContext? Load(NativeCraftingRequest request) => Context;
+        // Deliberately return the wrong revision in the stale fixture; Core must reject it.
+        public NativeCraftingRecipe? GetRecipe(NativeCraftingVerifiedContext context, NativeCraftingReference reference) => Definition;
+    }
+    public void Dispose() => Directory.Delete(_directory, true);
+}
