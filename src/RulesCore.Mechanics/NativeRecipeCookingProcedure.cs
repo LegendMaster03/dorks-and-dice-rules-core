@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
@@ -21,6 +22,45 @@ public static class NativeRecipeCookingPolicy
             NativeCraftingPotency.Evaluate(essence, minimum, CulinaryPotency);
 }
 
+public sealed record NativeRecipeCookingMagic(string Rarity, string EssenceRequirementId, int MinimumPotency);
+public sealed record NativeRecipeCookingRoll(NativeRollMode Mode, int First,
+    int? Second = null, int AdditionalModifier = 0);
+public sealed record NativeRecipeCookingQuirkConfiguration(NativeCraftingQuirkPolicy Policy,
+    IReadOnlyList<NativeCraftingQuirkRule> Rules,
+    IReadOnlySet<NativeCraftingReference>? Eligible = null,
+    IReadOnlySet<NativeCraftingReference>? Excluded = null,
+    IReadOnlyDictionary<string, bool>? Conditions = null);
+
+public static class NativeRecipeCookingChecks
+{
+    public static bool ValidAbility(string? ability) => ability is
+        "strength" or "dexterity" or "constitution" or "intelligence" or "wisdom" or "charisma";
+
+    // Roll mode and additional modifier must be independently verified by the
+    // check event authority. Only the effective score/level contribute here.
+    public static int? Total(NativeCatalogSnapshot catalog, NativeCraftingParticipant participant,
+        string ability, NativeRecipeCookingRoll roll)
+    {
+        if (!ValidAbility(ability) || !participant.Competencies.TryGetValue(
+                NativeRecipeCookingProcedure.Cooking, out var training) ||
+            NativeCompetencyRankNames.ForRank(training.Ranks) is null)
+            return null;
+        var projection = new NativeCharacterProjector(catalog).Project(participant.Character with {
+            IncludeProvisionalAbilityValues = false, IncludeManualConditionBaselines = false
+        });
+        if (projection.Status == "invalid" ||
+            projection.AbilityImprovementChoices?.Any(c => c.Status != "resolved") == true ||
+            !projection.Values.TryGetValue("ability." + ability + ".modifier", out var modifier) ||
+            modifier.Status != "resolved" || modifier.Value is not int bonus)
+            return null;
+        var die = NativeRolls.Resolve(roll.Mode, roll.First, roll.Second);
+        if (die.Status != "resolved" || die.Selected is not int selected) return null;
+        var total = (long)selected + bonus + NativeCompetencyRankNames.CapEffectiveLevel(training.Ranks) +
+            roll.AdditionalModifier;
+        return total is >= int.MinValue and <= int.MaxValue ? (int)total : null;
+    }
+}
+
 /// <summary>Trusted application adapter. Decisions must be bound to the exact
 /// authorized recipe, participant and occurrence, not user declarations.</summary>
 public interface INativeRecipeCookingEvidence
@@ -32,10 +72,15 @@ public interface INativeRecipeCookingEvidence
     // omitting magic-specific parameters. Confirm the exact ordinary meal output.
     // This temporary narrow boundary does not replace shared I-02 eligibility.
     bool? IsOrdinaryMeal(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product);
+    bool? IsMagicalMeal(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product,
+        NativeCraftingItemRarity rarity) => null;
+    NativeRecipeCookingQuirkConfiguration? Quirks(NativeCraftingScope scope, string pool) => null;
+    bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
+        NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => null;
     NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope, NativeCraftingMaterialAllocation allocation);
 }
 
-/// <summary>Initial immediate ordinary-meal production slice. One shared
+/// <summary>Immediate ordinary and magical meal production slice. One shared
 /// product is the batch; Quantity is the number of interchangeable portions.
 /// Neither this handler nor the resulting product authorizes consumption.
 /// Unsupported configuration is rejected rather than silently ignored.</summary>
@@ -47,16 +92,24 @@ public sealed class NativeRecipeCookingProcedure(INativeRecipeCookingEvidence ev
         ProcedureId, NativeCraftingSubsystem.Cooking,
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
         new HashSet<string> { "competency", "knowledge", "facility" },
-        new HashSet<string> { "materials", "products", "allocations", "batchId" },
-        new HashSet<string> { "cook", "helper" }, new HashSet<string>(),
+        new HashSet<string> { "materials", "products", "checks", "magic", "quirkPool", "allocations", "batchId" },
+        new HashSet<string> { "cook", "helper" }, new HashSet<string> { "cooking-roll", "quirk-selection", "quirk-secondary" },
         new HashSet<string>(), new HashSet<string>(), [],
         RequiredParticipantRoles: new HashSet<string> { "cook" },
         MandatoryRequirements: [
             new("cooking-baseline", new("competency", Cooking, "cook", 0)),
             new("cooking-knowledge", new("knowledge", "selected-recipe", "cook"))
-        ]);
+        ], ContributionKeys: new HashSet<string> { "prepare", "check" });
 
+    private static readonly IReadOnlyList<NativeCraftingParameterRule> CheckSchema = [
+        new("dc", JsonValueKind.Number, true, Validate: v => v.TryGetInt32(out var dc) && dc is >= 1 and <= 1000),
+        new("ability", JsonValueKind.String, DefaultValue: JsonSerializer.SerializeToElement("constitution"),
+            Validate: v => NativeRecipeCookingChecks.ValidAbility(v.GetString()))
+    ];
     private static readonly NativeCraftingRecipeDefinitionPolicy ProductPolicy = new(Definition,
+        checkMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
+            ["cooking-outcome"] = CheckSchema, ["cooking-gate"] = CheckSchema
+        },
         propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
             ["authored-reference"] = [],
             ["material-property"] = [new("useId", JsonValueKind.String, true),
@@ -65,7 +118,15 @@ public sealed class NativeRecipeCookingProcedure(INativeRecipeCookingEvidence ev
         });
 
     private static readonly IReadOnlyList<NativeCraftingParameterRule> AuthoredSchema =
-        [ProductPolicy.MaterialRule("materials", true), ProductPolicy.ProductRule("products", true)];
+        [
+            ProductPolicy.MaterialRule("materials", true), ProductPolicy.ProductRule("products", true),
+            ProductPolicy.CheckRule("checks", defaultValue: NativeCraftingRecipeDefinitionCodec.Encode(
+                Array.Empty<NativeCraftingRecipeCheckDefinition>())),
+            NativeCraftingRecipeDefinitionCodec.Typed<NativeRecipeCookingMagic>("magic", JsonValueKind.Object,
+                m => NativeCraftingQualification.TryParseRarity(m.Rarity, out _) &&
+                    NativeCraftingQuirks.Id(m.EssenceRequirementId) && m.MinimumPotency is >= 1 and <= 4),
+            new("quirkPool", JsonValueKind.String, Validate: v => NativeCraftingQuirks.Id(v.GetString()))
+        ];
     private static readonly IReadOnlyList<NativeCraftingParameterRule> SelectionSchema = [
         NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingMaterialAllocation[]>("allocations",
             JsonValueKind.Array, a => a.Length <= 128 && a.All(x => x is not null), true),
@@ -105,44 +166,175 @@ public sealed class NativeRecipeCookingProcedure(INativeRecipeCookingEvidence ev
                 authored.Values["materials"], out var requirements) ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeProductDefinition[]>(
                 authored.Values["products"], out var products) ||
+            !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(
+                authored.Values["checks"], out var checks) ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingMaterialAllocation[]>(
                 selected.Values["allocations"], out var allocations))
             return Stop("cooking-configuration-unresolved");
 
-        // No implicit recipe, magic, independent portion generation, or
-        // intermediate production in this first slice.
+        // No implicit recipe, independent portion generation, or intermediate
+        // production in this immediate slice.
         if (products is not { Length: 1 } || products[0].Kind != NativeCraftingProductKind.Final ||
             products[0].RecoverySourceId is not null || products[0].Quantity > int.MaxValue ||
             allocations!.Any(a => a.ProducerInvocationId is not null))
             return Stop("unsupported-cooking-product");
-        var ordinary = evidence.IsOrdinaryMeal(scope, products[0]);
-        if (ordinary != true) return Stop("ordinary-meal-destination-unverified",
-            ordinary == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
+
         var cooks = scope.ParticipantsForRole("cook");
         if (cooks.Count != 1 || !cooks[0].Competencies.TryGetValue(Cooking, out var training) ||
             NativeCompetencyRankNames.ForRank(training.Ranks) is null)
             return Stop("cooking-competency-unresolved");
+        NativeRecipeCookingMagic? magic = null;
+        if (authored.Values.TryGetValue("magic", out var magicValue) &&
+            !NativeCraftingRecipeDefinitionCodec.TryRead(magicValue, out magic))
+            return Stop("invalid-cooking-magic");
+        if (magic is null)
+        {
+            var ordinary = evidence.IsOrdinaryMeal(scope, products[0]);
+            if (ordinary != true) return Stop("ordinary-meal-destination-unverified",
+                ordinary == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
+        }
+        else
+        {
+            if (!NativeCraftingQualification.TryParseRarity(magic.Rarity, out var rarity))
+                return Stop("unknown-meal-rarity");
+            var destination = evidence.IsMagicalMeal(scope, products[0], rarity);
+            if (destination != true) return Stop("magical-meal-destination-unverified",
+                destination == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
+            var gate = NativeCraftingQualification.Evaluate(new(magic.Rarity, training.Ranks, true, true));
+            if (gate.Eligible != true) return Stop("cooking-rarity-qualification",
+                gate.Eligible == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
+        }
         var materials = NativeCraftingRecipeMaterials.Plan(scope, requirements!, allocations,
             allocation => evidence.MaterialFacts(scope, allocation));
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "cooking-materials-unresolved", materials.Status);
-        // A magical recipe must wait for the authorized essence/quirk boundary.
-        // Do not consume an essence as an ordinary ingredient as a workaround.
-        if (materials.Materials.Any(m => m.Definition.DefinitionId.StartsWith("item.crafting-essence.", StringComparison.Ordinal)))
-            return Stop("cooking-essence-integration-required");
+        var essenceBindings = materials.Materials.Where(m => m.Definition.DefinitionId
+            .StartsWith("item.crafting-essence.", StringComparison.Ordinal)).ToArray();
+        NativeCraftingEssence? essence = null;
+        if (magic is null)
+        {
+            if (essenceBindings.Length != 0) return Stop("ordinary-meal-essence-not-authorized");
+        }
+        else
+        {
+            if (essenceBindings is not { Length: 1 } || essenceBindings[0].Reusable ||
+                essenceBindings[0].Allocation.RequirementId != magic.EssenceRequirementId ||
+                essenceBindings[0].Allocation.RetainedQuantity != 0 ||
+                essenceBindings[0].Allocation.ProducerInvocationId is not null)
+                return Stop("exact-cooking-essence-required");
+            var binding = essenceBindings[0];
+            // Material planning already binds the exact authorized reference
+            // and quantity. Native catalog identity validates the grade.
+            var grade = NativeEssenceGrade(scope.Catalog, binding.Definition);
+            if (grade is null) return Stop("cooking-essence-grade-unresolved");
+            essence = new(binding.Definition, binding.Allocation.MaterialId, grade.Value);
+        }
+        var potency = NativeRecipeCookingPolicy.EvaluatePotency(essence, magic?.MinimumPotency ?? 0);
+        if (potency is null) return Stop("cooking-potency-unresolved");
+        if (!potency.Eligible) return Stop("cooking-essence-below-minimum", NativeCraftingPlanStatus.Ineligible);
+
+        if (checks!.Any(c => c.InputKey != "cooking-roll") ||
+            (checks.Length != 0 && checks.Count(c => c.Mechanic.Key == "cooking-outcome") != 1))
+            return Stop("cooking-check-boundary-unresolved");
+        var outcome = NativeCraftingOutcomes.Checkless();
+        foreach (var check in checks)
+        {
+            var parameters = ProductPolicy.ResolveCheck(check);
+            if (parameters is null) return Stop("cooking-check-definition-unresolved");
+            var dc = parameters.Values["dc"].GetInt32();
+            var ability = parameters.Values["ability"].GetString()!;
+            var actors = scope.ParticipantsForRole(check.ParticipantRole);
+            if (check.ContributionKey is { } key)
+                actors = actors.Where(a => scope.Contributors(key).Any(c =>
+                    c.Role == check.ParticipantRole && c.CharacterId == a.CharacterId)).ToArray();
+            if (actors.Count != 1) return Stop("cooking-check-performer-unresolved");
+            var actor = actors[0];
+            var mechanical = JsonSerializer.SerializeToElement(new {
+                recipe = scope.Recipe!.Reference, check = check.Id, dc, ability, competency = Cooking
+            });
+            var input = NativeCraftingRecipeChecks.Claim(scope, check, check.Id, actor.CharacterId, mechanical);
+            if (input is null)
+            {
+                if (scope.InputOccurrences(check.InputKey).Any(i => i.OccurrenceId == check.Id))
+                    return Stop("cooking-check-evidence-mismatch");
+                var required = NativeCraftingRecipeChecks.Request(scope, check, check.Id, actor.CharacterId, mechanical);
+                return required is null ? Stop("cooking-check-performer-unresolved") :
+                    new(NativeCraftingPlanStatus.NeedsInput, "cooking-check-required", [], [], [required]);
+            }
+            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeRecipeCookingRoll>(input.Value, out var roll) ||
+                NativeRecipeCookingChecks.Total(scope.Catalog, actor, ability, roll!) is not int total)
+                return Stop("cooking-check-unresolved");
+            if (check.Mechanic.Key == "cooking-gate")
+            {
+                if (total < dc) return Stop("cooking-gate-failed", NativeCraftingPlanStatus.Ineligible);
+            }
+            else
+            {
+                var resolved = NativeCraftingOutcomes.Resolve(total, dc, NativeRecipeCookingPolicy.GraduatedOutcomes);
+                if (resolved is null) return Stop("cooking-outcome-unresolved");
+                outcome = resolved;
+            }
+        }
 
         var batchId = "meal-" + selected.Values["batchId"].GetString();
         var product = ProductPolicy.BuildProduct(products[0], batchId, (property, values) =>
             property.Derivation.Key switch {
                 "authored-reference" => new(property.Id, property.Definition, batchId),
-                "material-property" => NativeCraftingRecipeMaterials.SelectProperty(materials,
-                    values.Values["useId"].GetString()!, values.Values["propertyId"].GetString()!, property.Id),
+                "material-property" => DeriveMaterialProperty(scope, materials, products[0], property, values),
                 "creator-level" => new(property.Id, property.Definition, cooks[0].EvidenceId,
                     JsonSerializer.SerializeToElement(NativeCompetencyRankNames.CapEffectiveLevel(training.Ranks))),
                 _ => null
             });
         if (product is null) return Stop("cooking-property-unresolved");
+        if (checks.Length != 0)
+        {
+            if (!authored.Values.TryGetValue("quirkPool", out var poolValue))
+                return Stop("cooking-quirk-pool-required");
+            var pool = poolValue.GetString()!;
+            var configuration = evidence.Quirks(scope, pool);
+            if (configuration is null || configuration.Policy.Pool != pool)
+                return Stop("cooking-quirk-policy-unresolved");
+            var resolved = NativeCraftingQuirks.Resolve(scope, product, outcome,
+                configuration.Policy with { RequiresPotencyEvidence = true }, configuration.Rules,
+                batchId, "quirk-selection", "quirk-secondary", configuration.Eligible,
+                configuration.Excluded, configuration.Conditions, potency: potency);
+            if (resolved.Status != NativeCraftingPlanStatus.Resolved || resolved.Product is null)
+                return new(resolved.Status == NativeCraftingPlanStatus.Resolved
+                    ? NativeCraftingPlanStatus.Unresolved : resolved.Status, resolved.Reason,
+                    [], [], resolved.RequiredInputs);
+            product = resolved.Product;
+        }
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,
             [product], [], Completion: NativeCraftingCompletionKind.Invocation);
+    }
+
+    private NativeCraftingProperty? DeriveMaterialProperty(NativeCraftingScope scope,
+        NativeCraftingMaterialPlan materials, NativeCraftingRecipeProductDefinition destination,
+        NativeCraftingRecipePropertyDefinition property, NativeCraftingParameterResult values)
+    {
+        var use = values.Values["useId"].GetString()!;
+        var source = materials.Materials.SingleOrDefault(m => m.Allocation.UseId == use);
+        var selected = NativeCraftingRecipeMaterials.SelectProperty(materials,
+            use, values.Values["propertyId"].GetString()!, property.Id);
+        return source is not null && !source.Reusable && selected is not null &&
+            evidence.MealPropertyApplicable(scope, source, selected, destination) == true ? selected : null;
+    }
+
+    // Temporary procedure-local grade lookup pending the Enchanting-owned
+    // neutral identity helper. This does not derive rarity from potency.
+    private static int? NativeEssenceGrade(NativeCatalogSnapshot catalog, NativeCraftingReference reference)
+    {
+        if (!catalog.TryGetById(reference.DefinitionId, out var entity) || entity?.Category != "item" ||
+            !entity.Definition.TryGetProperty("inventoryCategory", out var category) ||
+            category.ValueKind != JsonValueKind.String || category.GetString() != "essence" ||
+            !entity.Definition.TryGetProperty("essenceGrade", out var grade) ||
+            grade.ValueKind != JsonValueKind.String) return null;
+        return (reference.DefinitionId, grade.GetString()) switch {
+            ("item.crafting-essence.frail", "frail") => 1,
+            ("item.crafting-essence.robust", "robust") => 2,
+            ("item.crafting-essence.potent", "potent") => 3,
+            ("item.crafting-essence.mythic", "mythic") => 4,
+            _ => null
+        };
     }
 }
