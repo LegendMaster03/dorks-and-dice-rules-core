@@ -580,10 +580,11 @@
     "competency.alchemy": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -592,10 +593,11 @@
     "competency.brewing": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -604,10 +606,11 @@
     "competency.cooking": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -616,10 +619,11 @@
     "competency.gemcutting": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/name",
         "/profile",
@@ -629,10 +633,11 @@
     "competency.glassblowing": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/name",
         "/profile",
@@ -642,10 +647,11 @@
     "competency.herbalism": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -654,10 +660,11 @@
     "competency.leatherworking": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -666,10 +673,11 @@
     "competency.poisoning": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/name",
         "/profile",
@@ -679,10 +687,11 @@
     "competency.pottery": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -691,10 +700,11 @@
     "competency.smithing": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -703,10 +713,11 @@
     "competency.stonemasonry": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -715,10 +726,11 @@
     "competency.tinkering": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -727,10 +739,11 @@
     "competency.weaving": {
       "reconciliationDocument": "docs/rewrite/native-seed-skills-and-competencies.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling.",
+      "reason": "The selected native Competency is one learned capability with proficiency and level; the preserved provisional working record retains superseded Craft/tool facet modeling. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
         "/associatedAbilities",
         "/associatedTools",
+        "/description",
         "/facets",
         "/profile",
         "/trainingIdentity"
@@ -762,57 +775,64 @@
     "skill.balance": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.climb": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.escape-artist": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.hide": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.jump": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.listen": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.move-silently": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.open-lock": {
@@ -837,9 +857,10 @@
     "skill.ride": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.search": {
@@ -854,25 +875,28 @@
     "skill.spot": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.swim": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.tumble": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror. Native player-facing usage description added; no mechanical change.",
       "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.arcana": {
@@ -905,6 +929,86 @@
       "reason": "Owner-approved independent Tracking skill owns physical evidence of movement; Survival retains other wilderness applications and existing harvesting use.",
       "changedPaths": [
         "/description/0"
+      ]
+    },
+    "skill.perform": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-act": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-comedy": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-dance": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-keyboard-instruments": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-oratory": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-percussion-instruments": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-sing": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-string-instruments": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
+      ]
+    },
+    "skill.perform-wind-instruments": {
+      "reconciliationDocument": "docs/rewrite/native-training-use-descriptions-20261130.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Native usage description added as player-facing reference; historical source remains preserved. Native player-facing usage description added; no mechanical change.",
+      "changedPaths": [
+        "/description"
       ]
     }
   },

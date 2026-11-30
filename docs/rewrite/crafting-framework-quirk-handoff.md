@@ -1,6 +1,6 @@
 # Quirk workstream handoff — v7
 
-Stabilized in-process contract v7. Implementation and fixture revision: `8122a134cce8b2f837b7355cd58d18875ff448b2`. Reviewed v6 baseline: `452fad0f1db26f62d3dd191297aa38aa6139fd2e`. Main remains `f6981fdc402e4638a5a1da5b3538abee5c25d0a0`. The final PR #237 candidate includes the documentation-only follow-up.
+Stabilized in-process contract v7. Implementation and fixture revision: `8122a134cce8b2f837b7355cd58d18875ff448b2`. Reviewed v6 baseline: `452fad0f1db26f62d3dd191297aa38aa6139fd2e`. Reviewed main: `f6981fdc402e4638a5a1da5b3538abee5c25d0a0`; reconciled main: `4e91a43cc534f498ca4c7a14c46cb7ffef926b31`. The final PR #237 candidate includes the documentation and main reconciliation.
 
 Own original quirk definitions, weighted selection/outcome policy primitives, occurrence resolution, stacking/repeatability and reusable essence mechanics and tests. NativeCraftingQuirkDefinition, NativeCraftingQuirkOccurrence, NativeCraftingProperty and NativeCraftingProduct are unchanged from v1; they reference general effect/property definitions and preserve origin and occurrence identity.
 

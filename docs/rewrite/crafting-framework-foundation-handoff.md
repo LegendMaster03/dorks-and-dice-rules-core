@@ -1,6 +1,6 @@
 # Foundation reconciliation and parallel integration handoff
 
-Stabilized in-process contract v7. Implementation and fixture revision: `8122a134cce8b2f837b7355cd58d18875ff448b2`. Reviewed v6 baseline: `452fad0f1db26f62d3dd191297aa38aa6139fd2e`. Main remains `f6981fdc402e4638a5a1da5b3538abee5c25d0a0`. The final PR #237 candidate includes the documentation-only follow-up.
+Stabilized in-process contract v7. Implementation and fixture revision: `8122a134cce8b2f837b7355cd58d18875ff448b2`. Reviewed v6 baseline: `452fad0f1db26f62d3dd191297aa38aa6139fd2e`. Reviewed main: `f6981fdc402e4638a5a1da5b3538abee5c25d0a0`; reconciled main: `4e91a43cc534f498ca4c7a14c46cb7ffef926b31`. The final PR #237 candidate includes the documentation and main reconciliation.
 
 ## Source review
 
@@ -76,7 +76,7 @@ Plan ContractVersion is 7. NativeCraftingStep adds optional DiscardItemChangeIds
 
 Failure/abandonment uses procedure-defined resolved outcome and declared terminal lifecycle; Activity completion means closure rather than success. Previously approved applicable completion requirements remain enforced. No separate cancellation workflow or recovery mechanism is introduced. Inventory transfer uses a distinct output occurrence ID and preserves source data. Internal identity markers are added in v7 when intermediates are created or used; live v6 stock acquires a marker when used. There is no production activity state; migration of earlier synthetic state with already-consumed intermediate identities or already-published stock needs verified history, not invented provenance. Hosts must reject unsafe or ambiguous migration. Existing 4,096-ID and receipt limits are unchanged and fail atomically on overflow. No compaction.
 
-Coordination: branch and main matched the reviewed revisions. No active Recipe/Quirk implementation PR or matching branch was visible; no dependent implementation changed. F-10 remains separately approval-gated. Recipe execution integration awaits independent acceptance of v7; Quirk and independent Recipe definition work can continue. After acceptance, prefer actual procedure integration and concrete contract gaps over speculative Foundation changes.
+Coordination: branch and main initially matched the reviewed revisions; main advanced during validation and the disjoint training-description changes were integrated without modifying them. No active Recipe/Quirk implementation PR or matching branch was visible; no dependent implementation changed. F-10 remains separately approval-gated. Recipe execution integration awaits independent acceptance of v7; Quirk and independent Recipe definition work can continue. After acceptance, prefer actual procedure integration and concrete contract gaps over speculative Foundation changes.
 
 ## Contract changes relative to v5
 

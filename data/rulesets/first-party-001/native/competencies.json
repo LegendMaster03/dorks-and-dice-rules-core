@@ -25,6 +25,9 @@
       ],
       "associatedAbilities": [
         "intelligence"
+      ],
+      "description": [
+        "Prepare alchemical substances and compounds."
       ]
     },
     {
@@ -42,6 +45,9 @@
       ],
       "associatedAbilities": [
         "constitution"
+      ],
+      "description": [
+        "Prepare fermented drinks and related brewed products."
       ]
     },
     {
@@ -59,6 +65,9 @@
       ],
       "associatedAbilities": [
         "constitution"
+      ],
+      "description": [
+        "Prepare food and meals from available ingredients."
       ]
     },
     {
@@ -77,6 +86,9 @@
       "associatedAbilities": [
         "dexterity",
         "charisma"
+      ],
+      "description": [
+        "Create and apply physical disguises and appearance alterations."
       ]
     },
     {
@@ -95,6 +107,9 @@
       "associatedAbilities": [
         "dexterity",
         "intelligence"
+      ],
+      "description": [
+        "Cut, shape, set, and assemble gems and jewelry."
       ]
     },
     {
@@ -114,6 +129,9 @@
         "constitution",
         "dexterity",
         "intelligence"
+      ],
+      "description": [
+        "Shape and work glass into useful or decorative objects."
       ]
     },
     {
@@ -131,6 +149,9 @@
       ],
       "associatedAbilities": [
         "intelligence"
+      ],
+      "description": [
+        "Prepare herbal products and remedies from plant materials."
       ]
     },
     {
@@ -150,6 +171,9 @@
         "dexterity",
         "intelligence",
         "wisdom"
+      ],
+      "description": [
+        "Create written, engraved, or inscribed products."
       ]
     },
     {
@@ -168,6 +192,9 @@
       ],
       "associatedAbilities": [
         "dexterity"
+      ],
+      "description": [
+        "Prepare and work leather into equipment and other goods."
       ]
     },
     {
@@ -186,6 +213,9 @@
       "associatedAbilities": [
         "dexterity",
         "intelligence"
+      ],
+      "description": [
+        "Prepare poisons and related toxic compounds."
       ]
     },
     {
@@ -204,6 +234,9 @@
       "associatedAbilities": [
         "dexterity",
         "intelligence"
+      ],
+      "description": [
+        "Shape and fire clay into vessels and other ceramic objects."
       ]
     },
     {
@@ -222,6 +255,9 @@
       "associatedAbilities": [
         "constitution",
         "strength"
+      ],
+      "description": [
+        "Shape and work metal into equipment and other goods."
       ]
     },
     {
@@ -239,6 +275,9 @@
       ],
       "associatedAbilities": [
         "strength"
+      ],
+      "description": [
+        "Cut, shape, and assemble stone."
       ]
     },
     {
@@ -256,6 +295,9 @@
       ],
       "associatedAbilities": [
         "dexterity"
+      ],
+      "description": [
+        "Construct, adjust, and repair small mechanical objects."
       ]
     },
     {
@@ -274,6 +316,9 @@
       "associatedAbilities": [
         "constitution",
         "dexterity"
+      ],
+      "description": [
+        "Make textiles by interlacing fibers or threads."
       ]
     },
     {
@@ -293,6 +338,9 @@
       "associatedAbilities": [
         "dexterity",
         "strength"
+      ],
+      "description": [
+        "Shape and assemble wood into useful or decorative objects."
       ]
     }
   ],
