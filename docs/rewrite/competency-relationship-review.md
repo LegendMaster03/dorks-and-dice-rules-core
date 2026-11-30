@@ -1,6 +1,6 @@
 # Competency relationships — structural consistency review
 
-**Subsequent approved crafting audit (2026-11-29):** Locksmithing is consolidated into Tinkering and no longer has a native or provisional working advancement identity. Gemcutting is now Jewelry Making; Poisoning is now Poison Making. Their existing IDs are retained. The native catalog now contains 25 Competencies. Earlier counts, names, and dispositions below describe the historical review.
+**Subsequent approved crafting audit (2026-11-29):** Locksmithing is consolidated into Tinkering and no longer has a native or provisional working advancement identity. Gemcutting is now Jewelry Making; Poisoning is now Poison Making. Their existing IDs are retained. Carpentry and Woodcarving are subsequently consolidated into Woodworking (`competency.woodworking`), associated with both tool sets and Dexterity or Strength. The native catalog now contains 24 Competencies. Earlier counts, names, and dispositions below describe the historical review.
 
 **Scope:** Native `first-party-001` Competencies; review baseline for a later ranked proficiency design.
 **Status:** Review findings and candidate relationships. This document grants no new proficiency, numerical rank, prerequisite, tool entitlement, or crafting procedure.

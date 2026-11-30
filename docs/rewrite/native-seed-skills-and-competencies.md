@@ -35,7 +35,7 @@ The [physical manipulation review](skill-physical-manipulation-review-20261129.m
 
 ## Competencies
 
-The native catalog contains **25** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
+The native catalog contains **24** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
 
 - **`proficiency`:** binary proficiency as part of the competency itself, not a separately tracked tool proficiency;
 - **`level`:** an independently represented advancement dimension for the same competency;
@@ -51,8 +51,8 @@ The profile expresses the agreed shape of the capability; the initial character-
 For example:
 
 - **Alchemy:** one competency, with Alchemist's Supplies as associated equipment.
-- **Carpentry:** one competency, with Carpenter's Tools as associated equipment.
-- **Bow manufacture:** may use Carpentry, Woodcarving, or another appropriate method competency depending on the activity and recipe. Bowmaking is not a separate native competency or level. The superseded intermediate Bowmaking definition has been removed.
+- **Woodworking:** one competency covering carpentry, joinery, woodcarving and bowmaking, associated with Carpenter's Tools and Woodcarver's Tools; Dexterity or Strength applies according to the activity.
+- **Bow manufacture:** may use Woodworking or another appropriate method competency depending on the activity and recipe. Bowmaking is not a separate native competency or level. The superseded intermediate Bowmaking definition has been removed.
 - **Trap construction:** uses the applicable method, materials, equipment, spell or feature for the particular trap; no universal `competency.trapmaking` advancement track remains. Detection, disarming, placement and construction remain distinct activities. The superseded intermediate Trapmaking definition has been removed.
 - **Ship construction:** uses applicable manufacturing methods and vessel-specific rules when they are reconciled. Shipmaking is not a standalone native proficiency/level. The superseded intermediate Shipmaking definition has been removed; *VoidSea* construction, repair, and progression remain deferred to a naval-system review.
 - **Smithing:** one competency, associated with Smith's Tools. Metal weapons and armor can use Smithing where appropriate, while items made using other materials or techniques use their applicable competencies. No universal weapon- or armor-specific advancement track is introduced.

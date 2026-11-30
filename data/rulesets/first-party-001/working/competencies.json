@@ -89,26 +89,6 @@
       ]
     },
     {
-      "id": "competency.carpentry",
-      "name": "Carpentry",
-      "kind": "competency",
-      "trainingIdentity": "competency.carpentry",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Carpenter's Tools"
-        }
-      ]
-    },
-    {
       "id": "competency.cartography",
       "name": "Cartography",
       "kind": "competency",
@@ -357,18 +337,6 @@
         {
           "type": "tool-proficiency",
           "tool": "Weaver's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.woodcarving",
-      "name": "Woodcarving",
-      "kind": "competency",
-      "trainingIdentity": "competency.woodcarving",
-      "facets": [
-        {
-          "type": "tool-proficiency",
-          "tool": "Woodcarver's Tools"
         }
       ]
     }

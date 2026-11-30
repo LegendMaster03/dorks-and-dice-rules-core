@@ -77,14 +77,14 @@ These fields are the minimal contract for future explicit rank-gated feats, feat
 
 ## Existing equipment associations for source conversion
 
-The current **25** native Competencies have **22** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
+The current **24** native Competencies have **21** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
 
 | Associated source equipment | Candidate native Competency |
 | --- | --- |
 | Alchemist's Supplies | `competency.alchemy` |
 | Brewer's Supplies | `competency.brewing` |
 | Calligrapher's Supplies | `competency.calligraphy` |
-| Carpenter's Tools | `competency.carpentry` |
+| Carpenter's Tools | `competency.woodworking` |
 | Cartographer's Tools | `competency.cartography` |
 | Cobbler's Tools | `competency.cobbling` |
 | Cook's Utensils | `competency.cooking` |
@@ -102,7 +102,7 @@ The current **25** native Competencies have **22** definitions with named associ
 | Smith's Tools | `competency.smithing` |
 | Tinker's Tools | `competency.tinkering` |
 | Weaver's Tools | `competency.weaving` |
-| Woodcarver's Tools | `competency.woodcarving` |
+| Woodcarver's Tools | `competency.woodworking` |
 
 Three currently selected Competencies have no named associated tool in the catalog: `competency.basketweaving`, `competency.bookbinding`, `competency.sculpting`. They remain full trainable Competencies; that absence does not prevent origin, class, feat, or practice-based rank grants.
 

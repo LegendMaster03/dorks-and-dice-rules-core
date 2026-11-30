@@ -86,8 +86,7 @@
       "expect": {
         "retiredNativeCompetency": "competency.bowmaking",
         "applicableCompetencies": [
-          "competency.carpentry",
-          "competency.woodcarving"
+          "competency.woodworking"
         ],
         "selection": "by-recipe-and-activity",
         "automaticLevelConversion": false,

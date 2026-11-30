@@ -81,20 +81,6 @@
       ]
     },
     {
-      "id": "competency.carpentry",
-      "name": "Carpentry",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Carpenter's Tools"
-      ]
-    },
-    {
       "id": "competency.cartography",
       "name": "Cartography",
       "kind": "competency",
@@ -365,8 +351,8 @@
       ]
     },
     {
-      "id": "competency.woodcarving",
-      "name": "Woodcarving",
+      "id": "competency.woodworking",
+      "name": "Woodworking",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
@@ -375,7 +361,12 @@
         "abilityResolution": "per-activity"
       },
       "associatedTools": [
+        "Carpenter's Tools",
         "Woodcarver's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "strength"
       ]
     }
   ],
@@ -392,7 +383,6 @@
         "competency.bookbinding",
         "competency.brewing",
         "competency.calligraphy",
-        "competency.carpentry",
         "competency.cartography",
         "competency.cobbling",
         "competency.cooking",
@@ -407,7 +397,7 @@
         "competency.stonemasonry",
         "competency.tinkering",
         "competency.weaving",
-        "competency.woodcarving"
+        "competency.woodworking"
       ]
     }
   ]
