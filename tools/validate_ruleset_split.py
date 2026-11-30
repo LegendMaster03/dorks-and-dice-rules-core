@@ -331,6 +331,14 @@ def main(argv=None):
     errors.extend(ledger_errors)
     working_ids = defaultdict(list)
     for path in sorted(WORKING.rglob("*.json")):
+        # Historical versions may share identities with staged candidates;
+        # validate their JSON syntax, but never index them as working candidates.
+        if path.is_relative_to(WORKING / "legacy"):
+            try:
+                read_json(path)
+            except (ValueError, UnicodeError) as exc:
+                errors.append(f"legacy JSON invalid: {path}: {exc}")
+            continue
         try:
             records = top_level_records(read_json(path))
         except (ValueError, UnicodeError) as exc:

@@ -131,7 +131,8 @@ class NativeSrdBaselineTests(unittest.TestCase):
                                 and isinstance(v["content"], dict)
                                 for v in native["candidateDefinitions"]))
             self.assertNotIn("source", native)
-        tracked = {p for p in WORKING.rglob("*.json") if p.parent != WORKING}
+        tracked = {p for p in WORKING.rglob("*.json")
+                   if p.parent != WORKING and not p.is_relative_to(WORKING / "legacy")}
         source_tracked = {p for p in paths if p.is_relative_to(WORKING) and p.parent != WORKING}
         self.assertEqual(set(), source_tracked - tracked)
         native_only = tracked - source_tracked

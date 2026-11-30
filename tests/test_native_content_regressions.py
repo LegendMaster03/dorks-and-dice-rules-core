@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "data/rulesets/first-party-001"
 NATIVE = PACKAGE / "native"
 WORKING = PACKAGE / "working"
-CLASSES = ("barbarian", "bard", "cleric", "druid", "rogue", "sorcerer", "wizard")
 MONSTERS = (
     "wolf", "baboon", "goblin-minion", "goblin-warrior", "goblin-boss",
     "hobgoblin-warrior", "hobgoblin-captain", "bugbear-stalker", "bugbear-warrior",
@@ -46,108 +45,9 @@ class NativeContentRegressionTests(unittest.TestCase):
                      "class", "classFeature", "monster", "monsterFamily"):
             with self.subTest(kind=kind):
                 self.assertGreater(self.counts[kind], 0)
-        for name in CLASSES:
-            self.assertIn("class." + name, self.catalog)
         for name in MONSTERS:
             self.assertIn("monster." + name, self.catalog)
         self.assertIn("class.warlock", self.catalog)
-
-    def test_seven_selected_band_one_progressions(self):
-        for name in CLASSES:
-            with self.subTest(class_name=name):
-                identity = "class." + name
-                cls = self.catalog[identity]
-                self.assertEqual("class", cls["kind"])
-                definition = cls["definition"]
-                self.assertEqual([1, 20], definition["levelRange"])
-                self.assertEqual(1, definition["band"])
-                progression = definition["progression"]
-                self.assertEqual(list(range(1, 21)), [row["level"] for row in progression])
-                inline = {feature["id"] for feature in definition.get("inlineFeatures", [])}
-                for level in progression:
-                    for granted in level.get("featureGrants", []):
-                        self.assertIn(granted, set(self.catalog) | inline,
-                                      f"{name}: unresolved grant {granted}")
-                        if granted in self.catalog:
-                            self.assertEqual(identity, self.catalog[granted]["parentClass"])
-                source = read(WORKING / "classes/base" / f"{name}.json")
-                self.assertEqual("retained-native-definition", source["baselineStatus"])
-                source.pop("baselineStatus")
-                if name == "druid":
-                    native = cls["definition"]
-                    self.assertTrue(native["companionPathChoice"]["exclusive"])
-                    self.assertEqual(1, native["companionPathChoice"]["selectionFromDruidLevel"])
-                    self.assertFalse(native["temporaryWildCompanionCanCoexist"])
-                    self.assertNotIn("druid.animal-companion", native["progression"][0]["featureGrants"])
-                    self.assertNotIn("class-feature.druid.wild-companion-level-2", native["progression"][1]["featureGrants"])
-                    self.assertIn("druid.animal-companion", native["choiceOnlyFeatureIds"])
-                    self.assertIn("class-feature.druid.wild-companion-level-2", native["choiceOnlyFeatureIds"])
-                    source["definition"] = dict(native)
-                # The native-only equipment qualification contract is an
-                # intentional executable extension, not part of the older
-                # retained working-copy baseline. Keep comparing all original
-                # fields while verifying new grants in their own tests.
-                source["definition"].pop("equipmentProficiencyGrants", None)
-                original = dict(cls)
-                original["definition"] = dict(cls["definition"])
-                original["definition"].pop("equipmentProficiencyGrants", None)
-                if name == "bard":
-                    # The native executable Martial-weapon choice records a
-                    # link to its retained 3.0 source decision. That link is
-                    # native-only metadata; verify it, then compare the
-                    # historical fields without modifying the working copy.
-                    native_choice = cls["definition"]["equipmentProficiencyGrants"]["choices"]
-                    self.assertEqual(1, len(native_choice))
-                    legacy = dict(original["definition"]["legacySingleMartialWeaponChoice"])
-                    self.assertEqual(native_choice[0]["id"],
-                                     legacy.pop("implementedByEquipmentGrant"))
-                    original["definition"]["legacySingleMartialWeaponChoice"] = legacy
-                if name == "rogue":
-                    # Compare the extracted rule to its original inline source.
-                    historical = source["definition"]["inlineFeatures"]
-                    extracted = {"rogue.trapfinding": 1, "rogue.evasion": 2, "rogue.trap-sense": 3}
-                    for id_, level in extracted.items():
-                        inline = next(x for x in historical if x["id"] == id_)
-                        published = self.catalog[id_]
-                        self.assertEqual(inline["mechanics"], published["definition"]["mechanics"])
-                        self.assertEqual(inline["name"], published["name"])
-                        self.assertEqual(level, published["classLevel"])
-                    source["definition"]["inlineFeatures"] = [x for x in historical if x["id"] not in extracted]
-                self.assertEqual(source, original)
-
-    def test_feature_dependencies_and_provenance(self):
-        for name in CLASSES:
-            features = sorted((NATIVE / "features/classes" / name).glob("*.json"))
-            self.assertTrue(features, name)
-            for path in features:
-                entry = read(path)
-                self.assertEqual("classFeature", entry["kind"])
-                self.assertEqual("class." + name, entry["parentClass"])
-                if entry["id"] in {"rogue.trapfinding", "rogue.evasion", "rogue.trap-sense"}:
-                    source_class = read(WORKING / "classes/base/rogue.json")
-                    trap = next(x for x in source_class["definition"]["inlineFeatures"]
-                                if x["id"] == entry["id"])
-                    self.assertEqual(trap["name"], entry["name"])
-                    self.assertEqual(trap["mechanics"], entry["definition"]["mechanics"])
-                    self.assertIn(trap["id"], source_class["definition"]["progression"][entry["classLevel"] - 1]["featureGrants"])
-                    continue
-                source = read(WORKING / "features/classes" / name / path.name)
-                self.assertEqual("retained-native-definition", source.pop("baselineStatus"))
-                if name == "druid" and path.name == "wild-companion-level-2.json":
-                    mechanics = entry["definition"]["mechanics"]
-                    self.assertFalse(mechanics["bothMayCoexist"])
-                    self.assertEqual("temporary-wild-companion", mechanics["requiresCompanionPathSelection"])
-                    source["definition"]["mechanics"] = dict(mechanics)
-                # Native Weapon Mastery has executable grant metadata not
-                # present in the retained source copy. Compare all historical
-                # feature fields, and validate the new entitlement separately.
-                original = dict(entry)
-                original["definition"] = dict(entry["definition"])
-                if name in ("barbarian", "rogue") and path.name == "weapon-mastery-level-1.json":
-                    self.assertIn("weaponMasteryGrants", original["definition"])
-                    original["definition"].pop("weaponMasteryGrants")
-                self.assertEqual(source, original)
-                self.assertIn(entry["id"], self.catalog)
 
     def test_selected_monsters_preserve_stats_and_roles(self):
         for name in MONSTERS:

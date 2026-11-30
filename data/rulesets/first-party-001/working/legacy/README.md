@@ -1,0 +1,5 @@
+# Legacy class designs — reference only
+
+This archive preserves the last native-tree versions of Barbarian, Bard, Cleric, Druid, Rogue, Sorcerer and Wizard from revision `4b2a7a91b53e3a57b113bb6ed83e061ec68acc89`. These definitions and their associated class features are older hybrid 3.x/5.x designs, not approved Dorks & Dice class mechanics. They are not runtime content, a fallback, or a basis for inferring approved rules. Warlock is the only rewritten first-party class retained in `native/` at the time of this archival decision.
+
+The archive preserves original JSON bytes and the relative class/feature layout. The earlier source-reconciliation copies in the rest of `working/` remain separate evidence; overlapping stable IDs in this archive are historical versions, not competing working candidates. Historical `retained-native-definition` labels and approval documents describe their original reconciliation stage, not current class authority. New class designs require explicit review and promotion. Do not load this archive into the runtime or the current working candidate identity inventory.
