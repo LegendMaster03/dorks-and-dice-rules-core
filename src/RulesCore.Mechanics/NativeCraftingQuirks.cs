@@ -165,11 +165,7 @@ public static class NativeCraftingQuirks
 
         if (policy.RequiresPotencyEvidence && potency is null)
             return Fail("essence-potency-evidence-required");
-        if (potency is not null && (!potency.Eligible || potency.TotalBoonAllowance is < 0 or > 128 ||
-            potency.Potency < 0 || (potency.Essence is null && potency.Potency != 0) ||
-            (potency.Essence is not null && (potency.Essence.Potency != potency.Potency ||
-                potency.Potency <= 0 || !ValidReference(potency.Essence.Definition) ||
-                !Id(potency.Essence.HoldingId)))))
+        if (potency is not null && !NativeCraftingPotency.ValidResult(potency))
             return Fail("invalid-or-ineligible-essence-potency");
         var boonLimit = Math.Min(policy.TotalBoonAllowance, potency?.TotalBoonAllowance ?? policy.TotalBoonAllowance);
         var productState = Hash(new { product.ProductId, product.Definition, product.Quantity, product.Kind,
