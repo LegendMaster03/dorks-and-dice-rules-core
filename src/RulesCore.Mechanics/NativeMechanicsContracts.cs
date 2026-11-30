@@ -101,9 +101,10 @@ public sealed record NativeRollResolution(string Status, int? Selected, string? 
 public static class NativeRolls
 {
     public static NativeRollResolution Resolve(NativeRollMode mode, int first, int? second = null,
-        string? applicableCancellationEffect = null)
+        string? applicableCancellationEffect = null, int sides = 20)
     {
-        if (first is < 1 or > 20 || (second is not null && second is < 1 or > 20))
+        if (sides < 1 || first < 1 || first > sides ||
+            (second is int secondValue && (secondValue < 1 || secondValue > sides)))
             return new("invalid-dice", null);
         if (mode == NativeRollMode.Normal)
             return second is null ? new("resolved", first) : new("unexpected-die", null);
@@ -112,18 +113,19 @@ public static class NativeRolls
         {
             NativeRollMode.Advantage => new("resolved", Math.Max(first, second.Value)),
             NativeRollMode.Disadvantage => new("resolved", Math.Min(first, second.Value)),
-            NativeRollMode.Emphasis when first + second.Value == 21 =>
+            NativeRollMode.Emphasis when first != second.Value &&
+                (long)first + second.Value == (long)sides + 1 =>
                 applicableCancellationEffect is null
                     ? new("reroll-required", null)
                     : new("cancellation-effect", null, applicableCancellationEffect),
-            NativeRollMode.Emphasis => new("resolved", Extreme(first, second.Value)),
+            NativeRollMode.Emphasis => new("resolved", Extreme(first, second.Value, sides)),
             _ => new("unsupported", null)
         };
     }
 
-    private static int Extreme(int a, int b)
+    private static int Extreme(int a, int b, int sides)
     {
-        static int Distance(int die) => Math.Min(die - 1, 20 - die);
+        int Distance(int die) => Math.Min(die - 1, sides - die);
         // Equal distances on non-cancelling dice have the same face value.
         return Distance(a) <= Distance(b) ? a : b;
     }

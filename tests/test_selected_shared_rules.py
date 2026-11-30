@@ -13,6 +13,8 @@ class SelectedSharedRulesTests(unittest.TestCase):
         rule=self.read("emphasis.json")
         self.assertEqual("rule.emphasis",rule["id"])
         self.assertIn("21",rule["playerFacingRule"])
+        self.assertIn("d + 1",rule["playerFacingRule"])
+        self.assertIn("odd-sided die",rule["playerFacingRule"])
         self.assertTrue(rule["criticalEscalationExempt"])
         self.assertEqual(["cancel-reroll",7,4,7],[e["outcome"] for e in rule["examples"]])
 
