@@ -1,6 +1,6 @@
 # Supernatural skill consolidation — 2026-11-29
 
-**Status:** Owner-approved catalog decision. This is not a new magic or psionics subsystem.
+**Status:** Owner-approved catalog decision. This is not a new magic or psionics subsystem. This record describes the first implementation pass; see [subsequent approved retirements](skill-audit-approved-retirements-20261129.md) for the current catalog.
 
 Skills represent capabilities rather than contexts. Separate advancement requires sufficiently clear and meaningful gameplay applications. The theoretical/practical boundary between Arcana and Spellcraft, and between Psionics and Psicraft, is too ambiguous for ordinary adjudication.
 

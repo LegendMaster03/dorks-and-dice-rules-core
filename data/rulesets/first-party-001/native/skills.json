@@ -98,12 +98,6 @@
       "independentlyRanked": true
     },
     {
-      "id": "skill.concentration",
-      "name": "Concentration",
-      "kind": "skill",
-      "defaultAbility": "constitution"
-    },
-    {
       "id": "skill.deception",
       "name": "Deception",
       "kind": "skill",
@@ -352,189 +346,6 @@
       ]
     },
     {
-      "id": "skill.profession",
-      "name": "Profession",
-      "kind": "skill-family",
-      "defaultAbility": "wisdom",
-      "independentChildren": true
-    },
-    {
-      "id": "skill.profession-apothecary",
-      "name": "Profession (Apothecary)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-boater",
-      "name": "Profession (Boater)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-bookkeeper",
-      "name": "Profession (Bookkeeper)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-driver",
-      "name": "Profession (Driver)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-farmer",
-      "name": "Profession (Farmer)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-fisher",
-      "name": "Profession (Fisher)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-guide",
-      "name": "Profession (Guide)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-herder",
-      "name": "Profession (Herder)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-hunter",
-      "name": "Profession (Hunter)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-innkeeper",
-      "name": "Profession (Innkeeper)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-lumberjack",
-      "name": "Profession (Lumberjack)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-miller",
-      "name": "Profession (Miller)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-miner",
-      "name": "Profession (Miner)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-porter",
-      "name": "Profession (Porter)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-rancher",
-      "name": "Profession (Rancher)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-sailor",
-      "name": "Profession (Sailor)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-scribe",
-      "name": "Profession (Scribe)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-siege-engineer",
-      "name": "Profession (Siege Engineer)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-stablehand",
-      "name": "Profession (Stablehand)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-tanner",
-      "name": "Profession (Tanner)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-teamster",
-      "name": "Profession (Teamster)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-woodcutter",
-      "name": "Profession (Woodcutter)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
       "id": "skill.psionics",
       "name": "Psionics",
       "kind": "skill",
@@ -563,12 +374,6 @@
       "name": "Ride",
       "kind": "skill",
       "defaultAbility": "dexterity"
-    },
-    {
-      "id": "skill.scry",
-      "name": "Scry",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.search",
@@ -631,30 +436,12 @@
       "independentlyRanked": true
     },
     {
-      "id": "skill.the-planes",
-      "name": "The Planes",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
-    },
-    {
       "id": "skill.tumble",
       "name": "Tumble",
       "kind": "skill",
       "defaultAbility": "dexterity",
       "parentSkill": "skill.acrobatics",
       "independentlyRanked": true
-    },
-    {
-      "id": "skill.use-magic-device",
-      "name": "Use Magic Device",
-      "kind": "skill",
-      "defaultAbility": "charisma"
-    },
-    {
-      "id": "skill.use-psionic-device",
-      "name": "Use Psionic Device",
-      "kind": "skill",
-      "defaultAbility": "charisma"
     }
   ]
 }

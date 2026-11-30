@@ -4,7 +4,7 @@
 
 ## Native data organization
 
-- **`data/rulesets/first-party-001/native/skills.json`** defines individual Skills, derived composite Skills, and specialized Perform/Profession entries.
+- **`data/rulesets/first-party-001/native/skills.json`** defines individual Skills, derived composite Skills, and specialized Perform entries.
 - **`data/rulesets/first-party-001/native/competencies.json`** defines native Competencies as **single learned capabilities**, each with its own proficiency and level. A competency does not contain a historical Craft skill and a separate tool proficiency.
 - **`data/rulesets/first-party-001/working/competencies.json`** contains only intermediate definitions still needed for ongoing design. It is not a permanent archive or a required representation of every retired identity.
 - **`data/conversions/skill-name-mappings.json`** retains earlier skill-name translations for source conversion, not native mechanical definitions.
@@ -13,11 +13,13 @@ The native JSON describes the Dorks & Dice ruleset rather than imposing the sour
 
 ## Skills
 
-The 78 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and Perform/Profession skill families.
+The 50 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
 
 A Skill has proficiency and level in character state. Its normal Ability-score interactions and any explicit composite calculations belong to the Skill mechanics. Those calculations are not automatically imposed on Competencies.
 
 The approved [supernatural skill consolidation](skill-supernatural-consolidation-20261129.md) folds Spellcraft into Arcana and Psicraft and Knowledge (Psionics) into Psionics. The retained skills govern knowledge, identification, analysis, and technical understanding, not casting or manifestation eligibility.
+
+The [approved retirements](skill-audit-approved-retirements-20261129.md) also remove Use Magic Device, Use Psionic Device, The Planes, Scry, and Concentration as Skill identities. Scrying and concentration remain supernatural procedures.
 
 ## Competencies
 
@@ -53,7 +55,7 @@ For example:
 - `skill.profession-cook` is retired in favor of `competency.cooking` and Cook's Utensils.
 - `skill.profession-herbalist` is retired in favor of `competency.herbalism` and the Herbalism Kit.
 
-The corresponding occupation is not an additional advancement track. Activities that are not the craft itself may use other appropriate Skills and rules. Other Profession specialties are not retired solely because their names resemble a craft: Apothecary, Tanner, and Scribe require specific activity mapping before a further decision, and the remaining Profession family must be reviewed on its merits.
+The corresponding occupation is not an additional advancement track. Activities that are not the craft itself may use other appropriate Skills and rules. The entire remaining Profession family and its 22 specialties are now retired by the [approved skill audit](skill-audit-approved-retirements-20261129.md). Use existing capabilities for the particular activity; no new Competency, occupation system, or universal conversion is introduced.
 
 These consolidations do not set competency level formulas, convert historical ranks, grant or require equipment proficiency automatically, or stack proficiency bonuses.
 

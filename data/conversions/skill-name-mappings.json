@@ -54,10 +54,6 @@
       "nativeSkill": "skill.psionics"
     },
     {
-      "externalName": "Knowledge (the planes)",
-      "nativeSkill": "skill.the-planes"
-    },
-    {
       "externalName": "Spellcraft",
       "nativeSkill": "skill.arcana"
     },

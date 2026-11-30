@@ -34,8 +34,8 @@
     },
     {
       "name": "Concentration",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.concentration"
+      "disposition": "task-specific-resolution",
+      "scope": "casting-and-maintenance-check"
     },
     {
       "name": "Craft",
@@ -143,8 +143,8 @@
     },
     {
       "name": "Profession",
-      "disposition": "native-skill-family",
-      "nativeSkill": "skill.profession"
+      "disposition": "task-specific-resolution",
+      "scope": "occupation-context-use-relevant-capabilities"
     },
     {
       "name": "Read Lips",
@@ -158,8 +158,8 @@
     },
     {
       "name": "Scry",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.scry"
+      "disposition": "task-specific-resolution",
+      "scope": "supernatural-effect-procedure"
     },
     {
       "name": "Search",
@@ -197,8 +197,8 @@
     },
     {
       "name": "Use Magic Device",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.use-magic-device"
+      "disposition": "task-specific-resolution",
+      "scope": "item-specific-capability-and-activation"
     },
     {
       "name": "Use Rope",
@@ -227,8 +227,14 @@
     },
     {
       "name": "Use Psionic Device",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.use-psionic-device"
+      "disposition": "task-specific-resolution",
+      "scope": "item-specific-capability-and-activation"
+    },
+    {
+      "name": "Knowledge (the planes)",
+      "disposition": "task-specific-resolution",
+      "scope": "planar-knowledge-by-subject",
+      "notes": "Arcana, Religion, Nature, History or other relevant capability; no universal rank conversion."
     }
   ]
 }

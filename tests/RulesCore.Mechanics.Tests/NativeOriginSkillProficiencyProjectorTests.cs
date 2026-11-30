@@ -40,7 +40,7 @@ public sealed class NativeOriginSkillProficiencyProjectorTests
             evidenceId == "skill-test-only" &&
             (catalogId == "feat:origin" && optionId == "feat.test-origin" ||
              catalogId == "any-native-skill" && optionId is
-                 "skill.intimidation" or "skill.stealth" or "skill.profession");
+                 "skill.intimidation" or "skill.stealth" or "skill.perform");
     }
 
     private static NativeTableRuleDecision Permit(string id, string target) =>
@@ -217,7 +217,7 @@ public sealed class NativeOriginSkillProficiencyProjectorTests
     [Fact]
     public void UnrecognizedSkillFamilyMustNotBeGrantedAsSkill()
     {
-        var result = Human("skill.profession");
+        var result = Human("skill.perform");
         Assert.Equal(NativeOriginConstructionStatus.Authorized, result.Status);
         var view = NativeOriginSkillProficiencyProjector.Project(
             Catalog(), result);
