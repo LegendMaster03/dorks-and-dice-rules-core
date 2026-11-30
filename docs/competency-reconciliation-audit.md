@@ -9,7 +9,7 @@ This document classifies the reviewed 3e/3.5e competency corpus for the cross-ed
 
 **Current native Profession/craft decision (November 2026):** Profession (Brewer), Profession (Cook), and Profession (Herbalist) are no longer independently advancing native Skills. Brewing, Cooking, and Herbalism are the corresponding single native learned competencies for crafting; the 5.x Brewer's Supplies, Cook's Utensils, and Herbalism Kit remain equipment. The older source-compatibility tables below preserve historical analysis and do not override these native decisions. The [subsequent approved audit](rewrite/skill-audit-approved-retirements-20261129.md) retires the entire remaining Profession family. The historical tables below are source evidence, not current native training rules.
 
-**Current native Skill/equipment decision (November 2026):** `skill.open-lock` is a Skill. Thieves' Tools remain equipment, not a native independently leveled Competency. Trap disarming is resolved by the applicable Skill, Competency, equipment, spell, or feature; no universal Trap Disarming Skill or Competency exists. Older tables below document the previous source-compatibility model and are **not** authoritative native catalog definitions. Handling 5.x tool-proficiency grants and Skill/tool check interaction remains an open mechanics task.
+**Current native Skill/equipment decision (November 2026):** `skill.open-lock` is the native Lockpicking Skill (formerly Open Lock; ID unchanged). Thieves' Tools remain equipment, not a native independently leveled Competency. Trap disarming is resolved by the applicable Skill, Competency, equipment, spell, or feature; no universal Trap Disarming Skill or Competency exists. Older tables below document the previous source-compatibility model and are **not** authoritative native catalog definitions. Handling 5.x tool-proficiency grants and Skill/tool check interaction remains an open mechanics task.
 
 ## Classification meanings
 
@@ -60,7 +60,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Knowledge (X) | 1 | Direct normalized identity `X`; no visible Knowledge family. |
 | Listen | 3 | Contributor to Perception with Spot. |
 | Move Silently | 3 | Contributor to Stealth with Hide. |
-| Open Lock | 5 | Scoped relationship to Thieves' Tools with scope `open-lock`; no unrestricted tool proficiency. |
+| Open Lock | 5 | Historical name for native Lockpicking; scoped relationship to Thieves' Tools with scope `open-lock`; no unrestricted tool proficiency. |
 | Perform | Family taxonomy | Independent specialties. Not collapsed into Performance. Instrument facets require specific source-supported correspondence. |
 | Pick Pocket (3e) | 2 | Directly normalizes to Sleight of Hand for 3e sources. |
 | Profession | Historical family taxonomy | Retired from native training; use relevant capabilities by activity. |

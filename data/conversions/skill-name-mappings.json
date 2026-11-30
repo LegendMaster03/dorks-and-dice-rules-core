@@ -64,6 +64,10 @@
     {
       "externalName": "Animal Empathy",
       "nativeSkill": "skill.animal-handling"
+    },
+    {
+      "externalName": "Open Lock",
+      "nativeSkill": "skill.open-lock"
     }
   ]
 }

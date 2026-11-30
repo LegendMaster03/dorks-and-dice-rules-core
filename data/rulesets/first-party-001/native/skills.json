@@ -191,9 +191,12 @@
     },
     {
       "id": "skill.open-lock",
-      "name": "Open Lock",
+      "name": "Lockpicking",
       "kind": "skill",
-      "defaultAbility": "dexterity"
+      "defaultAbility": "dexterity",
+      "description": [
+        "Manipulate or bypass locking mechanisms without their intended keys or access methods, without relying on destructive force."
+      ]
     },
     {
       "id": "skill.perception",

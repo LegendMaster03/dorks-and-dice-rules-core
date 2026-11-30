@@ -130,9 +130,9 @@
     },
     {
       "name": "Open Lock",
-      "disposition": "native-skill",
+      "disposition": "import-alias",
       "scope": "opening-locks-without-intended-keys",
-      "notes": "Open Lock remains a native Skill; Thieves' Tools are equipment. 5.x tool proficiency effects require explicit reconciliation without creating a second independently advancing competency.",
+      "notes": "Historical Open Lock maps to the native Lockpicking Skill (stable ID skill.open-lock). Thieves' Tools remain equipment, and Locksmithing remains a separate manufacturing Competency.",
       "nativeSkill": "skill.open-lock"
     },
     {

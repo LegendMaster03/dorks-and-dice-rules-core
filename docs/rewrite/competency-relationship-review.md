@@ -39,6 +39,8 @@ The purpose of this review is to avoid inventing new general-purpose umbrella co
 
 **Use Rope decision:** `skill.use-rope` has been retired as a native Skill. Ordinary rope work uses applicable activities and equipment; specialized rigging remains a future question rather than an automatically added Competency.
 
+**Subsequent naming decision:** The [physical manipulation review](skill-physical-manipulation-review-20261129.md) renames the native Open Lock Skill to Lockpicking while retaining its ID. The previously retired Lockpicking Competency remains retired. Historical names below describe earlier decisions.
+
 ## Manufacturing method versus output review — Bowmaking, Trapmaking, and Shipmaking approved
 
 **Status:** Bowmaking, Trapmaking, and Shipmaking retirements approved and reflected in the 26-entry native catalog. Detailed naval construction and component mechanics remain deferred; Cobbling remains retained.
@@ -151,9 +153,9 @@ No shipwright-specific bonus, ship-design proficiency, tool mapping, recipe, che
 
 **Approved:** `competency.disguise` represents the preparation and maintenance of disguises, with **Disguise Kit** as associated equipment. `skill.disguise` and `competency.disguise-kit` are retired. Social impersonation may also involve Deception or another applicable Skill; the general rules must later specify any interaction without automatic double-counting.
 
-### Open Lock and Thieves' Tools
+### Lockpicking (formerly Open Lock) and Thieves' Tools
 
-**Approved:** `skill.open-lock` is an ordinary Skill governing attempts to open locks without their intended keys. Its success or failure is resolved through the applicable Skill check and lock-specific rules. **Thieves' Tools** are equipment. Proficiency with them is a narrow equipment qualification, not a second native independently leveled competency. The manufacturing competency **Locksmithing** remains distinct: a character skilled at making or repairing locks is not automatically skilled at picking them.
+**Approved:** Lockpicking (`skill.open-lock`) is an ordinary Skill governing attempts to open locks without their intended keys. Its success or failure is resolved through the applicable Skill check and lock-specific rules. **Thieves' Tools** are equipment. Proficiency with them is a narrow equipment qualification, not a second native independently leveled competency. The manufacturing competency **Locksmithing** remains distinct: a character skilled at making or repairing locks is not automatically skilled at picking them.
 
 **Scope:** Picking a lock is distinct from making, repairing, or destroying it. **Thieves' Tools proficiency** remains available as a separately granted qualification in the shared weapon/armor/shield/tool equipment-proficiency framework. Possession of the tools, proficiency with them, and the Open Lock Skill are distinct. An equipment grant does not automatically grant a Skill, and the Skill does not automatically grant equipment proficiency. Their exact mechanical interaction remains to be reconciled.
 

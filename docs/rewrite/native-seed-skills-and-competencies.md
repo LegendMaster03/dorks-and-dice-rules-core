@@ -31,6 +31,8 @@ The [Appraise review](skill-appraise-review-20261129.md) retains Appraise as an 
 
 The [orientation review](skill-orientation-review-20261129.md) retires Intuit Direction. Survival, Navigation, and Cartography remain unchanged pending further research at the end of the skill audit.
 
+The [physical manipulation review](skill-physical-manipulation-review-20261129.md) renames Open Lock to Lockpicking without changing its stable ID. Ordinary Dexterity checks remain available when no specialized Skill applies.
+
 ## Competencies
 
 The native catalog contains **26** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
@@ -53,9 +55,9 @@ For example:
 - **Ship construction:** uses applicable manufacturing methods and vessel-specific rules when they are reconciled. Shipmaking is not a standalone native proficiency/level. The superseded intermediate Shipmaking definition has been removed; *VoidSea* construction, repair, and progression remain deferred to a naval-system review.
 - **Smithing:** one competency, associated with Smith's Tools. Metal weapons and armor can use Smithing where appropriate, while items made using other materials or techniques use their applicable competencies. No universal weapon- or armor-specific advancement track is introduced.
 - **Forgery:** one competency, with Forgery Kit as associated equipment. There is no separate native `skill.forgery` advancement identity or an obligation to retain its intermediate definition.
-- **Open Lock:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Locksmithing or any other manufacturing competency.
+- **Lockpicking:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Locksmithing or any other manufacturing competency.
 - **Trap disarming:** an activity using the relevant Skill, Competency, equipment, spell, or feature appropriate to the trap. Neither Trap Disarming nor a general Disable Device Skill constitutes a separate native advancement track.
-- **Thieves' Tools:** remain equipment, not a leveled competency. Their proficiency can be granted as a narrow, binary equipment qualification under the shared weapon/armor/shield/tool model. Possession, equipment proficiency, and the Open Lock Skill remain distinct; their check interaction has not yet been selected.
+- **Thieves' Tools:** remain equipment, not a leveled competency. Their proficiency can be granted as a narrow, binary equipment qualification under the shared weapon/armor/shield/tool model. Possession, equipment proficiency, and the Lockpicking Skill remain distinct; their check interaction has not yet been selected.
 
 ### Crafting-related Profession Skills consolidated
 
@@ -87,7 +89,7 @@ This mechanics slice is **not yet an end-to-end Character Sheet or crafting inte
 
 The established weapon and armor proficiency concept extends to a **single equipment proficiency qualification model** spanning weapon, armor, shield, and tool categories. An equipment proficiency is a scoped qualification granted by an applicable class, background, feature, or other approved rule; it is **not a second independently leveled Skill or Competency**. It is distinct from possessing equipment and from eligibility to attempt an activity. The mechanical consequence can differ by equipment category.
 
-This is deliberately narrower than treating every named tool as an advancing Competency. Equipment proficiency is available where explicitly granted and relevant; the existence of `associatedTools` on a Competency does **not** itself create or require separate tool proficiency. Smithing and Smith's Tools must not automatically become two advancement requirements. Thieves' Tools proficiency can coexist with the Open Lock Skill without merging their identities or creating a Trap Disarming track.
+This is deliberately narrower than treating every named tool as an advancing Competency. Equipment proficiency is available where explicitly granted and relevant; the existence of `associatedTools` on a Competency does **not** itself create or require separate tool proficiency. Smithing and Smith's Tools must not automatically become two advancement requirements. Thieves' Tools proficiency can coexist with the Lockpicking Skill without merging their identities or creating a Trap Disarming track.
 
 The native class data currently expresses weapon and armor grants, but the complete common equipment-proficiency representation and evaluator **have not been implemented or approved at the field/formula level**. Exact grant encoding, matching scope, prerequisites, effects on Skill/Competency checks, duplicate grants, and 5.x source-specific interactions remain for the general equipment/check reconciliation. Do not infer that all equipment categories share the same mechanical effect.
 
