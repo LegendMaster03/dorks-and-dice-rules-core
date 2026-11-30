@@ -76,8 +76,9 @@
     },
     {
       "name": "Gather Information",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.gather-information"
+      "disposition": "task-specific-resolution",
+      "scope": "information-acquisition-by-method",
+      "notes": "Resolve the chosen approach using existing applicable capabilities; no generic replacement or automatic rank conversion."
     },
     {
       "name": "Handle Animal",

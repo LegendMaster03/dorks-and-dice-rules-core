@@ -49,7 +49,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Disguise | 5 | Related to Disguise Kit, but does not share unrestricted training identity. The historical skill covers broader disguise use than tool proficiency alone. |
 | Escape Artist | 7 | Preserved standalone. |
 | Forgery | 4 | Skill facet of learned competency **Forgery**; later facet is Forgery Kit. |
-| Gather Information | 7 | Preserved standalone. |
+| Gather Information | 7 | Retired from native training; resolve information acquisition by the chosen method. |
 | Handle Animal | 2 | Directly normalizes to Animal Handling. |
 | Heal | 2 | Directly normalizes to Medicine. |
 | Hide | 3 | Contributor to Stealth with Move Silently. |
@@ -67,7 +67,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Read Lips | 7 | Preserved standalone. |
 | Ride | 7 | Preserved standalone. |
 | Scry | 7 | Retired from native training; scrying remains a supernatural mechanic. |
-| Search | 7 | Preserved standalone. |
+| Search | 7 | Retained for systematic examination and locating evidence, provisionally distinct from Investigation (interpretation). |
 | Sense Motive | 2 | Directly normalizes to Insight. |
 | Speak Language | 6 | Transformed into the language-proficiency subsystem. Historical source/rank evidence is preserved for compatibility, but Speak Language is excluded from the ordinary universal competency/skill catalog and receives no fabricated governing Ability. |
 | Spellcraft | 2 | Consolidated into Arcana by the 2026-11-29 skill review. |

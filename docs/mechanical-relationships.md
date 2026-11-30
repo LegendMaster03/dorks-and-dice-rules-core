@@ -95,9 +95,11 @@ The [approved skill retirements](rewrite/skill-audit-approved-retirements-202611
 
 Animal Empathy maps to Animal Handling under the [approved animal interaction review](rewrite/skill-animal-interaction-consolidation-20261129.md). The consolidated Skill retains Wisdom; no additional training identity is created.
 
+The [information acquisition review](rewrite/skill-information-acquisition-review-20261129.md) retires Gather Information. Search (systematic examination to locate evidence) and Investigation (analysis and inference from available evidence) remain separate pending playtesting; neither is a mandatory prerequisite for the other.
+
 ## Deferred relationships
 
-The current relationship catalog intentionally leaves `Search`, `Escape Artist`, `Gather Information`, `Ride` and unresolved Craft/Perform tool correspondences independent unless reviewed evidence establishes a lossless relationship.
+The current relationship catalog intentionally leaves `Escape Artist`, `Ride` and unresolved Craft/Perform tool correspondences independent unless reviewed evidence establishes a lossless relationship.
 
 Knowledge specialties are not deferred family relationships: `Knowledge (X)` uses the explicit normalized identity `X`.
 

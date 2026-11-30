@@ -16,12 +16,11 @@
     {
       "id": "guild-merchant-commercial-skill",
       "name": "Commercial Skill Training",
-      "description": "Choose one Skill from Insight, Appraise, or Gather Information reflecting your experience assessing trading partners, valuing goods, or finding commercial opportunities.",
+      "description": "Choose one Skill from Insight or Appraise reflecting your experience assessing trading partners or valuing goods.",
       "grantType": "skill-training",
       "chooseOne": [
         "skill.insight",
-        "skill.appraise",
-        "skill.gather-information"
+        "skill.appraise"
       ],
       "choiceCount": 1
     },
@@ -114,7 +113,7 @@
   },
   "reviewNotes": [
     "Guild Merchant is a standalone native Background and is not a variant or descendant of Guild Artisan. The two may share the functional Guild Membership feature without inheriting other grants.",
-    "Fixed Persuasion plus one Skill choice from Insight, Appraise, or Gather Information; Appraise and Gather Information exist in the native catalog but their skill-action metadata needs general review.",
+    "Fixed Persuasion plus one Skill choice from Insight or Appraise. Gather Information was retired by the general Skill audit; the existing grant count is unchanged.",
     "Retains one trade-associated baseline language, with Common valid where appropriate.",
     "One mutually exclusive mixed-result choice gives competency.navigation (Navigator's Tools) or one additional language used in commerce. The first baseline language is granted in either case; choose only one alternative.",
     "The benefit-choice/options/benefits structure records approved choice semantics for future common grant execution. It does not claim the current consumer already projects mixed-result choices.",

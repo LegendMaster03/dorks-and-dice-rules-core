@@ -107,12 +107,6 @@
       "defaultAbility": "dexterity"
     },
     {
-      "id": "skill.gather-information",
-      "name": "Gather Information",
-      "kind": "skill",
-      "defaultAbility": "charisma"
-    },
-    {
       "id": "skill.hide",
       "name": "Hide",
       "kind": "skill",
@@ -165,7 +159,7 @@
       "kind": "skill",
       "defaultAbility": "intelligence",
       "description": [
-        "Find obscure information in books, or deduce how something works."
+        "Analyze available evidence to determine its significance, establish relationships, reconstruct events, or infer how something works. Investigation establishes what the evidence means or implies, rather than locating the evidence itself."
       ]
     },
     {
@@ -367,7 +361,10 @@
       "id": "skill.search",
       "name": "Search",
       "kind": "skill",
-      "defaultAbility": "intelligence"
+      "defaultAbility": "intelligence",
+      "description": [
+        "Systematically examine a location, object, record, or collection of material to locate concealed or difficult-to-find information or evidence. Search establishes what is present or where it is, rather than what the evidence means."
+      ]
     },
     {
       "id": "skill.sleight-of-hand",
