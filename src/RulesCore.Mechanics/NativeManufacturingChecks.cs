@@ -113,7 +113,7 @@ internal static class NativeManufacturingChecks
                     Inputs: [new(ModifierKey, "check-modifier", OccurrenceId: occurrence, Binding: modifierBinding)]);
             }
             if (modifier.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
-                !modifier.Value.TryGetInt32(out other) || other is < -100000 or > 100000)
+                modifier.Value.ValueKind != JsonValueKind.Number || !modifier.Value.TryGetInt32(out other) || other is < -100000 or > 100000)
                 return Fail("manufacturing-modifier-evidence-invalid");
         }
         var rollContext = JsonSerializer.SerializeToElement(new { check = context, other, allowManual });
