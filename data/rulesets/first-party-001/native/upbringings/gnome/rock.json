@@ -7,12 +7,12 @@
   "benefits": [
     {
       "id": "tinkering",
-      "description": "Gain proficiency in the native Tinkering Competency, associated with Tinker's Tools. The association does not automatically grant equipment ownership or a separate equipment qualification.",
+      "description": "Gain one level in the native Tinkering Competency, associated with Tinker's Tools. The association does not automatically grant equipment ownership or a separate equipment qualification.",
       "competency": "competency.tinkering",
       "grantType": "competency-training",
       "competencyTraining": {
-        "ranks": 0,
-        "proficient": true
+        "ranks": 1,
+        "proficient": false
       }
     },
     {

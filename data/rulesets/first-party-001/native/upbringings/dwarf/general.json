@@ -23,7 +23,7 @@
     },
     {
       "id": "crafting-tradition",
-      "description": "Choose one native crafting Competency and gain proficiency in it.",
+      "description": "Choose one native crafting Competency and increase its level by one.",
       "chooseOne": [
         "competency.smithing",
         "competency.brewing",
@@ -32,8 +32,8 @@
       "grantType": "competency-training",
       "choiceCount": 1,
       "competencyTraining": {
-        "ranks": 0,
-        "proficient": true
+        "ranks": 1,
+        "proficient": false
       }
     }
   ]

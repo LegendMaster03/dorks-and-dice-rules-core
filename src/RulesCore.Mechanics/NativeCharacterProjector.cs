@@ -522,9 +522,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             var unresolvedCompetencies = new HashSet<string>(StringComparer.Ordinal);
             if (request.EarnedCompetencyTraining is { } grants)
             {
-                var suppressed = (request.SuppressedCompetencyProficiencies ?? []).ToHashSet(StringComparer.Ordinal);
-                // Validate occurrence reuse across targets before applying the
-                // default AddRank reducer independently for each discipline.
+                // Validate occurrence reuse across targets before summing
+                // independently authored level increases for each discipline.
                 // A malformed or overflowing grant to one discipline does not
                 // erase valid independent grants to another.
                 var duplicateOccurrences = grants.Where(grant => grant is not null &&
@@ -563,7 +562,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     effectiveCompetencies[id] = allocated with
                     {
                         Ranks = allocated.Ranks + training.Ranks,
-                        Proficient = !suppressed.Contains(id) && (allocated.Proficient || training.Proficient)
+                        Proficient = false
                     };
                 }
             }
@@ -584,11 +583,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 values[$"{id}.allocation-maximum"] = new("resolved",
                     NativeCompetencyRankNames.MaximumLevel - earned);
             }
-            ProjectSkillGroup("competency", effectiveCompetencies, proficiency);
+            ProjectSkillGroup("competency", effectiveCompetencies, null);
             foreach (var id in unresolvedCompetencies.Where(effectiveCompetencies.ContainsKey))
             {
-                foreach (var suffix in new[] { ".proficient", ".total" })
-                    values[id + suffix] = new("unsupported", null, "Earned Competency training could not be composed.");
+                values[id + ".total"] = new("unsupported", null, "Earned Competency training could not be composed.");
                 values[id + ".level"] = new("unsupported", null,
                     "Earned Competency training could not be composed.",
                     MaximumLevel: NativeCompetencyRankNames.MaximumLevel);
@@ -829,32 +827,22 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     }
                     values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
                 }
-                // Composite parents are evaluated from their independently ranked children.
+                // Composite parents are evaluated from their independently calculated children.
                 if (prefix == "skill" && unresolvedSkillModifiers.Contains(id))
                 {
                     values[$"{id}.total"] = new("unsupported", null, "Earned Skill modifier composition unresolved.");
                     continue;
                 }
                 if (prefix == "skill" && Array(rule.Definition, "childSkills", out _)) continue;
-                // Native Competencies permit independently earned ranks and
-                // proficiency on the same discipline. Preserve the older Skill
-                // profile restriction until the general Skill pass resolves it.
-                if (prefix == "skill" && state.Proficient && state.Ranks > 0)
-                {
-                    Issue("training-profile-conflict", id, "Ranked and proficiency facets are separate Skill profiles.");
-                    values[$"{id}.total"] = new("unsupported", null, "Select one approved numeric Skill profile.");
-                    continue;
-                }
-                // Persistent Competency state is independent of an activity,
-                // ability modifier and proficiency bonus. Retain .total solely
-                // for the explicit activity-specific check contract.
+                // Persistent Competency level has no proficiency contribution.
+                // Skill ranks and Competency proficiency are retired native inputs.
+                // Keep old transport fields readable without granting their effects.
                 if (prefix == "competency")
                 {
                     var level = NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks);
                     values[$"{id}.level"] = new("resolved", level,
                         LevelName: NativeCompetencyRankNames.ForRank(level),
                         MaximumLevel: NativeCompetencyRankNames.MaximumLevel);
-                    values[$"{id}.proficient"] = new("resolved", state.Proficient ? 1 : 0);
                     if (state.Ability is null)
                     {
                         values[$"{id}.total"] = new("unsupported", null,
@@ -869,13 +857,14 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     Issue("training-ability-unresolved", id, "An explicit ability/facet is required.");
                     continue;
                 }
-                if (state.Proficient && prof is null)
+                if (prefix == "skill" && state.Proficient && prof is null)
                 {
                     values[$"{id}.total"] = new("unsupported", null, "Proficiency bonus unresolved.");
                     continue;
                 }
-                values[$"{id}.total"] = new("resolved", checked(abilityValue + (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : state.Ranks) +
-                    (state.Proficient ? prof!.Value : 0) + state.MiscModifier));
+                values[$"{id}.total"] = new("resolved", checked(abilityValue +
+                    (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : 0) +
+                    (prefix == "skill" && state.Proficient ? prof!.Value : 0) + state.MiscModifier));
             }
             // Composite children are calculated first, parent modifiers afterwards.
             if (prefix == "skill")
@@ -898,10 +887,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         }
                         totals.Add(value.Value.Value);
                     }
-                    if (totals.Count == 0 || state.Ranks > 0 || state.Proficient)
+                    if (totals.Count == 0 || state.Proficient)
                     {
                         Issue("composite-unresolved", id,
-                            "Composite requires resolved children and an unranked parent modifier.");
+                            "Composite requires resolved children and an approved parent proficiency policy.");
                         values[$"{id}.total"] = new("unsupported", null, "Composite components incomplete.");
                     }
                     else

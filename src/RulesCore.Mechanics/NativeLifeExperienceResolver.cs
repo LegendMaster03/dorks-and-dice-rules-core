@@ -154,9 +154,9 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             var localTraining = resolveIndependentTraining && sourcesValidated && authorization is not null
                 ? grants.Where((grant, index) => !pendingDuplicateSkills.Contains(index) &&
                     grant.Kind is ("skill-training" or "competency-training")).ToArray() : null;
-            // Apply the existing native default duplicate-proficiency rule to
-            // the independently resolved source occurrences only. This does
-            // not combine class/Origin/manual grants or create an acquisition.
+            // Sum explicitly authored level increases from independently
+            // resolved source occurrences. This does not combine class/Origin/
+            // manual grants or create an acquisition.
             var localCompetencies = localTraining is null ? null :
                 NativeCompetencyTraining.CombineValidated(catalog, localTraining
                     .Where(grant => grant.Kind == "competency-training")
@@ -577,13 +577,12 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 {
                     if (!benefit.TryGetProperty("competencyTraining", out var training) ||
                         training.ValueKind != JsonValueKind.Object ||
-                        Number(training, "ranks") is not int rank || rank < 0 ||
-                        !training.TryGetProperty("proficient", out var prof) ||
-                        prof.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
-                        (rank == 0 && prof.ValueKind == JsonValueKind.False))
-                    { pendingTraining.UnionWith(targets); unresolvedAppliedTraining.UnionWith(targets); Unavailable("competency-grant-unavailable", path, "Native ranks and proficiency must be explicitly authored."); return; }
+                        Number(training, "ranks") is not int rank || rank <= 0 ||
+                        (training.TryGetProperty("proficient", out var prof) &&
+                            prof.ValueKind != JsonValueKind.False))
+                    { pendingTraining.UnionWith(targets); unresolvedAppliedTraining.UnionWith(targets); Unavailable("competency-grant-unavailable", path, "Native Competency benefits require an explicit positive level increase without proficiency."); return; }
                     ranks = rank;
-                    proficient = prof.GetBoolean();
+                    proficient = false;
                 }
                 foreach (var target in targets)
                     if (Eligible(target, domain)) Grant(kind, target, ranks, proficient);

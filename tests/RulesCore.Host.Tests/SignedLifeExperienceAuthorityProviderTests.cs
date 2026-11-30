@@ -155,8 +155,8 @@ public sealed class SignedLifeExperienceAuthorityProviderTests
             Assert.Contains(result.CandidateGrants, g => g.TargetId == "skill.history");
             var grant = Assert.Single(result.CandidateGrants, g => g.Kind == "competency-training");
             Assert.Equal("competency.cooking", grant.TargetId);
-            Assert.True(grant.Proficient);
-            Assert.Equal(0, grant.Ranks);
+            Assert.False(grant.Proficient);
+            Assert.Equal(1, grant.Ranks);
         }
     }
 

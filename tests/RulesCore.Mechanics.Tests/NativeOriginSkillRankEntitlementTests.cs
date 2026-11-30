@@ -141,13 +141,9 @@ public sealed class NativeOriginSkillRankEntitlementTests
             [new("class.warlock", level, "warlock")]));
 
     [Theory]
-    [InlineData(1, 4, 4)]
-    [InlineData(2, 5, 1)]
-    [InlineData(5, 8, 1)]
-    [InlineData(10, 13, 1)]
-    [InlineData(17, 20, 1)]
-    public void HumanRanksAreAFullLevelTrajectoryNotAnImmediateRankAllocation(
-        int level, int expectedTotal, int newlyAvailable)
+    [InlineData(1)]
+    [InlineData(10)]
+    public void RetiredHumanRankScheduleDoesNotIssueEntitlements(int level)
     {
         var catalog = Catalog();
         var result = SelectedDirectHuman(catalog);
@@ -155,23 +151,20 @@ public sealed class NativeOriginSkillRankEntitlementTests
             string.Join("; ", result.Issues.Select(x => x.Code + ":" + x.Detail)));
         var preview = NativeOriginSkillRankEntitlementProjector.ForCharacter(
             catalog, result, Character(catalog, level));
-        Assert.True(preview.Status == "resolved",
-            string.Join("; ", preview.UnresolvedReasons) +
-            " / total-level=" + Character(catalog, level)
-                .Values["advancement.total-level"].Status +
-            " / origin-grants=" + result.Profile!.Underlying.InherentGrants.Count);
+        Assert.Equal("retired", preview.Status);
         Assert.Equal(level, preview.CharacterLevel);
-        Assert.Equal(4, preview.AdditionalRanksAtLevelOne);
-        Assert.Equal(1, preview.AdditionalRanksPerLaterLevel);
-        Assert.Equal(expectedTotal, preview.TotalEntitledExtraRanks);
-        Assert.Equal(newlyAvailable, preview.NewExtraRanksAtThisLevel);
+        Assert.Null(preview.AdditionalRanksAtLevelOne);
+        Assert.Null(preview.AdditionalRanksPerLaterLevel);
+        Assert.Null(preview.TotalEntitledExtraRanks);
+        Assert.Null(preview.NewExtraRanksAtThisLevel);
         Assert.True(preview.PreviewOnly);
 
         var saved = JsonSerializer.Deserialize<NativeOriginProfile>(
             JsonSerializer.Serialize(result.Profile))!;
         var restored = NativeOriginSkillRankEntitlementProjector.Project(
             catalog, result with { Profile = saved }, level);
-        Assert.Equal(expectedTotal, restored.TotalEntitledExtraRanks);
+        Assert.Equal("retired", restored.Status);
+        Assert.Null(restored.TotalEntitledExtraRanks);
         Assert.Equal(preview.GrantId, restored.GrantId);
     }
 
@@ -199,9 +192,9 @@ public sealed class NativeOriginSkillRankEntitlementTests
         Assert.Equal(NativeOriginConstructionStatus.Authorized, selected.Status);
         var preview = NativeOriginSkillRankEntitlementProjector.ForCharacter(
             catalog, selected, Character(catalog, 8));
-        Assert.Equal("resolved", preview.Status);
-        Assert.Equal(11, preview.TotalEntitledExtraRanks);
-        Assert.Equal(1, preview.NewExtraRanksAtThisLevel);
+        Assert.Equal("retired", preview.Status);
+        Assert.Null(preview.TotalEntitledExtraRanks);
+        Assert.Null(preview.NewExtraRanksAtThisLevel);
         Assert.True(preview.PreviewOnly);
     }
 
@@ -216,8 +209,8 @@ public sealed class NativeOriginSkillRankEntitlementTests
         Assert.Equal(2, grant.SourceCandidateIds.Count);
         var projection = NativeOriginSkillRankEntitlementProjector.Project(
             catalog, selected, 5);
-        Assert.Equal("resolved", projection.Status);
-        Assert.Equal(8, projection.TotalEntitledExtraRanks);
+        Assert.Equal("retired", projection.Status);
+        Assert.Null(projection.TotalEntitledExtraRanks);
         Assert.Equal(grant.Id, projection.GrantId);
     }
 

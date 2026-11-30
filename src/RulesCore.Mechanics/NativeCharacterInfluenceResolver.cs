@@ -639,6 +639,11 @@ public static class NativeCharacterInfluenceResolver
         NativeCharacterInfluenceEffect effect,
         IReadOnlyDictionary<string, string> expression,
         HashSet<string> sheets) =>
+        // Legacy persisted effect shapes remain readable for provenance,
+        // but the native progression authoring path must not issue these
+        // retired mechanical characteristics again.
+        effect.Characteristic is not (NativeInfluenceCharacteristic.SkillRanks or
+            NativeInfluenceCharacteristic.CompetencyProficient) &&
         ValidEffect(effect with { AuthorizationEvidenceId = "planner.structural-validation" },
             sheets) &&
         NumericExpressionValid(expression, effect.ExpressionConditions);

@@ -203,7 +203,7 @@ class NestedChoiceHistoryTests(unittest.TestCase):
         ):
             self.review(profiles, applicable, [sidecar])
 
-    def test_player_allocation_cannot_be_mistaken_for_choice_option_history(self):
+    def test_retired_allocation_cannot_be_reintroduced_as_archived_choice_history(self):
         profiles, applicable = self.fixture("adaptable-learning")
         record = {
             "status": "proposed-archived-choice-history",
@@ -223,7 +223,7 @@ class NestedChoiceHistoryTests(unittest.TestCase):
             }],
         }
         with self.assertRaisesRegex(
-            NestedChoiceHistoryError, "cannot be archived"
+            NestedChoiceHistoryError, "Archived choice not supported by native authoring"
         ):
             self.review(profiles, applicable, [record])
 

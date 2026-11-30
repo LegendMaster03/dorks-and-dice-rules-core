@@ -13,6 +13,16 @@ internal static class NativeOriginBiologicalTraitShape
     {
         if (trait.ValueKind != JsonValueKind.Object)
             return false;
+        // A deliberately retired trait is not an unknown empty payload.
+        // Only the exact former Adaptable Learning marker is supported;
+        // never interpret arbitrary descriptive traits as executable genes.
+        if (trait.TryGetProperty("retiredSkillRankBenefit", out var retired))
+            return retired.ValueKind == JsonValueKind.True &&
+                trait.TryGetProperty("id", out var id) &&
+                id.ValueKind == JsonValueKind.String &&
+                id.GetString() == "adaptable-learning" &&
+                trait.EnumerateObject().All(property => property.Name is
+                    "id" or "name" or "description" or "reviewNotes" or "retiredSkillRankBenefit");
         var hasMechanics = false;
         foreach (var property in trait.EnumerateObject())
         {
