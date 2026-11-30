@@ -92,7 +92,8 @@ public sealed record NativeTrainingPresentation(
     string? FamilyId, IReadOnlyList<string> ComponentIds, string? Composition,
     bool IsFamily, bool SupportsRanks,
     IReadOnlyList<string>? AssociatedAbilities = null,
-    IReadOnlyList<string>? AssociatedTools = null);
+    IReadOnlyList<string>? AssociatedTools = null,
+    IReadOnlyList<string>? Description = null);
 
 public enum NativeRollMode { Normal, Advantage, Disadvantage, Emphasis }
 public sealed record NativeRollResolution(string Status, int? Selected, string? EffectKey = null);
