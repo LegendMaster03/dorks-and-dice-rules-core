@@ -80,20 +80,6 @@
       ]
     },
     {
-      "id": "competency.forgery",
-      "name": "Forgery",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Forgery Kit"
-      ]
-    },
-    {
       "id": "competency.gemcutting",
       "name": "Jewelry Making",
       "kind": "competency",
@@ -182,20 +168,6 @@
       ],
       "associatedAbilities": [
         "dexterity"
-      ]
-    },
-    {
-      "id": "competency.navigation",
-      "name": "Navigation",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Navigator's Tools"
       ]
     },
     {

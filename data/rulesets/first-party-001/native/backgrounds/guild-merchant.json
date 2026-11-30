@@ -33,25 +33,30 @@
     },
     {
       "id": "guild-merchant-professional-choice",
-      "name": "Navigation or Additional Trade Language",
-      "description": "Choose one: gain one rank in Navigation (Navigator's Tools), or learn one additional language used in commercial dealings. The baseline Trade Language benefit above applies in either case; do not gain both alternatives.",
+      "name": "Navigator's Tools or Additional Trade Language",
+      "description": "Choose proficiency with Navigator's Tools or one additional language used in commercial dealings; the baseline Trade Language applies in either case.",
       "grantType": "benefit-choice",
       "choiceCount": 1,
       "options": [
         {
-          "id": "navigation",
-          "name": "Navigation Training",
+          "id": "navigator-tools",
+          "name": "Navigator's Tools Proficiency",
           "benefits": [
             {
-              "grantType": "competency-training",
-              "competency": "competency.navigation",
-              "description": "Gain one rank in the native Navigation Competency, associated with Navigator's Tools. This does not confer vehicle-operation proficiency, an additional equipment qualification, or ownership of the tools.",
-              "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
-              }
+              "grantType": "qualification-training",
+              "qualificationCategory": "tool",
+              "equipmentTypeId": "equipment.tool.navigators-tools",
+              "description": "Gain proficiency with Navigator's Tools; this does not grant vehicle operation or ownership of the tools."
             }
-          ]
+          ],
+          "equipmentProficiencyGrants": {
+            "fixed": [
+              {
+                "id": "guild-merchant-navigator-tools",
+                "targetId": "equipment.tool.navigators-tools"
+              }
+            ]
+          }
         },
         {
           "id": "additional-trade-language",
@@ -115,14 +120,13 @@
     "Guild Merchant is a standalone native Background and is not a variant or descendant of Guild Artisan. The two may share the functional Guild Membership feature without inheriting other grants.",
     "Fixed Persuasion plus one Skill choice from Insight or Appraise. Gather Information was retired by the general Skill audit; the existing grant count is unchanged.",
     "Retains one trade-associated baseline language, with Common valid where appropriate.",
-    "One mutually exclusive mixed-result choice gives competency.navigation (Navigator's Tools) or one additional language used in commerce. The first baseline language is granted in either case; choose only one alternative.",
     "The benefit-choice/options/benefits structure records approved choice semantics for future common grant execution. It does not claim the current consumer already projects mixed-result choices.",
-    "Navigation does not grant Land Vehicles qualification. Owning a mule and cart does not imply proficiency operating every vehicle.",
     "The shared Guild Membership feature remains a conditional commercial relationship and retains the original 5 gp monthly dues. No recurring billing or dedicated guild-management subsystem is introduced.",
     "The source-derived mule and cart are an approved starting-equipment baseline for corpus balance comparison against Guild Artisan's trade tools. No inventory or caravan profit subsystem is created.",
     "Starting items enter ordinary inventory once item identities and grant projection are implemented; the mule is an owned animal, not an extra combat companion or follower entitlement.",
     "An unrelated non-guild Merchant Background is not selected by this record. Guild Membership requires an appropriate professional association in the setting.",
     "No fixed ability score changes, Origin feat, inherited guild rights, craft-producing Competency, or automatic merchant discounts are granted.",
-    "Duplicate Skills, navigation grants, and languages across Background and Upbringing require later general duplicate-grant review."
+    "Duplicate Skills, navigation grants, and languages across Background and Upbringing require later general duplicate-grant review.",
+    "Choose Navigator's Tools proficiency or one additional trade language, not both."
   ]
 }

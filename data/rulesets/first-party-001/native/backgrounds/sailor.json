@@ -22,14 +22,11 @@
     },
     {
       "id": "sailor-navigation",
-      "name": "Navigation Training",
-      "grantType": "competency-training",
-      "competency": "competency.navigation",
-      "description": "Gain one rank in the native Navigation Competency, associated with Navigator's Tools. This is distinct from training to operate water vehicles and does not grant Cartography, a second equipment qualification, or ownership of the tools.",
-      "competencyTraining": {
-        "ranks": 1,
-        "proficient": false
-      }
+      "name": "Navigator's Tools Proficiency",
+      "grantType": "qualification-training",
+      "qualificationCategory": "tool",
+      "equipmentTypeId": "equipment.tool.navigators-tools",
+      "description": "Gain proficiency with Navigator's Tools, distinct from water vehicle operation or ownership of tools."
     },
     {
       "id": "sailor-water-vehicles",
@@ -100,8 +97,6 @@
     ]
   },
   "reviewNotes": [
-    "This standalone Background adopts the 2014 5e Sailor source's Athletics, Perception, Navigator's Tools, Water Vehicles, Ship's Passage, and ordinary starting equipment without making a 2024 Sailor substitution.",
-    "The native Navigation Competency (competency.navigation) represents Navigator's Tools training. It does not imply a water-vehicle qualification, which is granted separately.",
     "Water Vehicles is authored as a qualification-training vehicle category with vehicleType water, mirroring the independently approved Soldier Land Vehicles category. Do not invent a nonexistent water-vehicle Competency ID.",
     "No additional language is granted. This is intentional, consistent with the source and with Upbringing's separate formative role.",
     "Ship's Passage can benefit the Sailor and traveling companions without ordinary fare; it is subject to actual available ships, routes, sailing times, and reasonable shared shipboard labor. No guaranteed voyage, instant travel, ship ownership, crew command, or free cargo service is created.",
@@ -109,6 +104,15 @@
     "A belaying pin can be treated as a club and the 50-foot silk rope and other possessions enter ordinary inventory. Item identity resolution and materialization await general integration.",
     "Pirate is reserved as a distinct possible future Background with independently reviewed Bad Reputation mechanics; Sailor does not inherit Pirate and has no Pirate variant record.",
     "No fixed ability score increases, Origin feat, automatic language, spellcasting, or inherited Species feature.",
-    "Native grant execution of vehicle categories, equipment identity, and duplicate training remain part of later integration and corpus-wide review."
-  ]
+    "Native grant execution of vehicle categories, equipment identity, and duplicate training remain part of later integration and corpus-wide review.",
+    "Navigator's Tools proficiency replaces the retired Navigation rank grant; Water Vehicles remains separate."
+  ],
+  "equipmentProficiencyGrants": {
+    "fixed": [
+      {
+        "id": "sailor-navigation",
+        "targetId": "equipment.tool.navigators-tools"
+      }
+    ]
+  }
 }

@@ -113,18 +113,6 @@
       ]
     },
     {
-      "id": "competency.navigation",
-      "name": "Navigation",
-      "kind": "competency",
-      "trainingIdentity": "competency.navigation",
-      "facets": [
-        {
-          "type": "tool-proficiency",
-          "tool": "Navigator's Tools"
-        }
-      ]
-    },
-    {
       "id": "competency.poisoning",
       "name": "Poisoning",
       "kind": "competency",

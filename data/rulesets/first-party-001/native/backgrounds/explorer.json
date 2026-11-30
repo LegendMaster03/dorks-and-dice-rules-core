@@ -30,18 +30,46 @@
     },
     {
       "id": "explorer-field-competency",
-      "name": "Field Competency",
-      "grantType": "competency-training",
-      "description": "Choose Navigation (Navigator's Tools) or Inscription (Inscription Tools). The selected Competency gains one rank, without an automatic proficiency grant. This is one training choice; selecting either does not grant the other or training in operating vehicles.",
-      "chooseOne": [
-        "competency.navigation",
-        "competency.inscription"
-      ],
+      "name": "Field Training",
+      "grantType": "benefit-choice",
+      "description": "Choose proficiency with Navigator's Tools or one rank in Inscription. Neither grants equipment ownership or vehicle operation.",
       "choiceCount": 1,
-      "competencyTraining": {
-        "ranks": 1,
-        "proficient": false
-      }
+      "options": [
+        {
+          "id": "navigator-tools",
+          "name": "Navigator's Tools Proficiency",
+          "benefits": [
+            {
+              "grantType": "qualification-training",
+              "qualificationCategory": "tool",
+              "equipmentTypeId": "equipment.tool.navigators-tools",
+              "description": "Gain proficiency with Navigator's Tools; this does not grant vehicle operation or ownership of the tools."
+            }
+          ],
+          "equipmentProficiencyGrants": {
+            "fixed": [
+              {
+                "id": "explorer-navigator-tools",
+                "targetId": "equipment.tool.navigators-tools"
+              }
+            ]
+          }
+        },
+        {
+          "id": "inscription",
+          "name": "Inscription Training",
+          "benefits": [
+            {
+              "grantType": "competency-training",
+              "competency": "competency.inscription",
+              "competencyTraining": {
+                "ranks": 1,
+                "proficient": false
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "explorer-expedition-survey",
@@ -91,12 +119,12 @@
   "reviewNotes": [
     "Explorer is a standalone Background inspired by the professional and geographical portions of the 2014 Outlander source; Wilderness-Raised is a separate selected-native Upbringing.",
     "Fixed Perception and a single Skill choice from Survival, Investigation, History, Nature, and Athletics. Composite training does not automatically train independently ranked children.",
-    "One Competency choice is Navigation or Inscription. It does not automatically grant water/land vehicle qualification or both tool proficiencies.",
     "No additional Background language is granted.",
     "Expedition Survey gives one reliable evidence-supported and actionable navigational conclusion during meaningful surveying, plus recall of major landmarks and junctions on personally surveyed routes. It is not perfect cartographic memory, hidden map revelation, or an automatic bypass of uncertain routefinding checks.",
     "The existing Rules Core travel/environment contract defines navigation checks and the Hex Crawl consumer owns expedition map, route and lost state. This Background does not create a competing travel subsystem, new check bonus, speed multiplier, or automated survey action.",
     "Starting equipment is ordinary inventory; item identity and materialization remain deferred. No 2014 Outlander staff, trap, or animal trophy is automatically inherited.",
     "No Wilderness Provisioning, additional language, fixed ability score increase, Origin feat, universal safe travel, or class feature is added.",
-    "Differences between the expedition feature and ordinary skill use, cross-package duplicates, and comparative utility require the later general balance audit and playtesting."
+    "Differences between the expedition feature and ordinary skill use, cross-package duplicates, and comparative utility require the later general balance audit and playtesting.",
+    "Field training is one choice: Navigator's Tools proficiency or Inscription +1 rank."
   ]
 }
