@@ -369,7 +369,11 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             .Resolve(_request with { ParticipantRevisions = revisions });
         Assert.Equal(expected, plan.Status);
         if (expected == NativeCraftingPlanStatus.Resolved)
+            {
             Assert.Equal(count, plan.ParticipantRevisions!.Count);
+            Assert.Equal(count, plan.ParticipantEvidence!.Count);
+            Assert.Equal(count + 1, plan.RoleAssignments!.Count);
+        }
         else Assert.Empty(plan.Products);
     }
 
@@ -517,6 +521,44 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             .Resolve(request with { OperationId = Guid.NewGuid(), ActivityRevision = 0 });
         Assert.Equal(NativeCraftingPlanStatus.Unresolved, rejected.Status);
         Assert.Empty(rejected.Products);
+    }
+
+
+    [Theory]
+    [InlineData(NativeCraftingParticipantQuantifier.Any, true)]
+    [InlineData(NativeCraftingParticipantQuantifier.All, false)]
+    public void IndividualQualificationsAreNotSummedAcrossCollaborators(NativeCraftingParticipantQuantifier quantifier, bool allowed)
+    {
+        var primary = _authority.Context.Participants["character"] with {
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }
+        };
+        var helper = primary with { CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-evidence",
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1, false) } };
+        _authority.Context = _authority.Context with {
+            Participants = new Dictionary<string, NativeCraftingParticipant> { ["character"] = primary, ["helper"] = helper },
+            Roles = [new("crafter", "character"), new("crafter", "helper")]
+        };
+        Recipe("root-recipe", "manufacturing", [
+            new("trade", new("competency", "competency.smithing", "crafter", 2, Quantifier: quantifier, MinimumParticipants: 2))
+        ]);
+        var plan = new NativeCraftingFramework(_catalog, _authority,
+            [Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, _ => Done([], [Product("final")]))])
+            .Resolve(_request with { ParticipantRevisions = [new("helper", 7)] });
+        Assert.Equal(allowed ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Ineligible, plan.Status);
+        Assert.Equal(allowed ? 1 : 0, plan.Products.Count);
+    }
+
+    [Fact]
+    public void ExplicitTrustedRegistrationCanExtendButNotReplaceReservedRoutes()
+    {
+        var p = Procedure("future-native-procedure", NativeCraftingSubsystem.Cooking, _ => Done([], [Product("final")]));
+        var request = _request with { Selection = new(ProcedureId: p.Descriptor.Id) };
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, new NativeCraftingFramework(_catalog, _authority, [p]).Resolve(request).Status);
+        var registered = new NativeCraftingFramework(_catalog, _authority, [p],
+            [new(p.Descriptor.Id, NativeCraftingSubsystem.Cooking, false)]);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, registered.Resolve(request).Status);
+        Assert.Throws<ArgumentException>(() => new NativeCraftingFramework(_catalog, _authority, [p],
+            [new("salvaging", NativeCraftingSubsystem.Manufacturing, false)]));
     }
 
     private NativeCraftingActivityState Activity(string lifecycle) =>

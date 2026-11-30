@@ -398,7 +398,10 @@ public sealed class NativeCraftingFramework
             nextActivity, context.Participants.Values.OrderBy(p => p.CharacterId, StringComparer.Ordinal)
                 .Select(p => new NativeCraftingParticipantRevision(p.CharacterId, p.StateRevision)).ToArray(),
             resolved ? poolChanges.ToArray() : [], resolved ? itemChanges.ToArray() : [],
-            resolved ? intermediateUses.ToArray() : []);
+            resolved ? intermediateUses.ToArray() : [],
+            context.Participants.Values.OrderBy(p => p.CharacterId, StringComparer.Ordinal)
+                .Select(p => new NativeCraftingParticipantEvidence(p.CharacterId, p.StateRevision, p.EvidenceId)).ToArray(),
+            context.Roles.ToArray());
     }
 
     private static string IntermediateOccurrenceId(string invocationId, string productId) =>

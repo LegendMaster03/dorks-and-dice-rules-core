@@ -66,6 +66,7 @@ public sealed record NativeCraftingParticipant(string CharacterId, long StateRev
     NativeCharacterRequest Character, IReadOnlyDictionary<string, NativeCompetencyTrainingState> Competencies,
     string EvidenceId);
 public sealed record NativeCraftingParticipantRevision(string CharacterId, long StateRevision);
+public sealed record NativeCraftingParticipantEvidence(string CharacterId, long StateRevision, string EvidenceId);
 public sealed record NativeCraftingRoleAssignment(string Role, string CharacterId);
 public sealed record NativeCraftingContributionAssignment(string InvocationId, string Key,
     string Role, string CharacterId, string EvidenceId);
@@ -154,7 +155,9 @@ public sealed record NativeCraftingPlan(
     IReadOnlyList<NativeCraftingParticipantRevision>? ParticipantRevisions = null,
     IReadOnlyList<NativeCraftingPoolChange>? PoolChanges = null,
     IReadOnlyList<NativeCraftingItemChange>? ItemChanges = null,
-    IReadOnlyList<NativeCraftingIntermediateUse>? IntermediateUses = null);
+    IReadOnlyList<NativeCraftingIntermediateUse>? IntermediateUses = null,
+    IReadOnlyList<NativeCraftingParticipantEvidence>? ParticipantEvidence = null,
+    IReadOnlyList<NativeCraftingRoleAssignment>? RoleAssignments = null);
 
 // Load verifies access, all participant revisions, exact saved activity (or
 // absence for a new ID), receipts, holdings, input and spell-event evidence.
