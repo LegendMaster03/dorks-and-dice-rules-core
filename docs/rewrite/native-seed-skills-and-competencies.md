@@ -13,13 +13,13 @@ The native JSON describes the Dorks & Dice ruleset rather than imposing the sour
 
 ## Skills
 
-The 50 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
+The 49 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
 
 A Skill has proficiency and level in character state. Its normal Ability-score interactions and any explicit composite calculations belong to the Skill mechanics. Those calculations are not automatically imposed on Competencies.
 
 The approved [supernatural skill consolidation](skill-supernatural-consolidation-20261129.md) folds Spellcraft into Arcana and Psicraft and Knowledge (Psionics) into Psionics. The retained skills govern knowledge, identification, analysis, and technical understanding, not casting or manifestation eligibility.
 
-The [approved retirements](skill-audit-approved-retirements-20261129.md) also remove Use Magic Device, Use Psionic Device, The Planes, Scry, and Concentration as Skill identities. Scrying and concentration remain supernatural procedures.
+The [approved retirements](skill-audit-approved-retirements-20261129.md) also remove Use Magic Device, Use Psionic Device, The Planes, Scry, Concentration, and Autohypnosis as Skill identities. Mental self-regulation remains a future feature-design consideration. Scrying and concentration remain supernatural procedures.
 
 ## Competencies
 

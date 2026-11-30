@@ -212,8 +212,9 @@
     },
     {
       "name": "Autohypnosis",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.autohypnosis"
+      "disposition": "task-specific-resolution",
+      "scope": "saving-throws-and-condition-procedures",
+      "notes": "Mental self-regulation is retained as a future feature design concept, not a separate advancement track or automatic saving throw substitute."
     },
     {
       "name": "Knowledge (Psionics)",

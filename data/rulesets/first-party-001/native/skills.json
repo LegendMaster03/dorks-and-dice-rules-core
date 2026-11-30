@@ -76,12 +76,6 @@
       }
     },
     {
-      "id": "skill.autohypnosis",
-      "name": "Autohypnosis",
-      "kind": "skill",
-      "defaultAbility": "wisdom"
-    },
-    {
       "id": "skill.balance",
       "name": "Balance",
       "kind": "skill",

@@ -82,7 +82,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 
 | Historical competency | Classification | Current reconciliation |
 | --- | --- | --- |
-| Autohypnosis | 7 | Preserved standalone. |
+| Autohypnosis | 7 | Retired from native training; mental self-regulation retained as a future feature design concept. |
 | Knowledge (Psionics) | 1 | Directly normalizes to Psionics under the Knowledge (X) rule. |
 | Psicraft | 2 | Consolidated into Psionics by the 2026-11-29 skill review. |
 | Use Psionic Device | 7 | Retired; use relevant capabilities and item activation rules. |

@@ -91,7 +91,7 @@ Scoped relationships remain distinct again: Open Lock and Disable Device relate 
 
 Spellcraft maps to Arcana; Psicraft and Knowledge (Psionics) map to Psionics. These are single native training identities, not automatic rank stacking or authorization to cast or manifest. See [decision record](rewrite/skill-supernatural-consolidation-20261129.md).
 
-The [approved skill retirements](rewrite/skill-audit-approved-retirements-20261129.md) remove Profession, both device-use skills, The Planes, Scry, and Concentration from native training. Use Rope was previously retired. No universal replacement Skill or Competency is introduced.
+The [approved skill retirements](rewrite/skill-audit-approved-retirements-20261129.md) remove Profession, both device-use skills, The Planes, Scry, Concentration, and Autohypnosis from native training. Use Rope was previously retired. No universal replacement Skill or Competency is introduced.
 
 ## Deferred relationships
 
