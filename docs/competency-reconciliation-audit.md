@@ -37,7 +37,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | --- | --- | --- |
 | Alchemy (3e) | 4 | Skill facet of learned competency **Alchemy**; related later facet is Alchemist's Supplies. Ranks/class-skill mechanics stay on the skill facet. |
 | Animal Empathy | 2 | Consolidated into Animal Handling by the approved animal interaction review. |
-| Appraise | 7 | Preserved standalone. |
+| Appraise | 7 | Retained as an Intelligence-based Skill for commercial valuation; distinct from identification, technical expertise, and negotiation. |
 | Balance | 3 | Contributor to Acrobatics with Tumble; remains independently ranked. |
 | Bluff | 2 | Directly normalizes to Deception. |
 | Climb | 3 | Contributor to Athletics with Jump and Swim. |

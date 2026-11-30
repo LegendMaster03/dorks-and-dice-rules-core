@@ -27,6 +27,8 @@ The [information acquisition review](skill-information-acquisition-review-202611
 
 The [communication and interpretation review](skill-communication-interpretation-review-20261129.md) retires Innuendo, Read Lips, and Decipher Script. Lip reading is retained as a specialized capability for future design; other applications use the appropriate existing mechanics.
 
+The [Appraise review](skill-appraise-review-20261129.md) retains Appraise as an Intelligence-based Skill for estimating commercial value, distinct from technical assessment, identification, and negotiation.
+
 ## Competencies
 
 The native catalog contains **26** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:

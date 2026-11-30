@@ -37,7 +37,10 @@
       "id": "skill.appraise",
       "name": "Appraise",
       "kind": "skill",
-      "defaultAbility": "intelligence"
+      "defaultAbility": "intelligence",
+      "description": [
+        "Estimate the commercial value of goods, materials, and other valuables based on their known characteristics, quality, condition, rarity, and relevant market knowledge."
+      ]
     },
     {
       "id": "skill.arcana",
