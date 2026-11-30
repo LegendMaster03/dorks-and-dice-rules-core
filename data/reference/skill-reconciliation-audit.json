@@ -109,8 +109,9 @@
     },
     {
       "name": "Intuit Direction",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.intuit-direction"
+      "disposition": "task-specific-resolution",
+      "scope": "orientation-by-method",
+      "notes": "Use existing applicable orientation mechanics; exceptional directional awareness remains a potential feature or characteristic. Survival and navigation design deferred."
     },
     {
       "name": "Jump",

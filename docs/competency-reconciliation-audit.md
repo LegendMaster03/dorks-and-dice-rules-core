@@ -55,7 +55,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Hide | 3 | Contributor to Stealth with Move Silently. |
 | Innuendo | 7 | Retired; resolve covert communication through applicable interpersonal and interpretive mechanics. |
 | Intimidate | 2 | Directly normalizes to Intimidation. |
-| Intuit Direction | 7 | Preserved standalone. |
+| Intuit Direction | 7 | Retired; resolve orientation using applicable existing mechanics. Further Survival and Navigation design is deferred. |
 | Jump | 3 | Contributor to Athletics with Climb and Swim. |
 | Knowledge (X) | 1 | Direct normalized identity `X`; no visible Knowledge family. |
 | Listen | 3 | Contributor to Perception with Spot. |

@@ -99,6 +99,8 @@ The [information acquisition review](rewrite/skill-information-acquisition-revie
 
 The [communication and interpretation review](rewrite/skill-communication-interpretation-review-20261129.md) retires Innuendo, Read Lips, and Decipher Script without automatic replacement training. Lip reading remains a specialized capability for future design; linguistic analysis does not automatically translate unknown languages.
 
+The [orientation review](rewrite/skill-orientation-review-20261129.md) retires Intuit Direction without a universal replacement or rank conversion. Survival, Navigation and Cartography remain unchanged pending further research.
+
 ## Deferred relationships
 
 The current relationship catalog intentionally leaves `Escape Artist`, `Ride` and unresolved Craft/Perform tool correspondences independent unless reviewed evidence establishes a lossless relationship.

@@ -139,12 +139,6 @@
       ]
     },
     {
-      "id": "skill.intuit-direction",
-      "name": "Intuit Direction",
-      "kind": "skill",
-      "defaultAbility": "wisdom"
-    },
-    {
       "id": "skill.investigation",
       "name": "Investigation",
       "kind": "skill",

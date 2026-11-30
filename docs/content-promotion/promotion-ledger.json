@@ -892,14 +892,6 @@
         "/defaultAbility"
       ]
     },
-    "skill.intuit-direction": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.jump": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
