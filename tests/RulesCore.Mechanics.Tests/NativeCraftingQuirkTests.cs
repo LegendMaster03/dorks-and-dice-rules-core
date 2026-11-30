@@ -87,6 +87,43 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         Assert.Equal(0, NativeCraftingPotency.Evaluate(null, 0, policy)!.TotalBoonAllowance);
     }
 
+    [Fact]
+    public void VerifiedHoldingPotencyCapsRecipeCookingWithoutEnchanting()
+    {
+        var rules = new[] { Rule("a") with { AdditionalBoons = 8 }, Rule("b"), Rule("c") };
+        var cooking = Procedure("recipe-cooking", scope =>
+        {
+            var potency = NativeCraftingPotency.EvaluateHolding(scope, "ore",
+                new Dictionary<NativeCraftingReference, int> { [Ref("material")] = 2 }, 1,
+                [new(0, 0), new(1, 1), new(2, 2)]);
+            Assert.NotNull(potency);
+            var result = NativeCraftingQuirks.Resolve(scope, Product(), new(13, 3, 0, false),
+                Policy("recipe-cooking") with { RequiresPotencyEvidence = true }, rules,
+                "attempt", "quirk-roll", "secondary", potency: potency);
+            return new(result.Status, result.Reason, [], result.Product is null ? [] : [result.Product],
+                result.RequiredInputs, Completion: result.Status == NativeCraftingPlanStatus.Resolved
+                    ? NativeCraftingCompletionKind.Invocation : null);
+        });
+        var plan = Supply(cooking, (NativeCraftingInputOrigin.VerifiedEvent, 1), (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
+        Assert.Equal("recipe-cooking", Assert.Single(plan.Invocations).ProcedureId);
+        Assert.Equal(2, Assert.Single(plan.Products).Quirks.Count);
+        Assert.All(Assert.Single(plan.Products).Quirks, q => Assert.Equal("recipe-cooking", q.OriginKind));
+    }
+
+    [Fact]
+    public void CookingWorstOutcomeProducesFourFlawsWithoutDestruction()
+    {
+        var rules = Enumerable.Range(0, 4).Select(i => Rule("flaw-" + i, NativeCraftingQuirkKind.Flaw)).ToArray();
+        var cooking = ResolveProduct(Product(), new(-13, 0, 4, false), Policy("recipe-cooking"), rules);
+        var plan = Supply(cooking, (NativeCraftingInputOrigin.VerifiedEvent, 1),
+            (NativeCraftingInputOrigin.VerifiedEvent, 1), (NativeCraftingInputOrigin.VerifiedEvent, 1),
+            (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
+        Assert.Equal(4, Assert.Single(plan.Products).Quirks.Count);
+        Assert.Equal("recipe-cooking", Assert.Single(plan.Invocations).ProcedureId);
+    }
+
     [Theory]
     [InlineData(1, "a")]
     [InlineData(2, "a")]
@@ -303,6 +340,52 @@ public sealed class NativeCraftingQuirkTests : IDisposable
     }
 
     [Fact]
+    public void ForgingComposesIndependentQuirkOriginsThroughIntermediateTransfer()
+    {
+        var m = Rule("mundane") with { Pools = new HashSet<string> { "manufactured" } };
+        var e = Rule("magical") with { Pools = new HashSet<string> { "enchanted" } };
+        var manufacturing = ResolveProduct(Product() with { ProductId = "blank",
+            Kind = NativeCraftingProductKind.Intermediate, Properties = [Material()] },
+            new(5, 1, 0, false), Policy() with { Pool = "manufactured" }, [m, e]);
+        var enchanting = Procedure("enchanting", scope =>
+        {
+            var blank = Assert.Single(scope.Intermediates);
+            var result = NativeCraftingQuirks.Resolve(scope, blank.Product with { ProductId = "enchanted" },
+                new(5, 1, 0, false), Policy("enchanting") with { Pool = "enchanted" }, [m, e],
+                "attempt", "quirk-roll", "secondary");
+            if (result.Status != NativeCraftingPlanStatus.Resolved)
+                return new(result.Status, result.Reason, [], [], result.RequiredInputs);
+            return new(result.Status, result.Reason, [], [result.Product!], [],
+                IntermediateUses: [new("consume-blank", blank.InvocationId, blank.Product.ProductId, 1)],
+                Completion: NativeCraftingCompletionKind.Invocation);
+        });
+        var forging = Procedure("forging", scope =>
+        {
+            var first = scope.Invoke(new("m", new("manufacturing")));
+            if (first.Status != NativeCraftingPlanStatus.Resolved) return first;
+            var second = scope.Invoke(new("e", new("enchanting")));
+            if (second.Status != NativeCraftingPlanStatus.Resolved) return second;
+            return new(NativeCraftingPlanStatus.Resolved, "finished", [], [], [],
+                Completion: NativeCraftingCompletionKind.Invocation,
+                IntermediateTransfers: [new("transfer", "e", "enchanted", 1, "finished-item")]);
+        }, ["manufacturing", "enchanting"]);
+        var plan = Run(forging, manufacturing, enchanting);
+        for (var i = 0; i < 2 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+        {
+            Add(Assert.Single(plan.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 1);
+            plan = Run(forging, manufacturing, enchanting);
+        }
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
+        var product = Assert.Single(plan.Products);
+        Assert.Equal("finished-item", product.ProductId);
+        Assert.Equal(Material(), Assert.Single(product.Properties));
+        Assert.Equal(new[] { "manufacturing", "enchanting" }, product.Quirks.Select(q => q.OriginKind));
+        Assert.Equal(new[] { "m", "e" }, product.Quirks.Select(q => q.OriginId));
+        Assert.Equal(2, plan.IntermediateUses!.Count);
+        Assert.Single(plan.PublishedIntermediates!);
+    }
+
+    [Fact]
     public void ChildReworkUsesRootPublication()
     {
         var existing = Rule("old");
@@ -348,6 +431,38 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         }
     }
 
+    [Fact]
+    public void DuplicateEventInOneResolutionIsRejected()
+    {
+        var proc = ResolveProduct(Product(), new(9, 2, 0, false), Policy(),
+            [Rule("repeat") with { Repeatable = true }]);
+        var pending = Run(proc);
+        Add(Assert.Single(pending.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 1);
+        pending = Run(proc);
+        Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
+        Add(Assert.Single(pending.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 1);
+        _authority.Context = _authority.Context with { Inputs = _authority.Context.Inputs!
+            .Select(i => i with { EventId = "same-event" }).ToArray() };
+        var result = Run(proc);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
+        Assert.Empty(result.Products);
+        Assert.Empty(result.ConsumedInputs ?? []);
+    }
+
+    [Fact]
+    public void DistinctParameterizedEffectsNeedGeneralStackingSemantics()
+    {
+        var rule = Rule("parameterized");
+        var one = Occurrence(rule, "enchanting", "one");
+        var two = Occurrence(rule, "enchanting", "two");
+        one = one with { Properties = [one.Properties[0] with { Value = JsonSerializer.SerializeToElement(1) }] };
+        two = two with { Properties = [two.Properties[0] with { Value = JsonSerializer.SerializeToElement(2) }] };
+        var result = NativeCraftingQuirkStacking.Select([new("ring", one), new("amulet", two)]);
+        Assert.False(result.Resolved);
+        Assert.Equal("general-effect-stacking-semantics-unresolved", result.Reason);
+        Assert.Empty(result.Selected);
+    }
+
     private void SaveItem(NativeCraftingProduct product) =>
         _authority.Context = _authority.Context with { ExistingItems = [new("item", 7, product)] };
 
@@ -360,7 +475,8 @@ public sealed class NativeCraftingQuirkTests : IDisposable
                 "attempt", "quirk-roll", "secondary", eligible, excluded);
             return new(result.Status, result.Reason, [],
                 result.Product is null ? [] : [result.Product], result.RequiredInputs,
-                Completion: result.Product is null ? NativeCraftingCompletionKind.Operation : NativeCraftingCompletionKind.Invocation);
+                Completion: result.Status != NativeCraftingPlanStatus.Resolved ? null :
+                    result.Product is null ? NativeCraftingCompletionKind.Operation : NativeCraftingCompletionKind.Invocation);
         });
 
     private FixtureProcedure Rework(string procedure, IReadOnlyList<NativeCraftingQuirkRule> rules,
@@ -372,7 +488,8 @@ public sealed class NativeCraftingQuirkTests : IDisposable
                 Policy(procedure) with { TotalBoonAllowance = cap }, rules, "attempt", "quirk-roll", "secondary");
             return new(result.Status, result.Reason, [], [], result.RequiredInputs,
                 ItemChanges: result.ItemChange is null ? [] : [result.ItemChange],
-                Completion: result.ItemChange is null ? NativeCraftingCompletionKind.Operation : NativeCraftingCompletionKind.Invocation);
+                Completion: result.Status != NativeCraftingPlanStatus.Resolved ? null :
+                    result.ItemChange is null ? NativeCraftingCompletionKind.Operation : NativeCraftingCompletionKind.Invocation);
         });
 
     private NativeCraftingPlan Supply(FixtureProcedure procedure, params (NativeCraftingInputOrigin Origin, object Value)[] values)
