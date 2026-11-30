@@ -10,20 +10,25 @@ public enum NativeCraftingPlanStatus { Unresolved, Ineligible, NeedsInput, Resol
 public enum NativeCraftingProductKind { Intermediate, Final, Recovery }
 public enum NativeCraftingDefinitionKind { Recipe, Technique }
 public enum NativeCraftingParticipantQuantifier { Any, All, Collective }
+public enum NativeCraftingRoleScopeKind { Explicit, Activity, Parent }
+public enum NativeCraftingRequirementPhase { Initiation, Execution, Stage, Completion }
 
 public sealed record NativeCraftingReference(string DefinitionId, string SourceId, string Revision);
 public sealed record NativeCraftingSelection(string? ProcedureId = null, NativeCraftingReference? Definition = null);
 public sealed record NativeCraftingRequirementOption(string MechanicKey, string SubjectId,
     string ParticipantRole, int MinimumRanks = 0, bool RequiresProficiency = false,
     NativeCraftingParticipantQuantifier Quantifier = NativeCraftingParticipantQuantifier.Any,
-    int MinimumParticipants = 1, int? MaximumParticipants = null);
+    int MinimumParticipants = 1, int? MaximumParticipants = null,
+    string? ContributionKey = null);
 public sealed record NativeCraftingContextualSubstitution(string ParentProcedureId,
     NativeCraftingRequirementOption Replacement);
 // Requirements are ANDed; options within one requirement are an explicit OR.
 // Contextual substitutions are separate from ordinary qualification choices.
 public sealed record NativeCraftingRequirement(string Id, NativeCraftingRequirementOption Default,
     IReadOnlyDictionary<string, NativeCraftingRequirementOption>? Alternatives = null,
-    IReadOnlyDictionary<string, NativeCraftingContextualSubstitution>? ContextualSubstitutions = null);
+    IReadOnlyDictionary<string, NativeCraftingContextualSubstitution>? ContextualSubstitutions = null,
+    NativeCraftingRequirementPhase Phase = NativeCraftingRequirementPhase.Initiation,
+    string? PhaseKey = null);
 public sealed record NativeCraftingTransition(string? From, string To);
 public sealed record NativeCraftingProcedureDescriptor(
     string Id, NativeCraftingSubsystem Subsystem, IReadOnlySet<NativeCraftingExecutionKind> SupportedExecutions,
@@ -33,7 +38,9 @@ public sealed record NativeCraftingProcedureDescriptor(
     IReadOnlyList<NativeCraftingTransition> Transitions,
     IReadOnlySet<string>? RequiredParticipantRoles = null,
     IReadOnlyList<NativeCraftingRequirement>? MandatoryRequirements = null,
-    IReadOnlySet<string>? ContributionKeys = null);
+    IReadOnlySet<string>? ContributionKeys = null,
+    IReadOnlySet<string>? InheritableParticipantRoles = null,
+    IReadOnlyDictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>>? SupportedRequirementPhases = null);
 public sealed record NativeCraftingRecipe(
     NativeCraftingReference Reference, string ProcedureId,
     IReadOnlyList<NativeCraftingRequirement> Requirements,
@@ -68,6 +75,10 @@ public sealed record NativeCraftingParticipant(string CharacterId, long StateRev
 public sealed record NativeCraftingParticipantRevision(string CharacterId, long StateRevision);
 public sealed record NativeCraftingParticipantEvidence(string CharacterId, long StateRevision, string EvidenceId);
 public sealed record NativeCraftingRoleAssignment(string Role, string CharacterId);
+// Authority binds each explicit scope to the exact invocation and verifies its
+// members/role. Missing scope preserves activity-wide assignment for that role.
+public sealed record NativeCraftingInvocationRoleScope(string InvocationId, string Role,
+    NativeCraftingRoleScopeKind Kind, IReadOnlyList<string> CharacterIds, string EvidenceId);
 public sealed record NativeCraftingContributionAssignment(string InvocationId, string Key,
     string Role, string CharacterId, string EvidenceId);
 public sealed record NativeCraftingQualificationChoice(string InvocationId, string RequirementId,
@@ -117,16 +128,23 @@ public sealed record NativeCraftingVerifiedContext(string RulesetId, string Fing
     IReadOnlyDictionary<string, JsonElement>? Configuration = null,
     IReadOnlyList<NativeCraftingResourcePool>? ResourcePools = null,
     IReadOnlyList<NativeCraftingSpellExpenditure>? SpellExpenditures = null,
-    IReadOnlyList<NativeCraftingExistingItem>? ExistingItems = null);
+    IReadOnlyList<NativeCraftingExistingItem>? ExistingItems = null,
+    IReadOnlyList<NativeCraftingInvocationRoleScope>? InvocationRoles = null);
 public sealed record NativeCraftingInvocation(string Id, NativeCraftingSelection Selection,
     IReadOnlyDictionary<string, string>? Substitutions = null,
     IReadOnlyDictionary<string, JsonElement>? Parameters = null);
 public enum NativeCraftingInputOrigin { VerifiedEvent, VerifiedChoice, ManualAdjudication }
 public sealed record NativeCraftingVerifiedInput(string InvocationId, string Key,
-    string EvidenceId, NativeCraftingInputOrigin Origin, JsonElement Value);
+    string EvidenceId, NativeCraftingInputOrigin Origin, JsonElement Value,
+    string? ParticipantRole = null, string? CharacterId = null, string? ContributionKey = null);
 public sealed record NativeCraftingInput(string Key, string Kind, string? Prompt = null,
     IReadOnlyList<string>? Options = null);
 public sealed record NativeCraftingRequirementDecision(bool? Satisfied, string? EvidenceId = null);
+// False is a confirmed failure; null is unresolved and never authorizes effects.
+public sealed record NativeCraftingRequirementOutcome(string InvocationId, string RequirementId,
+    NativeCraftingRequirementPhase Phase, string OccurrenceId, string? PhaseKey,
+    NativeCraftingRequirementOption Option, IReadOnlyList<string> ParticipantIds,
+    bool? Satisfied, string? EvidenceId);
 public sealed record NativeCraftingStep(
     NativeCraftingPlanStatus Status, string Outcome,
     IReadOnlyList<NativeCraftingResourceUse> Resources,
@@ -143,7 +161,9 @@ public sealed record NativeCraftingInvocationEvidence(string InvocationId,
     IReadOnlyDictionary<string, string> RequirementEvidence,
     IReadOnlyDictionary<string, string> QualificationChoices,
     IReadOnlyList<NativeCraftingContributionAssignment> Contributions,
-    IReadOnlyList<NativeCraftingVerifiedInput> Inputs);
+    IReadOnlyList<NativeCraftingVerifiedInput> Inputs,
+    IReadOnlyList<NativeCraftingRoleAssignment>? EffectiveRoles = null,
+    IReadOnlyList<NativeCraftingInvocationRoleScope>? RoleScopes = null);
 public sealed record NativeCraftingPlan(
     int ContractVersion, NativeCraftingRequest Request, string? AuthorityEvidenceId,
     NativeCraftingPlanStatus Status, string Outcome,
@@ -157,10 +177,13 @@ public sealed record NativeCraftingPlan(
     IReadOnlyList<NativeCraftingItemChange>? ItemChanges = null,
     IReadOnlyList<NativeCraftingIntermediateUse>? IntermediateUses = null,
     IReadOnlyList<NativeCraftingParticipantEvidence>? ParticipantEvidence = null,
-    IReadOnlyList<NativeCraftingRoleAssignment>? RoleAssignments = null);
+    IReadOnlyList<NativeCraftingRoleAssignment>? RoleAssignments = null,
+    IReadOnlyList<NativeCraftingRequirementOutcome>? RequirementOutcomes = null);
 
 // Load verifies access, all participant revisions, exact saved activity (or
-// absence for a new ID), receipts, holdings, input and spell-event evidence.
+// absence for a new ID), receipts, holdings, invocation roles, performance,
+// input and spell-event evidence. A role assignment's evidence must authorize
+// the exact invocation, actor and role, not merely access to the character.
 // GetRecipe must retrieve the EXACT authorized source and revision, not latest.
 public interface INativeCraftingAuthority
 {
