@@ -127,7 +127,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
 
         int? proficiency = null;
         var savingThrowProficiencies = new HashSet<string>(StringComparer.Ordinal);
-        var baseSaves = new Dictionary<string, int>(StringComparer.Ordinal);
+        var baseSaves = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var invalidBaseSaves = new HashSet<string>(StringComparer.Ordinal);
         var totalLevel = 0;
         var advancementUnresolved = false;
         var completedClasses = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -206,10 +207,45 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     if (save.ValueKind == JsonValueKind.String) savingThrowProficiencies.Add(save.GetString()!);
             if (Number(current, "proficiencyBonus") is int pb)
                 proficiency = Math.Max(proficiency ?? 0, pb);
-            if (Object(current, "baseSaves", out var saves))
-                foreach (var prop in saves.EnumerateObject())
-                    if (prop.Value.TryGetInt32(out var baseValue))
-                        baseSaves[prop.Name] = checked(baseSaves.GetValueOrDefault(prop.Name) + baseValue);
+            // An absent optional contribution is zero, not an unknown
+            // governing ability or an unsupported saving throw.
+            if (current.TryGetProperty("baseSaves", out var saves))
+            {
+                if (saves.ValueKind != JsonValueKind.Object)
+                {
+                    invalidBaseSaves.UnionWith(ExtendedSaves.Keys);
+                    Issue("extended-save-contribution-invalid", advancement.ClassId,
+                        "An explicit baseSaves contribution must be an object.");
+                }
+                else
+                {
+                    var seen = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var prop in saves.EnumerateObject())
+                    {
+                        if (!ExtendedSaves.ContainsKey(prop.Name))
+                        {
+                            Issue("extended-save-contribution-invalid", advancement.ClassId,
+                                "Unrecognized extended saving throw identity: " + prop.Name);
+                            continue;
+                        }
+                        if (!seen.Add(prop.Name) || prop.Value.ValueKind != JsonValueKind.Number ||
+                            !prop.Value.TryGetInt32(out var baseValue))
+                        {
+                            invalidBaseSaves.Add(prop.Name);
+                            Issue("extended-save-contribution-invalid", "save." + prop.Name,
+                                "An explicit class saving throw contribution must be a unique integer.");
+                            continue;
+                        }
+                        // Zero contributes nothing and requires no stacking policy.
+                        if (baseValue != 0)
+                        {
+                            if (!baseSaves.TryGetValue(prop.Name, out var tracks))
+                                baseSaves[prop.Name] = tracks = [];
+                            tracks.Add(baseValue);
+                        }
+                    }
+                }
+            }
 
             for (var level = 1; level <= advancement.Level; level++)
             {
@@ -280,19 +316,33 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     ? new("unsupported", null, "Proficiency progression unresolved.")
                     : new("resolved", mod);
         }
-        if (completedClasses.Count > 1)
-        {
-            Issue("multiclass-save-policy-unresolved", "saving-throws",
-                "Do not combine independent base-save tracks without an approved native rule.");
-        }
         foreach (var (save, ability) in ExtendedSaves)
         {
             if (!abilityMods.TryGetValue(ability, out var mod)) continue;
-            values[$"save.{save}"] = advancementUnresolved || completedClasses.Count > 1
-                ? new("unsupported", null, "Multiclass base-save combination unresolved.")
-                : baseSaves.TryGetValue(save, out var baseValue)
-                    ? new("resolved", checked(mod + baseValue))
-                : new("unsupported", null, "No explicit native extended-save progression.");
+            var tracks = baseSaves.GetValueOrDefault(save);
+            var key = "save." + save;
+            if (advancementUnresolved)
+                values[key] = new("unsupported", null, "Class advancement history is unresolved.");
+            else if (invalidBaseSaves.Contains(save))
+                values[key] = new("unsupported", null, "An explicit extended-save contribution is invalid.");
+            else if (tracks is { Count: > 1 })
+            {
+                // Multiple actual nonzero tracks still require an approved
+                // multiclass combination rule. Missing/zero tracks do not.
+                Issue("multiclass-save-policy-unresolved", key,
+                    "Do not combine independent base-save tracks without an approved native rule.");
+                values[key] = new("unsupported", null, "Multiclass base-save combination unresolved.");
+            }
+            else
+            {
+                var total = (long)mod + (tracks is { Count: 1 } ? tracks[0] : 0);
+                if (total is < int.MinValue or > int.MaxValue)
+                {
+                    Issue("extended-save-contribution-invalid", key, "Saving throw total exceeds the transport range.");
+                    values[key] = new("unsupported", null, "Saving throw total exceeds the transport range.");
+                }
+                else values[key] = new("resolved", (int)total);
+            }
         }
         if (abilityMods.TryGetValue("dexterity", out var dex))
             // The per-value condition invalidation pass below withholds

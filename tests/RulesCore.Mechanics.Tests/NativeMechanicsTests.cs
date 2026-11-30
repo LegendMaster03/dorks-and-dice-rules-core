@@ -1027,12 +1027,73 @@ public sealed class NativeMechanicsTests
         Assert.All(results, item => Assert.Equal(results[0].Values["ac.normal"], item.Values["ac.normal"]));
     }
 
+    [Fact]
+    public void ExtendedSavesRetainIndependentGoverningAbilitiesWithoutClassContributions()
+    {
+        using var fixture = new NativeFixture(secondClass: true);
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var input = fixture.Input();
+        foreach (var advancements in new IReadOnlyList<NativeAdvancement>[] {
+            [], input.Advancements, [.. input.Advancements, new("class.secondary", 1, "class-b")] })
+        {
+            var result = projector.Project(input with { Advancements = advancements });
+            Assert.Equal(1, result.Values["save.fortitude"].Value);
+            Assert.Equal(3, result.Values["save.reflex"].Value);
+            Assert.Equal(2, result.Values["save.will"].Value);
+        }
+        var partial = projector.Project(input with {
+            AbilityScores = new Dictionary<string, int> { ["constitution"] = 8, ["wisdom"] = 10 } });
+        Assert.Equal(-1, partial.Values["save.fortitude"].Value);
+        Assert.Equal(0, partial.Values["save.will"].Value);
+        Assert.False(partial.Values.ContainsKey("save.reflex"));
+    }
+
+    [Theory]
+    [InlineData("{\"fortitude\":2,\"reflex\":0}", 3, 3, 2)]
+    [InlineData("{\"fortitude\":-2,\"will\":3}", -1, 3, 5)]
+    [InlineData("{\"fortitude\":\"invalid\",\"reflex\":1}", null, 4, 2)]
+    [InlineData("{\"fortitude\":2147483647}", null, 3, 2)]
+    [InlineData("null", null, null, null)]
+    public void ExtendedSavesApplyOnlyExplicitValidContributions(string authored, int? fortitude, int? reflex, int? will)
+    {
+        using var fixture = new NativeFixture(baseSaves: authored);
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(fixture.Input());
+        Assert.Equal(fortitude, result.Values["save.fortitude"].Value);
+        Assert.Equal(reflex, result.Values["save.reflex"].Value);
+        Assert.Equal(will, result.Values["save.will"].Value);
+        Assert.Equal(5, result.Values["save.dexterity"].Value);
+    }
+
+    [Fact]
+    public void DuplicateExtendedSavePropertiesAreRejectedAtCatalogLoad()
+    {
+        Assert.Throws<NativeCatalogLoadException>(() =>
+        {
+            using var fixture = new NativeFixture(baseSaves: "{\"fortitude\":2,\"fortitude\":3}");
+        });
+    }
+
+    [Fact]
+    public void MultipleNonzeroTracksWithholdOnlyTheAffectedExtendedSave()
+    {
+        using var fixture = new NativeFixture(secondClass: true,
+            baseSaves: "{\"fortitude\":2,\"reflex\":1}",
+            secondaryBaseSaves: "{\"fortitude\":1,\"will\":2}");
+        var input = fixture.Input();
+        var result = new NativeCharacterProjector(fixture.Catalog).Project(input with {
+            Advancements = [.. input.Advancements, new("class.secondary", 1, "class-b")] });
+        Assert.Null(result.Values["save.fortitude"].Value);
+        Assert.Equal(4, result.Values["save.reflex"].Value);
+        Assert.Equal(4, result.Values["save.will"].Value);
+        Assert.Contains(result.Issues, i => i.Code == "multiclass-save-policy-unresolved" && i.Path == "save.fortitude");
+    }
+
     private sealed class NativeFixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "rc-mechanics-" + Guid.NewGuid().ToString("N"));
         public NativeCatalogSnapshot Catalog { get; }
         public NativeFixture(string progressions = "valid", bool secondClass = false,
-            bool legacyCompetencyFacet = false)
+            bool legacyCompetencyFacet = false, string? baseSaves = null, string? secondaryBaseSaves = null)
         {
             var root = Path.Combine(_root, "first-party-001");
             Directory.CreateDirectory(Path.Combine(root, "native"));
@@ -1063,6 +1124,18 @@ public sealed class NativeMechanicsTests
                     "savingThrowProficiencies":["wisdom"],
                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[]}]}}
                     """);
+            if (baseSaves is not null)
+            {
+                var file = Path.Combine(root, "native", "class.json");
+                File.WriteAllText(file, File.ReadAllText(file).Replace(
+                    "{\"level\":3,", "{\"level\":3,\"baseSaves\":" + baseSaves + ",", StringComparison.Ordinal));
+            }
+            if (secondClass && secondaryBaseSaves is not null)
+            {
+                var file = Path.Combine(root, "native", "secondary.json");
+                File.WriteAllText(file, File.ReadAllText(file).Replace(
+                    "{\"level\":1,", "{\"level\":1,\"baseSaves\":" + secondaryBaseSaves + ",", StringComparison.Ordinal));
+            }
             File.WriteAllText(Path.Combine(root, "native", "skills.json"), """
                 {"skills":[
                   {"id":"skill.perform","name":"Perform","kind":"skill-family","defaultAbility":"charisma"},
