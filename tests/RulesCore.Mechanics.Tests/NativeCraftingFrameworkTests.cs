@@ -1431,7 +1431,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Resolved, second.Status);
         Assert.Equal(1, ritualCalls);
         Assert.Equal(scenario != "late-child", second.RequirementOutcomes!.Single(o => o.RequirementId == "ritual").PreviouslyCommitted);
-        Assert.False(second.RequirementOutcomes.Single(o => o.RequirementId == "training").Satisfied);
+        Assert.False(second.RequirementOutcomes!.Single(o => o.RequirementId == "training").Satisfied);
         Assert.Equal(scenario == "late-child" ? 2 : 1, second.Resources.Count);
         Assert.Equal("failed-session", second.Resources.Last().UseId);
         Assert.Equal(scenario == "late-child" ? 1 : 0, second.ConsumedInputs!.Count);
@@ -1495,6 +1495,314 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         Assert.Equal(consumed, plan.InputEventUses!.Count);
         Assert.Empty(plan.Resources);
         if (expected != NativeCraftingPlanStatus.Resolved) Assert.Empty(plan.Products);
+    }
+
+
+    [Theory]
+    [InlineData("progress", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("release", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("missing-root-check", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("batch", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("unauthorized-batch", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("nested", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("child-release", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("pending", NativeCraftingPlanStatus.NeedsInput)]
+    [InlineData("unresolved", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("resume", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("stale-resume", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("consume-staged", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("duplicate-change", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("duplicate-release", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("terminal-unreleased", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("immediate-unreleased", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("immediate-release", NativeCraftingPlanStatus.Resolved)]
+    public void ComposedItemChangesRequireExplicitRootPublication(string scenario, NativeCraftingPlanStatus expected)
+    {
+        var immediate = scenario.StartsWith("immediate", StringComparison.Ordinal);
+        var nested = scenario is "nested" or "child-release";
+        var batch = scenario is "batch" or "unauthorized-batch";
+        var resume = scenario is "resume" or "stale-resume";
+        var original = Product("existing");
+        var changed = original with { Properties = [new("enchantment", Ref("effect"), "child-result")] };
+        var change = new NativeCraftingItemChange("transform", "existing", 8, changed);
+        Recipe("root-recipe", "forging", [new("finish", new("technique", "forge", "crafter"),
+            Phase: NativeCraftingRequirementPhase.Completion)]);
+        Recipe("child-recipe", "enchanting");
+        _authority.Context = _authority.Context with
+        {
+            ActivityId = immediate ? null : "activity",
+            ExistingItems = [new("existing", 8, original)],
+            Holdings = new Dictionary<string, NativeCraftingHolding> {
+                ["existing"] = new("existing", original.Definition, 1), ["ore"] = new("ore", Ref("material"), 2) }
+        };
+        var child = Procedure("enchanting", NativeCraftingSubsystem.Enchanting, _ =>
+            Done([new("child-cost", "ore", 1)], []) with { ItemChanges = [change] });
+        var middle = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            var result = scope.Invoke(new("leaf", new(Definition: Ref("child-recipe"))));
+            if (result.Status == NativeCraftingPlanStatus.Resolved)
+                Assert.Equal(change, Assert.Single(scope.StagedItemChanges).Change);
+            return Done([], []) with {
+                Completion = NativeCraftingCompletionKind.Invocation,
+                ReleaseItemChangeIds = scenario == "child-release" ? ["transform"] : null
+            };
+        }, ["enchanting"]);
+        var boundary = immediate ? NativeCraftingCompletionKind.Invocation :
+            batch ? NativeCraftingCompletionKind.Batch : NativeCraftingCompletionKind.Activity;
+        bool Releasing(NativeCraftingScope scope) =>
+            scenario is not ("progress" or "pending" or "unresolved" or "terminal-unreleased" or "immediate-unreleased") &&
+            (!resume || scope.Context.Activity is not null);
+        var root = Procedure("forging", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            if (scope.Context.Activity is null)
+            {
+                var result = nested ? scope.Invoke(new("middle", new(ProcedureId: "manufacturing"))) :
+                    scope.Invoke(new("leaf", new(Definition: Ref("child-recipe"))));
+                if (result.Status != NativeCraftingPlanStatus.Resolved) return result;
+            }
+            Assert.Equal(0L, scope.RemainingHoldingQuantity("existing"));
+            var staged = Assert.Single(scope.StagedItemChanges);
+            Assert.Equal("leaf", staged.InvocationId);
+            Assert.Equal(nested ? "middle" : "root", staged.ParentInvocationId);
+            Assert.Equal(Ref("child-recipe"), staged.Definition);
+            Assert.Equal("enchanting", staged.ProcedureId);
+            Assert.Equal(change, staged.Change);
+            if (scenario == "pending") return new(NativeCraftingPlanStatus.NeedsInput, "check", [], [], [new("roll", "check")]);
+            if (scenario == "unresolved") return new(NativeCraftingPlanStatus.Unresolved, "unavailable", [], [], []);
+            var releasing = Releasing(scope);
+            var terminal = scenario == "terminal-unreleased" || releasing && !batch && !immediate;
+            if (releasing && scenario != "missing-root-check")
+                Assert.True(scope.EvaluateRequirement("finish", NativeCraftingRequirementPhase.Completion, "release").Satisfied);
+            return Done(scenario == "consume-staged" ? [new("consume-item", "existing", 1)] : [], []) with
+            {
+                ItemChanges = scenario == "duplicate-change" ? [change with { ChangeId = "duplicate" }] : null,
+                ReleaseItemChangeIds = releasing ? scenario == "duplicate-release" ? ["transform", "transform"] : ["transform"] : null,
+                Completion = terminal ? NativeCraftingCompletionKind.Activity :
+                    releasing ? boundary : NativeCraftingCompletionKind.Operation,
+                ActivityUpdate = immediate ? null : new(terminal ? "complete" : "working", 1,
+                    JsonSerializer.SerializeToElement(new { }))
+            };
+        }, ["manufacturing", "enchanting"]);
+        root = root with
+        {
+            Mode = _ => immediate ? NativeCraftingExecutionKind.Immediate : NativeCraftingExecutionKind.Persistent,
+            Descriptor = root.Descriptor with
+            {
+                SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
+                Transitions = [new(null, "working"), new(null, "complete"), new("working", "complete")],
+                CompletionLifecycleStates = new HashSet<string> { "complete" },
+                AllowsPartialBatchOutputs = scenario == "batch",
+                SupportedRequirementPhases = new Dictionary<string, IReadOnlySet<NativeCraftingRequirementPhase>> {
+                    ["technique"] = new HashSet<NativeCraftingRequirementPhase> { NativeCraftingRequirementPhase.Completion } }
+            },
+            RequirementPlanner = scope => Releasing(scope) && scenario != "missing-root-check" &&
+                scenario != "unauthorized-batch" ? [new(NativeCraftingRequirementPhase.Completion, "release",
+                    CompletionBoundary: boundary)] : []
+        };
+        // Unauthorized batch is checked at boundary validation, not by the fixture
+        // attempting to evaluate an unplanned checkpoint.
+        if (scenario == "unauthorized-batch")
+        {
+            root = root with { RequirementPlanner = _ => [], Handler = scope =>
+            {
+                scope.Invoke(new("leaf", new(Definition: Ref("child-recipe"))));
+                return Done([], []) with { ReleaseItemChangeIds = ["transform"], Completion = NativeCraftingCompletionKind.Batch,
+                    ActivityUpdate = new("working", 1, JsonSerializer.SerializeToElement(new { })) };
+            }};
+        }
+        var framework = new NativeCraftingFramework(_catalog, _authority, [root, middle, child]);
+        var request = _request with { ActivityId = immediate ? null : "activity" };
+        var first = framework.Resolve(request);
+        if (resume)
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+            Assert.Empty(first.ItemChanges!);
+            Assert.Single(first.Resources);
+            Assert.Equal(change, Assert.Single(first.NextActivity!.StagedItemChanges!).Change);
+            _authority.Context = _authority.Context with { Activity = first.NextActivity,
+                ExistingItems = [new("existing", scenario == "stale-resume" ? 9 : 8, original)],
+                Holdings = new Dictionary<string, NativeCraftingHolding> {
+                    ["existing"] = new("existing", original.Definition, 1), ["ore"] = new("ore", Ref("material"), 1) },
+                CommittedOperations = new HashSet<Guid> { request.OperationId } };
+            var nextRequest = request with { OperationId = Guid.NewGuid(), ActivityRevision = 0 };
+            var next = framework.Resolve(nextRequest);
+            Assert.Equal(expected, next.Status);
+            Assert.Empty(next.Resources);
+            if (expected == NativeCraftingPlanStatus.Resolved)
+            {
+                Assert.Equal(change, Assert.Single(next.ItemChanges!));
+                Assert.Equal("leaf", Assert.Single(next.PublishedComposedItemChanges!).InvocationId);
+                Assert.Empty(next.NextActivity!.StagedItemChanges!);
+                _authority.Context = _authority.Context with { Activity = next.NextActivity,
+                    ExistingItems = [new("existing", 9, changed)],
+                    CommittedOperations = new HashSet<Guid> { request.OperationId, nextRequest.OperationId } };
+                var replay = framework.Resolve(nextRequest);
+                Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, replay.Status);
+                Assert.Empty(replay.ItemChanges ?? []);
+                // Fresh operation ID cannot publish the already-released occurrence.
+                var retry = root with { Handler = _ => Done([], []) with { Completion = NativeCraftingCompletionKind.Activity,
+                    ReleaseItemChangeIds = ["transform"], ActivityUpdate = new("complete", 1, JsonSerializer.SerializeToElement(new { })) } };
+                var rejected = new NativeCraftingFramework(_catalog, _authority, [retry, middle, child])
+                    .Resolve(nextRequest with { OperationId = Guid.NewGuid(), ActivityRevision = 1 });
+                Assert.Equal(NativeCraftingPlanStatus.Unresolved, rejected.Status);
+                Assert.Empty(rejected.ItemChanges ?? []);
+            }
+            else { Assert.Empty(next.ItemChanges ?? []); Assert.Null(next.NextActivity); }
+            return;
+        }
+        Assert.Equal(expected, first.Status);
+        if (expected != NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Empty(first.ItemChanges ?? []);
+            Assert.Empty(first.PublishedComposedItemChanges ?? []);
+            Assert.Empty(first.Resources);
+            Assert.Null(first.NextActivity);
+        }
+        else if (scenario == "progress")
+        {
+            Assert.Empty(first.ItemChanges!);
+            Assert.Empty(first.PublishedComposedItemChanges!);
+            Assert.Equal(change, Assert.Single(first.NextActivity!.StagedItemChanges!).Change);
+            Assert.Single(first.Resources);
+        }
+        else
+        {
+            Assert.Equal(change, Assert.Single(first.ItemChanges!));
+            Assert.Equal(nested ? "middle" : "root", Assert.Single(first.PublishedComposedItemChanges!).ParentInvocationId);
+            Assert.Single(first.Resources);
+            if (!immediate) Assert.Empty(first.NextActivity!.StagedItemChanges!);
+            if (batch) Assert.Equal("working", first.NextActivity!.Lifecycle);
+        }
+    }
+
+    [Theory]
+    [InlineData("pending")]
+    [InlineData("wrong-actor")]
+    [InlineData("wrong-context")]
+    [InlineData("failed")]
+    [InlineData("unresolved")]
+    [InlineData("invalid-request")]
+    [InlineData("duplicate-request")]
+    [InlineData("unsupported-request")]
+    [InlineData("false-with-request")]
+    [InlineData("child")]
+    public void InitiationCanDiscoverExactMissingEvidenceWithoutCommitting(string scenario)
+    {
+        var childMode = scenario == "child";
+        var owner = childMode ? "child" : "root";
+        var procedureId = childMode ? "enchanting" : "manufacturing";
+        var requirements = new NativeCraftingRequirement[] {
+            new("ritual", new("technique", "ritual", "crafter", ContributionKey: "perform"))
+        };
+        Recipe("root-recipe", "manufacturing", childMode ? [] : requirements);
+        if (childMode) Recipe("child-recipe", procedureId, requirements);
+        var context = new NativeCraftingInputContext("ritual", "gate", MechanicalContext: JsonSerializer.SerializeToElement(new { dc = 12 }));
+        var binding = new NativeCraftingInputBinding("crafter", "character", "perform", context);
+        var evidence = new NativeCraftingVerifiedInput(owner, "roll", "proof", NativeCraftingInputOrigin.VerifiedEvent,
+            JsonSerializer.SerializeToElement(scenario != "failed" ? 15 : 8), "crafter", "character", "perform",
+            OccurrenceId: "ritual-roll", EventId: "ritual-event", Context: context);
+        var request = new NativeCraftingInput("roll", "check", OccurrenceId: "ritual-roll", Binding: binding);
+        _authority.Context = _authority.Context with { ActivityId = "activity",
+            Contributions = [new(owner, "perform", "crafter", "character", "work-proof")],
+            Inputs = scenario switch
+            {
+                "wrong-actor" => [evidence with { CharacterId = "other" }],
+                "wrong-context" => [evidence with { Context = context with { MechanicalContext = JsonSerializer.SerializeToElement(new { dc = 1 }) } }],
+                "failed" => [evidence],
+                _ => []
+            } };
+        var evaluations = 0;
+        var executions = 0;
+        var ritual = Procedure(procedureId, childMode ? NativeCraftingSubsystem.Enchanting : NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            executions++;
+            var gate = Assert.Single(scope.InitiationOutcomes);
+            if (!gate.PreviouslyCommitted)
+                Assert.True(scope.RecordExpenditures([new("ritual-cost", "ore", 1)]));
+            return Done([], []) with { Completion = NativeCraftingCompletionKind.Operation,
+                ActivityUpdate = childMode ? null : new("working", 1, JsonSerializer.SerializeToElement(new { })),
+                ComposedProgress = childMode ? JsonSerializer.SerializeToElement(new { }) : null };
+        });
+        ritual = ritual with
+        {
+            Mode = _ => NativeCraftingExecutionKind.Persistent,
+            Descriptor = ritual.Descriptor with
+            {
+                SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+                ContributionKeys = new HashSet<string> { "perform" },
+                Transitions = childMode ? [] : [new(null, "working"), new("working", "working")]
+            },
+            OccurrenceEvaluator = (_, occurrence) =>
+            {
+                evaluations++;
+                if (scenario == "unresolved") return new(null);
+                if (scenario == "invalid-request") return new(null, RequiredInputs: [request with {
+                    Binding = binding with { Context = context with { RequirementOccurrenceId = "different" } } }]);
+                if (scenario == "duplicate-request") return new(null, RequiredInputs: [request, request]);
+                if (scenario == "unsupported-request") return new(null, RequiredInputs: [request with { Key = "unsupported" }]);
+                if (scenario == "false-with-request") return new(false, "failed-proof", [request]);
+                var input = occurrence.Inputs.SingleOrDefault();
+                if (input is null) return new(null, RequiredInputs: [request]);
+                if (input.Context?.MechanicalContext?.GetProperty("dc").GetInt32() != 12)
+                    return new(null, RequiredInputs: [request]); // existing mismatched occurrence cannot be requested as missing
+                return new(input.Value.GetInt32() >= 12, input.EvidenceId);
+            }
+        };
+        var root = ritual;
+        if (childMode)
+        {
+            root = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+            {
+                if (scope.Context.Activity is null)
+                    scope.RecordExpenditures([new("root-cost", "ore", 1)]);
+                scope.Invoke(new("child", new(Definition: Ref("child-recipe"))));
+                return Done([], []) with { ActivityUpdate = new("working", 1, JsonSerializer.SerializeToElement(new { })) };
+            }, ["enchanting"]);
+            root = root with { Mode = _ => NativeCraftingExecutionKind.Persistent, Descriptor = root.Descriptor with
+            {
+                SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+                Transitions = [new(null, "working"), new("working", "working")]
+            }};
+        }
+        var framework = new NativeCraftingFramework(_catalog, _authority, childMode ? [root, ritual] : [root]);
+        var operation = _request with { ActivityId = "activity" };
+        var first = framework.Resolve(operation);
+        var pending = scenario is "pending" or "child";
+        Assert.Equal(pending ? NativeCraftingPlanStatus.NeedsInput :
+            scenario == "failed" ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved, first.Status);
+        Assert.Equal(0, executions);
+        Assert.Empty(first.Resources);
+        Assert.Empty(first.Products);
+        Assert.Empty(first.ItemChanges ?? []);
+        Assert.Empty(first.ConsumedInputs ?? []);
+        Assert.Null(first.NextActivity);
+        if (!pending)
+        {
+            Assert.Empty(first.RequiredInputs);
+            return;
+        }
+        var required = Assert.Single(first.RequiredInputs);
+        Assert.Equal(owner + "/roll", required.Key);
+        Assert.Equal(owner, required.InvocationId);
+        Assert.Equal("ritual-roll", required.OccurrenceId);
+        Assert.Equal(binding, required.Binding);
+        Assert.Equal("ritual", required.Binding!.Context!.RequirementId);
+        _authority.Context = _authority.Context with { Inputs = [evidence] };
+        var second = framework.Resolve(operation);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, second.Status);
+        Assert.Equal(childMode ? 2 : 1, second.Resources.Count);
+        Assert.Single(second.ConsumedInputs!);
+        Assert.Single(second.NextActivity!.RequirementReceipts!);
+        Assert.Equal(1, executions);
+        _authority.Context = _authority.Context with { Activity = second.NextActivity, Inputs = [],
+            CommittedOperations = new HashSet<Guid> { operation.OperationId } };
+        var third = framework.Resolve(operation with { OperationId = Guid.NewGuid(), ActivityRevision = 0 });
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, third.Status);
+        Assert.Equal(2, evaluations);
+        Assert.Equal(2, executions);
+        Assert.True(Assert.Single(third.RequirementOutcomes!).PreviouslyCommitted);
+        Assert.Empty(third.Resources);
+        Assert.Empty(third.ConsumedInputs!);
     }
 
     private NativeCraftingActivityState Activity(string lifecycle) =>

@@ -34,7 +34,7 @@ public sealed class NativeCraftingFramework
     public NativeCraftingPlan Resolve(NativeCraftingRequest request)
     {
         NativeCraftingPlan Stop(NativeCraftingPlanStatus status, string reason) =>
-            new(5, request, null, status, reason, [], [], [], []);
+            new(6, request, null, status, reason, [], [], [], []);
         if (request.RulesetId != _catalog.RulesetId || request.Fingerprint != _catalog.Fingerprint ||
             !Id(request.CharacterId) || !SelectionValid(request.Selection) || request.StateRevision < 0 ||
             request.OperationId == Guid.Empty ||
@@ -124,6 +124,20 @@ public sealed class NativeCraftingFramework
             existingItems.Select(i => i.HoldingId).Distinct(StringComparer.Ordinal).Count() != existingItems.Count)
             return Stop(NativeCraftingPlanStatus.Unresolved, "consequence-context-invalid");
 
+        var savedStaged = previous?.StagedItemChanges ?? [];
+        if (savedStaged.Count > 128 ||
+            savedStaged.Select(s => s.Change.ChangeId).Distinct(StringComparer.Ordinal).Count() != savedStaged.Count ||
+            savedStaged.Select(s => s.Change.HoldingId).Distinct(StringComparer.Ordinal).Count() != savedStaged.Count ||
+            savedStaged.Any(s => !Id(s.InvocationId) || s.InvocationId == "root" ||
+                !Id(s.ParentInvocationId) || s.ParentInvocationId == s.InvocationId ||
+                !Id(s.ProcedureId) || (s.Definition is not null && !ReferenceValid(s.Definition)) ||
+                !Id(s.Change.ChangeId) ||
+                !previous!.CommittedConsequenceIds.Contains(s.Change.ChangeId) ||
+                !previous.CommittedConsequenceIds.Contains(StagedItemId(s)) ||
+                previous.CommittedConsequenceIds.Contains(ItemReleaseId(s.Change.ChangeId)) ||
+                !ItemChangeMatches(s.Change, existingItems.SingleOrDefault(i => i.HoldingId == s.Change.HoldingId))))
+            return Stop(NativeCraftingPlanStatus.Unresolved, "staged-item-context-invalid");
+
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var active = new HashSet<string>(StringComparer.Ordinal);
         var evidence = new List<NativeCraftingInvocationEvidence>();
@@ -134,6 +148,8 @@ public sealed class NativeCraftingFramework
         var uses = new List<NativeCraftingResourceUse>();
         var poolChanges = new List<NativeCraftingPoolChange>();
         var itemChanges = new List<NativeCraftingItemChange>();
+        var stagedItems = savedStaged.ToDictionary(s => s.Change.ChangeId, StringComparer.Ordinal);
+        var publishedItems = new List<NativeCraftingStagedItemChange>();
         var intermediateUses = new List<NativeCraftingIntermediateUse>();
         var intermediate = (previous?.Intermediates ?? []).ToDictionary(x => (x.InvocationId, x.Product.ProductId), x => x);
         var consequenceIds = new HashSet<string>(previous?.CommittedConsequenceIds ?? [], StringComparer.Ordinal);
@@ -159,7 +175,9 @@ public sealed class NativeCraftingFramework
             !id.StartsWith("input-exclusive:", StringComparison.Ordinal) &&
             !id.StartsWith("spell-event:", StringComparison.Ordinal) &&
             !id.StartsWith("intermediate:", StringComparison.Ordinal) &&
-            !id.StartsWith("product:", StringComparison.Ordinal) && ClaimInternal(id);
+            !id.StartsWith("product:", StringComparison.Ordinal) &&
+            !id.StartsWith("staged-item:", StringComparison.Ordinal) &&
+            !id.StartsWith("item-release:", StringComparison.Ordinal) && ClaimInternal(id);
         bool IsInputCommitted(string invocationId, string key, string occurrence) =>
             previous?.CommittedConsequenceIds.Contains(InputOccurrenceId(invocationId, key, occurrence)) == true;
         NativeCraftingVerifiedInput? ReadInput(NativeCraftingVerifiedInput? input,
@@ -197,7 +215,7 @@ public sealed class NativeCraftingFramework
         {
             if (!context.Holdings.TryGetValue(id, out var holding) || holding.HoldingId != id ||
                 holding.AvailableQuantity < 0 || !ReferenceValid(holding.Definition)) return null;
-            if (itemChanges.Any(i => i.HoldingId == id)) return 0;
+            if (itemChanges.Any(i => i.HoldingId == id) || stagedItems.Values.Any(s => s.Change.HoldingId == id)) return 0;
             var remaining = holding.AvailableQuantity;
             foreach (var use in uses.Where(u => u.HoldingId == id)) remaining -= use.ConsumedQuantity;
             return remaining;
@@ -223,7 +241,8 @@ public sealed class NativeCraftingFramework
                     !context.Holdings.TryGetValue(use.HoldingId, out var holding) ||
                     holding.HoldingId != use.HoldingId || !ReferenceValid(holding.Definition) ||
                     holding.AvailableQuantity < use.ConsumedQuantity ||
-                    itemChanges.Any(i => i.HoldingId == use.HoldingId))
+                    (itemChanges.Any(i => i.HoldingId == use.HoldingId) ||
+                        stagedItems.Values.Any(s => s.Change.HoldingId == use.HoldingId)))
                     return RejectExpenditure("invalid-or-duplicate-resource-use");
                 var remaining = holding.AvailableQuantity;
                 foreach (var prior in uses.Where(u => u.HoldingId == use.HoldingId)) remaining -= prior.ConsumedQuantity;
@@ -341,7 +360,7 @@ public sealed class NativeCraftingFramework
                     return Fail("invalid-substitution");
                 var scope = new NativeCraftingScope(_catalog, context, recipe, invocation, descriptor, configuration,
                     child => Invoke(child, descriptor, effectiveRoles, invocation.Id),
-                    () => intermediate.Values.ToArray(), effectiveRoles, requirements,
+                    () => intermediate.Values.ToArray(), () => stagedItems.Values.ToArray(), effectiveRoles, requirements,
                     RemainingHolding, RemainingPool, RecordExpenditures,
                     (key, occurrence, binding) => ReadInput(invocationInputs.SingleOrDefault(i =>
                         i.Key == key && i.OccurrenceId == occurrence), descriptor, binding),
@@ -450,6 +469,23 @@ public sealed class NativeCraftingFramework
                     selectedRequirements.Add(requirement.Id, (requirement, selected));
                 }
 
+                // The same outstanding-occurrence validation is used for
+                // procedure requests and requirement-originated requests.
+                bool RequestsValid(IReadOnlyList<NativeCraftingInput> inputs) =>
+                    inputs.Count is > 0 and <= 512 &&
+                    inputs.All(i => descriptor.InputKeys.Contains(i.Key) && Id(i.Kind) &&
+                        Id(i.OccurrenceId) && i.InvocationId is null &&
+                        !IsInputCommitted(invocation.Id, i.Key, i.OccurrenceId) &&
+                        !invocationInputs.Any(v => v.Key == i.Key && v.OccurrenceId == i.OccurrenceId) &&
+                        (i.Binding is not { } binding || (InputContextValid(binding.Context) &&
+                            (binding.Context?.RequirementId is not { } id || requirements.Any(r =>
+                                r.Id == id && r.PhaseKey == binding.Context.PhaseKey)) &&
+                            (binding.ParticipantRole is null) == (binding.CharacterId is null) &&
+                            (binding.CharacterId is null || effectiveRoles.Contains(new(binding.ParticipantRole!, binding.CharacterId))) &&
+                            (binding.ContributionKey is null || invocationContributions.Any(c =>
+                                c.Key == binding.ContributionKey && c.Role == binding.ParticipantRole && c.CharacterId == binding.CharacterId))))) &&
+                    inputs.Select(i => (i.Key, i.OccurrenceId)).Distinct().Count() == inputs.Count;
+
                 var applicable = new HashSet<(string Id, NativeCraftingRequirementPhase Phase, string Occurrence, string? Key)>();
                 var completionCheckpoints = new Dictionary<(string Id, NativeCraftingRequirementPhase Phase, string Occurrence, string? Key), NativeCraftingCompletionKind>();
                 NativeCraftingRequirementOutcome Evaluate(string id, NativeCraftingRequirementPhase phase,
@@ -540,10 +576,33 @@ public sealed class NativeCraftingFramework
                     }
                     else decision = scope.EvaluateEvidence(() =>
                         procedure.EvaluateRequirement(scope, selected, participants, occurrenceContext));
+                    var requested = decision.RequiredInputs;
+                    if (requested is { Count: > 0 })
+                    {
+                        // Interactive evidence is missing, not a confirmed failure.
+                        // Binding must identify this precise requirement occurrence
+                        // and any performer must belong to its evaluated cohort.
+                        if (decision.Satisfied is not null || decision.EvidenceId is not null ||
+                            !RequestsValid(requested) ||
+                            requested.Any(i => i.Binding is not { Context: { } bindingContext } binding ||
+                                bindingContext.RequirementId != id ||
+                                bindingContext.RequirementOccurrenceId != occurrence ||
+                                bindingContext.PhaseKey != phaseKey ||
+                                (binding.CharacterId is not null &&
+                                    (binding.ParticipantRole != selected.ParticipantRole ||
+                                        !participants.Any(p => p.CharacterId == binding.CharacterId))) ||
+                                (selected.ContributionKey is not null && (binding.CharacterId is null ||
+                                    binding.ContributionKey != selected.ContributionKey))))
+                            Fail("invalid-requirement-interaction");
+                        else if (failure is null)
+                            Need(invocation.Id, requested);
+                    }
                     var outcome = new NativeCraftingRequirementOutcome(invocation.Id, id, phase, occurrence, phaseKey,
                         selected, participants.Select(p => p.CharacterId).ToArray(),
                         Id(decision.EvidenceId) ? decision.Satisfied : null, decision.EvidenceId, occurrenceContext.Inputs,
-                        CompletionBoundary: checkpointBoundary);
+                        CompletionBoundary: checkpointBoundary,
+                        RequiredInputs: requested is { Count: > 0 } && failure?.Status == NativeCraftingPlanStatus.NeedsInput
+                            ? requested : null);
                     requirementOutcomes.Add(outcome);
                     if (outcome.Satisfied is not null &&
                         (phase != NativeCraftingRequirementPhase.Initiation || outcome.Satisfied == true))
@@ -623,20 +682,8 @@ public sealed class NativeCraftingFramework
                 {
                     if (step.Resources.Count != 0 || step.Products.Count != 0 || step.ActivityUpdate is not null ||
                         step.ComposedProgress is not null || step.PoolSpends?.Count > 0 || step.ItemChanges?.Count > 0 ||
-                        step.IntermediateUses?.Count > 0 || step.Completion is not null || step.RequiredInputs.Count == 0 ||
-                        step.RequiredInputs.Count > 512 ||
-                        step.RequiredInputs.Any(i => !descriptor.InputKeys.Contains(i.Key) || !Id(i.Kind) ||
-                            !Id(i.OccurrenceId) || i.InvocationId is not null ||
-                            IsInputCommitted(invocation.Id, i.Key, i.OccurrenceId) ||
-                            invocationInputs.Any(v => v.Key == i.Key && v.OccurrenceId == i.OccurrenceId) ||
-                            (i.Binding is { } binding && (!InputContextValid(binding.Context) ||
-                                (binding.Context?.RequirementId is { } id && !requirements.Any(r =>
-                                    r.Id == id && r.PhaseKey == binding.Context.PhaseKey)) ||
-                                (binding.ParticipantRole is null) != (binding.CharacterId is null) ||
-                                (binding.CharacterId is not null && !effectiveRoles.Contains(new(binding.ParticipantRole!, binding.CharacterId))) ||
-                                (binding.ContributionKey is not null && !invocationContributions.Any(c =>
-                                    c.Key == binding.ContributionKey && c.Role == binding.ParticipantRole && c.CharacterId == binding.CharacterId))))) ||
-                        step.RequiredInputs.Select(i => (i.Key, i.OccurrenceId)).Distinct().Count() != step.RequiredInputs.Count)
+                        step.IntermediateUses?.Count > 0 || step.ReleaseItemChangeIds?.Count > 0 ||
+                        step.Completion is not null || !RequestsValid(step.RequiredInputs))
                         return Fail("invalid-interaction");
                     return Need(invocation.Id, step.RequiredInputs);
                 }
@@ -648,8 +695,13 @@ public sealed class NativeCraftingFramework
                 if (applicable.Any(a => !requirementOutcomes.Any(o => o.InvocationId == invocation.Id &&
                     o.RequirementId == a.Id && o.Phase == a.Phase && o.OccurrenceId == a.Occurrence && o.PhaseKey == a.Key)))
                     return Fail("applicable-requirement-not-evaluated");
+                var releases = step.ReleaseItemChangeIds ?? [];
+                if (releases.Count > 128 || (parent is not null && releases.Count != 0) ||
+                    releases.Any(id => !Id(id) || !stagedItems.ContainsKey(id)) ||
+                    releases.Distinct(StringComparer.Ordinal).Count() != releases.Count)
+                    return Fail("invalid-composed-item-release");
                 var materialResult = step.Products.Any(p => p.Kind != NativeCraftingProductKind.Intermediate) ||
-                    step.ItemChanges?.Count > 0;
+                    step.ItemChanges?.Count > 0 || releases.Count > 0;
                 var terminalLifecycle = step.ActivityUpdate is { } completion &&
                     descriptor.CompletionLifecycleStates?.Contains(completion.Lifecycle) == true;
                 // Legacy immediate outputs are invocation completion. Persistent
@@ -689,13 +741,29 @@ public sealed class NativeCraftingFramework
                 foreach (var change in step.ItemChanges ?? [])
                 {
                     var item = existingItems.SingleOrDefault(i => i.HoldingId == change.HoldingId);
-                    if (!Claim(change.ChangeId) || item is null || item.Revision != change.ExpectedRevision ||
-                        !ProductValid(change.Result) || change.Result.ProductId != item.Product.ProductId ||
-                        change.Result.Definition != item.Product.Definition || change.Result.Quantity != item.Product.Quantity ||
-                        change.Result.Kind != item.Product.Kind || change.Result.RecoverySourceId != item.Product.RecoverySourceId ||
-                        uses.Any(u => u.HoldingId == change.HoldingId) || itemChanges.Any(i => i.HoldingId == change.HoldingId))
+                    if (!Claim(change.ChangeId) || !ItemChangeMatches(change, item) ||
+                        uses.Any(u => u.HoldingId == change.HoldingId) || itemChanges.Any(i => i.HoldingId == change.HoldingId) ||
+                        stagedItems.Values.Any(s => s.Change.HoldingId == change.HoldingId))
                         return Fail("item-change-unresolved-or-duplicate");
-                    itemChanges.Add(change);
+                    if (parent is null)
+                        itemChanges.Add(change);
+                    else
+                    {
+                        var staged = new NativeCraftingStagedItemChange(invocation.Id, descriptor.Id,
+                            recipe?.Reference, parentInvocationId!, change);
+                        if (stagedItems.Count >= 128 || !ClaimInternal(StagedItemId(staged)) ||
+                            !stagedItems.TryAdd(change.ChangeId, staged))
+                            return Fail("staged-item-limit-or-duplicate");
+                    }
+                }
+                foreach (var id in releases)
+                {
+                    var staged = stagedItems[id];
+                    if (!ClaimInternal(ItemReleaseId(id)))
+                        return Fail("composed-item-release-replayed");
+                    stagedItems.Remove(id);
+                    itemChanges.Add(staged.Change);
+                    publishedItems.Add(staged);
                 }
                 foreach (var product in step.Products.Where(p => p.Kind == NativeCraftingProductKind.Intermediate))
                 {
@@ -717,6 +785,9 @@ public sealed class NativeCraftingFramework
         if (result.Status == NativeCraftingPlanStatus.Resolved &&
             rootExecution == NativeCraftingExecutionKind.Immediate && intermediate.Count != 0)
             result = Fail("unconsumed-intermediate-requires-persistent-root");
+        if (result.Status == NativeCraftingPlanStatus.Resolved && stagedItems.Count != 0 &&
+            (rootExecution == NativeCraftingExecutionKind.Immediate || root.Completion == NativeCraftingCompletionKind.Activity))
+            result = Fail("unreleased-composed-item-changes");
         if (result.Status == NativeCraftingPlanStatus.Resolved && root.Products
             .Where(p => p.Kind != NativeCraftingProductKind.Intermediate).Any(p => !ClaimInternal("product:" + p.ProductId)))
             result = Fail("duplicate-product-occurrence");
@@ -727,8 +798,8 @@ public sealed class NativeCraftingFramework
                 evidence[0].ProcedureId, request.Selection.Definition, update.Lifecycle, update.SchemaVersion,
                 update.Progress.Clone(), consequenceIds.Order(StringComparer.Ordinal).ToArray(),
                 intermediate.Values.ToArray(),
-                request.RulesetId, request.Fingerprint, request.CharacterId, receipts.ToArray());
-        return new(5, request, context.AuthorityEvidenceId, result.Status, result.Outcome,
+                request.RulesetId, request.Fingerprint, request.CharacterId, receipts.ToArray(), stagedItems.Values.ToArray());
+        return new(6, request, context.AuthorityEvidenceId, result.Status, result.Outcome,
             evidence.ToArray(), resolved ? uses.ToArray() : [],
             resolved ? root.Products.Where(p => p.Kind != NativeCraftingProductKind.Intermediate).ToArray() : [],
             result.Status == NativeCraftingPlanStatus.NeedsInput ? pending.ToArray() : [],
@@ -739,11 +810,21 @@ public sealed class NativeCraftingFramework
             context.Participants.Values.OrderBy(p => p.CharacterId, StringComparer.Ordinal)
                 .Select(p => new NativeCraftingParticipantEvidence(p.CharacterId, p.StateRevision, p.EvidenceId)).ToArray(),
             context.Roles.ToArray(), requirementOutcomes.ToArray(), resolved ? consumedInputs.ToArray() : [],
-            resolved ? inputEventUses.Values.ToArray() : []);
+            resolved ? inputEventUses.Values.ToArray() : [], resolved ? publishedItems.ToArray() : []);
     }
 
     private static string LedgerId(string prefix, params string[] parts) =>
         prefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(parts)));
+    private static bool ItemChangeMatches(NativeCraftingItemChange change, NativeCraftingExistingItem? item) =>
+        item is not null && item.Revision == change.ExpectedRevision && ProductValid(change.Result) &&
+        change.Result.ProductId == item.Product.ProductId && change.Result.Definition == item.Product.Definition &&
+        change.Result.Quantity == item.Product.Quantity && change.Result.Kind == item.Product.Kind &&
+        change.Result.RecoverySourceId == item.Product.RecoverySourceId;
+    private static string StagedItemId(NativeCraftingStagedItemChange staged) =>
+        LedgerId("staged-item:", staged.InvocationId, staged.ProcedureId, staged.ParentInvocationId,
+            staged.Definition?.DefinitionId ?? "", staged.Definition?.SourceId ?? "", staged.Definition?.Revision ?? "",
+            staged.Change.ChangeId, staged.Change.HoldingId, staged.Change.ExpectedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    private static string ItemReleaseId(string changeId) => LedgerId("item-release:", changeId);
     private static string InputOccurrenceId(string invocationId, string key, string occurrence) =>
         LedgerId("input-occurrence:", invocationId, key, occurrence);
     private static string IntermediateOccurrenceId(string invocationId, string productId) =>
@@ -781,6 +862,7 @@ public sealed class NativeCraftingFramework
                     ? r.Outcome.CompletionBoundary is { } boundary && Enum.IsDefined(boundary)
                     : r.Outcome.CompletionBoundary is null) &&
                 r.Outcome.Satisfied is not null && Id(r.Outcome.EvidenceId) && !r.Outcome.PreviouslyCommitted &&
+                r.Outcome.RequiredInputs?.Count is not > 0 &&
                 (r.Outcome.Inputs is null || (r.Outcome.Inputs.Count <= 512 &&
                     r.Outcome.Inputs.All(i => i.InvocationId == r.Outcome.InvocationId &&
                         Id(i.Key) && Id(i.OccurrenceId) && Id(i.EvidenceId) && Enum.IsDefined(i.Origin) &&
@@ -845,6 +927,7 @@ public sealed class NativeCraftingScope
 {
     private readonly Func<NativeCraftingInvocation, NativeCraftingStep> _invoke;
     private readonly Func<IReadOnlyList<NativeCraftingIntermediate>> _intermediates;
+    private readonly Func<IReadOnlyList<NativeCraftingStagedItemChange>> _stagedItems;
     private readonly IReadOnlyList<NativeCraftingRoleAssignment> _roles;
     private readonly Func<string, long?> _remainingHolding;
     private readonly Func<string, string, NativeResource?> _remainingPool;
@@ -865,6 +948,7 @@ public sealed class NativeCraftingScope
         NativeCraftingRecipe? recipe, NativeCraftingInvocation invocation, NativeCraftingProcedureDescriptor descriptor,
         IReadOnlyDictionary<string, JsonElement>? configuration, Func<NativeCraftingInvocation, NativeCraftingStep> invoke,
         Func<IReadOnlyList<NativeCraftingIntermediate>> intermediates,
+        Func<IReadOnlyList<NativeCraftingStagedItemChange>> stagedItems,
         IReadOnlyList<NativeCraftingRoleAssignment> roles, IReadOnlyList<NativeCraftingRequirement> requirements,
         Func<string, long?> remainingHolding, Func<string, string, NativeResource?> remainingPool,
         Func<IReadOnlyList<NativeCraftingResourceUse>, IReadOnlyList<NativeCraftingPoolSpend>, IReadOnlyList<NativeCraftingIntermediateUse>, bool> recordExpenditures,
@@ -879,7 +963,8 @@ public sealed class NativeCraftingScope
             context.ActivityId, context.Activity is { } activity ? activity with {
                 RequirementReceipts = Array.AsReadOnly(committedRequirements.ToArray()),
                 CommittedConsequenceIds = Array.AsReadOnly(activity.CommittedConsequenceIds.ToArray()),
-                Intermediates = Array.AsReadOnly(activity.Intermediates.ToArray())
+                Intermediates = Array.AsReadOnly(activity.Intermediates.ToArray()),
+                StagedItemChanges = Array.AsReadOnly((activity.StagedItemChanges ?? []).ToArray())
             } : null,
             new System.Collections.ObjectModel.ReadOnlyDictionary<string, NativeCraftingHolding>(
                 context.Holdings.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal)),
@@ -891,7 +976,7 @@ public sealed class NativeCraftingScope
         _inputOccurrences = (context.Inputs ?? []).Where(i => i.InvocationId == invocation.Id && descriptor.InputKeys.Contains(i.Key))
             .Select(i => new NativeCraftingInputOccurrence(i.Key, i.OccurrenceId,
                 new(i.ParticipantRole, i.CharacterId, i.ContributionKey, i.Context), i.Origin, i.EvidenceId)).ToArray();
-        Configuration = configuration; _descriptor = descriptor; _invoke = invoke; _intermediates = intermediates;
+        Configuration = configuration; _descriptor = descriptor; _invoke = invoke; _intermediates = intermediates; _stagedItems = stagedItems;
         _roles = roles.ToArray(); Requirements = requirements.ToArray();
         _remainingHolding = remainingHolding; _remainingPool = remainingPool; _recordExpenditures = recordExpenditures;
         _readInput = readInput; _inspectInput = inspectInput; _reject = reject;
@@ -909,6 +994,7 @@ public sealed class NativeCraftingScope
         _descriptor.ContributionKeys?.Contains(key) == true
             ? _contributions.Where(c => c.Key == key).ToArray() : [];
     public IReadOnlyList<NativeCraftingIntermediate> Intermediates => _intermediates();
+    public IReadOnlyList<NativeCraftingStagedItemChange> StagedItemChanges => _stagedItems();
     // Planning may inspect without claiming; execution must explicitly claim.
     public NativeCraftingVerifiedInput? InspectInput(string key, string occurrenceId = "default",
         NativeCraftingInputBinding? binding = null)

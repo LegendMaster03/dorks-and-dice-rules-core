@@ -99,7 +99,8 @@ public sealed record NativeCraftingActivityState(string ActivityId, long Revisio
     int SchemaVersion, JsonElement Progress, IReadOnlyList<string> CommittedConsequenceIds,
     IReadOnlyList<NativeCraftingIntermediate> Intermediates,
     string RulesetId, string Fingerprint, string CharacterId,
-    IReadOnlyList<NativeCraftingRequirementReceipt>? RequirementReceipts = null);
+    IReadOnlyList<NativeCraftingRequirementReceipt>? RequirementReceipts = null,
+    IReadOnlyList<NativeCraftingStagedItemChange>? StagedItemChanges = null);
 public sealed record NativeCraftingActivityUpdate(string Lifecycle, int SchemaVersion, JsonElement Progress);
 
 // General resource arithmetic is NativeResourceResolution; this envelope binds
@@ -117,6 +118,10 @@ public sealed record NativeCraftingPoolChange(NativeCraftingPoolSpend Spend, Nat
 public sealed record NativeCraftingExistingItem(string HoldingId, long Revision, NativeCraftingProduct Product);
 public sealed record NativeCraftingItemChange(string ChangeId, string HoldingId, long ExpectedRevision,
     NativeCraftingProduct Result);
+// A child-produced change awaiting root publication, not an inventory mutation.
+// The root persists this projection and its producing invocation/source atomically.
+public sealed record NativeCraftingStagedItemChange(string InvocationId, string ProcedureId,
+    NativeCraftingReference? Definition, string ParentInvocationId, NativeCraftingItemChange Change);
 
 public sealed record NativeCraftingRequest(string RulesetId, string Fingerprint,
     string CharacterId, long StateRevision, Guid OperationId, NativeCraftingSelection Selection,
@@ -172,14 +177,19 @@ public sealed record NativeCraftingRequirementOccurrenceContext(string Invocatio
     NativeCraftingRequirementPhase Phase, string OccurrenceId, string? PhaseKey,
     IReadOnlyList<NativeCraftingContributionAssignment> Contributions,
     IReadOnlyList<NativeCraftingVerifiedInput> Inputs, NativeCraftingCompletionKind? CompletionBoundary = null);
-public sealed record NativeCraftingRequirementDecision(bool? Satisfied, string? EvidenceId = null);
-// False is a confirmed failure; null is unresolved and never authorizes effects.
+// Pending evidence is distinct from false or unresolved mechanics. Requests use
+// the same supported input occurrence contract as ordinary procedure interaction.
+public sealed record NativeCraftingRequirementDecision(bool? Satisfied, string? EvidenceId = null,
+    IReadOnlyList<NativeCraftingInput>? RequiredInputs = null);
+// False is confirmed failure; null with RequiredInputs awaits evidence; null
+// without requests is unresolved. Neither pending nor unresolved authorizes effects.
 public sealed record NativeCraftingRequirementOutcome(string InvocationId, string RequirementId,
     NativeCraftingRequirementPhase Phase, string OccurrenceId, string? PhaseKey,
     NativeCraftingRequirementOption Option, IReadOnlyList<string> ParticipantIds,
     bool? Satisfied, string? EvidenceId,
     IReadOnlyList<NativeCraftingVerifiedInput>? Inputs = null, bool PreviouslyCommitted = false,
-    NativeCraftingCompletionKind? CompletionBoundary = null);
+    NativeCraftingCompletionKind? CompletionBoundary = null,
+    IReadOnlyList<NativeCraftingInput>? RequiredInputs = null);
 // Saved only by the root transaction. Source and procedure bind a receipt to
 // the exact selected definition, including a recipe-free invocation.
 public sealed record NativeCraftingRequirementReceipt(string ProcedureId, NativeCraftingReference? Definition,
@@ -195,7 +205,8 @@ public sealed record NativeCraftingStep(
     IReadOnlyList<NativeCraftingPoolSpend>? PoolSpends = null,
     IReadOnlyList<NativeCraftingItemChange>? ItemChanges = null,
     IReadOnlyList<NativeCraftingIntermediateUse>? IntermediateUses = null,
-    NativeCraftingCompletionKind? Completion = null);
+    NativeCraftingCompletionKind? Completion = null,
+    IReadOnlyList<string>? ReleaseItemChangeIds = null);
 public sealed record NativeCraftingInvocationEvidence(string InvocationId,
     NativeCraftingReference? Definition, string ProcedureId, NativeCraftingExecutionKind Execution,
     IReadOnlyDictionary<string, string> Substitutions,
@@ -222,7 +233,8 @@ public sealed record NativeCraftingPlan(
     IReadOnlyList<NativeCraftingRoleAssignment>? RoleAssignments = null,
     IReadOnlyList<NativeCraftingRequirementOutcome>? RequirementOutcomes = null,
     IReadOnlyList<NativeCraftingVerifiedInput>? ConsumedInputs = null,
-    IReadOnlyList<NativeCraftingInputEventUse>? InputEventUses = null);
+    IReadOnlyList<NativeCraftingInputEventUse>? InputEventUses = null,
+    IReadOnlyList<NativeCraftingStagedItemChange>? PublishedComposedItemChanges = null);
 
 // Load verifies access, all participant revisions, exact saved activity (or
 // absence for a new ID), receipts, holdings, invocation roles, performance,
