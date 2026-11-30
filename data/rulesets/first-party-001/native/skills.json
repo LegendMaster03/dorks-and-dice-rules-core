@@ -78,7 +78,10 @@
       "kind": "skill",
       "defaultAbility": "dexterity",
       "parentSkill": "skill.acrobatics",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Maintain footing on narrow, unstable, slippery, or uneven surfaces."
+      ]
     },
     {
       "id": "skill.climb",
@@ -86,7 +89,10 @@
       "kind": "skill",
       "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Ascend, descend, or traverse surfaces that require climbing."
+      ]
     },
     {
       "id": "skill.deception",
@@ -101,7 +107,10 @@
       "id": "skill.escape-artist",
       "name": "Escape Artist",
       "kind": "skill",
-      "defaultAbility": "dexterity"
+      "defaultAbility": "dexterity",
+      "description": [
+        "Escape restraints, bindings, or confinement by physical maneuvering."
+      ]
     },
     {
       "id": "skill.hide",
@@ -109,7 +118,10 @@
       "kind": "skill",
       "defaultAbility": "dexterity",
       "parentSkill": "skill.stealth",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Conceal yourself from observation using available cover or concealment."
+      ]
     },
     {
       "id": "skill.history",
@@ -153,7 +165,10 @@
       "kind": "skill",
       "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Leap across gaps, over obstacles, or to elevated surfaces."
+      ]
     },
     {
       "id": "skill.listen",
@@ -161,7 +176,10 @@
       "kind": "skill",
       "defaultAbility": "wisdom",
       "parentSkill": "skill.perception",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Detect and distinguish sounds in the environment."
+      ]
     },
     {
       "id": "skill.medicine",
@@ -178,7 +196,10 @@
       "kind": "skill",
       "defaultAbility": "dexterity",
       "parentSkill": "skill.stealth",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Move without drawing attention through sound."
+      ]
     },
     {
       "id": "skill.nature",
@@ -223,7 +244,10 @@
       "name": "Perform",
       "kind": "skill-family",
       "defaultAbility": "charisma",
-      "independentChildren": true
+      "independentChildren": true,
+      "description": [
+        "Present a practiced performance using a chosen specialty."
+      ]
     },
     {
       "id": "skill.perform-act",
@@ -231,7 +255,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Portray a character or role through acting."
+      ]
     },
     {
       "id": "skill.perform-comedy",
@@ -239,7 +266,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Entertain an audience through humor."
+      ]
     },
     {
       "id": "skill.perform-dance",
@@ -247,7 +277,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Perform expressive or choreographed movement."
+      ]
     },
     {
       "id": "skill.perform-keyboard-instruments",
@@ -255,7 +288,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Perform music using keyboard instruments."
+      ]
     },
     {
       "id": "skill.perform-oratory",
@@ -263,7 +299,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Deliver a practiced speech or spoken performance."
+      ]
     },
     {
       "id": "skill.perform-percussion-instruments",
@@ -271,7 +310,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Perform music using percussion instruments."
+      ]
     },
     {
       "id": "skill.perform-sing",
@@ -279,7 +321,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Perform music with the voice."
+      ]
     },
     {
       "id": "skill.perform-string-instruments",
@@ -287,7 +332,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Perform music using string instruments."
+      ]
     },
     {
       "id": "skill.perform-wind-instruments",
@@ -295,7 +343,10 @@
       "kind": "skill",
       "family": "skill.perform",
       "independentlyRanked": true,
-      "defaultAbility": "charisma"
+      "defaultAbility": "charisma",
+      "description": [
+        "Perform music using wind instruments."
+      ]
     },
     {
       "id": "skill.performance",
@@ -337,7 +388,10 @@
       "id": "skill.ride",
       "name": "Ride",
       "kind": "skill",
-      "defaultAbility": "dexterity"
+      "defaultAbility": "dexterity",
+      "description": [
+        "Control and maneuver a mount while riding."
+      ]
     },
     {
       "id": "skill.search",
@@ -363,7 +417,10 @@
       "kind": "skill",
       "defaultAbility": "wisdom",
       "parentSkill": "skill.perception",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Detect visible details, creatures, or objects through observation."
+      ]
     },
     {
       "id": "skill.stealth",
@@ -400,7 +457,10 @@
       "kind": "skill",
       "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Move through water and manage difficult swimming conditions."
+      ]
     },
     {
       "id": "skill.tracking",
@@ -417,7 +477,10 @@
       "kind": "skill",
       "defaultAbility": "dexterity",
       "parentSkill": "skill.acrobatics",
-      "independentlyRanked": true
+      "independentlyRanked": true,
+      "description": [
+        "Perform controlled rolls and acrobatic movements."
+      ]
     }
   ]
 }

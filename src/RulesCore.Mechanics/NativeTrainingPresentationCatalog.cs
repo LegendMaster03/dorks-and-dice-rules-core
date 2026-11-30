@@ -34,7 +34,8 @@ public static class NativeTrainingPresentationCatalog
                         Text(definition, "family"), components, composition,
                         family, category == "competency",
                         category == "competency" ? Strings(definition, "associatedAbilities") : null,
-                        category == "competency" ? Strings(definition, "associatedTools") : null));
+                        category == "competency" ? Strings(definition, "associatedTools") : null,
+                        Strings(definition, "description")));
                 }
                 if (offset + page.Items.Length >= page.Total) break;
             }
