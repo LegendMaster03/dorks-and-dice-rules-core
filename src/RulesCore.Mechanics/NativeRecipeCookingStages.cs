@@ -201,7 +201,7 @@ public sealed partial class NativeRecipeCookingProcedure
         }
         foreach (var check in stage.Checks ?? [])
         {
-            var result = ResolveCheck(scope, check, stage.Id, 0);
+            var result = ResolveCheck(scope, check, "stage:" + stage.Id, 0);
             if (result.Failure is not null) return result.Failure;
             if (result.Outcome is not null)
             {
@@ -210,7 +210,7 @@ public sealed partial class NativeRecipeCookingProcedure
             }
         }
         var materials = NativeCraftingRecipeMaterials.Plan(scope, stage.Materials ?? [], op.Materials,
-            allocation => evidence.MaterialFacts(scope, allocation));
+            allocation => _evidence.MaterialFacts(scope, allocation));
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "cooking-stage-materials", materials.Status);
         if (materials.Materials.Any(m => m.Definition.DefinitionId.StartsWith("item.crafting-essence.", StringComparison.Ordinal)))
@@ -218,7 +218,7 @@ public sealed partial class NativeRecipeCookingProcedure
         var products = new List<NativeCraftingProduct>();
         foreach (var product in stage.Products ?? [])
         {
-            if (evidence.IsPreparationProduct(scope, product) != true) return Stop("preparation-product-unverified");
+            if (_evidence.IsPreparationProduct(scope, product) != true) return Stop("preparation-product-unverified");
             var built = ProductPolicy.BuildProduct(product, "prep-" + Key(progress.BatchId, stage.Id, product.Id), (_, _) => null);
             if (built is null) return Stop("preparation-product-unresolved");
             products.Add(built);

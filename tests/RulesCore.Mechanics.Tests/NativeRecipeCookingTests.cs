@@ -203,6 +203,145 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Equal(quirks, product.Quirks.Select(q => q.OccurrenceId).Distinct().Count());
     }
 
+
+    [Fact]
+    public void PersistentCookingUsesVerifiedAttendanceAndRecurringCosts()
+    {
+        var folder = Path.Combine(directory, "first-party-001");
+        Directory.CreateDirectory(Path.Combine(folder, "native"));
+        File.WriteAllText(Path.Combine(folder, "manifest.json"),
+            """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+        File.WriteAllText(Path.Combine(folder, "native", "competency.json"),
+            """{"id":"competency.cooking","name":"Cooking","kind":"competency"}""");
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(directory, "first-party-001"));
+        var recipe = Ref("staged-meal");
+        var grain = Ref("grain");
+        var dough = Ref("dough");
+        var batch = Guid.NewGuid().ToString("D");
+        NativeCraftingParticipant Actor(string id) => new(id, 0,
+            new(catalog.RulesetId, catalog.Fingerprint, new Dictionary<string,int>(), []),
+            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0, false) },
+            "actor-" + id);
+        var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint, "character", 0,
+            Guid.NewGuid(), new(Definition: recipe), ActivityId: "meal-activity",
+            ParticipantRevisions: [new("helper", 0)]);
+        var stages = new NativeCraftingRecipeStageDefinition[] {
+            new("prepare", [], Work: new(6, 6, AllowsUnattendedElapsed: true, AllowsCombinedLabor: true),
+                Materials: [new("grain", 2, new(Definitions: [grain]))],
+                Products: [new("dough", dough, 1, NativeCraftingProductKind.Intermediate)],
+                Pools: [new("fuel", "cook", "fuel", 1)],
+                Attendance: new("preparer", ContributionKey: "prepare")),
+            new("rest", ["prepare"])
+        };
+        var definition = new NativeCraftingRecipe(recipe, NativeRecipeCookingProcedure.ProcedureId,
+            [new("recurring-facility", new("facility", "kitchen", "cook"),
+                Phase: NativeCraftingRequirementPhase.Execution, PhaseKey: "period"),
+             new("prep-stage", new("facility", "station", "cook"),
+                Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "prepare"),
+             new("finish-gate", new("facility", "station", "cook"),
+                Phase: NativeCraftingRequirementPhase.Completion)],
+            new Dictionary<string, JsonElement> {
+                ["materials"] = Encode(new NativeCraftingMaterialRequirement[] { new("dough", 1, new(Definitions: [dough])) }),
+                ["products"] = Encode(new NativeCraftingRecipeProductDefinition[] {
+                    new("meal", Ref("meal"), 4, NativeCraftingProductKind.Final) }),
+                ["stages"] = Encode(stages)
+            });
+        var context = new NativeCraftingVerifiedContext(catalog.RulesetId, catalog.Fingerprint, "character", 0, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["character"] = Actor("character"), ["helper"] = Actor("helper") },
+            new Dictionary<string, NativeCraftingHolding> { ["grain"] = new("grain", grain, 2) },
+            new HashSet<Guid>(), [new("cook", "character"), new("preparer", "character"), new("preparer", "helper")],
+            ActivityId: "meal-activity",
+            Contributions: [new("root", "prepare", "preparer", "character", "c1"),
+                new("root", "prepare", "preparer", "helper", "c2")],
+            ResourcePools: [new("character", new("fuel", 3, 3, "none"), "pool-proof")]);
+        var handler = new NativeRecipeCookingProcedure(new Evidence("valid"));
+        NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
+        NativeCraftingPlan Execute(NativeRecipeCookingStageOperation operation, bool attend,
+            NativeCraftingMaterialAllocation[]? final = null, bool provide = true)
+        {
+            request = request with { OperationId = Guid.NewGuid(), ActivityRevision = context.Activity?.Revision };
+            context = context with { Inputs = [], Configuration = new Dictionary<string, JsonElement> {
+                ["allocations"] = Encode(final ?? []), ["batchId"] = Encode(batch),
+                ["stageOperation"] = Encode(operation) } };
+            var plan = Run();
+            for (var i = 0; provide && i < 5 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+            {
+                Assert.Empty(plan.Resources);
+                Assert.Empty(plan.Products);
+                Assert.Empty(plan.PoolChanges ?? []);
+                Assert.Null(plan.NextActivity);
+                var inputs = plan.RequiredInputs.Select(input => {
+                    var key = input.Key.Split('/').Last();
+                    var binding = input.Binding;
+                    var value = key == "stage-window" ? Encode(true) : Encode(new NativeCraftingRecipeAttendanceEvidence(
+                        attend ? [new(operation.Start, operation.End, true)] : []));
+                    var eventId = Guid.NewGuid().ToString("D");
+                    return new NativeCraftingVerifiedInput(input.InvocationId ?? "root", key, eventId,
+                        NativeCraftingInputOrigin.VerifiedEvent, value, binding?.ParticipantRole,
+                        binding?.CharacterId, binding?.ContributionKey, input.OccurrenceId, eventId, binding?.Context);
+                }).ToArray();
+                context = context with { Inputs = (context.Inputs ?? []).Concat(inputs).ToArray() };
+                plan = Run();
+            }
+            return plan;
+        }
+        void Commit(NativeCraftingPlan plan)
+        {
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            var holdings = context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+            foreach (var use in plan.Resources)
+                holdings[use.HoldingId] = holdings[use.HoldingId] with {
+                    AvailableQuantity = holdings[use.HoldingId].AvailableQuantity - use.ConsumedQuantity };
+            var remaining = (plan.PoolChanges ?? []).LastOrDefault()?.Change.Current ?? context.ResourcePools!.Single().Resource.Current;
+            context = context with { Activity = plan.NextActivity, Holdings = holdings,
+                ResourcePools = [new("character", new("fuel", 3, remaining, "none"), "pool-proof")],
+                CommittedOperations = context.CommittedOperations.Append(plan.Request.OperationId).ToHashSet(),
+                PriorInputEventUses = (context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray() };
+        }
+
+        var premature = Execute(new("rest", "p0", 0, 0, [], []), false);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, premature.Status);
+        var first = Execute(new("prepare", "p1", 0, 2, [], [new("fuel", "fuel-p1", "character", 1)]), true);
+        Assert.Single(first.PoolChanges!);
+        Assert.Empty(first.Resources);
+        Commit(first);
+        Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, Run().Status);
+
+        var interrupted = Execute(new("prepare", "p1", 2, 4, [], []), false);
+        Assert.Empty(interrupted.PoolChanges ?? []);
+        Assert.Empty(interrupted.Resources);
+        Commit(interrupted);
+        var pending = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2)],
+            [new("fuel", "fuel-p2", "character", 1)]), true, provide: false);
+        Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
+        Assert.Empty(pending.Resources);
+        Assert.Empty(pending.PoolChanges ?? []);
+        Assert.Null(pending.NextActivity);
+
+        var resumed = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2)],
+            [new("fuel", "fuel-p2", "character", 1)]), true);
+        Assert.Single(resumed.PoolChanges!);
+        Assert.Single(resumed.Resources);
+        Assert.Empty(resumed.Products);
+        var intermediate = Assert.Single(resumed.NextActivity!.Intermediates);
+        Commit(resumed);
+        var rest = Execute(new("rest", "p2", 6, 6, [], []), false);
+        Commit(rest);
+
+        var finish = Execute(new(null, "p2", 6, 6, [], []), false,
+            [new("dough", "dough-use", intermediate.Product.ProductId, 1, ProducerInvocationId: "root")]);
+        Assert.True(finish.Status == NativeCraftingPlanStatus.Resolved, finish.Outcome);
+        Assert.Equal(4L, Assert.Single(finish.Products).Quantity);
+        Assert.Single(finish.IntermediateUses!);
+        Assert.Empty(finish.NextActivity!.Intermediates);
+        Assert.Equal("closed", finish.NextActivity.Lifecycle);
+        Commit(finish);
+        Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, Run().Status);
+        var duplicate = Execute(new(null, "p3", 6, 6, [], []), false);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, duplicate.Status);
+        Assert.Empty(duplicate.Products);
+    }
+
     private sealed record Authority(NativeCraftingVerifiedContext Context, NativeCraftingRecipe Definition)
         : INativeCraftingAuthority
     {
@@ -231,6 +370,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
                     AdditionalBoons = Scenario == "additional-boons" ? 2 : 0 })).ToArray();
             return new(new("cooking-test", "recipe-cooking", pool, 8, 3), rules);
         }
+        public bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => true;
         public NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope,
             NativeCraftingMaterialAllocation allocation) => null;
     }

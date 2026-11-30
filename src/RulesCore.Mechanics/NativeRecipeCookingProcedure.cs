@@ -87,6 +87,7 @@ public interface INativeRecipeCookingEvidence
 /// Unsupported configuration is rejected rather than silently ignored.</summary>
 public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvidence evidence) : INativeCraftingProcedure
 {
+    private readonly INativeRecipeCookingEvidence _evidence = evidence;
     public const string ProcedureId = "recipe-cooking";
     public const string Cooking = "competency.cooking";
     private static readonly NativeCraftingProcedureDescriptor Definition = new(
@@ -181,7 +182,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
         NativeCraftingRequirementOccurrenceContext occurrence) =>
         requirement.MechanicKey is "knowledge" or "facility" && scope.Recipe is not null
-            ? evidence.Evaluate(scope, requirement, participants, occurrence) : new(null);
+            ? _evidence.Evaluate(scope, requirement, participants, occurrence) : new(null);
 
     public NativeCraftingStep Resolve(NativeCraftingScope scope)
     {
@@ -227,7 +228,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             return Stop("invalid-cooking-magic");
         if (magic is null)
         {
-            var ordinary = evidence.IsOrdinaryMeal(scope, products[0]);
+            var ordinary = _evidence.IsOrdinaryMeal(scope, products[0]);
             if (ordinary != true) return Stop("ordinary-meal-destination-unverified",
                 ordinary == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
         }
@@ -235,7 +236,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         {
             if (!NativeCraftingQualification.TryParseRarity(magic.Rarity, out var rarity))
                 return Stop("unknown-meal-rarity");
-            var destination = evidence.IsMagicalMeal(scope, products[0], rarity);
+            var destination = _evidence.IsMagicalMeal(scope, products[0], rarity);
             if (destination != true) return Stop("magical-meal-destination-unverified",
                 destination == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
             var gate = NativeCraftingQualification.Evaluate(new(magic.Rarity, training.Ranks, true, true));
@@ -243,7 +244,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
                 gate.Eligible == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
         }
         var materials = NativeCraftingRecipeMaterials.Plan(scope, requirements!, allocations,
-            allocation => evidence.MaterialFacts(scope, allocation));
+            allocation => _evidence.MaterialFacts(scope, allocation));
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "cooking-materials-unresolved", materials.Status);
         var essenceBindings = materials.Materials.Where(m => m.Definition.DefinitionId
@@ -283,7 +284,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         var outcome = savedOutcome ?? NativeCraftingOutcomes.Checkless();
         foreach (var check in checks)
         {
-            var result = ResolveCheck(scope, check, "final", 0);
+            var result = ResolveCheck(scope, check, "production", 0);
             if (result.Failure is not null) return result.Failure;
             if (result.Outcome is not null) outcome = result.Outcome;
         }
@@ -303,7 +304,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             if (!authored.Values.TryGetValue("quirkPool", out var poolValue))
                 return Stop("cooking-quirk-pool-required");
             var pool = poolValue.GetString()!;
-            var configuration = evidence.Quirks(scope, pool);
+            var configuration = _evidence.Quirks(scope, pool);
             if (configuration is null || configuration.Policy.Pool != pool)
                 return Stop("cooking-quirk-policy-unresolved");
             var resolved = NativeCraftingQuirks.Resolve(scope, product, outcome,
@@ -329,7 +330,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         var selected = NativeCraftingRecipeMaterials.SelectProperty(materials,
             use, values.Values["propertyId"].GetString()!, property.Id);
         return source is not null && !source.Reusable && selected is not null &&
-            evidence.MealPropertyApplicable(scope, source, selected, destination) == true ? selected : null;
+            _evidence.MealPropertyApplicable(scope, source, selected, destination) == true ? selected : null;
     }
 
     // Temporary procedure-local grade lookup pending the Enchanting-owned
