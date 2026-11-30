@@ -4,7 +4,7 @@
 
 ## Native data organization
 
-- **`data/rulesets/first-party-001/native/skills.json`** defines individual Skills, derived composite Skills, and specialized Perform/Profession entries.
+- **`data/rulesets/first-party-001/native/skills.json`** defines individual Skills, derived composite Skills, and specialized Perform entries.
 - **`data/rulesets/first-party-001/native/competencies.json`** defines native Competencies as **single learned capabilities**, each with its own proficiency and level. A competency does not contain a historical Craft skill and a separate tool proficiency.
 - **`data/rulesets/first-party-001/working/competencies.json`** contains only intermediate definitions still needed for ongoing design. It is not a permanent archive or a required representation of every retired identity.
 - **`data/conversions/skill-name-mappings.json`** retains earlier skill-name translations for source conversion, not native mechanical definitions.
@@ -13,9 +13,25 @@ The native JSON describes the Dorks & Dice ruleset rather than imposing the sour
 
 ## Skills
 
-The 81 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and Perform/Profession skill families.
+The 44 selected native Skills retain the existing composite and family structures. The former `skill.forgery` is represented solely by the native `competency.forgery`; no duplicate historical intermediate Skill is required. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
 
 A Skill has proficiency and level in character state. Its normal Ability-score interactions and any explicit composite calculations belong to the Skill mechanics. Those calculations are not automatically imposed on Competencies.
+
+The approved [supernatural skill consolidation](skill-supernatural-consolidation-20261129.md) folds Spellcraft into Arcana and Psicraft and Knowledge (Psionics) into Psionics. The retained skills govern knowledge, identification, analysis, and technical understanding, not casting or manifestation eligibility.
+
+The [approved retirements](skill-audit-approved-retirements-20261129.md) also remove Use Magic Device, Use Psionic Device, The Planes, Scry, Concentration, and Autohypnosis as Skill identities. Mental self-regulation remains a future feature-design consideration. Scrying and concentration remain supernatural procedures.
+
+The [approved Animal Handling consolidation](skill-animal-interaction-consolidation-20261129.md) retires Animal Empathy as a separate Skill and retains Wisdom for the combined capability. Animal training procedures are deferred.
+
+The [information acquisition review](skill-information-acquisition-review-20261129.md) retires Gather Information and clarifies the distinct scopes of Search and Investigation; their separation is subject to playtesting.
+
+The [communication and interpretation review](skill-communication-interpretation-review-20261129.md) retires Innuendo, Read Lips, and Decipher Script. Lip reading is retained as a specialized capability for future design; other applications use the appropriate existing mechanics.
+
+The [Appraise review](skill-appraise-review-20261129.md) retains Appraise as an Intelligence-based Skill for estimating commercial value, distinct from technical assessment, identification, and negotiation.
+
+The [orientation review](skill-orientation-review-20261129.md) retires Intuit Direction. Navigation and Cartography remain unchanged. The subsequent [Tracking review](skill-tracking-review-20261129.md) adds independent Wisdom-based Tracking and retains standalone Survival; harvesting remains unchanged.
+
+The [physical manipulation review](skill-physical-manipulation-review-20261129.md) renames Open Lock to Lockpicking without changing its stable ID. Ordinary Dexterity checks remain available when no specialized Skill applies.
 
 ## Competencies
 
@@ -39,9 +55,9 @@ For example:
 - **Ship construction:** uses applicable manufacturing methods and vessel-specific rules when they are reconciled. Shipmaking is not a standalone native proficiency/level. The superseded intermediate Shipmaking definition has been removed; *VoidSea* construction, repair, and progression remain deferred to a naval-system review.
 - **Smithing:** one competency, associated with Smith's Tools. Metal weapons and armor can use Smithing where appropriate, while items made using other materials or techniques use their applicable competencies. No universal weapon- or armor-specific advancement track is introduced.
 - **Forgery:** one competency, with Forgery Kit as associated equipment. There is no separate native `skill.forgery` advancement identity or an obligation to retain its intermediate definition.
-- **Open Lock:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Locksmithing or any other manufacturing competency.
+- **Lockpicking:** a Skill for opening locks without their intended keys, using suitable equipment. It does not confer Locksmithing or any other manufacturing competency.
 - **Trap disarming:** an activity using the relevant Skill, Competency, equipment, spell, or feature appropriate to the trap. Neither Trap Disarming nor a general Disable Device Skill constitutes a separate native advancement track.
-- **Thieves' Tools:** remain equipment, not a leveled competency. Their proficiency can be granted as a narrow, binary equipment qualification under the shared weapon/armor/shield/tool model. Possession, equipment proficiency, and the Open Lock Skill remain distinct; their check interaction has not yet been selected.
+- **Thieves' Tools:** remain equipment, not a leveled competency. Their proficiency can be granted as a narrow, binary equipment qualification under the shared weapon/armor/shield/tool model. Possession, equipment proficiency, and the Lockpicking Skill remain distinct; their check interaction has not yet been selected.
 
 ### Crafting-related Profession Skills consolidated
 
@@ -51,7 +67,7 @@ For example:
 - `skill.profession-cook` is retired in favor of `competency.cooking` and Cook's Utensils.
 - `skill.profession-herbalist` is retired in favor of `competency.herbalism` and the Herbalism Kit.
 
-The corresponding occupation is not an additional advancement track. Activities that are not the craft itself may use other appropriate Skills and rules. Other Profession specialties are not retired solely because their names resemble a craft: Apothecary, Tanner, and Scribe require specific activity mapping before a further decision, and the remaining Profession family must be reviewed on its merits.
+The corresponding occupation is not an additional advancement track. Activities that are not the craft itself may use other appropriate Skills and rules. The entire remaining Profession family and its 22 specialties are now retired by the [approved skill audit](skill-audit-approved-retirements-20261129.md). Use existing capabilities for the particular activity; no new Competency, occupation system, or universal conversion is introduced.
 
 These consolidations do not set competency level formulas, convert historical ranks, grant or require equipment proficiency automatically, or stack proficiency bonuses.
 
@@ -73,7 +89,7 @@ This mechanics slice is **not yet an end-to-end Character Sheet or crafting inte
 
 The established weapon and armor proficiency concept extends to a **single equipment proficiency qualification model** spanning weapon, armor, shield, and tool categories. An equipment proficiency is a scoped qualification granted by an applicable class, background, feature, or other approved rule; it is **not a second independently leveled Skill or Competency**. It is distinct from possessing equipment and from eligibility to attempt an activity. The mechanical consequence can differ by equipment category.
 
-This is deliberately narrower than treating every named tool as an advancing Competency. Equipment proficiency is available where explicitly granted and relevant; the existence of `associatedTools` on a Competency does **not** itself create or require separate tool proficiency. Smithing and Smith's Tools must not automatically become two advancement requirements. Thieves' Tools proficiency can coexist with the Open Lock Skill without merging their identities or creating a Trap Disarming track.
+This is deliberately narrower than treating every named tool as an advancing Competency. Equipment proficiency is available where explicitly granted and relevant; the existence of `associatedTools` on a Competency does **not** itself create or require separate tool proficiency. Smithing and Smith's Tools must not automatically become two advancement requirements. Thieves' Tools proficiency can coexist with the Lockpicking Skill without merging their identities or creating a Trap Disarming track.
 
 The native class data currently expresses weapon and armor grants, but the complete common equipment-proficiency representation and evaluator **have not been implemented or approved at the field/formula level**. Exact grant encoding, matching scope, prerequisites, effects on Skill/Competency checks, duplicate grants, and 5.x source-specific interactions remain for the general equipment/check reconciliation. Do not infer that all equipment categories share the same mechanical effect.
 

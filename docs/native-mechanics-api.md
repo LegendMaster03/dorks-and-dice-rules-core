@@ -11,6 +11,10 @@ The native mechanics API is authenticated and versioned. It evaluates the curren
 - The ordinary character projector accepts typed defense contributions as character-state inputs (including explicit manual values). The native formula validates recognized bounded components and calculates each supported defense profile, including condition effects. A missing independently certified equipment grant is not a calculation issue. The caller remains responsible for supplying actual applicable contributions; this contract does not automatically interpret item occurrences or invent missing effects.
 - Private-only `GET /catalog/rules` and `POST /catalog/resolve` support native identity search and batch resolution. The ordinary mechanics surface includes a narrower `GET /catalog/options` for permitted option discovery, not an unrestricted source browser.
 
+## Harvesting Skill identity
+
+Harvesting creature-type and resolved-table responses expose `skillKey` and `skillDisplayName` for the same catalog Skill used in both assessment (Intelligence) and carving (Dexterity). Only `skillKey` is authored in the harvesting procedure; `skillDisplayName` is resolved from the current Skill catalog. Helpers use proficiency in that Skill, not a manufacturing Competency. The creature mappings, DCs, roll modes, and helper contribution rules remain unchanged. Consumers should read these canonical fields rather than translate historical competency-shaped keys.
+
 ## Implemented route families
 
 The following paths are relative to the appropriate `/api/**/mechanics/v1` base:

@@ -17,13 +17,14 @@
       "id": "street-raised-formative-skill",
       "name": "Street-Raised Skill",
       "grantType": "skill-training",
-      "description": "Choose one Skill from Stealth, Sleight of Hand, Perception, Insight, or Survival, reflecting what you learned through formative urban life. Perception is a composite Skill; training it does not independently train Listen or Spot.",
+      "description": "Choose one Skill from Stealth, Sleight of Hand, Perception, Insight, Survival, or Tracking, reflecting what you learned through formative urban life. Perception is a composite Skill; training it does not independently train Listen or Spot.",
       "chooseOne": [
         "skill.stealth",
         "skill.sleight-of-hand",
         "skill.perception",
         "skill.insight",
-        "skill.survival"
+        "skill.survival",
+        "skill.tracking"
       ],
       "choiceCount": 1
     },

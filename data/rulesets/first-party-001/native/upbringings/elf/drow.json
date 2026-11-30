@@ -12,14 +12,23 @@
     },
     {
       "id": "subterranean-survival",
-      "description": "Gain +2 to Survival checks for underground navigation, tracking, foraging and identifying subterranean hazards. The activity must qualify, not merely the location.",
+      "description": "Gain +2 to Survival checks for underground navigation, foraging and identifying subterranean hazards. The activity must qualify, not merely the location.",
       "skill": "skill.survival",
       "bonus": 2,
       "scope": [
         "underground-navigation",
-        "underground-tracking",
         "underground-foraging",
         "subterranean-hazards"
+      ],
+      "stacksWithTraining": true
+    },
+    {
+      "id": "subterranean-tracking",
+      "description": "Gain +2 to Tracking checks for underground tracking. The activity must qualify, not merely the location.",
+      "skill": "skill.tracking",
+      "bonus": 2,
+      "scope": [
+        "underground-tracking"
       ],
       "stacksWithTraining": true
     }

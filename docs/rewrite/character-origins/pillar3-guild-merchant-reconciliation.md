@@ -1,5 +1,7 @@
 # Pillar 3 — Guild Merchant Background Reconciliation
 
+**Subsequent catalog decision:** The [information acquisition review](../skill-information-acquisition-review-20261129.md) retires Gather Information. Guild Merchant now grants Persuasion plus one choice of Insight or Appraise; the original three-option decision below is historical. All other grants remain unchanged.
+
 **Status:** Guild Merchant approved and authored as an independent native Background. The earlier proposal and unapproved alternatives are preserved as historical analysis; the final approved allocation appears below.
 
 **Ruleset:** `first-party-001`  

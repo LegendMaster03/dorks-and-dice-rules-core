@@ -851,28 +851,13 @@
         "/definition/weaponMasteryGrants"
       ]
     },
-    "skill.animal-empathy": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.appraise": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
+      "reconciliationDocument": "docs/rewrite/skill-appraise-review-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Owner-approved Appraise scope: valuation distinct from identification, technical workmanship, and negotiation; preserves historical governing ability and source mirror.",
       "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.autohypnosis": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.balance": {
@@ -891,31 +876,7 @@
         "/defaultAbility"
       ]
     },
-    "skill.concentration": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.decipher-script": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.escape-artist": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.gather-information": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
       "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
@@ -931,31 +892,7 @@
         "/defaultAbility"
       ]
     },
-    "skill.innuendo": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.intuit-direction": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.jump": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.knowledge-psionics": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
       "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
@@ -980,35 +917,22 @@
       ]
     },
     "skill.open-lock": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
+      "reconciliationDocument": "docs/rewrite/skill-physical-manipulation-review-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Owner-approved display-name change to Lockpicking; document the existing nondestructive lock-opening scope and preserve the stable identity and governing ability.",
       "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.psicraft": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description",
+        "/name"
       ]
     },
     "skill.psionics": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
+      "reconciliationDocument": "docs/rewrite/skill-supernatural-consolidation-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Owner-approved consolidation of overlapping supernatural knowledge and technical understanding; preserve the historical working mirror.",
       "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.read-lips": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.ride": {
@@ -1019,28 +943,13 @@
         "/defaultAbility"
       ]
     },
-    "skill.scry": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.search": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
+      "reconciliationDocument": "docs/rewrite/skill-information-acquisition-review-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Owner-approved clarification of evidence acquisition versus evidence interpretation, with separation retained provisionally for playtesting.",
       "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
-    "skill.spellcraft": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
+        "/defaultAbility",
+        "/description"
       ]
     },
     "skill.spot": {
@@ -1059,14 +968,6 @@
         "/defaultAbility"
       ]
     },
-    "skill.the-planes": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.tumble": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
@@ -1075,20 +976,36 @@
         "/defaultAbility"
       ]
     },
-    "skill.use-magic-device": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
+    "skill.arcana": {
+      "reconciliationDocument": "docs/rewrite/skill-supernatural-consolidation-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Owner-approved consolidation of overlapping supernatural knowledge and technical understanding; preserve the historical working mirror.",
       "changedPaths": [
-        "/defaultAbility"
+        "/description/0"
       ]
     },
-    "skill.use-psionic-device": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
+    "skill.animal-handling": {
+      "reconciliationDocument": "docs/rewrite/skill-animal-interaction-consolidation-20261129.md",
       "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
+      "reason": "Owner-approved consolidation of overlapping animal interpretation and influence capabilities; preserve historical source mirror.",
       "changedPaths": [
-        "/defaultAbility"
+        "/description/0"
+      ]
+    },
+    "skill.investigation": {
+      "reconciliationDocument": "docs/rewrite/skill-information-acquisition-review-20261129.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Owner-approved clarification of evidence acquisition versus evidence interpretation, with separation retained provisionally for playtesting.",
+      "changedPaths": [
+        "/description/0"
+      ]
+    },
+    "skill.survival": {
+      "sourceWorkingStatus": "provisional",
+      "reconciliationDocument": "docs/rewrite/skill-tracking-review-20261129.md",
+      "reason": "Owner-approved independent Tracking skill owns physical evidence of movement; Survival retains other wilderness applications and existing harvesting use.",
+      "changedPaths": [
+        "/description/0"
       ]
     }
   },

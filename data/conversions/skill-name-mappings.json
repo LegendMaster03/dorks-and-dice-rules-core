@@ -54,8 +54,20 @@
       "nativeSkill": "skill.psionics"
     },
     {
-      "externalName": "Knowledge (the planes)",
-      "nativeSkill": "skill.the-planes"
+      "externalName": "Spellcraft",
+      "nativeSkill": "skill.arcana"
+    },
+    {
+      "externalName": "Psicraft",
+      "nativeSkill": "skill.psionics"
+    },
+    {
+      "externalName": "Animal Empathy",
+      "nativeSkill": "skill.animal-handling"
+    },
+    {
+      "externalName": "Open Lock",
+      "nativeSkill": "skill.open-lock"
     }
   ]
 }

@@ -1,5 +1,7 @@
 # Character Origins — Pillar 3: Life Experiences
 
+**Subsequent catalog decision:** The [information acquisition review](skill-information-acquisition-review-20261129.md) retires Gather Information. Guild Merchant now grants Persuasion plus one choice of Insight or Appraise; the original three-option decision below is historical. All other grants remain unchanged.
+
 **Status:** Initial repository/source audit and **unapproved design recommendations**. No Pillar 3 grants or benefit allocations are newly approved by this document.
 **Branch:** `feature/character-origins-pillar3-life-experiences`, based on `main` at `d5a2b15b7ae2bd88ae9e47a5ddfad01d481623bb` (PR #130).
 **Ruleset:** `first-party-001`

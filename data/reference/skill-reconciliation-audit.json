@@ -9,8 +9,8 @@
     },
     {
       "name": "Animal Empathy",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.animal-empathy"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.animal-handling"
     },
     {
       "name": "Appraise",
@@ -34,8 +34,8 @@
     },
     {
       "name": "Concentration",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.concentration"
+      "disposition": "task-specific-resolution",
+      "scope": "casting-and-maintenance-check"
     },
     {
       "name": "Craft",
@@ -43,8 +43,9 @@
     },
     {
       "name": "Decipher Script",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.decipher-script"
+      "disposition": "task-specific-resolution",
+      "scope": "linguistic-interpretation-by-method",
+      "notes": "Use applicable language proficiency, knowledge, and Investigation; no automatic translation of unknown languages."
     },
     {
       "name": "Diplomacy",
@@ -76,8 +77,9 @@
     },
     {
       "name": "Gather Information",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.gather-information"
+      "disposition": "task-specific-resolution",
+      "scope": "information-acquisition-by-method",
+      "notes": "Resolve the chosen approach using existing applicable capabilities; no generic replacement or automatic rank conversion."
     },
     {
       "name": "Handle Animal",
@@ -96,8 +98,9 @@
     },
     {
       "name": "Innuendo",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.innuendo"
+      "disposition": "task-specific-resolution",
+      "scope": "covert-communication-by-method",
+      "notes": "Resolve sending and interpreting hidden meaning using applicable interpersonal, language, code knowledge or investigative mechanics."
     },
     {
       "name": "Intimidate",
@@ -106,8 +109,9 @@
     },
     {
       "name": "Intuit Direction",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.intuit-direction"
+      "disposition": "task-specific-resolution",
+      "scope": "orientation-by-method",
+      "notes": "Use existing applicable orientation mechanics; exceptional directional awareness remains a potential feature or characteristic. Survival and navigation design deferred."
     },
     {
       "name": "Jump",
@@ -126,9 +130,9 @@
     },
     {
       "name": "Open Lock",
-      "disposition": "native-skill",
+      "disposition": "import-alias",
       "scope": "opening-locks-without-intended-keys",
-      "notes": "Open Lock remains a native Skill; Thieves' Tools are equipment. 5.x tool proficiency effects require explicit reconciliation without creating a second independently advancing competency.",
+      "notes": "Historical Open Lock maps to the native Lockpicking Skill (stable ID skill.open-lock). Thieves' Tools remain equipment, and Locksmithing remains a separate manufacturing Competency.",
       "nativeSkill": "skill.open-lock"
     },
     {
@@ -143,13 +147,14 @@
     },
     {
       "name": "Profession",
-      "disposition": "native-skill-family",
-      "nativeSkill": "skill.profession"
+      "disposition": "task-specific-resolution",
+      "scope": "occupation-context-use-relevant-capabilities"
     },
     {
       "name": "Read Lips",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.read-lips"
+      "disposition": "task-specific-resolution",
+      "scope": "specialized-capability-deferred",
+      "notes": "Preserve lip reading for future qualification, feature or characteristic design; visual awareness alone does not confer it."
     },
     {
       "name": "Ride",
@@ -158,8 +163,8 @@
     },
     {
       "name": "Scry",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.scry"
+      "disposition": "task-specific-resolution",
+      "scope": "supernatural-effect-procedure"
     },
     {
       "name": "Search",
@@ -177,8 +182,8 @@
     },
     {
       "name": "Spellcraft",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.spellcraft"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.arcana"
     },
     {
       "name": "Spot",
@@ -197,8 +202,8 @@
     },
     {
       "name": "Use Magic Device",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.use-magic-device"
+      "disposition": "task-specific-resolution",
+      "scope": "item-specific-capability-and-activation"
     },
     {
       "name": "Use Rope",
@@ -212,23 +217,30 @@
     },
     {
       "name": "Autohypnosis",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.autohypnosis"
+      "disposition": "task-specific-resolution",
+      "scope": "saving-throws-and-condition-procedures",
+      "notes": "Mental self-regulation is retained as a future feature design concept, not a separate advancement track or automatic saving throw substitute."
     },
     {
       "name": "Knowledge (Psionics)",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.knowledge-psionics"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.psionics"
     },
     {
       "name": "Psicraft",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.psicraft"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.psionics"
     },
     {
       "name": "Use Psionic Device",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.use-psionic-device"
+      "disposition": "task-specific-resolution",
+      "scope": "item-specific-capability-and-activation"
+    },
+    {
+      "name": "Knowledge (the planes)",
+      "disposition": "task-specific-resolution",
+      "scope": "planar-knowledge-by-subject",
+      "notes": "Arcana, Religion, Nature, History or other relevant capability; no universal rank conversion."
     }
   ]
 }

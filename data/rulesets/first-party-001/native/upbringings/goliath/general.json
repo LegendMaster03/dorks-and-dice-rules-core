@@ -14,12 +14,13 @@
     {
       "id": "clan-training",
       "name": "Clan Training",
-      "description": "Choose one Skill training from Athletics, Insight, or Survival. Training in composite Athletics does not automatically train its independently ranked Climb, Jump, or Swim components.",
+      "description": "Choose one Skill training from Athletics, Insight, Survival, or Tracking. Training in composite Athletics does not automatically train its independently ranked Climb, Jump, or Swim components.",
       "grantType": "skill-training",
       "chooseOne": [
         "skill.athletics",
         "skill.insight",
-        "skill.survival"
+        "skill.survival",
+        "skill.tracking"
       ],
       "choiceCount": 1,
       "doesNotAutomaticallyTrainChildSkills": true
