@@ -23,7 +23,8 @@ public sealed class NativeCraftingFramework
         NativeCraftingPlan Stop(NativeCraftingPlanStatus status, string reason) =>
             new(1, request, null, status, reason, [], [], [], []);
         if (request.RulesetId != _catalog.RulesetId || request.Fingerprint != _catalog.Fingerprint ||
-            !Id(request.CharacterId) || !Id(request.RecipeId) || request.StateRevision < 0 ||
+            !Id(request.CharacterId) || !Id(request.RecipeId) || !Id(request.RecipeRevision) ||
+            (request.ActivityId is not null && !Id(request.ActivityId)) || request.StateRevision < 0 ||
             request.OperationId == Guid.Empty)
             return Stop(NativeCraftingPlanStatus.Unresolved, "invalid-or-stale-request");
         var context = _authority.Load(request);
@@ -33,9 +34,19 @@ public sealed class NativeCraftingFramework
             return Stop(NativeCraftingPlanStatus.Unresolved, "authority-unavailable");
         if (context.CommittedOperations.Contains(request.OperationId))
             return Stop(NativeCraftingPlanStatus.AlreadyCommitted, "operation-already-committed");
-        if (context.StateRevision != request.StateRevision)
+        if (context.StateRevision != request.StateRevision || context.ActivityId != request.ActivityId)
             return Stop(NativeCraftingPlanStatus.Unresolved, "state-revision-mismatch");
 
+        if (context.Participants.Any(p => !Id(p.Key) || !Id(p.Value.CharacterId) ||
+            p.Value.StateRevision < 0 || p.Value.Character.RulesetId != request.RulesetId ||
+            p.Value.Character.Fingerprint != request.Fingerprint ||
+            (p.Value.CharacterId == request.CharacterId && p.Value.StateRevision != request.StateRevision)))
+            return Stop(NativeCraftingPlanStatus.Unresolved, "participant-context-mismatch");
+        if (context.Inputs is { } inputs && (inputs.Count > 512 ||
+            inputs.Any(i => !Id(i.InvocationId) || !Id(i.Key) || !Id(i.EvidenceId) ||
+                !Enum.IsDefined(i.Origin) || i.Value.ValueKind == System.Text.Json.JsonValueKind.Undefined) ||
+            inputs.Select(i => (i.InvocationId, i.Key)).Distinct().Count() != inputs.Count))
+            return Stop(NativeCraftingPlanStatus.Unresolved, "input-evidence-invalid");
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var active = new HashSet<string>(StringComparer.Ordinal);
         var evidence = new List<NativeCraftingInvocationEvidence>();
@@ -52,15 +63,21 @@ public sealed class NativeCraftingFramework
         NativeCraftingStep Invoke(NativeCraftingInvocation invocation,
             NativeCraftingProcedureDescriptor? parent)
         {
-            if (!Id(invocation.Id) || !Id(invocation.RecipeId) ||
+            if (failure is not null) return failure;
+            if (!Id(invocation.Id) || !Id(invocation.RecipeId) || !Id(invocation.RecipeRevision) ||
                 visited.Count >= 128 || active.Count >= 16 || !visited.Add(invocation.Id))
                 return Fail("duplicate-or-excessive-invocation");
             var recipe = _authority.GetRecipe(context, invocation.RecipeId);
             if (recipe is null || !ReferenceValid(recipe.Reference) ||
-                recipe.Reference.DefinitionId != invocation.RecipeId ||
+                recipe.Reference.DefinitionId != invocation.RecipeId || recipe.Reference.Revision != invocation.RecipeRevision ||
                 !_procedures.TryGetValue(recipe.ProcedureId, out var procedure))
                 return Fail("recipe-or-procedure-unavailable");
             var descriptor = procedure.Descriptor;
+            if (parent is null && descriptor.Execution == NativeCraftingExecutionKind.Persistent && request.ActivityId is null)
+                return Fail("persistent-activity-id-required");
+            if (descriptor.RequiredParticipantRoles?.Any(role => !descriptor.ParticipantRoles.Contains(role) ||
+                !context.Participants.ContainsKey(role)) == true)
+                return Fail("required-participant-unavailable");
             if (parent is not null && !parent.ChildProcedures.Contains(descriptor.Id))
                 return Fail("composition-not-permitted");
             if (!active.Add(descriptor.Id))
@@ -76,7 +93,7 @@ public sealed class NativeCraftingFramework
                 if (substitutions.Keys.Any(k => !recipe.Requirements.Any(r => r.Id == k)) ||
                     (parent is null && substitutions.Count != 0))
                     return Fail("invalid-substitution");
-                var scope = new NativeCraftingScope(_catalog, context, recipe, invocation,
+                var scope = new NativeCraftingScope(_catalog, context, recipe, invocation, descriptor,
                     child => Invoke(child, descriptor));
                 var requirementEvidence = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var requirement in recipe.Requirements)
@@ -124,8 +141,9 @@ public sealed class NativeCraftingFramework
                 // Composition is available only during Resolve, never while
                 // evaluating requirements.
                 scope.EnableComposition();
-                var step = procedure.Resolve(scope);
-                scope.DisableComposition();
+                NativeCraftingStep step;
+                try { step = procedure.Resolve(scope); }
+                finally { scope.DisableComposition(); }
                 if (failure is not null) return failure;
                 if (step.Status == NativeCraftingPlanStatus.NeedsInput)
                 {
@@ -148,6 +166,10 @@ public sealed class NativeCraftingFramework
                 if (step.Products.Count > 128 || step.Resources.Count > 128 ||
                     step.Products.Any(p => !Id(p.ProductId) || !ReferenceValid(p.Definition) ||
                         p.Quantity <= 0 || !Enum.IsDefined(p.Kind) ||
+                        !ValidProperties(p.Properties) || p.Quirks.Count > 128 ||
+                        p.Quirks.Select(q => q.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != p.Quirks.Count ||
+                        p.Quirks.Any(q => !Id(q.OccurrenceId) || !ReferenceValid(q.Definition) ||
+                            !Id(q.OriginKind) || !Id(q.OriginId) || !ValidProperties(q.Properties)) ||
                         (p.Kind == NativeCraftingProductKind.Recovery && !Id(p.RecoverySourceId))) ||
                     step.Products.Select(p => p.ProductId).Distinct(StringComparer.Ordinal).Count() != step.Products.Count)
                     return Fail("invalid-product-or-resource");
@@ -174,7 +196,7 @@ public sealed class NativeCraftingFramework
             finally { active.Remove(descriptor.Id); }
         }
 
-        var root = Invoke(new("root", request.RecipeId), null);
+        var root = Invoke(new("root", request.RecipeId, request.RecipeRevision), null);
         var result = failure ?? root;
         var resolved = result.Status == NativeCraftingPlanStatus.Resolved;
         // Only the root chooses which child/intermediate products become
@@ -183,9 +205,14 @@ public sealed class NativeCraftingFramework
             evidence.ToArray(), resolved ? uses.ToArray() : [],
             resolved ? root.Products.ToArray() : [],
             result.Status == NativeCraftingPlanStatus.NeedsInput ? pending.ToArray() : [],
-            context.ActivityState, resolved ? root.NextState : null);
+            context.ActivityState, resolved ? root.NextState : null,
+            context.Participants.OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => new NativeCraftingParticipantRevision(p.Key, p.Value.CharacterId, p.Value.StateRevision)).ToArray());
     }
 
+    private static bool ValidProperties(IReadOnlyList<NativeCraftingProperty> properties) =>
+        properties.Count <= 128 && properties.Select(p => p.PropertyId).Distinct(StringComparer.Ordinal).Count() == properties.Count &&
+        properties.All(p => Id(p.PropertyId) && ReferenceValid(p.Definition) && Id(p.SourceOccurrenceId));
     private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 200;
     private static bool ReferenceValid(NativeCraftingReference? value) =>
         value is not null && Id(value.DefinitionId) && Id(value.SourceId) && Id(value.Revision);
@@ -195,21 +222,25 @@ public sealed class NativeCraftingScope
 {
     private readonly Func<NativeCraftingInvocation, NativeCraftingStep> _invoke;
     private bool _compositionEnabled;
+    private readonly NativeCraftingProcedureDescriptor _descriptor;
     internal NativeCraftingScope(NativeCatalogSnapshot catalog, NativeCraftingVerifiedContext context,
         NativeCraftingRecipe recipe, NativeCraftingInvocation invocation,
-        Func<NativeCraftingInvocation, NativeCraftingStep> invoke)
+        NativeCraftingProcedureDescriptor descriptor, Func<NativeCraftingInvocation, NativeCraftingStep> invoke)
     {
         Catalog = catalog;
         Context = context;
         Recipe = recipe;
         Invocation = invocation;
         _invoke = invoke;
+        _descriptor = descriptor;
     }
 
     public NativeCatalogSnapshot Catalog { get; }
     public NativeCraftingVerifiedContext Context { get; }
     public NativeCraftingRecipe Recipe { get; }
     public NativeCraftingInvocation Invocation { get; }
+    public NativeCraftingVerifiedInput? GetInput(string key) => _descriptor.InputKeys.Contains(key)
+        ? Context.Inputs?.SingleOrDefault(i => i.InvocationId == Invocation.Id && i.Key == key) : null;
     internal void EnableComposition() => _compositionEnabled = true;
     internal void DisableComposition() => _compositionEnabled = false;
     public NativeCraftingStep Invoke(NativeCraftingInvocation child) =>

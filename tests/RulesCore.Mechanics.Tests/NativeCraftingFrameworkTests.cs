@@ -21,7 +21,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "native", "class.json"),
             """{"id":"class.demo","name":"Demo","kind":"class"}""");
         _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
-        _request = new(_catalog.RulesetId, _catalog.Fingerprint, "character", 4, Guid.NewGuid(), "root-recipe");
+        _request = new(_catalog.RulesetId, _catalog.Fingerprint, "character", 4, Guid.NewGuid(), "root-recipe", "v1");
         _authority = new(new(_request.RulesetId, _request.Fingerprint, "character", 4, "verified-context",
             new Dictionary<string, NativeCraftingParticipant> {
                 ["crafter"] = new("character", 4, new(_request.RulesetId, _request.Fingerprint,
@@ -72,7 +72,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             _ => Done([new("child-use", "ore", 1)], [Product("child-intermediate", NativeCraftingProductKind.Intermediate)]));
         var root = Procedure("forging", NativeCraftingSubsystem.Manufacturing, scope =>
         {
-            var result = scope.Invoke(new("enchant", "child-recipe",
+            var result = scope.Invoke(new("enchant", "child-recipe", "v1",
                 new Dictionary<string, string> { ["qualification"] = "forge-context" }));
             Assert.Equal("child-intermediate", Assert.Single(result.Products).ProductId);
             return Done([new("root-use", "ore", 1)], [Product("final")]);
@@ -109,14 +109,14 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         Recipe("child-recipe", "enchanting");
         var child = Procedure("enchanting", NativeCraftingSubsystem.Enchanting, scope =>
         {
-            if (mode == "cycle") scope.Invoke(new("cycle", "root-recipe"));
+            if (mode == "cycle") scope.Invoke(new("cycle", "root-recipe", "v1"));
             return Done([new("shared-use", "ore", 1)], []);
         }, ["forging"]);
         var root = Procedure("forging", NativeCraftingSubsystem.Manufacturing, scope =>
         {
-            scope.Invoke(new("child", "child-recipe", mode == "unapproved-substitution"
+            scope.Invoke(new("child", "child-recipe", "v1", mode == "unapproved-substitution"
                 ? new Dictionary<string, string> { ["unknown"] = "unknown" } : null));
-            if (mode == "duplicate") scope.Invoke(new("child", "child-recipe"));
+            if (mode == "duplicate") scope.Invoke(new("child", "child-recipe", "v1"));
             return Done([new(mode == "duplicate-use" ? "shared-use" : "root-use", "ore",
                 mode == "overdraw" ? 2 : 1)], [Product("final")]);
         }, ["enchanting"]);
@@ -137,6 +137,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             framework.Resolve(_request with { Fingerprint = "stale" }).Status);
         Assert.Equal(NativeCraftingPlanStatus.Unresolved,
             framework.Resolve(_request with { StateRevision = 3 }).Status);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved,
+            framework.Resolve(_request with { RecipeRevision = "stale" }).Status);
         _authority.Context = _authority.Context with { CommittedOperations = new HashSet<Guid> { _request.OperationId } };
         var replay = framework.Resolve(_request);
         Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, replay.Status);
@@ -149,7 +151,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     [InlineData("arbitrary", NativeCraftingPlanStatus.Unresolved)]
     public void PersistentTransitionMustBeDeclared(string next, NativeCraftingPlanStatus expected)
     {
-        _authority.Context = _authority.Context with { ActivityState = "started" };
+        _authority.Context = _authority.Context with { ActivityState = "started", ActivityId = "activity" };
         Recipe("root-recipe", "manufacturing");
         var procedure = Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing,
             _ => Done([], []) with { NextState = next });
@@ -157,9 +159,28 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             Execution = NativeCraftingExecutionKind.Persistent,
             Transitions = [new("started", "prepared")]
         }};
-        var result = Run(procedure);
+        var result = new NativeCraftingFramework(_catalog, _authority, [procedure])
+            .Resolve(_request with { ActivityId = "activity" });
         Assert.Equal(expected, result.Status);
         Assert.Equal(expected == NativeCraftingPlanStatus.Resolved ? next : null, result.NextState);
+    }
+
+    [Fact]
+    public void ResumedCheckUsesNativeRollResolutionAndDistinguishesManualEvidence()
+    {
+        Recipe("root-recipe", "manufacturing");
+        _authority.Context = _authority.Context with { Inputs = [new("root", "roll", "manual-die", NativeCraftingInputOrigin.ManualAdjudication, JsonSerializer.SerializeToElement(12))] };
+        var plan = Run(Procedure("manufacturing", NativeCraftingSubsystem.Manufacturing, scope =>
+        {
+            var input = scope.GetInput("roll");
+            Assert.NotNull(input);
+            Assert.Equal(NativeCraftingInputOrigin.ManualAdjudication, input.Origin);
+            Assert.Null(scope.GetInput("unsupported"));
+            var roll = NativeRolls.Resolve(NativeRollMode.Normal, input.Value.GetInt32());
+            Assert.Equal(12, roll.Selected);
+            return Done([], [Product("final")]);
+        }));
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
     }
 
     private void Recipe(string id, string procedure, IReadOnlyList<NativeCraftingRequirement>? requirements = null) =>

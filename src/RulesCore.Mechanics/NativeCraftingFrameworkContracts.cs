@@ -20,7 +20,8 @@ public sealed record NativeCraftingProcedureDescriptor(
     IReadOnlySet<string> RequirementKeys, IReadOnlySet<string> ParameterKeys,
     IReadOnlySet<string> ParticipantRoles, IReadOnlySet<string> InputKeys,
     IReadOnlySet<string> SubstitutableRequirementKeys, IReadOnlySet<string> ChildProcedures,
-    IReadOnlyList<NativeCraftingTransition> Transitions);
+    IReadOnlyList<NativeCraftingTransition> Transitions,
+    IReadOnlySet<string>? RequiredParticipantRoles = null);
 public sealed record NativeCraftingRecipe(
     NativeCraftingReference Reference, string ProcedureId,
     IReadOnlyList<NativeCraftingRequirement> Requirements,
@@ -30,6 +31,8 @@ public sealed record NativeCraftingRecipe(
 // table definitions. No separate inventory, effect or progression catalog.
 public sealed record NativeCraftingProperty(string PropertyId, NativeCraftingReference Definition,
     string SourceOccurrenceId, JsonElement? Value = null);
+public sealed record NativeCraftingQuirkDefinition(NativeCraftingReference Reference,
+    IReadOnlyList<NativeCraftingReference> EffectDefinitions);
 public sealed record NativeCraftingQuirkOccurrence(string OccurrenceId,
     NativeCraftingReference Definition, string OriginKind, string OriginId,
     IReadOnlyList<NativeCraftingProperty> Properties);
@@ -45,16 +48,22 @@ public sealed record NativeCraftingResourceUse(string UseId, string HoldingId,
     long ConsumedQuantity, long RetainedQuantity = 0);
 
 public sealed record NativeCraftingRequest(string RulesetId, string Fingerprint,
-    string CharacterId, long StateRevision, Guid OperationId, string RecipeId);
+    string CharacterId, long StateRevision, Guid OperationId, string RecipeId,
+    string RecipeRevision, string? ActivityId = null);
 public sealed record NativeCraftingParticipant(string CharacterId, long StateRevision,
     NativeCharacterRequest Character, IReadOnlyDictionary<string, NativeCompetencyTrainingState> Competencies);
 public sealed record NativeCraftingVerifiedContext(string RulesetId, string Fingerprint,
     string CharacterId, long StateRevision, string AuthorityEvidenceId,
     IReadOnlyDictionary<string, NativeCraftingParticipant> Participants,
     IReadOnlyDictionary<string, NativeCraftingHolding> Holdings,
-    IReadOnlySet<Guid> CommittedOperations, string? ActivityState = null);
-public sealed record NativeCraftingInvocation(string Id, string RecipeId,
+    IReadOnlySet<Guid> CommittedOperations, string? ActivityState = null,
+    string? ActivityId = null, IReadOnlyList<NativeCraftingVerifiedInput>? Inputs = null);
+public sealed record NativeCraftingInvocation(string Id, string RecipeId, string RecipeRevision,
     IReadOnlyDictionary<string, string>? Substitutions = null);
+public enum NativeCraftingInputOrigin { VerifiedEvent, VerifiedChoice, ManualAdjudication }
+public sealed record NativeCraftingVerifiedInput(string InvocationId, string Key,
+    string EvidenceId, NativeCraftingInputOrigin Origin, JsonElement Value);
+public sealed record NativeCraftingParticipantRevision(string Role, string CharacterId, long StateRevision);
 public sealed record NativeCraftingInput(string Key, string Kind, string? Prompt = null);
 public sealed record NativeCraftingRequirementDecision(bool? Satisfied, string? EvidenceId = null);
 public sealed record NativeCraftingStep(
@@ -74,7 +83,8 @@ public sealed record NativeCraftingPlan(
     IReadOnlyList<NativeCraftingResourceUse> Resources,
     IReadOnlyList<NativeCraftingProduct> Products,
     IReadOnlyList<NativeCraftingInput> RequiredInputs,
-    string? PreviousState = null, string? NextState = null);
+    string? PreviousState = null, string? NextState = null,
+    IReadOnlyList<NativeCraftingParticipantRevision>? ParticipantRevisions = null);
 
 // Implemented by the character/table-owning host, not by client DTOs.
 // Load must independently check access and resolve exact revisions, receipts,
