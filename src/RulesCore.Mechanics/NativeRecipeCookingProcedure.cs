@@ -223,6 +223,11 @@ public sealed class NativeRecipeCookingProcedure(INativeRecipeCookingEvidence ev
                 essenceBindings[0].Allocation.ProducerInvocationId is not null)
                 return Stop("exact-cooking-essence-required");
             var binding = essenceBindings[0];
+            var requirement = requirements!.Single(r => r.Id == magic.EssenceRequirementId);
+            var selector = binding.Allocation.OptionId == "default" ? requirement.Default :
+                requirement.Alternatives![binding.Allocation.OptionId];
+            if (selector.Definitions?.Contains(binding.Definition) != true)
+                return Stop("exact-cooking-essence-definition-required");
             // Material planning already binds the exact authorized reference
             // and quantity. Native catalog identity validates the grade.
             var grade = NativeEssenceGrade(scope.Catalog, binding.Definition);
