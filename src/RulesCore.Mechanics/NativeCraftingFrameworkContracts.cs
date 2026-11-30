@@ -60,12 +60,14 @@ public sealed record NativeCraftingQuirkDefinition(NativeCraftingReference Refer
     IReadOnlyList<NativeCraftingReference> EffectDefinitions);
 public sealed record NativeCraftingQuirkOccurrence(string OccurrenceId,
     NativeCraftingReference Definition, string OriginKind, string OriginId,
-    IReadOnlyList<NativeCraftingProperty> Properties);
+    IReadOnlyList<NativeCraftingProperty> Properties, string? ProducerReceiptId = null);
 public sealed record NativeCraftingProduct(string ProductId, NativeCraftingReference Definition,
     long Quantity, NativeCraftingProductKind Kind,
     IReadOnlyList<NativeCraftingProperty> Properties,
     IReadOnlyList<NativeCraftingQuirkOccurrence> Quirks,
-    string? RecoverySourceId = null);
+    string? RecoverySourceId = null,
+    IReadOnlyList<NativeCraftingProductionReceipt>? ProductionReceipts = null,
+    IReadOnlyList<string>? ApplicableAllowanceReceiptIds = null);
 public sealed record NativeCraftingHolding(string HoldingId, NativeCraftingReference Definition,
     long AvailableQuantity);
 // Retained quantity is a subset of consumed quantity, not a second deduction.

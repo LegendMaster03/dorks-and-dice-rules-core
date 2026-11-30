@@ -6,13 +6,8 @@ namespace RulesCore.Mechanics;
 /// <summary>Source-supported provisional Enchanting balance, not a rarity rule.
 /// The caller supplies exact independently authorized source/revision references;
 /// this class validates their native catalog identities, never display names.</summary>
-public static class NativeEnchantingEssence
+public static class NativeCraftingEssenceIdentity
 {
-    public const string ProvisionalPolicyId = "enchanting.essence-allowance.provisional-v1";
-    public static IReadOnlyList<NativeCraftingPotencyBand> ProvisionalAllowance { get; } =
-        Array.AsReadOnly<NativeCraftingPotencyBand>([
-            new(0, 0), new(1, 1), new(2, 2), new(3, 3), new(4, 3), new(5, 3)]);
-
     public static int? NativePotency(NativeCatalogSnapshot catalog, NativeCraftingReference reference)
     {
         if (!NativeCraftingQuirks.ValidReference(reference) ||
@@ -31,6 +26,17 @@ public static class NativeEnchantingEssence
             _ => null
         };
     }
+
+}
+
+public static class NativeEnchantingEssence
+{
+    public const string ProvisionalPolicyId = "enchanting.essence-allowance.provisional-v1";
+    public static IReadOnlyList<NativeCraftingPotencyBand> ProvisionalAllowance { get; } =
+        Array.AsReadOnly<NativeCraftingPotencyBand>([
+            new(0, 0), new(1, 1), new(2, 2), new(3, 3), new(4, 3), new(5, 3)]);
+    public static int? NativePotency(NativeCatalogSnapshot catalog, NativeCraftingReference reference) =>
+        NativeCraftingEssenceIdentity.NativePotency(catalog, reference);
 
     /// <summary>Read-only qualification against the provisional resource view.
     /// Null holding and zero quantity express an explicitly authored essence-free

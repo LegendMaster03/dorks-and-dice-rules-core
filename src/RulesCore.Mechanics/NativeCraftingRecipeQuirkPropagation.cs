@@ -110,8 +110,10 @@ public static class NativeCraftingRecipeQuirkPropagation
                 Quirks = [.. target.Quirks, quirk],
                 Properties = [.. target.Properties, .. mirrors]
             };
-            if (!validateQuirkProduct(proposed)) return Fail("quirk-propagation-product-unresolved");
-            resolved[rule.OutputId] = proposed;
+            var withReceipt = NativeCraftingProvenance.TransferOccurrence(product, quirk, proposed);
+            if (withReceipt is null || !validateQuirkProduct(withReceipt))
+                return Fail("quirk-propagation-product-unresolved");
+            resolved[rule.OutputId] = withReceipt;
         }
         return new(NativeCraftingPlanStatus.Resolved, resolved);
     }

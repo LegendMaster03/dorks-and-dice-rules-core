@@ -381,7 +381,7 @@ public sealed class NativeCraftingFramework
                 if (substitutions.Keys.Any(k => !requirements.Any(r => r.Id == k)) ||
                     (parent is null && substitutions.Count != 0))
                     return Fail("invalid-substitution");
-                var scope = new NativeCraftingScope(_catalog, context, recipe, invocation, descriptor, configuration,
+                var scope = new NativeCraftingScope(_catalog, context, request.OperationId, recipe, invocation, descriptor, configuration,
                     child => Invoke(child, descriptor, effectiveRoles, invocation.Id),
                     () => intermediate.Values.ToArray(), () => stagedItems.Values.ToArray(), effectiveRoles, requirements,
                     RemainingHolding, RemainingPool, RecordExpenditures,
@@ -998,7 +998,8 @@ public sealed class NativeCraftingFramework
         p.Quirks.Select(q => q.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == p.Quirks.Count &&
         p.Quirks.All(q => Id(q.OccurrenceId) && ReferenceValid(q.Definition) &&
             Id(q.OriginKind) && Id(q.OriginId) && ValidProperties(q.Properties)) &&
-        (p.Kind != NativeCraftingProductKind.Recovery || Id(p.RecoverySourceId));
+        (p.Kind != NativeCraftingProductKind.Recovery || Id(p.RecoverySourceId)) &&
+        NativeCraftingProvenance.Valid(p);
     private static bool ValidProperties(IReadOnlyList<NativeCraftingProperty> p) =>
         p.Count <= 128 && p.Select(x => x.PropertyId).Distinct(StringComparer.Ordinal).Count() == p.Count &&
         p.All(x => Id(x.PropertyId) && ReferenceValid(x.Definition) && Id(x.SourceOccurrenceId) &&
@@ -1036,7 +1037,7 @@ public sealed class NativeCraftingScope
     private bool _compositionEnabled;
     private readonly NativeCraftingProcedureDescriptor _descriptor;
     internal NativeCraftingScope(NativeCatalogSnapshot catalog, NativeCraftingVerifiedContext context,
-        NativeCraftingRecipe? recipe, NativeCraftingInvocation invocation, NativeCraftingProcedureDescriptor descriptor,
+        Guid operationId, NativeCraftingRecipe? recipe, NativeCraftingInvocation invocation, NativeCraftingProcedureDescriptor descriptor,
         IReadOnlyDictionary<string, JsonElement>? configuration, Func<NativeCraftingInvocation, NativeCraftingStep> invoke,
         Func<IReadOnlyList<NativeCraftingIntermediate>> intermediates,
         Func<IReadOnlyList<NativeCraftingStagedItemChange>> stagedItems,
@@ -1047,7 +1048,7 @@ public sealed class NativeCraftingScope
         Func<string, string, NativeCraftingInputBinding?, NativeCraftingVerifiedInput?> inspectInput,
         Action<string> reject, Func<string, string, bool> isInputCommitted, IReadOnlyList<NativeCraftingRequirementReceipt> committedRequirements)
     {
-        Catalog = catalog; Recipe = recipe; Invocation = invocation;
+        Catalog = catalog; OperationId = operationId; Recipe = recipe; Invocation = invocation;
         // Preserve the original verified state without exposing unclaimed input
         // payloads or other invocations' receipts through the public context.
         Context = new(context.RulesetId, context.Fingerprint, context.CharacterId, context.StateRevision,
@@ -1074,6 +1075,7 @@ public sealed class NativeCraftingScope
         _isInputCommitted = isInputCommitted; CommittedRequirements = Array.AsReadOnly(committedRequirements.ToArray());
     }
     public NativeCatalogSnapshot Catalog { get; }
+    public Guid OperationId { get; }
     public NativeCraftingScopeContext Context { get; }
     public NativeCraftingRecipe? Recipe { get; }
     public NativeCraftingInvocation Invocation { get; }
