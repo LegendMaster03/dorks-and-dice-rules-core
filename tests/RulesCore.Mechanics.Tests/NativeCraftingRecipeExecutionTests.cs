@@ -7,7 +7,7 @@ namespace RulesCore.Mechanics.Tests;
 
 /// <summary>Original synthetic procedures exercising the recipe helpers through
 /// Foundation v7; no production handler or third-party recipe is registered.</summary>
-public sealed class NativeCraftingRecipeExecutionTests : IDisposable
+public sealed partial class NativeCraftingRecipeExecutionTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "recipe-" + Guid.NewGuid().ToString("N"));
     private readonly NativeCatalogSnapshot _catalog;
