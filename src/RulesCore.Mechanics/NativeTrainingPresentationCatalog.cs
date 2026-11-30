@@ -32,13 +32,20 @@ public static class NativeTrainingPresentationCatalog
                     // children. Neither has an independently editable rank.
                     result.Add(new(item.Id, item.Name, category, ability,
                         Text(definition, "family"), components, composition,
-                        family, !family && components.Length == 0));
+                        family, !family && components.Length == 0,
+                        category == "competency" ? Strings(definition, "associatedAbilities") : null,
+                        category == "competency" ? Strings(definition, "associatedTools") : null));
                 }
                 if (offset + page.Items.Length >= page.Total) break;
             }
         }
         return result.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
     }
+
+    private static IReadOnlyList<string> Strings(JsonElement value, string name) =>
+        value.TryGetProperty(name, out var items) && items.ValueKind == JsonValueKind.Array
+            ? items.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString()!).ToArray() : [];
 
     private static string? Text(JsonElement value, string name) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var text) &&

@@ -44,6 +44,35 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
+    public void NativeCompetencyPresentationExposesTaskAssociationsWithoutFixedAbilities()
+    {
+        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
+        var abilities = new[] { "strength", "dexterity", "constitution", "intelligence",
+            "wisdom", "charisma" };
+        var training = NativeTrainingPresentationCatalog.Read(catalog);
+        var competencies = training.Where(entry => entry.Kind == "competency").ToArray();
+        Assert.NotEmpty(competencies);
+        foreach (var entry in competencies)
+        {
+            Assert.Null(entry.GoverningAbility);
+            Assert.NotNull(entry.AssociatedAbilities);
+            Assert.NotEmpty(entry.AssociatedAbilities!);
+            Assert.All(entry.AssociatedAbilities!, ability => Assert.Contains(ability, abilities));
+            Assert.Equal(entry.AssociatedAbilities!.Count, entry.AssociatedAbilities.Distinct().Count());
+            Assert.True(catalog.TryGetById(entry.Id, out var definition));
+            Assert.Equal(definition!.Definition.GetProperty("associatedAbilities").EnumerateArray()
+                .Select(item => item.GetString()), entry.AssociatedAbilities);
+            Assert.Equal(definition.Definition.GetProperty("associatedTools").EnumerateArray()
+                .Select(item => item.GetString()), entry.AssociatedTools);
+        }
+        Assert.All(training.Where(entry => entry.Kind != "competency"), entry =>
+        {
+            Assert.Null(entry.AssociatedAbilities);
+            Assert.Null(entry.AssociatedTools);
+        });
+    }
+
+    [Fact]
     public void ConstructComponentPathSuppliesStableCatalogIdentity()
     {
         using var f = new Fixture();
