@@ -254,7 +254,7 @@
     },
     {
       "id": "competency.poisoning",
-      "name": "Poisoning",
+      "name": "Poison Making",
       "kind": "competency",
       "profile": {
         "proficiency": "binary",
