@@ -28,11 +28,11 @@ public static class NativeTrainingPresentationCatalog
                             .FirstOrDefault(value => value is not null);
                     var composition = definition.TryGetProperty("composition", out var operation)
                         ? Text(operation, "operation") : null;
-                    // Families are headings; composites derive their value from
-                    // children. Neither has an independently editable rank.
+                    // Only Competencies have independently editable levels.
+                    // Native Skills use ability, proficiency and other modifiers.
                     result.Add(new(item.Id, item.Name, category, ability,
                         Text(definition, "family"), components, composition,
-                        family, !family && components.Length == 0,
+                        family, category == "competency",
                         category == "competency" ? Strings(definition, "associatedAbilities") : null,
                         category == "competency" ? Strings(definition, "associatedTools") : null));
                 }

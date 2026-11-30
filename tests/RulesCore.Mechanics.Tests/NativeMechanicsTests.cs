@@ -18,7 +18,7 @@ public sealed class NativeMechanicsTests
         Assert.Equal("charisma", family.GoverningAbility);
         var member = Assert.Single(projection.Training!, entry => entry.Id == "skill.perform-act");
         Assert.Equal(family.Id, member.FamilyId);
-        Assert.True(member.SupportsRanks);
+        Assert.False(member.SupportsRanks);
         var composite = Assert.Single(projection.Training!, entry => entry.Id == "skill.perception");
         Assert.Equal(new[] { "skill.listen", "skill.spot" }, composite.ComponentIds);
         Assert.Equal("arithmetic-mean", composite.Composition);
@@ -27,7 +27,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void CompetencyChecksAddIndependentRanksAndProficiency()
+    public void CompetencyChecksUseLevelWithoutRetiredProficiency()
     {
         using var fixture = new NativeFixture();
         var request = fixture.Input() with
@@ -42,16 +42,17 @@ public sealed class NativeMechanicsTests
         };
         var projection = new NativeCharacterProjector(fixture.Catalog).Project(request);
         // Intelligence -1, Wisdom +2, proficiency bonus +2.
-        Assert.Equal(3, projection.Values["competency.smithing.total"].Value);
+        Assert.Equal(1, projection.Values["competency.smithing.total"].Value);
         Assert.Equal(4, projection.Values["competency.cooking.total"].Value);
-        Assert.Equal(1, projection.Values["competency.alchemy.total"].Value);
+        Assert.Equal(-1, projection.Values["competency.alchemy.total"].Value);
+        Assert.DoesNotContain("competency.smithing.proficient", projection.Values.Keys);
         Assert.Equal(2, projection.Values["competency.navigation.total"].Value);
         Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-profile-conflict");
     }
 
     [Fact]
-    public void CompetencyLevelResolvesWithoutAnActivityAbilityAndSkillsKeepTheirExistingBoundary()
+    public void CompetencyLevelResolvesWithoutAbilityAndSkillRanksDoNotContribute()
     {
         using var fixture = new NativeFixture();
         var request = fixture.Input() with
@@ -66,12 +67,12 @@ public sealed class NativeMechanicsTests
             }
         };
         var projection = new NativeCharacterProjector(fixture.Catalog).Project(request);
-        Assert.Equal("unsupported", projection.Values["skill.listen.total"].Status);
+        Assert.Equal(4, projection.Values["skill.listen.total"].Value);
         Assert.Equal("unsupported", projection.Values["competency.smithing.total"].Status);
-        Assert.Contains(projection.Issues, issue =>
+        Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-profile-conflict" && issue.Path == "skill.listen");
         Assert.Equal(1, projection.Values["competency.smithing.level"].Value);
-        Assert.Equal(1, projection.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain("competency.smithing.proficient", projection.Values.Keys);
         Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-ability-unresolved" &&
             issue.Path == "competency.smithing");
@@ -95,7 +96,7 @@ public sealed class NativeMechanicsTests
         var projection = new NativeCharacterProjector(fixture.Catalog).Project(request);
         Assert.Equal("unsupported", projection.Values["competency.smithing.total"].Status);
         Assert.Equal(2, projection.Values["competency.smithing.level"].Value);
-        Assert.Equal(1, projection.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain("competency.smithing.proficient", projection.Values.Keys);
         Assert.DoesNotContain(projection.Issues, issue =>
             issue.Code == "training-ability-unresolved" &&
             issue.Path == "competency.smithing");
@@ -121,12 +122,12 @@ public sealed class NativeMechanicsTests
         });
         Assert.Equal(3, first.Values["competency.smithing.level"].Value);
         Assert.Equal(3, second.Values["competency.smithing.level"].Value);
-        Assert.Equal(1, first.Values["competency.smithing.proficient"].Value);
-        Assert.Equal(1, second.Values["competency.smithing.proficient"].Value);
-        Assert.Equal(4, first.Values["competency.smithing.total"].Value);
-        Assert.Equal(8, second.Values["competency.smithing.total"].Value);
+        Assert.DoesNotContain("competency.smithing.proficient", first.Values.Keys);
+        Assert.DoesNotContain("competency.smithing.proficient", second.Values.Keys);
+        Assert.Equal(2, first.Values["competency.smithing.total"].Value);
+        Assert.Equal(6, second.Values["competency.smithing.total"].Value);
         Assert.Equal(0, second.Values["competency.cooking.level"].Value);
-        Assert.Equal(0, second.Values["competency.cooking.proficient"].Value);
+        Assert.DoesNotContain("competency.cooking.proficient", second.Values.Keys);
         var withoutScores = projector.Project(input with
         {
             AbilityScores = new Dictionary<string, int>()

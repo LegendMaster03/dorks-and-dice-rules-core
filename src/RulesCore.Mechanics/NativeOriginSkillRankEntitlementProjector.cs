@@ -106,8 +106,8 @@ public static class NativeOriginSkillRankEntitlementProjector
 
         // These are entitlements, not a verified allocation or a remaining
         // balance; no unapproved skill-cap formula is silently introduced.
-        return new("resolved", characterLevel, initial, later, (int)total,
-            characterLevel == 1 ? initial : later, grant.Id, []);
+        return new("retired", characterLevel, null, null, null, null, grant.Id,
+            ["native-skill-ranks-retired; Adaptable Learning requires an approved replacement"]);
     }
 
     /// <summary>
