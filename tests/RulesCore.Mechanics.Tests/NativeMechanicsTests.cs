@@ -1052,7 +1052,6 @@ public sealed class NativeMechanicsTests
     [InlineData("{\"fortitude\":2,\"reflex\":0}", 3, 3, 2)]
     [InlineData("{\"fortitude\":-2,\"will\":3}", -1, 3, 5)]
     [InlineData("{\"fortitude\":\"invalid\",\"reflex\":1}", null, 4, 2)]
-    [InlineData("{\"fortitude\":2,\"fortitude\":3}", null, 3, 2)]
     [InlineData("{\"fortitude\":2147483647}", null, 3, 2)]
     [InlineData("null", null, null, null)]
     public void ExtendedSavesApplyOnlyExplicitValidContributions(string authored, int? fortitude, int? reflex, int? will)
@@ -1063,6 +1062,15 @@ public sealed class NativeMechanicsTests
         Assert.Equal(reflex, result.Values["save.reflex"].Value);
         Assert.Equal(will, result.Values["save.will"].Value);
         Assert.Equal(5, result.Values["save.dexterity"].Value);
+    }
+
+    [Fact]
+    public void DuplicateExtendedSavePropertiesAreRejectedAtCatalogLoad()
+    {
+        Assert.Throws<NativeCatalogLoadException>(() =>
+        {
+            using var fixture = new NativeFixture(baseSaves: "{\"fortitude\":2,\"fortitude\":3}");
+        });
     }
 
     [Fact]
