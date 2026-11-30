@@ -1578,12 +1578,18 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(1, grant.GetProperty("ranks").GetInt32());
         Assert.False(grant.GetProperty("proficient").GetBoolean());
         Assert.Equal(JsonValueKind.Null, resolved.GetProperty("earnedProjection").ValueKind);
-        var invalid = await Send("competency.navigation");
+        var invalid = await Send("competency.disguise");
         Assert.DoesNotContain(invalid.GetProperty("resolvedTrainingGrants").EnumerateArray(),
             g => g.GetProperty("kind").GetString() == "competency-training");
         Assert.Contains(invalid.GetProperty("unresolvedAppliedTrainingTargetIds").EnumerateArray(),
-            value => value.GetString() == "competency.navigation");
+            value => value.GetString() == "competency.disguise");
         Assert.Contains(invalid.GetProperty("resolvedTrainingGrants").EnumerateArray(),
+            g => g.GetProperty("targetId").GetString() == "skill.insight");
+
+        var retired = await Send("competency.navigation");
+        Assert.DoesNotContain(retired.GetProperty("resolvedTrainingGrants").EnumerateArray(),
+            g => g.GetProperty("kind").GetString() == "competency-training");
+        Assert.Contains(retired.GetProperty("resolvedTrainingGrants").EnumerateArray(),
             g => g.GetProperty("targetId").GetString() == "skill.insight");
     }
 
