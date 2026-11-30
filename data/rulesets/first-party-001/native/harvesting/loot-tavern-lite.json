@@ -44,8 +44,8 @@
     {
       "key": "aberration",
       "displayName": "Aberration",
-      "competencyKey": "competency.arcana",
-      "competencyDisplayName": "Arcana",
+      "skillKey": "skill.arcana",
+      "skillDisplayName": "Arcana",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -142,8 +142,8 @@
     {
       "key": "beast",
       "displayName": "Beast",
-      "competencyKey": "competency.survival",
-      "competencyDisplayName": "Survival",
+      "skillKey": "skill.survival",
+      "skillDisplayName": "Survival",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -280,8 +280,8 @@
     {
       "key": "celestial",
       "displayName": "Celestial",
-      "competencyKey": "competency.religion",
-      "competencyDisplayName": "Religion",
+      "skillKey": "skill.religion",
+      "skillDisplayName": "Religion",
       "defaultComponents": [
         {
           "key": "eye",
@@ -368,8 +368,8 @@
     {
       "key": "construct",
       "displayName": "Construct",
-      "competencyKey": "competency.investigation",
-      "competencyDisplayName": "Investigation",
+      "skillKey": "skill.investigation",
+      "skillDisplayName": "Investigation",
       "defaultComponents": [
         {
           "key": "phial-of-blood",
@@ -436,8 +436,8 @@
     {
       "key": "dragon",
       "displayName": "Dragon",
-      "competencyKey": "competency.survival",
-      "competencyDisplayName": "Survival",
+      "skillKey": "skill.survival",
+      "skillDisplayName": "Survival",
       "defaultComponents": [
         {
           "key": "eye",
@@ -509,8 +509,8 @@
     {
       "key": "elemental",
       "displayName": "Elemental",
-      "competencyKey": "competency.arcana",
-      "competencyDisplayName": "Arcana",
+      "skillKey": "skill.arcana",
+      "skillDisplayName": "Arcana",
       "defaultComponents": [
         {
           "key": "eye",
@@ -542,8 +542,8 @@
     {
       "key": "fey",
       "displayName": "Fey",
-      "competencyKey": "competency.arcana",
-      "competencyDisplayName": "Arcana",
+      "skillKey": "skill.arcana",
+      "skillDisplayName": "Arcana",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -680,8 +680,8 @@
     {
       "key": "fiend",
       "displayName": "Fiend",
-      "competencyKey": "competency.religion",
-      "competencyDisplayName": "Religion",
+      "skillKey": "skill.religion",
+      "skillDisplayName": "Religion",
       "defaultComponents": [
         {
           "key": "eye",
@@ -778,8 +778,8 @@
     {
       "key": "giant",
       "displayName": "Giant",
-      "competencyKey": "competency.medicine",
-      "competencyDisplayName": "Medicine",
+      "skillKey": "skill.medicine",
+      "skillDisplayName": "Medicine",
       "defaultComponents": [
         {
           "key": "flesh",
@@ -831,8 +831,8 @@
     {
       "key": "humanoid",
       "displayName": "Humanoid",
-      "competencyKey": "competency.medicine",
-      "competencyDisplayName": "Medicine",
+      "skillKey": "skill.medicine",
+      "skillDisplayName": "Medicine",
       "defaultComponents": [
         {
           "key": "eye",
@@ -894,8 +894,8 @@
     {
       "key": "monstrosity",
       "displayName": "Monstrosity",
-      "competencyKey": "competency.survival",
-      "competencyDisplayName": "Survival",
+      "skillKey": "skill.survival",
+      "skillDisplayName": "Survival",
       "defaultComponents": [
         {
           "key": "antenna",
@@ -1032,8 +1032,8 @@
     {
       "key": "ooze",
       "displayName": "Ooze",
-      "competencyKey": "competency.nature",
-      "competencyDisplayName": "Nature",
+      "skillKey": "skill.nature",
+      "skillDisplayName": "Nature",
       "defaultComponents": [
         {
           "key": "phial-of-acid",
@@ -1060,8 +1060,8 @@
     {
       "key": "plant",
       "displayName": "Plant",
-      "competencyKey": "competency.nature",
-      "competencyDisplayName": "Nature",
+      "skillKey": "skill.nature",
+      "skillDisplayName": "Nature",
       "defaultComponents": [
         {
           "key": "phial-of-sap",
@@ -1123,8 +1123,8 @@
     {
       "key": "undead",
       "displayName": "Undead",
-      "competencyKey": "competency.medicine",
-      "competencyDisplayName": "Medicine",
+      "skillKey": "skill.medicine",
+      "skillDisplayName": "Medicine",
       "defaultComponents": [
         {
           "key": "eye",

@@ -88,6 +88,9 @@ public sealed class NativeMechanicsApiTests
                  "weaponMasteryGrants":{"fixed":[
                    {"id":"longsword","targetId":"equipment.weapon.longsword"}]}}
                 """);
+            File.WriteAllText(Path.Combine(package, "native", "skill-survival.json"), """
+                {"id":"skill.survival","name":"Survival","kind":"skill","defaultAbility":"wisdom"}
+                """);
             File.WriteAllText(Path.Combine(package, "native", "harvesting.json"), """
                 {"id":"procedure.harvesting.loot-tavern-lite",
                  "name":"Harvesting & Crafting Lite","kind":"harvesting-procedure",
@@ -108,8 +111,8 @@ public sealed class NativeMechanicsApiTests
                      {"Tiny":0,"Small":1,"Medium":2,"Large":4,"Huge":6,"Gargantuan":10},
                      "standardHelpActionApplies":false}},
                  "creatureTypes":[{"key":"dragon","displayName":"Dragon",
-                   "competencyKey":"competency.survival",
-                   "competencyDisplayName":"Survival",
+                   "skillKey":"skill.survival",
+                   "skillDisplayName":"Survival",
                    "defaultComponents":[{"key":"eye","displayName":"Eye","componentDc":5},
                      {"key":"scale","displayName":"Scale","componentDc":10}]}]}
                 """);

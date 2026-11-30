@@ -4,7 +4,7 @@ using RulesCore.Content;
 namespace RulesCore.Mechanics;
 
 // Type defaults and authored source metadata live in the active native ruleset.
-// These records preserve the established Loot Tavern workflow response shape.
+// The creature-type mapping names the same canonical native Skill for assessment and carving.
 public sealed record NativeHarvestingSource(
     string WorkKey, string WorkDisplayName, string Provider, string GameEdition,
     string ReleaseKind, string PublicationDate, string ReferenceUri);
@@ -12,8 +12,8 @@ public sealed record NativeHarvestingComponent(
     string Key, string DisplayName, int ComponentDc, int? Quantity = null,
     string? Origin = null);
 public sealed record NativeHarvestingCreatureType(
-    string Key, string DisplayName, string CompetencyKey,
-    string CompetencyDisplayName, IReadOnlyList<NativeHarvestingComponent> DefaultComponents);
+    string Key, string DisplayName, string SkillKey,
+    string SkillDisplayName, IReadOnlyList<NativeHarvestingComponent> DefaultComponents);
 public sealed record NativeHarvestingCheck(
     string MechanicKey, string AbilityKey, string AbilityDisplayName, string DefaultRollMode);
 public sealed record NativeHarvestingHelperRules(
@@ -36,7 +36,7 @@ public sealed record NativeHarvestingTableRequest(
     string? CreatureType = null, NativeHarvestingEdits? ManualEdits = null);
 public sealed record NativeHarvestingTable(
     NativeHarvestingSource Source, string CreatureType, string CreatureTypeDisplayName,
-    string CompetencyKey, string CompetencyDisplayName,
+    string SkillKey, string SkillDisplayName,
     IReadOnlyList<NativeHarvestingComponent> Components,
     string? CreatureConceptKey = null, string? CreatureDisplayName = null,
     string? CreatureSize = null, bool CreatureOverridesApplied = false,
@@ -80,7 +80,10 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
         var procedure = Read<NativeHarvestingProcedure>(rule.Definition, "procedure");
         var types = Read<NativeHarvestingCreatureType[]>(rule.Definition, "creatureTypes");
         if (types.Length == 0 || types.Length > 100 ||
-            types.Any(type => type.DefaultComponents is null ||
+            types.Any(type => string.IsNullOrWhiteSpace(type.SkillKey) ||
+                !catalog.TryGetById(type.SkillKey, out var skill) || skill?.Category != "skill" ||
+                skill.Name != type.SkillDisplayName ||
+                type.DefaultComponents is null ||
                 type.DefaultComponents.Count > 200 ||
                 type.DefaultComponents.Any(c => c.ComponentDc is < 1 or > 100000)))
             throw new InvalidOperationException("Native harvesting definitions are incomplete.");
@@ -124,8 +127,8 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
         var components = type.DefaultComponents.Select(c => c with { Origin = "base" }).ToList();
         ApplyEdits(components, creatureEdits, "creature");
         ApplyEdits(components, request.ManualEdits, "manual");
-        return new(rules.Source, type.Key, type.DisplayName, type.CompetencyKey,
-            type.CompetencyDisplayName, components, monsterId, monsterName, size,
+        return new(rules.Source, type.Key, type.DisplayName, type.SkillKey,
+            type.SkillDisplayName, components, monsterId, monsterName, size,
             HasEdits(creatureEdits), HasEdits(request.ManualEdits));
     }
 
