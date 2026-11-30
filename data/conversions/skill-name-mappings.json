@@ -60,6 +60,10 @@
     {
       "externalName": "Psicraft",
       "nativeSkill": "skill.psionics"
+    },
+    {
+      "externalName": "Animal Empathy",
+      "nativeSkill": "skill.animal-handling"
     }
   ]
 }

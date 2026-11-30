@@ -25,18 +25,12 @@
       }
     },
     {
-      "id": "skill.animal-empathy",
-      "name": "Animal Empathy",
-      "kind": "skill",
-      "defaultAbility": "charisma"
-    },
-    {
       "id": "skill.animal-handling",
       "name": "Animal Handling",
       "kind": "skill",
       "defaultAbility": "wisdom",
       "description": [
-        "Calm or train an animal, or get an animal to behave in a certain way."
+        "Interpret and influence animal behavior, including recognizing intentions, calming distressed animals, establishing trust, and directing their actions."
       ]
     },
     {

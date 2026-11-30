@@ -93,6 +93,8 @@ Spellcraft maps to Arcana; Psicraft and Knowledge (Psionics) map to Psionics. Th
 
 The [approved skill retirements](rewrite/skill-audit-approved-retirements-20261129.md) remove Profession, both device-use skills, The Planes, Scry, Concentration, and Autohypnosis from native training. Use Rope was previously retired. No universal replacement Skill or Competency is introduced.
 
+Animal Empathy maps to Animal Handling under the [approved animal interaction review](rewrite/skill-animal-interaction-consolidation-20261129.md). The consolidated Skill retains Wisdom; no additional training identity is created.
+
 ## Deferred relationships
 
 The current relationship catalog intentionally leaves `Search`, `Escape Artist`, `Gather Information`, `Ride` and unresolved Craft/Perform tool correspondences independent unless reviewed evidence establishes a lossless relationship.

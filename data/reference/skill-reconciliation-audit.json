@@ -9,8 +9,8 @@
     },
     {
       "name": "Animal Empathy",
-      "disposition": "native-skill",
-      "nativeSkill": "skill.animal-empathy"
+      "disposition": "import-alias",
+      "nativeSkill": "skill.animal-handling"
     },
     {
       "name": "Appraise",

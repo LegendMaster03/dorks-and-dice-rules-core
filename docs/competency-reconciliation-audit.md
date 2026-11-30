@@ -36,7 +36,7 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Historical competency | Classification | Current reconciliation |
 | --- | --- | --- |
 | Alchemy (3e) | 4 | Skill facet of learned competency **Alchemy**; related later facet is Alchemist's Supplies. Ranks/class-skill mechanics stay on the skill facet. |
-| Animal Empathy | 8 | Preserve independently until the relationship to later animal-handling/class-feature mechanics is reviewed without information loss. |
+| Animal Empathy | 2 | Consolidated into Animal Handling by the approved animal interaction review. |
 | Appraise | 7 | Preserved standalone. |
 | Balance | 3 | Contributor to Acrobatics with Tumble; remains independently ranked. |
 | Bluff | 2 | Directly normalizes to Deception. |

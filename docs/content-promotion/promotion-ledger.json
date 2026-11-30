@@ -851,14 +851,6 @@
         "/definition/weaponMasteryGrants"
       ]
     },
-    "skill.animal-empathy": {
-      "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
-      "sourceWorkingStatus": "provisional",
-      "reason": "Restore the original governing ability under the owner's clarified Skill requirement; preserve the historical working mirror.",
-      "changedPaths": [
-        "/defaultAbility"
-      ]
-    },
     "skill.appraise": {
       "reconciliationDocument": "docs/rewrite/native-skill-governing-abilities-20261129.md",
       "sourceWorkingStatus": "provisional",
@@ -1024,6 +1016,14 @@
       "reconciliationDocument": "docs/rewrite/skill-supernatural-consolidation-20261129.md",
       "sourceWorkingStatus": "provisional",
       "reason": "Owner-approved consolidation of overlapping supernatural knowledge and technical understanding; preserve the historical working mirror.",
+      "changedPaths": [
+        "/description/0"
+      ]
+    },
+    "skill.animal-handling": {
+      "reconciliationDocument": "docs/rewrite/skill-animal-interaction-consolidation-20261129.md",
+      "sourceWorkingStatus": "provisional",
+      "reason": "Owner-approved consolidation of overlapping animal interpretation and influence capabilities; preserve historical source mirror.",
       "changedPaths": [
         "/description/0"
       ]
