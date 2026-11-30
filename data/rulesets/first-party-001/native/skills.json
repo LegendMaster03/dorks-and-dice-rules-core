@@ -391,7 +391,7 @@
       "kind": "skill",
       "defaultAbility": "wisdom",
       "description": [
-        "Follow tracks, forage, find a trail, or avoid natural hazards."
+        "Forage, find a viable route through natural terrain, avoid natural hazards, and exercise practical wilderness survival techniques."
       ]
     },
     {
@@ -401,6 +401,15 @@
       "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
       "independentlyRanked": true
+    },
+    {
+      "id": "skill.tracking",
+      "name": "Tracking",
+      "kind": "skill",
+      "defaultAbility": "wisdom",
+      "description": [
+        "Interpret and follow physical evidence of movement, including tracks, trails, disturbances, and other traces left by creatures or moving objects."
+      ]
     },
     {
       "id": "skill.tumble",

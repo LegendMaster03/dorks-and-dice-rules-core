@@ -999,6 +999,14 @@
       "changedPaths": [
         "/description/0"
       ]
+    },
+    "skill.survival": {
+      "sourceWorkingStatus": "provisional",
+      "reconciliationDocument": "docs/rewrite/skill-tracking-review-20261129.md",
+      "reason": "Owner-approved independent Tracking skill owns physical evidence of movement; Survival retains other wilderness applications and existing harvesting use.",
+      "changedPaths": [
+        "/description/0"
+      ]
     }
   },
   "conditionReadiness": {
