@@ -433,6 +433,66 @@
     "inventoryRole": "historic-snapshot-only; never gate future valid catalog additions/removals"
   },
   "sourceDivergences": {
+    "baseitem.longsword": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "changedPaths": [
+        "/definition",
+        "/equipmentTypeId",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.shield": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.chain-mail": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
+    "baseitem.leather-armor": {
+      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reason": "Restricted identity, canonical equipment qualification link and source-agreed mass for the inventory projection candidate; historical combat statistics and candidates remain preserved and are not operative native rules.",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/equipmentTypeId",
+        "/kind",
+        "/requiresAttunement",
+        "/sourceReference",
+        "/status",
+        "/weight",
+        "/weightUnit"
+      ]
+    },
     "class.druid": {
       "reconciliationDocument": "docs/rewrite/druid-band-1-reconciliation.md",
       "reason": "Owner-approved exclusive companion path supersedes the earlier simultaneous grants; canonical class equipment qualification grants are recorded in the shared equipment audit.",

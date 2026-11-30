@@ -32,7 +32,7 @@ public static class NativeInventoryResolver
         var results = new List<NativeInventoryItemProjection>();
         bool InvalidId(string? id) => string.IsNullOrWhiteSpace(id) || id.Length > 160;
         if (occurrences.Count > 4096 || occurrences.Any(x => x is null ||
-            InvalidId(x.OccurrenceId) || x.Quantity is < 1 or > 1_000_000 ||
+            InvalidId(x.OccurrenceId) || x.Quantity < 1 ||
             (x.DefinitionId is not null && InvalidId(x.DefinitionId)) ||
             (x.ContainerOccurrenceId is not null && InvalidId(x.ContainerOccurrenceId))) ||
             occurrences.Select(x => x.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != occurrences.Count)
@@ -42,17 +42,19 @@ public static class NativeInventoryResolver
         var byId = occurrences.ToDictionary(x => x.OccurrenceId, StringComparer.Ordinal);
         // Validate even stored graphs. Missing parents and cycles are invalid
         // rather than silently omitted or reassigned to the character.
+        var validated = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in occurrences)
         {
-            var seen = new HashSet<string>(StringComparer.Ordinal) { item.OccurrenceId };
-            var parent = item.ContainerOccurrenceId;
-            while (parent is not null)
+            var chain = new HashSet<string>(StringComparer.Ordinal);
+            string? cursor = item.OccurrenceId;
+            while (cursor is not null && !validated.Contains(cursor))
             {
-                if (!seen.Add(parent) || !byId.TryGetValue(parent, out var next))
+                if (!chain.Add(cursor) || !byId.TryGetValue(cursor, out var next))
                     return new("invalid", [], null, [new("invalid-container-graph", item.OccurrenceId,
                         "Inventory container references must exist and be acyclic.")]);
-                parent = next.ContainerOccurrenceId;
+                cursor = next.ContainerOccurrenceId;
             }
+            validated.UnionWith(chain);
         }
 
         decimal total = 0;
@@ -94,9 +96,9 @@ public static class NativeInventoryResolver
             if (item.IsEquipped && (typeId is null || item.Quantity != 1))
                 issues.Add(new("equipment-state-unresolved", item.OccurrenceId,
                     "Equipped state requires a concrete equipment type and individual occurrence."));
-            if (item.IsAttuned && attunement != true)
+            if (item.IsAttuned && (attunement != true || item.Quantity != 1))
                 issues.Add(new("attunement-state-unresolved", item.OccurrenceId,
-                    "Attunement has not been established by a supported definition."));
+                    "Attunement requires a supported definition and individual occurrence."));
 
             bool? carried = item.IsCarried;
             // Until additive, aggregate and dimensional container policies are

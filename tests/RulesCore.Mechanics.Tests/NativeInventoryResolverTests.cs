@@ -63,6 +63,27 @@ public sealed class NativeInventoryResolverTests
         }
     }
 
+    [Fact]
+    public void FullPersistableQuantityDoesNotInvalidateKnownMass()
+    {
+        using var f = new Fixture();
+        var result = NativeInventoryResolver.Project(f.Catalog,
+            [new("large", "item.demo", int.MaxValue, true, false, false)]);
+        Assert.Equal(1073741823.5m, result.CarriedWeightPounds);
+    }
+
+    [Fact]
+    public void LongContainerChainsAreValidatedWithoutRecursiveTraversal()
+    {
+        using var f = new Fixture();
+        var items = Enumerable.Range(0, 4096).Select(i =>
+            new NativeInventoryOccurrenceInput(i.ToString(), "item.demo", 1, true,
+                false, false, i == 4095 ? null : (i + 1).ToString())).ToArray();
+        Assert.Equal("partial", NativeInventoryResolver.Project(f.Catalog, items).Status);
+        items[^1] = items[^1] with { ContainerOccurrenceId = "0" };
+        Assert.Equal("invalid", NativeInventoryResolver.Project(f.Catalog, items).Status);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _path = Path.Combine(Path.GetTempPath(),
