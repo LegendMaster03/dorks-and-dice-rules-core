@@ -6,7 +6,8 @@
     "associatedTools": "Equipment associations, not separate tool-proficiency training profiles or ownership grants",
     "relationshipContract": "Parent/child competency references follow Skill hierarchy structure; numerical composition and inheritance require a separate rule",
     "previousSourceFacets": "Historical Craft, tool, and skill representations remain in working/reference material, not native character facets",
-    "reconciliation": "Smithing is a single method-oriented native competency associated with Smith's Tools; armorsmithing and weaponsmithing are not independent training identities. Item-specific modifiers remain subject to separate rules."
+    "reconciliation": "Smithing is a single method-oriented native competency associated with Smith's Tools; armorsmithing and weaponsmithing are not independent training identities. Item-specific modifiers remain subject to separate rules.",
+    "associatedAbilities": "Default applicable ability associations for activity checks, not modifiers to Competency level or proficiency. Explicit procedure-specific ability rules take precedence."
   },
   "competencies": [
     {
@@ -21,6 +22,9 @@
       },
       "associatedTools": [
         "Alchemist's Supplies"
+      ],
+      "associatedAbilities": [
+        "intelligence"
       ]
     },
     {
@@ -57,6 +61,9 @@
       },
       "associatedTools": [
         "Brewer's Supplies"
+      ],
+      "associatedAbilities": [
+        "constitution"
       ]
     },
     {
@@ -127,6 +134,9 @@
       },
       "associatedTools": [
         "Cook's Utensils"
+      ],
+      "associatedAbilities": [
+        "constitution"
       ]
     },
     {
@@ -197,6 +207,9 @@
       },
       "associatedTools": [
         "Herbalism Kit"
+      ],
+      "associatedAbilities": [
+        "intelligence"
       ]
     },
     {
@@ -264,6 +277,10 @@
       },
       "associatedTools": [
         "Poisoner's Kit"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence"
       ]
     },
     {
