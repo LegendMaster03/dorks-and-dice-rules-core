@@ -1071,6 +1071,162 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("full", 12, 6, true, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("partial-overlap", 4, 2, false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("continuous-gap", 0, 0, false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("passive-presence", 6, 6, true, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("single-present", 0, 0, false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("unattended", 4, 6, false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("unattended-alone", 0, 6, false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("no-combined-labor", 0, 0, true, NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("missing", 0, 0, false, NativeCraftingPlanStatus.NeedsInput)]
+    public void MinimumConcurrentAttendanceGatesOnlyParticipationDependentProgress(
+        string scenario, long labor, long elapsed, bool continuous, NativeCraftingPlanStatus expected)
+    {
+        var descriptor = Descriptor(["attendance"], []) with {
+            InputKeys = new HashSet<string> { "attendance" }
+        };
+        var policy = new NativeCraftingRecipeDefinitionPolicy(descriptor);
+        var attendance = new NativeCraftingRecipeAttendancePolicy("crafter", 2,
+            RequireContinuous: scenario == "continuous-gap");
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement> {
+            ["attendance"] = NativeCraftingRecipeDefinitionCodec.Encode(attendance)
+        });
+        NativeCraftingRecipeAttendanceSlice[] first =
+            scenario is "partial-overlap" or "continuous-gap" or "unattended" ? [new(0, 4, true)] : [new(0, 6, true)];
+        NativeCraftingRecipeAttendanceSlice[] second = scenario switch {
+            "partial-overlap" or "continuous-gap" or "unattended" => [new(2, 6, true)],
+            "passive-presence" => [new(0, 6, false)],
+            "single-present" or "unattended-alone" => [],
+            _ => [new(0, 6, true)]
+        };
+        NativeCraftingVerifiedInput Input(string actor, string occurrence,
+            NativeCraftingRecipeAttendanceSlice[] slices) =>
+            new("root", "attendance", "proof-" + occurrence, NativeCraftingInputOrigin.VerifiedEvent,
+                NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeAttendanceEvidence(slices)),
+                ParticipantRole: "crafter", CharacterId: actor, OccurrenceId: occurrence, EventId: "event-" + occurrence,
+                Context: new(MechanicalContext: Json(new { stage = "work", start = 0L, end = 6L })));
+        _authority.Context = _authority.Context with {
+            Roles = [new("crafter", "character"), new("crafter", "assistant")],
+            Inputs = scenario == "missing" ? [Input("character", "a", first)] :
+                [Input("character", "a", first), Input("assistant", "b", second)]
+        };
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [policy.AttendanceRule("attendance", true)]);
+            if (!parameters.Resolved ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeAttendancePolicy>(
+                    parameters.Values["attendance"], out var selected))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "attendance-parameters");
+            var target = new NativeCraftingWorkTarget(20, 20,
+                AllowsUnattendedElapsed: scenario is "unattended" or "unattended-alone",
+                AllowsCombinedLabor: scenario is not ("no-combined-labor" or "passive-presence"));
+            var result = NativeCraftingRecipeAttendance.Claim(scope, selected!, target,
+                new(0, 0), 0, 6, null, "attendance", "work",
+                [new("character", "a"), new("assistant", "b")]);
+            if (result.Status == NativeCraftingPlanStatus.NeedsInput)
+            {
+                Assert.Null(result.ContinuousCoverage);
+                Assert.Null(result.Work);
+                return new(NativeCraftingPlanStatus.NeedsInput, "attendance", [], [], result.RequiredInputs);
+            }
+            if (result.Status != NativeCraftingPlanStatus.Resolved)
+                return Stop(result.Status, result.Issue!);
+            Assert.Equal(continuous, result.ContinuousCoverage);
+            if (scenario == "continuous-gap")
+            {
+                Assert.Null(result.Work);
+                Assert.Equal("continuous-attendance-unmet", result.Issue);
+            }
+            else
+            {
+                Assert.Equal(new NativeCraftingWorkAmount(labor, elapsed), result.Work!.Amount);
+                Assert.False(result.Work.TargetsMet);
+            }
+            return new(NativeCraftingPlanStatus.Resolved, "work", [], [], [],
+                Completion: NativeCraftingCompletionKind.Operation);
+        });
+        var plan = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, plan.Status);
+        Assert.Empty(plan.Products);
+        if (expected != NativeCraftingPlanStatus.Resolved)
+            Assert.Empty(plan.ConsumedInputs ?? []);
+    }
+
+    [Theory]
+    [InlineData("property", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("property-facts", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("property-missing", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("property-mismatch", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("provenance", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("provenance-missing", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("provenance-mismatch", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("source", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("combined", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("combined-mismatch", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("definition", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("category", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("alternative", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("unauthorized-alternative", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("unrestricted", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("empty-dimension", NativeCraftingPlanStatus.Unresolved)]
+    public void MaterialSelectorSupportsAnyVerifiedRestrictiveDimension(string scenario,
+        NativeCraftingPlanStatus expected)
+    {
+        var descriptor = Descriptor(["materials"], []);
+        var policy = new NativeCraftingRecipeDefinitionPolicy(descriptor);
+        var selector = scenario switch {
+            "property" or "property-facts" or "property-missing" or "property-mismatch" =>
+                new NativeCraftingMaterialSelector(RequiredProperties: [Strength]),
+            "provenance" or "provenance-missing" or "provenance-mismatch" =>
+                new(ProvenanceIds: ["mine-a"]),
+            "source" => new(SourceIds: ["fixture"]),
+            "combined" or "combined-mismatch" => new(Categories: ["metal", "stone"],
+                SourceIds: ["fixture"], ProvenanceIds: ["mine-a"], RequiredProperties: [Strength]),
+            "definition" or "alternative" or "unauthorized-alternative" => new(Definitions: [Ore]),
+            "category" => new(Categories: ["metal"]),
+            "empty-dimension" => new(RequiredProperties: []),
+            _ => new()
+        };
+        var requirements = new NativeCraftingMaterialRequirement[] {
+            new("metal", 1, selector, Alternatives: scenario is "alternative" or "unauthorized-alternative" ?
+                new Dictionary<string, NativeCraftingMaterialSelector> {
+                    ["other"] = new(RequiredProperties: [Strength])
+                } : null)
+        };
+        var holding = scenario is "property-facts" or "property-missing" or "property-mismatch" or "definition" ? "ore" : "alloy";
+        var definition = holding == "ore" ? Ore : Alloy;
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement> {
+            ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(requirements)
+        });
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [policy.MaterialRule("materials", true)]);
+            if (!parameters.Resolved ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingMaterialRequirement[]>(
+                    parameters.Values["materials"], out var authored))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "materials");
+            var plan = NativeCraftingRecipeMaterials.Plan(scope, authored!, [
+                new("metal", "material-use", holding, 1, OptionId:
+                    scenario == "alternative" ? "other" : scenario == "unauthorized-alternative" ? "unknown" : "default")
+            ], a => new(a.MaterialId, a.ProducerInvocationId, definition, "facts",
+                Categories: ["metal"],
+                ProvenanceIds: scenario == "provenance-missing" ? null :
+                    scenario is "provenance-mismatch" or "combined-mismatch" ? ["mine-b"] : ["mine-a"],
+                Properties: scenario == "property-missing" ? null :
+                    scenario == "property-mismatch" ? [] : [Strength]));
+            return plan.Status == NativeCraftingPlanStatus.Resolved ?
+                new(NativeCraftingPlanStatus.Resolved, "complete", plan.Resources, [], [],
+                    Completion: NativeCraftingCompletionKind.Operation) :
+                Stop(plan.Status, plan.Issue!);
+        });
+        var result = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved) Assert.Single(result.Resources);
+        else Assert.Empty(result.Resources);
+    }
+
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
         new("manufacturing", NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },

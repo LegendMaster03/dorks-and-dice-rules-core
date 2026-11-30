@@ -29,7 +29,8 @@ public sealed record NativeCraftingRecipeStageDefinition(string Id, IReadOnlyLis
     NativeCraftingRecipeMechanic? Failure = null,
     NativeCraftingRecipeMechanic? Retry = null,
     IReadOnlyList<NativeCraftingRecipePoolRequirement>? Pools = null,
-    NativeCraftingRecipeAttendancePolicy? Attendance = null);
+    NativeCraftingRecipeAttendancePolicy? Attendance = null,
+    IReadOnlyList<NativeCraftingRecipeQuirkPropagationRule>? QuirkPropagation = null);
 
 /// <summary>Opt-in, procedure-owned schema for the supported authored
 /// components. No data-defined registration, executable code, or global
@@ -40,7 +41,8 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
     IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? propertyMechanics = null,
     IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? failureMechanics = null,
     IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? retryMechanics = null,
-    IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? dynamicCreatorPropertyMechanics = null)
+    IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>>? dynamicCreatorPropertyMechanics = null,
+    bool allowQuirkPropagation = false)
 {
     public NativeCraftingParameterRule MaterialRule(string key, bool required = false, bool allowOverride = false,
         JsonElement? defaultValue = null) =>
@@ -65,6 +67,14 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
         NativeCraftingRecipeAttendance.ValidPolicy(policy) &&
         descriptor.ParticipantRoles.Contains(policy.Role) &&
         (policy.ContributionKey is null || descriptor.ContributionKeys?.Contains(policy.ContributionKey) == true);
+
+    public NativeCraftingParameterRule QuirkPropagationRule(string key, bool required = false,
+        bool allowOverride = false, JsonElement? defaultValue = null) =>
+        NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingRecipeQuirkPropagationRule[]>(key, JsonValueKind.Array,
+            ValidateQuirkPropagation, required, allowOverride, defaultValue);
+
+    public bool ValidateQuirkPropagation(IReadOnlyList<NativeCraftingRecipeQuirkPropagationRule> rules) =>
+        allowQuirkPropagation && NativeCraftingRecipeQuirkPropagation.ValidateRules(rules);
 
     public NativeCraftingParameterRule ProductRule(string key, bool required = false, bool allowOverride = false,
         JsonElement? defaultValue = null) =>
@@ -94,6 +104,7 @@ public sealed class NativeCraftingRecipeDefinitionPolicy(
             (s.Materials is not null && !NativeCraftingRecipeMaterials.ValidateRequirements(s.Materials)) ||
             (s.Pools is not null && !ValidatePools(s.Pools)) ||
             (s.Attendance is not null && !ValidateAttendance(s.Attendance)) ||
+            (s.QuirkPropagation is not null && !ValidateQuirkPropagation(s.QuirkPropagation)) ||
             (s.Products is not null && !ValidateProducts(s.Products)) ||
             (s.Checks is not null && !ValidateChecks(s.Checks)) ||
             (s.Failure is not null && Mechanic(s.Failure, failureMechanics) is null) ||

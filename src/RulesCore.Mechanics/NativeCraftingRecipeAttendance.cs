@@ -80,8 +80,7 @@ public static class NativeCraftingRecipeAttendance
         // as a request for new evidence.
         var context = JsonSerializer.SerializeToElement(new { stage = stageId, start, end });
         var pending = new List<NativeCraftingInput>();
-        var slices = new List<NativeCraftingRecipeAttendanceSlice>();
-        var labor = new List<long>();
+        var slices = new List<(string Actor, NativeCraftingRecipeAttendanceSlice Slice)>();
         foreach (var actor in actors)
         {
             var binding = new NativeCraftingInputBinding(policy.Role, actor.CharacterId,
@@ -103,39 +102,58 @@ public static class NativeCraftingRecipeAttendance
                 attendance.Slices.Any(s => s is null || s.Start < start || s.End > end || s.Start >= s.End))
                 return Fail("invalid-attendance-evidence");
 
-            long last = start, active = 0;
+            long last = start;
             foreach (var slice in attendance.Slices.OrderBy(s => s.Start))
             {
                 if (slice.Start < last) return Fail("overlapping-actor-attendance");
                 last = slice.End;
-                if (slice.ActiveLabor) active += slice.End - slice.Start;
-                slices.Add(slice);
+                slices.Add((actor.CharacterId, slice));
             }
-            labor.Add(active);
         }
         if (pending.Count != 0)
             return new(NativeCraftingPlanStatus.NeedsInput, null, null, pending.ToArray());
 
-        // A boundary sweep calculates real elapsed coverage, not person-time.
-        // Individual labor totals are independently bounded by verified presence.
-        var boundaries = slices.SelectMany(s => new[] { (Time: s.Start, Delta: 1), (Time: s.End, Delta: -1) })
-            .GroupBy(e => e.Time).OrderBy(g => g.Key);
-        long attended = 0, covered = 0, position = start;
+        // Calculate only intervals satisfying the minimum simultaneous presence.
+        // Active labor belongs to each distinct actor and only accrues inside
+        // those eligible intervals. Presence alone never grants labor.
+        var boundaries = slices.SelectMany(s => new[] {
+            (Time: s.Slice.Start, s.Actor, s.Slice.ActiveLabor, Enter: true),
+            (Time: s.Slice.End, s.Actor, s.Slice.ActiveLabor, Enter: false)
+        }).GroupBy(e => e.Time).OrderBy(g => g.Key);
+        long covered = 0, position = start;
         int present = 0;
+        var activeActors = new HashSet<string>(StringComparer.Ordinal);
+        var labor = actors.ToDictionary(a => a.CharacterId, _ => 0L, StringComparer.Ordinal);
         foreach (var boundary in boundaries)
         {
             long duration = boundary.Key - position;
-            if (present > 0) attended += duration;
-            if (present >= policy.MinimumConcurrentParticipants) covered += duration;
-            present += boundary.Sum(e => e.Delta);
+            if (present >= policy.MinimumConcurrentParticipants)
+            {
+                covered += duration;
+                foreach (var actor in activeActors) labor[actor] += duration;
+            }
+            // Half-open intervals: departures precede arrivals at a shared
+            // boundary, including adjacent slices by the same performer.
+            foreach (var entry in boundary.Where(e => !e.Enter))
+            {
+                present--;
+                if (entry.ActiveLabor) activeActors.Remove(entry.Actor);
+            }
+            foreach (var entry in boundary.Where(e => e.Enter))
+            {
+                present++;
+                if (entry.ActiveLabor) activeActors.Add(entry.Actor);
+            }
             position = boundary.Key;
         }
-        // The uncovered trailing interval contributes no attendance.
         bool continuous = covered == end - start;
         if (policy.RequireContinuous && !continuous)
             return new(NativeCraftingPlanStatus.Resolved, null, false, [], "continuous-attendance-unmet");
 
-        var work = NativeCraftingRecipeStages.Advance(target, previous, end - start, attended, labor);
+        // Unattended elapsed is an explicit independent target. It never
+        // multiplies by headcount or grants labor outside eligible coverage.
+        var work = NativeCraftingRecipeStages.Advance(target, previous, end - start, covered,
+            labor.Values.ToArray());
         return work.Resolved ? new(NativeCraftingPlanStatus.Resolved, work, continuous, []) :
             Fail(work.Issue ?? "work-unresolved");
     }

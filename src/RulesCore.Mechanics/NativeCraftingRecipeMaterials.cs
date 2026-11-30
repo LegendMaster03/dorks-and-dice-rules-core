@@ -1,8 +1,8 @@
 namespace RulesCore.Mechanics;
 
 /// <summary>All authored selector dimensions are conjunctive; members of one
-/// dimension are alternatives. At least one exact definition or category is
-/// required. Provenance means verified material provenance, not catalog source.</summary>
+/// dimension are alternatives (all required properties must match). At least
+/// one nonempty supported restriction is required. Provenance means verified material provenance, not catalog source.</summary>
 public sealed record NativeCraftingMaterialSelector(
     IReadOnlyList<NativeCraftingReference>? Definitions = null,
     IReadOnlyList<string>? Categories = null,
@@ -196,7 +196,13 @@ public static class NativeCraftingRecipeMaterials
             return null;
         var source = plan.Materials.SingleOrDefault(m => m.Allocation.UseId == useId);
         var property = source?.Product?.Properties.SingleOrDefault(p => p.PropertyId == sourcePropertyId);
-        return property is null ? null : property with {
+        // Source attribution and effect IDs both identify a quirk-derived
+        // projection. Never relabel it as an independent ordinary property.
+        if (property is null || source?.Product is not { } product ||
+            product.Quirks.Any(q => q.OccurrenceId == property.SourceOccurrenceId ||
+                q.Properties.Any(p => p.PropertyId == property.PropertyId)))
+            return null;
+        return property with {
             PropertyId = resultPropertyId, Value = property.Value?.Clone()
         };
     }
@@ -216,7 +222,9 @@ public static class NativeCraftingRecipeMaterials
 
     private static bool ValidSelector(NativeCraftingMaterialSelector? selector) =>
         selector is not null &&
-        (selector.Definitions is { Count: > 0 } || selector.Categories is { Count: > 0 }) &&
+        (selector.Definitions is { Count: > 0 } || selector.Categories is { Count: > 0 } ||
+            selector.SourceIds is { Count: > 0 } || selector.ProvenanceIds is { Count: > 0 } ||
+            selector.RequiredProperties is { Count: > 0 }) &&
         ValidReferences(selector.Definitions) && ValidIds(selector.Categories) &&
         ValidIds(selector.SourceIds) && ValidIds(selector.ProvenanceIds) &&
         ValidReferences(selector.RequiredProperties) &&
