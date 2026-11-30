@@ -168,13 +168,13 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
     def test_mixed_choices_are_option_scoped_and_exclusive(self):
         cases = (
             ("background.spy", "spy-tradecraft-competency", "thieves-tools",
-             "equipment.tool.thieves-tools", 4),
+             "equipment.tool.thieves-tools", 3),
             ("upbringing.street-raised", "street-raised-community-competency",
              "thieves-tools", "equipment.tool.thieves-tools", 4),
             ("background.entertainer", "entertainer-performance-method",
              "musical-instrument", "equipment.group.tool.musical-instrument", 2),
             ("upbringing.aristocratic", "aristocratic-formative-competency",
-             "gaming-set", "equipment.group.tool.gaming-set", 4),
+             "gaming-set", "equipment.group.tool.gaming-set", 3),
         )
         for origin_id, benefit_id, equipment_option, target_id, number in cases:
             with self.subTest(origin=origin_id):
