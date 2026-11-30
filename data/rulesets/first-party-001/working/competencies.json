@@ -25,22 +25,6 @@
       ]
     },
     {
-      "id": "competency.basketweaving",
-      "name": "Basketweaving",
-      "kind": "competency",
-      "trainingIdentity": "competency.basketweaving",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        }
-      ]
-    },
-    {
       "id": "competency.bookbinding",
       "name": "Bookbinding",
       "kind": "competency",
@@ -97,26 +81,6 @@
         {
           "type": "tool-proficiency",
           "tool": "Cartographer's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.cobbling",
-      "name": "Cobbling",
-      "kind": "competency",
-      "trainingIdentity": "competency.cobbling",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Cobbler's Tools"
         }
       ]
     },

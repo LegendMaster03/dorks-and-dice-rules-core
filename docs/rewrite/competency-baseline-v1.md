@@ -77,7 +77,7 @@ These fields are the minimal contract for future explicit rank-gated feats, feat
 
 ## Existing equipment associations for source conversion
 
-The current **24** native Competencies have **21** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
+The current **22** native Competencies have **20** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
 
 | Associated source equipment | Candidate native Competency |
 | --- | --- |
@@ -86,7 +86,7 @@ The current **24** native Competencies have **21** definitions with named associ
 | Calligrapher's Supplies | `competency.calligraphy` |
 | Carpenter's Tools | `competency.woodworking` |
 | Cartographer's Tools | `competency.cartography` |
-| Cobbler's Tools | `competency.cobbling` |
+| Cobbler's Tools | `competency.leatherworking` |
 | Cook's Utensils | `competency.cooking` |
 | Disguise Kit | `competency.disguise` |
 | Forgery Kit | `competency.forgery` |
@@ -104,7 +104,7 @@ The current **24** native Competencies have **21** definitions with named associ
 | Weaver's Tools | `competency.weaving` |
 | Woodcarver's Tools | `competency.woodworking` |
 
-Three currently selected Competencies have no named associated tool in the catalog: `competency.basketweaving`, `competency.bookbinding`, `competency.sculpting`. They remain full trainable Competencies; that absence does not prevent origin, class, feat, or practice-based rank grants.
+Two currently selected Competencies have no named associated tool in the catalog: `competency.bookbinding`, `competency.sculpting`. They remain full trainable Competencies; that absence does not prevent origin, class, feat, or practice-based rank grants.
 
 **Exception:** Thieves' Tools do not map to a leveled Competency. Their separate binary equipment proficiency can interact with `skill.open-lock` and relevant trap procedures only as specified by the actual equipment/check rules. Do not map Thieves' Tools to Tinkering or a retired Trap Disarming or Locksmithing identity.
 

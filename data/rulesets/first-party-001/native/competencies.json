@@ -28,17 +28,6 @@
       ]
     },
     {
-      "id": "competency.basketweaving",
-      "name": "Basketweaving",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
-    },
-    {
       "id": "competency.bookbinding",
       "name": "Bookbinding",
       "kind": "competency",
@@ -92,20 +81,6 @@
       },
       "associatedTools": [
         "Cartographer's Tools"
-      ]
-    },
-    {
-      "id": "competency.cobbling",
-      "name": "Cobbling",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Cobbler's Tools"
       ]
     },
     {
@@ -213,7 +188,11 @@
         "abilityResolution": "per-activity"
       },
       "associatedTools": [
-        "Leatherworker's Tools"
+        "Leatherworker's Tools",
+        "Cobbler's Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity"
       ]
     },
     {
@@ -348,6 +327,10 @@
       },
       "associatedTools": [
         "Weaver's Tools"
+      ],
+      "associatedAbilities": [
+        "constitution",
+        "dexterity"
       ]
     },
     {
@@ -379,12 +362,10 @@
       "description": "Eligible native manufacturing and material-working methods, not separate product categories. An Origin must still authorize the chosen method, and category membership does not confer proficiency, ranks, or equipment.",
       "competencyIds": [
         "competency.alchemy",
-        "competency.basketweaving",
         "competency.bookbinding",
         "competency.brewing",
         "competency.calligraphy",
         "competency.cartography",
-        "competency.cobbling",
         "competency.cooking",
         "competency.gemcutting",
         "competency.glassblowing",
