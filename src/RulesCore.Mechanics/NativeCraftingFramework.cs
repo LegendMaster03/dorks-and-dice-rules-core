@@ -34,7 +34,7 @@ public sealed class NativeCraftingFramework
     public NativeCraftingPlan Resolve(NativeCraftingRequest request)
     {
         NativeCraftingPlan Stop(NativeCraftingPlanStatus status, string reason) =>
-            new(6, request, null, status, reason, [], [], [], []);
+            new(7, request, null, status, reason, [], [], [], []);
         if (request.RulesetId != _catalog.RulesetId || request.Fingerprint != _catalog.Fingerprint ||
             !Id(request.CharacterId) || !SelectionValid(request.Selection) || request.StateRevision < 0 ||
             request.OperationId == Guid.Empty ||
@@ -49,6 +49,8 @@ public sealed class NativeCraftingFramework
         if (context.CommittedOperations.Contains(request.OperationId))
             return Stop(NativeCraftingPlanStatus.AlreadyCommitted, "operation-already-committed");
         var previous = context.Activity;
+        if (previous?.CommittedConsequenceIds.Count > 4096 || previous?.RequirementReceipts?.Count > 4096)
+            return Stop(NativeCraftingPlanStatus.Unresolved, "persistent-ledger-limit");
         if (context.StateRevision != request.StateRevision || context.ActivityId != request.ActivityId ||
             previous?.Revision != request.ActivityRevision ||
             (previous is not null && (previous.ActivityId != request.ActivityId || previous.RulesetId != request.RulesetId ||
@@ -135,7 +137,8 @@ public sealed class NativeCraftingFramework
                 !previous!.CommittedConsequenceIds.Contains(s.Change.ChangeId) ||
                 !previous.CommittedConsequenceIds.Contains(StagedItemId(s)) ||
                 previous.CommittedConsequenceIds.Contains(ItemReleaseId(s.Change.ChangeId)) ||
-                !ItemChangeMatches(s.Change, existingItems.SingleOrDefault(i => i.HoldingId == s.Change.HoldingId))))
+                previous.CommittedConsequenceIds.Contains(ItemDiscardId(s.Change.ChangeId)) ||
+                !Id(s.Change.HoldingId) || s.Change.ExpectedRevision < 0 || !ProductValid(s.Change.Result)))
             return Stop(NativeCraftingPlanStatus.Unresolved, "staged-item-context-invalid");
 
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -150,6 +153,12 @@ public sealed class NativeCraftingFramework
         var itemChanges = new List<NativeCraftingItemChange>();
         var stagedItems = savedStaged.ToDictionary(s => s.Change.ChangeId, StringComparer.Ordinal);
         var publishedItems = new List<NativeCraftingStagedItemChange>();
+        var discardedItems = new List<NativeCraftingStagedItemChange>();
+        var publishedIntermediates = new List<NativeCraftingIntermediatePublication>();
+        // Track all intermediate identities visible during this resolution, including
+        // those fully consumed before the root returns its output.
+        var intermediateProductIds = new HashSet<string>((previous?.Intermediates ?? [])
+            .Select(i => i.Product.ProductId), StringComparer.Ordinal);
         var intermediateUses = new List<NativeCraftingIntermediateUse>();
         var intermediate = (previous?.Intermediates ?? []).ToDictionary(x => (x.InvocationId, x.Product.ProductId), x => x);
         var consequenceIds = new HashSet<string>(previous?.CommittedConsequenceIds ?? [], StringComparer.Ordinal);
@@ -169,7 +178,16 @@ public sealed class NativeCraftingFramework
             failure ??= result;
             return result;
         }
-        bool ClaimInternal(string id) => Id(id) && consequenceIds.Count < 4096 && consequenceIds.Add(id);
+        bool ClaimInternal(string id)
+        {
+            if (!Id(id) || consequenceIds.Contains(id)) return false;
+            if (consequenceIds.Count >= 4096)
+            {
+                Fail("persistent-ledger-limit");
+                return false;
+            }
+            return consequenceIds.Add(id);
+        }
         bool Claim(string id) => Id(id) && !id.StartsWith("input-occurrence:", StringComparison.Ordinal) &&
             !id.StartsWith("input-event:", StringComparison.Ordinal) &&
             !id.StartsWith("input-exclusive:", StringComparison.Ordinal) &&
@@ -177,7 +195,9 @@ public sealed class NativeCraftingFramework
             !id.StartsWith("intermediate:", StringComparison.Ordinal) &&
             !id.StartsWith("product:", StringComparison.Ordinal) &&
             !id.StartsWith("staged-item:", StringComparison.Ordinal) &&
-            !id.StartsWith("item-release:", StringComparison.Ordinal) && ClaimInternal(id);
+            !id.StartsWith("item-release:", StringComparison.Ordinal) &&
+            !id.StartsWith("item-discard:", StringComparison.Ordinal) &&
+            !id.StartsWith("intermediate-product:", StringComparison.Ordinal) && ClaimInternal(id);
         bool IsInputCommitted(string invocationId, string key, string occurrence) =>
             previous?.CommittedConsequenceIds.Contains(InputOccurrenceId(invocationId, key, occurrence)) == true;
         NativeCraftingVerifiedInput? ReadInput(NativeCraftingVerifiedInput? input,
@@ -261,8 +281,7 @@ public sealed class NativeCraftingFramework
                 {
                     spell = spells.SingleOrDefault(s => s.EventId == spend.SpellEventId &&
                         s.CharacterId == spend.CharacterId && s.ResourceId == spend.ResourceId && s.Amount == spend.Amount);
-                    if (spell is null || consequenceIds.Count >= 4096 ||
-                        !consequenceIds.Add("spell-event:" + spell.EventId))
+                    if (spell is null || !ClaimInternal("spell-event:" + spell.EventId))
                         return RejectExpenditure("spell-expenditure-unverified-or-replayed");
                 }
                 var change = NativeResourceResolution.Spend(pool.Resource, prior?.Change.Current ?? current, spend.Amount);
@@ -275,6 +294,9 @@ public sealed class NativeCraftingFramework
                 var key = (use.InvocationId, use.ProductId);
                 if (!Claim(use.UseId) || use.Quantity <= 0 || !intermediate.TryGetValue(key, out var product) ||
                     product.Product.Quantity < use.Quantity) return RejectExpenditure("intermediate-use-unresolved-or-duplicate");
+                var marker = LedgerId("intermediate-product:", use.ProductId);
+                if (!consequenceIds.Contains(marker) && !ClaimInternal(marker))
+                    return RejectExpenditure("intermediate-product-identity-unresolved");
                 if (product.Product.Quantity == use.Quantity) intermediate.Remove(key);
                 else intermediate[key] = product with { Product = product.Product with { Quantity = product.Product.Quantity - use.Quantity } };
                 intermediateUses.Add(use);
@@ -491,7 +513,12 @@ public sealed class NativeCraftingFramework
                 NativeCraftingRequirementOutcome Evaluate(string id, NativeCraftingRequirementPhase phase,
                     string occurrence, string? phaseKey)
                 {
-                    if (failure is not null || !Id(occurrence) || requirementOutcomes.Count >= 4096 ||
+                    if (requirementOutcomes.Count >= 4096)
+                    {
+                        Fail("requirement-outcome-limit");
+                        return new(invocation.Id, id, phase, occurrence, phaseKey, new("", "", ""), [], null, null);
+                    }
+                    if (failure is not null || !Id(occurrence) ||
                         !selectedRequirements.TryGetValue(id, out var entry) ||
                         entry.Requirement.Phase != phase || entry.Requirement.PhaseKey != phaseKey ||
                         (phase != NativeCraftingRequirementPhase.Initiation && !applicable.Contains((id, phase, occurrence, phaseKey))) ||
@@ -685,6 +712,7 @@ public sealed class NativeCraftingFramework
                     if (step.Resources.Count != 0 || step.Products.Count != 0 || step.ActivityUpdate is not null ||
                         step.ComposedProgress is not null || step.PoolSpends?.Count > 0 || step.ItemChanges?.Count > 0 ||
                         step.IntermediateUses?.Count > 0 || step.ReleaseItemChangeIds?.Count > 0 ||
+                        step.DiscardItemChangeIds?.Count > 0 || step.IntermediateTransfers?.Count > 0 ||
                         step.Completion is not null || !RequestsValid(step.RequiredInputs))
                         return Fail("invalid-interaction");
                     return Need(invocation.Id, step.RequiredInputs);
@@ -702,8 +730,20 @@ public sealed class NativeCraftingFramework
                     releases.Any(id => !Id(id) || !stagedItems.ContainsKey(id)) ||
                     releases.Distinct(StringComparer.Ordinal).Count() != releases.Count)
                     return Fail("invalid-composed-item-release");
+                var discards = step.DiscardItemChangeIds ?? [];
+                if (discards.Count > 128 || (parent is not null && discards.Count != 0) ||
+                    discards.Any(id => !Id(id) || !stagedItems.ContainsKey(id) || releases.Contains(id)) ||
+                    discards.Distinct(StringComparer.Ordinal).Count() != discards.Count)
+                    return Fail("invalid-composed-item-discard");
+                var transfers = step.IntermediateTransfers ?? [];
+                if (transfers.Count > 128 || (parent is not null && transfers.Count != 0) ||
+                    transfers.Any(t => !Id(t.UseId) || !Id(t.InvocationId) || !Id(t.ProductId) ||
+                        !Id(t.OutputProductId) || t.Quantity <= 0) ||
+                    transfers.Select(t => t.OutputProductId).Distinct(StringComparer.Ordinal).Count() != transfers.Count ||
+                    transfers.Any(t => step.Products.Any(p => p.ProductId == t.OutputProductId)))
+                    return Fail("invalid-intermediate-transfer");
                 var materialResult = step.Products.Any(p => p.Kind != NativeCraftingProductKind.Intermediate) ||
-                    step.ItemChanges?.Count > 0 || releases.Count > 0;
+                    step.ItemChanges?.Count > 0 || releases.Count > 0 || transfers.Count > 0;
                 var terminalLifecycle = step.ActivityUpdate is { } completion &&
                     descriptor.CompletionLifecycleStates?.Contains(completion.Lifecycle) == true;
                 // Legacy immediate outputs are invocation completion. Persistent
@@ -738,6 +778,17 @@ public sealed class NativeCraftingFramework
                     step.Products.Any(p => !ProductValid(p)) ||
                     step.Products.Select(p => p.ProductId).Distinct(StringComparer.Ordinal).Count() != step.Products.Count)
                     return Fail("invalid-product-or-resource");
+                // Discard first so a separately returned, independently authorized
+                // resource use or item change can act on the original holding.
+                // No refund, mutation, or destruction is implied by discard.
+                foreach (var id in discards)
+                {
+                    var staged = stagedItems[id];
+                    if (!ClaimInternal(ItemDiscardId(id)))
+                        return Fail("composed-item-discard-replayed");
+                    stagedItems.Remove(id);
+                    discardedItems.Add(staged);
+                }
                 if (!RecordExpenditures(step.Resources, step.PoolSpends ?? [], step.IntermediateUses ?? []))
                     return failure!;
                 foreach (var change in step.ItemChanges ?? [])
@@ -761,6 +812,8 @@ public sealed class NativeCraftingFramework
                 foreach (var id in releases)
                 {
                     var staged = stagedItems[id];
+                    if (!ItemChangeMatches(staged.Change, existingItems.SingleOrDefault(i => i.HoldingId == staged.Change.HoldingId)))
+                        return Fail("staged-item-revision-mismatch");
                     if (!ClaimInternal(ItemReleaseId(id)))
                         return Fail("composed-item-release-replayed");
                     stagedItems.Remove(id);
@@ -772,10 +825,33 @@ public sealed class NativeCraftingFramework
                     // Stable occurrence identity cannot be regenerated in a later
                     // operation, even after the intermediate has been consumed.
                     var id = IntermediateOccurrenceId(invocation.Id, product.ProductId);
-                    if (!ClaimInternal(id) || intermediate.Count >= 128 ||
+                    if (consequenceIds.Contains("product:" + product.ProductId) ||
+                        !ClaimInternal(id) || intermediate.Count >= 128 ||
                         !intermediate.TryAdd((invocation.Id, product.ProductId),
                             new(invocation.Id, product, descriptor.Id, recipe?.Reference)))
                         return Fail("duplicate-intermediate");
+                    // Record the product identity even when its stock is later
+                    // exhausted; an ordinary award may not masquerade as a transfer.
+                    var productMarker = LedgerId("intermediate-product:", product.ProductId);
+                    if (!consequenceIds.Contains(productMarker) && !ClaimInternal(productMarker))
+                        return Fail("intermediate-product-identity-unresolved");
+                    intermediateProductIds.Add(product.ProductId);
+                }
+                foreach (var transfer in transfers)
+                {
+                    // Inventory occurrence IDs are separate from internal stock
+                    // identities, even when the complete stack is transferred.
+                    if (intermediateProductIds.Contains(transfer.OutputProductId) ||
+                        consequenceIds.Contains(LedgerId("intermediate-product:", transfer.OutputProductId)))
+                        return Fail("intermediate-transfer-output-id-conflict");
+                    var key = (transfer.InvocationId, transfer.ProductId);
+                    if (!intermediate.TryGetValue(key, out var source) || source.Product.Quantity < transfer.Quantity ||
+                        !RecordExpenditures([], [], [new(transfer.UseId, transfer.InvocationId, transfer.ProductId, transfer.Quantity)]))
+                        return Fail("intermediate-transfer-unresolved");
+                    var award = source.Product with { ProductId = transfer.OutputProductId,
+                        Quantity = transfer.Quantity, Kind = NativeCraftingProductKind.Final };
+                    if (!ProductValid(award)) return Fail("intermediate-transfer-product-invalid");
+                    publishedIntermediates.Add(new(transfer, source, award));
                 }
                 return step;
             }
@@ -784,14 +860,22 @@ public sealed class NativeCraftingFramework
 
         var root = Invoke(new("root", request.Selection), null);
         var result = failure ?? root;
-        if (result.Status == NativeCraftingPlanStatus.Resolved &&
-            rootExecution == NativeCraftingExecutionKind.Immediate && intermediate.Count != 0)
-            result = Fail("unconsumed-intermediate-requires-persistent-root");
+        if (result.Status == NativeCraftingPlanStatus.Resolved && intermediate.Count != 0 &&
+            (rootExecution == NativeCraftingExecutionKind.Immediate || root.Completion == NativeCraftingCompletionKind.Activity))
+            result = Fail("undisposed-intermediates");
+        if (result.Status == NativeCraftingPlanStatus.Resolved && stagedItems.Values.Any(s =>
+            !ItemChangeMatches(s.Change, existingItems.SingleOrDefault(i => i.HoldingId == s.Change.HoldingId))))
+            result = Fail("staged-item-revision-mismatch");
         if (result.Status == NativeCraftingPlanStatus.Resolved && stagedItems.Count != 0 &&
             (rootExecution == NativeCraftingExecutionKind.Immediate || root.Completion == NativeCraftingCompletionKind.Activity))
             result = Fail("unreleased-composed-item-changes");
-        if (result.Status == NativeCraftingPlanStatus.Resolved && root.Products
-            .Where(p => p.Kind != NativeCraftingProductKind.Intermediate).Any(p => !ClaimInternal("product:" + p.ProductId)))
+        var ordinaryProducts = root.Products.Where(p => p.Kind != NativeCraftingProductKind.Intermediate).ToArray();
+        if (result.Status == NativeCraftingPlanStatus.Resolved && ordinaryProducts.Any(p =>
+            intermediateProductIds.Contains(p.ProductId) || consequenceIds.Contains(LedgerId("intermediate-product:", p.ProductId))))
+            result = Fail("intermediate-publication-requires-transfer");
+        var awards = ordinaryProducts.Concat(publishedIntermediates.Select(p => p.Product)).ToArray();
+        if (result.Status == NativeCraftingPlanStatus.Resolved &&
+            awards.Any(p => !ClaimInternal("product:" + p.ProductId)))
             result = Fail("duplicate-product-occurrence");
         var resolved = result.Status == NativeCraftingPlanStatus.Resolved;
         NativeCraftingActivityState? nextActivity = null;
@@ -801,9 +885,9 @@ public sealed class NativeCraftingFramework
                 update.Progress.Clone(), consequenceIds.Order(StringComparer.Ordinal).ToArray(),
                 intermediate.Values.ToArray(),
                 request.RulesetId, request.Fingerprint, request.CharacterId, receipts.ToArray(), stagedItems.Values.ToArray());
-        return new(6, request, context.AuthorityEvidenceId, result.Status, result.Outcome,
+        return new(7, request, context.AuthorityEvidenceId, result.Status, result.Outcome,
             evidence.ToArray(), resolved ? uses.ToArray() : [],
-            resolved ? root.Products.Where(p => p.Kind != NativeCraftingProductKind.Intermediate).ToArray() : [],
+            resolved ? awards : [],
             result.Status == NativeCraftingPlanStatus.NeedsInput ? pending.ToArray() : [],
             nextActivity, context.Participants.Values.OrderBy(p => p.CharacterId, StringComparer.Ordinal)
                 .Select(p => new NativeCraftingParticipantRevision(p.CharacterId, p.StateRevision)).ToArray(),
@@ -812,7 +896,8 @@ public sealed class NativeCraftingFramework
             context.Participants.Values.OrderBy(p => p.CharacterId, StringComparer.Ordinal)
                 .Select(p => new NativeCraftingParticipantEvidence(p.CharacterId, p.StateRevision, p.EvidenceId)).ToArray(),
             context.Roles.ToArray(), requirementOutcomes.ToArray(), resolved ? consumedInputs.ToArray() : [],
-            resolved ? inputEventUses.Values.ToArray() : [], resolved ? publishedItems.ToArray() : []);
+            resolved ? inputEventUses.Values.ToArray() : [], resolved ? publishedItems.ToArray() : [],
+            resolved ? discardedItems.ToArray() : [], resolved ? publishedIntermediates.ToArray() : []);
     }
 
     private static string LedgerId(string prefix, params string[] parts) =>
@@ -827,6 +912,7 @@ public sealed class NativeCraftingFramework
             staged.Definition?.DefinitionId ?? "", staged.Definition?.SourceId ?? "", staged.Definition?.Revision ?? "",
             staged.Change.ChangeId, staged.Change.HoldingId, staged.Change.ExpectedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
     private static string ItemReleaseId(string changeId) => LedgerId("item-release:", changeId);
+    private static string ItemDiscardId(string changeId) => LedgerId("item-discard:", changeId);
     private static string InputOccurrenceId(string invocationId, string key, string occurrence) =>
         LedgerId("input-occurrence:", invocationId, key, occurrence);
     private static string IntermediateOccurrenceId(string invocationId, string productId) =>

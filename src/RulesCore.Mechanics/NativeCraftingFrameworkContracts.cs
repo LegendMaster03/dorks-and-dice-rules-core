@@ -94,6 +94,12 @@ public sealed record NativeCraftingQualificationChoice(string InvocationId, stri
 public sealed record NativeCraftingIntermediate(string InvocationId, NativeCraftingProduct Product,
     string ProcedureId, NativeCraftingReference? Definition);
 public sealed record NativeCraftingIntermediateUse(string UseId, string InvocationId, string ProductId, long Quantity);
+// Root-only inventory transfer; the framework derives the award from the exact
+// producer-pinned intermediate and debits its quantity through the existing ledger.
+public sealed record NativeCraftingIntermediateTransfer(string UseId, string InvocationId,
+    string ProductId, long Quantity, string OutputProductId);
+public sealed record NativeCraftingIntermediatePublication(NativeCraftingIntermediateTransfer Transfer,
+    NativeCraftingIntermediate Source, NativeCraftingProduct Product);
 public sealed record NativeCraftingActivityState(string ActivityId, long Revision,
     string ProcedureId, NativeCraftingReference? Definition, string Lifecycle,
     int SchemaVersion, JsonElement Progress, IReadOnlyList<string> CommittedConsequenceIds,
@@ -206,7 +212,9 @@ public sealed record NativeCraftingStep(
     IReadOnlyList<NativeCraftingItemChange>? ItemChanges = null,
     IReadOnlyList<NativeCraftingIntermediateUse>? IntermediateUses = null,
     NativeCraftingCompletionKind? Completion = null,
-    IReadOnlyList<string>? ReleaseItemChangeIds = null);
+    IReadOnlyList<string>? ReleaseItemChangeIds = null,
+    IReadOnlyList<string>? DiscardItemChangeIds = null,
+    IReadOnlyList<NativeCraftingIntermediateTransfer>? IntermediateTransfers = null);
 public sealed record NativeCraftingInvocationEvidence(string InvocationId,
     NativeCraftingReference? Definition, string ProcedureId, NativeCraftingExecutionKind Execution,
     IReadOnlyDictionary<string, string> Substitutions,
@@ -234,7 +242,9 @@ public sealed record NativeCraftingPlan(
     IReadOnlyList<NativeCraftingRequirementOutcome>? RequirementOutcomes = null,
     IReadOnlyList<NativeCraftingVerifiedInput>? ConsumedInputs = null,
     IReadOnlyList<NativeCraftingInputEventUse>? InputEventUses = null,
-    IReadOnlyList<NativeCraftingStagedItemChange>? PublishedComposedItemChanges = null);
+    IReadOnlyList<NativeCraftingStagedItemChange>? PublishedComposedItemChanges = null,
+    IReadOnlyList<NativeCraftingStagedItemChange>? DiscardedComposedItemChanges = null,
+    IReadOnlyList<NativeCraftingIntermediatePublication>? PublishedIntermediates = null);
 
 // Load verifies access, all participant revisions, exact saved activity (or
 // absence for a new ID), receipts, holdings, invocation roles, performance,
