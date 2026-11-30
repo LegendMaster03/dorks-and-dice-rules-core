@@ -1214,6 +1214,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     [InlineData("persistent-wrong-checkpoint", true, NativeCraftingPlanStatus.Unresolved)]
     [InlineData("immediate-operation-gate", false, NativeCraftingPlanStatus.Unresolved)]
     [InlineData("immediate-operation-gate", true, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("immediate-impossible-gate", false, NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("persistent-impossible-gate", false, NativeCraftingPlanStatus.Unresolved)]
     public void CompletionBoundariesProtectOutputsAndItemTransformations(string scenario, bool evaluate,
         NativeCraftingPlanStatus expected)
     {
@@ -1224,7 +1226,8 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             persistent ? NativeCraftingCompletionKind.Activity : NativeCraftingCompletionKind.Invocation;
         Recipe("root-recipe", "manufacturing", [new("final", new("technique", "forge", "crafter"),
             Phase: NativeCraftingRequirementPhase.Completion,
-            CompletionBoundary: scenario == "persistent-batch-activity-only" ? NativeCraftingCompletionKind.Activity :
+            CompletionBoundary: scenario is "persistent-batch-activity-only" or "immediate-impossible-gate" ? NativeCraftingCompletionKind.Activity :
+                scenario == "persistent-impossible-gate" ? NativeCraftingCompletionKind.Invocation :
                 scenario == "immediate-operation-gate" ? NativeCraftingCompletionKind.Operation : null)]);
         var original = Product("existing");
         _authority.Context = _authority.Context with

@@ -1,6 +1,6 @@
 # Foundation reconciliation and parallel integration handoff
 
-Stabilized in-process contract v5. Implementation and fixture revision: `2aa4fffbcd73a46a9ce9bf35ce313dd945aa4732`. Reviewed v4 baseline: `3385f5a83925c9fdf70080aa4accc3ebcfbc776b`. Main remains `f6981fdc402e4638a5a1da5b3538abee5c25d0a0`. PR #237 includes the documentation-only follow-up.
+Stabilized in-process contract v5. Implementation and fixture revision: current PR #237 candidate. Reviewed v4 baseline: `3385f5a83925c9fdf70080aa4accc3ebcfbc776b`. Main remains `f6981fdc402e4638a5a1da5b3538abee5c25d0a0`. 
 
 ## Source review
 
@@ -59,7 +59,7 @@ If a shared contract cannot represent a concrete requirement, send a minimal exa
 | F-13 | Explicit procedure applicability plan expanded to every matching requirement, completion guard, committed receipts | Missing checkpoint/evaluation rejected, future stage permitted, prior satisfied receipt reused without new evaluation |
 | F-14 | Early intermediate uses through existing ordered expenditure path | Later child sees partial quantity and provenance, overdraw/duplicate/pending suppressed, committed use rejected on resume |
 
-| F-15 | Explicit operation/stage/batch/invocation/activity boundaries; boundary-matched completion checkpoints, terminal lifecycle consistency and item/output guards | Immediate product/item, persistent ambiguous/contradictory completion, permitted and unauthorized batch, child completion/failure, wrong checkpoint |
+| F-15 | Explicit operation/stage/batch/invocation/activity boundaries; boundary-matched completion checkpoints, terminal lifecycle consistency and item/output guards | Immediate product/item, persistent ambiguous/contradictory completion, permitted and unauthorized batch, child completion/failure, wrong checkpoint, impossible authored boundary |
 | F-16 | Initiation receipts bound to exact invocation/source/parent/option/choice/substitution; fresh unkeyed execution occurrence | Ritual once, first child initiation, wrong source/invocation/missing receipt, fresh ongoing qualification and expenditure replay |
 | F-17 | Restricted handler context, planning-only InspectInput, execution-only claims, phase-guarded composition and expenditure | Planning inspection without consumption, resolution claims, prohibited phase operations, unresolved suppression and preserved event replay |
 

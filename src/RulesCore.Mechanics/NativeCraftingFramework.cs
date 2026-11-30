@@ -396,7 +396,8 @@ public sealed class NativeCraftingFramework
                         (requirement.Phase == NativeCraftingRequirementPhase.Initiation && requirement.PhaseKey is not null) ||
                         (requirement.Phase == NativeCraftingRequirementPhase.Stage && requirement.PhaseKey is null) ||
                         (requirement.CompletionBoundary is { } declaredBoundary &&
-                            (requirement.Phase != NativeCraftingRequirementPhase.Completion || !Enum.IsDefined(declaredBoundary))) ||
+                            (requirement.Phase != NativeCraftingRequirementPhase.Completion ||
+                                !CompletionAllowed(declaredBoundary, execution.Value, parent is null, descriptor))) ||
                         (requirement.PhaseKey is not null && !Id(requirement.PhaseKey)) ||
                         !OptionValid(selected, descriptor, requirement.Phase) ||
                         (requirement.Alternatives is { } alternatives && (alternatives.Count > 32 ||
@@ -577,7 +578,7 @@ public sealed class NativeCraftingFramework
                         checkpoints.Distinct().Count() != checkpoints.Count ||
                         checkpoints.Any(c => !Id(c.OccurrenceId) || c.Phase == NativeCraftingRequirementPhase.Initiation ||
                             (c.Phase == NativeCraftingRequirementPhase.Completion) != (c.CompletionBoundary is not null) ||
-                            (c.CompletionBoundary is { } b && !Enum.IsDefined(b)) ||
+                            (c.CompletionBoundary is { } b && !CompletionAllowed(b, execution.Value, parent is null, descriptor)) ||
                             !timed.Any(r => MatchesCheckpoint(r.Requirement, c))))
                         return Fail("requirement-applicability-unresolved");
                     foreach (var checkpoint in checkpoints)
@@ -655,18 +656,12 @@ public sealed class NativeCraftingFramework
                 // outputs and persistent child progress require explicit semantics.
                 var boundary = step.Completion ?? (execution == NativeCraftingExecutionKind.Immediate && materialResult
                     ? NativeCraftingCompletionKind.Invocation : NativeCraftingCompletionKind.Operation);
-                if (!Enum.IsDefined(boundary) ||
+                if (!CompletionAllowed(boundary, execution.Value, parent is null, descriptor) ||
                     (execution == NativeCraftingExecutionKind.Persistent && (materialResult || parent is not null || terminalLifecycle) &&
                         step.Completion is null) ||
                     (execution == NativeCraftingExecutionKind.Immediate && timed.Any(r =>
                         r.Requirement.Phase == NativeCraftingRequirementPhase.Completion) && step.Completion is null) ||
-                    (boundary == NativeCraftingCompletionKind.Activity &&
-                        (parent is not null || execution != NativeCraftingExecutionKind.Persistent || !terminalLifecycle)) ||
-                    (terminalLifecycle && boundary != NativeCraftingCompletionKind.Activity) ||
-                    (boundary == NativeCraftingCompletionKind.Invocation && parent is null &&
-                        execution == NativeCraftingExecutionKind.Persistent) ||
-                    (boundary == NativeCraftingCompletionKind.Batch &&
-                        (execution != NativeCraftingExecutionKind.Persistent || !descriptor.AllowsPartialBatchOutputs)) ||
+                    (boundary == NativeCraftingCompletionKind.Activity) != terminalLifecycle ||
                     (materialResult && boundary is NativeCraftingCompletionKind.Operation or NativeCraftingCompletionKind.Stage))
                     return Fail("completion-declaration-invalid");
                 if (timed.Any(r => (CompletionDue(r.Requirement, boundary) ||
@@ -798,6 +793,15 @@ public sealed class NativeCraftingFramework
                     r.Outcome.Inputs.Select(i => (i.Key, i.OccurrenceId)).Distinct().Count() == r.Outcome.Inputs.Count))) &&
             receipts.Select(r => (r.Outcome.InvocationId, r.Outcome.RequirementId, r.Outcome.Phase,
                 r.Outcome.OccurrenceId, r.Outcome.PhaseKey)).Distinct().Count() == receipts.Count);
+    private static bool CompletionAllowed(NativeCraftingCompletionKind boundary, NativeCraftingExecutionKind execution,
+        bool root, NativeCraftingProcedureDescriptor descriptor) => boundary switch
+    {
+        NativeCraftingCompletionKind.Operation or NativeCraftingCompletionKind.Stage => true,
+        NativeCraftingCompletionKind.Batch => execution == NativeCraftingExecutionKind.Persistent && descriptor.AllowsPartialBatchOutputs,
+        NativeCraftingCompletionKind.Invocation => execution == NativeCraftingExecutionKind.Immediate || !root,
+        NativeCraftingCompletionKind.Activity => execution == NativeCraftingExecutionKind.Persistent && root,
+        _ => false
+    };
     private static bool MatchesCheckpoint(NativeCraftingRequirement requirement, NativeCraftingRequirementCheckpoint checkpoint) =>
         requirement.Phase == checkpoint.Phase && requirement.PhaseKey == checkpoint.PhaseKey &&
         (checkpoint.CompletionBoundary is null || CompletionDue(requirement, checkpoint.CompletionBoundary.Value));
