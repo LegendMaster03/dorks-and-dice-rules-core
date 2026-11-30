@@ -172,8 +172,7 @@ public sealed class NativeLifeExperienceScopedCheckTests
     }
 
     [Theory]
-    [InlineData("calligraphy", "competency.calligraphy")]
-    [InlineData("painting", "competency.painting")]
+    [InlineData("inscription", "competency.inscription")]
     [InlineData("cooking", "competency.cooking")]
     public void AristocraticCompetencyBranchesDoNotLeakGamingSetQualification(string selected, string expected)
     {

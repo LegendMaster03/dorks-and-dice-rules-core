@@ -35,7 +35,7 @@ The [physical manipulation review](skill-physical-manipulation-review-20261129.m
 
 ## Competencies
 
-The native catalog contains **21** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
+The native catalog contains **18** competency identities. The approved `competency.smithing` replaces the earlier provisional Blacksmithing identity. Armorsmithing and Weaponsmithing have been retired as native competencies because weapon and armor production can use multiple methods and materials. Each definition has one `profile` with:
 
 - **`proficiency`:** binary proficiency as part of the competency itself, not a separately tracked tool proficiency;
 - **`level`:** an independently represented advancement dimension for the same competency;
@@ -50,7 +50,9 @@ The subsequent textile and leather audit consolidates Basketweaving into Weaving
 
 The subsequent mineral and ceramic audit retains Stonemasonry (Strength) and Pottery (Dexterity or Intelligence), and renames Glassblowing to Glassworking (Constitution, Dexterity or Intelligence) while retaining `competency.glassblowing` and Glassblower's Tools. Sculpting is retired as an independent advancement identity; sculptural fabrication uses the appropriate material-specific Competency and technique knowledge, with no universal replacement or automatic rank transfer. A separate artistic-production subsystem remains a future design question.
 
-`associatedTools` lists applicable equipment identities such as Alchemist's Supplies, Carpenter's Tools, Smith's Tools, and Forgery Kit. These names do not create additional training entries or establish possession of an item. Competencies that do not currently have a named tool association are still full competencies.
+The writing and visual arts audit consolidates Calligraphy and Cartography into Inscription (`competency.inscription`, Dexterity, Intelligence or Wisdom), associated with the proposed combined Inscription Tools. Painting and Bookbinding are retired as independent Competencies; magical painting manufacture uses Inscription, while ordinary visual arts and the former Aristocratic Painting training option are deferred to the Bard/Perform review. Book construction uses applicable methods and techniques. Painter's Supplies remain ordinary equipment, not a Competency association; individual recipes may require them. Navigator's Tools and Navigation remain distinct. Physical item records, pricing and contents of Inscription Tools are deferred to equipment reconciliation; original edition records remain unchanged.
+
+`associatedTools` lists applicable equipment identities such as Alchemist's Supplies, Inscription Tools, Smith's Tools, and Forgery Kit. These names do not create additional training entries or establish possession of an item. Competencies that do not currently have a named tool association are still full competencies.
 
 For example:
 

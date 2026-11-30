@@ -47,8 +47,8 @@ class CharacterOriginsCraftingCategoryTests(unittest.TestCase):
         self.assertTrue({
             "competency.smithing", "competency.woodworking",
             "competency.leatherworking",
-            "competency.weaving", "competency.calligraphy",
-            "competency.cartography", "competency.cooking",
+            "competency.weaving", "competency.inscription",
+            "competency.cooking",
             "competency.tinkering", "competency.stonemasonry",
         } <= set(members))
         self.assertFalse({

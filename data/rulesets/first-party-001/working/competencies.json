@@ -25,22 +25,6 @@
       ]
     },
     {
-      "id": "competency.bookbinding",
-      "name": "Bookbinding",
-      "kind": "competency",
-      "trainingIdentity": "competency.bookbinding",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        }
-      ]
-    },
-    {
       "id": "competency.brewing",
       "name": "Brewing",
       "kind": "competency",
@@ -49,38 +33,6 @@
         {
           "type": "tool-proficiency",
           "tool": "Brewer's Supplies"
-        }
-      ]
-    },
-    {
-      "id": "competency.calligraphy",
-      "name": "Calligraphy",
-      "kind": "competency",
-      "trainingIdentity": "competency.calligraphy",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Calligrapher's Supplies"
-        }
-      ]
-    },
-    {
-      "id": "competency.cartography",
-      "name": "Cartography",
-      "kind": "competency",
-      "trainingIdentity": "competency.cartography",
-      "facets": [
-        {
-          "type": "tool-proficiency",
-          "tool": "Cartographer's Tools"
         }
       ]
     },
@@ -169,26 +121,6 @@
         {
           "type": "tool-proficiency",
           "tool": "Navigator's Tools"
-        }
-      ]
-    },
-    {
-      "id": "competency.painting",
-      "name": "Painting",
-      "kind": "competency",
-      "trainingIdentity": "competency.painting",
-      "facets": [
-        {
-          "type": "crafting-skill",
-          "governingAbility": "intelligence",
-          "ranks": true,
-          "classSkillState": true,
-          "trainedOnly": false,
-          "armorCheckPenalty": false
-        },
-        {
-          "type": "tool-proficiency",
-          "tool": "Painter's Supplies"
         }
       ]
     },

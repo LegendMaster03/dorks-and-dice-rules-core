@@ -32,10 +32,10 @@
       "id": "explorer-field-competency",
       "name": "Field Competency",
       "grantType": "competency-training",
-      "description": "Choose Navigation (Navigator's Tools) or Cartography (Cartographer's Tools). The selected Competency gains one rank, without an automatic proficiency grant. This is one training choice; selecting either does not grant the other or training in operating vehicles.",
+      "description": "Choose Navigation (Navigator's Tools) or Inscription (Inscription Tools). The selected Competency gains one rank, without an automatic proficiency grant. This is one training choice; selecting either does not grant the other or training in operating vehicles.",
       "chooseOne": [
         "competency.navigation",
-        "competency.cartography"
+        "competency.inscription"
       ],
       "choiceCount": 1,
       "competencyTraining": {
@@ -91,7 +91,7 @@
   "reviewNotes": [
     "Explorer is a standalone Background inspired by the professional and geographical portions of the 2014 Outlander source; Wilderness-Raised is a separate selected-native Upbringing.",
     "Fixed Perception and a single Skill choice from Survival, Investigation, History, Nature, and Athletics. Composite training does not automatically train independently ranked children.",
-    "One Competency choice is Navigation or Cartography. It does not automatically grant water/land vehicle qualification or both tool proficiencies.",
+    "One Competency choice is Navigation or Inscription. It does not automatically grant water/land vehicle qualification or both tool proficiencies.",
     "No additional Background language is granted.",
     "Expedition Survey gives one reliable evidence-supported and actionable navigational conclusion during meaningful surveying, plus recall of major landmarks and junctions on personally surveyed routes. It is not perfect cartographic memory, hidden map revelation, or an automatic bypass of uncertain routefinding checks.",
     "The existing Rules Core travel/environment contract defines navigation checks and the Hex Crawl consumer owns expedition map, route and lost state. This Background does not create a competing travel subsystem, new check bonus, speed multiplier, or automated survey action.",

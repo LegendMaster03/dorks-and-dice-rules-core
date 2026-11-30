@@ -77,15 +77,14 @@ These fields are the minimal contract for future explicit rank-gated feats, feat
 
 ## Existing equipment associations for source conversion
 
-The current **21** native Competencies have **20** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
+The current **18** native Competencies have **18** definitions with named associated equipment. These are **candidate identity relationships** for reconciling source-edition tool proficiency grants; they do not themselves award ranks or proficiency, validate source rights, or imply that a tool grant covers every possible task.
 
 | Associated source equipment | Candidate native Competency |
 | --- | --- |
 | Alchemist's Supplies | `competency.alchemy` |
 | Brewer's Supplies | `competency.brewing` |
-| Calligrapher's Supplies | `competency.calligraphy` |
+| Inscription Tools (combined Calligrapher's Supplies and Cartographer's Tools) | `competency.inscription` |
 | Carpenter's Tools | `competency.woodworking` |
-| Cartographer's Tools | `competency.cartography` |
 | Cobbler's Tools | `competency.leatherworking` |
 | Cook's Utensils | `competency.cooking` |
 | Disguise Kit | `competency.disguise` |
@@ -96,7 +95,6 @@ The current **21** native Competencies have **20** definitions with named associ
 | Leatherworker's Tools | `competency.leatherworking` |
 | Mason's Tools | `competency.stonemasonry` |
 | Navigator's Tools | `competency.navigation` |
-| Painter's Supplies | `competency.painting` |
 | Poisoner's Kit | `competency.poisoning` |
 | Potter's Tools | `competency.pottery` |
 | Smith's Tools | `competency.smithing` |
@@ -104,7 +102,7 @@ The current **21** native Competencies have **20** definitions with named associ
 | Weaver's Tools | `competency.weaving` |
 | Woodcarver's Tools | `competency.woodworking` |
 
-One currently selected Competency has no named associated tool in the catalog: `competency.bookbinding`. It remains a full trainable Competency; that absence does not prevent origin, class, feat, or practice-based rank grants.
+All current Competencies have named associated equipment. Painter's Supplies remain ordinary equipment without a separate Competency association.
 
 **Exception:** Thieves' Tools do not map to a leveled Competency. Their separate binary equipment proficiency can interact with `skill.open-lock` and relevant trap procedures only as specified by the actual equipment/check rules. Do not map Thieves' Tools to Tinkering or a retired Trap Disarming or Locksmithing identity.
 

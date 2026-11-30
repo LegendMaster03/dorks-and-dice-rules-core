@@ -88,10 +88,10 @@
           }
         },
         {
-          "optionId": "calligraphy",
+          "optionId": "inscription",
           "effect": {
             "domain": "competency",
-            "targetId": "competency.calligraphy",
+            "targetId": "competency.inscription",
             "ranks": 1,
             "proficient": false
           }
@@ -117,19 +117,10 @@
           }
         },
         {
-          "optionId": "calligraphy",
+          "optionId": "inscription",
           "effect": {
             "domain": "competency",
-            "targetId": "competency.calligraphy",
-            "ranks": 0,
-            "proficient": true
-          }
-        },
-        {
-          "optionId": "painting",
-          "effect": {
-            "domain": "competency",
-            "targetId": "competency.painting",
+            "targetId": "competency.inscription",
             "ranks": 0,
             "proficient": true
           }

@@ -28,17 +28,6 @@
       ]
     },
     {
-      "id": "competency.bookbinding",
-      "name": "Bookbinding",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      }
-    },
-    {
       "id": "competency.brewing",
       "name": "Brewing",
       "kind": "competency",
@@ -53,34 +42,6 @@
       ],
       "associatedAbilities": [
         "constitution"
-      ]
-    },
-    {
-      "id": "competency.calligraphy",
-      "name": "Calligraphy",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Calligrapher's Supplies"
-      ]
-    },
-    {
-      "id": "competency.cartography",
-      "name": "Cartography",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Cartographer's Tools"
       ]
     },
     {
@@ -183,6 +144,25 @@
       ]
     },
     {
+      "id": "competency.inscription",
+      "name": "Inscription",
+      "kind": "competency",
+      "profile": {
+        "proficiency": "binary",
+        "level": "progressive",
+        "levelScale": "pending-reconciliation",
+        "abilityResolution": "per-activity"
+      },
+      "associatedTools": [
+        "Inscription Tools"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence",
+        "wisdom"
+      ]
+    },
+    {
       "id": "competency.leatherworking",
       "name": "Leatherworking",
       "kind": "competency",
@@ -212,20 +192,6 @@
       },
       "associatedTools": [
         "Navigator's Tools"
-      ]
-    },
-    {
-      "id": "competency.painting",
-      "name": "Painting",
-      "kind": "competency",
-      "profile": {
-        "proficiency": "binary",
-        "level": "progressive",
-        "levelScale": "pending-reconciliation",
-        "abilityResolution": "per-activity"
-      },
-      "associatedTools": [
-        "Painter's Supplies"
       ]
     },
     {
@@ -363,16 +329,13 @@
       "description": "Eligible native manufacturing and material-working methods, not separate product categories. An Origin must still authorize the chosen method, and category membership does not confer proficiency, ranks, or equipment.",
       "competencyIds": [
         "competency.alchemy",
-        "competency.bookbinding",
         "competency.brewing",
-        "competency.calligraphy",
-        "competency.cartography",
         "competency.cooking",
         "competency.gemcutting",
         "competency.glassblowing",
         "competency.herbalism",
+        "competency.inscription",
         "competency.leatherworking",
-        "competency.painting",
         "competency.pottery",
         "competency.smithing",
         "competency.stonemasonry",
