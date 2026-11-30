@@ -45,10 +45,11 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
     }
 
     private NativeManufacturingQuirkConfiguration? _quirkConfiguration;
+    private IReadOnlyList<NativeCraftingRecipeKnowledgeEvidence>? _knowledge;
 
     private NativeCraftingPlan Resolve(NativeCraftingRequest? request = null) =>
         new NativeCraftingFramework(_catalog, _authority,
-            [new NativeManufacturingProcedure(_ => _quirkConfiguration)])
+            [new NativeManufacturingProcedure(_ => _quirkConfiguration, (_, _) => _knowledge)])
             .Resolve(request ?? _request);
 
     private void Select(long quantity = 2, string eventId = "allocation-event",
@@ -236,6 +237,80 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
         Assert.Empty(result.Resources);
         Assert.Empty(result.Products);
+    }
+
+    [Theory]
+    [InlineData("Common", true)]
+    [InlineData("Uncommon", true)]
+    [InlineData("Rare", false)]
+    [InlineData("Very Rare", false)]
+    [InlineData("Legendary", false)]
+    [InlineData("Artifact", false)]
+    public void RarityOnlyAppliesWhenExplicitlyAuthored(string rarity, bool eligible)
+    {
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        parameters["rarity"] = JsonSerializer.SerializeToElement(rarity);
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters, Requirements = [
+            new("rarity", new("magical-rarity", "competency.smithing", "crafter"))
+        ] };
+        if (eligible) Select();
+        var result = Resolve();
+        Assert.Equal(eligible ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Ineligible, result.Status);
+    }
+
+    [Fact]
+    public void DeclaredRarityCannotBeBypassedByOmittingGate()
+    {
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        parameters["rarity"] = JsonSerializer.SerializeToElement("Rare");
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
+        Assert.Empty(result.Products);
+    }
+
+    [Theory]
+    [InlineData("unknown", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("absent", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("stale", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("known", NativeCraftingPlanStatus.Resolved)]
+    public void KnowledgeRequiresExactVerifiedRevision(string mode, NativeCraftingPlanStatus expected)
+    {
+        _authority.Recipe = _authority.Recipe with { Requirements = [
+            new("knowledge", new("recipe-knowledge", "recipe", "crafter"))
+        ] };
+        _knowledge = mode switch {
+            "unknown" => null,
+            "absent" => [],
+            "stale" => [new("character", 4, Ref("recipe") with { Revision = "old" }, "known")],
+            _ => [new("character", 4, Ref("recipe"), "known")]
+        };
+        if (mode == "known") Select();
+        var result = Resolve();
+        Assert.Equal(expected, result.Status);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FacilityAccessRequiresBoundEvidence(bool accessible)
+    {
+        _authority.Recipe = _authority.Recipe with { Requirements = [
+            new("facility", new("facility", "forge", "crafter"))
+        ] };
+        Supply(Resolve(), "manufacturing-qualification", JsonSerializer.SerializeToElement(accessible), "access");
+        var result = Resolve();
+        if (!accessible)
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Ineligible, result.Status);
+            Assert.Empty(result.Resources);
+            return;
+        }
+        Supply(result, NativeManufacturingProcedure.SelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                new("ore", "selected-ore", "ore", 2)
+            }), "allocation", NativeCraftingInputOrigin.VerifiedChoice);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, Resolve().Status);
     }
 
     [Fact]
