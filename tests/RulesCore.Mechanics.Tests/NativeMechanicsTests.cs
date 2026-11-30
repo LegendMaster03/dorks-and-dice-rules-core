@@ -153,7 +153,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void ValidatedCompetencyGrantsAccumulateRanksAndProficiencyIndependently()
+    public void ValidatedCompetencyGrantsAccumulateOnlyExplicitLevels()
     {
         using var fixture = new NativeFixture();
         var grants = new NativeCompetencyTrainingGrant[]
@@ -168,16 +168,16 @@ public sealed class NativeMechanicsTests
         Assert.Equal("resolved", result.Status);
         Assert.Empty(result.Issues);
         Assert.Equal(3, result.Training["competency.smithing"].Ranks);
-        Assert.True(result.Training["competency.smithing"].Proficient);
+        Assert.False(result.Training["competency.smithing"].Proficient);
         Assert.Equal(2, result.Training["competency.cooking"].Ranks);
         Assert.False(result.Training["competency.cooking"].Proficient);
-        Assert.True(NativeCompetencyTraining.CheckPrerequisite(
+        Assert.Equal("unresolved", NativeCompetencyTraining.CheckPrerequisite(
             fixture.Catalog, result.Training,
-            new("competency.smithing", MinimumRanks: 3, RequiresProficiency: true)).Satisfied);
+            new("competency.smithing", MinimumRanks: 3, RequiresProficiency: true)).Status);
         Assert.True(NativeCompetencyTraining.CheckPrerequisite(
             fixture.Catalog, result.Training,
             new("competency.cooking", MinimumRanks: 2)).Satisfied);
-        Assert.False(NativeCompetencyTraining.CheckPrerequisite(
+        Assert.Null(NativeCompetencyTraining.CheckPrerequisite(
             fixture.Catalog, result.Training,
             new("competency.cooking", MinimumRanks: 2, RequiresProficiency: true)).Satisfied);
         Assert.False(NativeCompetencyTraining.CheckPrerequisite(
@@ -186,7 +186,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void RepeatedProficienciesAddRanksAndPreserveOccurrenceAudit()
+    public void RetiredProficiencyDoesNotAddLevelsOrDuplicateRewards()
     {
         using var fixture = new NativeFixture();
         var grants = new NativeCompetencyTrainingGrant[]
@@ -198,11 +198,9 @@ public sealed class NativeMechanicsTests
         };
         var result = NativeCompetencyTraining.CombineValidated(fixture.Catalog, grants);
         Assert.Equal("resolved", result.Status);
-        Assert.Equal(new NativeCompetencyTrainingState(5, true),
+        Assert.Equal(new NativeCompetencyTrainingState(3, false),
             result.Training["competency.alchemy"]);
-        Assert.Equal(2, result.DuplicateResolutions!.Count);
-        Assert.All(result.DuplicateResolutions, entry =>
-            Assert.Equal("add-rank", entry.Outcome));
+        Assert.Empty(result.DuplicateResolutions!);
         var reversed = NativeCompetencyTraining.CombineValidated(
             fixture.Catalog, grants.Reverse().ToArray());
         Assert.Equal(result.Training["competency.alchemy"],
@@ -213,7 +211,7 @@ public sealed class NativeMechanicsTests
         [
             new("background", "only", "competency.alchemy", Proficient: true)
         ]);
-        Assert.Equal(0, single.Training["competency.alchemy"].Ranks);
+        Assert.Equal(new NativeCompetencyTrainingState(0, false), single.Training["competency.alchemy"]);
         var repeatedOccurrence = NativeCompetencyTraining.CombineValidated(
             fixture.Catalog,
         [
@@ -236,116 +234,29 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void RepeatedProficiencyCanSelectAuthorizedDifferentCompetencies()
+    public void RetiredDuplicatePolicyDoesNotAwardAlternateCompetencies()
     {
         using var fixture = new NativeFixture();
-        var grants = new NativeCompetencyTrainingGrant[]
-        {
-            new("upbringing", "a", "competency.smithing", Proficient: true),
-            new("background", "b", "competency.smithing", Ranks: 1,
-                Proficient: true,
-                DuplicateProficiencyAlternativeCompetencyId: "competency.cooking"),
-            new("feat", "c", "competency.smithing", Proficient: true,
-                DuplicateProficiencyAlternativeCompetencyId: "competency.alchemy")
-        };
-        var mode = NativeCompetencyDuplicateProficiencyPolicy.ChooseAnotherProficiency;
-        var result = NativeCompetencyTraining.CombineValidated(fixture.Catalog, grants, mode);
-        Assert.Equal("resolved", result.Status);
-        Assert.Equal(new NativeCompetencyTrainingState(1, true),
-            result.Training["competency.smithing"]);
-        Assert.Equal(new NativeCompetencyTrainingState(0, true),
-            result.Training["competency.cooking"]);
-        Assert.Equal(new NativeCompetencyTrainingState(0, true),
-            result.Training["competency.alchemy"]);
-        Assert.Contains(result.DuplicateResolutions!, entry =>
-            entry.SourceId == "background" && entry.OccurrenceId == "b" &&
-            entry.AlternativeCompetencyId == "competency.cooking");
-
-        var reversed = NativeCompetencyTraining.CombineValidated(
-            fixture.Catalog, grants.Reverse().ToArray(), mode);
-        Assert.Equal("resolved", reversed.Status);
-        foreach (var item in result.Training)
-            Assert.Equal(item.Value, reversed.Training[item.Key]);
-
-        var noChoice = NativeCompetencyTraining.CombineValidated(fixture.Catalog,
+        NativeCompetencyTrainingGrant[] grants =
         [
-            new("one", "a", "competency.smithing", Proficient: true),
-            new("two", "b", "competency.smithing", Proficient: true)
-        ], mode);
-        Assert.Equal("invalid", noChoice.Status);
-        Assert.Empty(noChoice.Training);
-
-        foreach (var target in new[]
-            { "competency.smithing", "competency.missing", "skill.listen" })
-        {
-            var invalid = NativeCompetencyTraining.CombineValidated(fixture.Catalog,
-            [
-                new("one", "a", "competency.smithing", Proficient: true),
-                new("two", "b", "competency.smithing", Proficient: true,
-                    DuplicateProficiencyAlternativeCompetencyId: target)
-            ], mode);
-            Assert.Equal("invalid", invalid.Status);
-            Assert.Empty(invalid.Training);
-        }
-        var repeatedTarget = NativeCompetencyTraining.CombineValidated(fixture.Catalog,
-        [
-            new("one", "a", "competency.smithing", Proficient: true),
-            new("two", "b", "competency.smithing", Proficient: true,
-                DuplicateProficiencyAlternativeCompetencyId: "competency.cooking"),
-            new("three", "c", "competency.smithing", Proficient: true,
+            new("upbringing", "a", "competency.smithing", Ranks: 1, Proficient: true),
+            new("background", "b", "competency.smithing", Ranks: 1, Proficient: true,
                 DuplicateProficiencyAlternativeCompetencyId: "competency.cooking")
-        ], mode);
-        Assert.Equal("invalid", repeatedTarget.Status);
-
-        var alternateInRankMode = NativeCompetencyTraining.CombineValidated(
-            fixture.Catalog, grants);
-        Assert.Equal("invalid", alternateInRankMode.Status);
+        ];
+        foreach (var policy in new[] { NativeCompetencyDuplicateProficiencyPolicy.AddRank,
+            NativeCompetencyDuplicateProficiencyPolicy.ChooseAnotherProficiency })
+        {
+            var result = NativeCompetencyTraining.CombineValidated(fixture.Catalog, grants, policy);
+            Assert.Equal("resolved", result.Status);
+            Assert.Equal(new NativeCompetencyTrainingState(2, false), result.Training["competency.smithing"]);
+            Assert.DoesNotContain("competency.cooking", result.Training.Keys);
+            Assert.Empty(result.DuplicateResolutions!);
+            var reverse = NativeCompetencyTraining.CombineValidated(fixture.Catalog, grants.Reverse().ToArray(), policy);
+            Assert.Equal(result.Training["competency.smithing"], reverse.Training["competency.smithing"]);
+        }
         var unknownMode = NativeCompetencyTraining.CombineValidated(
             fixture.Catalog, [], (NativeCompetencyDuplicateProficiencyPolicy)99);
         Assert.Equal("invalid", unknownMode.Status);
-    }
-
-    [Fact]
-    public void DuplicateCompetencyAuditOrderDoesNotDependOnGrantInputOrder()
-    {
-        using var fixture = new NativeFixture();
-        foreach (var policy in new[]
-        {
-            NativeCompetencyDuplicateProficiencyPolicy.AddRank,
-            NativeCompetencyDuplicateProficiencyPolicy.ChooseAnotherProficiency
-        })
-        {
-            var alternate = policy ==
-                NativeCompetencyDuplicateProficiencyPolicy.ChooseAnotherProficiency;
-            NativeCompetencyTrainingGrant[] grants =
-            [
-                new("upbringing", "smith-0", "competency.smithing", Proficient: true),
-                new("background", "smith-1", "competency.smithing", Proficient: true,
-                    DuplicateProficiencyAlternativeCompetencyId:
-                        alternate ? "competency.navigation" : null),
-                new("upbringing", "alchemy-0", "competency.alchemy", Proficient: true),
-                new("background", "alchemy-1", "competency.alchemy", Proficient: true,
-                    DuplicateProficiencyAlternativeCompetencyId:
-                        alternate ? "competency.cooking" : null)
-            ];
-            var forward = NativeCompetencyTraining.CombineValidated(
-                fixture.Catalog, grants, policy);
-            var reversed = NativeCompetencyTraining.CombineValidated(
-                fixture.Catalog, grants.Reverse().ToArray(), policy);
-
-            Assert.Equal("resolved", forward.Status);
-            Assert.Equal("resolved", reversed.Status);
-            // The alchemy group is encountered second but sorts first in the audit.
-            Assert.Equal(new[]
-            {
-                "competency.alchemy:alchemy-1",
-                "competency.smithing:smith-1"
-            }, forward.DuplicateResolutions!.Select(resolution =>
-                $"{resolution.CompetencyId}:{resolution.OccurrenceId}").ToArray());
-            Assert.Equal(forward.DuplicateResolutions, reversed.DuplicateResolutions);
-            foreach (var item in forward.Training)
-                Assert.Equal(item.Value, reversed.Training[item.Key]);
-        }
     }
 
     [Theory]
@@ -389,7 +300,7 @@ public sealed class NativeMechanicsTests
         Assert.Equal("resolved", Assert.Single(result.ClassSkillChoices!).Status);
         Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
         Assert.Equal(4, result.Values["skill.spot.total"].Value);
-        Assert.Equal(11, result.Values["skill.listen.total"].Value);
+        Assert.Equal(2, result.Values["skill.listen.total"].Value);
         var missing = new NativeCharacterProjector(fixture.Catalog).Project(input with {
             ClassSkillSelections = new Dictionary<string, string>()
         });
@@ -538,14 +449,14 @@ public sealed class NativeMechanicsTests
                 ["competency.smithing"] = new(Ranks: 2, Ability: "strength")
             },
             EarnedCompetencyTraining = [
-                new("origin", "origin-smith", "competency.smithing", Ranks: 1, Proficient: true),
-                new("background", "background-smith", "competency.smithing", Proficient: true)]
+                new("origin", "origin-smith", "competency.smithing", Ranks: 1),
+                new("background", "background-smith", "competency.smithing", Ranks: 1)]
         };
         var projector = new NativeCharacterProjector(fixture.Catalog);
         var result = projector.Project(input);
         Assert.Equal(4, result.Values["competency.smithing.level"].Value);
-        Assert.Equal(1, result.Values["competency.smithing.proficient"].Value);
-        Assert.Equal(6, result.Values["competency.smithing.total"].Value);
+        Assert.DoesNotContain("competency.smithing.proficient", result.Values.Keys);
+        Assert.Equal(4, result.Values["competency.smithing.total"].Value);
         Assert.Equal(0, result.Values["competency.alchemy.level"].Value);
         Assert.Equal("Artisan", result.Values["competency.smithing.level"].LevelName);
         Assert.Equal(NativeCompetencyRankNames.MaximumLevel, result.Values["competency.smithing.level"].MaximumLevel);
@@ -562,7 +473,7 @@ public sealed class NativeMechanicsTests
         });
         Assert.Equal(6, capped.Values["competency.smithing.level"].Value);
         Assert.Equal("Grandmaster", capped.Values["competency.smithing.level"].LevelName);
-        Assert.Equal(8, capped.Values["competency.smithing.total"].Value);
+        Assert.Equal(6, capped.Values["competency.smithing.total"].Value);
         Assert.Equal(4, capped.Values["competency.smithing.allocation-maximum"].Value);
         var earnedAtCap = projector.Project(input with
         {
@@ -573,14 +484,14 @@ public sealed class NativeMechanicsTests
         Assert.Equal(6, earnedAtCap.Values["competency.smithing.level"].Value);
         Assert.Equal(6, earnedAtCap.Values["competency.smithing.earned-ranks"].Value);
         Assert.Equal(0, earnedAtCap.Values["competency.smithing.allocation-maximum"].Value);
-        Assert.Equal(1, earnedAtCap.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain("competency.smithing.proficient", earnedAtCap.Values.Keys);
         var composed = projector.Project(input with { EarnedCompetencyTraining = null });
         Assert.Equal(2, composed.Values["competency.smithing.level"].Value);
         Assert.DoesNotContain("competency.smithing.allocation-maximum", composed.Values.Keys);
         Assert.DoesNotContain("competency.smithing.earned-ranks", composed.Values.Keys);
         var suppressed = projector.Project(input with { SuppressedCompetencyProficiencies = ["competency.smithing"] });
         Assert.Equal(4, suppressed.Values["competency.smithing.level"].Value);
-        Assert.Equal(0, suppressed.Values["competency.smithing.proficient"].Value);
+        Assert.DoesNotContain("competency.smithing.proficient", suppressed.Values.Keys);
         Assert.Equal(4, suppressed.Values["competency.smithing.total"].Value);
         var invalid = projector.Project(input with
         {
@@ -599,7 +510,7 @@ public sealed class NativeMechanicsTests
         });
         Assert.Null(isolated.Values["competency.smithing.level"].Value);
         Assert.Equal(2, isolated.Values["competency.cooking.level"].Value);
-        Assert.Equal(1, isolated.Values["competency.cooking.proficient"].Value);
+        Assert.DoesNotContain("competency.cooking.proficient", isolated.Values.Keys);
         var crossTargetReuse = projector.Project(input with
         {
             EarnedCompetencyTraining = [input.EarnedCompetencyTraining![0],
@@ -695,7 +606,7 @@ public sealed class NativeMechanicsTests
         Assert.Equal("Known", feature.Name);
         Assert.Equal("classFeature", feature.Kind);
         Assert.Equal(3, projection.Resources.Single(r => r.Id == "resource.sorcery-points").Maximum);
-        Assert.Equal(11, projection.Values["skill.listen.total"].Value);
+        Assert.Equal(2, projection.Values["skill.listen.total"].Value);
         Assert.Equal(7, projection.Values["skill.perception.total"].Value);
     }
 

@@ -1700,7 +1700,7 @@ public sealed class NativeCharacterManifestationTests
         Assert.True(composed.ComposedPrimary.Skills!["skill.survival"].Proficient);
         Assert.True(composed.ComposedPrimary.Skills["skill.stealth"].Proficient);
         Assert.Equal(1, composed.ComposedPrimary.Competencies!["competency.disguise"].Ranks);
-        Assert.True(composed.ComposedPrimary.Competencies["competency.disguise"].Proficient);
+        Assert.False(composed.ComposedPrimary.Competencies["competency.disguise"].Proficient);
         Assert.Null(unaggregated.Skills);
         Assert.Equal("invalid", Compose(composed.ComposedPrimary).Status);
 
