@@ -1,0 +1,278 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text;
+
+namespace RulesCore.Mechanics;
+
+public enum NativeCraftingQuirkKind { Boon, Flaw }
+public enum NativeCraftingQuirkExhaustion { Unresolved, Skip }
+public enum NativeCraftingQuirkSelectionMode { WeightedEvent, AuthorizedChoice }
+// Rules supplement the Foundation definition with procedure-owned selection
+// metadata. They never substitute a new effect definition or inventory model.
+public sealed record NativeCraftingQuirkRule(
+    NativeCraftingQuirkDefinition Definition, NativeCraftingQuirkKind Kind,
+    int Weight, IReadOnlySet<string> Pools, bool Repeatable = false,
+    IReadOnlySet<NativeCraftingReference>? RequiredProperties = null,
+    IReadOnlySet<NativeCraftingReference>? ForbiddenProperties = null,
+    IReadOnlySet<string>? RequiredConditions = null,
+    IReadOnlyList<string>? SecondaryOptions = null,
+    NativeCraftingReference? SecondaryEffect = null,
+    NativeCraftingQuirkSelectionMode SecondaryMode = NativeCraftingQuirkSelectionMode.AuthorizedChoice,
+    int AdditionalBoons = 0, int AdditionalFlaws = 0);
+
+public sealed record NativeCraftingQuirkPolicy(string Id, string ProcedureId, string Pool,
+    int AbsoluteQuirkLimit, int TotalBoonAllowance,
+    NativeCraftingQuirkExhaustion Exhaustion = NativeCraftingQuirkExhaustion.Unresolved,
+    NativeCraftingQuirkSelectionMode SelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent);
+
+// Only resolved results contain a product. Catastrophic is an outcome, not
+// an instruction to destroy the item or spend a holding.
+public sealed record NativeCraftingQuirkResult(NativeCraftingPlanStatus Status, string Reason,
+    NativeCraftingProduct? Product, IReadOnlyList<NativeCraftingInput> RequiredInputs,
+    bool Catastrophic = false);
+
+public static class NativeCraftingQuirks
+{
+    internal static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 200;
+    internal static bool ValidReference(NativeCraftingReference? value) =>
+        value is not null && Id(value.DefinitionId) && Id(value.SourceId) && Id(value.Revision);
+    private static string Hash<T>(T value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value))));
+    private static (string, string) StableId(NativeCraftingReference reference) =>
+        (reference.SourceId, reference.DefinitionId);
+
+    public static bool ValidRule(NativeCraftingQuirkRule? rule) =>
+        rule is not null && rule.Definition is not null && ValidReference(rule.Definition.Reference) &&
+        Enum.IsDefined(rule.Kind) && rule.Weight is >= 1 and <= 1000000 &&
+        rule.Pools is { Count: > 0 and <= 128 } && rule.Pools.All(Id) &&
+        rule.Definition.EffectDefinitions is { Count: <= 128 } &&
+        rule.Definition.EffectDefinitions.All(ValidReference) &&
+        rule.Definition.EffectDefinitions.Distinct().Count() == rule.Definition.EffectDefinitions.Count &&
+        (rule.RequiredProperties is null || rule.RequiredProperties.All(ValidReference)) &&
+        (rule.ForbiddenProperties is null || rule.ForbiddenProperties.All(ValidReference)) &&
+        (rule.RequiredConditions is null || rule.RequiredConditions.All(Id)) &&
+        (rule.SecondaryOptions is null ? rule.SecondaryEffect is null :
+            rule.SecondaryOptions.Count is > 0 and <= 128 && rule.SecondaryOptions.All(Id) &&
+            rule.SecondaryOptions.Distinct(StringComparer.Ordinal).Count() == rule.SecondaryOptions.Count &&
+            rule.SecondaryEffect is not null && rule.Definition.EffectDefinitions.Contains(rule.SecondaryEffect)) &&
+        Enum.IsDefined(rule.SecondaryMode) &&
+        rule.AdditionalBoons is >= 0 and <= 128 && rule.AdditionalFlaws is >= 0 and <= 128 &&
+        rule.AdditionalBoons + rule.AdditionalFlaws <= 128;
+
+    // Exact pool order is canonical: revisions are pinned, identity is stable
+    // across revisions of the same source. Do not roll again on an empty pool.
+    public static NativeCraftingQuirkRule? WeightedAt(
+        IReadOnlyList<NativeCraftingQuirkRule> eligible, int ticket)
+    {
+        if (eligible is null || eligible.Count > 128 || eligible.Any(r => !ValidRule(r)) ||
+            eligible.Select(r => StableId(r.Definition.Reference)).Distinct().Count() != eligible.Count ||
+            ticket < 1) return null;
+        foreach (var rule in Ordered(eligible))
+        {
+            if (ticket <= rule.Weight) return rule;
+            ticket -= rule.Weight;
+        }
+        return null;
+    }
+
+    private static IEnumerable<NativeCraftingQuirkRule> Ordered(IEnumerable<NativeCraftingQuirkRule> rules) =>
+        rules.OrderBy(r => r.Definition.Reference.SourceId, StringComparer.Ordinal)
+            .ThenBy(r => r.Definition.Reference.DefinitionId, StringComparer.Ordinal)
+            .ThenBy(r => r.Definition.Reference.Revision, StringComparer.Ordinal);
+
+    // Called exclusively from a compiled procedure's Resolve. Policy, rules,
+    // eligibility, operation identity and evidence binding must come from
+    // verified/authorized recipe and procedure logic, not a transport request.
+    // One invocation resolves its complete quirk selection in one root plan.
+    public static NativeCraftingQuirkResult Resolve(NativeCraftingScope scope,
+        NativeCraftingProduct product, NativeCraftingOutcome outcome,
+        NativeCraftingQuirkPolicy policy, IReadOnlyList<NativeCraftingQuirkRule> rules,
+        string attemptId, string selectionInputKey, string secondaryInputKey,
+        IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
+        IReadOnlySet<NativeCraftingReference>? excluded = null,
+        IReadOnlyDictionary<string, bool>? conditions = null,
+        NativeCraftingInputBinding? performer = null)
+    {
+        NativeCraftingQuirkResult Fail(string reason) => new(NativeCraftingPlanStatus.Unresolved, reason, null, []);
+        if (scope is null || product is null || policy is null || outcome is null ||
+            !Id(product.ProductId) || !ValidReference(product.Definition) ||
+            !Id(policy.Id) || !Id(policy.ProcedureId) || !Id(policy.Pool) ||
+            !Id(attemptId) || !Id(selectionInputKey) || !Id(secondaryInputKey) ||
+            (scope.Recipe?.ProcedureId ?? scope.Invocation.Selection.ProcedureId) != policy.ProcedureId ||
+            policy.AbsoluteQuirkLimit is < 0 or > 128 || policy.TotalBoonAllowance < 0 ||
+            policy.TotalBoonAllowance > policy.AbsoluteQuirkLimit ||
+            !Enum.IsDefined(policy.Exhaustion) || !Enum.IsDefined(policy.SelectionMode) ||
+            outcome.Boons is < 0 or > 128 || outcome.Flaws is < 0 or > 128 ||
+            outcome.Boons + outcome.Flaws > 128 ||
+            (outcome.Catastrophic && (outcome.Boons != 0 || outcome.Flaws != 0)) ||
+            (outcome.Margin is null && (outcome.Boons != 0 || outcome.Flaws != 0 || outcome.Catastrophic)) ||
+            rules is null || rules.Count > 128 || rules.Any(r => !ValidRule(r)) ||
+            rules.Select(r => r.Definition.Reference).Distinct().Count() != rules.Count ||
+            product.Quirks is null || product.Properties is null ||
+            product.Quirks.Count > 128 ||
+            product.Quirks.Any(q => q is null || !Id(q.OccurrenceId) || !ValidReference(q.Definition) ||
+                !Id(q.OriginKind) || !Id(q.OriginId) || q.Properties is null) ||
+            product.Quirks.Select(q => q.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != product.Quirks.Count)
+            return Fail("invalid-quirk-resolution");
+
+        var byReference = rules.ToDictionary(r => r.Definition.Reference);
+        // Do not infer a previous quirk's classification from its name.
+        if (product.Quirks.Any(q => !byReference.ContainsKey(q.Definition)))
+            return Fail("existing-quirk-definition-unavailable");
+        var existing = product.Quirks.ToList();
+        var scoped = existing.Where(q => q.OriginKind == policy.ProcedureId).ToArray();
+        var boonCount = scoped.Count(q => byReference[q.Definition].Kind == NativeCraftingQuirkKind.Boon);
+        var scopedCount = scoped.Length;
+        if (boonCount > policy.TotalBoonAllowance || scopedCount > policy.AbsoluteQuirkLimit)
+            return Fail("existing-quirk-limit-exceeded");
+        if (outcome.Catastrophic)
+            return new(NativeCraftingPlanStatus.Resolved, "catastrophic", null, [], true);
+
+        var pending = new Queue<(NativeCraftingQuirkKind Kind, IReadOnlyList<(string, string)> Ancestors)>();
+        void Enqueue(NativeCraftingQuirkKind kind, int count, IReadOnlyList<(string, string)> ancestors)
+        {
+            for (var i = 0; i < count; i++) pending.Enqueue((kind, ancestors));
+        }
+        Enqueue(NativeCraftingQuirkKind.Boon, outcome.Boons, []);
+        Enqueue(NativeCraftingQuirkKind.Flaw, outcome.Flaws, []);
+        var seenEvents = new HashSet<string>(StringComparer.Ordinal);
+        var occupied = existing.Select(q => q.OccurrenceId).ToHashSet(StringComparer.Ordinal);
+        var step = 0;
+        var capped = false;
+        var skipped = false;
+        while (pending.TryDequeue(out var next))
+        {
+            if (++step > 256 || pending.Count > 256) return Fail("quirk-expansion-limit");
+            if (next.Kind == NativeCraftingQuirkKind.Boon && boonCount >= policy.TotalBoonAllowance)
+            {
+                capped = true;
+                continue;
+            }
+            if (scopedCount >= policy.AbsoluteQuirkLimit || existing.Count >= 128)
+                return Fail("absolute-quirk-limit");
+
+            var presentProperties = product.Properties.Concat(existing.SelectMany(q => q.Properties))
+                .Select(p => p.Definition).ToHashSet();
+            var candidates = new List<NativeCraftingQuirkRule>();
+            foreach (var rule in Ordered(rules))
+            {
+                var reference = rule.Definition.Reference;
+                var identity = StableId(reference);
+                if (rule.Kind != next.Kind || !rule.Pools.Contains(policy.Pool) ||
+                    (recipeEligible is not null && !recipeEligible.Contains(reference)) ||
+                    excluded?.Contains(reference) == true ||
+                    (rule.RequiredProperties is not null && !rule.RequiredProperties.All(presentProperties.Contains)) ||
+                    (rule.ForbiddenProperties is not null && rule.ForbiddenProperties.Any(presentProperties.Contains)) ||
+                    existing.Any(q => StableId(q.Definition) == identity &&
+                        (!rule.Repeatable || !byReference[q.Definition].Repeatable)))
+                    continue;
+                if (rule.RequiredConditions is not null)
+                {
+                    if (rule.RequiredConditions.Any(c => conditions?.TryGetValue(c, out var fact) == true && !fact))
+                        continue;
+                    if (rule.RequiredConditions.Any(c => conditions?.ContainsKey(c) != true))
+                        return Fail("quirk-condition-unresolved");
+                }
+                candidates.Add(rule);
+            }
+            if (candidates.Select(r => StableId(r.Definition.Reference)).Distinct().Count() != candidates.Count)
+                return Fail("ambiguous-quirk-revision");
+            if (candidates.Count == 0)
+            {
+                if (policy.Exhaustion == NativeCraftingQuirkExhaustion.Skip) { skipped = true; continue; }
+                return Fail("quirk-pool-exhausted");
+            }
+
+            var selectionOccurrence = "quirk-" + Hash(new { product.ProductId, scope.Invocation.Id, attemptId, step });
+            var options = candidates.Select(r => r.Definition.Reference).ToArray();
+            var tickets = candidates.Sum(r => r.Weight);
+            var binding = Bind(new { policy.Id, policy.ProcedureId, policy.Pool, product.ProductId,
+                attemptId, step, kind = next.Kind.ToString(), mode = policy.SelectionMode.ToString(),
+                candidates = candidates.Select(r => new { r.Definition.Reference, r.Weight }).ToArray(),
+                tickets, boonCount, scopedCount });
+            var input = scope.GetInput(selectionInputKey, selectionOccurrence, binding);
+            if (input is null)
+                return Missing(selectionInputKey, selectionOccurrence, binding, policy.SelectionMode,
+                    policy.SelectionMode == NativeCraftingQuirkSelectionMode.AuthorizedChoice
+                        ? options.Select(r => ChoiceId(r)).ToArray() : null);
+            if (!Accept(input, policy.SelectionMode)) return Fail("invalid-quirk-selection-evidence");
+            NativeCraftingQuirkRule? selected = null;
+            if (policy.SelectionMode == NativeCraftingQuirkSelectionMode.WeightedEvent &&
+                input.Value.ValueKind == JsonValueKind.Number && input.Value.TryGetInt32(out var ticket))
+                selected = WeightedAt(candidates, ticket);
+            else if (policy.SelectionMode == NativeCraftingQuirkSelectionMode.AuthorizedChoice &&
+                input.Value.ValueKind == JsonValueKind.String)
+                selected = candidates.SingleOrDefault(r => ChoiceId(r.Definition.Reference) == input.Value.GetString());
+            if (selected is null) return Fail("invalid-quirk-selection");
+            var selectedIdentity = StableId(selected.Definition.Reference);
+            if (next.Ancestors.Contains(selectedIdentity)) return Fail("circular-quirk-expansion");
+
+            var occurrenceId = "quirk-" + Hash(new { product.ProductId, scope.Invocation.Id,
+                attemptId, step, Event = input.EventId ?? input.EvidenceId });
+            if (!occupied.Add(occurrenceId)) return Fail("duplicate-quirk-occurrence");
+            JsonElement? secondary = null;
+            if (selected.SecondaryOptions is { } secondaryOptions)
+            {
+                var secondaryOccurrence = selectionOccurrence + "-choice";
+                var secondaryBinding = Bind(new { policy.Id, product.ProductId, attemptId, step,
+                    quirk = selected.Definition.Reference, effect = selected.SecondaryEffect,
+                    mode = selected.SecondaryMode.ToString(), options = secondaryOptions });
+                var evidence = scope.GetInput(secondaryInputKey, secondaryOccurrence, secondaryBinding);
+                if (evidence is null)
+                    return Missing(secondaryInputKey, secondaryOccurrence, secondaryBinding, selected.SecondaryMode,
+                        selected.SecondaryMode == NativeCraftingQuirkSelectionMode.AuthorizedChoice ? secondaryOptions : null);
+                if (!Accept(evidence, selected.SecondaryMode)) return Fail("invalid-secondary-evidence");
+                string? choice = null;
+                if (selected.SecondaryMode == NativeCraftingQuirkSelectionMode.AuthorizedChoice &&
+                    evidence.Value.ValueKind == JsonValueKind.String)
+                    choice = evidence.Value.GetString();
+                else if (selected.SecondaryMode == NativeCraftingQuirkSelectionMode.WeightedEvent &&
+                    evidence.Value.ValueKind == JsonValueKind.Number && evidence.Value.TryGetInt32(out var index) &&
+                    index >= 1 && index <= secondaryOptions.Count)
+                    choice = secondaryOptions[index - 1];
+                if (choice is null || !secondaryOptions.Contains(choice, StringComparer.Ordinal))
+                    return Fail("invalid-secondary-choice");
+                secondary = JsonSerializer.SerializeToElement(choice);
+            }
+            var properties = selected.Definition.EffectDefinitions.Select((effect, i) =>
+                new NativeCraftingProperty(occurrenceId + "-" + i, effect, occurrenceId,
+                    effect == selected.SecondaryEffect ? secondary : null)).ToArray();
+            existing.Add(new(occurrenceId, selected.Definition.Reference, policy.ProcedureId,
+                scope.Invocation.Id, properties));
+            scopedCount++;
+            if (next.Kind == NativeCraftingQuirkKind.Boon) boonCount++;
+            var ancestry = next.Ancestors.Append(selectedIdentity).ToArray();
+            Enqueue(NativeCraftingQuirkKind.Boon, selected.AdditionalBoons, ancestry);
+            Enqueue(NativeCraftingQuirkKind.Flaw, selected.AdditionalFlaws, ancestry);
+        }
+        return new(NativeCraftingPlanStatus.Resolved,
+            skipped ? "explicit-pool-exhaustion-skip" : capped ? "boon-allowance-reached" : "resolved",
+            product with { Quirks = existing.ToArray() }, []);
+
+        NativeCraftingInputBinding Bind<T>(T mechanical) =>
+            new(performer?.ParticipantRole, performer?.CharacterId, performer?.ContributionKey,
+                new NativeCraftingInputContext(performer?.Context?.RequirementId,
+                    performer?.Context?.RequirementOccurrenceId, performer?.Context?.PhaseKey,
+                    JsonSerializer.SerializeToElement(new { mechanical, performerContext = performer?.Context?.MechanicalContext,
+                        source = scope.Recipe?.Reference, product = product.Definition })));
+
+        bool Accept(NativeCraftingVerifiedInput evidence, NativeCraftingQuirkSelectionMode mode) =>
+            evidence.Origin == (mode == NativeCraftingQuirkSelectionMode.WeightedEvent
+                ? NativeCraftingInputOrigin.VerifiedEvent : NativeCraftingInputOrigin.VerifiedChoice) &&
+            Id(evidence.EventId ?? evidence.EvidenceId) &&
+            seenEvents.Add(evidence.EventId ?? evidence.EvidenceId);
+
+        NativeCraftingQuirkResult Missing(string key, string occurrence, NativeCraftingInputBinding binding,
+            NativeCraftingQuirkSelectionMode mode, IReadOnlyList<string>? offered)
+        {
+            if (scope.IsInputOccurrenceCommitted(key, occurrence) ||
+                scope.InputOccurrences(key).Any(i => i.OccurrenceId == occurrence))
+                return Fail("invalid-or-committed-quirk-input");
+            return new(NativeCraftingPlanStatus.NeedsInput, "quirk-input-required", null,
+                [new(key, mode == NativeCraftingQuirkSelectionMode.WeightedEvent ? "roll" : "choice",
+                    Options: offered, OccurrenceId: occurrence, Binding: binding)]);
+        }
+    }
+
+    public static string ChoiceId(NativeCraftingReference reference) => "choice-" + Hash(reference);
+}
