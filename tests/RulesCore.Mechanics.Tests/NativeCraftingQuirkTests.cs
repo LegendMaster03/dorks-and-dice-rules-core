@@ -464,16 +464,209 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         Assert.Empty(result.Selected);
     }
 
+    [Theory]
+    [InlineData(0, "low")]
+    [InlineData(1, "low")]
+    [InlineData(2, "high")]
+    [InlineData(3, "high")]
+    public void PotencyEligibilityFiltersBeforeWeighting(int potency, string expected)
+    {
+        var low = Rule("low") with { MaximumPotency = 1 };
+        var high = Rule("high") with { MinimumPotency = 2 };
+        var proof = NativeCraftingPotency.Evaluate(potency == 0 ? null :
+            new NativeCraftingEssence(Ref("essence"), "ore", potency), 0, [new(0, 1)]);
+        var proc = ResolveProduct(Product(), new(5, 1, 0, false),
+            Policy() with { RequiresPotencyEvidence = true }, [high, low], potency: proof);
+        var plan = Supply(proc, (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+        Assert.Equal(expected, Assert.Single(Assert.Single(plan.Products).Quirks).Definition.DefinitionId);
+    }
+
+    [Fact]
+    public void MissingPotencyIsNotAnEligibleDefault()
+    {
+        var plan = Run(ResolveProduct(Product(), new(5, 1, 0, false), Policy(),
+            [Rule("restricted") with { MinimumPotency = 1 }]));
+        Assert.Equal("quirk-potency-unresolved", plan.Outcome);
+        Assert.Empty(plan.Products);
+        Assert.Empty(plan.RequiredInputs);
+    }
+
+    [Theory]
+    [InlineData("outcome")]
+    [InlineData("rule")]
+    [InlineData("prior-selection")]
+    public void StaleSelectionEvidenceIsRejectedEvenIfTicketRangeIsUnchanged(string scenario)
+    {
+        var a = Rule("a") with { Repeatable = true };
+        var b = Rule("b") with { Repeatable = true };
+        var outcome = new NativeCraftingOutcome(9, 2, 0, false);
+        var proc = ResolveProduct(Product(), outcome, Policy(), [a, b]);
+        var first = Run(proc);
+        Add(Assert.Single(first.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 1);
+        var second = Run(proc);
+        Assert.True(second.Status == NativeCraftingPlanStatus.NeedsInput, second.Outcome);
+        Add(Assert.Single(second.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 2);
+        var unchanged = Run(proc);
+        Assert.True(unchanged.Status == NativeCraftingPlanStatus.Resolved, unchanged.Outcome);
+
+        if (scenario == "outcome")
+            proc = ResolveProduct(Product(), outcome with { Margin = 10 }, Policy(), [a, b]);
+        else if (scenario == "rule")
+            proc = ResolveProduct(Product(), outcome, Policy(), [a with { AdditionalFlaws = 1 }, b]);
+        else
+            _authority.Context = _authority.Context with { Inputs = _authority.Context.Inputs!
+                .Select((input, index) => index == 0
+                    ? input with { Value = JsonSerializer.SerializeToElement(2), EventId = "replacement-event" }
+                    : input).ToArray() };
+        var result = Run(proc);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
+        Assert.Empty(result.Products);
+        Assert.Empty(result.ConsumedInputs ?? []);
+    }
+
+    [Fact]
+    public void ReorderedRulesDoNotInvalidateEvidence()
+    {
+        var a = Rule("a") with { Pools = new HashSet<string> { "pool", "other" } };
+        var b = Rule("b");
+        var first = Run(ResolveProduct(Product(), new(5, 1, 0, false), Policy(), [a, b]));
+        Add(Assert.Single(first.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 1);
+        var reordered = a with { Pools = new HashSet<string> { "other", "pool" } };
+        var plan = Run(ResolveProduct(Product(), new(5, 1, 0, false), Policy(), [b, reordered]));
+        Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvalidPersistedQuirkPropertyCannotBeRetainedOrReworked(bool rework)
+    {
+        var rule = Rule("old");
+        var old = Occurrence(rule, "manufacturing", "old");
+        var bad = old with { Properties = [old.Properties[0] with { Definition = Ref("unrelated-effect") }] };
+        var product = Product() with { Quirks = [bad] };
+        SaveItem(product);
+        var plan = rework
+            ? Run(Rework("manufacturing", [rule], new HashSet<string> { "old" }, new(0, 0, 0, false)))
+            : Run(ResolveProduct(product, NativeCraftingOutcomes.Checkless(), Policy(), [rule]));
+        Assert.Equal("existing-quirk-effect-projection-mismatch", plan.Outcome);
+        Assert.Empty(plan.Products);
+        Assert.Empty(plan.ItemChanges ?? []);
+    }
+
+    [Fact]
+    public void MixedEffectRevisionsCannotBypassNonstackingByException()
+    {
+        var rule = Rule("nonstacking");
+        var a = Occurrence(rule, "enchanting", "a");
+        var b = Occurrence(rule, "enchanting", "b");
+        var revised = b.Properties[0].Definition with { Revision = "v2" };
+        b = b with { Properties = [b.Properties[0] with { Definition = revised }] };
+        var result = NativeCraftingQuirkStacking.Select([new("one", a), new("two", b)],
+            [new(revised, Stackable: true)]);
+        Assert.False(result.Resolved);
+        Assert.Equal("general-effect-revision-semantics-unresolved", result.Reason);
+        Assert.Empty(result.Selected);
+    }
+
+    [Theory]
+    [InlineData("missing-key")]
+    [InlineData("pending")]
+    [InlineData("unverified")]
+    [InlineData("no-history")]
+    [InlineData("higher-potency")]
+    [InlineData("stale-revision")]
+    [InlineData("valid")]
+    public void EssenceReworkingRequiresExactHistoricalAllowance(string scenario)
+    {
+        var retained = Rule("retained");
+        var removed = Rule("removed");
+        var extra = Rule("a") with { AdditionalBoons = 3 };
+        var product = Product() with { Quirks = [
+            Occurrence(retained, "enchanting", "retained"), Occurrence(removed, "enchanting", "removed")] };
+        SaveItem(product);
+        var priorPotency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "consumed-essence", 2),
+            1, [new(0, 0), new(2, 2)])!;
+        var currentPotency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "new-essence",
+            scenario == "higher-potency" ? 3 : 2), 1, [new(0, 0), new(2, 8)])!;
+        var prior = new NativeCraftingPriorQuirkAllowance(Ref("historic-recipe"), "original-invocation",
+            "historical-policy", priorPotency, 2);
+        var proc = Rework("enchanting", [retained, removed, extra], new HashSet<string> { "removed" },
+            new(13, 3, 0, false), cap: 8, potency: currentPotency,
+            priorAllowanceInputKey: scenario == "missing-key" ? null : "prior-allowance");
+        var plan = Run(proc);
+        if (scenario == "missing-key")
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
+            Assert.Empty(plan.ItemChanges ?? []);
+            return;
+        }
+        Assert.True(plan.Status == NativeCraftingPlanStatus.NeedsInput, plan.Outcome);
+        var input = Assert.Single(plan.RequiredInputs);
+        Assert.Equal("verified-item-quirk-allowance", input.Kind);
+        Assert.Empty(plan.ItemChanges ?? []);
+        Assert.Empty(plan.ConsumedInputs ?? []);
+        if (scenario == "pending") return;
+
+        Add(input, scenario == "unverified" ? NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
+            scenario == "no-history" ? null! : prior);
+        if (scenario == "stale-revision")
+            _authority.Context = _authority.Context with { ExistingItems = [new("item", 8, product)] };
+        plan = Run(proc);
+        if (scenario != "valid")
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
+            Assert.Empty(plan.ItemChanges ?? []);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+            return;
+        }
+        Assert.True(plan.Status == NativeCraftingPlanStatus.NeedsInput, plan.Outcome);
+        Add(Assert.Single(plan.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 1);
+        plan = Run(proc);
+        Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+        var quirks = Assert.Single(plan.ItemChanges!).Result.Quirks;
+        Assert.Equal(2, quirks.Count);
+        Assert.Contains(quirks, q => q.OccurrenceId == "retained");
+        Assert.Contains(quirks, q => q.Definition == extra.Definition.Reference);
+        Assert.Equal(2, plan.ConsumedInputs!.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FirstAuthorizedAdditionRequiresVerifiedAbsenceOfPriorAllowance(bool priorQuirks)
+    {
+        var rule = Rule("old");
+        SaveItem(Product() with { Quirks = priorQuirks ? [Occurrence(rule, "enchanting", "old")] : [] });
+        var potency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "new-essence", 1), 1, [new(0, 0), new(1, 1)])!;
+        var proc = Rework("enchanting", [rule], new HashSet<string>(), new(5, 1, 0, false),
+            potency: potency, priorAllowanceInputKey: "prior-allowance",
+            transformation: NativeCraftingQuirkTransformation.AuthorizedAddition);
+        var plan = Supply(proc, (NativeCraftingInputOrigin.VerifiedEvent, null!), (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        if (priorQuirks)
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
+            Assert.Empty(plan.ItemChanges ?? []);
+        }
+        else
+        {
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            Assert.Single(Assert.Single(plan.ItemChanges!).Result.Quirks);
+        }
+    }
+
     private void SaveItem(NativeCraftingProduct product) =>
         _authority.Context = _authority.Context with { ExistingItems = [new("item", 7, product)] };
 
     private FixtureProcedure ResolveProduct(NativeCraftingProduct product, NativeCraftingOutcome outcome,
         NativeCraftingQuirkPolicy policy, IReadOnlyList<NativeCraftingQuirkRule> rules,
-        IReadOnlySet<NativeCraftingReference>? eligible = null, IReadOnlySet<NativeCraftingReference>? excluded = null) =>
+        IReadOnlySet<NativeCraftingReference>? eligible = null, IReadOnlySet<NativeCraftingReference>? excluded = null,
+        NativeCraftingPotencyResult? potency = null) =>
         Procedure(policy.ProcedureId, scope =>
         {
             var result = NativeCraftingQuirks.Resolve(scope, product, outcome, policy, rules,
-                "attempt", "quirk-roll", "secondary", eligible, excluded);
+                "attempt", "quirk-roll", "secondary", eligible, excluded, potency: potency);
             return new(result.Status, result.Reason, [],
                 result.Product is null ? [] : [result.Product], result.RequiredInputs,
                 Completion: result.Status != NativeCraftingPlanStatus.Resolved ? null :
@@ -481,12 +674,15 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         });
 
     private FixtureProcedure Rework(string procedure, IReadOnlyList<NativeCraftingQuirkRule> rules,
-        IReadOnlySet<string> replace, NativeCraftingOutcome outcome, int cap = 8) =>
+        IReadOnlySet<string> replace, NativeCraftingOutcome outcome, int cap = 8,
+        NativeCraftingPotencyResult? potency = null, string? priorAllowanceInputKey = null,
+        NativeCraftingQuirkTransformation transformation = NativeCraftingQuirkTransformation.Replace) =>
         Procedure(procedure, scope =>
         {
             var result = NativeCraftingQuirkReworking.Resolve(scope, "item", 7, "rework",
-                NativeCraftingQuirkTransformation.Replace, replace, outcome,
-                Policy(procedure) with { TotalBoonAllowance = cap }, rules, "attempt", "quirk-roll", "secondary");
+                transformation, replace, outcome,
+                Policy(procedure) with { TotalBoonAllowance = cap, RequiresPotencyEvidence = potency is not null },
+                rules, "attempt", "quirk-roll", "secondary", potency: potency, priorAllowanceInputKey: priorAllowanceInputKey);
             return new(result.Status, result.Reason, [], [], result.RequiredInputs,
                 ItemChanges: result.ItemChange is null ? [] : [result.ItemChange],
                 Completion: result.Status != NativeCraftingPlanStatus.Resolved ? null :
@@ -535,7 +731,7 @@ public sealed class NativeCraftingQuirkTests : IDisposable
                 id == "recipe-cooking" ? NativeCraftingSubsystem.Cooking : NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
             new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "crafter" },
-            new HashSet<string> { "quirk-roll", "secondary" }, new HashSet<string>(),
+            new HashSet<string> { "quirk-roll", "secondary", "prior-allowance" }, new HashSet<string>(),
             new HashSet<string>(children ?? []), []), resolve);
 
     private sealed record FixtureProcedure(NativeCraftingProcedureDescriptor Descriptor,
