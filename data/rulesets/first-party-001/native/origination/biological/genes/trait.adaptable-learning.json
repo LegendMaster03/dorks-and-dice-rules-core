@@ -5,6 +5,7 @@
   "trait": {
     "id": "adaptable-learning",
     "name": "Adaptable Learning",
-    "description": "The former Skill rank advancement benefit is retired. No replacement benefit has been approved."
+    "description": "The former Skill rank advancement benefit is retired. No replacement benefit has been approved.",
+    "retiredSkillRankBenefit": true
   }
 }

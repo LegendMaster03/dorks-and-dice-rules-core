@@ -56,6 +56,7 @@ class HumanSpeciesReconciliationTests(unittest.TestCase):
     def test_adaptable_learning_has_no_active_rank_schedule(self):
         trait = self.traits["adaptable-learning"]
         self.assertIn("retired", trait["description"])
+        self.assertTrue(trait["retiredSkillRankBenefit"])
         self.assertNotIn("additionalRanksAtCharacterLevel1", trait)
         self.assertNotIn("additionalRanksPerSubsequentCharacterLevel", trait)
         self.assertNotIn("allocation", trait)
