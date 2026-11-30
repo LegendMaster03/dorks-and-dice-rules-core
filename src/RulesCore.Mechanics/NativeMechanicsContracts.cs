@@ -70,7 +70,9 @@ public sealed record NativeCharacterProjection(
     IReadOnlyList<NativeSkillDuplicateSelection>? SkillDuplicateChoices = null,
     IReadOnlyList<NativeCharacterSkillProficiencyGrant>? EffectiveSkillGrants = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeInventoryProjection? Inventory = null);
+    NativeInventoryProjection? Inventory = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeCharacterActionProjection? ActionProjection = null);
 
 public sealed record NativeSkillDuplicateSelection(string Key, string SourceId,
     string OriginalSkillId, string Status, IReadOnlyList<NativeClassSkillOption> Options,
