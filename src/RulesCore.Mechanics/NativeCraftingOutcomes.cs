@@ -40,6 +40,12 @@ public sealed record NativeCraftingPotencyResult(NativeCraftingEssence? Essence,
     bool Eligible, int TotalBoonAllowance);
 public static class NativeCraftingPotency
 {
+    internal static bool ValidResult(NativeCraftingPotencyResult? result) =>
+        result is not null && result.Eligible && result.TotalBoonAllowance is >= 0 and <= 128 &&
+        result.Potency >= 0 && (result.Essence is null ? result.Potency == 0 :
+            result.Potency > 0 && result.Essence.Potency == result.Potency &&
+            NativeCraftingQuirks.ValidReference(result.Essence.Definition) && NativeCraftingQuirks.Id(result.Essence.HoldingId));
+
     // Map the exact independently verified holding definition to an authorized
     // potency. Resource expenditure remains owned by the invoking procedure.
     public static NativeCraftingPotencyResult? EvaluateHolding(NativeCraftingScope scope,
@@ -62,7 +68,7 @@ public static class NativeCraftingPotency
                 b.TotalBoonAllowance is < 0 or > 128) ||
             (essence is not null && (essence.Potency <= 0 ||
                 !NativeCraftingQuirks.ValidReference(essence.Definition) ||
-                string.IsNullOrWhiteSpace(essence.HoldingId)))) return null;
+                !NativeCraftingQuirks.Id(essence.HoldingId)))) return null;
         for (var i = 1; i < policy.Count; i++)
             if (policy[i - 1].MinimumPotency >= policy[i].MinimumPotency) return null;
         var potency = essence?.Potency ?? 0;
