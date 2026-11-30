@@ -10,6 +10,9 @@ public sealed partial class NativeCraftingRecipeExecutionTests
 {
     [Theory]
     [InlineData("valid", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("unmirrored", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("qualification-unknown", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("qualification-inapplicable", NativeCraftingPlanStatus.Ineligible)]
     [InlineData("invalid-mirror", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("invalid-effect", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("destination-ineligible", NativeCraftingPlanStatus.Unresolved)]
@@ -38,7 +41,7 @@ public sealed partial class NativeCraftingRecipeExecutionTests
         var ordinary = new NativeCraftingProperty("hardness", Strength, "material-origin", Json(7));
         var mirror = scenario == "invalid-mirror" ? quirk.Properties[0] with { Value = Json(99) } : quirk.Properties[0];
         var source = new NativeCraftingProduct("blank", Blank, 1, NativeCraftingProductKind.Intermediate,
-            [ordinary, mirror], [quirk]);
+            scenario == "unmirrored" ? [ordinary] : [ordinary, mirror], [quirk]);
         var descriptor = Descriptor(["propagation"], []) with {
             SupportedExecutions = new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
             InputKeys = new HashSet<string> { "quirk-roll", "secondary" },
@@ -67,8 +70,22 @@ public sealed partial class NativeCraftingRecipeExecutionTests
                     config.Values["propagation"], out var rules))
                 return Stop(NativeCraftingPlanStatus.Unresolved, "propagation-config");
             var materials = NativeCraftingRecipeMaterials.Plan(scope,
-                [new("blank", 1, new(Definitions: [Blank]))],
-                [new("blank", "material-use", "blank", 1, ProducerInvocationId: "root")]);
+                [new("blank", 1, new(Definitions: [Blank], PropertyRequirements: [
+                    new(effect, NativeCraftingMaterialPropertyOrigin.Quirk, NativeCraftingMaterialPropertyQualification.Applicable)
+                ]))],
+                [new("blank", "material-use", "blank", 1, ProducerInvocationId: "root")],
+                validateQuirkProjection: binding => binding.Product is not null && Valid(binding.Product),
+                verifiedApplicability: (binding, property, occurrence) =>
+                {
+                    // Separate independently verified source applicability facts,
+                    // not a deduction from the stored effect or checkless resolver.
+                    Assert.Equal("root", binding.Allocation.ProducerInvocationId);
+                    Assert.Equal(quirk.OccurrenceId, occurrence?.OccurrenceId);
+                    Assert.Equal(effect, property.Definition);
+                    Assert.Equal(quirk.OccurrenceId, property.SourceOccurrenceId);
+                    return scenario == "qualification-unknown" ? (bool?)null :
+                        scenario != "qualification-inapplicable";
+                });
             if (materials.Status != NativeCraftingPlanStatus.Resolved) return Stop(materials.Status, materials.Issue!);
             Assert.Null(NativeCraftingRecipeMaterials.SelectProperty(materials, "material-use", mirror.PropertyId, "detached"));
             var property = NativeCraftingRecipeMaterials.SelectProperty(materials, "material-use", "hardness", "retained-hardness");
@@ -142,7 +159,10 @@ public sealed partial class NativeCraftingRecipeExecutionTests
         Assert.Equal(quirk.OriginId, moved.OriginId);
         Assert.Equal(quirk.Properties[0].PropertyId, moved.Properties[0].PropertyId);
         Assert.Equal(quirk.Properties[0].SourceOccurrenceId, moved.Properties[0].SourceOccurrenceId);
-        Assert.Contains(finished.Properties, p => p.PropertyId == "selected-effect" && p.SourceOccurrenceId == moved.OccurrenceId);
+        if (scenario == "unmirrored")
+            Assert.DoesNotContain(finished.Properties, p => p.SourceOccurrenceId == moved.OccurrenceId);
+        else
+            Assert.Contains(finished.Properties, p => p.PropertyId == "selected-effect" && p.SourceOccurrenceId == moved.OccurrenceId);
 
         // The transferred effect remains one canonical contribution even
         // though its exact mirror is also represented on the product.

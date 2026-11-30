@@ -29,3 +29,7 @@ See [Recipe execution progress and integration handoff](crafting-framework-recip
 ## Stabilization handoff
 
 See [Recipe–Quirk propagation contract](crafting-framework-recipe-quirk-propagation.md) and [implementation progress](crafting-framework-recipe-execution-progress.md) for R-01, R-02 and I-01. Minimum simultaneous participation gates attended time and active labor; independent unattended duration is explicit. Any nonempty supported selector dimension can constrain material eligibility. Ordinary property derivation must reject quirk-derived effects; use the opt-in intact occurrence transfer boundary with Quirk-owned validation and authorization instead. No Foundation changes are required for singular intact transfer. Durable Q-01 history, allowance and general effect integration remain external.
+
+## R-03 handoff
+
+Use the documented explicit PropertyRequirements origin and qualification modes when a material prerequisite distinguishes ordinary versus quirk-derived properties or requires verified contextual applicability. Legacy RequiredProperties remains recorded exact-reference membership; nested effects and exact mirrors are equivalent, with Quirk-owned projection validation for quirk-dependent decisions. Applicability is a separate tri-state compiled verification boundary, never effect application. See [implementation progress](crafting-framework-recipe-execution-progress.md). Q-01, Q-02 and I-02 remain external integration dependencies; qualification does not authorize propagation.

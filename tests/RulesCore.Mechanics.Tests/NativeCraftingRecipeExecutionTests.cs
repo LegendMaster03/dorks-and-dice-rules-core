@@ -1425,6 +1425,144 @@ public sealed partial class NativeCraftingRecipeExecutionTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("ordinary", "ordinary-recorded", NativeCraftingPlanStatus.Resolved, 0)]
+    [InlineData("nested", "quirk-recorded", NativeCraftingPlanStatus.Resolved, 0)]
+    [InlineData("mirror", "quirk-recorded", NativeCraftingPlanStatus.Resolved, 0)]
+    [InlineData("nested", "ordinary-recorded", NativeCraftingPlanStatus.Ineligible, 0)]
+    [InlineData("mirror", "ordinary-recorded", NativeCraftingPlanStatus.Ineligible, 0)]
+    [InlineData("ordinary", "quirk-recorded", NativeCraftingPlanStatus.Ineligible, 0)]
+    [InlineData("ordinary", "any-applicable", NativeCraftingPlanStatus.Resolved, 1)]
+    [InlineData("nested", "any-applicable", NativeCraftingPlanStatus.Resolved, 1)]
+    [InlineData("mirror", "any-applicable", NativeCraftingPlanStatus.Resolved, 1)]
+    [InlineData("mirror", "not-applicable", NativeCraftingPlanStatus.Ineligible, 1)]
+    [InlineData("nested", "unknown-applicability", NativeCraftingPlanStatus.Unresolved, 1)]
+    [InlineData("ordinary", "unsupported-applicability", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("nested", "unknown-quirk", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("nested", "unknown-quirk-absence", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("conflicting-value", "quirk-recorded", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("conflicting-source", "ordinary-recorded", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("renamed-mirror", "quirk-recorded", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("duplicate-mirror", "any-applicable", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("ordinary", "legacy", NativeCraftingPlanStatus.Resolved, 0)]
+    [InlineData("nested", "legacy", NativeCraftingPlanStatus.Resolved, 0)]
+    [InlineData("mirror", "legacy", NativeCraftingPlanStatus.Resolved, 0)]
+    [InlineData("flat-facts", "legacy", NativeCraftingPlanStatus.Resolved, 0)]
+    [InlineData("flat-facts", "ordinary-recorded", NativeCraftingPlanStatus.Unresolved, 0)]
+    public void MaterialPropertyQualificationUsesExactOriginAndIndependentApplicability(
+        string projection, string requirement, NativeCraftingPlanStatus expected, int applicabilityCalls)
+    {
+        var ordinary = new NativeCraftingProperty("ordinary", Strength, "material-origin", Json(7));
+        var effect = new NativeCraftingProperty("effect", Strength, "quirk-occurrence", Json(7));
+        var quirk = new NativeCraftingQuirkOccurrence("quirk-occurrence", Ref("quirk"),
+            "manufacturing", "producer", [effect]);
+        NativeCraftingProperty[] top = projection switch {
+            "ordinary" => [ordinary],
+            "mirror" => [effect],
+            "conflicting-value" => [effect with { Value = Json(8) }],
+            "conflicting-source" => [effect with { SourceOccurrenceId = "material-origin" }],
+            "renamed-mirror" => [effect with { PropertyId = "other" }],
+            "duplicate-mirror" => [effect, effect],
+            _ => []
+        };
+        var product = new NativeCraftingProduct("alloy-item", Alloy, 2, NativeCraftingProductKind.Final,
+            top, projection == "ordinary" ? [] : [quirk]);
+        _authority.Context = _authority.Context with {
+            ExistingItems = projection == "flat-facts" ? [] : [new("alloy", 7, product)]
+        };
+        var origin = requirement switch {
+            "ordinary-recorded" => NativeCraftingMaterialPropertyOrigin.Ordinary,
+            "quirk-recorded" or "unknown-quirk" or "unknown-quirk-absence" => NativeCraftingMaterialPropertyOrigin.Quirk,
+            _ => NativeCraftingMaterialPropertyOrigin.Any
+        };
+        var qualification = requirement is "ordinary-recorded" or "quirk-recorded" or "unknown-quirk" or "unknown-quirk-absence" ?
+            NativeCraftingMaterialPropertyQualification.Recorded : NativeCraftingMaterialPropertyQualification.Applicable;
+        var selector = requirement == "legacy" ?
+            new NativeCraftingMaterialSelector(RequiredProperties: [Strength]) :
+            new NativeCraftingMaterialSelector(PropertyRequirements: [
+                new(requirement == "unknown-quirk-absence" ? Ref("different") : Strength, origin, qualification)
+            ]);
+        var authored = new NativeCraftingMaterialRequirement[] { new("material", 1, selector) };
+        var descriptor = Descriptor(["materials"], []);
+        var policy = new NativeCraftingRecipeDefinitionPolicy(descriptor);
+        _authority.Definition = new(Recipe, "manufacturing", [], new Dictionary<string, JsonElement> {
+            ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(authored)
+        });
+        int calls = 0;
+        bool? VerifyApplicability(NativeCraftingMaterialBinding binding,
+            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? occurrence)
+        {
+            calls++;
+            Assert.Equal("alloy", binding.Allocation.MaterialId);
+            Assert.Equal(Alloy, binding.Definition);
+            Assert.Equal(Strength, property.Definition);
+            if (projection == "ordinary")
+            {
+                Assert.Null(occurrence);
+                Assert.Equal("ordinary", property.PropertyId);
+                Assert.Equal("material-origin", property.SourceOccurrenceId);
+            }
+            else
+            {
+                Assert.NotNull(occurrence);
+                Assert.Equal(quirk.Definition, occurrence.Definition);
+                Assert.Equal(quirk.OccurrenceId, property.SourceOccurrenceId);
+                Assert.Equal(effect.PropertyId, property.PropertyId);
+            }
+            return requirement switch {
+                "not-applicable" => false,
+                "unknown-applicability" => null,
+                _ => true
+            };
+        }
+        var handler = new Procedure(descriptor, scope =>
+        {
+            var parameters = NativeCraftingRecipeParameters.Resolve(scope, [policy.MaterialRule("materials", true)]);
+            if (!parameters.Resolved ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingMaterialRequirement[]>(
+                    parameters.Values["materials"], out var materials))
+                return Stop(NativeCraftingPlanStatus.Unresolved, "parameters");
+            var plan = NativeCraftingRecipeMaterials.Plan(scope, materials!, [new("material", "use", "alloy", 1)],
+                a => new(a.MaterialId, a.ProducerInvocationId, Alloy, "facts", Properties: [Strength]),
+                validateQuirkProjection: requirement is "unknown-quirk" or "unknown-quirk-absence" ? null :
+                    b => b.Product == product,
+                verifiedApplicability: requirement == "unsupported-applicability" ? null : VerifyApplicability);
+            if (plan.Status != NativeCraftingPlanStatus.Resolved) return Stop(plan.Status, plan.Issue!);
+            // Qualification is not a property extraction or propagation grant.
+            Assert.Null(NativeCraftingRecipeMaterials.SelectProperty(plan, "use", "effect", "detached"));
+            return new(NativeCraftingPlanStatus.Resolved, "finished", plan.Resources,
+                [new("output", Ref("output"), 1, NativeCraftingProductKind.Final, [], [])], [],
+                Completion: NativeCraftingCompletionKind.Invocation);
+        });
+        var result = new NativeCraftingFramework(_catalog, _authority, [handler]).Resolve(_request);
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(applicabilityCalls, calls);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Single(result.Resources);
+            var output = Assert.Single(result.Products);
+            Assert.Empty(output.Properties);
+            Assert.Empty(output.Quirks);
+        }
+        else
+        {
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            Assert.Empty(result.ConsumedInputs ?? []);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"definition":{"definitionId":"strength","sourceId":"fixture","revision":"1"},"qualification":"recorded"}""")]
+    [InlineData("""{"definition":{"definitionId":"strength","sourceId":"fixture","revision":"1"},"origin":"quirk"}""")]
+    [InlineData("""{"definition":{"definitionId":"strength","sourceId":"fixture","revision":"1"},"origin":"unsupported","qualification":"recorded"}""")]
+    public void ExplicitMaterialPropertyRequirementCannotDefaultMissingOrUnsupportedSemantics(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        Assert.False(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingMaterialPropertyRequirement>(
+            document.RootElement, out _));
+    }
+
     private static NativeCraftingProcedureDescriptor Descriptor(string[] parameters, string[] requirements) =>
         new("manufacturing", NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
