@@ -24,6 +24,22 @@ This principle applies **across the entire tabletop ruleset and its supporting e
 
 **Shared play and software boundaries still matter.** A table needs to agree on which custom rules govern its game, especially where one player's changes affect others. The DM's authority over game adjudication does not bypass software permissions, access controls, distribution restrictions, or the separation between authoritative native content and unapproved working/reference material. Consistency means accurately applying the *rules selected by that table*, not forcing every table to accept the unmodified defaults.
 
+## Governing design principle — integration over isolated complexity
+
+**Standing system-wide owner direction (2026-11-29):** Evaluate additions and revisions to mechanics by their effect on the coherence and playability of the entire Dorks & Dice system, not by the number of individual rules, skills, competencies, or options they introduce.
+
+Rather than asking whether a new mechanic adds complexity, assess whether it:
+
+- Unifies mechanics across multiple gameplay systems.
+- Replaces inconsistent or redundant methods of resolution.
+- Provides meaningful character progression.
+- Reduces the need for activity-specific rules and exceptions.
+- Remains straightforward to use at the table.
+
+These criteria apply to all native gameplay systems, not just skill and competency reconciliation. Evaluate the net effect on rules players and GMs need to learn, remember, reference, and resolve. A shared mechanic may introduce more options or advancement detail while reducing overall complexity by replacing disconnected procedures. The ranked Competency system, which integrates character training and crafting qualification, is an established example.
+
+Dorks & Dice is designed to be played with or without computer assistance. Digital tools should support the rules, not be prerequisites for understanding or executing ordinary tabletop procedures. Preserve worthwhile optional mechanical depth and meaningful specialization under the existing shared-game design principle; do not force distinct capabilities into one mechanic solely to reduce the number of rules. The criteria guide research, design comparisons, and implementation reviews, but do not by themselves approve any new mechanic or require every existing system to be redesigned.
+
 ## Governing design principle — individual choice of complexity, one shared game
 
 **Owner-established design goal (2026-10-09):** A player who prefers the comparative simplicity of D&D 5.x **must be able to play at the same table and in the same encounter** as a player who prefers the mechanical depth of D&D 3.x. **Each player chooses the level of mechanical complexity they personally want to interact with.** Some compromise from both source systems is acceptable, but this is the guiding principle governing those compromises. This requirement takes priority over a maximally faithful simulation of either edition's action economy or combat procedures.
