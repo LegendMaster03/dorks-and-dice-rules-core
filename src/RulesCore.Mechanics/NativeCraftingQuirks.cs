@@ -19,7 +19,8 @@ public sealed record NativeCraftingQuirkRule(
     NativeCraftingReference? SecondaryEffect = null,
     NativeCraftingQuirkSelectionMode SecondaryMode = NativeCraftingQuirkSelectionMode.WeightedEvent,
     int AdditionalBoons = 0, int AdditionalFlaws = 0,
-    int? MinimumPotency = null, int? MaximumPotency = null);
+    int? MinimumPotency = null, int? MaximumPotency = null,
+    NativeCraftingReference? InapplicableFallback = null);
 
 public sealed record NativeCraftingQuirkPolicy(string Id, string ProcedureId, string Pool,
     int AbsoluteQuirkLimit, int TotalBoonAllowance,
@@ -70,7 +71,9 @@ public static class NativeCraftingQuirks
         rule.AdditionalBoons is >= 0 and <= 128 && rule.AdditionalFlaws is >= 0 and <= 128 &&
         rule.AdditionalBoons + rule.AdditionalFlaws <= 128 &&
         rule.MinimumPotency is null or >= 0 && rule.MaximumPotency is null or >= 0 &&
-        (rule.MinimumPotency is null || rule.MaximumPotency is null || rule.MinimumPotency <= rule.MaximumPotency);
+        (rule.MinimumPotency is null || rule.MaximumPotency is null || rule.MinimumPotency <= rule.MaximumPotency) &&
+        (rule.InapplicableFallback is null || (ValidReference(rule.InapplicableFallback) &&
+            StableId(rule.InapplicableFallback) != StableId(rule.Definition.Reference)));
 
     // Exact pool order is canonical: revisions are pinned, identity is stable
     // across revisions of the same source. Do not roll again on an empty pool.
@@ -105,7 +108,7 @@ public static class NativeCraftingQuirks
         Required = OrderedReferences(rule.RequiredProperties), Forbidden = OrderedReferences(rule.ForbiddenProperties),
         Conditions = (rule.RequiredConditions ?? new HashSet<string>()).Order(StringComparer.Ordinal).ToArray(),
         rule.SecondaryOptions, rule.SecondaryEffect, rule.SecondaryMode, rule.AdditionalBoons,
-        rule.AdditionalFlaws, rule.MinimumPotency, rule.MaximumPotency });
+        rule.AdditionalFlaws, rule.MinimumPotency, rule.MaximumPotency, rule.InapplicableFallback });
 
     internal static bool SameProperty(NativeCraftingProperty a, NativeCraftingProperty b) =>
         a.PropertyId == b.PropertyId && a.Definition == b.Definition && a.SourceOccurrenceId == b.SourceOccurrenceId &&
@@ -172,6 +175,13 @@ public static class NativeCraftingQuirks
             product.RecoverySourceId, Properties = product.Properties.OrderBy(p => p.PropertyId, StringComparer.Ordinal).ToArray(),
             Quirks = product.Quirks.OrderBy(q => q.OccurrenceId, StringComparer.Ordinal).ToArray() });
         var byReference = rules.ToDictionary(r => r.Definition.Reference);
+        // Only a single, exact authored substitution is supported. A fallback
+        // must stay within the source classification and every source pool.
+        if (rules.Any(r => r.InapplicableFallback is { } target &&
+            (!byReference.TryGetValue(target, out var replacement) || replacement.Kind != r.Kind ||
+                replacement.InapplicableFallback is not null ||
+                !r.Pools.All(p => replacement.Pools.Contains(p, StringComparer.Ordinal)))))
+            return Fail("invalid-quirk-fallback");
         if ((recipeEligible is not null && recipeEligible.Any(r => !ValidReference(r) || !byReference.ContainsKey(r))) ||
             (excluded is not null && excluded.Any(r => !ValidReference(r) || !byReference.ContainsKey(r))))
             return Fail("invalid-quirk-pool-restriction");
@@ -231,32 +241,59 @@ public static class NativeCraftingQuirks
 
             var presentProperties = product.Properties.Concat(existing.SelectMany(q => q.Properties))
                 .Select(p => p.Definition).ToHashSet();
+            // Source rows carry the random weight; an explicit substitution
+            // preserves that weight instead of treating it as a reroll.
             var candidates = new List<NativeCraftingQuirkRule>();
+            var targets = new Dictionary<NativeCraftingReference, NativeCraftingQuirkRule>();
+
+            bool PoolPermits(NativeCraftingQuirkRule rule) =>
+                rule.Kind == next.Kind && rule.Pools.Contains(policy.Pool, StringComparer.Ordinal) &&
+                (recipeEligible is null || recipeEligible.Contains(rule.Definition.Reference)) &&
+                excluded?.Contains(rule.Definition.Reference) != true &&
+                !existing.Any(q => StableId(q.Definition) == StableId(rule.Definition.Reference) &&
+                    (!rule.Repeatable || !byReference[q.Definition].Repeatable));
+
+            // false means a proven mismatch; null means missing required facts.
+            bool? Applies(NativeCraftingQuirkRule rule) =>
+                (rule.RequiredProperties is not null && !rule.RequiredProperties.All(presentProperties.Contains)) ||
+                (rule.ForbiddenProperties is not null && rule.ForbiddenProperties.Any(presentProperties.Contains)) ||
+                rule.RequiredConditions?.Any(c => conditions?.Any(f => f.Key == c && !f.Value) == true) == true
+                    ? false : rule.RequiredConditions?.Any(c => conditions?.Any(f => f.Key == c) != true) == true
+                        ? null : true;
+            bool? PotencyPermits(NativeCraftingQuirkRule rule) =>
+                rule.MinimumPotency is null && rule.MaximumPotency is null ? true :
+                potency is null ? null :
+                !((rule.MinimumPotency is int min && potency.Potency < min) ||
+                    (rule.MaximumPotency is int max && potency.Potency > max));
+
             foreach (var rule in Ordered(rules))
             {
-                var reference = rule.Definition.Reference;
-                var identity = StableId(reference);
-                if (rule.Kind != next.Kind || !rule.Pools.Contains(policy.Pool, StringComparer.Ordinal) ||
-                    (recipeEligible is not null && !recipeEligible.Contains(reference)) ||
-                    excluded?.Contains(reference) == true ||
-                    (rule.RequiredProperties is not null && !rule.RequiredProperties.All(presentProperties.Contains)) ||
-                    (rule.ForbiddenProperties is not null && rule.ForbiddenProperties.Any(presentProperties.Contains)) ||
-                    existing.Any(q => StableId(q.Definition) == identity &&
-                        (!rule.Repeatable || !byReference[q.Definition].Repeatable)))
+                if (!PoolPermits(rule)) continue;
+                var applies = Applies(rule);
+                var potencyPermits = PotencyPermits(rule);
+                if (potencyPermits == false || (applies == false && rule.InapplicableFallback is null))
                     continue;
-                // Rule out known incompatibilities first. Missing facts matter
-                // only if the rule is still a possible outcome.
-                if (rule.RequiredConditions?.Any(c => conditions?.Any(f => f.Key == c && !f.Value) == true) == true)
-                    continue;
-                if (potency is not null && ((rule.MinimumPotency is int min && potency.Potency < min) ||
-                    (rule.MaximumPotency is int max && potency.Potency > max))) continue;
-                if (rule.RequiredConditions?.Any(c => conditions?.Any(f => f.Key == c) != true) == true)
-                    return Fail("quirk-condition-unresolved");
-                if ((rule.MinimumPotency is not null || rule.MaximumPotency is not null) && potency is null)
-                    return Fail("quirk-potency-unresolved");
+                if (applies is null) return Fail("quirk-condition-unresolved");
+                if (potencyPermits is null) return Fail("quirk-potency-unresolved");
+                var target = rule;
+                if (applies == false && rule.InapplicableFallback is { } fallback)
+                {
+                    target = byReference[fallback];
+                    // Substitution never waives explicit pool, recipe, potency,
+                    // applicability or repeatability restrictions on the target.
+                    if (!PoolPermits(target)) continue;
+                    var targetApplies = Applies(target);
+                    var targetPotency = PotencyPermits(target);
+                    if (targetApplies == false || targetPotency == false) continue;
+                    if (targetApplies is null) return Fail("quirk-condition-unresolved");
+                    if (targetPotency is null) return Fail("quirk-potency-unresolved");
+                }
                 candidates.Add(rule);
+                targets.Add(rule.Definition.Reference, target);
             }
-            if (candidates.Select(r => StableId(r.Definition.Reference)).Distinct().Count() != candidates.Count)
+            var eligibleTargets = targets.Values.DistinctBy(r => r.Definition.Reference).ToArray();
+            if (candidates.Select(r => StableId(r.Definition.Reference)).Distinct().Count() != candidates.Count ||
+                eligibleTargets.Select(r => StableId(r.Definition.Reference)).Distinct().Count() != eligibleTargets.Length)
                 return Fail("ambiguous-quirk-revision");
             if (candidates.Count == 0)
             {
@@ -265,11 +302,12 @@ public static class NativeCraftingQuirks
             }
 
             var selectionOccurrence = "quirk-" + Hash(new { product.ProductId, scope.Invocation.Id, attemptId, step });
-            var options = candidates.Select(r => r.Definition.Reference).ToArray();
+            var options = Ordered(eligibleTargets).Select(r => r.Definition.Reference).ToArray();
             var tickets = candidates.Sum(r => r.Weight);
             var binding = Bind(new { policy.Id, policy.ProcedureId, policy.Pool, boonLimit, policy.AbsoluteQuirkLimit, product.ProductId,
                 attemptId, step, kind = next.Kind.ToString(), mode = policy.SelectionMode.ToString(),
-                poolHash = Hash(candidates.Select(r => new { r.Definition.Reference, r.Weight }).ToArray()),
+                poolHash = Hash(candidates.Select(r => new { r.Definition.Reference, r.Weight,
+                    Target = targets[r.Definition.Reference].Definition.Reference }).ToArray()),
                 tickets, boonCount, scopedCount, historyHash,
                 ancestry = next.Ancestors.Select(a => new { Source = a.Item1, Definition = a.Item2 }).ToArray() });
             var input = scope.GetInput(selectionInputKey, selectionOccurrence, binding);
@@ -281,10 +319,13 @@ public static class NativeCraftingQuirks
             NativeCraftingQuirkRule? selected = null;
             if (policy.SelectionMode == NativeCraftingQuirkSelectionMode.WeightedEvent &&
                 input.Value.ValueKind == JsonValueKind.Number && input.Value.TryGetInt32(out var ticket))
-                selected = WeightedAt(candidates, ticket);
+            {
+                var row = WeightedAt(candidates, ticket);
+                if (row is not null) selected = targets[row.Definition.Reference];
+            }
             else if (policy.SelectionMode == NativeCraftingQuirkSelectionMode.AuthorizedChoice &&
                 input.Value.ValueKind == JsonValueKind.String)
-                selected = candidates.SingleOrDefault(r => ChoiceId(r.Definition.Reference) == input.Value.GetString());
+                selected = eligibleTargets.SingleOrDefault(r => ChoiceId(r.Definition.Reference) == input.Value.GetString());
             if (selected is null) return Fail("invalid-quirk-selection");
             var selectedIdentity = StableId(selected.Definition.Reference);
             if (next.Ancestors.Contains(selectedIdentity)) return Fail("circular-quirk-expansion");
