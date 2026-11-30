@@ -1,5 +1,7 @@
 # Pillar 3 — 2014 Background Corpus Decomposition Intake
 
+**Subsequent catalog decision:** The [information acquisition review](../skill-information-acquisition-review-20261129.md) retires Gather Information. Guild Merchant now grants Persuasion plus one choice of Insight or Appraise; the original three-option decision below is historical. All other grants remain unchanged.
+
 **Status:** Source-backed first-pass classification and **unapproved** proposals. No new Background or Upbringing grant is approved by this intake, and no native JSON is changed.
 
 **Ruleset:** `first-party-001`  

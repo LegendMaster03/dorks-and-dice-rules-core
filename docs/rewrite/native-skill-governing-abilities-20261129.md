@@ -1,5 +1,7 @@
 # Native Skill governing abilities — 2026-11-29
 
+**Historical snapshot:** The later [approved supernatural consolidation](skill-supernatural-consolidation-20261129.md) supersedes the separate identities for Spellcraft, Psicraft, and Knowledge (Psionics). The [subsequent approved retirements](skill-audit-approved-retirements-20261129.md) further supersede several identities. The [animal interaction consolidation](skill-animal-interaction-consolidation-20261129.md) subsequently retires Animal Empathy. The [communication and interpretation review](skill-communication-interpretation-review-20261129.md) subsequently retires Innuendo, Read Lips, and Decipher Script. The counts and table below describe the earlier governing-ability correction only.
+
 The owner clarified that existing Skills retain the original edition's governing ability until deliberately revised. This catalog correction changes only the missing `defaultAbility` fields. The preserved working snapshot is unchanged.
 
 All 81 native identities were inspected: 51 already specified an ability and 30 omitted it. Existing Skill families, independently ranked children, and composite parents are unchanged. The 5.x definitions and specialty families retain their existing governing abilities.

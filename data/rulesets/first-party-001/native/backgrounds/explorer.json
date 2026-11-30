@@ -17,9 +17,10 @@
       "id": "explorer-expedition-skill",
       "name": "Expedition Skill",
       "grantType": "skill-training",
-      "description": "Choose one Skill from Survival, Investigation, History, Nature, or Athletics, based on the environments and kinds of expeditions you undertook.",
+      "description": "Choose one Skill from Survival, Tracking, Investigation, History, Nature, or Athletics, based on the environments and kinds of expeditions you undertook.",
       "chooseOne": [
         "skill.survival",
+        "skill.tracking",
         "skill.investigation",
         "skill.history",
         "skill.nature",

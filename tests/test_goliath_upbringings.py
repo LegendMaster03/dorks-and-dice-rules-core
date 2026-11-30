@@ -61,7 +61,7 @@ class GoliathUpbringingTests(unittest.TestCase):
         self.assertEqual("skill-training", skill["grantType"])
         self.assertEqual(1, skill["choiceCount"])
         self.assertTrue(skill["doesNotAutomaticallyTrainChildSkills"])
-        self.assertEqual({"skill.athletics", "skill.insight", "skill.survival"},
+        self.assertEqual({"skill.athletics", "skill.insight", "skill.survival", "skill.tracking"},
                          set(skill["chooseOne"]))
         self.assertTrue(set(skill["chooseOne"]) <= self.skills)
         competency = by_id["clan-craft"]

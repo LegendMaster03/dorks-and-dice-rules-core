@@ -13,14 +13,23 @@
     },
     {
       "id": "woodland-fieldcraft",
-      "description": "Gain +2 to Survival checks for forest navigation, tracking, foraging and identifying natural woodland hazards. The activity must qualify, not merely the location.",
+      "description": "Gain +2 to Survival checks for forest navigation, foraging and identifying natural woodland hazards. The activity must qualify, not merely the location.",
       "skill": "skill.survival",
       "bonus": 2,
       "scope": [
         "forest-navigation",
-        "forest-tracking",
         "forest-foraging",
         "natural-woodland-hazards"
+      ],
+      "stacksWithTraining": true
+    },
+    {
+      "id": "woodland-tracking",
+      "description": "Gain +2 to Tracking checks for forest tracking. The activity must qualify, not merely the location.",
+      "skill": "skill.tracking",
+      "bonus": 2,
+      "scope": [
+        "forest-tracking"
       ],
       "stacksWithTraining": true
     }

@@ -25,25 +25,22 @@
       }
     },
     {
-      "id": "skill.animal-empathy",
-      "name": "Animal Empathy",
-      "kind": "skill",
-      "defaultAbility": "charisma"
-    },
-    {
       "id": "skill.animal-handling",
       "name": "Animal Handling",
       "kind": "skill",
       "defaultAbility": "wisdom",
       "description": [
-        "Calm or train an animal, or get an animal to behave in a certain way."
+        "Interpret and influence animal behavior, including recognizing intentions, calming distressed animals, establishing trust, and directing their actions."
       ]
     },
     {
       "id": "skill.appraise",
       "name": "Appraise",
       "kind": "skill",
-      "defaultAbility": "intelligence"
+      "defaultAbility": "intelligence",
+      "description": [
+        "Estimate the commercial value of goods, materials, and other valuables based on their known characteristics, quality, condition, rarity, and relevant market knowledge."
+      ]
     },
     {
       "id": "skill.arcana",
@@ -51,7 +48,7 @@
       "kind": "skill",
       "defaultAbility": "intelligence",
       "description": [
-        "Recall lore about spells, magic items, and the planes of existence."
+        "Recall lore about spells, magic items, and the planes of existence. Identify, analyze, and understand magical phenomena, spells, and their operation."
       ]
     },
     {
@@ -76,12 +73,6 @@
       }
     },
     {
-      "id": "skill.autohypnosis",
-      "name": "Autohypnosis",
-      "kind": "skill",
-      "defaultAbility": "wisdom"
-    },
-    {
       "id": "skill.balance",
       "name": "Balance",
       "kind": "skill",
@@ -98,12 +89,6 @@
       "independentlyRanked": true
     },
     {
-      "id": "skill.concentration",
-      "name": "Concentration",
-      "kind": "skill",
-      "defaultAbility": "constitution"
-    },
-    {
       "id": "skill.deception",
       "name": "Deception",
       "kind": "skill",
@@ -113,22 +98,10 @@
       ]
     },
     {
-      "id": "skill.decipher-script",
-      "name": "Decipher Script",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
-    },
-    {
       "id": "skill.escape-artist",
       "name": "Escape Artist",
       "kind": "skill",
       "defaultAbility": "dexterity"
-    },
-    {
-      "id": "skill.gather-information",
-      "name": "Gather Information",
-      "kind": "skill",
-      "defaultAbility": "charisma"
     },
     {
       "id": "skill.hide",
@@ -146,12 +119,6 @@
       "description": [
         "Recall lore about historical events, people, nations, and cultures."
       ]
-    },
-    {
-      "id": "skill.innuendo",
-      "name": "Innuendo",
-      "kind": "skill",
-      "defaultAbility": "wisdom"
     },
     {
       "id": "skill.insight",
@@ -172,18 +139,12 @@
       ]
     },
     {
-      "id": "skill.intuit-direction",
-      "name": "Intuit Direction",
-      "kind": "skill",
-      "defaultAbility": "wisdom"
-    },
-    {
       "id": "skill.investigation",
       "name": "Investigation",
       "kind": "skill",
       "defaultAbility": "intelligence",
       "description": [
-        "Find obscure information in books, or deduce how something works."
+        "Analyze available evidence to determine its significance, establish relationships, reconstruct events, or infer how something works. Investigation establishes what the evidence means or implies, rather than locating the evidence itself."
       ]
     },
     {
@@ -193,12 +154,6 @@
       "defaultAbility": "strength",
       "parentSkill": "skill.athletics",
       "independentlyRanked": true
-    },
-    {
-      "id": "skill.knowledge-psionics",
-      "name": "Knowledge (Psionics)",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.listen",
@@ -236,9 +191,12 @@
     },
     {
       "id": "skill.open-lock",
-      "name": "Open Lock",
+      "name": "Lockpicking",
       "kind": "skill",
-      "defaultAbility": "dexterity"
+      "defaultAbility": "dexterity",
+      "description": [
+        "Manipulate or bypass locking mechanisms without their intended keys or access methods, without relying on destructive force."
+      ]
     },
     {
       "id": "skill.perception",
@@ -358,205 +316,13 @@
       ]
     },
     {
-      "id": "skill.profession",
-      "name": "Profession",
-      "kind": "skill-family",
-      "defaultAbility": "wisdom",
-      "independentChildren": true
-    },
-    {
-      "id": "skill.profession-apothecary",
-      "name": "Profession (Apothecary)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-boater",
-      "name": "Profession (Boater)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-bookkeeper",
-      "name": "Profession (Bookkeeper)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-driver",
-      "name": "Profession (Driver)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-farmer",
-      "name": "Profession (Farmer)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-fisher",
-      "name": "Profession (Fisher)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-guide",
-      "name": "Profession (Guide)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-herder",
-      "name": "Profession (Herder)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-hunter",
-      "name": "Profession (Hunter)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-innkeeper",
-      "name": "Profession (Innkeeper)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-lumberjack",
-      "name": "Profession (Lumberjack)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-miller",
-      "name": "Profession (Miller)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-miner",
-      "name": "Profession (Miner)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-porter",
-      "name": "Profession (Porter)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-rancher",
-      "name": "Profession (Rancher)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-sailor",
-      "name": "Profession (Sailor)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-scribe",
-      "name": "Profession (Scribe)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-siege-engineer",
-      "name": "Profession (Siege Engineer)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-stablehand",
-      "name": "Profession (Stablehand)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-tanner",
-      "name": "Profession (Tanner)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-teamster",
-      "name": "Profession (Teamster)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.profession-woodcutter",
-      "name": "Profession (Woodcutter)",
-      "kind": "skill",
-      "family": "skill.profession",
-      "independentlyRanked": true,
-      "defaultAbility": "wisdom"
-    },
-    {
-      "id": "skill.psicraft",
-      "name": "Psicraft",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
-    },
-    {
       "id": "skill.psionics",
       "name": "Psionics",
       "kind": "skill",
-      "defaultAbility": "intelligence"
-    },
-    {
-      "id": "skill.read-lips",
-      "name": "Read Lips",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
+      "defaultAbility": "intelligence",
+      "description": [
+        "Recall lore about psionic phenomena. Identify, analyze, and understand psionic manifestations and their operation."
+      ]
     },
     {
       "id": "skill.religion",
@@ -574,16 +340,13 @@
       "defaultAbility": "dexterity"
     },
     {
-      "id": "skill.scry",
-      "name": "Scry",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
-    },
-    {
       "id": "skill.search",
       "name": "Search",
       "kind": "skill",
-      "defaultAbility": "intelligence"
+      "defaultAbility": "intelligence",
+      "description": [
+        "Systematically examine a location, object, record, or collection of material to locate concealed or difficult-to-find information or evidence. Search establishes what is present or where it is, rather than what the evidence means."
+      ]
     },
     {
       "id": "skill.sleight-of-hand",
@@ -593,12 +356,6 @@
       "description": [
         "Pick a pocket, conceal a handheld object, or perform legerdemain."
       ]
-    },
-    {
-      "id": "skill.spellcraft",
-      "name": "Spellcraft",
-      "kind": "skill",
-      "defaultAbility": "intelligence"
     },
     {
       "id": "skill.spot",
@@ -634,7 +391,7 @@
       "kind": "skill",
       "defaultAbility": "wisdom",
       "description": [
-        "Follow tracks, forage, find a trail, or avoid natural hazards."
+        "Forage, find a viable route through natural terrain, avoid natural hazards, and exercise practical wilderness survival techniques."
       ]
     },
     {
@@ -646,10 +403,13 @@
       "independentlyRanked": true
     },
     {
-      "id": "skill.the-planes",
-      "name": "The Planes",
+      "id": "skill.tracking",
+      "name": "Tracking",
       "kind": "skill",
-      "defaultAbility": "intelligence"
+      "defaultAbility": "wisdom",
+      "description": [
+        "Interpret and follow physical evidence of movement, including tracks, trails, disturbances, and other traces left by creatures or moving objects."
+      ]
     },
     {
       "id": "skill.tumble",
@@ -658,18 +418,6 @@
       "defaultAbility": "dexterity",
       "parentSkill": "skill.acrobatics",
       "independentlyRanked": true
-    },
-    {
-      "id": "skill.use-magic-device",
-      "name": "Use Magic Device",
-      "kind": "skill",
-      "defaultAbility": "charisma"
-    },
-    {
-      "id": "skill.use-psionic-device",
-      "name": "Use Psionic Device",
-      "kind": "skill",
-      "defaultAbility": "charisma"
     }
   ]
 }

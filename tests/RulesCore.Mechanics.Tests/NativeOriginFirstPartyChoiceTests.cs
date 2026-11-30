@@ -84,7 +84,7 @@ public sealed class NativeOriginFirstPartyChoiceTests
 
     [Theory]
     [InlineData("competency.alchemy")]
-    [InlineData("skill.profession")]
+    [InlineData("skill.perform")]
     [InlineData("skill.nonexistent")]
     [InlineData("species.orc")]
     public void SkillChoiceDoesNotAcceptUnknownOrDifferentCatalogs(string selectedId)

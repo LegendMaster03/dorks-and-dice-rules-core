@@ -11,6 +11,7 @@
       "chooseOne": [
         "skill.nature",
         "skill.survival",
+        "skill.tracking",
         "skill.animal-handling"
       ],
       "grantType": "skill-training",

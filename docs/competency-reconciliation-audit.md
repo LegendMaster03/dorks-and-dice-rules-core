@@ -7,9 +7,9 @@ This document classifies the reviewed 3e/3.5e competency corpus for the cross-ed
 
 **Native ruleset distinction:** This is a historical research/audit document describing an earlier importer and Character contract, not normative native rules or a requirement to preserve legacy identities. The developing `first-party-001/native/competencies.json` defines each competency as one learned capability with proficiency and level. Smithing replaces the provisional Blacksmithing identity; Armorsmithing, Weaponsmithing, Bowmaking, Trapmaking, and Shipmaking are retired as independent native advancement tracks. Their obsolete intermediate working definitions have been removed. Original edition materials may still be consulted for research, but they impose no native compatibility or retention obligations. Ship construction and naval design are deferred to their own subsystem review.
 
-**Current native Profession/craft decision (November 2026):** Profession (Brewer), Profession (Cook), and Profession (Herbalist) are no longer independently advancing native Skills. Brewing, Cooking, and Herbalism are the corresponding single native learned competencies for crafting; the 5.x Brewer's Supplies, Cook's Utensils, and Herbalism Kit remain equipment. The older source-compatibility tables below preserve historical analysis and do not override these native decisions. Apothecary, Tanner, and Scribe remain under activity-specific review.
+**Current native Profession/craft decision (November 2026):** Profession (Brewer), Profession (Cook), and Profession (Herbalist) are no longer independently advancing native Skills. Brewing, Cooking, and Herbalism are the corresponding single native learned competencies for crafting; the 5.x Brewer's Supplies, Cook's Utensils, and Herbalism Kit remain equipment. The older source-compatibility tables below preserve historical analysis and do not override these native decisions. The [subsequent approved audit](rewrite/skill-audit-approved-retirements-20261129.md) retires the entire remaining Profession family. The historical tables below are source evidence, not current native training rules.
 
-**Current native Skill/equipment decision (November 2026):** `skill.open-lock` is a Skill. Thieves' Tools remain equipment, not a native independently leveled Competency. Trap disarming is resolved by the applicable Skill, Competency, equipment, spell, or feature; no universal Trap Disarming Skill or Competency exists. Older tables below document the previous source-compatibility model and are **not** authoritative native catalog definitions. Handling 5.x tool-proficiency grants and Skill/tool check interaction remains an open mechanics task.
+**Current native Skill/equipment decision (November 2026):** `skill.open-lock` is the native Lockpicking Skill (formerly Open Lock; ID unchanged). Thieves' Tools remain equipment, not a native independently leveled Competency. Trap disarming is resolved by the applicable Skill, Competency, equipment, spell, or feature; no universal Trap Disarming Skill or Competency exists. Older tables below document the previous source-compatibility model and are **not** authoritative native catalog definitions. Handling 5.x tool-proficiency grants and Skill/tool check interaction remains an open mechanics task.
 
 ## Classification meanings
 
@@ -36,45 +36,45 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 | Historical competency | Classification | Current reconciliation |
 | --- | --- | --- |
 | Alchemy (3e) | 4 | Skill facet of learned competency **Alchemy**; related later facet is Alchemist's Supplies. Ranks/class-skill mechanics stay on the skill facet. |
-| Animal Empathy | 8 | Preserve independently until the relationship to later animal-handling/class-feature mechanics is reviewed without information loss. |
-| Appraise | 7 | Preserved standalone. |
+| Animal Empathy | 2 | Consolidated into Animal Handling by the approved animal interaction review. |
+| Appraise | 7 | Retained as an Intelligence-based Skill for commercial valuation; distinct from identification, technical expertise, and negotiation. |
 | Balance | 3 | Contributor to Acrobatics with Tumble; remains independently ranked. |
 | Bluff | 2 | Directly normalizes to Deception. |
 | Climb | 3 | Contributor to Athletics with Jump and Swim. |
-| Concentration | 7 | Preserved standalone; modern concentration/save mechanics are not treated as identical. |
+| Concentration | 7 | Retired from native training; concentration checks remain casting and maintenance procedures. |
 | Craft | Family taxonomy | Parent/category. Specialties remain independent. Only reviewed specialty/tool identities are linked. |
-| Decipher Script | 7 | Preserved standalone. |
+| Decipher Script | 7 | Retired; use relevant language proficiency, knowledge skills and Investigation. |
 | Diplomacy | 2 | Directly normalizes to Persuasion. |
 | Disable Device | 5 | Scoped relationship to Thieves' Tools with scope `disable-device`; does not grant unrestricted Thieves' Tools proficiency. |
 | Disguise | 5 | Related to Disguise Kit, but does not share unrestricted training identity. The historical skill covers broader disguise use than tool proficiency alone. |
 | Escape Artist | 7 | Preserved standalone. |
 | Forgery | 4 | Skill facet of learned competency **Forgery**; later facet is Forgery Kit. |
-| Gather Information | 7 | Preserved standalone. |
+| Gather Information | 7 | Retired from native training; resolve information acquisition by the chosen method. |
 | Handle Animal | 2 | Directly normalizes to Animal Handling. |
 | Heal | 2 | Directly normalizes to Medicine. |
 | Hide | 3 | Contributor to Stealth with Move Silently. |
-| Innuendo | 7 | Preserved standalone. |
+| Innuendo | 7 | Retired; resolve covert communication through applicable interpersonal and interpretive mechanics. |
 | Intimidate | 2 | Directly normalizes to Intimidation. |
-| Intuit Direction | 7 | Preserved standalone. |
+| Intuit Direction | 7 | Retired; resolve orientation using applicable existing mechanics. Further Survival and Navigation design is deferred. |
 | Jump | 3 | Contributor to Athletics with Climb and Swim. |
 | Knowledge (X) | 1 | Direct normalized identity `X`; no visible Knowledge family. |
 | Listen | 3 | Contributor to Perception with Spot. |
 | Move Silently | 3 | Contributor to Stealth with Hide. |
-| Open Lock | 5 | Scoped relationship to Thieves' Tools with scope `open-lock`; no unrestricted tool proficiency. |
+| Open Lock | 5 | Historical name for native Lockpicking; scoped relationship to Thieves' Tools with scope `open-lock`; no unrestricted tool proficiency. |
 | Perform | Family taxonomy | Independent specialties. Not collapsed into Performance. Instrument facets require specific source-supported correspondence. |
 | Pick Pocket (3e) | 2 | Directly normalizes to Sleight of Hand for 3e sources. |
-| Profession | Family taxonomy | Independent specialties; no generic modern tool equivalence is inferred from occupation names. |
-| Read Lips | 7 | Preserved standalone. |
+| Profession | Historical family taxonomy | Retired from native training; use relevant capabilities by activity. |
+| Read Lips | 7 | Retired as a Skill; specialized lip-reading capability deferred. |
 | Ride | 7 | Preserved standalone. |
-| Scry | 7 | Preserved standalone. |
-| Search | 7 | Preserved standalone. |
+| Scry | 7 | Retired from native training; scrying remains a supernatural mechanic. |
+| Search | 7 | Retained for systematic examination and locating evidence, provisionally distinct from Investigation (interpretation). |
 | Sense Motive | 2 | Directly normalizes to Insight. |
 | Speak Language | 6 | Transformed into the language-proficiency subsystem. Historical source/rank evidence is preserved for compatibility, but Speak Language is excluded from the ordinary universal competency/skill catalog and receives no fabricated governing Ability. |
-| Spellcraft | 7 | Preserved standalone. |
+| Spellcraft | 2 | Consolidated into Arcana by the 2026-11-29 skill review. |
 | Spot | 3 | Contributor to Perception with Listen. |
 | Swim | 3 | Contributor to Athletics with Climb and Jump. |
 | Tumble | 3 | Contributor to Acrobatics with Balance. |
-| Use Magic Device | 7 | Preserved standalone. |
+| Use Magic Device | 7 | Retired; use relevant capabilities and item activation rules. |
 | Use Rope | 7 | Preserved standalone. |
 | Wilderness Lore (3e) | 2 | Directly normalizes to Survival for 3e sources. |
 
@@ -82,10 +82,10 @@ Rules Core never fabricates a historical `Craft (...)`, `Profession (...)`, or o
 
 | Historical competency | Classification | Current reconciliation |
 | --- | --- | --- |
-| Autohypnosis | 7 | Preserved standalone. |
+| Autohypnosis | 7 | Retired from native training; mental self-regulation retained as a future feature design concept. |
 | Knowledge (Psionics) | 1 | Directly normalizes to Psionics under the Knowledge (X) rule. |
-| Psicraft | 7 | Preserved standalone. |
-| Use Psionic Device | 7 | Preserved standalone. |
+| Psicraft | 2 | Consolidated into Psionics by the 2026-11-29 skill review. |
+| Use Psionic Device | 7 | Retired; use relevant capabilities and item activation rules. |
 
 ## Specialized families
 
@@ -162,7 +162,7 @@ Knowledge (history)    -> History
 Knowledge (nature)     -> Nature
 Knowledge (religion)   -> Religion
 Knowledge (Psionics)   -> Psionics
-Knowledge (the planes) -> The planes
+Knowledge (the planes) -> contextual knowledge; no independent native Skill
 ```
 
 The source-native Knowledge name and older-edition profile/provenance remain available, but the Character-facing competency identity is the specialty itself.
@@ -171,7 +171,7 @@ The source-native Knowledge name and older-edition profile/provenance remain ava
 
 Rules Core supplies an open-ended `presentationCategory` on universal competencies. Ordinary and historical skill-style competencies use `skill`. Character-facing tool-backed identities, standalone tools, and other nonordinary learned capabilities use `competency`. Source/rules-layer competency identities that exist only to support reconciliation use `supporting`. Character consumers must use this semantic metadata rather than parsing names such as `Craft (...)`, `Kit`, `Supplies`, or `Tools`.
 
-The Character Sheet therefore presents ordinary skills and composite skill relationships in **Skills**. Character-facing `competency` entries appear under **Proficiencies & Training** in a Competencies subsection. The generic Craft family and Craft-only 3.x specialties are supporting inputs rather than visible competency rows; reviewed shared Craft/tool identities such as Alchemy appear once under their normalized universal identity. `Perform` and `Profession` remain skill-presented unless a reviewed later capability changes the universal identity's presentation classification.
+The Character Sheet therefore presents ordinary skills and composite skill relationships in **Skills**. Character-facing `competency` entries appear under **Proficiencies & Training** in a Competencies subsection. The generic Craft family and Craft-only 3.x specialties are supporting inputs rather than visible competency rows; reviewed shared Craft/tool identities such as Alchemy appear once under their normalized universal identity. `Perform` remains skill-presented pending its review; Profession is retired from native training.
 
 ## Shared identity versus numeric mechanics
 

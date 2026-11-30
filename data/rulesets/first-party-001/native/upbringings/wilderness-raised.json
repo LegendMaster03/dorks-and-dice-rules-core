@@ -16,10 +16,11 @@
     {
       "id": "wilderness-raised-formative-skill",
       "name": "Formative Training",
-      "description": "Choose one Skill from Survival, Nature, Animal Handling, Perception, or Athletics to reflect knowledge and practices learned while growing up. Training in composite Perception or Athletics does not automatically train independently ranked component Skills.",
+      "description": "Choose one Skill from Survival, Tracking, Nature, Animal Handling, Perception, or Athletics to reflect knowledge and practices learned while growing up. Training in composite Perception or Athletics does not automatically train independently ranked component Skills.",
       "grantType": "skill-training",
       "chooseOne": [
         "skill.survival",
+        "skill.tracking",
         "skill.nature",
         "skill.animal-handling",
         "skill.perception",

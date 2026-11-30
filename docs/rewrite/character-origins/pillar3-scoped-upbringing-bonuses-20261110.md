@@ -9,8 +9,8 @@
 | --- | --- | --- | --- | --- |
 | General Dwarf | `stonecunning` | `skill.history`, Intelligence | `proficiencyBonusMultiplier: 2` | History of stonework and its origins |
 | Rock Gnome | `artificers-lore` | `skill.history`, Intelligence | `proficiencyBonusMultiplier: 2` | History of magical, alchemical, or technological objects |
-| Drow Elf | `subterranean-survival` | `skill.survival` | Flat `bonus: 2`, `stacksWithTraining: true` | Underground navigation, tracking, foraging, subterranean hazards |
-| Wood Elf | `woodland-fieldcraft` | `skill.survival` | Flat `bonus: 2`, `stacksWithTraining: true` | Forest navigation, tracking, foraging, natural woodland hazards |
+| Drow Elf | `subterranean-survival`, `subterranean-tracking` | `skill.survival`, `skill.tracking` | Flat `bonus: 2`, `stacksWithTraining: true` | Underground navigation, foraging, subterranean hazards; underground tracking uses Tracking |
+| Wood Elf | `woodland-fieldcraft`, `woodland-tracking` | `skill.survival`, `skill.tracking` | Flat `bonus: 2`, `stacksWithTraining: true` | Forest navigation, foraging, natural woodland hazards; forest tracking uses Tracking |
 
 The preserved **2014 SRD source** in `data/reference/srd/structured/races.json` supplies useful distinction, not independent authority to alter native rules:
 
@@ -40,13 +40,15 @@ Only the Proficiency Bonus part is illustrated. The governing Intelligence modif
 
 **Still needs a general Skill/check ruling:** If a different feature also substitutes or multiplies the Proficiency Bonus on the same check, should the effective result be the **maximum applicable replacement**, an explicit priority, or another reviewed composition rule? The two original `×2` features are not normally inherited together because a character selects one effective Upbringing. **Do not add two doubled Proficiency Bonuses** merely because two contextual conditions are true.
 
-## Existing fixed Survival bonuses
+## Existing fixed fieldcraft bonuses
 
-Drow `subterranean-survival` and Wood Elf `woodland-fieldcraft` explicitly provide **flat +2** on their qualified activities. Their authored `stacksWithTraining: true` means the fixed scoped modifier is **in addition to** whatever ordinary Skill training is valid for the check; it is not a substitute proficiency calculation. The corresponding Elven General Upbringing may choose Survival as its separate learned Skill, and the selected child still applies its own scoped +2 only to matching activities.
+Drow and Wood Elf fieldcraft benefits explicitly provide **flat +2** on their qualified activities. Their authored `stacksWithTraining: true` means the fixed scoped modifier is **in addition to** whatever ordinary Skill training is valid for the check; it is not a substitute proficiency calculation. The corresponding Elven General Upbringing may choose Survival as its separate learned Skill, and the selected child still applies its own scoped +2 only to matching activities.
 
 The same separation applies if the ordinary Skill uses a context-selected Ability. The modifier does not force Wisdom or automatically train distinct child Skills. Drow and Wood Elf Upbringings are alternative effective packages, not two child packages a character gains at once.
 
-**Examples:** A Drow Elf character with Survival training can apply +2 to an eligible underground tracking check; the +2 does not apply to every check simply because the check occurs underground. A Wood Elf character can apply +2 to eligible forest foraging, not to every Survival check anywhere in a forest. If the character lacks Survival training, the scoped +2 still applies to an eligible task.
+**Examples:** A Drow Elf character can apply +2 to an eligible underground Tracking check, regardless of Tracking training; the +2 does not apply to every check simply because the check occurs underground. A Wood Elf character can apply +2 to eligible forest foraging, not to every Survival check anywhere in a forest. If the character lacks Survival training, the scoped +2 still applies to an eligible task.
+
+The independent Tracking skill approved on 2026-11-29 separates the tracking scopes into their own Skill-targeted benefits. The original magnitude, applicable activities, and ordinary training interaction are unchanged. An individual check receives only the matching benefit.
 
 ## Character Origins implications
 

@@ -81,15 +81,29 @@ A Rules Lawyer may record an explicit `independent-parent` override. Relationshi
 
 ## Competency families and facets
 
-Competency taxonomy is separate from mechanical composition. `Craft`, `Perform`, and `Profession` may contain independently addressable specialties. A parent family does not contribute a numeric value to a child and does not cause siblings to share ranks.
+Competency taxonomy is separate from mechanical composition. Historical `Craft`, `Perform`, and `Profession` may contain independently addressable specialties; only Perform remains a native Skill family after the approved Profession retirement. A parent family does not contribute a numeric value to a child and does not cause siblings to share ranks.
 
 A shared learned competency is also separate from canonical source identity. Reviewed Alchemy and Forgery skill/tool implementations retain their source identity and rule-specific profiles while projecting one universal Character competency and one Character-owned training-state key. Edition-specific ranks, class-skill state, governing Ability, and tool proficiency calculations remain on their own facets. The Character Sheet consumes the universal competency entry rather than grouping the implementation Rule Concepts itself.
 
 Scoped relationships remain distinct again: Open Lock and Disable Device relate only specific uses to Thieves' Tools and do not confer unrestricted tool proficiency. Disguise is related to Disguise Kit without asserting shared training identity.
 
+## Approved supernatural skill consolidation
+
+Spellcraft maps to Arcana; Psicraft and Knowledge (Psionics) map to Psionics. These are single native training identities, not automatic rank stacking or authorization to cast or manifest. See [decision record](rewrite/skill-supernatural-consolidation-20261129.md).
+
+The [approved skill retirements](rewrite/skill-audit-approved-retirements-20261129.md) remove Profession, both device-use skills, The Planes, Scry, Concentration, and Autohypnosis from native training. Use Rope was previously retired. No universal replacement Skill or Competency is introduced.
+
+Animal Empathy maps to Animal Handling under the [approved animal interaction review](rewrite/skill-animal-interaction-consolidation-20261129.md). The consolidated Skill retains Wisdom; no additional training identity is created.
+
+The [information acquisition review](rewrite/skill-information-acquisition-review-20261129.md) retires Gather Information. Search (systematic examination to locate evidence) and Investigation (analysis and inference from available evidence) remain separate pending playtesting; neither is a mandatory prerequisite for the other.
+
+The [communication and interpretation review](rewrite/skill-communication-interpretation-review-20261129.md) retires Innuendo, Read Lips, and Decipher Script without automatic replacement training. Lip reading remains a specialized capability for future design; linguistic analysis does not automatically translate unknown languages.
+
+The [orientation review](rewrite/skill-orientation-review-20261129.md) retires Intuit Direction without a universal replacement or rank conversion. Survival, Navigation and Cartography remain unchanged pending further research.
+
 ## Deferred relationships
 
-The current relationship catalog intentionally leaves `Search`, `Escape Artist`, `Spellcraft`, `Gather Information`, `Ride`, `Use Rope`, `Concentration`, `Use Magic Device`, and unresolved Craft/Perform/Profession tool correspondences independent unless reviewed evidence establishes a lossless relationship.
+The current relationship catalog intentionally leaves `Escape Artist`, `Ride` and unresolved Craft/Perform tool correspondences independent unless reviewed evidence establishes a lossless relationship.
 
 Knowledge specialties are not deferred family relationships: `Knowledge (X)` uses the explicit normalized identity `X`.
 
