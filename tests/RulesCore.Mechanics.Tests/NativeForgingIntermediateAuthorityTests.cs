@@ -39,6 +39,11 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     [InlineData("abandon-destroy")]
     [InlineData("both-timed-unresolved")]
     [InlineData("magic-checkless")]
+    [InlineData("separate-participants")]
+    [InlineData("reused-event")]
+    [InlineData("deny-capability")]
+    [InlineData("physical-catastrophe-unresolved")]
+    [InlineData("physical-catastrophe-commit")]
     public void NativeForgingAddsMagicWithoutInventingHolding(string scenario)
     {
         var useNativeForging = scenario != "legacy-target";
@@ -47,6 +52,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         var magicTimed = scenario is "persistent-magic" or "abandon-preserve" or "abandon-destroy" or "both-timed-unresolved";
         var persistent = physicalTimed || magicTimed;
         var checkless = scenario == "magic-checkless";
+        var separate = scenario == "separate-participants";
+        var physicalCatastrophe = scenario.StartsWith("physical-catastrophe-", StringComparison.Ordinal);
         var item = Ref("item");
         var material = Ref("material");
         var essence = Ref("item.crafting-essence.frail");
@@ -93,7 +100,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             checkless ? null : new("skill.demo", 19, [ability!]), checkless, "magical", [magicalRule.Definition.Reference],
             CatastrophicConsumesInputs: catastrophe,
             Transformation: new(NativeCraftingQuirkTransformation.AuthorizedAddition, item),
-            Stages: magicTimed ? [new("ritual", [], new(4, 4), [])] : null);
+            Stages: magicTimed ? [new("ritual", [], new(4, 4), [new("period-fuel", "crafter", "fuel", 1)])] : null);
         var selection = new NativeEnchantingSelection([new("essence", "essence-use", "essence", 1)], [],
             scenario == "wrong-ability" ? "wisdom" : ability!, "forge-context");
         var magicalRecipe = new NativeCraftingRecipe(Ref("magical-recipe"), "enchanting", [],
@@ -111,7 +118,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                         "abandon-preserve" => NativeForgingFailedMagicDisposition.PreservePhysical,
                         "abandon-destroy" => NativeForgingFailedMagicDisposition.DestroyPhysical,
                         _ => null
-                    })),
+                    }, CommitPhysicalFailureWithoutMagic: scenario == "physical-catastrophe-commit")),
                 ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
             } : new Dictionary<string, JsonElement>());
         var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
@@ -119,12 +126,18 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 ["intelligence"] = 10, ["wisdom"] = 6, ["charisma"] = 10 }, [],
             Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) }),
             new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }, "actor-proof");
+        var participants = new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor };
+        if (separate)
+            participants["mage"] = actor with { CharacterId = "mage", StateRevision = 2, EvidenceId = "mage-proof" };
         var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
-            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
+            participants,
             new Dictionary<string, NativeCraftingHolding> {
                 ["material"] = new("material", material, 1), ["essence"] = new("essence", essence, 1)
             }, new HashSet<Guid>(), [new("crafter", "actor")],
-            ActivityId: persistent ? "forging-activity" : null), [rootRecipe, physicalRecipe, magicalRecipe]);
+            ActivityId: persistent ? "forging-activity" : null,
+            ResourcePools: magicTimed ? [new("actor", new("fuel", 3, 3, "none"), "fuel-proof")] : null,
+            InvocationRoles: separate ? [new("magic", "crafter", NativeCraftingRoleScopeKind.Explicit, ["mage"], "magic-role-proof")] : null),
+            [rootRecipe, physicalRecipe, magicalRecipe]);
         var root = new ExistingHoldingTargetFixture(physicalRecipe.Reference, magicalRecipe.Reference, selection);
         var quality = new NativeManufacturingQuirkConfiguration(new("manufacturing-quality", "manufacturing", "physical", 3, 3),
             [physicalRule, magicalRule]);
@@ -133,7 +146,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             new NativeManufacturingProcedure(_ => quality), new NativeEnchantingProcedure([physicalRule, magicalRule])
         ]);
         var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, Guid.NewGuid(),
-            new("forging", rootRecipe.Reference), ActivityId: persistent ? "forging-activity" : null);
+            new("forging", rootRecipe.Reference), ActivityId: persistent ? "forging-activity" : null,
+            ParticipantRevisions: separate ? [new("mage", 2)] : null);
         NativeCraftingPlan Run(NativeCraftingRequest operation, long start = 0, long end = 0,
             NativeForgingOperation? work = null)
         {
@@ -144,50 +158,56 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 }
             };
             var result = framework.Resolve(operation);
+            string? physicalEvent = null;
             for (int attempt = 0; attempt < 20 && result.Status == NativeCraftingPlanStatus.NeedsInput; attempt++)
             {
-            Assert.Empty(result.Resources);
-            Assert.Empty(result.Products);
-            Assert.Empty(result.ItemChanges!);
-            Assert.Empty(result.IntermediateUses!);
-            Assert.Empty(result.InputEventUses!);
-            Assert.Empty(result.IntermediateTransformations ?? []);
-            Assert.Null(result.NextActivity);
-            foreach (var input in result.RequiredInputs)
-            {
-                var binding = input.Binding;
-                var key = input.Key.Split('/').Last();
-                var value = key switch {
-                    "manufacturing-materials" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
-                        new("material", "material-use", "material", 1)
-                    }),
-                    "manufacturing-work-window" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingWorkWindow("forge", start, end)),
-                    "manufacturing-attendance" or "enchanting-attendance" => NativeCraftingRecipeDefinitionCodec.Encode(
-                        new NativeCraftingRecipeAttendanceEvidence([new(start, end, true)])),
-                    "manufacturing-stage-allocations" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingStageAllocations(
-                        [new("material", "material-use", "material", 1)], [])),
-                    "enchanting-window" or "forging-abandonment" => JsonSerializer.SerializeToElement(true),
-                    "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)),
-                    "manufacturing-quirk" => JsonSerializer.SerializeToElement(1),
-                    "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, catastrophe ? 1 : 20)),
-                    "quirk-roll" => JsonSerializer.SerializeToElement(1),
-                    "qualification-fact" => JsonSerializer.SerializeToElement(!(scenario == "deny-knowledge" &&
-                        input.InvocationId == "magic" && binding?.Context?.RequirementId == "recipe-knowledge")),
-                    "enchanting-target" => JsonSerializer.SerializeToElement(scenario != "deny-target"),
-                    _ => throw new InvalidOperationException("Unexpected fixture input: " + key)
-                };
-                var n = authority.Context.Inputs?.Count ?? 0;
-                authority.Context = authority.Context with { Inputs = [
-                    .. authority.Context.Inputs ?? [],
-                    new(input.InvocationId ?? input.Key.Split('/')[0], key, "proof-" + n,
-                        key is "manufacturing-materials" or "manufacturing-stage-allocations" or "forging-abandonment" ?
-                            NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
-                        value, binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
-                        input.OccurrenceId, operation.OperationId.ToString("N") + "-event-" + n, binding?.Context)
-                ] };
+                Assert.Empty(result.Resources);
+                Assert.Empty(result.Products);
+                Assert.Empty(result.ItemChanges!);
+                Assert.Empty(result.IntermediateUses!);
+                Assert.Empty(result.InputEventUses!);
+                Assert.Empty(result.IntermediateTransformations ?? []);
+                Assert.Null(result.NextActivity);
+                foreach (var input in result.RequiredInputs)
+                {
+                    var binding = input.Binding;
+                    var key = input.Key.Split('/').Last();
+                    var value = key switch {
+                        "manufacturing-materials" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                            new("material", "material-use", "material", 1)
+                        }),
+                        "manufacturing-work-window" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingWorkWindow("forge", start, end)),
+                        "manufacturing-attendance" or "enchanting-attendance" => NativeCraftingRecipeDefinitionCodec.Encode(
+                            new NativeCraftingRecipeAttendanceEvidence([new(start, end, true)])),
+                        "manufacturing-stage-allocations" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingStageAllocations(
+                            [new("material", "material-use", "material", 1)], [])),
+                        "enchanting-window" or "forging-abandonment" => JsonSerializer.SerializeToElement(true),
+                        "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(physicalCatastrophe ? 1 : 15)),
+                        "manufacturing-quirk" => JsonSerializer.SerializeToElement(1),
+                        "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, catastrophe ? 1 : 20)),
+                        "quirk-roll" => JsonSerializer.SerializeToElement(1),
+                        "qualification-fact" => JsonSerializer.SerializeToElement(!(input.InvocationId == "magic" &&
+                            ((scenario == "deny-knowledge" && binding?.Context?.RequirementId == "recipe-knowledge") ||
+                            (scenario == "deny-capability" && binding?.Context?.RequirementId == "spellcasting-capability")))),
+                        "enchanting-target" => JsonSerializer.SerializeToElement(scenario != "deny-target"),
+                        _ => throw new InvalidOperationException("Unexpected fixture input: " + key)
+                    };
+                    var n = authority.Context.Inputs?.Count ?? 0;
+                    var eventId = operation.OperationId.ToString("N") + "-event-" + n;
+                    if (key == "manufacturing-check") physicalEvent = eventId;
+                    if (key == "enchanting-check" && scenario == "reused-event")
+                        eventId = physicalEvent ?? throw new InvalidOperationException("Physical check must precede magic.");
+                    authority.Context = authority.Context with { Inputs = [
+                        .. authority.Context.Inputs ?? [],
+                        new(input.InvocationId ?? input.Key.Split('/')[0], key, "proof-" + n,
+                            key is "manufacturing-materials" or "manufacturing-stage-allocations" or "forging-abandonment" ?
+                                NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
+                            value, binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                            input.OccurrenceId, eventId, binding?.Context)
+                    ] };
+                }
+                result = framework.Resolve(operation);
             }
-            result = framework.Resolve(operation);
-        }
             return result;
         }
         var committedResources = new List<NativeCraftingResourceUse>();
@@ -201,9 +221,17 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                     AvailableQuantity = holdings[use.HoldingId].AvailableQuantity - use.ConsumedQuantity
                 };
             committedResources.AddRange(completed.Resources);
+            var pools = (authority.Context.ResourcePools ?? []).ToArray();
+            foreach (var change in completed.PoolChanges ?? [])
+            {
+                var index = Array.FindIndex(pools, p => p.CharacterId == change.Spend.CharacterId &&
+                    p.Resource.Id == change.Spend.ResourceId);
+                Assert.True(index >= 0);
+                pools[index] = pools[index] with { Resource = pools[index].Resource with { Current = change.Change.Current } };
+            }
             authority.Context = authority.Context with {
                 Activity = JsonSerializer.Deserialize<NativeCraftingActivityState>(JsonSerializer.Serialize(next)),
-                Holdings = holdings, Inputs = [],
+                Holdings = holdings, ResourcePools = pools, Inputs = [],
                 CommittedOperations = authority.Context.CommittedOperations.Append(completed.Request.OperationId).ToHashSet(),
                 PriorInputEventUses = (authority.Context.PriorInputEventUses ?? []).Concat(completed.InputEventUses ?? []).ToArray()
             };
@@ -257,27 +285,33 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             }
             if (magicTimed)
             {
-                plan = Run(request, 0, 2, new("advance", new("first", "ritual", 0, 2, [])));
+                plan = Run(request, 0, 2, new("advance", new("first", "ritual", 0, 2,
+                    [new("period-fuel", "fuel-first", "actor", 1)])));
                 Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
                 Assert.Empty(plan.Products);
                 Assert.Equal(stock.Product.ProductId, Assert.Single(plan.NextActivity!.Intermediates).Product.ProductId);
                 Assert.Empty(plan.IntermediateTransformations ?? []);
+                Assert.Equal(2, Assert.Single(plan.PoolChanges!).Change.Current);
                 Commit(plan);
                 var early = Run(request, work: new("advance", new("early", null, 0, 0, [])));
                 Assert.Equal(NativeCraftingPlanStatus.Unresolved, early.Status);
                 Assert.Null(early.NextActivity);
-                plan = Run(request, 4, 6, new("advance", new("second", "ritual", 4, 6, [])));
+                plan = Run(request, 4, 6, new("advance", new("second", "ritual", 4, 6,
+                    [new("period-fuel", "fuel-second", "actor", 1)])));
                 Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
                 Assert.Empty(plan.Products);
                 Assert.Equal(stock.Product.ProductId, Assert.Single(plan.NextActivity!.Intermediates).Product.ProductId);
+                Assert.Equal(1, Assert.Single(plan.PoolChanges!).Change.Current);
                 Commit(plan);
                 plan = Run(request, work: new("advance", new("finish", null, 0, 0, [])));
+                Assert.Empty(plan.PoolChanges ?? []);
             }
             else plan = Run(request);
         }
-        if (scenario is "wrong-ability" or "deny-target" or "deny-knowledge" or "magic-catastrophe-unresolved")
+        if (scenario is "wrong-ability" or "deny-target" or "deny-knowledge" or "deny-capability" or
+            "reused-event" or "physical-catastrophe-unresolved" or "magic-catastrophe-unresolved")
         {
-            Assert.True(plan.Status == (scenario is "deny-target" or "deny-knowledge"
+            Assert.True(plan.Status == (scenario is "deny-target" or "deny-knowledge" or "deny-capability"
                 ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved), plan.Outcome);
             Assert.Empty(plan.Resources);
             Assert.Empty(plan.Products);
@@ -286,6 +320,16 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             Assert.Empty(plan.InputEventUses ?? []);
             Assert.Empty(plan.IntermediateTransformations ?? []);
             Assert.Null(plan.NextActivity);
+            return;
+        }
+        if (scenario == "physical-catastrophe-commit")
+        {
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            Assert.Equal("catastrophic-physical", plan.Outcome);
+            Assert.Equal("material", Assert.Single(plan.Resources).HoldingId);
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.IntermediateTransformations ?? []);
+            Assert.DoesNotContain(plan.Invocations, i => i.InvocationId == "magic");
             return;
         }
         if (scenario is "magic-catastrophe-preserve" or "magic-catastrophe-destroy")
@@ -315,6 +359,15 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         {
             Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
             Assert.Equal("forged", plan.Outcome);
+            if (separate)
+            {
+                var physicalEvidence = plan.Invocations.Single(i => i.InvocationId == "physical");
+                var magicEvidence = plan.Invocations.Single(i => i.InvocationId == "magic");
+                Assert.Equal("actor", Assert.Single(physicalEvidence.EffectiveRoles!).CharacterId);
+                Assert.Equal("mage", Assert.Single(magicEvidence.EffectiveRoles!).CharacterId);
+                Assert.Contains(physicalEvidence.Inputs, i => i.Key == "manufacturing-check" && i.CharacterId == "actor");
+                Assert.Contains(magicEvidence.Inputs, i => i.Key == "enchanting-check" && i.CharacterId == "mage");
+            }
             var transformation = Assert.Single(plan.IntermediateTransformations!);
             var before = transformation.Change.Expected.Product;
             var after = transformation.Change.Result;
