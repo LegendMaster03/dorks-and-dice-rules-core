@@ -170,7 +170,6 @@ public static class NativeCraftingDestinationEligibility
                 product.Properties.SingleOrDefault(p => p.PropertyId == derivation.SourcePropertyId) is not { } sourceProperty ||
                 sourceApplicable(source, sourceProperty) != true ||
                 derivationAuthorized(source, sourceProperty, original) != true ||
-                destinationEligible(selected, original) != true ||
                 !used.Add((selected.SourceOccurrenceId, selected.Definition)) ||
                 outputs.Values.SelectMany(p => p.Properties.Concat(p.Quirks.SelectMany(q => q.Properties)))
                     .Any(p => p.SourceOccurrenceId == selected.SourceOccurrenceId && p.Definition == selected.Definition))
@@ -273,9 +272,8 @@ public static class NativeCraftingDestinationEligibility
             // Checkless validation retains original occurrence origins. It
             // validates exact projections and existing scoped allowances
             // without creating a new quirk or spending a new essence.
-            var validation = NativeCraftingQuirks.Resolve(scope, target, NativeCraftingOutcomes.Checkless(),
-                policy, rules, "destination-eligibility", "destination-unused-selection", "destination-unused-secondary",
-                recipeEligible, excluded, conditions, potency: potency);
+            var validation = NativeCraftingQuirks.ValidateExisting(scope, target, policy, rules,
+                recipeEligible, excluded, conditions, potency);
             if (validation.Status != NativeCraftingPlanStatus.Resolved || validation.Product is null)
                 return Fail("destination-quirk-validation-unresolved:" + validation.Reason);
         }

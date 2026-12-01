@@ -114,6 +114,7 @@ public sealed class NativeCraftingDestinationEligibilityTests
     [InlineData("source-unknown", false)]
     [InlineData("transfer-denied", false)]
     [InlineData("history-unknown", false)]
+    [InlineData("existing-allowance", true)]
     [InlineData("missing-property", false)]
     [InlineData("forbidden-property", false)]
     [InlineData("condition-unknown", false)]
@@ -171,16 +172,36 @@ public sealed class NativeCraftingDestinationEligibilityTests
                     ForbiddenProperties: new HashSet<NativeCraftingReference> { Ref("forbidden-definition") },
                     RequiredConditions: new HashSet<string> { "eligible" },
                     MinimumPotency: mode == "potency-unknown" ? 1 : null);
+                var policy = new NativeCraftingQuirkPolicy("policy", "manufacturing", "manufacturing",
+                    3, mode == "allowance" ? 0 : 3);
+                NativeCraftingPotencyResult? potency = null;
+                if (mode == "existing-allowance")
+                {
+                    potency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "essence-holding", 1),
+                        1, [new(0, 0), new(1, 1)])!;
+                    var original = NativeCraftingQuirks.Resolve(scope, target, NativeCraftingOutcomes.Checkless(),
+                        policy, [rule], "original", "unused-roll", "unused-secondary", potency: potency);
+                    Assert.Equal(NativeCraftingPlanStatus.Resolved, original.Status);
+                    target = Assert.IsType<NativeCraftingProduct>(original.Product);
+                    Assert.Single(target.ApplicableAllowanceReceiptIds!);
+                }
                 var result = NativeCraftingDestinationEligibility.TransferQuirks(scope, plan,
                     [new("transfer", "material", occurrence.Definition, "target")],
                     [new("transfer", "use", occurrence.OccurrenceId)],
                     new Dictionary<string, NativeCraftingProduct> { ["target"] = target },
-                    new("policy", "manufacturing", "manufacturing", 3, mode == "allowance" ? 0 : 3),
+                    policy,
                     [rule], (_, _) => mode == "source-unknown" ? (bool?)null : true,
                     (_, _, _) => mode != "transfer-denied",
                     _ => mode == "history-unknown" ? (bool?)null : true,
                     excluded: mode == "excluded" ? new HashSet<NativeCraftingReference> { occurrence.Definition } : null,
-                    conditions: mode == "condition-unknown" ? null : new Dictionary<string, bool> { ["eligible"] = true });
+                    conditions: mode == "condition-unknown" ? null : new Dictionary<string, bool> { ["eligible"] = true },
+                    potency: potency);
+                if (result.Status == NativeCraftingPlanStatus.Resolved)
+                {
+                    var validated = result.Products["target"];
+                    Assert.Equal(target.ProductionReceipts ?? [], validated.ProductionReceipts ?? []);
+                    Assert.Equal(target.ApplicableAllowanceReceiptIds ?? [], validated.ApplicableAllowanceReceiptIds ?? []);
+                }
                 return result.Status == NativeCraftingPlanStatus.Resolved
                     ? new(NativeCraftingPlanStatus.Resolved, "completed", [], result.Products.Values.ToArray(), [],
                         IntermediateUses: plan.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation)

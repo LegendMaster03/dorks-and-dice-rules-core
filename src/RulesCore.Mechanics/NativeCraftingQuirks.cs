@@ -147,7 +147,30 @@ public static class NativeCraftingQuirks
         IReadOnlySet<NativeCraftingReference>? excluded = null,
         IReadOnlyDictionary<string, bool>? conditions = null,
         NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null,
-        string? originalAllowanceReceiptId = null, bool establishAllowance = true)
+        string? originalAllowanceReceiptId = null, bool establishAllowance = true) =>
+        ResolveCore(scope, product, outcome, policy, rules, attemptId, selectionInputKey, secondaryInputKey,
+            recipeEligible, excluded, conditions, performer, potency, originalAllowanceReceiptId, establishAllowance);
+
+    /// <summary>Validate the existing projection using the same exact rules and
+    /// scoped limits as production. No selection, new receipt, or allowance.</summary>
+    internal static NativeCraftingQuirkResult ValidateExisting(NativeCraftingScope scope,
+        NativeCraftingProduct product, NativeCraftingQuirkPolicy policy, IReadOnlyList<NativeCraftingQuirkRule> rules,
+        IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
+        IReadOnlySet<NativeCraftingReference>? excluded = null,
+        IReadOnlyDictionary<string, bool>? conditions = null, NativeCraftingPotencyResult? potency = null) =>
+        ResolveCore(scope, product, NativeCraftingOutcomes.Checkless(), policy, rules,
+            "destination-eligibility", "destination-unused-selection", "destination-unused-secondary",
+            recipeEligible, excluded, conditions, potency: potency, establishAllowance: false, validationOnly: true);
+
+    private static NativeCraftingQuirkResult ResolveCore(NativeCraftingScope scope,
+        NativeCraftingProduct product, NativeCraftingOutcome outcome,
+        NativeCraftingQuirkPolicy policy, IReadOnlyList<NativeCraftingQuirkRule> rules,
+        string attemptId, string selectionInputKey, string secondaryInputKey,
+        IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
+        IReadOnlySet<NativeCraftingReference>? excluded = null,
+        IReadOnlyDictionary<string, bool>? conditions = null,
+        NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null,
+        string? originalAllowanceReceiptId = null, bool establishAllowance = true, bool validationOnly = false)
     {
         NativeCraftingQuirkResult Fail(string reason) => new(NativeCraftingPlanStatus.Unresolved, reason, null, []);
         if (scope is null || product is null || policy is null || outcome is null ||
@@ -207,6 +230,8 @@ public static class NativeCraftingQuirks
         var scopedCount = scoped.Length;
         if (boonCount > boonLimit || scopedCount > policy.AbsoluteQuirkLimit)
             return Fail("existing-quirk-limit-exceeded");
+        if (validationOnly)
+            return new(NativeCraftingPlanStatus.Resolved, "validated", product, []);
         if (outcome.Catastrophic)
             return new(NativeCraftingPlanStatus.Resolved, "catastrophic", null, [], true);
 
