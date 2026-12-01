@@ -313,10 +313,10 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         if (!potency.Eligible) return Fail("enchanting-potency-ineligible", NativeCraftingPlanStatus.Ineligible);
         foreach (var gate in p.FinalPassChecks ?? [])
         {
-            var check = gate.Check;
-            var result = ResolvePassCheck(scope, check, "final-pass-" + gate.Id, new {
+            var pass = gate.Check;
+            var result = ResolvePassCheck(scope, pass, "final-pass-" + gate.Id, new {
                 recipe = scope.Recipe!.Reference, actor.StateRevision, selection, operation = scope.OperationId,
-                gate.Id, check.SkillId, check.Dc, phase = "final-pass"
+                gate.Id, pass.SkillId, pass.Dc, phase = "final-pass"
             }, selection);
             if (result is not null) return result;
         }
