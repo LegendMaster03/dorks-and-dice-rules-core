@@ -120,6 +120,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [InlineData("magical", 20, 10, 1, true, 0)]
     [InlineData("magical-checkless", 20, 10, 0, true, 0)]
     [InlineData("magical-zero-quirks", 5, 10, 0, true, 0)]
+    [InlineData("portion-only-eligibility", 20, 10, 0, true, 0)]
     [InlineData("additional-boons", 20, 10, 1, true, 0)]
     [InlineData("pending", 20, 10, 0, false, 0)]
     [InlineData("insufficient-potency", 20, 10, 0, true, 3)]
@@ -166,6 +167,12 @@ public sealed class NativeRecipeCookingTests : IDisposable
             ["quirkPool"] = Encode("food")
         };
         if (scenario == "magical-checkless") { parameters.Remove("checks"); parameters.Remove("quirkPool"); }
+        if (scenario == "portion-only-eligibility") parameters["products"] = Encode(
+            new NativeCraftingRecipeProductDefinition[] {
+                new("meal", Ref("meal"), 4, NativeCraftingProductKind.Final,
+                    [new("creator", Ref("creator-level"), new("creator-level")),
+                     new("garnish", Ref("garnish"), new("portion-value", new Dictionary<string, JsonElement> {
+                         ["index"] = Encode(0), ["value"] = Encode(new { kind = "herb" }) }))]) });
         if (magical) parameters["magic"] = Encode(new NativeRecipeCookingMagic("rare", "essence",
             minimumOverride == 0 ? 2 : minimumOverride));
         var definition = new NativeCraftingRecipe(recipe, NativeRecipeCookingProcedure.ProcedureId, [], parameters);
@@ -202,6 +209,14 @@ public sealed class NativeRecipeCookingTests : IDisposable
             context = context with { Inputs = (context.Inputs ?? []).Append(verified).ToArray() };
             result = Run();
         }
+        if (scenario == "portion-only-eligibility")
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            Assert.Empty(result.ConsumedInputs ?? []);
+            return;
+        }
         Assert.True(result.Status == NativeCraftingPlanStatus.Resolved, result.Outcome);
         Assert.Equal(magical ? 2 : 1, result.Resources.Count);
         var product = Assert.Single(result.Products);
@@ -223,6 +238,8 @@ public sealed class NativeRecipeCookingTests : IDisposable
             Assert.Equal(receipt.ReceiptId, Assert.Single(product.ApplicableAllowanceReceiptIds!));
             Assert.NotNull(NativeCraftingProvenance.ApplicableAllowance(product, receipt.ReceiptId, NativeRecipeCookingProcedure.ProcedureId));
             Assert.Equal(2, receipt.Potency!.Potency);
+            Assert.Equal(essence, receipt.Potency.Essence!.Definition);
+            Assert.Equal("essence", receipt.Potency.Essence.HoldingId);
             Assert.Contains(result.Resources, u => u.HoldingId == "essence" && u.ConsumedQuantity == 1);
         }
         else Assert.Empty(product.ApplicableAllowanceReceiptIds!);
@@ -231,6 +248,9 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var selection = NativeMealPortions.Select(product, split, [split[0]])!;
         Assert.Same(product, selection.Batch);
         Assert.Same(receipt, Assert.Single(selection.Batch.ProductionReceipts!));
+        var forged = product with { ProductionReceipts = [receipt with { EffectiveBoonAllowance = receipt.EffectiveBoonAllowance + 1 }] };
+        Assert.Null(NativeMealPortions.Initial(forged));
+        Assert.Null(NativeMealPortions.Select(forged, split, [split[0]]));
         Assert.Null(NativeMealPortions.Select(product, selection.Remaining, [split[0]]));
     }
 
@@ -535,13 +555,15 @@ public sealed class NativeRecipeCookingTests : IDisposable
             var rules = Enumerable.Range(1, 4).Select(i => Rule("flaw-" + i, NativeCraftingQuirkKind.Flaw))
                 .Concat(Enumerable.Range(1, 3).Select(i => Rule("boon-" + i, NativeCraftingQuirkKind.Boon) with {
                     AdditionalBoons = Scenario == "additional-boons" ? 2 : 0 })).ToArray();
+            if (Scenario == "portion-only-eligibility") rules = rules.Select(rule => rule with {
+                RequiredProperties = new HashSet<NativeCraftingReference> { Ref("garnish") } }).ToArray();
             return new(new("cooking-test", "recipe-cooking", pool, 8, 3), rules);
         }
         public bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => true;
         public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
             NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario == "material-valid";
         public bool? MealMetadataApplicable(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition destination,
-            NativeCraftingProperty property) => Scenario == "material-valid";
+            NativeCraftingProperty property) => Scenario is "material-valid" or "portion-only-eligibility";
         public NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope,
             NativeCraftingMaterialAllocation allocation) => Scenario == "material-valid" && allocation.MaterialId == "grain"
                 ? new("grain", null, Ref("grain"), "verified-grain", ["food"], ["verified-farm"], [Ref("nutrition")]) : null;

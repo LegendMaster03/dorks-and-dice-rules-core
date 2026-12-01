@@ -334,7 +334,14 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             configuration = new(new("cooking.checkless.provisional-v1", ProcedureId,
                 "checkless", potency.TotalBoonAllowance, potency.TotalBoonAllowance), []);
         }
-        var resolved = NativeCraftingQuirks.Resolve(scope, product, outcome,
+        // The shared quirk resolver determines batch-wide quirks. An individual
+        // portion's metadata is neither a shared ingredient property nor a
+        // qualification for a batch-wide boon. Attach it once at publication.
+        var individual = product.Properties.Where(p => p.Value is { } value &&
+            NativeMealPortions.HasPortionScope(value)).ToArray();
+        var shared = product with { Properties = product.Properties.Where(p =>
+            p.Value is not { } value || !NativeMealPortions.HasPortionScope(value)).ToArray() };
+        var resolved = NativeCraftingQuirks.Resolve(scope, shared, outcome,
             configuration.Policy with { RequiresPotencyEvidence = true }, configuration.Rules,
             batchId, "quirk-selection", "quirk-secondary", configuration.Eligible,
             configuration.Excluded, configuration.Conditions, potency: potency,
@@ -343,7 +350,10 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             return new(resolved.Status == NativeCraftingPlanStatus.Resolved
                 ? NativeCraftingPlanStatus.Unresolved : resolved.Status, resolved.Reason,
                 [], [], resolved.RequiredInputs);
-        product = resolved.Product;
+        product = resolved.Product with { Properties = [.. resolved.Product.Properties, .. individual] };
+        if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product) ||
+            NativeMealPortions.PropertiesFor(product, 0) is null)
+            return Stop("cooking-batch-projection-unresolved");
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,
             [product], [], IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation);
     }
