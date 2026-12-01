@@ -142,8 +142,8 @@ public static class NativeMechanicsEndpoints
             });
         });
 
-        // Native-only option identities for Character Sheet's builder. Titles only:
-        // no raw rule definitions, source bodies, or user-private homebrew.
+        // Native-only option identities and bounded presentation facets for
+        // Character Sheet. No raw definitions, source bodies or private homebrew.
         group.MapGet("/catalog/options", (HttpRequest request, NativeCatalogStore store) =>
         {
             var snapshot = store.Snapshot;
@@ -177,6 +177,7 @@ public static class NativeMechanicsEndpoints
                 options = page.Items.Select(item => new {
                     id = item.Id, name = item.Name, kind = item.Category,
                     lifeExperience = LifeExperienceOption(item),
+                    spellPresentation = SpellOption(item),
                     hitDieFaces = ClassHitDieFaces(item.Category, item.Definition),
                     parentClass = item.Category == "subclass" &&
                         item.Definition.TryGetProperty("parentClass", out var parentClass) &&
@@ -498,6 +499,40 @@ public static class NativeMechanicsEndpoints
             return result.Status is "resolved" ? Results.Ok(result)
                 : Results.Json(result, statusCode: 422);
         });
+    }
+
+    private sealed record SpellOptionSummary(int? Level, string? School, string? CastingTime,
+        string? Range, string? Components, string? Duration, string? SourceRelease,
+        bool? Ritual, bool? Concentration);
+
+    // Reference facts only. A catalog match is neither a learned spell nor
+    // an executable cast; no attack, DC, cost, upcast or eligibility is inferred.
+    private static SpellOptionSummary? SpellOption(NativeRuleEntity entity)
+    {
+        if (entity.Category != "spell") return null;
+        var definition = entity.Definition;
+        static string? Text(JsonElement value, string key, int limit = 240) =>
+            value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var field) &&
+            field.ValueKind == JsonValueKind.String &&
+            field.GetString() is { Length: > 0 } text && text.Length <= limit &&
+            !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
+        static bool? Flag(JsonElement value, string key) =>
+            value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var field) &&
+            field.ValueKind is JsonValueKind.True or JsonValueKind.False ? field.GetBoolean() : null;
+
+        int? level = definition.TryGetProperty("level", out var rawLevel) &&
+            rawLevel.ValueKind == JsonValueKind.Number && rawLevel.TryGetInt32(out var n) &&
+            n is >= 0 and <= 100 ? n : null;
+        definition.TryGetProperty("header", out var header);
+        definition.TryGetProperty("source", out var source);
+        definition.TryGetProperty("meta", out var meta);
+        return new(level, Text(definition, "school", 80),
+            Text(header, "Casting Time") ?? Text(definition, "castingTime"),
+            Text(header, "Range") ?? Text(definition, "range"),
+            Text(header, "Components") ?? Text(definition, "components"),
+            Text(header, "Duration") ?? Text(definition, "duration"),
+            Text(source, "release", 80), Flag(meta, "ritual") ?? Flag(definition, "ritual"),
+            Flag(definition, "concentration"));
     }
 
     private sealed record LifeExperienceOptionSummary(string? ParentId, bool Selectable, string? Description);

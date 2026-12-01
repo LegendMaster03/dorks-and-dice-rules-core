@@ -197,3 +197,7 @@ The ordinary `POST /characters/project` response now includes `actionProjection`
 ### Integrated Manufacturing, Enchanting and Recipe Cooking (in-process)
 
 The consolidated native procedure and shared-contract acceptance report is [Manufacturing, Enchanting and Recipe Cooking integration acceptance](rewrite/crafting-framework-deg-integration-acceptance-20261130.md). It defines the reconciled I-02 transfer/derivation and Q-01 production/allowance receipt boundaries, registration requirements, exact scenario dispositions, and external consumer handoffs. The procedures remain in-process: no new HTTP API, production authority or atomic persistence adapter is registered by this integration. Do not treat a resolved native plan, a meal visibility view, or an effect reference as a durable inventory/effect grant.
+
+### Spell option presentation
+
+The authenticated native `/catalog/options?category=spell` response includes an optional `spellPresentation` facet for spell identities in the active snapshot. It contains bounded, explicitly authored reference facts: level, school, casting time, range, components, duration, source release, and authored ritual/concentration flags when available. Missing fields remain null. The facet is not a character spell grant, eligibility determination, casting cost, attack/save calculation, or execution contract. Source bodies and foreign-ruleset fallback remain excluded. SRD packages remain separate from first-party native content; synthetic fixture content is isolated to tests.

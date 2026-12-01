@@ -176,7 +176,10 @@ public sealed class NativeMechanicsApiTests
                 File.WriteAllText(Path.Combine(fixtureNative, "synthetic-open-choice-catalog.json"), """
                     [
                       {"id":"spell.fixture-cantrip-a","kind":"spell","name":"Fixture Cantrip A",
-                       "level":0,"spellListIds":["wizard"]},
+                       "level":0,"spellListIds":["wizard"],"school":"Evocation",
+                       "header":{"Casting Time":"1 action","Range":"60 feet","Components":"V, S","Duration":"Instantaneous"},
+                       "meta":{"ritual":false},"concentration":false,
+                       "entries":["Do not expose the source body."],"source":{"release":"fixture"}},
                       {"id":"spell.fixture-cantrip-b","kind":"spell","name":"Fixture Cantrip B",
                        "level":0,"spellListIds":["wizard"]},
                       {"id":"spell.fixture-off-list","kind":"spell","name":"Fixture Off List",
@@ -4088,6 +4091,32 @@ public sealed class NativeMechanicsApiTests
         using var response = await fixture.Client.SendAsync(fixture.Authenticated(
             HttpMethod.Get, "/api/mechanics/v1/ruleset"));
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SpellOptionFactsAreBoundedReferenceMetadataNotExecutionOrSourceBodies()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, syntheticOpenChoiceCatalog: true);
+        using var metadataResponse = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Get, "/api/mechanics/v1/ruleset"));
+        var metadata = await metadataResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var fingerprint = metadata.GetProperty("fingerprint").GetString();
+        using var search = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
+            "/api/mechanics/v1/catalog/options?fingerprint=" + fingerprint + "&category=spell&q=fixture-cantrip-a"));
+        Assert.Equal(HttpStatusCode.OK, search.StatusCode);
+        var result = await search.Content.ReadFromJsonAsync<JsonElement>();
+        var option = Assert.Single(result.GetProperty("options").EnumerateArray());
+        var facts = option.GetProperty("spellPresentation");
+        Assert.Equal(0, facts.GetProperty("level").GetInt32());
+        Assert.Equal("60 feet", facts.GetProperty("range").GetString());
+        Assert.Equal("1 action", facts.GetProperty("castingTime").GetString());
+        Assert.Equal("fixture", facts.GetProperty("sourceRelease").GetString());
+        Assert.False(option.TryGetProperty("definition", out _));
+        Assert.False(facts.TryGetProperty("entries", out _));
+        Assert.False(facts.TryGetProperty("castCost", out _));
+        Assert.DoesNotContain("Do not expose the source body", option.GetRawText());
     }
 
     [Fact]
