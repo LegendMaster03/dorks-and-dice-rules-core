@@ -23,15 +23,19 @@ public sealed class NativeCraftingDestinationEligibilityTests
     [InlineData("batch", false)]
     [InlineData("reusable", false)]
     [InlineData("quirk-mirror", false)]
+    [InlineData("retained-composition", true)]
+    [InlineData("retained-mismatch", false)]
+    [InlineData("missing-spend", false)]
     public void OrdinaryTransferSeparatesQualificationAuthorizationAndDestination(string mode, bool expected)
     {
         var property = Property("inherent", "material-effect", "material-occurrence");
         var source = Product("material", properties: [property]);
         if (mode == "quirk-mirror")
             source = source with { Quirks = [new("material-occurrence", Ref("quirk"), "manufacturing", "previous", [property])] };
-        var allocation = new NativeCraftingMaterialAllocation("material", "use", "holding", 1);
+        var retained = mode is "retained-composition" or "retained-mismatch" ? 1 : 0;
+        var allocation = new NativeCraftingMaterialAllocation("material", "use", "holding", 1, retained);
         var plan = new NativeCraftingMaterialPlan(NativeCraftingPlanStatus.Resolved,
-            [new("use", "holding", 1)], [],
+            mode == "missing-spend" ? [] : [new("use", "holding", 1, mode == "retained-mismatch" ? 0 : retained)], [],
             [new(allocation, source.Definition, mode == "reusable", source, null)]);
         var output = Product("output") with { Quantity = mode == "batch" ? 2 : 1 };
         var outputs = new Dictionary<string, NativeCraftingProduct> {

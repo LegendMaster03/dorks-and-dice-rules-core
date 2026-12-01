@@ -92,11 +92,17 @@ public static class NativeCraftingDestinationEligibility
                 m.Allocation.ProducerInvocationId == material.Allocation.ProducerInvocationId) != 1)
             return null;
         var allocation = material.Allocation;
+        if (allocation.RetainedQuantity is < 0 or > 1 ||
+            !NativeCraftingProvenance.Valid(product) || !NativeCraftingProvenance.Valid(destination))
+            return null;
+        // Retained composition is consumed inventory. Match the exact debit;
+        // intermediate uses have no retained-quantity representation.
         var consumed = allocation.ProducerInvocationId is { } producer
-            ? plan.IntermediateUses.Count(u => u.UseId == useId && u.InvocationId == producer &&
-                u.ProductId == allocation.MaterialId && u.Quantity == 1) == 1
+            ? allocation.RetainedQuantity == 0 && product.ProductId == allocation.MaterialId &&
+                plan.IntermediateUses.Count(u => u.UseId == useId && u.InvocationId == producer &&
+                    u.ProductId == allocation.MaterialId && u.Quantity == 1) == 1
             : plan.Resources.Count(u => u.UseId == useId && u.HoldingId == allocation.MaterialId &&
-                u.ConsumedQuantity == 1) == 1;
+                u.ConsumedQuantity == 1 && u.RetainedQuantity == allocation.RetainedQuantity) == 1;
         if (!consumed) return null;
 
         // Recipe already distinguishes ordinary properties from quirk effects.
@@ -154,10 +160,12 @@ public static class NativeCraftingDestinationEligibility
             if (source.Reusable || allocation.Quantity <= 0 || allocation.RetainedQuantity < 0 ||
                 allocation.RetainedQuantity >= allocation.Quantity ||
                 source.Product is not { } product || product.Quantity < allocation.Quantity ||
-                product.Definition != source.Definition || !NativeCraftingQuirks.ValidProduct(product))
+                product.Definition != source.Definition || !NativeCraftingQuirks.ValidProduct(product) ||
+                !NativeCraftingProvenance.Valid(product) || !NativeCraftingProvenance.Valid(original))
                 return null;
             var consumed = allocation.ProducerInvocationId is { } producer
-                ? allocation.RetainedQuantity == 0 && plan.IntermediateUses.Count(u =>
+                ? allocation.RetainedQuantity == 0 && product.ProductId == allocation.MaterialId &&
+                    plan.IntermediateUses.Count(u =>
                     u.UseId == allocation.UseId && u.InvocationId == producer &&
                     u.ProductId == allocation.MaterialId && u.Quantity == allocation.Quantity) == 1
                 : plan.Resources.Count(u => u.UseId == allocation.UseId &&

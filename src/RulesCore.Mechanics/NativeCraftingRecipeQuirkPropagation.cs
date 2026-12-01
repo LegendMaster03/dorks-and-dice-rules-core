@@ -86,7 +86,8 @@ public static class NativeCraftingRecipeQuirkPropagation
             var allocation = source.Allocation;
             if (source.Reusable || allocation.ProducerInvocationId is not { } producer ||
                 allocation.RequirementId != rule.MaterialRequirementId ||
-                allocation.Quantity != 1 || source.Product is not { Quantity: 1 } product ||
+                allocation.Quantity != 1 || allocation.RetainedQuantity != 0 ||
+                source.Product is not { Quantity: 1 } product ||
                 product.ProductId != allocation.MaterialId || product.Definition != source.Definition ||
                 !validateQuirkProduct(product) ||
                 plan.IntermediateUses.Count(u => u.UseId == allocation.UseId &&
