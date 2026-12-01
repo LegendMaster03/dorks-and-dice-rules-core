@@ -22,16 +22,16 @@ public sealed class NativeManufacturingProcedure(
         Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
-            "allow-partial-batches", "session-pools", "period-pools"),
+            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action"),
         Keys("crafter"), Keys(SelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
-            NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey),
-        Keys("competency"), Keys(), [new(null, "working"), new(null, "completed"), new("working", "working"), new("working", "completed"), new(null, "failed"), new("working", "failed")],
+            NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey, NativeManufacturingActivity.AbandonKey),
+        Keys("competency"), Keys(), [new(null, "working"), new(null, "completed"), new("working", "working"), new("working", "completed"), new(null, "failed"), new("working", "failed"), new("working", "abandoned")],
         RequiredParticipantRoles: Keys("crafter"),
         ContributionKeys: Keys("production"),
         InheritableParticipantRoles: Keys("crafter"),
         SupportedRequirementPhases: NativeManufacturingActivity.RequirementPhases,
-        CompletionLifecycleStates: Keys("completed", "failed"), AllowsPartialBatchOutputs: true);
+        CompletionLifecycleStates: Keys("completed", "failed", "abandoned"), AllowsPartialBatchOutputs: true);
 
     private NativeCraftingRecipeDefinitionPolicy Policy => new(Descriptor, checkMechanics: NativeManufacturingChecks.Schemas,
         failureMechanics: NativeManufacturingActivity.FailureMechanics,
@@ -41,7 +41,8 @@ public sealed class NativeManufacturingProcedure(
         NativeCraftingRecipeCheckDefinition? Check, string? ActivityAbility,
         NativeCraftingItemRarity? Rarity, NativeCraftingReference[] Knowledge,
         NativeCraftingRecipeStageDefinition[]? Stages, bool PartialBatches, NativeCraftingRecipePoolRequirement[] SessionPools,
-        NativeManufacturingPeriodCost[] PeriodPools)?
+        NativeManufacturingPeriodCost[] PeriodPools,
+        NativeManufacturingAbandonmentPolicy? Abandonment, bool Abandon)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -52,6 +53,10 @@ public sealed class NativeManufacturingProcedure(
         var resolved = NativeCraftingRecipeParameters.Resolve(scope,
             [policy.MaterialRule("materials"), policy.ProductRule("products"),
                 policy.StageRule("stages"), policy.PoolRule("session-pools"),
+                NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingAbandonmentPolicy>("abandonment", JsonValueKind.Object,
+                    NativeManufacturingActivity.ValidAbandonment),
+                new("activity-action", JsonValueKind.String, DefaultValue: JsonSerializer.SerializeToElement("work"),
+                    AllowOverride: true, Validate: v => v.GetString() is "work" or "abandon"),
                 NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingPeriodCost[]>("period-pools", JsonValueKind.Array,
                     costs => NativeManufacturingActivity.ValidPeriodCosts(costs, policy)),
                 new("allow-partial-batches", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
@@ -96,9 +101,17 @@ public sealed class NativeManufacturingProcedure(
                 parsed is null) return null;
             periodPools = parsed;
         }
+        NativeManufacturingAbandonmentPolicy? abandonment = null;
+        if (resolved.Values.TryGetValue("abandonment", out var abandonmentValue) &&
+            (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingAbandonmentPolicy>(abandonmentValue, out abandonment) ||
+                abandonment is null)) return null;
+        var abandon = resolved.Values["activity-action"].GetString() == "abandon";
+        // Abandonment is an authorized activity command, not a recipe default.
+        if (abandon && (abandonment is null || scope.Configuration?.TryGetValue("activity-action", out var action) != true ||
+                action.ValueKind != JsonValueKind.String || action.GetString() != "abandon")) return null;
         var partialBatches = resolved.Values["allow-partial-batches"].GetBoolean();
         if (stages is null && (!resolved.Values.ContainsKey("materials") || products.Length == 0 ||
-                partialBatches || sessionPools.Length != 0 || periodPools.Length != 0 ||
+                partialBatches || sessionPools.Length != 0 || periodPools.Length != 0 || abandonment is not null || abandon ||
                 scope.Requirements.Any(r => r.Phase != NativeCraftingRequirementPhase.Initiation)) ||
             stages is not null && (materials.Length != 0 || products.Length != 0 ||
                 !NativeManufacturingActivity.ValidStages(scope, stages, partialBatches, sessionPools, periodPools)))
@@ -151,7 +164,7 @@ public sealed class NativeManufacturingProcedure(
                 refs is null) return null;
             knowledge = refs;
         }
-        return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools);
+        return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools, abandonment, abandon);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -159,8 +172,8 @@ public sealed class NativeManufacturingProcedure(
             NativeCraftingExecutionKind.Persistent) : null;
 
     public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
-        Definition(scope) is { } definition ? (definition.Stages is null ? [] :
-            NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools, definition.ActivityAbility)) : null;
+        Definition(scope) is { } definition ? (definition.Stages is null ? [] : definition.Abandon ?
+            NativeManufacturingActivity.AbandonmentCheckpoints(scope) : NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools, definition.ActivityAbility)) : null;
 
     public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
@@ -189,8 +202,12 @@ public sealed class NativeManufacturingProcedure(
         if (Definition(scope) is not { } definition || scope.Recipe is not { } recipe)
             return Fail("manufacturing-recipe-unresolved");
         if (definition.Stages is { } stages)
+        {
+            if (definition.Abandon)
+                return NativeManufacturingActivity.Abandon(scope, stages, definition.Abandonment!);
             return NativeManufacturingActivity.Resolve(scope, Policy, stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools,
                 definition.ActivityAbility, verifiedQuirkConfiguration);
+        }
 
         // The authority must verify this operation-bound allocation event,
         // including the exact recipe, invocation and selected material uses.
