@@ -20,6 +20,11 @@
       "classLevel": 1,
       "definition": {
         "description": "You automatically gain Eldritch Blast in addition to your ordinary cantrip choices. Use your host game's version of the cantrip. It counts as a Warlock cantrip for Invocation prerequisites. Do not spend another cantrip choice to learn it, and do not add historical 3.5e blast dice to its beams.\n\nFor a single-class Warlock, its beam count is one at level 1, two at level 5, three at level 11, and four at level 17. Resolve each beam's attack, damage, and possible critical separately under the host rules.",
+        "actionPresentation": {
+          "kind": "attack",
+          "limitedUse": false,
+          "unresolvedReason": "Native spell mechanics and effective attack context are not yet composed; use the host cantrip procedure."
+        },
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }
@@ -68,6 +73,12 @@
       "classLevel": 2,
       "definition": {
         "description": "Perform an esoteric rite for one minute. Restore expended Pact Magic slots up to half your maximum, rounded up: one at levels 2-10 or two at levels 11-20. Once used, you must finish a Long Rest to use the rite again. It does not refill other resources. Eldritch Master improves this same rite at level 20.",
+        "actionPresentation": {
+          "kind": "activity",
+          "actionType": "other",
+          "limitedUse": true,
+          "unresolvedReason": "The one-minute rite and once-per-Long-Rest allowance are authored; the native use ledger and recovery procedure are not implemented."
+        },
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }
@@ -133,6 +144,12 @@
       "classLevel": 9,
       "definition": {
         "description": "Know Contact Other Plane in addition to your ordinary selections. Once per Long Rest, cast it without a slot to contact your Patron, automatically succeeding on its saving throw. Normal casting time and other spell restrictions remain. Direct communication is not the first acquisition of your Patron's identity.",
+        "actionPresentation": {
+          "kind": "activity",
+          "actionType": "other",
+          "limitedUse": true,
+          "unresolvedReason": "Native casting and the separate once-per-Long-Rest allowance are not yet composed."
+        },
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }

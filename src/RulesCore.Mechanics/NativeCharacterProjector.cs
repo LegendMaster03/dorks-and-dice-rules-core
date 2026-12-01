@@ -898,7 +898,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 }
         }
 
-        NativeCharacterProjection Finish(string status) => new(1, catalog.RulesetId, catalog.Fingerprint,
+        NativeCharacterProjection Finish(string status)
+        {
+            var inventory = status == "invalid" || request.InventoryOccurrences is null ? null :
+                NativeInventoryResolver.Project(catalog, request.InventoryOccurrences);
+            var actions = status == "invalid" ? null :
+                NativeCharacterActions.Project(catalog, granted, request.InventoryOccurrences, inventory);
+            return new(1, catalog.RulesetId, catalog.Fingerprint,
             status, values.ToFrozenDictionary(StringComparer.Ordinal), granted.ToArray(),
             resources.OrderBy(r => r.Id, StringComparer.Ordinal).ToArray(), required.ToArray(),
             issues.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal).ToArray(),
@@ -908,8 +914,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : classSkillChoices,
             status == "invalid" ? null : skillDuplicateChoices,
             status == "invalid" ? null : effectiveSkillGrants,
-             status == "invalid" || request.InventoryOccurrences is null ? null :
-                 NativeInventoryResolver.Project(catalog, request.InventoryOccurrences));
+            inventory, actions);
+        }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
             Dictionary<string, NativeSkillTraining> baseSkills, IReadOnlyCollection<string> classTargets,
