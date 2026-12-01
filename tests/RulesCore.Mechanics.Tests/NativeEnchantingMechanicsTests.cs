@@ -1222,6 +1222,8 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
     [InlineData("choice", NativeCraftingPlanStatus.Resolved, 2)]
     [InlineData("weighted", NativeCraftingPlanStatus.Resolved, 2)]
     [InlineData("condition-false", NativeCraftingPlanStatus.Resolved, 1)]
+    [InlineData("low-potency", NativeCraftingPlanStatus.Resolved, 1)]
+    [InlineData("low-potency-no-eligible", NativeCraftingPlanStatus.Unresolved, 0)]
     [InlineData("missing-condition", NativeCraftingPlanStatus.Unresolved, 0)]
     [InlineData("wrong-origin", NativeCraftingPlanStatus.Unresolved, 0)]
     [InlineData("cycle", NativeCraftingPlanStatus.Unresolved, 0)]
@@ -1229,7 +1231,8 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         NativeCraftingPlanStatus expected, int count)
     {
         var reference = Ref("conditional-quirks");
-        var essence = Ref("item.crafting-essence.robust");
+        var lowPotency = scenario.StartsWith("low-potency", StringComparison.Ordinal);
+        var essence = Ref(lowPotency ? "item.crafting-essence.frail" : "item.crafting-essence.robust");
         var effect = Ref("secondary-effect");
         var first = new NativeCraftingQuirkRule(new(Ref("a"), [effect]), NativeCraftingQuirkKind.Boon,
             1, new HashSet<string> { "pool" }, Repeatable: scenario == "cycle",
@@ -1276,7 +1279,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
                     "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 11)),
                     "enchanting-quirk-conditions" => NativeCraftingRecipeDefinitionCodec.Encode(
                         scenario == "missing-condition" ? new Dictionary<string, bool>() :
-                        new Dictionary<string, bool> { ["laboratory"] = scenario != "condition-false" }),
+                        new Dictionary<string, bool> { ["laboratory"] = scenario is not ("condition-false" or "low-potency-no-eligible") }),
                     "secondary" => System.Text.Json.JsonSerializer.SerializeToElement("cold"),
                     "quirk-roll" when choice => System.Text.Json.JsonSerializer.SerializeToElement(
                         input.Options!.Contains(NativeCraftingQuirks.ChoiceId(first.Definition.Reference)) ?
@@ -1297,9 +1300,10 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         {
             var product = Assert.Single(plan.Products);
             Assert.Equal(count, product.Quirks.Count);
-            if (count == 2)
+            if (count == 2 || lowPotency)
                 Assert.Equal("cold", Assert.Single(product.Quirks.Single(q => q.Definition == first.Definition.Reference).Properties).Value!.Value.GetString());
-            Assert.Equal(2, Assert.Single(product.ProductionReceipts!).EffectiveBoonAllowance);
+            if (lowPotency) Assert.DoesNotContain(product.Quirks, q => q.Definition == second.Definition.Reference);
+            Assert.Equal(lowPotency ? 1 : 2, Assert.Single(product.ProductionReceipts!).EffectiveBoonAllowance);
         }
         else
         {

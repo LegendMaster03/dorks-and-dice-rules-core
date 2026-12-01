@@ -478,8 +478,13 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [InlineData("retain-inputs", true, "discard-intermediates")]
     [InlineData("consume-inputs", false, "discard-intermediates")]
     [InlineData("retain-inputs", false, "preserve-intermediates")]
+    [InlineData("retain-inputs", false, "discard-intermediates", "retain-quality")]
+    [InlineData("consume-inputs", false, "discard-intermediates", "deny-failure-quality")]
+    [InlineData("consume-inputs", false, "discard-intermediates", "deny-success-quality")]
+    [InlineData("consume-inputs", false, "discard-intermediates", "authorize-failure-quality")]
+    [InlineData("consume-inputs", false, "discard-intermediates", "authorize-success-quality")]
     public void FailedStageCommitsDistinctAttemptAndHonorsDisposition(string failurePolicy, bool succeedOnRetry,
-        string abandonPolicy)
+        string abandonPolicy, string? qualityScenario = null)
     {
         var folder = Path.Combine(directory, "first-party-001");
         Directory.CreateDirectory(Path.Combine(folder, "native"));
@@ -514,7 +519,13 @@ public sealed class NativeRecipeCookingTests : IDisposable
             new Dictionary<string, NativeCraftingParticipant> { ["character"] = actor },
             new Dictionary<string, NativeCraftingHolding> { ["grain"] = new("grain", grain, 2) },
             new HashSet<Guid>(), [new("cook", "character")], ActivityId: "retry-activity");
-        var handler = new NativeRecipeCookingProcedure(new Evidence("valid"));
+        if (qualityScenario is not null) context = context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["grain"] = new("grain", grain, 1) },
+            ExistingItems = [new("grain", 0, new("grain", grain, 1, NativeCraftingProductKind.Final, [],
+                [new("source-quality", Ref("source-flaw"), "manufacturing", "source",
+                    [new("source-effect", Ref("source-effect"), "source-quality")])]))]
+        };
+        var handler = new NativeRecipeCookingProcedure(new Evidence(qualityScenario ?? "valid"));
         NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
         NativeCraftingPlan Execute(NativeRecipeCookingStageOperation operation, int die)
         {
@@ -554,7 +565,28 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var prep = Execute(new("prep", "p1", 0, 0, [], []), 10);
         Assert.Single(prep.NextActivity!.Intermediates);
         Commit(prep);
-        var first = Execute(new("bake", "p1", 0, 0, [new("grain", "attempt-one", "grain", 1)], []), 1);
+        var first = Execute(new("bake", "p1", 0, 0, [new("grain", "attempt-one", "grain", 1)], []),
+            qualityScenario?.EndsWith("success-quality", StringComparison.Ordinal) == true ? 20 : 1);
+        if (qualityScenario is not null)
+        {
+            if (qualityScenario.StartsWith("deny-", StringComparison.Ordinal))
+            {
+                Assert.Equal(NativeCraftingPlanStatus.Unresolved, first.Status);
+                Assert.Empty(first.Resources);
+                Assert.Empty(first.Products);
+                Assert.Empty(first.ConsumedInputs ?? []);
+                Assert.Null(first.NextActivity);
+            }
+            else
+            {
+                Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+                Assert.Equal(qualityScenario == "authorize-success-quality" ?
+                    "cooking-stage-completed" : "cooking-stage-retry-available", first.Outcome);
+                Assert.Equal(qualityScenario == "retain-quality" ? 0 : 1, first.Resources.Count);
+                Assert.Empty(first.Products);
+            }
+            return;
+        }
         Assert.Equal("cooking-stage-retry-available", first.Outcome);
         Assert.Equal(failurePolicy == "consume-inputs" ? 1 : 0, first.Resources.Count);
         Assert.Equal(2, first.ConsumedInputs!.Count);
@@ -617,8 +649,10 @@ public sealed class NativeRecipeCookingTests : IDisposable
             properties[0].SourceOccurrenceId == quirks[0].OccurrenceId;
         public bool? AuthorizeQualityConsumption(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
             string checkpoint) => Scenario == "quality-consume-unknown" ? null :
-            Scenario != "quality-consume-denied" && checkpoint == "production" &&
-            source.Allocation.RequirementId == "grain" && source.Allocation.Quantity == 2;
+            source.Allocation.RequirementId == "grain" &&
+            ((Scenario == "quality-consume-authorized" && checkpoint == "production" && source.Allocation.Quantity == 2) ||
+             (Scenario.StartsWith("authorize-", StringComparison.Ordinal) && checkpoint != "production" &&
+              source.Allocation.Quantity == 1));
         public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
             NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario is "material-valid" or "derived-final-denied";
         public bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
