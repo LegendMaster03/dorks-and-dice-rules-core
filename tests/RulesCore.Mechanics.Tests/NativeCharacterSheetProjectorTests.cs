@@ -155,6 +155,7 @@ public sealed class NativeCharacterSheetProjectorTests
             new NativeCharacterProjector(fixture.Catalog)
                 .Project(advanced.PrimaryMechanics).FeatureIds);
         Assert.DoesNotContain("class-feature.demo.known", after.BaseMechanics.FeatureIds);
+        Assert.Null(after.BaseMechanics.ActionProjection);
         Assert.Contains(after.Issues, issue =>
             issue.Code == "sheet-class-applicability-unresolved");
         Assert.Equal("werewolf", after.UsableCapabilities[0].Grant.OwnerSheetId);
@@ -271,6 +272,7 @@ public sealed class NativeCharacterSheetProjectorTests
         var view = Project(state, fixture.Catalog, NativeCharacterSheetResolver.PrimarySheetId);
         Assert.NotNull(view.BaseMechanics);
         Assert.Contains("class-feature.demo.known", view.BaseMechanics!.FeatureIds);
+        Assert.NotNull(view.BaseMechanics.ActionProjection);
         Assert.DoesNotContain(view.Issues, issue =>
             issue.Code == "sheet-manifestation-unverified");
     }

@@ -16,23 +16,31 @@ public sealed class NativeCharacterActionsTests
             new("stored", "item.weapon", 1, true, false, false),
             new("stack", "item.weapon", 2, true, true, false),
             new("not-carried", "item.weapon", 1, false, true, false),
-            new("unqualified", "item.unqualified", 1, true, true, false)
+            new("unqualified", "item.unqualified", 1, true, true, false),
+            new("unknown-attunement", "item.unknown-attunement", 1, true, true, false),
+            new("unattuned", "item.attuned", 1, true, true, false),
+            new("attuned", "item.attuned", 1, true, true, true),
+            new("custom", null, 1, true, true, false)
         ];
         var projection = NativeCharacterActions.Project(f.Catalog,
             ["feature.attack", "feature.attack", "feature.passive", "feature.limited"],
             items, NativeInventoryResolver.Project(f.Catalog, items));
         Assert.Equal("partial", projection.Status);
-        Assert.Equal(new[] { "feature:feature.attack", "feature:feature.limited", "weapon:first", "weapon:second" },
+        Assert.Equal(new[] { "feature:feature.attack", "feature:feature.limited", "weapon:attuned", "weapon:first", "weapon:second" },
             projection.Actions.Select(action => action.ActionKey));
         Assert.All(projection.Actions, action => Assert.Equal("partial", action.State));
         Assert.True(projection.Actions[1].LimitedUse);
         Assert.Null(projection.Actions[0].ActionType);
-        Assert.Equal("second", projection.Actions[3].SourceOccurrenceId);
-        Assert.Equal("item.weapon", projection.Actions[3].SourceConceptKey);
+        Assert.Equal("second", projection.Actions[4].SourceOccurrenceId);
+        Assert.Equal("item.weapon", projection.Actions[4].SourceConceptKey);
         Assert.Contains(projection.Issues, issue => issue.Code == "action-coverage-partial");
         Assert.Contains(projection.Issues, issue => issue.Path == "stack");
         Assert.Contains(projection.Issues, issue => issue.Path == "not-carried");
         Assert.Contains(projection.Issues, issue => issue.Path == "unqualified");
+        Assert.Contains(projection.Issues, issue => issue.Path == "unknown-attunement");
+        Assert.Contains(projection.Issues, issue => issue.Path == "unattuned");
+        Assert.Contains(projection.Issues, issue => issue.Path == "custom" &&
+            issue.Code == "action-equipment-classification-unresolved");
     }
 
     [Fact]
@@ -81,6 +89,8 @@ public sealed class NativeCharacterActionsTests
                 [
                   {"id":"equipment.weapon","name":"Weapon","kind":"equipment-type","equipmentCategory":"weapon","groupIds":[]},
                   {"id":"item.weapon","name":"Weapon","kind":"item","equipmentTypeId":"equipment.weapon","inventoryCategory":"weapon","weight":1,"weightUnit":"lb","requiresAttunement":false},
+                  {"id":"item.unknown-attunement","name":"Unknown attunement","kind":"item","equipmentTypeId":"equipment.weapon","weight":1,"weightUnit":"lb"},
+                  {"id":"item.attuned","name":"Attuned weapon","kind":"item","equipmentTypeId":"equipment.weapon","weight":1,"weightUnit":"lb","requiresAttunement":true},
                   {"id":"item.unqualified","name":"Unknown weapon","kind":"item","inventoryCategory":"weapon","weight":1,"weightUnit":"lb","requiresAttunement":false},
                   {"id":"feature.attack","name":"Attack","kind":"classFeature","definition":{"description":"Manual attack","actionPresentation":{"kind":"attack","limitedUse":false,"unresolvedReason":"Host attack"}}},
                   {"id":"feature.limited","name":"Rite","kind":"classFeature","definition":{"actionPresentation":{"kind":"activity","actionType":"other","limitedUse":true,"unresolvedReason":"Ledger unavailable"}}},

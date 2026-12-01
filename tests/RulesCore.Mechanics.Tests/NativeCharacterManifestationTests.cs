@@ -1575,6 +1575,8 @@ public sealed class NativeCharacterManifestationTests
         Assert.Equal("partial", active.BaseMechanics.Status);
         Assert.Empty(active.BaseMechanics.FeatureIds);
         Assert.Empty(active.BaseMechanics.Resources);
+        Assert.NotNull(normal.BaseMechanics.ActionProjection);
+        Assert.Null(active.BaseMechanics.ActionProjection);
         Assert.Equal(17, active.BaseMechanics.Values["ability.strength.score"].Value);
         Assert.Contains(active.Issues, x => x.Code == "manifestation-native-features-withheld");
         Assert.Equal("wolf", active.EffectiveCharacter.EffectiveSheetId);
@@ -1605,6 +1607,7 @@ public sealed class NativeCharacterManifestationTests
         Assert.Equal(16, composed.BaseMechanics.Values["ability.dexterity.score"].Value);
         Assert.Empty(composed.BaseMechanics.FeatureIds);
         Assert.Empty(composed.BaseMechanics.Resources);
+        Assert.Null(composed.BaseMechanics.ActionProjection);
         Assert.Contains(composed.Issues,
             issue => issue.Code == "manifestation-native-features-withheld");
         Assert.Contains(composed.Issues,

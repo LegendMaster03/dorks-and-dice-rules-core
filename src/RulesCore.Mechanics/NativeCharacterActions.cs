@@ -71,15 +71,21 @@ internal static class NativeCharacterActions
                 if (!byId.TryGetValue(item.OccurrenceId, out var occurrence) || !occurrence.IsEquipped)
                     continue;
                 if (item.InventoryCategory != "weapon" && item.EquipmentCategory != "weapon")
+                {
+                    if (item.InventoryCategory is null && item.EquipmentCategory is null)
+                        issues.Add(new("action-equipment-classification-unresolved", item.OccurrenceId,
+                            "The equipped occurrence has no verified native equipment classification."));
                     continue;
+                }
                 if (item.DefinitionId is not { } id ||
                     !catalog.TryGetById(id, out var definition) || definition?.Category != "item" ||
                     item.EquipmentCategory != "weapon" || item.EquipmentTypeId is null ||
                     occurrence.Quantity != 1 || item.EffectiveCarried != true ||
-                    occurrence.IsAttuned != (item.RequiresAttunement == true))
+                    item.RequiresAttunement is null ||
+                    occurrence.IsAttuned != item.RequiresAttunement.Value)
                 {
                     issues.Add(new("action-equipment-unresolved", item.OccurrenceId,
-                        "Weapon candidate requires a concrete individual, carried, appropriately attuned native weapon."));
+                        "Weapon candidate requires a concrete individual, carried native weapon with verified attunement metadata and compatible saved state."));
                     continue;
                 }
                 actions.Add(new("weapon:" + item.OccurrenceId, definition.Name, "attack", "partial",
