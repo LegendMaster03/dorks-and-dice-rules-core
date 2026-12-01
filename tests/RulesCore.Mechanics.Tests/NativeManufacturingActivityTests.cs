@@ -76,7 +76,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
     private NativeManufacturingQuirkConfiguration? _quirks;
 
     private NativeCraftingPlan Resolve(NativeCraftingRequest? request = null) =>
-        new NativeCraftingFramework(_catalog, _authority, [new NativeManufacturingProcedure(_ => _quirks)])
+        new NativeCraftingFramework(_catalog, _authority, [new NativeManufacturingProcedure(_ => _quirks), new PersistentParent()])
             .Resolve(request ?? _request);
 
     private void Supply(NativeCraftingPlan pending, NativeCraftingInput input, JsonElement value,
@@ -91,7 +91,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         var eventId = Guid.NewGuid().ToString("N");
         _authority.Context = _authority.Context with { Inputs = [
             .. (_authority.Context.Inputs ?? []),
-            new("root", input.Key["root/".Length..], "proof-" + eventId, origin, value,
+            new(input.Key[..input.Key.IndexOf('/')], input.Key[(input.Key.IndexOf('/') + 1)..], "proof-" + eventId, origin, value,
                 binding.ParticipantRole, binding.CharacterId, binding.ContributionKey,
                 input.OccurrenceId, eventId, binding.Context)
         ] };
@@ -101,7 +101,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
     {
         var plan = Resolve();
         var input = Assert.Single(plan.RequiredInputs);
-        Assert.Equal("root/manufacturing-work-window", input.Key);
+        Assert.Equal((_request.Selection.Definition == Ref("parent") ? "physical/" : "root/") + "manufacturing-work-window", input.Key);
         Supply(plan, input, NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingWorkWindow(stage, start, end, cohort)));
     }
 
@@ -111,7 +111,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(count, plan.RequiredInputs.Count);
         foreach (var input in plan.RequiredInputs)
         {
-            Assert.Equal("root/manufacturing-attendance", input.Key);
+            Assert.Equal((_request.Selection.Definition == Ref("parent") ? "physical/" : "root/") + "manufacturing-attendance", input.Key);
             var helper = input.Binding!.CharacterId == "helper";
             Supply(plan, input, NativeCraftingRecipeDefinitionCodec.Encode(
                 new NativeCraftingRecipeAttendanceEvidence(helper && !helperPresent ? [] :
@@ -124,7 +124,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
     {
         var plan = Resolve();
         var input = Assert.Single(plan.RequiredInputs);
-        Assert.Equal("root/manufacturing-stage-allocations", input.Key);
+        Assert.Equal((_request.Selection.Definition == Ref("parent") ? "physical/" : "root/") + "manufacturing-stage-allocations", input.Key);
         Supply(plan, input, NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingStageAllocations(materials, pools)),
             NativeCraftingInputOrigin.VerifiedChoice);
     }
@@ -591,13 +591,136 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(2, final.IntermediateUses!.Count);
     }
 
+    private void SetupComposed()
+    {
+        var parameters = new Dictionary<string, JsonElement> {
+            ["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
+                new("refine", [], Work: new(8, 4, AllowsCombinedLabor: true), Attendance: new("crafter", 2),
+                    Materials: [new("ore", 2, new(Definitions: [Ref("ore")]))],
+                    Products: [new("metal", Ref("metal"), 1, NativeCraftingProductKind.Intermediate)])
+            })
+        };
+        var gate = new NativeCraftingRequirementOption("competency", "competency.smithing", "crafter",
+            MinimumRanks: 2, Quantifier: NativeCraftingParticipantQuantifier.All);
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters, Requirements = [
+            new("initiation", gate),
+            new("live", gate, Phase: NativeCraftingRequirementPhase.Execution),
+            new("terminal", gate, Phase: NativeCraftingRequirementPhase.Completion, CompletionBoundary: NativeCraftingCompletionKind.Invocation)
+        ] };
+        _authority.ParentRecipe = new(Ref("parent"), "forging", [], new Dictionary<string, JsonElement>());
+        _request = _request with { Selection = new(Definition: Ref("parent")) };
+    }
+
+    [Fact]
+    public void PersistentChildResumesFromParentProgressAndPublishesOnlyThroughRoot()
+    {
+        SetupComposed();
+        Window("refine", 0, 2);
+        Attendance(0, 2);
+        var first = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        Assert.Empty(first.Products);
+        Assert.Empty(first.Resources);
+        Assert.Equal("forging", first.NextActivity!.ProcedureId);
+        Assert.Equal(99, first.NextActivity.SchemaVersion); // unrelated parent schema
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingComposedState>(
+            first.NextActivity.Progress, out var child));
+        Assert.Equal("physical", child!.InvocationId);
+        Assert.Equal("working", child.Lifecycle);
+        Assert.Equal(0L, child.RootRevision);
+        Assert.Equal(new NativeCraftingWorkAmount(4, 2), Assert.Single(child.Progress!.Stages).Work);
+        Assert.DoesNotContain(first.RequirementOutcomes!, r => r.RequirementId == "terminal");
+        Commit(first);
+
+        Window("refine", 2, 4);
+        Attendance(2, 4);
+        Allocate([new("ore", "ore", "ore", 2)], []);
+        var final = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, final.Status);
+        Assert.Equal("forging", final.NextActivity!.ProcedureId);
+        Assert.Equal("completed", final.NextActivity.Lifecycle);
+        Assert.Equal(NativeCraftingCompletionKind.Invocation, final.Invocations.Single(i => i.InvocationId == "physical").Completion);
+        Assert.Equal(NativeCraftingCompletionKind.Activity, final.Invocations.Single(i => i.InvocationId == "root").Completion);
+        Assert.Equal(Ref("metal"), Assert.Single(final.Products).Definition);
+        Assert.Single(final.PublishedIntermediates!);
+        Assert.Empty(final.NextActivity.Intermediates);
+        Assert.Equal(2L, Assert.Single(final.Resources).ConsumedQuantity);
+        Assert.Contains(final.RequirementOutcomes!, r => r.RequirementId == "terminal" && r.InvocationId == "physical");
+        Assert.Contains(final.RequirementOutcomes!, r => r.RequirementId == "initiation" && r.PreviouslyCommitted);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingComposedState>(
+            final.NextActivity.Progress, out var completed));
+        Assert.Equal("completed", completed!.Lifecycle);
+        Assert.Equal(1L, completed.RootRevision);
+        Commit(final);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    [Fact]
+    public void ComposedStateCannotBeInjectedThroughRootConfiguration()
+    {
+        var parameters = new Dictionary<string, JsonElement> {
+            ["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
+                new("refine", [], Products: [new("metal", Ref("metal"), 1, NativeCraftingProductKind.Final)])
+            })
+        };
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters, Requirements = [] };
+        _authority.Context = _authority.Context with { Configuration = new Dictionary<string, JsonElement> {
+            ["composed-state"] = NativeCraftingRecipeDefinitionCodec.Encode(
+                NativeManufacturingComposedState.Begin("activity", "physical", Ref("recipe"), _catalog.Fingerprint))
+        } };
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    private sealed class PersistentParent : INativeCraftingProcedure
+    {
+        public NativeCraftingProcedureDescriptor Descriptor { get; } = new("forging", NativeCraftingSubsystem.Manufacturing,
+            new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "crafter" },
+            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "manufacturing" },
+            [new(null, "working"), new(null, "completed"), new("working", "working"), new("working", "completed")],
+            CompletionLifecycleStates: new HashSet<string> { "completed" });
+        public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) => NativeCraftingExecutionKind.Persistent;
+        public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) => [];
+        public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
+            NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
+            NativeCraftingRequirementOccurrenceContext occurrence) => new(null);
+        public NativeCraftingStep Resolve(NativeCraftingScope scope)
+        {
+            NativeCraftingStep Fail() => new(NativeCraftingPlanStatus.Unresolved, "parent-progress-invalid", [], [], []);
+            if (scope.Context.ActivityId is not { } activityId) return Fail();
+            var previous = scope.Context.Activity;
+            var state = previous is null ? NativeManufacturingComposedState.Begin(activityId, "physical",
+                Ref("recipe"), scope.Context.Fingerprint) : null;
+            if (previous is not null &&
+                (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingComposedState>(previous.Progress, out state) ||
+                    state is null || previous.Lifecycle != "working")) return Fail();
+            var child = scope.Invoke(new("physical", new(Definition: Ref("recipe")), Parameters:
+                new Dictionary<string, JsonElement> {
+                    ["composed-state"] = NativeCraftingRecipeDefinitionCodec.Encode(state!)
+                }));
+            if (child.Status != NativeCraftingPlanStatus.Resolved) return child;
+            Assert.Null(child.ActivityUpdate);
+            var progress = Assert.IsType<JsonElement>(child.ComposedProgress);
+            Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingComposedState>(progress, out var next));
+            if (next!.Lifecycle == "working")
+                return new(NativeCraftingPlanStatus.Resolved, "parent-working", [], [], [],
+                    ActivityUpdate: new("working", 99, progress), Completion: NativeCraftingCompletionKind.Operation);
+            if (next.Lifecycle != "completed") return Fail();
+            var product = Assert.Single(child.Products);
+            return new(NativeCraftingPlanStatus.Resolved, "parent-completed", [], [], [],
+                ActivityUpdate: new("completed", 99, progress), Completion: NativeCraftingCompletionKind.Activity,
+                IntermediateTransfers: [new("publish-child", "physical", product.ProductId, product.Quantity, "parent-award")]);
+        }
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
     private sealed class Authority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe) : INativeCraftingAuthority
     {
         public NativeCraftingVerifiedContext Context { get; set; } = context;
         public NativeCraftingRecipe Recipe { get; set; } = recipe;
+        public NativeCraftingRecipe? ParentRecipe { get; set; }
         public NativeCraftingVerifiedContext? Load(NativeCraftingRequest request) => Context;
         public NativeCraftingRecipe? GetRecipe(NativeCraftingVerifiedContext context, NativeCraftingReference reference) =>
-            Recipe.Reference == reference ? Recipe : null;
+            Recipe.Reference == reference ? Recipe : ParentRecipe?.Reference == reference ? ParentRecipe : null;
     }
 }
