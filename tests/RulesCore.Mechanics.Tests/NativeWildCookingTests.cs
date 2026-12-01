@@ -155,7 +155,8 @@ public sealed class NativeWildCookingTests : IDisposable
             benefits.PrimeBenefit!.Characteristic);
         Assert.True(benefits.PrimeBenefit.RequiresExistingMovementMode);
         Assert.True(benefits.PrimeBenefit.RequiresHigherConsumerValue);
-        Assert.Equal(quality == NativeWildCookingQuality.Enhanced ? 5 : (int?)null, benefits.EnhancedHealingHitPoints);
+        Assert.Equal(quality == NativeWildCookingQuality.Enhanced ? 5m : (decimal?)null, benefits.EnhancedHealingHitPoints);
+        Assert.False(benefits.EnhancedHealingApplicationRequiresResolution);
         Assert.Equal("harvest-check", origin.HarvestReceipt.Check.EventId);
         Assert.Equal("fixture-attribute", product.Properties.Single(p => p.PropertyId == "derived-cut-attribute").Value!.Value.GetString());
         Assert.Empty(product.Quirks);
@@ -339,6 +340,24 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Equal(prime, benefits.PrimeBenefit is not null);
     }
 
+    [Fact]
+    public void FractionalEnhancedHealingPreservesSourceMagnitudeForDeferredApplication()
+    {
+        var receipt = _evidence.Receipt;
+        _evidence.Receipt = receipt with { Source = receipt.Source with {
+            Facts = receipt.Source.Facts! with { ChallengeRating = "1/2" }
+        } };
+        _authority.Context = _authority.Context with { Inputs = Inputs(20) };
+        var plan = Run();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
+        var product = Assert.Single(plan.Products);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingMealBenefits>(
+            product.Properties.Single(p => p.PropertyId == "wild-cooking-benefits").Value!.Value, out var benefits));
+        Assert.Equal(0.5m, benefits!.EnhancedHealingHitPoints);
+        Assert.True(benefits.EnhancedHealingApplicationRequiresResolution);
+        Assert.Equal(4, benefits.DigestiveDie.Sides);
+    }
+
     [Theory]
     [InlineData("missing-facts")]
     [InlineData("missing-damage-types")]
@@ -347,7 +366,6 @@ public sealed class NativeWildCookingTests : IDisposable
     [InlineData("wrong-prime-value")]
     [InlineData("missing-prime-selection")]
     [InlineData("ambiguous-cr")]
-    [InlineData("fractional-enhanced")]
     [InlineData("duplicate-reserved")]
     public void UnsupportedOrUnverifiedBenefitsCannotPublishMeal(string scenario)
     {
@@ -358,10 +376,6 @@ public sealed class NativeWildCookingTests : IDisposable
             case "missing-facts": receipt = receipt with { Source = receipt.Source with { Facts = null } }; break;
             case "missing-damage-types": receipt = receipt with { Source = receipt.Source with { Facts = facts with { DamageTypes = null } } }; break;
             case "ambiguous-cr": receipt = receipt with { Source = receipt.Source with { Facts = facts with { ChallengeRating = "11" } } }; break;
-            case "fractional-enhanced":
-                receipt = receipt with { Source = receipt.Source with { Facts = facts with { ChallengeRating = "1/2" } } };
-                _authority.Context = _authority.Context with { Inputs = Inputs(20) };
-                break;
             case "wrong-damage-type":
                 _evidence.Choices = new(["plant"], "fire", facts.Characteristics![0]); break;
             case "unknown-type":
