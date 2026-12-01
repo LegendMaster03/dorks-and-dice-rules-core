@@ -323,14 +323,14 @@ public sealed class NativeConstructManufacturingIntegrationTests
         }
         var initial = authority.Authorization;
         Supply("manufacturing-qualification", NativeCraftingRecipeDefinitionCodec.Encode(false),
-            NativeCraftingInputOrigin.VerifiedFact);
+            NativeCraftingInputOrigin.VerifiedChoice);
         var denied = Resolve();
         Assert.Equal(NativeCraftingPlanStatus.Ineligible, denied.Status);
         Assert.Empty(denied.Products);
         Assert.Empty(denied.Resources);
         authority.Authorization = initial;
         Supply("manufacturing-qualification", NativeCraftingRecipeDefinitionCodec.Encode(true),
-            NativeCraftingInputOrigin.VerifiedFact);
+            NativeCraftingInputOrigin.VerifiedChoice);
         Supply(NativeManufacturingProcedure.SelectionKey,
             NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
                 new("material-0", "steel-use", "steel", 2, RetainedQuantity: 2)
