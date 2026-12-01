@@ -541,18 +541,27 @@ internal static class NativeManufacturingActivity
                 if (product is null) return Fail("manufacturing-stage-product-unresolved");
                 products.Add(product);
             }
+        var configuration = checkResult is not null || stage.QuirkPropagation is { Count: > 0 }
+            ? verifiedQuirkConfiguration?.Invoke(scope) : null;
+        IReadOnlyList<NativeCraftingProduct>? projectedProducts = null;
         if (work.StageCompleted && !work.Catastrophic)
         {
             var projected = NativeManufacturingMaterials.Apply(scope, materials,
                 (stage.Products ?? []).Select((p, i) => (p.Id, Product: products[i])).ToDictionary(p => p.Id, p => p.Product),
                 ordinaryTransfers.Where(r => r.StageId == stage.Id).ToArray(), stage.QuirkPropagation ?? [],
-                materialAuthority, stage.QuirkPropagation is { Count: > 0 } ? verifiedQuirkConfiguration?.Invoke(scope) : null);
+                materialAuthority, configuration);
             if (projected is null) return Fail("manufacturing-property-disposition-unresolved");
+            projectedProducts = projected;
             products = projected.ToList();
         }
-        if (!work.Catastrophic && checkResult is not null &&
-            NativeManufacturingChecks.ApplyQuality(scope, products, checkResult, attempt!, verifiedQuirkConfiguration) is { } quality)
-            return quality;
+        if (!work.Catastrophic && checkResult is not null)
+        {
+            if (NativeManufacturingChecks.ApplyQuality(scope, products, checkResult, attempt!, _ => configuration) is { } quality)
+                return quality;
+            if (projectedProducts is null || !NativeManufacturingMaterials.ValidateAfterQuality(scope, projectedProducts, products,
+                    ordinaryTransfers.Where(r => r.StageId == stage.Id).ToArray(), materialAuthority, configuration))
+                return Fail("manufacturing-final-quality-ineligible");
+        }
         var lifecycle = work.ActivityCompleted ? (work.Catastrophic ? "failed" : "completed") : "working";
         var child = scope.Invocation.Id != "root";
         var encodedProgress = NativeCraftingRecipeDefinitionCodec.Encode(progress);
