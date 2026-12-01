@@ -179,10 +179,12 @@ public sealed class NativeMechanicsApiTests
                        "level":0,"spellListIds":["wizard"],"school":"Evocation",
                        "header":{"Casting Time":"1 action","Range":"60 feet","Components":"V, S","Duration":"Instantaneous"},
                        "meta":{"ritual":false},"concentration":false,
+                       "savingThrow":["dexterity"],"damageInflict":["acid"],
                        "entries":["Do not expose the source body."],"source":{"release":"fixture",
                        "url":"https://example.org/spell","attribution":"Fixture attribution","license":"fixture-license"}},
                       {"id":"spell.fixture-cantrip-b","kind":"spell","name":"Fixture Cantrip B",
-                       "level":0,"spellListIds":["wizard"]},
+                       "level":0,"spellListIds":["wizard"],"spellAttack":["R"],
+                       "damageInflict":["force","<invalid>"]},
                       {"id":"spell.fixture-off-list","kind":"spell","name":"Fixture Off List",
                        "level":0,"spellListIds":["cleric"]},
                       {"id":"spell.fixture-leveled","kind":"spell","name":"Fixture Leveled",
@@ -4117,6 +4119,18 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("https://example.org/spell", facts.GetProperty("sourceUrl").GetString());
         Assert.Equal("Fixture attribution", facts.GetProperty("sourceAttribution").GetString());
         Assert.Equal("fixture-license", facts.GetProperty("sourceLicense").GetString());
+        Assert.Equal("dexterity", Assert.Single(facts.GetProperty("savingThrowAbilities").EnumerateArray()).GetString());
+        Assert.Equal("acid", Assert.Single(facts.GetProperty("damageTypes").EnumerateArray()).GetString());
+        Assert.True(!facts.TryGetProperty("attackKinds", out var missingAttacks) ||
+            missingAttacks.ValueKind == JsonValueKind.Null);
+        using var secondSearch = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
+            "/api/mechanics/v1/catalog/options?fingerprint=" + fingerprint + "&category=spell&q=fixture-cantrip-b"));
+        Assert.Equal(HttpStatusCode.OK, secondSearch.StatusCode);
+        var secondResult = await secondSearch.Content.ReadFromJsonAsync<JsonElement>();
+        var secondFacts = Assert.Single(secondResult.GetProperty("options").EnumerateArray()).GetProperty("spellPresentation");
+        Assert.Equal("ranged", Assert.Single(secondFacts.GetProperty("attackKinds").EnumerateArray()).GetString());
+        Assert.True(!secondFacts.TryGetProperty("damageTypes", out var malformedDamage) ||
+            malformedDamage.ValueKind == JsonValueKind.Null);
         Assert.False(option.TryGetProperty("definition", out _));
         Assert.False(facts.TryGetProperty("entries", out _));
         Assert.False(facts.TryGetProperty("castCost", out _));
