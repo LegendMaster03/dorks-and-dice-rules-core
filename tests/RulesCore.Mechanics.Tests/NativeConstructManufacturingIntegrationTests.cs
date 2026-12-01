@@ -319,21 +319,21 @@ public sealed class NativeConstructManufacturingIntegrationTests
             var current = authority.Authorization.Context;
             authority.Authorization = authority.Authorization with { Context = current with { Inputs = [
                 .. (current.Inputs ?? []),
-                new("root", key, "proof-" + Guid.NewGuid().ToString("N"), origin, value,
-                    OccurrenceId: input.OccurrenceId, EventId: Guid.NewGuid().ToString("N"),
-                    Context: input.Binding!.Context)
+                new("root", key, "proof-" + Guid.NewGuid().ToString("N"), origin, value, input.Binding!.ParticipantRole, input.Binding.CharacterId,
+                    input.Binding.ContributionKey, OccurrenceId: input.OccurrenceId,
+                    EventId: Guid.NewGuid().ToString("N"), Context: input.Binding.Context)
             ] } };
         }
         var initial = authority.Authorization;
         Supply("manufacturing-qualification", NativeCraftingRecipeDefinitionCodec.Encode(false),
-            NativeCraftingInputOrigin.VerifiedChoice);
+            NativeCraftingInputOrigin.VerifiedEvent);
         var denied = Resolve();
         Assert.Equal(NativeCraftingPlanStatus.Ineligible, denied.Status);
         Assert.Empty(denied.Products);
         Assert.Empty(denied.Resources);
         authority.Authorization = initial;
         Supply("manufacturing-qualification", NativeCraftingRecipeDefinitionCodec.Encode(true),
-            NativeCraftingInputOrigin.VerifiedChoice);
+            NativeCraftingInputOrigin.VerifiedEvent);
         Supply(NativeManufacturingProcedure.SelectionKey,
             NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
                 new("material-0", "steel-use", "steel", 2, RetainedQuantity: 2)
@@ -445,9 +445,9 @@ public sealed class NativeConstructManufacturingIntegrationTests
             var current = authority.Authorization.Context;
             authority.Authorization = authority.Authorization with { Context = current with { Inputs = [
                 .. (current.Inputs ?? []),
-                new("root", key, "proof-" + Guid.NewGuid().ToString("N"), origin, value,
-                    OccurrenceId: input.OccurrenceId, EventId: Guid.NewGuid().ToString("N"),
-                    Context: input.Binding!.Context)
+                new("root", key, "proof-" + Guid.NewGuid().ToString("N"), origin, value, input.Binding!.ParticipantRole, input.Binding.CharacterId,
+                    input.Binding.ContributionKey, OccurrenceId: input.OccurrenceId,
+                    EventId: Guid.NewGuid().ToString("N"), Context: input.Binding.Context)
             ] } };
         }
         void Window(string stage) => Supply("manufacturing-work-window",
