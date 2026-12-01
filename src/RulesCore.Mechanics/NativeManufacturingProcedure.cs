@@ -14,6 +14,7 @@ public sealed class NativeManufacturingProcedure(
     Func<NativeCraftingScope, NativeManufacturingMaterialAuthority?>? verifiedMaterialAuthority = null) : INativeCraftingProcedure
 {
     public const string SelectionKey = "manufacturing-materials";
+    public const string PoolSelectionKey = "manufacturing-pools";
     private static IReadOnlySet<string> Keys(params string[] keys) =>
         new HashSet<string>(keys, StringComparer.Ordinal);
 
@@ -23,8 +24,8 @@ public sealed class NativeManufacturingProcedure(
         Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
-            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state", "ordinary-transfers", "quirk-propagation"),
-        Keys("crafter"), Keys(SelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
+            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state", "ordinary-transfers", "quirk-propagation", "pools"),
+        Keys("crafter"), Keys(SelectionKey, PoolSelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
             NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey, NativeManufacturingActivity.AbandonKey),
         Keys("competency"), Keys(), [new(null, "working"), new(null, "completed"), new("working", "working"), new("working", "completed"), new(null, "failed"), new("working", "failed"), new("working", "abandoned")],
@@ -46,7 +47,7 @@ public sealed class NativeManufacturingProcedure(
         NativeCraftingRecipeStageDefinition[]? Stages, bool PartialBatches, NativeCraftingRecipePoolRequirement[] SessionPools,
         NativeManufacturingPeriodCost[] PeriodPools,
         NativeManufacturingAbandonmentPolicy? Abandonment, bool Abandon, bool ConcurrentStages,
-        NativeManufacturingOrdinaryTransferRule[] OrdinaryTransfers, NativeCraftingRecipeQuirkPropagationRule[] QuirkPropagation)?
+        NativeManufacturingOrdinaryTransferRule[] OrdinaryTransfers, NativeCraftingRecipeQuirkPropagationRule[] QuirkPropagation, NativeCraftingRecipePoolRequirement[] Pools)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -56,7 +57,7 @@ public sealed class NativeManufacturingProcedure(
         var policy = Policy;
         var resolved = NativeCraftingRecipeParameters.Resolve(scope,
             [policy.MaterialRule("materials"), policy.ProductRule("products"),
-                policy.StageRule("stages"), policy.PoolRule("session-pools"),
+                policy.StageRule("stages"), policy.PoolRule("session-pools"), policy.PoolRule("pools"),
                 NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingOrdinaryTransferRule[]>("ordinary-transfers", JsonValueKind.Array,
                     NativeManufacturingMaterials.ValidTransfers), policy.QuirkPropagationRule("quirk-propagation"),
                 NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingComposedState>("composed-state", JsonValueKind.Object,
@@ -103,6 +104,13 @@ public sealed class NativeManufacturingProcedure(
                 parsed is null) return null;
             sessionPools = parsed;
         }
+        NativeCraftingRecipePoolRequirement[] pools = [];
+        if (resolved.Values.TryGetValue("pools", out var immediatePoolValue))
+        {
+            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipePoolRequirement[]>(immediatePoolValue, out var parsed) ||
+                parsed is null) return null;
+            pools = parsed;
+        }
         NativeManufacturingPeriodCost[] periodPools = [];
         if (resolved.Values.TryGetValue("period-pools", out var periodValue))
         {
@@ -133,7 +141,7 @@ public sealed class NativeManufacturingProcedure(
         if (stages is null && (!resolved.Values.ContainsKey("materials") || products.Length == 0 ||
                 partialBatches || concurrentStages || sessionPools.Length != 0 || periodPools.Length != 0 || abandonment is not null || abandon ||
                 scope.Requirements.Any(r => r.Phase != NativeCraftingRequirementPhase.Initiation)) ||
-            stages is not null && (materials.Length != 0 || products.Length != 0 ||
+            stages is not null && (materials.Length != 0 || products.Length != 0 || pools.Length != 0 ||
                 !NativeManufacturingActivity.ValidStages(scope, stages, partialBatches, sessionPools, periodPools)))
             return null;
 
@@ -207,7 +215,7 @@ public sealed class NativeManufacturingProcedure(
                 ordinary.Where(r => r.StageId == s.Id).ToArray(), s.QuirkPropagation ?? [])))
             return null;
         return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools,
-            abandonment, abandon, concurrentStages, ordinary, quirkPropagation);
+            abandonment, abandon, concurrentStages, ordinary, quirkPropagation, pools);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -290,11 +298,42 @@ public sealed class NativeManufacturingProcedure(
         if (plan.Status != NativeCraftingPlanStatus.Resolved)
             return Fail(plan.Issue ?? "manufacturing-materials-unresolved", plan.Status);
 
+        var poolPlan = new NativeCraftingRecipePoolPlan(NativeCraftingPlanStatus.Resolved, []);
+        var costEvent = input.EventId!;
+        if (definition.Pools.Length != 0)
+        {
+            var poolOccurrence = Identity("pools", input.EventId!, scope.Invocation.Id);
+            var poolBinding = new NativeCraftingInputBinding(Context: new(MechanicalContext: JsonSerializer.SerializeToElement(new {
+                recipe = recipe.Reference, invocation = scope.Invocation.Id, materialEvent = input.EventId,
+                pools = definition.Pools
+            })));
+            var poolInput = scope.GetInput(PoolSelectionKey, poolOccurrence, poolBinding);
+            if (poolInput is null)
+            {
+                if (scope.IsInputOccurrenceCommitted(PoolSelectionKey, poolOccurrence) ||
+                    scope.InputOccurrences(PoolSelectionKey).Any(i => i.OccurrenceId == poolOccurrence))
+                    return Fail("manufacturing-pool-selection-invalid");
+                return new(NativeCraftingPlanStatus.NeedsInput, "manufacturing-pool-selection-required", [], [],
+                    [new(PoolSelectionKey, "pool-allocation", OccurrenceId: poolOccurrence, Binding: poolBinding)]);
+            }
+            if (poolInput.Origin != NativeCraftingInputOrigin.VerifiedChoice ||
+                !NativeCraftingQuirks.Id(poolInput.EventId) ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipePoolAllocation[]>(poolInput.Value, out var poolAllocations) ||
+                poolAllocations is null || poolAllocations.Length > 128 ||
+                poolAllocations.Any(a => a is null || !NativeCraftingQuirks.Id(a.UseId)) ||
+                poolAllocations.Select(a => a.UseId).Distinct(StringComparer.Ordinal).Count() != poolAllocations.Length)
+                return Fail("manufacturing-pool-selection-invalid");
+            costEvent = poolInput.EventId!;
+            poolPlan = NativeCraftingRecipePools.Plan(scope, definition.Pools, poolAllocations.Select(a =>
+                a with { UseId = Identity("pool", costEvent, scope.Invocation.Id, a.UseId) }).ToArray());
+            if (poolPlan.Status != NativeCraftingPlanStatus.Resolved)
+                return Fail(poolPlan.Issue ?? "manufacturing-pools-unresolved", poolPlan.Status);
+        }
         NativeManufacturingChecks.Result? result = null;
         string? attempt = null;
         if (definition.Check is { } check)
         {
-            attempt = Identity("attempt", input.EventId!, scope.Invocation.Id, check.Id);
+            attempt = Identity("attempt", input.EventId!, costEvent, scope.Invocation.Id, check.Id);
             result = NativeManufacturingChecks.Resolve(scope, Policy, check, attempt, definition.ActivityAbility);
             if (result.Status == NativeCraftingPlanStatus.NeedsInput)
                 return new(result.Status, result.Reason, [], [], result.Inputs ?? []);
@@ -302,7 +341,7 @@ public sealed class NativeManufacturingProcedure(
                 return Fail(result.Reason);
             if (outcome.Catastrophic)
                 return new(NativeCraftingPlanStatus.Resolved, "manufacturing-catastrophic-failure",
-                    plan.Resources, [], [], IntermediateUses: plan.IntermediateUses,
+                    plan.Resources, [], [], PoolSpends: poolPlan.Spends, IntermediateUses: plan.IntermediateUses,
                     Completion: NativeCraftingCompletionKind.Invocation);
         }
         var products = new List<NativeCraftingProduct>();
@@ -330,7 +369,7 @@ public sealed class NativeManufacturingProcedure(
                 return Fail("manufacturing-final-quality-ineligible");
         }
         return new(NativeCraftingPlanStatus.Resolved, "manufacturing-completed",
-            plan.Resources, products, [], IntermediateUses: plan.IntermediateUses,
+            plan.Resources, products, [], PoolSpends: poolPlan.Spends, IntermediateUses: plan.IntermediateUses,
             Completion: NativeCraftingCompletionKind.Invocation);
     }
 
