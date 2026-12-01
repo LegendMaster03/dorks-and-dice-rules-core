@@ -1004,6 +1004,185 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.Equal(recipeRef, receipt.Recipe);
     }
 
+    [Theory]
+    [InlineData("valid", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("wrong-category", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("inapplicable-tool", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("wrong-fact-identity", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("unknown-applicability", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("too-little-essence", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("low-potency", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("high-potency", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("fake-essence", NativeCraftingPlanStatus.Unresolved)]
+    public void ExactMaterialQualificationAndEssenceRestrictions(string scenario, NativeCraftingPlanStatus expected)
+    {
+        var reference = Ref("material-qualification");
+        var essence = Ref(scenario == "fake-essence" ? "item.fake" :
+            scenario == "high-potency" ? "item.crafting-essence.deific" :
+            scenario == "low-potency" ? "item.crafting-essence.frail" : "item.crafting-essence.robust");
+        var tool = Ref("tool");
+        var property = Ref("tool-capability");
+        var profile = new NativeEnchantingRecipeProfile(
+            new("product", Ref("item"), 1, NativeCraftingProductKind.Final),
+            [new("essence", 2, new(Definitions: [essence])),
+             new("tool", 1, new(Definitions: [tool], Categories: ["laboratory"],
+                PropertyRequirements: [new(property, NativeCraftingMaterialPropertyOrigin.Ordinary,
+                    NativeCraftingMaterialPropertyQualification.Applicable)]), Reusable: true)],
+            [], "essence", 2, 3, [essence], null, true, "pool", []);
+        var recipe = new NativeCraftingRecipe(reference, "enchanting", [], new Dictionary<string, System.Text.Json.JsonElement> {
+            ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
+            ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingSelection(
+                [new("essence", "consume-essence", "essence", 2), new("tool", "use-tool", "tool", 1)], [],
+                "intelligence", "casting-context"))
+        });
+        var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
+            new Dictionary<string, int>(), []), new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
+        var toolProduct = new NativeCraftingProduct("tool-product", tool, 1, NativeCraftingProductKind.Final,
+            [new("capability", property, "original")], []);
+        var authority = new HandlerAuthority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
+            new Dictionary<string, NativeCraftingHolding> {
+                ["essence"] = new("essence", essence, scenario == "too-little-essence" ? 1 : 2),
+                ["tool"] = new("tool", tool, 1)
+            }, new HashSet<Guid>(), [new("crafter", "actor")], ExistingItems: [new("tool", 3, toolProduct)]), recipe);
+        var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+            Guid.NewGuid(), new("enchanting", reference));
+        var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([])]);
+        var plan = framework.Resolve(request);
+        for (var i = 0; i < 8 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+            foreach (var input in plan.RequiredInputs)
+            {
+                var binding = input.Binding;
+                var n = authority.Context.Inputs?.Count ?? 0;
+                var proof = "proof-" + n;
+                var value = input.Kind switch {
+                    "verified-material-facts" => NativeCraftingRecipeDefinitionCodec.Encode(
+                        new NativeCraftingMaterialFacts(scenario == "wrong-fact-identity" ? "other" : "tool",
+                            null, tool, proof, [scenario == "wrong-category" ? "other" : "laboratory"])),
+                    "verified-material-property-applicability" when scenario == "unknown-applicability" =>
+                        System.Text.Json.JsonSerializer.SerializeToElement<object?>(null),
+                    "verified-material-property-applicability" => System.Text.Json.JsonSerializer.SerializeToElement(scenario != "inapplicable-tool"),
+                    _ => System.Text.Json.JsonSerializer.SerializeToElement(true)
+                };
+                authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
+                    .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", input.Key.Split('/').Last(),
+                        proof, NativeCraftingInputOrigin.VerifiedEvent, value,
+                        binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                        input.OccurrenceId, "event-" + n, binding?.Context)).ToArray() };
+            }
+            plan = framework.Resolve(request);
+        }
+        Assert.True(plan.Status == expected, plan.Outcome);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            var consumed = Assert.Single(plan.Resources);
+            Assert.Equal("essence", consumed.HoldingId);
+            Assert.Equal(2L, consumed.ConsumedQuantity);
+            Assert.Empty(Assert.Single(plan.Products).Properties);
+        }
+        else
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+        }
+    }
+
+    [Theory]
+    [InlineData("choice", NativeCraftingPlanStatus.Resolved, 2)]
+    [InlineData("weighted", NativeCraftingPlanStatus.Resolved, 2)]
+    [InlineData("condition-false", NativeCraftingPlanStatus.Resolved, 1)]
+    [InlineData("missing-condition", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("wrong-origin", NativeCraftingPlanStatus.Unresolved, 0)]
+    [InlineData("cycle", NativeCraftingPlanStatus.Unresolved, 0)]
+    public void ActualHandlerResolvesContextualNestedAndSecondaryQuirks(string scenario,
+        NativeCraftingPlanStatus expected, int count)
+    {
+        var reference = Ref("conditional-quirks");
+        var essence = Ref("item.crafting-essence.robust");
+        var effect = Ref("secondary-effect");
+        var first = new NativeCraftingQuirkRule(new(Ref("a"), [effect]), NativeCraftingQuirkKind.Boon,
+            1, new HashSet<string> { "pool" }, Repeatable: scenario == "cycle",
+            RequiredConditions: new HashSet<string> { "laboratory" }, SecondaryOptions: ["fire", "cold"],
+            SecondaryEffect: effect, SecondaryMode: NativeCraftingQuirkSelectionMode.AuthorizedChoice,
+            AdditionalBoons: 3);
+        var second = new NativeCraftingQuirkRule(new(Ref("b"), [Ref("b-effect")]), NativeCraftingQuirkKind.Boon,
+            1, new HashSet<string> { "pool" }, MinimumPotency: 2);
+        var mode = scenario == "weighted" ? NativeCraftingQuirkSelectionMode.WeightedEvent : NativeCraftingQuirkSelectionMode.AuthorizedChoice;
+        var profile = new NativeEnchantingRecipeProfile(new("result", Ref("item"), 1, NativeCraftingProductKind.Final),
+            [new("essence", 1, new(Definitions: [essence]))], [], "essence", 1, 5, [essence],
+            new("skill.demo", 10, ["intelligence"]), false, "pool",
+            [first.Definition.Reference, second.Definition.Reference], QuirkSelectionMode: mode);
+        var recipe = new NativeCraftingRecipe(reference, "enchanting", [], new Dictionary<string, System.Text.Json.JsonElement> {
+            ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
+            ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingSelection(
+                [new("essence", "consume", "essence", 1)], [], "intelligence", "context"))
+        });
+        var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
+            new Dictionary<string, int> { ["intelligence"] = 14 }, [],
+            Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) }),
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
+        var authority = new HandlerAuthority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
+            new Dictionary<string, NativeCraftingHolding> { ["essence"] = new("essence", essence, 1) },
+            new HashSet<Guid>(), [new("crafter", "actor")]), recipe);
+        var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+            Guid.NewGuid(), new("enchanting", reference));
+        var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([first, second])]);
+        var plan = framework.Resolve(request);
+        for (var i = 0; i < 12 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+            foreach (var input in plan.RequiredInputs)
+            {
+                var binding = input.Binding;
+                var key = input.Key.Split('/').Last();
+                var choice = input.Kind == "choice";
+                var origin = choice && scenario != "wrong-origin" ? NativeCraftingInputOrigin.VerifiedChoice :
+                    NativeCraftingInputOrigin.VerifiedEvent;
+                var value = key switch {
+                    "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 11)),
+                    "enchanting-quirk-conditions" => NativeCraftingRecipeDefinitionCodec.Encode(
+                        scenario == "missing-condition" ? new Dictionary<string, bool>() :
+                        new Dictionary<string, bool> { ["laboratory"] = scenario != "condition-false" }),
+                    "secondary" => System.Text.Json.JsonSerializer.SerializeToElement("cold"),
+                    "quirk-roll" when choice => System.Text.Json.JsonSerializer.SerializeToElement(
+                        input.Options!.Contains(NativeCraftingQuirks.ChoiceId(first.Definition.Reference)) ?
+                            NativeCraftingQuirks.ChoiceId(first.Definition.Reference) : NativeCraftingQuirks.ChoiceId(second.Definition.Reference)),
+                    "quirk-roll" => System.Text.Json.JsonSerializer.SerializeToElement(1),
+                    _ => System.Text.Json.JsonSerializer.SerializeToElement(true)
+                };
+                var n = authority.Context.Inputs?.Count ?? 0;
+                authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
+                    .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", key,
+                        "proof-" + n, origin, value, binding?.ParticipantRole, binding?.CharacterId,
+                        binding?.ContributionKey, input.OccurrenceId, "event-" + n, binding?.Context)).ToArray() };
+            }
+            plan = framework.Resolve(request);
+        }
+        Assert.True(plan.Status == expected, plan.Outcome);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            var product = Assert.Single(plan.Products);
+            Assert.Equal(count, product.Quirks.Count);
+            if (count == 2)
+                Assert.Equal("cold", Assert.Single(product.Quirks.Single(q => q.Definition == first.Definition.Reference).Properties).Value!.Value.GetString());
+            Assert.Equal(2, Assert.Single(product.ProductionReceipts!).EffectiveBoonAllowance);
+        }
+        else
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+        }
+    }
+
     private sealed class HandlerAuthority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe)
         : INativeCraftingAuthority
     {
