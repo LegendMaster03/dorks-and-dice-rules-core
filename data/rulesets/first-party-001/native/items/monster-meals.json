@@ -49,7 +49,12 @@
     "kind": "item-property",
     "propertyScope": "batch",
     "valueContract": "NativeWildCookingMealBenefits",
-    "status": "production-metadata-only"
+    "status": "production-metadata-only",
+    "productionPolicy": {
+      "digestiveDieTrigger": "first-attack-hit-on-consumer-turn",
+      "enhancedHealingTrigger": "consumption",
+      "effectApplication": "deferred-consumer"
+    }
   },
   {
     "id": "item-property.monster-meal-type-plant",
@@ -66,7 +71,9 @@
       "dice": {
         "count": 1,
         "sides": 4
-      }
+      },
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
     },
     "status": "production-metadata-only"
   },
@@ -82,7 +89,292 @@
     "benefitPolicy": {
       "kind": "conditional-protection",
       "charmSaveMode": "advantage",
-      "magicalSleepProtection": true
+      "magicalSleepProtection": true,
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-aberration",
+    "name": "Aberration Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.aberration",
+    "catalogReferences": [
+      "creature-type.aberration"
+    ],
+    "benefitPolicy": {
+      "kind": "information-protection",
+      "remoteMagicalObservation": "requires-consent",
+      "magicalThoughtDetection": "requires-consent",
+      "checksAgainstConsumer": [
+        {
+          "skill": "insight",
+          "purpose": "intent-or-sincerity",
+          "mode": "disadvantage"
+        }
+      ],
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-beast",
+    "name": "Beast Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.beast",
+    "catalogReferences": [
+      "creature-type.beast"
+    ],
+    "benefitPolicy": {
+      "kind": "temporary-hit-points",
+      "trigger": "consumption",
+      "dice": {
+        "count": 2,
+        "sidesFrom": "verified-source-hit-die"
+      },
+      "modifierFrom": "verified-source-constitution-modifier",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-celestial",
+    "name": "Celestial Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.celestial",
+    "catalogReferences": [
+      "creature-type.celestial"
+    ],
+    "benefitPolicy": {
+      "kind": "healing-die-selection",
+      "trigger": "incoming-healing-roll",
+      "rollEachDieTwice": true,
+      "selection": "higher",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-construct",
+    "name": "Construct Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.construct",
+    "catalogReferences": [
+      "creature-type.construct"
+    ],
+    "benefitPolicy": {
+      "kind": "defense-adjustment",
+      "sourceDefense": "armor-class",
+      "modifier": 2,
+      "consumerResolution": "native-defense-profile-required",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-dragon",
+    "name": "Dragon Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.dragon",
+    "catalogReferences": [
+      "creature-type.dragon"
+    ],
+    "benefitPolicy": {
+      "kind": "frightening-aura",
+      "trigger": "creature-turn-start-within-range",
+      "rangeFeet": 10,
+      "sourceSaveAbility": "wisdom",
+      "dc": {
+        "base": 8,
+        "consumerProficiency": true,
+        "consumerAbilityChoice": [
+          "charisma",
+          "strength"
+        ]
+      },
+      "condition": "frightened",
+      "conditionDurationMinutes": 1,
+      "repeatSave": "affected-turn-end",
+      "successImmunity": "remaining-meal-duration",
+      "consumerResolution": "native-saving-throw-and-condition-mapping-required",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-elemental",
+    "name": "Elemental Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.elemental",
+    "catalogReferences": [
+      "creature-type.elemental"
+    ],
+    "benefitPolicy": {
+      "kind": "damage-die-reroll",
+      "damageTypeFrom": "digestive-die",
+      "rerollFace": 1,
+      "useNewRoll": true,
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-fiend",
+    "name": "Fiend Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.fiend",
+    "catalogReferences": [
+      "creature-type.fiend"
+    ],
+    "benefitPolicy": {
+      "kind": "conditional-protection-and-checks",
+      "sourceHazardProtection": "burning",
+      "checks": [
+        {
+          "sourceAbility": "charisma",
+          "skill": "deception",
+          "mode": "advantage"
+        },
+        {
+          "sourceAbility": "dexterity",
+          "skill": "stealth",
+          "mode": "advantage"
+        }
+      ],
+      "consumerResolution": "native-hazard-and-skill-mapping-required",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-giant",
+    "name": "Giant Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.giant",
+    "catalogReferences": [
+      "creature-type.giant"
+    ],
+    "benefitPolicy": {
+      "kind": "carrying-capacity-and-condition-protection",
+      "carryingCapacityMultiplier": 2,
+      "condition": "grappled",
+      "sourceSaveMode": "advantage",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-humanoid",
+    "name": "Humanoid Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.humanoid",
+    "catalogReferences": [
+      "creature-type.humanoid"
+    ],
+    "benefitPolicy": {
+      "kind": "inspiration-and-checks",
+      "sourceResource": "heroic-inspiration",
+      "checks": [
+        {
+          "sourceAbility": "charisma",
+          "skill": "persuasion",
+          "mode": "advantage"
+        },
+        {
+          "sourceAbility": "intelligence",
+          "skill": "history",
+          "mode": "advantage"
+        }
+      ],
+      "consumerResolution": "native-resource-and-skill-mapping-required",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-monstrosity",
+    "name": "Monstrosity Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.monstrosity",
+    "catalogReferences": [
+      "creature-type.monstrosity"
+    ],
+    "benefitPolicy": {
+      "kind": "transformation-protection-and-attack-option",
+      "involuntaryShapeChangeProtection": true,
+      "sourceAttack": "unarmed-strike",
+      "alternativeDamage": {
+        "count": 1,
+        "sides": 6,
+        "type": "slashing"
+      },
+      "consumerResolution": "native-transformation-and-attack-mapping-required",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-ooze",
+    "name": "Ooze Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.ooze",
+    "catalogReferences": [
+      "creature-type.ooze"
+    ],
+    "benefitPolicy": {
+      "kind": "condition-protection-and-space",
+      "condition": "restrained",
+      "sourceSaveMode": "advantage",
+      "occupiedSpaceSizeReduction": 1,
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-undead",
+    "name": "Undead Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.undead",
+    "catalogReferences": [
+      "creature-type.undead"
+    ],
+    "benefitPolicy": {
+      "kind": "zero-hit-point-protection",
+      "trigger": "reduced-to-zero-hit-points",
+      "sourceSaveAbility": "constitution",
+      "dc": {
+        "base": 5,
+        "addDamageTaken": true
+      },
+      "successHitPoints": 1,
+      "maximumSuccessfulUses": 1,
+      "consumerResolution": "native-saving-throw-and-health-event-mapping-required",
+      "source": "wild-hearth-v0.90",
+      "execution": "deferred-consumer"
     },
     "status": "production-metadata-only"
   }
