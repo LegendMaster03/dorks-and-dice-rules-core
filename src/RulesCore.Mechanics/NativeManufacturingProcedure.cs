@@ -24,7 +24,7 @@ public sealed class NativeManufacturingProcedure(
         Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
-            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state", "ordinary-transfers", "quirk-propagation", "pools", "rework", "relic", "check-destinations"),
+            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state", "ordinary-transfers", "quirk-propagation", "pools", "rework", "relic", "check-destinations", "catastrophe-stock"),
         Keys("crafter"), Keys(SelectionKey, PoolSelectionKey, NativeManufacturingRework.TargetKey, NativeManufacturingRelic.HistoryKey, NativeManufacturingRelic.CheckKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.PerformerKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
             NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey, NativeManufacturingActivity.AbandonKey),
@@ -47,7 +47,7 @@ public sealed class NativeManufacturingProcedure(
         NativeCraftingRecipeStageDefinition[]? Stages, bool PartialBatches, NativeCraftingRecipePoolRequirement[] SessionPools,
         NativeManufacturingPeriodCost[] PeriodPools,
         NativeManufacturingAbandonmentPolicy? Abandonment, bool Abandon, bool ConcurrentStages,
-        NativeManufacturingOrdinaryTransferRule[] OrdinaryTransfers, NativeCraftingRecipeQuirkPropagationRule[] QuirkPropagation, NativeCraftingRecipePoolRequirement[] Pools, NativeManufacturingReworkDefinition? Rework, NativeManufacturingRelicDefinition? Relic, NativeManufacturingCheckDestination[] CheckDestinations)?
+        NativeManufacturingOrdinaryTransferRule[] OrdinaryTransfers, NativeCraftingRecipeQuirkPropagationRule[] QuirkPropagation, NativeCraftingRecipePoolRequirement[] Pools, NativeManufacturingReworkDefinition? Rework, NativeManufacturingRelicDefinition? Relic, NativeManufacturingCheckDestination[] CheckDestinations, NativeManufacturingAbandonmentPolicy? CatastropheStock)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -67,6 +67,8 @@ public sealed class NativeManufacturingProcedure(
                 NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingComposedState>("composed-state", JsonValueKind.Object,
                     NativeManufacturingActivity.ValidComposedState, allowOverride: true),
                 NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingAbandonmentPolicy>("abandonment", JsonValueKind.Object,
+                    NativeManufacturingActivity.ValidAbandonment),
+                NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingAbandonmentPolicy>("catastrophe-stock", JsonValueKind.Object,
                     NativeManufacturingActivity.ValidAbandonment),
                 new("activity-action", JsonValueKind.String, DefaultValue: JsonSerializer.SerializeToElement("work"),
                     AllowOverride: true, Validate: v => v.GetString() is "work" or "abandon"),
@@ -155,6 +157,14 @@ public sealed class NativeManufacturingProcedure(
         if (relic is not null && (isChild || stages is not null || rework is not null ||
             products.Length != 1 || products[0].Quantity != 1 || products[0].Kind != NativeCraftingProductKind.Final))
             return null;
+        NativeManufacturingAbandonmentPolicy? catastropheStock = null;
+        if (resolved.Values.TryGetValue("catastrophe-stock", out var catastropheValue) &&
+            (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingAbandonmentPolicy>(catastropheValue, out catastropheStock) ||
+                catastropheStock is null || isChild || stages is null ||
+                !stages.Any(s => s.Checks is { Count: > 0 } && s.Retry is null))) return null;
+        if (catastropheStock is not null && catastropheStock.Preserve.Concat(catastropheStock.Destroy).Any(reference =>
+            !stages!.Any(s => s.Products?.Any(p => p.Kind == NativeCraftingProductKind.Intermediate &&
+                p.Definition == reference) == true))) return null;
         var partialBatches = resolved.Values["allow-partial-batches"].GetBoolean();
         var concurrentStages = resolved.Values["allow-concurrent-stages"].GetBoolean();
         if (stages is null && (!resolved.Values.ContainsKey("materials") || (products.Length == 0 && rework is null) ||
@@ -243,7 +253,7 @@ public sealed class NativeManufacturingProcedure(
                 ordinary.Where(r => r.StageId == s.Id).ToArray(), s.QuirkPropagation ?? [])))
             return null;
         return (materials, products, checks, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools,
-            abandonment, abandon, concurrentStages, ordinary, quirkPropagation, pools, rework, relic, destinations);
+            abandonment, abandon, concurrentStages, ordinary, quirkPropagation, pools, rework, relic, destinations, catastropheStock);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -286,7 +296,7 @@ public sealed class NativeManufacturingProcedure(
                 return NativeManufacturingActivity.Abandon(scope, stages, definition.Abandonment!);
             return NativeManufacturingActivity.Resolve(scope, Policy, stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools,
                 definition.ActivityAbility, verifiedQuirkConfiguration, definition.ConcurrentStages,
-                definition.OrdinaryTransfers, verifiedMaterialAuthority?.Invoke(scope), definition.CheckDestinations);
+                definition.OrdinaryTransfers, verifiedMaterialAuthority?.Invoke(scope), definition.CheckDestinations, definition.CatastropheStock);
         }
 
         // The authority must verify this operation-bound allocation event,
