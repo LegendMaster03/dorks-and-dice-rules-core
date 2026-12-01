@@ -721,6 +721,92 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         }
     }
 
+    private NativeCraftingProduct ReworkRecipe(int dc, bool destroy)
+    {
+        CheckedRecipe(dc);
+        var targetDefinition = Ref("product");
+        var old = new NativeCraftingQuirkOccurrence("old-physical", Ref("boon"), "manufacturing", "first-production",
+            [new("old-effect", Ref("boon-effect"), "old-physical")]);
+        var magical = new NativeCraftingQuirkOccurrence("enchantment", Ref("enchant"), "enchanting", "enchant-attempt",
+            [new("magic-effect", Ref("magic-effect"), "enchantment")]);
+        var inherent = new NativeCraftingProperty("material", Ref("inherent-material"), "material-source",
+            JsonSerializer.SerializeToElement(3));
+        var product = new NativeCraftingProduct("existing-item", targetDefinition, 1, NativeCraftingProductKind.Final,
+            [inherent, .. old.Properties, .. magical.Properties], [old, magical]);
+        _quirkConfiguration = _quirkConfiguration! with { Rules = [
+            .. _quirkConfiguration.Rules,
+            new(new(Ref("enchant"), [Ref("magic-effect")]), NativeCraftingQuirkKind.Boon, 1,
+                new HashSet<string> { "magical" })
+        ] };
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        parameters.Remove("products");
+        parameters["rework"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingReworkDefinition(
+            targetDefinition, [Ref("boon"), Ref("flaw")], destroy));
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        var holdings = _authority.Context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+        holdings["target"] = new("target", targetDefinition, 1);
+        _authority.Context = _authority.Context with { Holdings = holdings, ExistingItems = [new("target", 7, product)] };
+        return product;
+    }
+
+    private void SelectRework(long revision)
+    {
+        Select();
+        Supply(Resolve(), "manufacturing-rework-target",
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingReworkSelection("target", revision)),
+            "target-event", NativeCraftingInputOrigin.VerifiedChoice);
+    }
+
+    [Fact]
+    public void ActualReworkingMayWorsenQualityWithoutAccumulatingOrReplacingEnchantments()
+    {
+        var original = ReworkRecipe(21, false);
+        SelectRework(7);
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "flaw");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Empty(result.Products);
+        var change = Assert.Single(result.ItemChanges!);
+        Assert.Equal(7, change.ExpectedRevision);
+        Assert.Equal("target", change.HoldingId);
+        Assert.Equal(original.ProductId, change.Result.ProductId);
+        Assert.DoesNotContain(change.Result.Quirks, q => q.OccurrenceId == "old-physical");
+        Assert.DoesNotContain(change.Result.Properties, p => p.SourceOccurrenceId == "old-physical");
+        Assert.Contains(change.Result.Quirks, q => q.OccurrenceId == "enchantment" && q.OriginKind == "enchanting");
+        Assert.Contains(change.Result.Properties, p => p.PropertyId == "material" && p.SourceOccurrenceId == "material-source");
+        Assert.Contains(change.Result.Properties, p => p.PropertyId == "magic-effect" && p.SourceOccurrenceId == "enchantment");
+        Assert.Equal(Ref("flaw"), Assert.Single(change.Result.Quirks.Where(q => q.OriginKind == "manufacturing")).Definition);
+        Assert.Equal("ore", Assert.Single(result.Resources).HoldingId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReworkingCatastropheDestroysTargetOnlyWhenAuthored(bool destroy)
+    {
+        ReworkRecipe(33, destroy);
+        SelectRework(7);
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        var result = Resolve();
+        Assert.Equal(destroy ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved, result.Status);
+        Assert.Empty(result.Products);
+        Assert.Empty(result.ItemChanges!);
+        if (destroy) Assert.Contains(result.Resources, r => r.HoldingId == "target" && r.ConsumedQuantity == 1);
+        else Assert.Empty(result.Resources);
+    }
+
+    [Fact]
+    public void ReworkingRejectsStaleRevisionBeforeCheck()
+    {
+        ReworkRecipe(21, false);
+        SelectRework(6);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
+        Assert.Empty(result.Resources);
+        Assert.Empty(result.ItemChanges!);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
