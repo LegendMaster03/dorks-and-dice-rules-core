@@ -74,9 +74,10 @@ public sealed class NativeManufacturingActivityTests : IDisposable
     }
 
     private NativeManufacturingQuirkConfiguration? _quirks;
+    private NativeManufacturingMaterialAuthority? _materialAuthority;
 
     private NativeCraftingPlan Resolve(NativeCraftingRequest? request = null) =>
-        new NativeCraftingFramework(_catalog, _authority, [new NativeManufacturingProcedure(_ => _quirks), new PersistentParent()])
+        new NativeCraftingFramework(_catalog, _authority, [new NativeManufacturingProcedure(_ => _quirks, verifiedMaterialAuthority: _ => _materialAuthority), new PersistentParent()])
             .Resolve(request ?? _request);
 
     private void Supply(NativeCraftingPlan pending, NativeCraftingInput input, JsonElement value,
@@ -711,6 +712,74 @@ public sealed class NativeManufacturingActivityTests : IDisposable
                 ActivityUpdate: new("completed", 99, progress), Completion: NativeCraftingCompletionKind.Activity,
                 IntermediateTransfers: [new("publish-child", "physical", product.ProductId, product.Quantity, "parent-award")]);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ActualAssemblyTransfersIntactIntermediateQuirkAndInherentPropertyOnlyWithHistory(bool historyValid)
+    {
+        CheckedStage(21, false);
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeStageDefinition[]>(values["stages"], out var original));
+        var propertyRef = Ref("property.inherent");
+        var quirkRef = Ref("flaw");
+        values["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
+            Assert.Single(original!) with { Products = [new("metal", Ref("metal"), 1, NativeCraftingProductKind.Intermediate)] },
+            new("assemble", ["refine"],
+                Materials: [new("metal", 1, new(Definitions: [Ref("metal")])),
+                    new("inherent", 1, new(Definitions: [Ref("material-inherent")]))],
+                Products: [new("finished", Ref("finished"), 1, NativeCraftingProductKind.Final)],
+                QuirkPropagation: [new("transfer-flaw", "metal", quirkRef, "finished")])
+        });
+        values["ordinary-transfers"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingOrdinaryTransferRule[] {
+            new("inherent", "original-property", propertyRef, "finished", "inherited-property", "assemble")
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        var holdings = _authority.Context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+        holdings["inherent"] = new("inherent", Ref("material-inherent"), 1);
+        _authority.Context = _authority.Context with {
+            Holdings = holdings,
+            ExistingItems = [new("inherent", 1, new("inherent", Ref("material-inherent"), 1,
+                NativeCraftingProductKind.Final, [new("original-property", propertyRef, "original-source",
+                    JsonSerializer.SerializeToElement(42))], []))]
+        };
+        _materialAuthority = new(ValidateQuirkProjection: _ => true, Applicable: (_, _, _) => true,
+            AuthorizeOrdinaryTransfer: (_, _, _) => true, DestinationEligible: (_, _) => true,
+            QuirkApplicable: (_, _) => true, AuthorizeQuirkTransfer: (_, _, _) => true,
+            HistoricalAllowancesValid: _ => historyValid ? true : null);
+        CheckedWindow(0, 4, 15);
+        var pending = Resolve();
+        Supply(pending, Assert.Single(pending.RequiredInputs), JsonSerializer.SerializeToElement(1));
+        var refinement = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, refinement.Status);
+        Assert.Empty(refinement.Products);
+        var source = Assert.Single(refinement.NextActivity!.Intermediates);
+        var quirk = Assert.Single(source.Product.Quirks);
+        Commit(refinement);
+        Window("assemble", 4, 4);
+        Allocate([new("metal", "metal", source.Product.ProductId, 1, ProducerInvocationId: source.InvocationId),
+            new("inherent", "inherent", "inherent", 1)], []);
+        var result = Resolve();
+        if (!historyValid)
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            Assert.Null(result.NextActivity);
+            return;
+        }
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        var final = Assert.Single(result.Products);
+        var inherited = Assert.Single(final.Properties.Where(p => p.PropertyId == "inherited-property"));
+        Assert.Equal("original-source", inherited.SourceOccurrenceId);
+        Assert.Equal(42, inherited.Value!.Value.GetInt32());
+        var moved = Assert.Single(final.Quirks);
+        Assert.Equal(quirk.OccurrenceId, moved.OccurrenceId);
+        Assert.Equal(quirk.OriginId, moved.OriginId);
+        Assert.Equal(quirk.Definition, moved.Definition);
+        Assert.Empty(result.NextActivity!.Intermediates);
+        Assert.Single(result.IntermediateUses!);
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
