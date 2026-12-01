@@ -423,7 +423,12 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             source.Properties.Any(prop => !source.Quirks.Any(q => q.OccurrenceId == prop.SourceOccurrenceId))))
             return Fail("enchanting-catastrophic-property-disposition-unresolved");
         if (outcome.Catastrophic && target is null)
-            return p.CatastrophicConsumesInputs
+            // The verified provisional target exists only in authorized
+            // Forging composition. Its ordinary catastrophic disposition
+            // consumes the actual authorized magical inputs; the Forging
+            // root owns disposition of the physical intermediate.
+            // Standalone Enchanting retains its explicit policy.
+            return p.CatastrophicConsumesInputs || provisionalTarget is not null
                 ? new(NativeCraftingPlanStatus.Resolved, "catastrophic", materials.Resources, [], [],
                     PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
                     Completion: NativeCraftingCompletionKind.Invocation)

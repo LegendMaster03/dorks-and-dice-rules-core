@@ -7,6 +7,8 @@ public enum NativeForgingFailedMagicDisposition { PreservePhysical, DestroyPhysi
 public sealed record NativeForgingProfile(NativeCraftingReference Manufacturing, NativeCraftingReference Enchanting,
     NativeForgingFailedMagicDisposition? FailedMagic = null,
     NativeForgingFailedMagicDisposition? Abandonment = null,
+    // Retained for authored profile compatibility; ordinary physical
+    // catastrophe now commits its authorized child failure by default.
     bool CommitPhysicalFailureWithoutMagic = false);
 public sealed record NativeForgingOperation(string Action, NativeEnchantingWorkOperation? MagicWork = null);
 public sealed record NativeForgingProgress(string Ability, string CastingContextId,
@@ -35,7 +37,8 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
         CompletionLifecycleStates: Keys("completed", "failed", "abandoned"));
 
     private sealed record Config(NativeForgingProfile Profile, NativeEnchantingSelection Selection,
-        NativeCraftingReference Product, bool PhysicalTimed, bool MagicTimed, NativeForgingOperation? Work)
+        NativeCraftingReference Product, NativeCraftingItemRarity Rarity, NativeCraftingRequirementOption RarityGate,
+        bool PhysicalTimed, bool MagicTimed, NativeForgingOperation? Work)
     {
         public bool Persistent => PhysicalTimed || MagicTimed;
         public bool Concurrent => PhysicalTimed && MagicTimed;
@@ -103,6 +106,24 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
             && abilityValue.ValueKind == JsonValueKind.String ? abilityValue.GetString() : null;
         var ability = NativeManufacturingProcedure.ResolveAssociatedAbility(scope.Catalog, checks[0], activityAbility);
         if (ability is null || selection.Ability != ability) return null;
+        // The exact Manufacturing recipe must explicitly authorize the intended
+        // resulting magical item rarity and an unconditional gate on the
+        // Competency and role of the actual physical check. Neither essence
+        // potency nor an unrelated qualification establishes this rarity.
+        if (!physical.Parameters.TryGetValue("rarity", out var rarityValue) ||
+            rarityValue.ValueKind != JsonValueKind.String ||
+            !NativeCraftingQualification.TryParseRarity(rarityValue.GetString(), out var rarity) ||
+            !checks[0].Mechanic.Parameters.TryGetValue("competency", out var competencyValue) ||
+            competencyValue.ValueKind != JsonValueKind.String) return null;
+        var competency = competencyValue.GetString();
+        var gate = physical.Requirements?.FirstOrDefault(r => r is not null &&
+            r.Phase == NativeCraftingRequirementPhase.Initiation && r.PhaseKey is null &&
+            (r.Alternatives?.Count ?? 0) == 0 && (r.ContextualSubstitutions?.Count ?? 0) == 0 &&
+            r.Default is { } option && option.MechanicKey == "magical-rarity" &&
+            option.SubjectId == competency && option.ParticipantRole == checks[0].ParticipantRole &&
+            option.ContributionKey is null && !option.RequiresProficiency &&
+            option.Quantifier is NativeCraftingParticipantQuantifier.Any or NativeCraftingParticipantQuantifier.All);
+        if (gate is null) return null;
         NativeForgingOperation? op = null;
         if (resolved.Values.TryGetValue("work", out var workValue) &&
             !NativeCraftingRecipeDefinitionCodec.TryRead(workValue, out op)) return null;
@@ -110,7 +131,7 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
         if ((!persistent && (op is not null || profile.Abandonment is not null)) ||
             (op?.MagicWork is not null && !magicTimed) ||
             (op?.Action == "abandon" && (profile.Abandonment is null || scope.Context.Activity is null))) return null;
-        return new(profile, selection, products[0].Definition, physicalTimed, magicTimed, op);
+        return new(profile, selection, products[0].Definition, rarity, gate.Default, physicalTimed, magicTimed, op);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -226,6 +247,28 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                     scope.Intermediates[0]);
         }
 
+        // In concurrent production the magical child may work first. Verify
+        // the physical qualification before any such expenditure (and before
+        // unfinished physical work). Use the identical verified child role and
+        // native Manufacturing rarity evaluator. The child still evaluates all
+        // authored gates; an Any gate over multiple potential check performers
+        // cannot prove that the selected performer is qualified.
+        if (state.PhysicalProductId is null)
+        {
+            var actors = scope.GetChildParticipants("manufacturing", Physical, config.RarityGate.ParticipantRole);
+            if (actors is not { Count: > 0 } ||
+                (actors.Count > 1 && config.RarityGate.Quantifier != NativeCraftingParticipantQuantifier.All))
+                return Stop("forging-rarity-performer-unresolved");
+            if (actors.Count < config.RarityGate.MinimumParticipants ||
+                (config.RarityGate.MaximumParticipants is int max && actors.Count > max))
+                return new(NativeCraftingPlanStatus.Ineligible, "forging-rarity-participant-count", [], [], []);
+            var qualification = NativeManufacturingQualifications.Rarity(scope, config.RarityGate, actors, config.Rarity);
+            if (qualification.Satisfied != true)
+                return qualification.Satisfied == false
+                    ? new(NativeCraftingPlanStatus.Ineligible, "forging-rarity-ineligible", [], [], [])
+                    : Stop("forging-rarity-qualification-unresolved");
+        }
+
         var magicOperation = config.Work?.MagicWork;
         var advanceConcurrentMagic = config.Concurrent && magicOperation is not null;
         if (state.PhysicalProductId is null && !advanceConcurrentMagic)
@@ -265,9 +308,12 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                     return Stop("forging-physical-progress-unresolved");
             }
             if (physical.Outcome == "manufacturing-catastrophic-failure")
-                return config.Profile.CommitPhysicalFailureWithoutMagic &&
-                    state.EnchantingChildren.Count == 0 && scope.Intermediates.Count == 0 &&
-                    physical.Products.Count == 0
+                // Child-owned due inputs are already recorded by Foundation.
+                // Earlier committed magical work/spends remain historical;
+                // do not invoke an unstarted/future magical allocation, refund
+                // costs or publish a product on a terminal physical failure.
+                return scope.Intermediates.Count == 0 && physical.Products.Count == 0 &&
+                    physical.Completion == NativeCraftingCompletionKind.Invocation
                     ? Finish("catastrophic-physical", "failed", state)
                     : Stop("forging-physical-failure-disposition-unresolved");
             if (physical.Completion != NativeCraftingCompletionKind.Invocation || physical.Products.Count != 1 ||
@@ -324,9 +370,13 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                     ? Working(magic.Outcome, state) : Stop("forging-magic-progress-unresolved");
         }
         if (source is null) return Stop("forging-physical-product-unresolved");
-        if (magic.Outcome == "catastrophic" && (magic.IntermediateChanges?.Count ?? 0) == 0)
-            return config.Profile.FailedMagic is { } disposition
-                ? DisposePhysical(disposition, "catastrophic-magic", "failed", state, source)
+        if (magic.Outcome == "catastrophic")
+            return magic.Completion == NativeCraftingCompletionKind.Invocation &&
+                magic.Products.Count == 0 && (magic.IntermediateChanges?.Count ?? 0) == 0 &&
+                (magic.ItemChanges?.Count ?? 0) == 0 && scope.Intermediates.Count == 1 &&
+                MatchesSource(scope.Intermediates[0], config, source.Product.ProductId)
+                ? DisposePhysical(config.Profile.FailedMagic ?? NativeForgingFailedMagicDisposition.DestroyPhysical,
+                    "catastrophic-magic", "failed", state, source)
                 : Stop("forging-magic-failure-disposition-unresolved");
         if (magic.Completion != NativeCraftingCompletionKind.Invocation ||
             magic.IntermediateChanges is not { Count: 1 } || magic.Products.Count != 0 ||

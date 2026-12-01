@@ -315,6 +315,35 @@ public sealed class NativeCraftingFramework
             return true;
         }
 
+        // Use the same verified invocation-role projection for read-only child
+        // qualification preflight and actual invocation; neither creates authority.
+        List<NativeCraftingRoleAssignment>? ResolveEffectiveRoles(string invocationId,
+            NativeCraftingProcedureDescriptor descriptor, NativeCraftingProcedureDescriptor? parent,
+            IReadOnlyList<NativeCraftingRoleAssignment>? parentRoles, out string? issue)
+        {
+            issue = null;
+            var invocationScopes = roleScopes.Where(s => s.InvocationId == invocationId).ToArray();
+            if (invocationScopes.Any(s => !descriptor.ParticipantRoles.Contains(s.Role) ||
+                (s.Kind == NativeCraftingRoleScopeKind.Parent && (parentRoles is null ||
+                    !parent!.ParticipantRoles.Contains(s.Role) ||
+                    descriptor.InheritableParticipantRoles?.Contains(s.Role) != true))))
+                { issue = "invocation-role-scope-not-permitted"; return null; }
+            var effectiveRoles = new List<NativeCraftingRoleAssignment>();
+            foreach (var role in descriptor.ParticipantRoles.Order(StringComparer.Ordinal))
+            {
+                var binding = invocationScopes.SingleOrDefault(s => s.Role == role);
+                if (binding?.Kind == NativeCraftingRoleScopeKind.Explicit)
+                    effectiveRoles.AddRange(binding.CharacterIds.Select(id => new NativeCraftingRoleAssignment(role, id)));
+                else if (binding?.Kind == NativeCraftingRoleScopeKind.Parent)
+                    effectiveRoles.AddRange(parentRoles!.Where(p => p.Role == role));
+                else
+                    effectiveRoles.AddRange(context.Roles.Where(p => p.Role == role));
+            }
+            if (descriptor.RequiredParticipantRoles?.Any(role => !effectiveRoles.Any(p => p.Role == role)) == true)
+                { issue = "required-participant-unavailable"; return null; }
+            return effectiveRoles;
+        }
+
         NativeCraftingStep Invoke(NativeCraftingInvocation invocation, NativeCraftingProcedureDescriptor? parent,
             IReadOnlyList<NativeCraftingRoleAssignment>? parentRoles = null, string? parentInvocationId = null)
         {
@@ -347,25 +376,8 @@ public sealed class NativeCraftingFramework
             if (!active.Add(descriptor.Id)) return Fail("circular-composition");
             try
             {
-                var invocationScopes = roleScopes.Where(s => s.InvocationId == invocation.Id).ToArray();
-                if (invocationScopes.Any(s => !descriptor.ParticipantRoles.Contains(s.Role) ||
-                    (s.Kind == NativeCraftingRoleScopeKind.Parent && (parentRoles is null ||
-                        !parent!.ParticipantRoles.Contains(s.Role) ||
-                        descriptor.InheritableParticipantRoles?.Contains(s.Role) != true))))
-                    return Fail("invocation-role-scope-not-permitted");
-                var effectiveRoles = new List<NativeCraftingRoleAssignment>();
-                foreach (var role in descriptor.ParticipantRoles.Order(StringComparer.Ordinal))
-                {
-                    var binding = invocationScopes.SingleOrDefault(s => s.Role == role);
-                    if (binding?.Kind == NativeCraftingRoleScopeKind.Explicit)
-                        effectiveRoles.AddRange(binding.CharacterIds.Select(id => new NativeCraftingRoleAssignment(role, id)));
-                    else if (binding?.Kind == NativeCraftingRoleScopeKind.Parent)
-                        effectiveRoles.AddRange(parentRoles!.Where(p => p.Role == role));
-                    else
-                        effectiveRoles.AddRange(context.Roles.Where(p => p.Role == role));
-                }
-                if (descriptor.RequiredParticipantRoles?.Any(role => !effectiveRoles.Any(p => p.Role == role)) == true)
-                    return Fail("required-participant-unavailable");
+                var effectiveRoles = ResolveEffectiveRoles(invocation.Id, descriptor, parent, parentRoles, out var roleIssue);
+                if (effectiveRoles is null) return Fail(roleIssue!);
                 var requirements = (descriptor.MandatoryRequirements ?? []).Concat(recipe?.Requirements ?? []).ToArray();
                 var parameters = recipe?.Parameters;
                 var configuration = parent is null ? context.Configuration : invocation.Parameters;
@@ -397,6 +409,14 @@ public sealed class NativeCraftingFramework
                         _authority.GetRecipe(context, childReference) is { } childRecipe &&
                         childRecipe.Reference == childReference && childRecipe.ProcedureId == childProcedure
                             ? childRecipe : null,
+                    (childProcedure, childInvocation, role) =>
+                    {
+                        if (!descriptor.ChildProcedures.Contains(childProcedure) || !Id(childInvocation) ||
+                            !_procedures.TryGetValue(childProcedure, out var child) ||
+                            !child.Descriptor.ParticipantRoles.Contains(role)) return null;
+                        return ResolveEffectiveRoles(childInvocation, child.Descriptor, descriptor, effectiveRoles, out _)?.Where(r => r.Role == role)
+                            .Select(r => context.Participants[r.CharacterId]).ToArray();
+                    },
                     () => intermediate.Values.ToArray(), () => stagedItems.Values.ToArray(), effectiveRoles, requirements,
                     RemainingHolding, RemainingPool, RecordExpenditures,
                     (key, occurrence, binding) => ReadInput(invocationInputs.SingleOrDefault(i =>
@@ -1087,6 +1107,7 @@ public sealed class NativeCraftingScope
 {
     private readonly Func<NativeCraftingInvocation, NativeCraftingStep> _invoke;
     private readonly Func<string, NativeCraftingReference, NativeCraftingRecipe?> _childRecipe;
+    private readonly Func<string, string, string, IReadOnlyList<NativeCraftingParticipant>?> _childParticipants;
     private readonly Func<IReadOnlyList<NativeCraftingIntermediate>> _intermediates;
     private readonly Func<IReadOnlyList<NativeCraftingStagedItemChange>> _stagedItems;
     private readonly IReadOnlyList<NativeCraftingRoleAssignment> _roles;
@@ -1109,6 +1130,7 @@ public sealed class NativeCraftingScope
         Guid operationId, NativeCraftingRecipe? recipe, NativeCraftingInvocation invocation, NativeCraftingProcedureDescriptor descriptor,
         IReadOnlyDictionary<string, JsonElement>? configuration, Func<NativeCraftingInvocation, NativeCraftingStep> invoke,
         Func<string, NativeCraftingReference, NativeCraftingRecipe?> childRecipe,
+        Func<string, string, string, IReadOnlyList<NativeCraftingParticipant>?> childParticipants,
         Func<IReadOnlyList<NativeCraftingIntermediate>> intermediates,
         Func<IReadOnlyList<NativeCraftingStagedItemChange>> stagedItems,
         IReadOnlyList<NativeCraftingRoleAssignment> roles, IReadOnlyList<NativeCraftingRequirement> requirements,
@@ -1138,7 +1160,7 @@ public sealed class NativeCraftingScope
         _inputOccurrences = (context.Inputs ?? []).Where(i => i.InvocationId == invocation.Id && descriptor.InputKeys.Contains(i.Key))
             .Select(i => new NativeCraftingInputOccurrence(i.Key, i.OccurrenceId,
                 new(i.ParticipantRole, i.CharacterId, i.ContributionKey, i.Context), i.Origin, i.EvidenceId)).ToArray();
-        Configuration = configuration; _descriptor = descriptor; _invoke = invoke; _childRecipe = childRecipe; _intermediates = intermediates; _stagedItems = stagedItems;
+        Configuration = configuration; _descriptor = descriptor; _invoke = invoke; _childRecipe = childRecipe; _childParticipants = childParticipants; _intermediates = intermediates; _stagedItems = stagedItems;
         _roles = roles.ToArray(); Requirements = requirements.ToArray();
         _remainingHolding = remainingHolding; _remainingPool = remainingPool; _recordExpenditures = recordExpenditures;
         _readInput = readInput; _inspectInput = inspectInput; _reject = reject;
@@ -1151,6 +1173,10 @@ public sealed class NativeCraftingScope
     // Read-only exact authorized child definition; does not execute or qualify it.
     public NativeCraftingRecipe? GetChildRecipe(string procedure, NativeCraftingReference reference) =>
         _descriptor.ChildProcedures.Contains(procedure) ? _childRecipe(procedure, reference) : null;
+    // Internal read-only projection for composing procedures; actual invocation
+    // still independently validates the recipe, role scope and requirements.
+    internal IReadOnlyList<NativeCraftingParticipant>? GetChildParticipants(string procedure, string invocationId, string role) =>
+        _descriptor.ChildProcedures.Contains(procedure) ? _childParticipants(procedure, invocationId, role) : null;
     public NativeCraftingInvocation Invocation { get; }
     public IReadOnlyDictionary<string, JsonElement>? Configuration { get; }
     public IReadOnlyList<NativeCraftingParticipant> ParticipantsForRole(string role) =>
