@@ -54,9 +54,14 @@ public static class NativeCraftingProvenance
                  origin.ProcedureId != r.ProcedureId ||
                  r.EffectiveBoonAllowance > origin.EffectiveBoonAllowance)) return false;
         }
+        // Production never establishes two simultaneously applicable
+        // allowances for one procedure. The persisted projection must enforce
+        // the same invariant, while preserving any number of historical receipts.
+        var applicableProcedures = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in applicable)
             if (!NativeCraftingQuirks.Id(id) || !byId.TryGetValue(id, out var r) ||
-                r.Potency is null || r.OriginalAllowanceReceiptId is not null) return false;
+                r.Potency is null || r.OriginalAllowanceReceiptId is not null ||
+                !applicableProcedures.Add(r.ProcedureId)) return false;
         foreach (var q in product.Quirks)
         {
             if (q.ProducerReceiptId is { } id)

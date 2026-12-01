@@ -787,6 +787,31 @@ public sealed class NativeCraftingQuirkTests : IDisposable
     }
 
     [Fact]
+    public void HistoricalReceiptsCannotEstablishTwoApplicableAllowancesForOneProcedure()
+    {
+        var potency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "original", 1),
+            1, [new(0, 0), new(1, 1)])!;
+        var proc = ResolveProduct(Product(), NativeCraftingOutcomes.Checkless(),
+            Policy("enchanting") with { RequiresPotencyEvidence = true }, [], potency: potency);
+        var first = Run(proc);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        var original = Assert.Single(first.Products);
+        var a = Assert.Single(original.ProductionReceipts!);
+        var second = new NativeCraftingFramework(_catalog, _authority, [proc]).Resolve(_request with {
+            OperationId = Guid.NewGuid(), Selection = new("enchanting") });
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, second.Status);
+        var b = Assert.Single(Assert.Single(second.Products).ProductionReceipts!);
+        Assert.NotEqual(a.ReceiptId, b.ReceiptId);
+        var history = original with { ProductionReceipts = [a, b] };
+        Assert.True(NativeCraftingProvenance.Valid(history));
+        Assert.NotNull(NativeCraftingProvenance.ApplicableAllowance(history, a.ReceiptId, "enchanting"));
+        Assert.Null(NativeCraftingProvenance.ApplicableAllowance(history, b.ReceiptId, "enchanting"));
+        var invalid = history with { ApplicableAllowanceReceiptIds = [a.ReceiptId, b.ReceiptId] };
+        Assert.False(NativeCraftingProvenance.Valid(invalid));
+        Assert.Null(NativeCraftingProvenance.ApplicableAllowance(invalid, a.ReceiptId, "enchanting"));
+    }
+
+    [Fact]
     public void RootInvocationsFromDifferentOperationsRemainDistinctAfterTransfer()
     {
         var rule = Rule("boon");
