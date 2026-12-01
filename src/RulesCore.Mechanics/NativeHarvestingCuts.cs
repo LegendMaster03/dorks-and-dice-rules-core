@@ -12,10 +12,13 @@ public sealed record NativeHarvestedCharacteristic(NativeHarvestedCharacteristic
     string Key, int? Value = null);
 public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
     IReadOnlyList<string>? DamageTypes,
-    IReadOnlyList<NativeHarvestedCharacteristic>? Characteristics)
+    IReadOnlyList<NativeHarvestedCharacteristic>? Characteristics,
+    int? HitDieSides = null, int? ConstitutionModifier = null)
 {
     public static bool Valid(NativeHarvestingCutFacts? facts) =>
         facts is null || ((facts.ChallengeRating is null || NativeCraftingQuirks.Id(facts.ChallengeRating)) &&
+        (facts.HitDieSides is null or 4 or 6 or 8 or 10 or 12 or 20) &&
+        (facts.ConstitutionModifier is null or >= -5 and <= 10) &&
         (facts.DamageTypes is null || (facts.DamageTypes.Count <= 64 &&
             facts.DamageTypes.All(NativeCraftingQuirks.Id) &&
             facts.DamageTypes.Distinct(StringComparer.Ordinal).Count() == facts.DamageTypes.Count)) &&
@@ -53,7 +56,12 @@ public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
             if (projected.Values.TryGetValue("movement." + mode, out var value) &&
                 value.Status == "resolved" && value.Value is int feet && feet > 0)
                 movement.Add(new(NativeHarvestedCharacteristicKind.Movement, mode, feet));
-        return new(projected.ChallengeRating, null, Array.AsReadOnly(movement.ToArray()));
+        int? constitution = projected.Values.TryGetValue("ability.constitution.modifier", out var modifier) &&
+            modifier.Status == "resolved" && modifier.Value is int bonus ? bonus : null;
+        // The existing projection does not expose a normalized effective
+        // Hit Die size. Never infer it from creature taxonomy or HP formula.
+        return new(projected.ChallengeRating, null, Array.AsReadOnly(movement.ToArray()),
+            ConstitutionModifier: constitution);
     }
 
     internal NativeHarvestingCutFacts Snapshot() => this with {
@@ -149,7 +157,8 @@ public static class NativeHarvestingCuts
             context.Actor is not { } actor || actor.CharacterId != request.CharacterId ||
             actor.StateRevision != request.CharacterRevision || !Id(actor.EvidenceId) ||
             actor.Character.RulesetId != request.RulesetId || actor.Character.Fingerprint != request.Fingerprint ||
-            !Reference(context.CutDefinition) || !Id(context.CutOccurrenceId) ||
+            NativeWildCookingCatalog.Cut(catalog) is not { } cutDefinition ||
+            context.CutDefinition != cutDefinition || !Id(context.CutOccurrenceId) ||
             !Id(context.EvidenceId) || !CheckValid(context.Check) || context.Check.EventId != request.CheckEventId)
             return Stop("cut-authority-unresolved");
         if (context.OperationAlreadyCommitted)
