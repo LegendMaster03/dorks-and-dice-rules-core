@@ -338,10 +338,10 @@ public sealed partial class NativeEnchantingProcedure
             return Stop("enchanting-progress-unresolved");
         if (op.Abandon)
         {
-            var actor = scope.ParticipantsForRole(Role).Single();
+            var abandoningActor = scope.ParticipantsForRole(Role).Single();
             var context = new { recipe = scope.Recipe!.Reference, activity = scope.Context.ActivityId,
-                revision = scope.Context.Activity!.Revision, operation = scope.OperationId, actor.StateRevision, op, progress };
-            var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
+                revision = scope.Context.Activity!.Revision, operation = scope.OperationId, abandoningActor.StateRevision, op, progress };
+            var binding = new NativeCraftingInputBinding(Role, abandoningActor.CharacterId, Context: new(
                 MechanicalContext: JsonSerializer.SerializeToElement(context)));
             var occurrence = "abandon-" + op.PeriodId;
             var input = scope.GetInput(Abandonment, occurrence, binding);
