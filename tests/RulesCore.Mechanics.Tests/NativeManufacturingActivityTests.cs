@@ -346,7 +346,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
             }
         } };
         _authority.Context = _authority.Context with { Participants = actors,
-            Contributions = [new("production", "crafter", "character")] };
+            Contributions = [new("root", "production", "crafter", "character", "production-proof")] };
         _quirks = new(new("manufacturing-quality", "manufacturing", "physical", 3, 3),
             [new(new(Ref("flaw"), [Ref("flaw-effect")]), NativeCraftingQuirkKind.Flaw, 1,
                 new HashSet<string> { "physical" }, Repeatable: true)]);
