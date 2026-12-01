@@ -255,6 +255,8 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
 
     [Theory]
     [InlineData("quirks")]
+    [InlineData("fresh-same-potency")]
+    [InlineData("fresh-different-potency")]
     [InlineData("replace-property")]
     [InlineData("replace-checked")]
     [InlineData("replace-wrong-id")]
@@ -265,6 +267,9 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
     {
         bool replaceProperty = scenario.StartsWith("replace-", StringComparison.Ordinal);
         bool catastrophic = scenario.StartsWith("catastrophe", StringComparison.Ordinal);
+        bool freshEssence = scenario.StartsWith("fresh-", StringComparison.Ordinal);
+        var freshDefinition = Ref(scenario == "fresh-different-potency" ?
+            "item.crafting-essence.potent" : "item.crafting-essence.robust");
         var dc = Ref("captured-dc");
         var newDc = scenario == "replace-checked" ? Ref("new-captured-dc") : dc;
         var item = Ref("enchanted-product");
@@ -342,16 +347,22 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             Product = replaceProperty ? product with {
                 Properties = [new("new-dc", newDc, new("creator-spell-save-dc"))]
             } : product,
-            Materials = [], EssenceRequirementId = null, MinimumPotency = 0, Essences = [],
+            Materials = freshEssence ? [new("essence", 1, new(Definitions: [freshDefinition]))] : [],
+            EssenceRequirementId = freshEssence ? "essence" : null, MinimumPotency = 0,
+            Essences = freshEssence ? [freshDefinition] : [],
             Check = replaceProperty && scenario != "replace-checked" ? null : new("skill.demo", catastrophic ? 40 : 11, ["intelligence"]),
             Checkless = replaceProperty && scenario != "replace-checked",
             CatastrophicConsumesInputs = catastrophic,
             Transformation = new(NativeCraftingQuirkTransformation.Replace, item,
                 replaceProperty ? [dc] : null, CatastrophicDestroysTarget: scenario == "catastrophe")
-        }, selection with { Materials = [], Target = new("target", 3, [], original.ReceiptId,
+        }, selection with { Materials = freshEssence ? [new("essence", "fresh-use", "fresh", 1)] : [],
+            Target = new("target", 3, [], original.ReceiptId,
             replaceProperty ? [scenario == "replace-wrong-id" ? "inherent" : "old-dc"] : null) });
         var reworkAuthority = new HandlerAuthority(context with {
-            Holdings = new Dictionary<string, NativeCraftingHolding> { ["target"] = new("target", item, 1) },
+            Holdings = freshEssence ?
+                new Dictionary<string, NativeCraftingHolding> {
+                    ["target"] = new("target", item, 1), ["fresh"] = new("fresh", freshDefinition, 1)
+                } : new Dictionary<string, NativeCraftingHolding> { ["target"] = new("target", item, 1) },
             ExistingItems = [new("target", 3, restored)],
             CommittedOperations = new HashSet<Guid> { createRequest.OperationId }
         }, reworkRecipe);
@@ -359,7 +370,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         var reworked = Run(reworkAuthority, request);
         var expected = scenario switch {
             "replace-denied" => NativeCraftingPlanStatus.Ineligible,
-            "replace-wrong-id" or "catastrophe-denied" => NativeCraftingPlanStatus.Unresolved,
+            "replace-wrong-id" or "catastrophe-denied" or "fresh-different-potency" => NativeCraftingPlanStatus.Unresolved,
             _ => NativeCraftingPlanStatus.Resolved
         };
         Assert.True(reworked.Status == expected, reworked.Outcome);
@@ -380,7 +391,13 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             Assert.Equal(1L, use.ConsumedQuantity);
             return;
         }
-        Assert.Empty(reworked.Resources);
+        if (freshEssence)
+        {
+            var freshUse = Assert.Single(reworked.Resources);
+            Assert.Equal("fresh", freshUse.HoldingId);
+            Assert.Equal(1L, freshUse.ConsumedQuantity);
+        }
+        else Assert.Empty(reworked.Resources);
         var result = Assert.Single(reworked.ItemChanges!).Result;
         Assert.Contains(material, result.Properties);
         if (replaceProperty)
@@ -393,6 +410,10 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.All(result.Quirks, q => Assert.Equal(original.ReceiptId, NativeCraftingProvenance.OriginalAllowanceFor(result, q)));
         Assert.Equal(original.ReceiptId, Assert.Single(result.ApplicableAllowanceReceiptIds!));
         Assert.Equal(2, result.ProductionReceipts!.Count);
+        var reworkReceipt = Assert.Single(result.ProductionReceipts.Where(r => r.OperationId == request.OperationId));
+        Assert.Equal(original.ReceiptId, reworkReceipt.OriginalAllowanceReceiptId);
+        Assert.Equal(original.Potency, reworkReceipt.Potency);
+        Assert.Equal(original.EffectiveBoonAllowance, reworkReceipt.EffectiveBoonAllowance);
     }
 
     [Theory]
