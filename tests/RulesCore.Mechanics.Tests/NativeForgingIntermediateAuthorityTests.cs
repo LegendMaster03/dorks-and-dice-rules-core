@@ -223,7 +223,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                         "creator-spell-values" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingCreatorSpellValues(12, 7)),
                         "manufacturing-quirk" => JsonSerializer.SerializeToElement(1),
                         "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal,
-                            operation.Selection.Definition == Ref("magic-rework") ? 15 :
+                            operation.Selection.Definition == Ref("magic-rework") ? 19 :
                             catastrophe || (retryMagic && input.OccurrenceId == "period-first") ? 1 : 20)),
                         "quirk-roll" => JsonSerializer.SerializeToElement(1),
                         "qualification-fact" => JsonSerializer.SerializeToElement(!(input.InvocationId == "magic" &&
@@ -613,7 +613,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 Assert.Equal(3L, change.ExpectedRevision);
                 var final = change.Result;
                 Assert.Equal(award.ProductId, final.ProductId);
-                Assert.Equal(award.Properties, final.Properties);
+                Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(award.Properties),
+                    JsonSerializer.SerializeToElement(final.Properties)));
                 var retained = Assert.Single(final.Quirks);
                 Assert.Equal(physicalRework ? magicQuirk.OccurrenceId : physical.OccurrenceId, retained.OccurrenceId);
                 Assert.Equal(physicalRework ? magicQuirk.ProducerReceiptId : physical.ProducerReceiptId, retained.ProducerReceiptId);
