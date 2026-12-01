@@ -47,7 +47,7 @@ public sealed record NativeWildCookingRoll(string MechanicId, string Ability, Na
 // Definitions and properties are approved content/evidence, not arbitrary
 // user-selected effects. Quality and source metadata are separately scoped.
 public sealed record NativeWildCookingMealDefinition(NativeCraftingReference Definition,
-    NativeCraftingProperty QualityProperty, NativeCraftingProperty SourceProperty,
+    NativeCraftingReference QualityPropertyDefinition, NativeCraftingReference SourcePropertyDefinition,
     IReadOnlyList<NativeCraftingProperty> OtherProperties,
     IReadOnlyList<NativeCraftingOrdinaryPropertyDerivation> Derivations);
 
@@ -62,7 +62,7 @@ public interface INativeWildCookingEvidence
         NativeWildCookingWindow window, IReadOnlyList<NativeCraftingParticipant> participants);
     bool? Check(NativeCraftingScope scope, NativeWildCookingCut cut,
         NativeCraftingVerifiedInput input, NativeWildCookingRoll roll, int baseDc,
-        NativeCraftingWindowContext context, NativeCraftingParticipant performer,
+        NativeWildCookingWindowContext context, NativeCraftingParticipant performer,
         IReadOnlyList<NativeCraftingParticipant> assistants);
     NativeWildCookingMealDefinition? Meal(NativeCraftingScope scope, NativeWildCookingCut cut,
         NativeWildCookingOutcome outcome, string batchId);
@@ -79,7 +79,10 @@ public interface INativeWildCookingEvidence
     bool? AuthorizeQualityConsumption(NativeCraftingScope scope, NativeCraftingMaterialBinding source) => null;
 }
 
-public sealed record NativeCraftingWindowContext(NativeCraftingVerifiedInput Evidence, NativeWildCookingWindow Window);
+public sealed record NativeWildCookingWindowContext(NativeCraftingVerifiedInput Evidence, NativeWildCookingWindow Window);
+public sealed record NativeWildCookingMealSource(NativeCraftingReference CutDefinition,
+    string SourceCreatureId, string SourceOccurrenceId, NativeWildCookingCutQuality CutQuality,
+    int CreatureProficiency, int PortionEntitlement, string HarvestEvidenceId);
 
 /// <summary>Direct native Wild Cooking. This first execution slice resolves a
 /// verified completed one-hour window as one atomic Foundation operation.
@@ -116,6 +119,10 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
 
         if (scope.Recipe is not null || scope.Context.ActivityId is not null)
             return Stop("wild-cooking-execution-unresolved");
+        if (scope.InputOccurrences(CheckInput).Any(i => i.OccurrenceId is not ("check-1" or "check-2" or "check-3")) ||
+            scope.InputOccurrences(CutInput).Any(i => i.OccurrenceId != "default") ||
+            scope.InputOccurrences(WindowInput).Any(i => i.OccurrenceId != "default"))
+            return Stop("wild-cooking-extra-evidence-unresolved");
         var cooks = scope.ParticipantsForRole(Cook).ToDictionary(p => p.CharacterId, StringComparer.Ordinal);
         var helpers = scope.ParticipantsForRole(Assistant).ToDictionary(p => p.CharacterId, StringComparer.Ordinal);
         var performers = new List<NativeCraftingParticipant>();
@@ -210,18 +217,29 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         var meal = evidence.Meal(scope, cut, outcome, batchId);
         if (meal is null || !NativeCraftingQuirks.ValidReference(meal.Definition) ||
             evidence.MealDefinitionEligible(scope, cut, outcome, meal.Definition) != true ||
-            meal.QualityProperty is null || meal.SourceProperty is null ||
-            meal.QualityProperty.SourceOccurrenceId != batchId ||
-            meal.SourceProperty.SourceOccurrenceId != cut.SourceOccurrenceId ||
+            !NativeCraftingQuirks.ValidReference(meal.QualityPropertyDefinition) ||
+            !NativeCraftingQuirks.ValidReference(meal.SourcePropertyDefinition) ||
+            meal.QualityPropertyDefinition == meal.SourcePropertyDefinition ||
             meal.OtherProperties is null || meal.Derivations is null)
             return Stop("wild-cooking-meal-definition-unresolved");
 
-        var metadata = new[] { meal.QualityProperty, meal.SourceProperty }.Concat(meal.OtherProperties).ToArray();
+        // Authority supplies the exact property definitions, not the
+        // production result. Derive the immutable outcome and source payloads
+        // from the already resolved native checks and verified cut.
+        var quality = new NativeCraftingProperty("wild-cooking-quality", meal.QualityPropertyDefinition,
+            batchId, NativeCraftingRecipeDefinitionCodec.Encode(outcome));
+        var origin = new NativeCraftingProperty("wild-cooking-source", meal.SourcePropertyDefinition,
+            cut.SourceOccurrenceId, NativeCraftingRecipeDefinitionCodec.Encode(new NativeWildCookingMealSource(
+                cut.Definition, cut.SourceCreatureId, cut.SourceOccurrenceId, cut.Quality, cut.CreatureProficiency,
+                cut.Portions, cut.EvidenceId)));
+        if (meal.OtherProperties.Count > 126 || meal.Derivations.Count > 128)
+            return Stop("wild-cooking-meal-property-limit");
+        var metadata = new[] { quality, origin }.Concat(meal.OtherProperties).ToArray();
         if (metadata.Any(p => p is null ||
             (p.SourceOccurrenceId != batchId && p.SourceOccurrenceId != cut.SourceOccurrenceId) ||
             evidence.MetadataApplicable(scope, cut, outcome, p) != true ||
             source.Product is { } s && s.Properties.Concat(s.Quirks.SelectMany(q => q.Properties)).Any(old =>
-                old.SourceOccurrenceId == p.SourceOccurrenceId && old.Definition == p.Definition)))
+                old.Definition == p.Definition)))
             return Stop("wild-cooking-meal-metadata-unresolved");
 
         var product = new NativeCraftingProduct(batchId, meal.Definition, cut.Portions,
