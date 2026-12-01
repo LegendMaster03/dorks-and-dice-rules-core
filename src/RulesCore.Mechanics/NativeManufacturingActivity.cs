@@ -9,8 +9,13 @@ public sealed record NativeManufacturingWorkWindow(string StageId, long Start, l
 public sealed record NativeManufacturingStageAllocations(
     IReadOnlyList<NativeCraftingMaterialAllocation> Materials,
     IReadOnlyList<NativeCraftingRecipePoolAllocation> Pools);
+/// <summary>Explicit recurring pool cost per stage operating period, counted
+/// from each attempt's accumulated verified work-window duration. Idle gaps
+/// do not count. The author chooses started or completed period billing.</summary>
+public sealed record NativeManufacturingPeriodCost(string StageId, long PeriodDuration,
+    bool ChargeStartedPeriod, NativeCraftingRecipePoolRequirement Cost);
 public sealed record NativeManufacturingStageProgress(string StageId, NativeCraftingWorkAmount Work,
-    long? LastEnd, bool Completed);
+    long? LastEnd, bool Completed, long OperatingDuration = 0);
 public sealed record NativeManufacturingProgress(long? LastEnd, IReadOnlyList<NativeManufacturingStageProgress> Stages);
 
 /// <summary>Root-owned staged Manufacturing. Foundation supplies revisions,
@@ -21,7 +26,7 @@ internal static class NativeManufacturingActivity
     internal const string WindowKey = "manufacturing-work-window";
     internal const string AttendanceKey = "manufacturing-attendance";
     internal const string AllocationKey = "manufacturing-stage-allocations";
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
     internal static IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>> FailureMechanics { get; } =
         new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> { ["terminate"] = [], ["restart-stage"] = [] };
     internal static IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>> RetryMechanics { get; } =
@@ -34,7 +39,7 @@ internal static class NativeManufacturingActivity
             }, StringComparer.Ordinal);
 
     internal static bool ValidStages(NativeCraftingScope scope, NativeCraftingRecipeStageDefinition[] stages,
-        bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools)
+        bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools)
     {
         // Persistent children need parent-owned composed progress, not access
         // to the root's activity snapshot. That contract is not implemented yet.
@@ -52,6 +57,10 @@ internal static class NativeManufacturingActivity
                     p.RecoverySourceId is not null || p.Properties is { Count: > 0 }) == true ||
                 (s.Pools ?? []).Any(p => sessionPools.Any(sp => sp.Id == p.Id))))
             return false;
+        if (periodPools.Any(p => !stages.Any(s => s.Id == p.StageId && s.Work is not null) ||
+                sessionPools.Any(c => c.Id == p.Cost.Id) ||
+                stages.Single(s => s.Id == p.StageId).Pools?.Any(c => c.Id == p.Cost.Id) == true))
+            return false;
         var ids = stages.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         if (scope.Requirements.Any(r =>
             (r.Phase is NativeCraftingRequirementPhase.Stage or NativeCraftingRequirementPhase.Execution &&
@@ -62,6 +71,11 @@ internal static class NativeManufacturingActivity
             return false;
         return true;
     }
+
+    internal static bool ValidPeriodCosts(NativeManufacturingPeriodCost[] costs, NativeCraftingRecipeDefinitionPolicy policy) =>
+        costs.Length <= 128 && costs.All(c => c is not null && NativeCraftingQuirks.Id(c.StageId) &&
+            c.PeriodDuration > 0 && c.Cost is not null && c.Cost.Spell is null) &&
+        policy.ValidatePools(costs.Select(c => c.Cost).ToArray());
 
     private sealed record WorkPlan(NativeCraftingPlanStatus Status, string Issue,
         NativeManufacturingProgress? Progress = null, NativeCraftingRecipeStageDefinition? Stage = null,
@@ -85,7 +99,8 @@ internal static class NativeManufacturingActivity
                 saved is null || saved.Stages is null || saved.LastEnd is null or < 0 ||
                 saved.Stages.Count > stages.Length ||
                 saved.Stages.Any(p => p is null || p.Work is null || p.LastEnd is null or < 0 ||
-                    p.LastEnd > saved.LastEnd || !stages.Any(s => s.Id == p.StageId)) ||
+                    p.LastEnd > saved.LastEnd || p.OperatingDuration < 0 || p.OperatingDuration > p.LastEnd ||
+                    p.Work.Elapsed > p.OperatingDuration || !stages.Any(s => s.Id == p.StageId)) ||
                 saved.Stages.Select(p => p.StageId).Distinct(StringComparer.Ordinal).Count() != saved.Stages.Count)
                 return Fail("manufacturing-progress-invalid");
             progress = saved;
@@ -166,9 +181,12 @@ internal static class NativeManufacturingActivity
             nextWork = Zero;
             complete = true;
         }
+        var duration = window.End - window.Start;
+        var priorDuration = prior?.OperatingDuration ?? 0;
+        if (duration > long.MaxValue - priorDuration) return Fail("manufacturing-duration-overflow");
         var updated = new NativeManufacturingProgress(window.End,
             [.. progress.Stages.Where(p => p.StageId != selected.Id),
-                new(selected.Id, nextWork, window.End, complete)]);
+                new(selected.Id, nextWork, window.End, complete, priorDuration + duration)]);
         var terminal = complete && updated.Stages.Count == stages.Length && updated.Stages.All(p => p.Completed);
         var hasFinal = selected.Products?.Any(p => p.Kind == NativeCraftingProductKind.Final) == true;
         if (complete && !terminal && hasFinal && !partialBatches) return Fail("manufacturing-partial-batch-not-authorized");
@@ -181,10 +199,24 @@ internal static class NativeManufacturingActivity
 
     private static IReadOnlyList<NativeCraftingMaterialRequirement> DueMaterials(WorkPlan work) =>
         work.StageCompleted ? work.Stage!.Materials ?? [] : [];
-    private static NativeCraftingRecipePoolRequirement[] DuePools(WorkPlan work,
-        NativeCraftingRecipePoolRequirement[] sessionPools) =>
-        (work.Stage!.Work is not null ? sessionPools : [])
-            .Concat(work.StageCompleted ? work.Stage.Pools ?? [] : []).ToArray();
+    private static NativeCraftingRecipePoolRequirement[]? DuePools(WorkPlan work,
+        NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools)
+    {
+        var result = (work.Stage!.Work is not null ? sessionPools : [])
+            .Concat(work.StageCompleted ? work.Stage.Pools ?? [] : []).ToList();
+        var end = work.Progress!.Stages.Single(p => p.StageId == work.Stage.Id).OperatingDuration;
+        var start = end - (work.Window!.End - work.Window.Start);
+        foreach (var schedule in periodPools.Where(p => p.StageId == work.Stage.Id))
+        {
+            long Count(long duration) => duration / schedule.PeriodDuration +
+                (schedule.ChargeStartedPeriod && duration % schedule.PeriodDuration != 0 ? 1 : 0);
+            var periods = Count(end) - Count(start);
+            if (periods < 0 || periods > int.MaxValue / schedule.Cost.Amount) return null;
+            if (periods > 0)
+                result.Add(schedule.Cost with { Amount = checked((int)periods * schedule.Cost.Amount) });
+        }
+        return result.Count <= 128 ? result.ToArray() : null;
+    }
 
     private static (string Occurrence, NativeCraftingInputBinding Binding) AllocationBinding(NativeCraftingScope scope,
         WorkPlan work, IReadOnlyList<NativeCraftingMaterialRequirement> materialRequirements,
@@ -235,13 +267,14 @@ internal static class NativeManufacturingActivity
 
     internal static IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope,
         NativeCraftingRecipeDefinitionPolicy policy, NativeCraftingRecipeStageDefinition[] stages, bool partialBatches,
-        NativeCraftingRecipePoolRequirement[] sessionPools, string? activityAbility)
+        NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools, string? activityAbility)
     {
         var work = EvaluateWork(scope, stages, partialBatches, true);
         if (work.Status == NativeCraftingPlanStatus.Resolved && work.StageCompleted && work.Stage?.Checks is { Count: 1 })
         {
             var materials = DueMaterials(work);
-            var pools = DuePools(work, sessionPools);
+            var pools = DuePools(work, sessionPools, periodPools);
+            if (pools is null) return Checkpoints(scope, work with { Status = NativeCraftingPlanStatus.Unresolved });
             var allocationEvent = work.WindowEvent!;
             if (materials.Count != 0 || pools.Length != 0)
             {
@@ -262,7 +295,7 @@ internal static class NativeManufacturingActivity
 
     internal static NativeCraftingStep Resolve(NativeCraftingScope scope, NativeCraftingRecipeDefinitionPolicy policy,
         NativeCraftingRecipeStageDefinition[] stages, bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools,
-        string? activityAbility, Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration)
+        NativeManufacturingPeriodCost[] periodPools, string? activityAbility, Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration)
     {
         NativeCraftingStep Fail(string issue, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(status, issue, [], [], []);
@@ -279,7 +312,8 @@ internal static class NativeManufacturingActivity
         // Session pools are explicitly authored per resolved work window; no
         // rate or calendar period is inferred. All costs are claimed atomically.
         var materialRequirements = DueMaterials(work);
-        var poolRequirements = DuePools(work, sessionPools);
+        var poolRequirements = DuePools(work, sessionPools, periodPools);
+        if (poolRequirements is null) return Fail("manufacturing-period-cost-overflow");
         var allocationEvent = eventId;
         NativeCraftingMaterialPlan materials = new(NativeCraftingPlanStatus.Resolved, [], [], []);
         NativeCraftingRecipePoolPlan pools = new(NativeCraftingPlanStatus.Resolved, []);
