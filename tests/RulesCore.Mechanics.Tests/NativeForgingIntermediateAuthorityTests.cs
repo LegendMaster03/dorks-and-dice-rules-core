@@ -53,11 +53,18 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     [InlineData("destination-conflict")]
     [InlineData("destination-required-physical")]
     [InlineData("duplicate-ordinary-property")]
+    [InlineData("duplicate-transformation")]
+    [InlineData("stale-transformation")]
+    [InlineData("lost-physical-quirk")]
+    [InlineData("concurrent-magic-retry")]
+    [InlineData("concurrent-physical-retry")]
     public void NativeForgingAddsMagicWithoutInventingHolding(string scenario)
     {
         var useNativeForging = scenario != "legacy-target";
         var catastrophe = scenario.StartsWith("magic-catastrophe-", StringComparison.Ordinal);
         var concurrent = scenario.StartsWith("concurrent-", StringComparison.Ordinal);
+        var retryMagic = scenario == "concurrent-magic-retry";
+        var retryPhysical = scenario == "concurrent-physical-retry";
         var physicalTimed = scenario == "persistent-physical" || concurrent;
         var magicTimed = scenario is "persistent-magic" or "abandon-preserve" or "abandon-destroy" || concurrent;
         var physicalDuration = scenario == "concurrent-physical-longer" ? 6 : 4;
@@ -106,7 +113,9 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             physicalRecipe = physicalRecipe with { Parameters = new Dictionary<string, JsonElement> {
                 ["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
                     new("forge", [], Work: new(physicalDuration, physicalDuration), Materials: physicalMaterials!,
-                        Products: physicalProducts!, Checks: [check], Attendance: new("crafter", 1))
+                        Products: physicalProducts!, Checks: [check], Attendance: new("crafter", 1),
+                        Failure: retryPhysical ? new("restart-stage") : null,
+                        Retry: retryPhysical ? new("fresh-attempt") : null)
                 })
             }};
         }
@@ -119,7 +128,10 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             CreatorSpell: duplicateProperty ? Ref("spell") : null,
             Transformation: new(NativeCraftingQuirkTransformation.AuthorizedAddition, item),
             Stages: magicTimed ? [new("ritual", [], new(magicalDuration, magicalDuration),
-                [new("period-fuel", "crafter", "fuel", 1)])] : null);
+                [new("period-fuel", "crafter", "fuel", 1)],
+                Check: retryMagic ? new("skill.demo", 19, [ability!]) : null,
+                FailedCheckDisposition: retryMagic ? NativeEnchantingFailedCheckDisposition.ConsumePeriodCostsAndRestartStage :
+                    NativeEnchantingFailedCheckDisposition.RejectWithoutConsequences)] : null);
         var selection = new NativeEnchantingSelection([new("essence", "essence-use", "essence", 1)], [],
             scenario == "wrong-ability" ? "wisdom" : ability!, "forge-context");
         var magicalRecipe = new NativeCraftingRecipe(Ref("magical-recipe"), "enchanting", [],
@@ -151,7 +163,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
             participants,
             new Dictionary<string, NativeCraftingHolding> {
-                ["material"] = new("material", material, 1), ["essence"] = new("essence", essence, 1)
+                ["material"] = new("material", material, retryPhysical ? 2 : 1), ["essence"] = new("essence", essence, 1)
             }, new HashSet<Guid>(), [new("crafter", "actor")],
             ActivityId: persistent ? "forging-activity" : null,
             ResourcePools: magicTimed ? [new("actor", new("fuel", 3, 3, "none"), "fuel-proof")] : null,
@@ -160,9 +172,12 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         var root = new ExistingHoldingTargetFixture(physicalRecipe.Reference, magicalRecipe.Reference, selection);
         var quality = new NativeManufacturingQuirkConfiguration(new("manufacturing-quality", "manufacturing", "physical", 3, 3),
             [physicalRule, magicalRule]);
+        var magicHandler = new NativeEnchantingProcedure([physicalRule, magicalRule]);
+        INativeCraftingProcedure enchanting = scenario is "duplicate-transformation" or "stale-transformation" or "lost-physical-quirk"
+            ? new AdversarialTransformationFixture(magicHandler, scenario) : magicHandler;
         var framework = new NativeCraftingFramework(_catalog, authority, [
             useNativeForging ? (INativeCraftingProcedure)new NativeForgingProcedure() : root,
-            new NativeManufacturingProcedure(_ => quality), new NativeEnchantingProcedure([physicalRule, magicalRule])
+            new NativeManufacturingProcedure(_ => quality), enchanting
         ]);
         var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, Guid.NewGuid(),
             new("forging", rootRecipe.Reference), ActivityId: persistent ? "forging-activity" : null,
@@ -202,12 +217,14 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                             [new("material", "material-use", "material", 1)], [])),
                         "enchanting-window" or "forging-abandonment" => JsonSerializer.SerializeToElement(true),
                         "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(
-                            operation.Selection.Definition == Ref("physical-rework") ? 20 : physicalCatastrophe ? 1 : 15)),
+                            operation.Selection.Definition == Ref("physical-rework") ? 20 :
+                            physicalCatastrophe || (retryPhysical && start == 2) ? 1 : 15)),
                         "manufacturing-rework-target" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingReworkSelection("target", 3)),
                         "creator-spell-values" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingCreatorSpellValues(12, 7)),
                         "manufacturing-quirk" => JsonSerializer.SerializeToElement(1),
                         "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal,
-                            operation.Selection.Definition == Ref("magic-rework") ? 15 : catastrophe ? 1 : 20)),
+                            operation.Selection.Definition == Ref("magic-rework") ? 15 :
+                            catastrophe || (retryMagic && input.OccurrenceId == "period-first") ? 1 : 20)),
                         "quirk-roll" => JsonSerializer.SerializeToElement(1),
                         "qualification-fact" => JsonSerializer.SerializeToElement(!(input.InvocationId == "magic" &&
                             ((scenario == "deny-knowledge" && binding?.Context?.RequirementId == "recipe-knowledge") ||
@@ -281,7 +298,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         {
             // Opposite invocation orders both work. The first physical and
             // magical work share game-time origin, not operation timestamps.
-            var magicFirst = scenario == "concurrent-physical-longer";
+            var magicFirst = scenario is "concurrent-physical-longer" or "concurrent-physical-retry";
             var gap = scenario == "concurrent-interrupted" ? 2 : 0;
             if (magicFirst)
             {
@@ -326,6 +343,17 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             plan = Run(request, 2 + gap, physicalDuration + gap);
             Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
             Assert.Empty(plan.Products);
+            if (retryPhysical)
+            {
+                Assert.Equal("manufacturing-stage-restart-required", plan.Outcome);
+                Assert.Empty(plan.NextActivity!.Intermediates);
+                Assert.Single(plan.Resources);
+                Commit(plan);
+                AssertNoCommit(MagicTerminal("physical-retry-incomplete"));
+                plan = Run(request, physicalDuration, 2 * physicalDuration);
+                Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+                Assert.Empty(plan.Products);
+            }
             var stock = Assert.Single(plan.NextActivity!.Intermediates);
             Assert.Single(plan.Resources);
             Commit(plan);
@@ -338,15 +366,26 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 Assert.Equal(stock.Product.ProductId, Assert.Single(plan.NextActivity!.Intermediates).Product.ProductId);
                 Assert.Equal(1, Assert.Single(plan.PoolChanges!).Change.Current);
                 Commit(plan);
+                if (retryMagic)
+                {
+                    AssertNoCommit(MagicTerminal("magic-retry-incomplete"));
+                    plan = MagicWindow("third", magicalDuration, magicalDuration + 2);
+                    Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+                    Assert.Empty(plan.Products);
+                    Assert.Equal(0, Assert.Single(plan.PoolChanges!).Change.Current);
+                    Commit(plan);
+                }
             }
             plan = MagicTerminal("finish");
             Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
             Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeForgingProgress>(plan.NextActivity!.Progress, out var progress));
             Assert.Equal(0L, progress!.MagicFirstStart);
             Assert.Equal(0L, progress.PhysicalChild!.Progress!.FirstStart);
-            Assert.Equal((long)(physicalDuration + gap), progress.PhysicalChild.Progress.LastEnd);
-            Assert.Equal((long)(magicalDuration + gap), progress.EnchantingChildren["magic"].Progress.Cursor);
-            Assert.Equal((long)(Math.Max(physicalDuration, magicalDuration) + gap),
+            var physicalEnd = retryPhysical ? 2 * physicalDuration : physicalDuration + gap;
+            var magicalEnd = retryMagic ? magicalDuration + 2 : magicalDuration + gap;
+            Assert.Equal((long)physicalEnd, progress.PhysicalChild.Progress.LastEnd);
+            Assert.Equal((long)magicalEnd, progress.EnchantingChildren["magic"].Progress.Cursor);
+            Assert.Equal((long)Math.Max(physicalEnd, magicalEnd),
                 Math.Max(progress.PhysicalChild.Progress.LastEnd!.Value, progress.EnchantingChildren["magic"].Progress.Cursor!.Value));
             Assert.Empty(plan.PoolChanges ?? []);
         }
@@ -417,7 +456,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         }
         if (scenario is "wrong-ability" or "deny-target" or "deny-knowledge" or "deny-capability" or
             "reused-event" or "physical-catastrophe-unresolved" or "magic-catastrophe-unresolved" or
-            "destination-conflict" or "duplicate-ordinary-property")
+            "destination-conflict" or "duplicate-ordinary-property" or "duplicate-transformation" or
+            "stale-transformation" or "lost-physical-quirk")
         {
             Assert.True(plan.Status == (scenario is "deny-target" or "deny-knowledge" or "deny-capability"
                 ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved), plan.Outcome);
@@ -501,7 +541,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             Assert.Equal(after.Quirks, award.Quirks);
             Assert.Equal(after.ProductionReceipts, award.ProductionReceipts);
             Assert.Equal(NativeCraftingProductKind.Final, award.Kind);
-            Assert.Equal(2, committedResources.Count + plan.Resources.Count);
+            Assert.Equal(retryPhysical ? 3 : 2, committedResources.Count + plan.Resources.Count);
             Assert.Equal(1L, Assert.Single(plan.IntermediateUses!).Quantity);
             Assert.Empty(plan.ItemChanges!);
             Assert.Empty(authority.Context.ExistingItems ?? []);
@@ -648,6 +688,38 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 new Dictionary<string, JsonElement> {
                     ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(attemptedSelection)
                 }));
+        }
+    }
+
+    // Test-only fault injection after the actual Enchanting resolver. No
+    // parallel resolver or synthesized successful receipt is used.
+    private sealed class AdversarialTransformationFixture(NativeEnchantingProcedure actual, string scenario)
+        : INativeCraftingProcedure
+    {
+        public NativeCraftingProcedureDescriptor Descriptor => actual.Descriptor;
+        public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) => actual.DetermineExecution(scope);
+        public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
+            actual.PlanRequirements(scope);
+        public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
+            NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
+            NativeCraftingRequirementOccurrenceContext occurrence) =>
+            actual.EvaluateRequirement(scope, requirement, participants, occurrence);
+        public NativeCraftingStep Resolve(NativeCraftingScope scope)
+        {
+            var step = actual.Resolve(scope);
+            if (step.Status != NativeCraftingPlanStatus.Resolved || step.IntermediateChanges is not { Count: 1 } changes)
+                return step;
+            var change = changes[0];
+            return scenario switch {
+                "duplicate-transformation" => step with { IntermediateChanges = [change, change] },
+                "stale-transformation" => step with { IntermediateChanges = [change with {
+                    Expected = change.Expected with { Product = change.Expected.Product with { Properties = [] } }
+                }] },
+                "lost-physical-quirk" => step with { IntermediateChanges = [change with {
+                    Result = change.Result with { Quirks = change.Result.Quirks.Where(q => q.OriginKind != "manufacturing").ToArray() }
+                }] },
+                _ => step
+            };
         }
     }
 
