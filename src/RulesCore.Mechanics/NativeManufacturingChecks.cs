@@ -49,6 +49,35 @@ internal static class NativeManufacturingChecks
         "disadvantage" => NativeRollMode.Disadvantage, "emphasis" => NativeRollMode.Emphasis, _ => null
     };
 
+    internal static string? ResolveAssociatedAbility(RulesCore.Content.NativeCatalogSnapshot catalog,
+        NativeCraftingRecipeCheckDefinition check, string? activityAbility)
+    {
+        if (check.InputKey != CheckKey || check.Mechanic.Key != Mechanic) return null;
+        var parameters = NativeCraftingRecipeParameters.Resolve(check.Mechanic.Parameters, null, Schemas[Mechanic]);
+        if (!parameters.Resolved) return null;
+        var values = parameters.Values;
+        var competency = values["competency"].GetString()!;
+        if (!catalog.TryGetById(competency, out var rule) || rule?.Category != "competency")
+            return null;
+
+        // An associated ability is a default only when exactly one is
+        // available; multiple associated abilities require an explicit task
+        // selection. An unassociated activity ability requires express policy.
+        if (!rule.Definition.TryGetProperty("associatedAbilities", out var associated) ||
+            associated.ValueKind != JsonValueKind.Array ||
+            associated.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String || !Ability(v.GetString())))
+            return null;
+        var abilities = associated.EnumerateArray().Select(v => v.GetString()!).Distinct(StringComparer.Ordinal).ToArray();
+        var allowOverride = values["allowAbilityOverride"].GetBoolean();
+        if (activityAbility is not null && !allowOverride) return null;
+        var authoredAbility = values.TryGetValue("ability", out var authored) ? authored.GetString() : null;
+        var ability = activityAbility ?? authoredAbility ?? (abilities.Length == 1 ? abilities[0] : null);
+        if (!Ability(ability) || (!abilities.Contains(ability!, StringComparer.Ordinal) && !allowOverride))
+            return null;
+
+        return ability;
+    }
+
     internal sealed record Result(NativeCraftingPlanStatus Status, string Reason,
         NativeCraftingOutcome? Outcome = null, NativeCraftingInputBinding? Performer = null,
         IReadOnlyList<NativeCraftingInput>? Inputs = null);
@@ -61,23 +90,8 @@ internal static class NativeManufacturingChecks
         if (parameters is null || check.InputKey != CheckKey) return Fail("manufacturing-check-definition-unresolved");
         var values = parameters.Values;
         var competency = values["competency"].GetString()!;
-        if (!scope.Catalog.TryGetById(competency, out var rule) || rule?.Category != "competency")
-            return Fail("manufacturing-competency-unresolved");
-
-        // An associated ability is a default only when exactly one is
-        // available; multiple associated abilities require an explicit task
-        // selection. An unassociated activity ability requires express policy.
-        if (!rule.Definition.TryGetProperty("associatedAbilities", out var associated) ||
-            associated.ValueKind != JsonValueKind.Array ||
-            associated.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String || !Ability(v.GetString())))
-            return Fail("manufacturing-associated-abilities-unresolved");
-        var abilities = associated.EnumerateArray().Select(v => v.GetString()!).Distinct(StringComparer.Ordinal).ToArray();
-        var allowOverride = values["allowAbilityOverride"].GetBoolean();
-        if (activityAbility is not null && !allowOverride) return Fail("manufacturing-ability-override-not-authorized");
-        var authoredAbility = values.TryGetValue("ability", out var authored) ? authored.GetString() : null;
-        var ability = activityAbility ?? authoredAbility ?? (abilities.Length == 1 ? abilities[0] : null);
-        if (!Ability(ability) || (!abilities.Contains(ability!, StringComparer.Ordinal) && !allowOverride))
-            return Fail("manufacturing-ability-unresolved");
+        var ability = ResolveAssociatedAbility(scope.Catalog, check, activityAbility);
+        if (ability is null) return Fail("manufacturing-ability-unresolved");
 
         var actors = scope.ParticipantsForRole(check.ParticipantRole);
         if (check.ContributionKey is { } contribution)
