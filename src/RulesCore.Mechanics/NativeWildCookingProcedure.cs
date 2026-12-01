@@ -208,9 +208,22 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         {
             var actor = performers[i - 1];
             var key = "check-" + i;
-            var binding = new NativeCraftingInputBinding(Cook, actor.CharacterId, key);
-            var input = scope.GetInput(CheckInput, key, binding);
-            if (input is null) return Pending(CheckInput, "check", key, binding);
+            var mechanical = JsonSerializer.SerializeToElement(new {
+                procedure = ProcedureId, cutHoldingId = cut.HoldingId,
+                cutOccurrenceId = cut.SourceOccurrenceId, baseDc, check = key,
+                windowEventId = windowInput.EventId ?? windowInput.EvidenceId,
+                windowStart = window.Start, windowEnd = window.End
+            });
+            var binding = NativeCraftingCheckEvidence.Binding(scope, Cook, actor.CharacterId, key, mechanical);
+            if (binding is null) return Stop("wild-cooking-check-assignment-unresolved");
+            var input = NativeCraftingCheckEvidence.Claim(scope, CheckInput, key, binding);
+            if (input is null)
+            {
+                if (scope.InputOccurrences(CheckInput).Any(x => x.OccurrenceId == key))
+                    return Stop("wild-cooking-check-evidence-mismatch");
+                return new(NativeCraftingPlanStatus.NeedsInput, "wild-cooking-evidence-required", [], [],
+                    [NativeCraftingCheckEvidence.Request(CheckInput, key, binding)]);
+            }
             if (input.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
                 (input.EventId ?? input.EvidenceId) == cut.Receipt.Check.EventId ||
                 !NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingRoll>(input.Value, out var roll) ||
