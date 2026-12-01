@@ -1,5 +1,8 @@
 # Recipe Cooking — catalog, consumer and integration handoff
 
+> Consolidated integration status: [D/E/G integration and acceptance worklist](crafting-framework-deg-integration-acceptance-20261130.md) supersedes the historical I-02/Q-01 adapter and coordination descriptions below. These workstream records describe their original revisions, not the current consolidated candidate. Final independent acceptance remains outstanding.
+
+
 Scope: Workstream G. Reviewed first-party native catalog on baseline 847a4fce61122ec1d4b3e734b84f1a7f2a710659 and Cooking development candidate 2d881ea82fd0d8dc9ebaf7702b6fadb974968c62. Not an acceptance decision. The item catalog remains unchanged.
 
 ## Catalog reconciliation

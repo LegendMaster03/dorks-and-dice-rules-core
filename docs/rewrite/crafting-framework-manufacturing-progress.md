@@ -1,5 +1,8 @@
 # Manufacturing workstream D — incremental implementation and handoff
 
+> Consolidated integration status: [D/E/G integration and acceptance worklist](crafting-framework-deg-integration-acceptance-20261130.md) supersedes the historical I-02/Q-01 adapter and coordination descriptions below. These workstream records describe their original revisions, not the current consolidated candidate. Final independent acceptance remains outstanding.
+
+
 Baseline: `847a4fce61122ec1d4b3e734b84f1a7f2a710659`; Foundation v7. Draft PR #247. This is an incomplete in-process implementation, not a merge candidate, production registration, deployed capability, or persistence integration.
 
 ## Implemented increments D-01 through D-05 and initial D-06
