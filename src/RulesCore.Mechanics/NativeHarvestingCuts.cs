@@ -5,9 +5,15 @@ namespace RulesCore.Mechanics;
 public enum NativeMonsterCutQuality { Basic, Prime }
 public enum NativeHarvestedCharacteristicKind { Movement, Resistance, Immunity, Sense }
 
-// These are effective, independently authenticated source-occurrence facts.
-// Null means unavailable; an empty collection is a verified absence. Do not
-// interpret source-shaped attack text or inherited type defaults as proof.
+// Receipt snapshot only, never a creature characteristic definition or
+// resolver. The authority obtains these effective occurrence facts from
+// existing native creature/character projections and verified state.
+// Null means unavailable; an empty collection is a verified absence.
+// Only independently verified unconditional characteristics may be offered
+// for transfer here. Do not flatten conditional grants, inherited defaults,
+// preview-only Origin results, or source-shaped attack text into active facts.
+// Value is speed/range/passive score, or the actual resistance percentage;
+// immunity remains a distinct effective fact (not inferred from a type).
 public sealed record NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind Kind,
     string Key, int? Value = null);
 public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
@@ -17,8 +23,7 @@ public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
 {
     public static bool Valid(NativeHarvestingCutFacts? facts) =>
         facts is null || ((facts.ChallengeRating is null || NativeCraftingQuirks.Id(facts.ChallengeRating)) &&
-        (facts.HitDieSides is null or 4 or 6 or 8 or 10 or 12 or 20) &&
-        (facts.ConstitutionModifier is null or >= -5 and <= 10) &&
+        (facts.HitDieSides is null or > 0) &&
         (facts.DamageTypes is null || (facts.DamageTypes.Count <= 64 &&
             facts.DamageTypes.All(NativeCraftingQuirks.Id) &&
             facts.DamageTypes.Distinct(StringComparer.Ordinal).Count() == facts.DamageTypes.Count)) &&
@@ -31,38 +36,14 @@ public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
         {
             NativeHarvestedCharacteristicKind.Movement =>
                 value.Key is ("walk" or "burrow" or "climb" or "fly" or "swim") && value.Value is > 0,
-            NativeHarvestedCharacteristicKind.Resistance or NativeHarvestedCharacteristicKind.Immunity =>
+            NativeHarvestedCharacteristicKind.Resistance =>
+                value.Value is > 0 and < 100,
+            NativeHarvestedCharacteristicKind.Immunity =>
                 value.Value is null,
             NativeHarvestedCharacteristicKind.Sense =>
                 value.Key == "passive-perception" ? value.Value is >= 0 : value.Value is null or > 0,
             _ => false
         });
-
-    /// <summary>Read the existing preliminary native bestiary projection
-    /// for the exact current definition. These are base-definition facts,
-    /// not independently authenticated effective occurrence characteristics.
-    /// A trusted authority must reconcile occurrence overrides and supply
-    /// verified damage, resistance/immunity and sense facts separately.
-    /// Never interpret imported attack text or damage tags as proof.</summary>
-    public static NativeHarvestingCutFacts? FromNativeDefinition(NativeCatalogSnapshot catalog,
-        NativeCraftingReference reference)
-    {
-        if (!NativeCraftingQuirks.ValidReference(reference) || reference.SourceId != catalog.RulesetId ||
-            reference.Revision != catalog.Fingerprint) return null;
-        var projected = new NativeCreatureProjector(catalog).Project(reference.DefinitionId);
-        if (projected.Status is not ("partial" or "resolved")) return null;
-        var movement = new List<NativeHarvestedCharacteristic>();
-        foreach (var mode in new[] { "walk", "burrow", "climb", "fly", "swim" })
-            if (projected.Values.TryGetValue("movement." + mode, out var value) &&
-                value.Status == "resolved" && value.Value is int feet && feet > 0)
-                movement.Add(new(NativeHarvestedCharacteristicKind.Movement, mode, feet));
-        int? constitution = projected.Values.TryGetValue("ability.constitution.modifier", out var modifier) &&
-            modifier.Status == "resolved" && modifier.Value is int bonus ? bonus : null;
-        // The existing projection does not expose a normalized effective
-        // Hit Die size. Never infer it from creature taxonomy or HP formula.
-        return new(projected.ChallengeRating, null, Array.AsReadOnly(movement.ToArray()),
-            ConstitutionModifier: constitution);
-    }
 
     internal NativeHarvestingCutFacts Snapshot() => this with {
         DamageTypes = DamageTypes is null ? null : Array.AsReadOnly(DamageTypes.ToArray()),
@@ -155,7 +136,8 @@ public static class NativeHarvestingCuts
             context.Source.CreatureOccurrenceId != request.CreatureOccurrenceId ||
             context.Actor is not { } actor || actor.CharacterId != request.CharacterId ||
             actor.StateRevision != request.CharacterRevision || !Id(actor.EvidenceId) ||
-            actor.Character.RulesetId != request.RulesetId || actor.Character.Fingerprint != request.Fingerprint ||
+            actor.Character is null || actor.Character.RulesetId != request.RulesetId ||
+            actor.Character.Fingerprint != request.Fingerprint ||
             NativeWildCookingCatalog.Cut(catalog) is not { } cutDefinition ||
             context.CutDefinition != cutDefinition || !Id(context.CutOccurrenceId) ||
             !Id(context.EvidenceId) || !CheckValid(context.Check) || context.Check.EventId != request.CheckEventId)
