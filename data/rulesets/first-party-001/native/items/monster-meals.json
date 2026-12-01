@@ -22,7 +22,8 @@
     "quantityUnit": "portion",
     "catalogReferences": [
       "item-property.monster-meal-quality",
-      "item-property.monster-meal-source"
+      "item-property.monster-meal-source",
+      "item-property.monster-meal-benefits"
     ],
     "status": "production-metadata-only"
   },
@@ -40,6 +41,49 @@
     "kind": "item-property",
     "propertyScope": "batch",
     "valueContract": "NativeWildCookingMealSource",
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-benefits",
+    "name": "Monster Meal Benefits",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "valueContract": "NativeWildCookingMealBenefits",
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-plant",
+    "name": "Plant Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.plant",
+    "catalogReferences": [
+      "creature-type.plant"
+    ],
+    "benefitPolicy": {
+      "kind": "temporary-hit-points",
+      "trigger": "consumer-turn-start",
+      "dice": {
+        "count": 1,
+        "sides": 4
+      }
+    },
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-type-fey",
+    "name": "Fey Monster Meal Benefit",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "creatureTypeId": "creature-type.fey",
+    "catalogReferences": [
+      "creature-type.fey"
+    ],
+    "benefitPolicy": {
+      "kind": "conditional-protection",
+      "charmSaveMode": "advantage",
+      "magicalSleepProtection": true
+    },
     "status": "production-metadata-only"
   }
 ]
