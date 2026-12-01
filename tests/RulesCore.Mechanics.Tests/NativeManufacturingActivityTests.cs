@@ -463,6 +463,69 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(Ref("byproduct"), Assert.Single(third.Products).Definition);
     }
 
+    [Theory]
+    [InlineData("preserve")]
+    [InlineData("destroy")]
+    [InlineData("unlisted")]
+    public void AbandonmentRequiresExplicitDispositionAndDoesNotRepublishCompletedAwards(string disposition)
+    {
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        parameters["abandonment"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingAbandonmentPolicy(
+            disposition == "preserve" ? [Ref("metal")] : [],
+            disposition == "destroy" ? [Ref("metal")] : []));
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        // Cannot abandon an activity that has not begun.
+        _authority.Context = _authority.Context with { Configuration = new Dictionary<string, JsonElement> {
+            ["activity-action"] = JsonSerializer.SerializeToElement("abandon")
+        } };
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+        _authority.Context = _authority.Context with { Configuration = null };
+        Window("refine", 0, 4);
+        Attendance(0, 4);
+        Allocate([new("ore", "ore", "ore", 2)], [
+            new("session-fuel", "fuel", "character", 1), new("finish-fuel", "finish", "character", 2)
+        ]);
+        var batch = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, batch.Status);
+        var source = Assert.Single(batch.NextActivity!.Intermediates);
+        Assert.Equal(Ref("byproduct"), Assert.Single(batch.Products).Definition);
+        Commit(batch);
+        _authority.Context = _authority.Context with { Configuration = new Dictionary<string, JsonElement> {
+            ["activity-action"] = JsonSerializer.SerializeToElement("abandon")
+        } };
+        var pending = Resolve();
+        if (disposition == "unlisted")
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, pending.Status);
+            Assert.Null(pending.NextActivity);
+            Assert.Empty(pending.Products);
+            Assert.Empty(pending.Resources);
+            return;
+        }
+        var input = Assert.Single(pending.RequiredInputs);
+        Assert.Equal("root/manufacturing-abandonment", input.Key);
+        Supply(pending, input, JsonSerializer.SerializeToElement(true), NativeCraftingInputOrigin.VerifiedChoice);
+        var final = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, final.Status);
+        Assert.Equal("abandoned", final.NextActivity!.Lifecycle);
+        Assert.Empty(final.NextActivity.Intermediates);
+        Assert.Empty(final.Resources);
+        Assert.Empty(final.PoolChanges!);
+        Assert.DoesNotContain(final.Products, p => p.Definition == Ref("byproduct"));
+        Assert.Single(final.IntermediateUses!);
+        if (disposition == "preserve")
+        {
+            var product = Assert.Single(final.Products);
+            Assert.Equal(source.Product.Definition, product.Definition);
+            Assert.Equal(source.Product.Quantity, product.Quantity);
+            Assert.Equal(NativeCraftingProductKind.Final, product.Kind);
+            Assert.NotEqual(source.Product.ProductId, product.ProductId);
+        }
+        else Assert.Empty(final.Products);
+        Commit(final);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
     private sealed class Authority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe) : INativeCraftingAuthority
     {
