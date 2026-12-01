@@ -3,7 +3,6 @@ using System.Text.Json;
 namespace RulesCore.Mechanics;
 
 public enum NativeWildCookingQuality { NoBeneficialMeal, Standard, Enhanced }
-public enum NativeWildCookingCutQuality { Basic, Prime }
 
 public sealed record NativeWildCookingCheck(string CharacterId, string MechanicId, int SelectedDie,
     int Total, int Dc);
@@ -19,8 +18,7 @@ public static class NativeWildCookingPolicy
     public const string CookingCompetency = "competency.cooking";
 
     public static int? BaseDc(int creatureProficiency) =>
-        creatureProficiency >= 0 && creatureProficiency <= (int.MaxValue - 8) / 2
-            ? 8 + 2 * creatureProficiency : null;
+        NativeHarvestingCuts.BaseDc(creatureProficiency);
 
     public static NativeWildCookingOutcome? Resolve(IReadOnlyList<NativeWildCookingCheck> checks)
     {
@@ -37,9 +35,19 @@ public static class NativeWildCookingPolicy
 
 // Harvesting owns the preparation, quantity and quality of this exact cut.
 // Portion entitlement is certified by that procedure, not by a name or CR.
-public sealed record NativeWildCookingCut(string HoldingId, NativeCraftingReference Definition,
-    string SourceCreatureId, string SourceOccurrenceId, NativeWildCookingCutQuality Quality,
-    int CreatureProficiency, int Portions, string EvidenceId, bool Eligible);
+// The trusted adapter must reload an independently committed Harvesting
+// receipt and authenticate its exclusive current holding association.
+// A candidate preparation plan or client-returned receipt is not authority.
+public sealed record NativeWildCookingCut(string HoldingId, NativeHarvestingCutReceipt Receipt,
+    string EvidenceId, bool Eligible)
+{
+    public NativeCraftingReference Definition => Receipt.Definition;
+    public string SourceCreatureId => Receipt.Source.CreatureDefinition.DefinitionId;
+    public string SourceOccurrenceId => Receipt.CutOccurrenceId;
+    public NativeMonsterCutQuality Quality => Receipt.Quality;
+    public int CreatureProficiency => Receipt.Source.ProficiencyBonus;
+    public int Portions => Receipt.Portions;
+}
 public sealed record NativeWildCookingWindow(DateTimeOffset Start, DateTimeOffset End);
 public sealed record NativeWildCookingRoll(string MechanicId, string Ability, NativeRollMode Mode,
     int First, int? Second, int Dc, int AdditionalModifier = 0);
@@ -81,8 +89,9 @@ public interface INativeWildCookingEvidence
 
 public sealed record NativeWildCookingWindowContext(NativeCraftingVerifiedInput Evidence, NativeWildCookingWindow Window);
 public sealed record NativeWildCookingMealSource(NativeCraftingReference CutDefinition,
-    string SourceCreatureId, string SourceOccurrenceId, NativeWildCookingCutQuality CutQuality,
-    int CreatureProficiency, int PortionEntitlement, string HarvestEvidenceId);
+    string SourceCreatureId, string SourceOccurrenceId, NativeMonsterCutQuality CutQuality,
+    int CreatureProficiency, int PortionEntitlement, string HarvestEvidenceId,
+    NativeHarvestingCutReceipt HarvestReceipt);
 
 /// <summary>Direct native Wild Cooking. This first execution slice resolves a
 /// verified completed one-hour window as one atomic Foundation operation.
@@ -154,14 +163,17 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
             cutInput.Value.GetString() is not { } selectedHolding)
             return Stop("wild-cooking-invalid-cut-selection");
         var cut = evidence.Cut(scope, cutInput);
-        if (cut is null || cut.HoldingId != selectedHolding ||
-            !NativeCraftingQuirks.Id(cut.HoldingId) || !NativeCraftingQuirks.ValidReference(cut.Definition) ||
-            !NativeCraftingQuirks.Id(cut.SourceCreatureId) || !NativeCraftingQuirks.Id(cut.SourceOccurrenceId) ||
-            !NativeCraftingQuirks.Id(cut.EvidenceId) || !Enum.IsDefined(cut.Quality) ||
+        if (cut is null || cut.HoldingId != selectedHolding || !NativeHarvestingCuts.Valid(cut.Receipt) ||
+            !NativeCraftingQuirks.Id(cut.HoldingId) || !NativeCraftingQuirks.Id(cut.EvidenceId) ||
             NativeWildCookingPolicy.BaseDc(cut.CreatureProficiency) is not { } baseDc)
             return Stop("wild-cooking-cut-provenance-unresolved");
         if (!cut.Eligible || cut.Portions <= 0)
             return Stop("wild-cooking-ineligible-cut", NativeCraftingPlanStatus.Ineligible);
+        // Until occurrence-specific allocation from stacked holdings exists,
+        // a prepared cut must be held as one exact nonfungible source unit.
+        if (!scope.Context.Holdings.TryGetValue(cut.HoldingId, out var cutHolding) ||
+            cutHolding.AvailableQuantity != 1 || cutHolding.Definition != cut.Definition)
+            return Stop("wild-cooking-cut-holding-unresolved");
         var materials = NativeCraftingRecipeMaterials.Plan(scope,
             [new("cut", 1, new(Definitions: [cut.Definition], ProvenanceIds: [cut.SourceOccurrenceId]))],
             [new("cut", CutUse, cut.HoldingId, 1)],
@@ -171,7 +183,8 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         var source = materials.Materials.Single();
         if (source.Product is { } held)
         {
-            if (!NativeCraftingQuirks.ValidProduct(held) || !NativeCraftingProvenance.Valid(held))
+            if (held.ProductId != cut.SourceOccurrenceId ||
+                !NativeCraftingQuirks.ValidProduct(held) || !NativeCraftingProvenance.Valid(held))
                 return Stop("wild-cooking-cut-projection-unresolved");
             if ((held.Quirks.Count != 0 || held.ProductionReceipts?.Count > 0) &&
                 (!NativeCraftingRecipeMaterials.WholeConsumption(materials, source) ||
@@ -184,6 +197,8 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         if (windowInput.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingWindow>(windowInput.Value, out var window) ||
             window is null || window.End - window.Start != TimeSpan.FromMinutes(NativeWildCookingPolicy.Minutes) ||
+            window.Start < cut.Receipt.CompletedAt ||
+            (windowInput.EventId ?? windowInput.EvidenceId) == cut.Receipt.Check.EventId ||
             evidence.Window(scope, windowInput, window, actualParticipants) != true)
             return Stop("wild-cooking-window-unresolved");
 
@@ -196,6 +211,7 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
             var input = scope.GetInput(CheckInput, key, binding);
             if (input is null) return Pending(CheckInput, "check", key, binding);
             if (input.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
+                (input.EventId ?? input.EvidenceId) == cut.Receipt.Check.EventId ||
                 !NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingRoll>(input.Value, out var roll) ||
                 roll is null || roll.Dc < 1 ||
                 !NativeCraftingQuirks.Id(roll.MechanicId) || roll.Ability is not
@@ -231,7 +247,7 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         var origin = new NativeCraftingProperty("wild-cooking-source", meal.SourcePropertyDefinition,
             cut.SourceOccurrenceId, NativeCraftingRecipeDefinitionCodec.Encode(new NativeWildCookingMealSource(
                 cut.Definition, cut.SourceCreatureId, cut.SourceOccurrenceId, cut.Quality, cut.CreatureProficiency,
-                cut.Portions, cut.EvidenceId)));
+                cut.Portions, cut.EvidenceId, cut.Receipt)));
         if (meal.OtherProperties.Count > 126 || meal.Derivations.Count > 128)
             return Stop("wild-cooking-meal-property-limit");
         var metadata = new[] { quality, origin }.Concat(meal.OtherProperties).ToArray();
@@ -285,13 +301,10 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         }
         else if (definition.Category == "skill")
         {
-            // Composite parents need their own approved activity ability
-            // policy. Never add a second ability to an existing total.
-            if (request.Skills is null || definition.Definition.TryGetProperty("childSkills", out _))
-                return null;
-            var skills = new Dictionary<string, NativeSkillTraining>(request.Skills, StringComparer.Ordinal);
-            skills[roll.MechanicId] = (skills.GetValueOrDefault(roll.MechanicId) ?? new()) with { Ability = roll.Ability };
-            request = request with { Skills = skills };
+            var check = NativeHarvestingSkillChecks.Resolve(scope.Catalog, actor, roll.MechanicId,
+                roll.Ability, roll.Mode, roll.First, roll.Second, roll.AdditionalModifier);
+            return check is { } resolved ? new(actor.CharacterId, roll.MechanicId,
+                resolved.SelectedDie, resolved.Total, roll.Dc) : null;
         }
         else return null;
 
@@ -299,7 +312,7 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         if (projection.Status == "invalid" ||
             projection.AbilityImprovementChoices?.Any(c => c.Status != "resolved") == true)
             return null;
-        var modifierKey = competencyLevel is null ? roll.MechanicId + ".total" : "ability." + roll.Ability + ".modifier";
+        var modifierKey = "ability." + roll.Ability + ".modifier";
         if (!projection.Values.TryGetValue(modifierKey, out var modifier) || modifier.Status != "resolved" ||
             modifier.Value is not int bonus) return null;
         var die = NativeRolls.Resolve(roll.Mode, roll.First, roll.Second);
