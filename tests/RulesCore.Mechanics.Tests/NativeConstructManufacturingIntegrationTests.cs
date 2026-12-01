@@ -161,6 +161,23 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Reject(verified with { Acquisitions = [acquisition with { VariantId = "small" }] });
     }
 
+    [Theory]
+    [InlineData("construct-design.reinforced-frame")]
+    [InlineData("construct-enhancement.reinforced-mount")]
+    [InlineData("construct-power-source.mechanical-engine")]
+    public void IndependentOptionRecipeCompilesWithoutInventedComponentSlots(string definitionId)
+    {
+        var compiler = new NativeConstructManufacturingRecipeCompiler(Catalog());
+        var policy = Policy(compiler, "crafting-recipe." + definitionId);
+        var result = compiler.Compile(definitionId, null, null, policy);
+        var compiled = Assert.IsType<NativeConstructManufacturingDefinition>(result.Definition);
+        Assert.Equal(compiler.ReferenceFor(definitionId), compiled.Component);
+        Assert.Empty(compiled.MaterialSlots);
+        Assert.Null(compiler.Compile(definitionId, null,
+            new Dictionary<string, string> { ["frame"] = Wood }, policy).Definition);
+        Assert.Null(compiler.Compile(definitionId, null, null, policy with { ProcedureId = "forging" }).Definition);
+    }
+
     private sealed class InstallationAuthority(NativeConstructInstallationAuthorization authorization)
         : INativeConstructInstallationAuthority
     {

@@ -9,7 +9,7 @@ public sealed record NativeConstructInstallationRevisions(long Character, long O
     long OperatingState, long Inventory, long Resources);
 
 public sealed record NativeConstructInstallationSelection(string InstanceId, string AcquisitionId,
-    string HoldingId, long ItemRevision, string ProductId);
+    string HoldingId, long ItemRevision, string ProductId, string SlotId = "component");
 
 public sealed record NativeConstructInstallationRequest(string RulesetId, string Fingerprint,
     string CharacterId, NativeConstructInstallationRevisions Revisions, string EventId,
@@ -46,16 +46,15 @@ public interface INativeConstructInstallationAuthority
 /// installation. Not a general inventory persistence mechanism.</summary>
 public sealed record NativeConstructInstallationDebit(string InstanceId, string AcquisitionId,
     string HoldingId, long ExpectedItemRevision, string ProductId, string ProductionReceiptId,
-    long Quantity = 1);
+    long Quantity = 1, string SlotId = "component");
 
 public sealed record NativeConstructInstallationPlan(bool CanApply,
     NativeConstructInstallationRequest Request, string? AuthorityEvidenceId,
     NativeConstructModificationPlan? Modification, IReadOnlyList<NativeConstructInstallationDebit> Debits,
     string? Issue);
 
-/// <summary>Initial additive hardware installation boundary. Source changes,
-/// removal and replacement need explicit disposition and option acquisition
-/// policy, and fail closed here. Existing trusted modification mechanics
+/// <summary>Additive hardware and option installation boundary. Removal and
+/// replacement need explicit disposition and fail closed here. Existing trusted modification mechanics
 /// remain the sole owner of resulting Origin and operating characteristics.</summary>
 public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot catalog)
 {
@@ -89,23 +88,38 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
         var newParts = target.ToDictionary(x => x.InstanceId, StringComparer.Ordinal);
         // Do not silently remove acquired hardware, change installed option
         // definitions or manufacture a replacement from an existing instance.
-        if (oldParts.Any(x => !newParts.TryGetValue(x.Key, out var part) || !SameHardware(x.Value, part)))
+        if (oldParts.Any(x => !newParts.TryGetValue(x.Key, out var part) || !RetainsHardware(x.Value, part)))
             return Fail("construct-installation-hardware-disposition-unresolved");
-        var added = target.Where(x => !oldParts.ContainsKey(x.InstanceId)).ToArray();
-        if (added.Length != request.Selections.Count || added.Length == 0 ||
-            added.Any(x => x.DesignId is not null || x.PowerSourceId is not null ||
-                (x.EnhancementIds?.Count ?? 0) != 0))
+
+        // A component and every independently authored option are distinct
+        // products, even when mounted at the same component instance.
+        var expected = new Dictionary<(string Instance, string Slot), (string Definition, string? Variant,
+            IReadOnlyDictionary<string, string>? Materials)>();
+        foreach (var part in target)
+        {
+            oldParts.TryGetValue(part.InstanceId, out var before);
+            if (before is null)
+                expected.Add((part.InstanceId, "component"), (part.DefinitionId, part.ConstructionVariantId, part.Materials));
+            if (part.DesignId is { } design && before?.DesignId != design)
+                expected.Add((part.InstanceId, "design"), (design, null, null));
+            if (part.PowerSourceId is { } power && before?.PowerSourceId != power)
+                expected.Add((part.InstanceId, "power-source"), (power, null, null));
+            foreach (var enhancement in (part.EnhancementIds ?? []).Distinct(StringComparer.Ordinal)
+                .Except(before?.EnhancementIds ?? [], StringComparer.Ordinal))
+                expected.Add((part.InstanceId, "enhancement:" + enhancement), (enhancement, null, null));
+        }
+        if (expected.Count != request.Selections.Count || expected.Count == 0)
             return Fail("construct-installation-option-acquisition-unresolved");
         if (request.Selections.Any(s => s is null || !NativeCraftingQuirks.Id(s.InstanceId) ||
                 !NativeCraftingQuirks.Id(s.AcquisitionId) || !NativeCraftingQuirks.Id(s.HoldingId) ||
                 !NativeCraftingQuirks.Id(s.ProductId) || s.ItemRevision < 0) ||
-            request.Selections.Select(s => s.InstanceId).Distinct(StringComparer.Ordinal).Count() != added.Length ||
-            request.Selections.Select(s => s.AcquisitionId).Distinct(StringComparer.Ordinal).Count() != added.Length ||
-            request.Selections.Select(s => s.HoldingId).Distinct(StringComparer.Ordinal).Count() != added.Length ||
-            request.Selections.Select(s => s.ProductId).Distinct(StringComparer.Ordinal).Count() != added.Length)
+            request.Selections.Select(s => (s.InstanceId, s.SlotId)).Distinct().Count() != expected.Count ||
+            request.Selections.Select(s => s.AcquisitionId).Distinct(StringComparer.Ordinal).Count() != expected.Count ||
+            request.Selections.Select(s => s.HoldingId).Distinct(StringComparer.Ordinal).Count() != expected.Count ||
+            request.Selections.Select(s => s.ProductId).Distinct(StringComparer.Ordinal).Count() != expected.Count)
             return Fail("construct-installation-selection-invalid");
-        if (verified.Acquisitions.Count != added.Length || verified.Acquisitions.Any(a => a is null) ||
-            verified.Acquisitions.Select(a => a.AcquisitionId).Distinct(StringComparer.Ordinal).Count() != added.Length)
+        if (verified.Acquisitions.Count != expected.Count || verified.Acquisitions.Any(a => a is null) ||
+            verified.Acquisitions.Select(a => a.AcquisitionId).Distinct(StringComparer.Ordinal).Count() != expected.Count)
             return Fail("construct-installation-acquisition-unresolved");
 
         var compiler = new NativeConstructManufacturingRecipeCompiler(catalog);
@@ -113,8 +127,7 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
         var debits = new List<NativeConstructInstallationDebit>();
         foreach (var selection in request.Selections)
         {
-            if (oldParts.ContainsKey(selection.InstanceId) ||
-                !newParts.TryGetValue(selection.InstanceId, out var part) ||
+            if (!expected.TryGetValue((selection.InstanceId, selection.SlotId), out var part) ||
                 !acquisitions.TryGetValue(selection.AcquisitionId, out var acquisition) ||
                 verified.ConsumedAcquisitionIds.Contains(selection.AcquisitionId) ||
                 verified.InstalledProductIds.Contains(selection.ProductId) ||
@@ -122,7 +135,7 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
                 item.Revision != selection.ItemRevision || item.Product is not { } product ||
                 product.ProductId != selection.ProductId || product.Quantity != 1 ||
                 product.Kind != NativeCraftingProductKind.Final ||
-                acquisition.ComponentId != part.DefinitionId || acquisition.VariantId != part.ConstructionVariantId ||
+                acquisition.ComponentId != part.Definition || acquisition.VariantId != part.Variant ||
                 !SameSlots(acquisition.MaterialSlots, part.Materials) ||
                 !NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product))
                 return Fail("construct-installation-acquisition-unverified");
@@ -138,7 +151,7 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
             if (receipts.Length != 1)
                 return Fail("construct-installation-production-receipt-unverified");
             debits.Add(new(selection.InstanceId, selection.AcquisitionId, selection.HoldingId,
-                selection.ItemRevision, selection.ProductId, receipts[0].ReceiptId));
+                selection.ItemRevision, selection.ProductId, receipts[0].ReceiptId, SlotId: selection.SlotId));
         }
 
         var modification = new NativeConstructModificationPlanner(catalog).Plan(
@@ -147,16 +160,17 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
         if (!modification.CanApply)
             return Fail(modification.Issues.FirstOrDefault()?.Code ?? "construct-installation-modification-unresolved");
         if (!modification.AddedInstanceIds.ToHashSet(StringComparer.Ordinal)
-                .SetEquals(debits.Select(x => x.InstanceId)))
+                .SetEquals(debits.Where(x => x.SlotId == "component").Select(x => x.InstanceId)))
             return Fail("construct-installation-modification-mismatch");
         return new(true, request, verified.EvidenceId, modification, debits.ToArray(), null);
     }
 
-    private static bool SameHardware(NativeConstructComponentInstance a, NativeConstructComponentInstance b) =>
+    private static bool RetainsHardware(NativeConstructComponentInstance a, NativeConstructComponentInstance b) =>
         a.DefinitionId == b.DefinitionId && a.ConstructionVariantId == b.ConstructionVariantId &&
-        a.DesignId == b.DesignId && a.PowerSourceId == b.PowerSourceId &&
+        (a.DesignId is null || a.DesignId == b.DesignId) &&
+        (a.PowerSourceId is null || a.PowerSourceId == b.PowerSourceId) &&
         SameSlots(a.Materials, b.Materials) &&
-        (a.EnhancementIds ?? []).SequenceEqual(b.EnhancementIds ?? [], StringComparer.Ordinal);
+        (a.EnhancementIds ?? []).All(x => (b.EnhancementIds ?? []).Contains(x, StringComparer.Ordinal));
 
     private static bool SameSlots(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b) =>
         (a?.Count ?? 0) == (b?.Count ?? 0) &&

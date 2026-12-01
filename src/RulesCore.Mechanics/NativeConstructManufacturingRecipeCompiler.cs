@@ -12,7 +12,8 @@ namespace RulesCore.Mechanics;
 /// </summary>
 public sealed record NativeConstructManufacturingPolicy(
     NativeCraftingReference Recipe, string ProcedureId, bool ChecklessAuthorized,
-    NativeCraftingReference? RetainedCompositionProperty, bool InstantStagesAuthorized = false);
+    NativeCraftingReference? RetainedCompositionProperty, bool InstantStagesAuthorized = false,
+    IReadOnlyList<NativeCraftingRequirement>? AdditionalQualifications = null);
 
 /// <summary>
 /// An executable recipe definition plus its canonical Construct configuration.
@@ -53,19 +54,24 @@ public sealed class NativeConstructManufacturingRecipeCompiler(NativeCatalogSnap
         static NativeConstructManufacturingCompilation Fail(string issue) => new(null, issue);
         if (string.IsNullOrWhiteSpace(componentId) ||
             !catalog.TryGetById(componentId, out var component) ||
-            component?.Category != "construct-component" ||
+            component?.Category is not ("construct-component" or "construct-design" or "construct-enhancement" or "construct-power-source") ||
             ReferenceFor(componentId) is not { } componentReference)
             return Fail("construct-production-component-unresolved");
 
         // Material slot identities are validated independently of any
         // quotation price or component installation state.
         var raw = component.Definition;
-        if (!raw.TryGetProperty("materialSlots", out var slots) ||
-            slots.ValueKind != JsonValueKind.Array ||
-            slots.EnumerateArray().Any(s => s.ValueKind != JsonValueKind.String ||
-                string.IsNullOrWhiteSpace(s.GetString())))
+        var expectedSlots = Array.Empty<string>();
+        if (raw.TryGetProperty("materialSlots", out var slots))
+        {
+            if (slots.ValueKind != JsonValueKind.Array ||
+                slots.EnumerateArray().Any(s => s.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(s.GetString())))
+                return Fail("construct-production-slots-unresolved");
+            expectedSlots = slots.EnumerateArray().Select(s => s.GetString()!).ToArray();
+        }
+        else if (component.Category == "construct-component")
             return Fail("construct-production-slots-unresolved");
-        var expectedSlots = slots.EnumerateArray().Select(s => s.GetString()!).ToArray();
         var assigned = (materialSlots ?? new Dictionary<string, string>())
             .ToFrozenDictionary(StringComparer.Ordinal);
         if (expectedSlots.Distinct(StringComparer.Ordinal).Count() != expectedSlots.Length ||
@@ -196,6 +202,19 @@ public sealed class NativeConstructManufacturingRecipeCompiler(NativeCatalogSnap
                 ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(compiledStages[0].Materials!),
                 ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(compiledStages[0].Products!)
             };
+        // Recipe-specific tool, facility, or equipment restrictions may be
+        // supplied by the independently authorized policy. Use the existing
+        // Manufacturing qualification/evidence contract; no default gates.
+        foreach (var gate in policy.AdditionalQualifications ?? [])
+        {
+            if (gate is null || gate.Default.MechanicKey is not ("tool" or "equipment" or "facility" or "verified-fact") ||
+                gate.Alternatives is { Count: > 0 } ||
+                gate.Phase != (staged ? NativeCraftingRequirementPhase.Execution : NativeCraftingRequirementPhase.Initiation) ||
+                (staged ? !quotedStages.Any(x => x.StepId == gate.PhaseKey) : gate.PhaseKey is not null) ||
+                requirements.Any(x => x.Id == gate.Id))
+                return Fail("construct-production-qualification-policy-unresolved");
+            requirements.Add(gate);
+        }
         var result = new NativeCraftingRecipe(recipeReference, "manufacturing", requirements.ToArray(), parameters);
         return new(new(result, componentReference, variantId, assigned), null);
     }
