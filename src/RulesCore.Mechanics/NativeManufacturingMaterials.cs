@@ -193,17 +193,12 @@ internal static class NativeManufacturingMaterials
                 // complete property set is known.
                 if (occurrence.OriginKind != configuration.Policy.ProcedureId &&
                     !(requireInheritedHistory && prior.Quirks.Any(q => q.OccurrenceId == occurrence.OccurrenceId))) continue;
-                var present = product.Properties.Where(p => p.SourceOccurrenceId != occurrence.OccurrenceId)
-                    .Concat(product.Quirks.Where(q => q.OccurrenceId != occurrence.OccurrenceId)
-                        .SelectMany(q => q.Properties)).Select(p => p.Definition).ToHashSet();
-                if (rule.RequiredProperties?.Any(p => !present.Contains(p)) == true ||
-                    rule.ForbiddenProperties?.Any(present.Contains) == true) return false;
+                if (!NativeCraftingDestinationEligibility.QuirkPropertiesEligible(rule, occurrence, product)) return false;
             }
             if (requireInheritedHistory && prior.Quirks.Count != 0 && authority?.HistoricalAllowancesValid?.Invoke(product) != true)
                 return false;
-            var validated = NativeCraftingQuirks.Resolve(scope, product, NativeCraftingOutcomes.Checkless(),
-                configuration.Policy, configuration.Rules, "manufacturing-final-validation",
-                "unused-selection", "unused-secondary", configuration.Eligible,
+            var validated = NativeCraftingQuirks.ValidateExisting(scope, product,
+                configuration.Policy, configuration.Rules, configuration.Eligible,
                 configuration.Excluded, configuration.Conditions);
             if (validated.Status != NativeCraftingPlanStatus.Resolved || validated.Product is null) return false;
         }

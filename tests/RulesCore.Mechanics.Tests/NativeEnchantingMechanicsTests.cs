@@ -160,6 +160,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
     [Theory]
     [InlineData("scroll", NativeCraftingPlanStatus.Resolved)]
     [InlineData("add", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("add-invalidates-quirk", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("deny", NativeCraftingPlanStatus.Ineligible)]
     [InlineData("stale", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("duplicate", NativeCraftingPlanStatus.Unresolved)]
@@ -194,7 +195,8 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             Guid.NewGuid(), new("enchanting", reference));
         var inherent = new NativeCraftingProperty("inherent", Ref("paper"), "material-source");
         var manufactured = new NativeCraftingQuirkRule(new(Ref("manufactured"), [Ref("manufactured-effect")]),
-            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "manufacturing" });
+            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "manufacturing" },
+            ForbiddenProperties: scenario == "add-invalidates-quirk" ? new HashSet<NativeCraftingReference> { dc } : null);
         var inheritedQuirk = new NativeCraftingQuirkOccurrence("m", manufactured.Definition.Reference,
             "manufacturing", "original", [new("m-effect", Ref("manufactured-effect"), "m")]);
         var existing = new NativeCraftingProduct("existing-scroll", item, 1, NativeCraftingProductKind.Final,
@@ -254,6 +256,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
     [Theory]
     [InlineData("quirks")]
     [InlineData("replace-property")]
+    [InlineData("replace-checked")]
     [InlineData("replace-wrong-id")]
     [InlineData("replace-denied")]
     [InlineData("catastrophe")]
@@ -263,10 +266,12 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         bool replaceProperty = scenario.StartsWith("replace-", StringComparison.Ordinal);
         bool catastrophic = scenario.StartsWith("catastrophe", StringComparison.Ordinal);
         var dc = Ref("captured-dc");
+        var newDc = scenario == "replace-checked" ? Ref("new-captured-dc") : dc;
         var item = Ref("enchanted-product");
         var essence = Ref("item.crafting-essence.robust");
         var rule = new NativeCraftingQuirkRule(new(Ref("boon"), [Ref("boon-effect")]),
-            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "pool" }, Repeatable: true);
+            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "pool" }, Repeatable: true,
+            RequiredProperties: scenario == "replace-checked" ? new HashSet<NativeCraftingReference> { newDc } : null);
         var character = new NativeCharacterRequest(_catalog.RulesetId, _catalog.Fingerprint, new Dictionary<string, int> { ["intelligence"] = 14 }, [],
             Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) });
         var participant = new NativeCraftingParticipant("actor", 1, character,
@@ -335,11 +340,11 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         restored = restored with { Properties = [.. restored.Properties, material] };
         var reworkRecipe = Recipe("rework", profile with {
             Product = replaceProperty ? product with {
-                Properties = [new("new-dc", dc, new("creator-spell-save-dc"))]
+                Properties = [new("new-dc", newDc, new("creator-spell-save-dc"))]
             } : product,
             Materials = [], EssenceRequirementId = null, MinimumPotency = 0, Essences = [],
-            Check = replaceProperty ? null : new("skill.demo", catastrophic ? 40 : 11, ["intelligence"]),
-            Checkless = replaceProperty,
+            Check = replaceProperty && scenario != "replace-checked" ? null : new("skill.demo", catastrophic ? 40 : 11, ["intelligence"]),
+            Checkless = replaceProperty && scenario != "replace-checked",
             CatastrophicConsumesInputs = catastrophic,
             Transformation = new(NativeCraftingQuirkTransformation.Replace, item,
                 replaceProperty ? [dc] : null, CatastrophicDestroysTarget: scenario == "catastrophe")
@@ -380,7 +385,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.Contains(material, result.Properties);
         if (replaceProperty)
         {
-            Assert.Empty(result.Quirks);
+            Assert.Equal(scenario == "replace-checked" ? 2 : 0, result.Quirks.Count);
             Assert.DoesNotContain(result.Properties, p => p.PropertyId == "old-dc");
             Assert.Equal(16, result.Properties.Single(p => p.PropertyId == "new-dc").Value!.Value.GetInt32());
         }

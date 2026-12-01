@@ -28,7 +28,9 @@ public static class NativeCraftingQuirkReworking
         IReadOnlyDictionary<string, bool>? conditions = null,
         NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null,
         string? priorAllowanceInputKey = null, string? priorAllowanceReceiptId = null,
-        bool requireDurableHistory = false)
+        bool requireDurableHistory = false,
+        IReadOnlySet<string>? replaceOrdinaryPropertyIds = null,
+        IReadOnlyList<NativeCraftingProperty>? addOrdinaryProperties = null)
     {
         NativeCraftingQuirkReworkResult Fail(string reason) =>
             new(NativeCraftingPlanStatus.Unresolved, reason, null, []);
@@ -71,6 +73,27 @@ public static class NativeCraftingQuirkReworking
             Properties = original.Properties.Where(p => !replaceOccurrences.Contains(p.SourceOccurrenceId)).ToArray(),
             Quirks = original.Quirks.Where(q => !replaceOccurrences.Contains(q.OccurrenceId)).ToArray()
         };
+        // Compiled callers must independently authorize the exact ordinary
+        // replacement and additions. Apply them before selecting quirks, not
+        // after resolution. No quirk effect may be detached or overwritten.
+        var ordinaryIds = replaceOrdinaryPropertyIds ?? new HashSet<string>(StringComparer.Ordinal);
+        var additions = addOrdinaryProperties ?? [];
+        var ordinaryChanged = ordinaryIds.Count != 0 || additions.Count != 0;
+        if (ordinaryIds.Count > 128 || additions.Count > 128 ||
+            ordinaryIds.Any(id => !NativeCraftingQuirks.Id(id)) ||
+            ordinaryIds.Any(id => !original.Properties.Any(p => p.PropertyId == id &&
+                !original.Quirks.Any(q => q.OccurrenceId == p.SourceOccurrenceId))) ||
+            additions.Any(p => p is null || original.Quirks.Any(q => q.OccurrenceId == p.SourceOccurrenceId ||
+                q.Properties.Any(effect => effect.PropertyId == p.PropertyId))))
+            return Fail("invalid-ordinary-property-transformation");
+        if (ordinaryChanged)
+        {
+            retained = retained with {
+                Properties = [.. retained.Properties.Where(p => !ordinaryIds.Contains(p.PropertyId)), .. additions]
+            };
+            if (!NativeCraftingQuirks.ValidProduct(retained) || !NativeCraftingProvenance.Valid(retained))
+                return Fail("invalid-ordinary-property-projection");
+        }
         // Historical allowance cannot be inferred from existing quirks, which
         // may be absent, nor from newly acquired essence. Claim the exact
         // verified item-revision observation through Foundation.
@@ -166,7 +189,8 @@ public static class NativeCraftingQuirkReworking
                 JsonSerializer.SerializeToElement(new { holdingId, expectedRevision, changeId,
                     transformation, replaceOccurrences = replaceOccurrences.Order(StringComparer.Ordinal).ToArray(),
                     priorContext = performer?.Context?.MechanicalContext, prior,
-                    priorEvent = history?.EventId ?? history?.EvidenceId, currentPotency = potency, priorAllowanceReceiptId })));
+                    priorEvent = history?.EventId ?? history?.EvidenceId, currentPotency = potency, priorAllowanceReceiptId,
+                    ordinaryIds = ordinaryIds.Order(StringComparer.Ordinal).ToArray(), additions })));
         var result = NativeCraftingQuirks.Resolve(scope, retained, outcome, effectivePolicy, rules,
             attemptId, selectionInputKey, secondaryInputKey, recipeEligible, excluded, conditions, reworkBinding, effectivePotency,
             priorAllowanceReceiptId, establishAllowance: prior is null);
@@ -174,6 +198,9 @@ public static class NativeCraftingQuirkReworking
             return new(result.Status, result.Reason, null, result.RequiredInputs, result.Catastrophic);
         if (result.Product.Quirks.Any(q => replaceOccurrences.Contains(q.OccurrenceId)))
             return Fail("reused-quirk-occurrence");
+        if (ordinaryChanged && result.Product.Quirks.Any(q =>
+            !NativeCraftingDestinationEligibility.QuirkPropertiesEligible(exactRules[q.Definition], q, result.Product)))
+            return Fail("transformation-destination-quirk-ineligible");
         return new(NativeCraftingPlanStatus.Resolved, result.Reason,
             new(changeId, holdingId, expectedRevision, result.Product), []);
     }

@@ -190,6 +190,19 @@ public static class NativeCraftingDestinationEligibility
         return result;
     }
 
+    // Shared property-dependent quirk eligibility. The occurrence itself
+    // (including its exact mirrored properties) is never its own evidence.
+    internal static bool QuirkPropertiesEligible(NativeCraftingQuirkRule rule,
+        NativeCraftingQuirkOccurrence occurrence, NativeCraftingProduct destination)
+    {
+        var present = destination.Properties
+            .Where(p => p.SourceOccurrenceId != occurrence.OccurrenceId)
+            .Concat(destination.Quirks.Where(q => q.OccurrenceId != occurrence.OccurrenceId)
+                .SelectMany(q => q.Properties)).Select(p => p.Definition).ToHashSet();
+        return (rule.RequiredProperties is null || rule.RequiredProperties.All(present.Contains)) &&
+            (rule.ForbiddenProperties is null || !rule.ForbiddenProperties.Any(present.Contains));
+    }
+
     /// <summary>
     /// Reuse Recipe's singular intact propagation, then validate the entire
     /// output set with Quirk's exact projection, repeatability and scoped
@@ -238,14 +251,7 @@ public static class NativeCraftingDestinationEligibility
                     conditions?.Any(f => f.Key == c && f.Value) != true) == true)
                 return false;
 
-            // An incoming effect cannot serve as its own eligibility proof.
-            var present = destination.Properties
-                .Where(p => p.SourceOccurrenceId != occurrence.OccurrenceId)
-                .Concat(destination.Quirks.Where(q => q.OccurrenceId != occurrence.OccurrenceId)
-                    .SelectMany(q => q.Properties))
-                .Select(p => p.Definition).ToHashSet();
-            return (rule.RequiredProperties is null || rule.RequiredProperties.All(present.Contains)) &&
-                (rule.ForbiddenProperties is null || !rule.ForbiddenProperties.Any(present.Contains));
+            return QuirkPropertiesEligible(rule, occurrence, destination);
         }
 
         // Eligibility is assessed against the original destination, not the

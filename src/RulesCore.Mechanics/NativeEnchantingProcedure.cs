@@ -421,17 +421,17 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 quirkPolicy = quirkPolicy with { TotalBoonAllowance = historical.EffectiveBoonAllowance };
                 fresh = null;
             }
-            // Property-sensitive selection on a changed ordinary projection
-            // requires coordinated destination eligibility, not an after-the-fact append.
-            if ((product.Properties.Count != 0 || replacedProperties.Count != 0) && (outcome.Boons != 0 || outcome.Flaws != 0))
-                return Fail("enchanting-transformation-property-eligibility-unresolved");
+            // Shared reworking applies the independently authorized ordinary
+            // changes before quirk selection and checks the complete result.
             var result = NativeCraftingQuirkReworking.Resolve(scope, change.HoldingId, change.Revision,
                 scope.OperationId.ToString("N") + ":" + scope.Invocation.Id + ":change",
                 p.Transformation!.Kind, change.ReplaceOccurrences.ToHashSet(StringComparer.Ordinal),
                 outcome, quirkPolicy, _rules, "enchanting", "quirk-roll", "secondary",
                 p.EligibleQuirks.ToHashSet(), conditions: conditions, performer: new(Role, actor.CharacterId),
                 potency: fresh, priorAllowanceInputKey: PriorAllowance,
-                priorAllowanceReceiptId: change.AllowanceReceiptId, requireDurableHistory: true);
+                priorAllowanceReceiptId: change.AllowanceReceiptId, requireDurableHistory: true,
+                replaceOrdinaryPropertyIds: outcome.Catastrophic ? null : replacedProperties,
+                addOrdinaryProperties: outcome.Catastrophic ? null : product.Properties);
             if (result.Status == NativeCraftingPlanStatus.Resolved && result.Catastrophic)
             {
                 // Child destruction requires a composing root disposition;
@@ -451,17 +451,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             if (result.Status != NativeCraftingPlanStatus.Resolved || result.ItemChange is null)
                 return new(result.Status == NativeCraftingPlanStatus.Resolved ? NativeCraftingPlanStatus.Unresolved :
                     result.Status, result.Reason, [], [], result.RequiredInputs);
-            // A changed property can alter the continued eligibility of
-            // retained quirks. Leave property-sensitive cases to I-02 rather
-            // than duplicating its rules or silently retaining an invalid effect.
-            if ((replacedProperties.Count != 0 || product.Properties.Count != 0) &&
-                result.ItemChange.Result.Quirks.Any(q => _rules.Any(r => r.Definition.Reference == q.Definition &&
-                    (r.RequiredProperties is { Count: > 0 } || r.ForbiddenProperties is { Count: > 0 }))))
-                return Fail("enchanting-retained-property-eligibility-unresolved");
-            var changed = result.ItemChange.Result with {
-                Properties = [.. result.ItemChange.Result.Properties.Where(prop => !replacedProperties.Contains(prop.PropertyId)),
-                    .. product.Properties]
-            };
+            var changed = result.ItemChange.Result;
             if (!NativeCraftingQuirks.ValidProduct(changed) || !NativeCraftingProvenance.Valid(changed))
                 return Fail("enchanting-target-result-unresolved");
             return new(NativeCraftingPlanStatus.Resolved, result.Reason, materials.Resources, [], [],
