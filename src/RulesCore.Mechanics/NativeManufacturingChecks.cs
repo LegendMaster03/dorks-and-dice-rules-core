@@ -20,6 +20,7 @@ public sealed record NativeManufacturingDice(int First, int? Second = null,
 internal static class NativeManufacturingChecks
 {
     internal const string CheckKey = "manufacturing-check";
+    internal const string PerformerKey = "manufacturing-performer";
     internal const string ModifierKey = "manufacturing-modifier";
     internal const string QuirkKey = "manufacturing-quirk";
     internal const string SecondaryKey = "manufacturing-quirk-secondary";
@@ -34,6 +35,9 @@ internal static class NativeManufacturingChecks
                 new("rollMode", JsonValueKind.String, DefaultValue: JsonSerializer.SerializeToElement("normal"),
                     Validate: v => Mode(v.GetString()) is not null),
                 new("allowManual", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
+                new("allowPerformerChoice", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
+                new("minimumLevel", JsonValueKind.Number, DefaultValue: JsonSerializer.SerializeToElement(0),
+                    Validate: v => v.TryGetInt32(out var n) && n >= 0 && n <= NativeCompetencyRankNames.MaximumLevel),
                 new("allowOtherModifier", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false))
             ]
         };
@@ -80,11 +84,42 @@ internal static class NativeManufacturingChecks
             actors = actors.Where(p => scope.Contributors(contribution).Any(c =>
                 c.Role == check.ParticipantRole && c.CharacterId == p.CharacterId)).ToArray();
         if (cohort is not null) actors = actors.Where(p => cohort.Contains(p.CharacterId, StringComparer.Ordinal)).ToArray();
-        if (actors.Count != 1) return Fail("manufacturing-check-performer-unresolved");
-        var actor = actors[0];
+        if (actors.Count == 0) return Fail("manufacturing-check-performer-unresolved");
+        var selectionEvent = (string?)null;
+        NativeCraftingParticipant actor;
+        if (actors.Count == 1) actor = actors[0];
+        else
+        {
+            if (!values["allowPerformerChoice"].GetBoolean()) return Fail("manufacturing-check-performer-unresolved");
+            var choiceOccurrence = attempt + "-performer";
+            var choiceBinding = new NativeCraftingInputBinding(Context: new(MechanicalContext: JsonSerializer.SerializeToElement(new {
+                recipe = scope.Recipe!.Reference, invocation = scope.Invocation.Id, attempt, check = check.Id,
+                role = check.ParticipantRole, contribution = check.ContributionKey, competency, ability,
+                candidates = actors.OrderBy(a => a.CharacterId, StringComparer.Ordinal)
+                    .Select(a => new { a.CharacterId, a.StateRevision }).ToArray()
+            })));
+            var choice = planning ? scope.InspectInput(PerformerKey, choiceOccurrence, choiceBinding) :
+                scope.GetInput(PerformerKey, choiceOccurrence, choiceBinding);
+            if (choice is null)
+            {
+                if (scope.IsInputOccurrenceCommitted(PerformerKey, choiceOccurrence) ||
+                    scope.InputOccurrences(PerformerKey).Any(i => i.OccurrenceId == choiceOccurrence))
+                    return Fail("manufacturing-check-performer-choice-invalid");
+                return new(NativeCraftingPlanStatus.NeedsInput, "manufacturing-check-performer-choice-required",
+                    Inputs: [new(PerformerKey, "check-performer-choice", OccurrenceId: choiceOccurrence, Binding: choiceBinding)]);
+            }
+            if (choice.Origin != NativeCraftingInputOrigin.VerifiedChoice || !NativeCraftingQuirks.Id(choice.EventId) ||
+                choice.Value.ValueKind != JsonValueKind.String ||
+                actors.SingleOrDefault(a => a.CharacterId == choice.Value.GetString()) is not { } chosen)
+                return Fail("manufacturing-check-performer-choice-invalid");
+            actor = chosen;
+            selectionEvent = choice.EventId;
+        }
         var state = actor.Competencies.GetValueOrDefault(competency);
         if (state is { Ranks: < 0 or > 1000000 }) return Fail("manufacturing-competency-level-invalid");
         var level = NativeCompetencyRankNames.CapEffectiveLevel(state?.Ranks ?? 0);
+        if (level < values["minimumLevel"].GetInt32())
+            return new(NativeCraftingPlanStatus.Ineligible, "manufacturing-check-performer-level-insufficient");
         var projected = new NativeCharacterProjector(scope.Catalog).Project(actor.Character with {
             IncludeProvisionalAbilityValues = false, IncludeManualConditionBaselines = false
         });
@@ -98,7 +133,7 @@ internal static class NativeManufacturingChecks
         var mode = Mode(values["rollMode"].GetString())!.Value;
         var context = JsonSerializer.SerializeToElement(new {
             recipe = scope.Recipe!.Reference, attempt, check = check.Id, actor.StateRevision,
-            competency, level, ability, abilityModifier, dc, mode = mode.ToString()
+            competency, level, ability, abilityModifier, dc, mode = mode.ToString(), selectionEvent
         });
         var occurrence = attempt + "-check";
         var other = 0;
