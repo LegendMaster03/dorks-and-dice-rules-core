@@ -46,15 +46,16 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
 
     private NativeManufacturingQuirkConfiguration? _quirkConfiguration;
     private IReadOnlyList<NativeCraftingRecipeKnowledgeEvidence>? _knowledge;
+    private NativeManufacturingMaterialAuthority? _materialAuthority;
 
     private NativeCraftingPlan Resolve(NativeCraftingRequest? request = null) =>
         new NativeCraftingFramework(_catalog, _authority,
-            [new NativeManufacturingProcedure(_ => _quirkConfiguration, (_, _) => _knowledge)])
+            [new NativeManufacturingProcedure(_ => _quirkConfiguration, (_, _) => _knowledge, _ => _materialAuthority)])
             .Resolve(request ?? _request);
 
     private void Select(long quantity = 2, string eventId = "allocation-event",
         NativeCraftingInputOrigin origin = NativeCraftingInputOrigin.VerifiedChoice,
-        NativeCraftingRequest? request = null)
+        NativeCraftingRequest? request = null, long retained = 0)
     {
         var pending = Resolve(request);
         Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
@@ -65,7 +66,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         _authority.Context = _authority.Context with { Inputs = [
             new("root", NativeManufacturingProcedure.SelectionKey, "selection-proof", origin,
                 NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
-                    new("ore", "selected-ore", "ore", quantity)
+                    new("ore", "selected-ore", "ore", quantity, RetainedQuantity: retained)
                 }), OccurrenceId: input.OccurrenceId, EventId: eventId, Context: input.Binding!.Context)
         ] };
     }
@@ -477,6 +478,703 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
         Assert.Empty(result.Products);
         Assert.Empty(result.Resources);
+    }
+
+    private static readonly NativeCraftingReference Inherent = Ref("property.inherent");
+    private void MaterialPropertyRecipe(bool transfer, bool applicableQualification = true)
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        var selector = new NativeCraftingMaterialSelector(Definitions: [Ref("material")],
+            PropertyRequirements: [new(Inherent, NativeCraftingMaterialPropertyOrigin.Ordinary,
+                applicableQualification ? NativeCraftingMaterialPropertyQualification.Applicable :
+                    NativeCraftingMaterialPropertyQualification.Recorded)]);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 1, selector)
+        });
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("finished", Ref("product"), 1, NativeCraftingProductKind.Final)
+        });
+        if (transfer)
+            values["ordinary-transfers"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingOrdinaryTransferRule[] {
+                new("ore", "source-property", Inherent, "finished", "inherited-property")
+            });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        _authority.Context = _authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["ore"] = new("ore", Ref("material"), 1) },
+            ExistingItems = [new("ore", 1, new("ore", Ref("material"), 1, NativeCraftingProductKind.Final,
+                [new("source-property", Inherent, "origin-occurrence", JsonSerializer.SerializeToElement(7))], []))]
+        };
+    }
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void ActualManufacturingSeparatesApplicabilityTransferPermissionAndDestinationEligibility(
+        bool applicable, bool authorized, bool eligible)
+    {
+        MaterialPropertyRecipe(true);
+        _materialAuthority = new(Applicable: (_, _, _) => applicable,
+            AuthorizeOrdinaryTransfer: (_, _, _) => authorized,
+            DestinationEligible: (_, _) => eligible);
+        Select(1);
+        var result = Resolve();
+        if (!applicable || !authorized || !eligible)
+        {
+            Assert.NotEqual(NativeCraftingPlanStatus.Resolved, result.Status);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            return;
+        }
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        var property = Assert.Single(Assert.Single(result.Products).Properties);
+        Assert.Equal("inherited-property", property.PropertyId);
+        Assert.Equal(Inherent, property.Definition);
+        Assert.Equal("origin-occurrence", property.SourceOccurrenceId);
+        Assert.Equal(7, property.Value!.Value.GetInt32());
+        Assert.Empty(Assert.Single(result.Products).Quirks);
+        Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecordedPropertyQualificationDoesNotAuthorizeImplicitLoss(bool authorizeLoss)
+    {
+        MaterialPropertyRecipe(false, applicableQualification: false);
+        _materialAuthority = new(AuthorizeOrdinaryLoss: (_, _) => authorizeLoss);
+        Select(1);
+        var result = Resolve();
+        Assert.Equal(authorizeLoss ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved, result.Status);
+        if (authorizeLoss) Assert.Empty(Assert.Single(result.Products).Properties);
+        else Assert.Empty(result.Resources);
+    }
+
+    [Theory]
+    [InlineData("missing", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("manual", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("wrong", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("verified", NativeCraftingPlanStatus.Resolved)]
+    public void HarvestIdentityAloneDoesNotProveOccurrenceProvenance(string mode, NativeCraftingPlanStatus expected)
+    {
+        var material = Ref("item.harvest-component.bone");
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 1, new(Definitions: [material], Categories: ["harvest-component"], ProvenanceIds: ["specific-creature"]))
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        _authority.Context = _authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["ore"] = new("ore", material, 1) }
+        };
+        if (mode != "missing")
+            _materialAuthority = new(Facts: a => new(a.MaterialId, a.ProducerInvocationId, material, "material-proof",
+                ["harvest-component"], mode switch {
+                    "manual" => null, "wrong" => ["different-creature"], _ => ["specific-creature"]
+                }));
+        Select(1);
+        var result = Resolve();
+        Assert.Equal(expected, result.Status);
+        if (mode != "verified") Assert.Empty(result.Resources);
+    }
+
+    [Fact]
+    public void RetainedCompositionAndCapturedDynamicCreatorValuesUseExistingProperties()
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 2, new(Definitions: [Ref("material")]), RetainedQuantity: 1)
+        });
+        var creatorParameters = new Dictionary<string, JsonElement> {
+            ["competency"] = JsonSerializer.SerializeToElement("competency.smithing")
+        };
+        var dynamic = new NativeCraftingRecipePropertyDefinition("dynamic-level", Ref("property.dynamic"),
+            new("creator-competency-level", creatorParameters), Dynamic: true);
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("finished", Ref("product"), 1, NativeCraftingProductKind.Final, [
+                new("composition", Ref("property.composition"), new("retained-composition",
+                    new Dictionary<string, JsonElement> { ["requirements"] = JsonSerializer.SerializeToElement(new[] { "ore" }) })),
+                new("captured-level", Ref("property.captured"), new("creator-competency-level", creatorParameters)),
+                dynamic
+            ])
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        Select(2, retained: 1);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        var debit = Assert.Single(result.Resources);
+        Assert.Equal(2L, debit.ConsumedQuantity);
+        Assert.Equal(1L, debit.RetainedQuantity);
+        var product = Assert.Single(result.Products);
+        var composition = product.Properties.Single(p => p.PropertyId == "composition");
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingRetainedMaterial[]>(
+            composition.Value!.Value, out var entries));
+        var retained = Assert.Single(entries!);
+        Assert.Equal(debit.UseId, retained.UseId);
+        Assert.Equal("ore", retained.MaterialId);
+        Assert.Equal(1L, retained.Quantity);
+        Assert.Equal(Ref("material"), retained.Definition);
+        Assert.Null(retained.FactsEvidenceId);
+        Assert.Equal(2, product.Properties.Single(p => p.PropertyId == "captured-level").Value!.Value.GetInt32());
+        var dynamicProperty = product.Properties.Single(p => p.PropertyId == dynamic.Id);
+        var actor = _authority.Context.Participants["character"];
+        Assert.Equal(2, NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
+            _catalog, dynamicProperty, dynamic, Ref("recipe"), actor)!.Value.GetInt32());
+        var advanced = actor with { StateRevision = actor.StateRevision + 1,
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(4, false) } };
+        Assert.Equal(4, NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
+            _catalog, dynamicProperty, dynamic, Ref("recipe"), advanced)!.Value.GetInt32());
+        Assert.Null(NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
+            _catalog, dynamicProperty, dynamic, Ref("recipe"), advanced with { CharacterId = "impostor" }));
+    }
+
+    [Fact]
+    public void UnassignedRetainedQuantityIsNotSilentlyLost()
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 2, new(Definitions: [Ref("material")]), RetainedQuantity: 1)
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    [Fact]
+    public void OutcomeDerivedPropertyUsesActualCheckMargin()
+    {
+        CheckedRecipe(20);
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("finished", Ref("product"), 1, NativeCraftingProductKind.Final, [
+                new("margin", Ref("property.margin"), new("outcome-margin"))
+            ])
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        Select();
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal(0L, Assert.Single(Assert.Single(result.Products).Properties).Value!.Value.GetInt64());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckedInheritedPropertyIsRevalidatedAgainstGeneratedQuality(bool remainsEligible)
+    {
+        CheckedRecipe(15); // one boon
+        MaterialPropertyRecipe(true);
+        _materialAuthority = new(Applicable: (_, _, _) => true,
+            AuthorizeOrdinaryTransfer: (_, _, _) => true,
+            DestinationEligible: (_, destination) => remainsEligible || destination.Quirks.Count == 0);
+        Select(1);
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "boon");
+        var result = Resolve();
+        Assert.Equal(remainsEligible ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved, result.Status);
+        if (remainsEligible)
+        {
+            var product = Assert.Single(result.Products);
+            Assert.Single(product.Quirks);
+            Assert.Contains(product.Properties, p => p.PropertyId == "inherited-property" && p.SourceOccurrenceId == "origin-occurrence");
+        }
+        else
+        {
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            Assert.Empty(result.InputEventUses!);
+        }
+    }
+
+    [Theory]
+    [InlineData(3, NativeCraftingPlanStatus.Resolved)]
+    [InlineData(1, NativeCraftingPlanStatus.Ineligible)]
+    public void ImmediateAbstractCostUsesExactVerifiedPoolWithoutAnActivity(int available, NativeCraftingPlanStatus expected)
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["pools"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipePoolRequirement[] {
+            new("cost", "crafter", "copper", 2)
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        _authority.Context = _authority.Context with { ResourcePools = [
+            new("character", new("copper", 10, available, "none"), "copper-proof")
+        ] };
+        Select();
+        Supply(Resolve(), NativeManufacturingProcedure.PoolSelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipePoolAllocation[] {
+                new("cost", "debit", "character", 2)
+            }), "pool-event", NativeCraftingInputOrigin.VerifiedChoice);
+        var result = Resolve();
+        Assert.Equal(expected, result.Status);
+        Assert.Null(result.NextActivity);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Equal(2, Assert.Single(result.PoolChanges!).Spend.Amount);
+            Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+            Assert.Equal(4L, Assert.Single(result.Products).Quantity);
+        }
+        else
+        {
+            Assert.Empty(result.Products);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.PoolChanges!);
+        }
+    }
+
+    private NativeCraftingProduct ReworkRecipe(int dc, bool destroy)
+    {
+        CheckedRecipe(dc);
+        var targetDefinition = Ref("product");
+        var old = new NativeCraftingQuirkOccurrence("old-physical", Ref("boon"), "manufacturing", "first-production",
+            [new("old-effect", Ref("boon-effect"), "old-physical")]);
+        var magical = new NativeCraftingQuirkOccurrence("enchantment", Ref("enchant"), "enchanting", "enchant-attempt",
+            [new("magic-effect", Ref("magic-effect"), "enchantment")]);
+        var inherent = new NativeCraftingProperty("material", Ref("inherent-material"), "material-source",
+            JsonSerializer.SerializeToElement(3));
+        var product = new NativeCraftingProduct("existing-item", targetDefinition, 1, NativeCraftingProductKind.Final,
+            [inherent, .. old.Properties, .. magical.Properties], [old, magical]);
+        _quirkConfiguration = _quirkConfiguration! with { Rules = [
+            .. _quirkConfiguration.Rules,
+            new(new(Ref("enchant"), [Ref("magic-effect")]), NativeCraftingQuirkKind.Boon, 1,
+                new HashSet<string> { "magical" })
+        ] };
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        parameters.Remove("products");
+        parameters["rework"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingReworkDefinition(
+            targetDefinition, [Ref("boon"), Ref("flaw")], destroy));
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        var holdings = _authority.Context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+        holdings["target"] = new("target", targetDefinition, 1);
+        _authority.Context = _authority.Context with { Holdings = holdings, ExistingItems = [new("target", 7, product)] };
+        return product;
+    }
+
+    private void SelectRework(long revision)
+    {
+        Select();
+        Supply(Resolve(), "manufacturing-rework-target",
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingReworkSelection("target", revision)),
+            "target-event", NativeCraftingInputOrigin.VerifiedChoice);
+    }
+
+    [Fact]
+    public void ActualReworkingMayWorsenQualityWithoutAccumulatingOrReplacingEnchantments()
+    {
+        var original = ReworkRecipe(21, false);
+        SelectRework(7);
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "flaw");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Empty(result.Products);
+        var change = Assert.Single(result.ItemChanges!);
+        Assert.Equal(7, change.ExpectedRevision);
+        Assert.Equal("target", change.HoldingId);
+        Assert.Equal(original.ProductId, change.Result.ProductId);
+        Assert.DoesNotContain(change.Result.Quirks, q => q.OccurrenceId == "old-physical");
+        Assert.DoesNotContain(change.Result.Properties, p => p.SourceOccurrenceId == "old-physical");
+        Assert.Contains(change.Result.Quirks, q => q.OccurrenceId == "enchantment" && q.OriginKind == "enchanting");
+        Assert.Contains(change.Result.Properties, p => p.PropertyId == "material" && p.SourceOccurrenceId == "material-source");
+        Assert.Contains(change.Result.Properties, p => p.PropertyId == "magic-effect" && p.SourceOccurrenceId == "enchantment");
+        Assert.Equal(Ref("flaw"), Assert.Single(change.Result.Quirks.Where(q => q.OriginKind == "manufacturing")).Definition);
+        Assert.Equal("ore", Assert.Single(result.Resources).HoldingId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReworkingCatastropheDestroysTargetOnlyWhenAuthored(bool destroy)
+    {
+        ReworkRecipe(33, destroy);
+        SelectRework(7);
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        var result = Resolve();
+        Assert.Equal(destroy ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved, result.Status);
+        Assert.Empty(result.Products);
+        Assert.Empty(result.ItemChanges!);
+        if (destroy) Assert.Contains(result.Resources, r => r.HoldingId == "target" && r.ConsumedQuantity == 1);
+        else Assert.Empty(result.Resources);
+    }
+
+    [Fact]
+    public void ReworkingRejectsStaleRevisionBeforeCheck()
+    {
+        ReworkRecipe(21, false);
+        SelectRework(6);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
+        Assert.Empty(result.Resources);
+        Assert.Empty(result.ItemChanges!);
+    }
+
+    private void RelicRecipe(bool consume, bool magical = false, string provenance = "site-a")
+    {
+        var fragment = Ref(magical ? "magic-fragment" : "relic-fragment");
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("fragments", 2, new(Definitions: [fragment], ProvenanceIds: ["site-a"]))
+        });
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("restored", Ref("relic"), 1, NativeCraftingProductKind.Final)
+        });
+        values["relic"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingRelicDefinition(
+            "site-a", magical, 2, [fragment], "method", "knowledge", "facility", ConsumeFragmentsOnFailure: consume));
+        if (magical) values["rarity"] = JsonSerializer.SerializeToElement("Uncommon");
+        var gates = new List<NativeCraftingRequirement> {
+            new("method", new("competency", "competency.smithing", "crafter", MinimumRanks: 1)),
+            new("knowledge", new("recipe-knowledge", "recipe", "crafter")),
+            new("facility", new("facility", "workshop", "crafter"))
+        };
+        if (magical) gates.Add(new("rarity", new("magical-rarity", "competency.smithing", "crafter")));
+        _authority.Recipe = _authority.Recipe with { Parameters = values, Requirements = gates };
+        _authority.Context = _authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["fragment"] = new("fragment", fragment, 3) }
+        };
+        _knowledge = [new("character", 4, Ref("recipe"), "knowledge-proof")];
+        _materialAuthority = new(Facts: a => new(a.MaterialId, a.ProducerInvocationId, fragment, "provenance-proof",
+            ProvenanceIds: [provenance]));
+        Supply(Resolve(), "manufacturing-qualification", JsonSerializer.SerializeToElement(true), "workshop-access");
+        Supply(Resolve(), NativeManufacturingProcedure.SelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                new("fragments", "allocation", "fragment", 2)
+            }), "fragments-selected", NativeCraftingInputOrigin.VerifiedChoice);
+    }
+
+    [Theory]
+    [InlineData(false, 0, 14, false)]
+    [InlineData(false, 0, 14, true)]
+    [InlineData(true, 1, 15, false)]
+    public void OrdinaryRelicUsesVerifiedHistoryAndAuthoredFailureDisposition(
+        bool previouslyFailed, int additional, int check, bool consume)
+    {
+        RelicRecipe(consume);
+        Supply(Resolve(), "manufacturing-relic-history",
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingRelicHistory(previouslyFailed, additional)),
+            "history-proof");
+        Supply(Resolve(), "manufacturing-relic-history-check", JsonSerializer.SerializeToElement(check), "history-check");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        if (check >= 15)
+        {
+            Assert.Equal(Ref("relic"), Assert.Single(result.Products).Definition);
+            Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+            Assert.Empty(Assert.Single(result.Products).Quirks);
+        }
+        else
+        {
+            Assert.Equal("manufacturing-relic-history-failed", result.Outcome);
+            Assert.Empty(result.Products);
+            if (consume) Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+            else Assert.Empty(result.Resources);
+            Assert.Contains(result.InputEventUses!, e => e.EventId == "history-check");
+        }
+    }
+
+    [Fact]
+    public void FailedRelicAttemptCannotRetryWithOnlyOldFragments()
+    {
+        RelicRecipe(false);
+        Supply(Resolve(), "manufacturing-relic-history",
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingRelicHistory(true, 0)), "history-proof");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, result.Status);
+        Assert.Empty(result.RequiredInputs);
+        Assert.Empty(result.Resources);
+        Assert.Empty(result.Products);
+    }
+
+    [Fact]
+    public void WrongRelicOriginCannotQualifyEvenWhenDefinitionMatches()
+    {
+        RelicRecipe(false, provenance: "other-site");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, result.Status);
+        Assert.Empty(result.Products);
+        Assert.Empty(result.Resources);
+    }
+
+    [Fact]
+    public void MagicalRelicUsesExplicitRarityAndMatchingFragmentsWithoutHistoryRoll()
+    {
+        RelicRecipe(false, magical: true);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal(Ref("relic"), Assert.Single(result.Products).Definition);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+        Assert.DoesNotContain(result.ConsumedInputs!, i => i.Key == "manufacturing-relic-history-check");
+    }
+
+    private void CheckedBatch(bool explicitMapping, bool sameOutput = false)
+    {
+        CheckedRecipe(15);
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(parameters["checks"], out var checks));
+        var first = Assert.Single(checks!);
+        parameters["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeCheckDefinition[] {
+            first with { Id = "first" }, first with { Id = "second" }
+        });
+        parameters["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("one", Ref("product"), 1, NativeCraftingProductKind.Final),
+            new("two", Ref("product"), 1, NativeCraftingProductKind.Final)
+        });
+        if (explicitMapping)
+            parameters["check-destinations"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingCheckDestination[] {
+                new("first", "one"), new("second", sameOutput ? "one" : "two")
+            });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExplicitMappedChecksProduceDistinctOccurrencesWithoutDuplicatingMaterialCosts(bool sameOutput)
+    {
+        CheckedBatch(true, sameOutput);
+        Select();
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "first-check");
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "second-check");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "first-quality");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "second-quality");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+        Assert.Equal(2, result.Products.Count);
+        Assert.All(result.Products, p => Assert.Equal(1L, p.Quantity));
+        Assert.Equal(2, result.Products.Select(p => p.ProductId).Distinct().Count());
+        Assert.Equal(2, result.Products.SelectMany(p => p.Quirks).Select(q => q.OccurrenceId).Distinct().Count());
+        Assert.Equal(sameOutput ? 2 : 1, result.Products[0].Quirks.Count);
+        Assert.Equal(sameOutput ? 0 : 1, result.Products[1].Quirks.Count);
+    }
+
+    [Fact]
+    public void CheckedBatchCannotInferDestinationMapping()
+    {
+        CheckedBatch(false);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    [Fact]
+    public void CatastropheAbortsWholeExplicitCheckedBatch()
+    {
+        CheckedBatch(true);
+        Select();
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "first-check");
+        // DC 15, native modifier +5: a natural 1 has margin -9,
+        // so author a higher DC for the second check before binding evidence.
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(parameters["checks"], out var checks));
+        var second = checks![1];
+        var mechanics = second.Mechanic.Parameters!.ToDictionary(p => p.Key, p => p.Value);
+        mechanics["dc"] = JsonSerializer.SerializeToElement(33);
+        checks[1] = second with { Mechanic = second.Mechanic with { Parameters = mechanics } };
+        parameters["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(checks);
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "second-check");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("manufacturing-catastrophic-failure", result.Outcome);
+        Assert.Empty(result.Products);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+    }
+
+    [Theory]
+    [InlineData(2, NativeCraftingPlanStatus.Resolved)]
+    [InlineData(1, NativeCraftingPlanStatus.Ineligible)]
+    public void MappedCollaborativeChecksUseSeparateVerifiedPerformersAndQualifications(int helperLevel, NativeCraftingPlanStatus expected)
+    {
+        CheckedBatch(true);
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(values["checks"], out var checks));
+        values["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(checks!.Select(c => {
+            var parameters = c.Mechanic.Parameters!.ToDictionary(p => p.Key, p => p.Value);
+            parameters["allowPerformerChoice"] = JsonSerializer.SerializeToElement(true);
+            parameters["minimumLevel"] = JsonSerializer.SerializeToElement(2);
+            return c with { Mechanic = c.Mechanic with { Parameters = parameters } };
+        }).ToArray());
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        var first = _authority.Context.Participants["character"];
+        var second = first with {
+            CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-proof",
+            Character = first.Character with { AbilityScores = new Dictionary<string,int> {
+                ["strength"] = 10, ["dexterity"] = 10, ["constitution"] = 10,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10
+            } },
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
+                ["competency.smithing"] = new(helperLevel, false)
+            }
+        };
+        _authority.Context = _authority.Context with {
+            Participants = new Dictionary<string, NativeCraftingParticipant> { ["character"] = first, ["helper"] = second },
+            Roles = [new("crafter", "character"), new("crafter", "helper")]
+        };
+        var request = _request with { ParticipantRevisions = [new("helper", 7)] };
+        Select(request: request);
+        Supply(Resolve(request), "manufacturing-performer", JsonSerializer.SerializeToElement("character"), "first-performer", NativeCraftingInputOrigin.VerifiedChoice);
+        var firstCheck = Resolve(request);
+        Assert.Equal("character", Assert.Single(firstCheck.RequiredInputs).Binding!.CharacterId);
+        Supply(firstCheck, "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "first-check");
+        Supply(Resolve(request), "manufacturing-performer", JsonSerializer.SerializeToElement("helper"), "second-performer", NativeCraftingInputOrigin.VerifiedChoice);
+        var secondCheck = Resolve(request);
+        if (expected == NativeCraftingPlanStatus.Ineligible)
+        {
+            Assert.Equal(expected, secondCheck.Status);
+            Assert.Empty(secondCheck.Products);
+            Assert.Empty(secondCheck.Resources);
+            return;
+        }
+        Assert.Equal("helper", Assert.Single(secondCheck.RequiredInputs).Binding!.CharacterId);
+        Supply(secondCheck, "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "second-check");
+        Supply(Resolve(request), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "first-quality");
+        var result = Resolve(request);
+        Assert.Equal(expected, result.Status);
+        Assert.Single(result.Products[0].Quirks);
+        Assert.Empty(result.Products[1].Quirks);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+    }
+
+    [Fact]
+    public void CanonicalInventoryDefinitionsSurviveActualManufacturingAndProjection()
+    {
+        NativeCatalogSnapshot? catalog = null;
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            var root = Path.Combine(folder.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "items", "mundane-equipment.json")))
+            {
+                catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+                break;
+            }
+        }
+        Assert.NotNull(catalog);
+        NativeCraftingReference Canonical(string id)
+        {
+            Assert.True(catalog.TryGetById(id, out var entity));
+            return new(id, entity!.RulesetId, catalog.Fingerprint);
+        }
+        var iron = Canonical("item.iron");
+        var spike = Canonical("item.iron-spike");
+        var tools = Canonical("baseitem.smith-s-tools");
+        var constructIron = Canonical("construct-material.iron");
+        var activated = Canonical("crafting-material.activated-medium");
+        var harvested = Canonical("item.harvest-component.bone");
+        // Synthetic compatibility recipe, not an approved production quantity.
+        var recipe = new NativeCraftingRecipe(new("fixture.spike", catalog.RulesetId, catalog.Fingerprint),
+            "manufacturing", [], new Dictionary<string, JsonElement> {
+                ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+                    new("iron", 1, new(Definitions: [iron])),
+                    new("tools", 1, new(Definitions: [tools]), Reusable: true)
+                }),
+                ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+                    new("spikes", spike, 2, NativeCraftingProductKind.Final)
+                })
+            });
+        var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint, "character", 4, Guid.NewGuid(),
+            new(Definition: recipe.Reference));
+        var actor = new NativeCraftingParticipant("character", 4,
+            new(catalog.RulesetId, catalog.Fingerprint, new Dictionary<string,int>(), []),
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor");
+        var authority = new Authority(new(catalog.RulesetId, catalog.Fingerprint, "character", 4, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["character"] = actor },
+            new Dictionary<string, NativeCraftingHolding> {
+                ["iron"] = new("iron", iron, 1), ["tools"] = new("tools", tools, 1),
+                ["construct-iron"] = new("construct-iron", constructIron, 1)
+            }, new HashSet<Guid>(), [new("crafter", "character")]), recipe);
+        var framework = new NativeCraftingFramework(catalog, authority, [new NativeManufacturingProcedure()]);
+        var pending = framework.Resolve(request);
+        Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
+        var required = Assert.Single(pending.RequiredInputs);
+        authority.Context = authority.Context with { Inputs = [
+            new("root", NativeManufacturingProcedure.SelectionKey, "allocation-proof", NativeCraftingInputOrigin.VerifiedChoice,
+                NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                    new("iron", "iron-use", "iron", 1), new("tools", "tool-use", "tools", 1)
+                }), OccurrenceId: required.OccurrenceId, EventId: "allocation", Context: required.Binding!.Context)
+        ] };
+        var result = framework.Resolve(request);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("iron", Assert.Single(result.Resources).HoldingId);
+        var product = Assert.Single(result.Products);
+        Assert.Equal(spike, product.Definition);
+        Assert.Equal(2L, product.Quantity);
+        var inventory = NativeInventoryResolver.Project(catalog, [
+            new(product.ProductId, product.Definition.DefinitionId, (int)product.Quantity, true, false, false),
+            new("tools", tools.DefinitionId, 1, true, false, false)
+        ]);
+        Assert.Equal(9m, inventory.CarriedWeightPounds);
+        Assert.Equal("gear", inventory.Items[0].InventoryCategory);
+        var materials = NativeInventoryResolver.Project(catalog, [
+            new("construct", constructIron.DefinitionId, 1, true, false, false),
+            new("activated", activated.DefinitionId, 1, true, false, false),
+            new("harvested", harvested.DefinitionId, 1, true, false, false)
+        ]);
+        Assert.Null(materials.CarriedWeightPounds);
+        Assert.Equal("material", materials.Items[0].InventoryCategory);
+        Assert.Equal("material", materials.Items[1].InventoryCategory);
+        Assert.Equal("harvest-component", materials.Items[2].InventoryCategory);
+        Assert.All(materials.Items, item => Assert.Null(item.UnitWeightPounds));
+        // A Construct recipe unit is not the ordinary one-pound iron item.
+        authority.Context = authority.Context with { Inputs = [
+            authority.Context.Inputs![0] with { Value = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                new("iron", "iron-use", "construct-iron", 1), new("tools", "tool-use", "tools", 1)
+            }) }
+        ] };
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, framework.Resolve(request).Status);
+    }
+
+    [Fact]
+    public void ParentFacingAssociatedAbilityUsesSameAuthoredSelectionPolicy()
+    {
+        CheckedRecipe(20);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(
+            _authority.Recipe.Parameters["checks"], out var checks));
+        var check = Assert.Single(checks!);
+        Assert.Equal("strength", NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, check));
+        Assert.Null(NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, check, "dexterity"));
+        var values = check.Mechanic.Parameters!.ToDictionary(p => p.Key, p => p.Value);
+        values["allowAbilityOverride"] = JsonSerializer.SerializeToElement(true);
+        var authorized = check with { Mechanic = check.Mechanic with { Parameters = values } };
+        Assert.Equal("dexterity", NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, authorized, "dexterity"));
+        Assert.Null(NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, authorized, "invalid"));
+    }
+
+    [Theory]
+    [InlineData("alternate", false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("default", false, NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("alternate", true, NativeCraftingPlanStatus.Unresolved)]
+    public void ExplicitAlternativeMaterialsAndDuplicateUseIdsAreConserved(string option, bool duplicate,
+        NativeCraftingPlanStatus expected)
+    {
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        var alternative = Ref("alternative-material");
+        parameters["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 2, new(Definitions: [Ref("material")]), Alternatives:
+                new Dictionary<string, NativeCraftingMaterialSelector> { ["alternate"] = new(Definitions: [alternative]) })
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        var holdings = _authority.Context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+        holdings["alternative"] = new("alternative", alternative, 2);
+        _authority.Context = _authority.Context with { Holdings = holdings };
+        var allocations = new NativeCraftingMaterialAllocation[] {
+            new("ore", "first", "alternative", 1, OptionId: option),
+            new("ore", duplicate ? "first" : "second", "alternative", 1, OptionId: option)
+        };
+        Supply(Resolve(), NativeManufacturingProcedure.SelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(allocations), "alternative-selection",
+            NativeCraftingInputOrigin.VerifiedChoice);
+        var result = Resolve();
+        Assert.Equal(expected, result.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Equal(2L, result.Resources.Sum(r => r.ConsumedQuantity));
+            Assert.All(result.Resources, r => Assert.Equal("alternative", r.HoldingId));
+            Assert.Equal(2, result.Resources.Select(r => r.UseId).Distinct().Count());
+            Assert.Equal(4L, Assert.Single(result.Products).Quantity);
+        }
+        else
+        {
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            Assert.Empty(result.InputEventUses!);
+        }
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
