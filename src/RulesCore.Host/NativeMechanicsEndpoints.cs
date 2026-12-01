@@ -102,6 +102,7 @@ public static class NativeMechanicsEndpoints
                     conditionValueIsolation = true,
                     nativeSkillSourceComposition = true,
                     nativeCompetencySourceComposition = true,
+                    nativeCharacterActionProjection = "partial-authored-and-equipped",
                     nativeSkillModifierComposition = true,
                     nativeOriginHitPointComposition = true,
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,

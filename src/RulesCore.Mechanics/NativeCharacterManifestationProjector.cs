@@ -61,6 +61,7 @@ public static class NativeCharacterManifestationProjector
                 Values = values.ToFrozenDictionary(StringComparer.Ordinal),
                 FeatureIds = Array.Empty<string>(),
                 Resources = Array.Empty<NativeResource>(),
+                ActionProjection = null,
                 Issues = Array.AsReadOnly(native.Issues.Concat(formIssues).ToArray())
             };
         }
