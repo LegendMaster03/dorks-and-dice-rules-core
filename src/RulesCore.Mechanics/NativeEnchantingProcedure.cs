@@ -20,7 +20,8 @@ public sealed record NativeEnchantingRecipeProfile(
     NativeCraftingReference? CreatorSpell = null,
     NativeCraftingQuirkSelectionMode QuirkSelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent,
     IReadOnlyList<NativeEnchantingStage>? Stages = null,
-    IReadOnlyList<NativeEnchantingPassCheck>? FinalPassChecks = null);
+    IReadOnlyList<NativeEnchantingPassCheck>? FinalPassChecks = null,
+    bool AllowAbandonment = false);
 public sealed record NativeEnchantingTransformationProfile(
     NativeCraftingQuirkTransformation Kind, NativeCraftingReference TargetDefinition,
     IReadOnlyList<NativeCraftingReference>? ReplaceOrdinaryProperties = null,
@@ -62,9 +63,9 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
         new HashSet<string> { Capability, ForgingCapability, Knowledge, "skill-proficiency", "verified-capability" },
         new HashSet<string> { "profile", "selection", "work" },
-        new HashSet<string> { Role, WorkerRole }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance, WorkerQualification, MaterialFacts, MaterialApplicability, QuirkConditions },
+        new HashSet<string> { Role, WorkerRole }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance, WorkerQualification, MaterialFacts, MaterialApplicability, QuirkConditions, Abandonment },
         new HashSet<string> { Capability }, new HashSet<string>(),
-        [new(null, "working"), new("working", "working"), new("working", "closed")],
+        [new(null, "working"), new("working", "working"), new("working", "closed"), new("working", "abandoned")],
         RequiredParticipantRoles: new HashSet<string> { Role },
         MandatoryRequirements: [
             new(Capability, new(Capability, Capability, Role, MaximumParticipants: 1),
@@ -77,7 +78,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         SupportedRequirementPhases: new[] { Capability, Knowledge, ForgingCapability, "skill-proficiency", "verified-capability" }
             .ToDictionary(k => k, _ => (IReadOnlySet<NativeCraftingRequirementPhase>)new HashSet<NativeCraftingRequirementPhase> {
                 NativeCraftingRequirementPhase.Execution, NativeCraftingRequirementPhase.Stage, NativeCraftingRequirementPhase.Completion }),
-        CompletionLifecycleStates: new HashSet<string> { "closed" });
+        CompletionLifecycleStates: new HashSet<string> { "closed", "abandoned" });
 
     private static bool Id(string? id) => NativeCraftingQuirks.Id(id);
     private static bool Ability(string? id) => id is "strength" or "dexterity" or "constitution" or
@@ -130,7 +131,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             ValidPassChecks(p.FinalPassChecks) &&
             Id(p.QuirkPool) && p.EligibleQuirks is not null && p.EligibleQuirks.Count <= 128 &&
             p.EligibleQuirks.All(NativeCraftingQuirks.ValidReference) &&
-            p.EligibleQuirks.Distinct().Count() == p.EligibleQuirks.Count && ValidStages(p.Stages);
+            p.EligibleQuirks.Distinct().Count() == p.EligibleQuirks.Count && ValidStages(p.Stages) &&
+            (!p.AllowAbandonment || p.Stages is { Count: > 0 });
     }
     private (NativeEnchantingRecipeProfile Profile, NativeEnchantingSelection Selection, NativeEnchantingWorkOperation? Work)? Configuration(NativeCraftingScope scope)
     {
@@ -162,6 +164,9 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         if (resolved.Values.TryGetValue("work", out var value) &&
             !NativeCraftingRecipeDefinitionCodec.TryRead(value, out work)) return null;
         if ((profile.Stages is { Count: > 0 }) != (work is not null)) return null;
+        if (work?.Abandon == true && (!profile.AllowAbandonment || scope.Invocation.Id != "root" ||
+            scope.Context.Activity is not { Lifecycle: "working" } ||
+            scope.Configuration?.ContainsKey("work") != true)) return null;
         if (profile.Stages?.Any(s => s.Check is { } check && !check.AllowedAbilities.Contains(selection.Ability)) == true ||
             profile.FinalPassChecks?.Any(c => !c.Check.AllowedAbilities.Contains(selection.Ability)) == true) return null;
         return (profile, selection, work);
@@ -194,7 +199,10 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             var stage = config.Profile.Stages!.Single(s => s.Id == config.Work.StageId);
             var work = Work(scope, stage, config.Work, progress, true);
             if (work.Status == NativeCraftingPlanStatus.Unresolved) return null;
-            if (work.Work?.TargetsMet == true) boundary = NativeCraftingCompletionKind.Stage;
+            if (work.Work?.TargetsMet == true &&
+                !(stage.FailedCheckDisposition == NativeEnchantingFailedCheckDisposition.ConsumePeriodCostsAndRestartStage &&
+                    InspectFailedPass(scope, stage, config.Work, config.Selection)))
+                boundary = NativeCraftingCompletionKind.Stage;
         }
         return Checkpoints(scope, config.Work.PeriodId, config.Work.StageId,
             boundary == NativeCraftingCompletionKind.Stage, boundary);

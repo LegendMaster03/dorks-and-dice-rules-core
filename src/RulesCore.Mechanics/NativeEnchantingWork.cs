@@ -12,7 +12,15 @@ public sealed record NativeEnchantingStage(string Id, IReadOnlyList<string> Depe
     NativeEnchantingCheckProfile? Check = null, bool RequireContinuousAttendance = false,
     IReadOnlyList<NativeCraftingMaterialRequirement>? PeriodMaterials = null,
     IReadOnlyList<NativeCraftingMaterialRequirement>? CompletionMaterials = null,
-    NativeEnchantingWorkerParticipation? Workers = null);
+    NativeEnchantingWorkerParticipation? Workers = null,
+    NativeEnchantingFailedCheckDisposition FailedCheckDisposition = NativeEnchantingFailedCheckDisposition.RejectWithoutConsequences);
+
+/// <summary>Explicit optional failure behavior; no inferred spend or retry.</summary>
+public enum NativeEnchantingFailedCheckDisposition
+{
+    RejectWithoutConsequences,
+    ConsumePeriodCostsAndRestartStage
+}
 
 // Opt-in auxiliary workers. Each selected worker requires independently
 // verified stage qualification and attendance, not universal spellcasting.
@@ -22,7 +30,7 @@ public sealed record NativeEnchantingWorkerParticipation(int MinimumConcurrentPa
 /// A null stage selects terminal publication after all stages are complete.</summary>
 public sealed record NativeEnchantingWorkOperation(string PeriodId, string? StageId,
     long Start, long End, IReadOnlyList<NativeCraftingRecipePoolAllocation> Pools,
-    IReadOnlyList<NativeCraftingMaterialAllocation>? Materials = null);
+    IReadOnlyList<NativeCraftingMaterialAllocation>? Materials = null, bool Abandon = false);
 
 public sealed record NativeEnchantingProgress(string PerformerBinding,
     IReadOnlyList<string> Completed, IReadOnlyDictionary<string, NativeCraftingWorkAmount> Work,
@@ -41,6 +49,7 @@ public sealed partial class NativeEnchantingProcedure
     private const string Attendance = "enchanting-attendance";
     private const string WorkerRole = "worker";
     private const string WorkerQualification = "enchanting-worker-qualification";
+    private const string Abandonment = "enchanting-abandonment";
 
     private bool ValidStages(IReadOnlyList<NativeEnchantingStage>? stages)
     {
@@ -53,6 +62,8 @@ public sealed partial class NativeEnchantingProcedure
             s.PeriodPools is null || !ProductPolicy().ValidatePools(s.PeriodPools) ||
             !NativeCraftingRecipeMaterials.ValidateRequirements([.. (s.PeriodMaterials ?? []), .. (s.CompletionMaterials ?? [])]) ||
             (s.PeriodMaterials ?? []).Concat(s.CompletionMaterials ?? []).Any(m => m.RetainedQuantity != 0) ||
+            !Enum.IsDefined(s.FailedCheckDisposition) ||
+            (s.FailedCheckDisposition != NativeEnchantingFailedCheckDisposition.RejectWithoutConsequences && s.Check is null) ||
             (s.Check is { } c && !ValidCheck(c))))
             return false;
         return NativeCraftingRecipeStages.Ready(stages.Select(s =>
@@ -61,7 +72,7 @@ public sealed partial class NativeEnchantingProcedure
 
     private static bool ValidWorkOperation(NativeEnchantingWorkOperation op) =>
         Id(op.PeriodId) && op.PeriodId.Length <= 64 && op.Pools is { Count: <= 128 } &&
-        (op.Materials is null or { Count: <= 128 }) &&
+        (op.Materials is null or { Count: <= 128 }) && (!op.Abandon || op.StageId is null) &&
         (op.StageId is null ? op.Start == 0 && op.End == 0 && op.Pools.Count == 0 && (op.Materials?.Count ?? 0) == 0 :
             Id(op.StageId) && op.Start >= 0 && op.End > op.Start);
 
@@ -163,6 +174,11 @@ public sealed partial class NativeEnchantingProcedure
         NativeEnchantingWorkOperation op, NativeEnchantingProgress progress)
     {
         if (progress.Periods.Count >= 256 || progress.Periods.Contains(op.PeriodId)) return false;
+        // Abandonment is a separate authorized terminal command. It cannot
+        // dispose of a child or unrelated provisional stock implicitly.
+        if (op.Abandon) return scope.Invocation.Id == "root" && profile.AllowAbandonment &&
+            scope.Context.Activity is { Lifecycle: "working" } &&
+            scope.Intermediates.Count == 0 && scope.StagedItemChanges.Count == 0;
         var ready = NativeCraftingRecipeStages.Ready(profile.Stages!.Select(s =>
             new NativeCraftingRecipeStage(s.Id, s.Dependencies)).ToArray(), progress.Completed);
         if (!ready.Resolved) return false;
@@ -269,6 +285,28 @@ public sealed partial class NativeEnchantingProcedure
             new(NativeCraftingPlanStatus.NeedsInput, "enchanting-worker-qualification-required", [], [], requests);
     }
 
+    private static object StageCheckContext(NativeCraftingScope scope, NativeEnchantingStage stage,
+        NativeEnchantingWorkOperation op, NativeEnchantingSelection selection) => new {
+            recipe = scope.Recipe!.Reference, activity = scope.Context.ActivityId,
+            operation = scope.OperationId, scope.ParticipantsForRole(Role).Single().StateRevision,
+            op, stage.Check!.SkillId, stage.Check.Dc, selection.Ability, selection.CastingContextId
+        };
+
+    private static bool InspectFailedPass(NativeCraftingScope scope, NativeEnchantingStage stage,
+        NativeEnchantingWorkOperation op, NativeEnchantingSelection selection)
+    {
+        if (stage.Check is not { } check) return false;
+        var actor = scope.ParticipantsForRole(Role).Single();
+        var definition = new NativeCraftingRecipeCheckDefinition("enchanting-pass", Check, Role, new("enchanting-skill"));
+        var input = NativeCraftingRecipeChecks.Inspect(scope, definition, "period-" + op.PeriodId, actor.CharacterId,
+            JsonSerializer.SerializeToElement(StageCheckContext(scope, stage, op, selection)));
+        if (input is null || !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingRoll>(input.Value, out var roll) || roll is null)
+            return false;
+        var total = NativeEnchantingChecks.Total(scope.Catalog, actor, check.SkillId, selection.Ability,
+            roll.Mode, roll.First, roll.Second, roll.AdditionalModifier);
+        return total is int value && value < check.Dc;
+    }
+
     private static NativeCraftingStep? ResolvePassCheck(NativeCraftingScope scope,
         NativeEnchantingCheckProfile check, string occurrence, object mechanical,
         NativeEnchantingSelection selection)
@@ -298,6 +336,29 @@ public sealed partial class NativeEnchantingProcedure
         var progress = ReadProgress(scope, profile, selection);
         if (progress is null || !ValidNext(scope, profile, op, progress))
             return Stop("enchanting-progress-unresolved");
+        if (op.Abandon)
+        {
+            var actor = scope.ParticipantsForRole(Role).Single();
+            var context = new { recipe = scope.Recipe!.Reference, activity = scope.Context.ActivityId,
+                revision = scope.Context.Activity!.Revision, operation = scope.OperationId, actor.StateRevision, op, progress };
+            var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
+                MechanicalContext: JsonSerializer.SerializeToElement(context)));
+            var occurrence = "abandon-" + op.PeriodId;
+            var input = scope.GetInput(Abandonment, occurrence, binding);
+            if (input is null)
+                return scope.InputOccurrences(Abandonment).Any(i => i.OccurrenceId == occurrence) ||
+                    scope.IsInputOccurrenceCommitted(Abandonment, occurrence) ? Stop("enchanting-abandonment-evidence-invalid") :
+                    new(NativeCraftingPlanStatus.NeedsInput, "enchanting-abandonment-confirmation-required", [], [],
+                        [new(Abandonment, "abandonment-confirmation", OccurrenceId: occurrence, Binding: binding)]);
+            if (input.Origin != NativeCraftingInputOrigin.VerifiedChoice || input.Value.ValueKind != JsonValueKind.True)
+                return Stop("enchanting-abandonment-unverified");
+            var gate = EvaluateDue(scope, Checkpoints(scope, op.PeriodId, null, false, NativeCraftingCompletionKind.Activity));
+            if (gate is not null) return gate;
+            return new(NativeCraftingPlanStatus.Resolved, "enchanting-abandoned", [], [], [],
+                ActivityUpdate: new("abandoned", 1, NativeCraftingRecipeDefinitionCodec.Encode(progress with {
+                    Periods = [.. progress.Periods, op.PeriodId] })),
+                Completion: NativeCraftingCompletionKind.Activity);
+        }
         if (op.StageId is null)
         {
             var terminal = TerminalBoundary(scope);
@@ -330,24 +391,33 @@ public sealed partial class NativeEnchantingProcedure
             return new(work.Status, "enchanting-attendance-required", [], [], work.RequiredInputs);
         if (work.Status != NativeCraftingPlanStatus.Resolved || work.Work?.Amount is not { } amount)
             return Stop(work.Issue ?? "enchanting-work-unresolved");
-        var boundary = work.Work.TargetsMet ? NativeCraftingCompletionKind.Stage : NativeCraftingCompletionKind.Operation;
-        var failure = EvaluateDue(scope, Checkpoints(scope, op.PeriodId, stage.Id, work.Work.TargetsMet, boundary));
-        if (failure is not null) return failure;
+        var restart = false;
         if (stage.Check is { } check)
         {
-            var gate = ResolvePassCheck(scope, check, "period-" + op.PeriodId, new {
-                recipe = scope.Recipe!.Reference, activity = scope.Context.ActivityId,
-                operation = scope.OperationId, actor.StateRevision, op, check.SkillId,
-                check.Dc, selection.Ability, selection.CastingContextId
-            }, selection);
-            if (gate is not null) return gate;
+            var gate = ResolvePassCheck(scope, check, "period-" + op.PeriodId,
+                StageCheckContext(scope, stage, op, selection), selection);
+            if (gate is not null)
+            {
+                if (gate.Status != NativeCraftingPlanStatus.Ineligible ||
+                    stage.FailedCheckDisposition != NativeEnchantingFailedCheckDisposition.ConsumePeriodCostsAndRestartStage)
+                    return gate;
+                restart = true;
+            }
         }
+        var complete = !restart && work.Work.TargetsMet;
+        var boundary = complete ? NativeCraftingCompletionKind.Stage : NativeCraftingCompletionKind.Operation;
+        var failure = EvaluateDue(scope, Checkpoints(scope, op.PeriodId, stage.Id, complete, boundary));
+        if (failure is not null) return failure;
         var pools = NativeCraftingRecipePools.Plan(scope, stage.PeriodPools, op.Pools);
         if (pools.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(pools.Issue ?? "enchanting-period-cost-unresolved", pools.Status);
-        var requirements = (stage.PeriodMaterials ?? []).Concat(work.Work.TargetsMet ?
+        var requirements = (stage.PeriodMaterials ?? []).Concat(complete ?
             stage.CompletionMaterials ?? [] : []).ToArray();
-        var material = PlanMaterials(scope, requirements, op.Materials ?? [], "period-" + op.PeriodId, out var materialInteraction);
+        // A failed attempted completion does not spend completion-only costs.
+        // The original selected allocation remains bound to the failed roll.
+        var allocations = restart ? (op.Materials ?? []).Where(m => m is null ||
+            !(stage.CompletionMaterials ?? []).Any(r => r.Id == m.RequirementId)).ToArray() : op.Materials ?? [];
+        var material = PlanMaterials(scope, requirements, allocations, "period-" + op.PeriodId, out var materialInteraction);
         if (materialInteraction is not null) return materialInteraction;
         if (material.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(material.Issue ?? "enchanting-stage-material-unresolved", material.Status);
@@ -362,11 +432,13 @@ public sealed partial class NativeEnchantingProcedure
                 source.ProductionReceipts is { Count: > 0 })))))
             return Stop("enchanting-stage-material-disposition-unresolved");
         var nextWork = progress.Work.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-        nextWork[stage.Id] = amount;
+        if (restart) nextWork.Remove(stage.Id);
+        else nextWork[stage.Id] = amount;
         var next = progress with { Work = nextWork, Cursor = op.End,
             Periods = [.. progress.Periods, op.PeriodId],
-            Completed = work.Work.TargetsMet ? [.. progress.Completed, stage.Id] : progress.Completed };
-        return AttachProgress(scope, new(NativeCraftingPlanStatus.Resolved, "enchanting-work-credited",
+            Completed = complete ? [.. progress.Completed, stage.Id] : progress.Completed };
+        return AttachProgress(scope, new(NativeCraftingPlanStatus.Resolved,
+            restart ? "enchanting-stage-restarted" : "enchanting-work-credited",
             material.Resources, [], [], PoolSpends: pools.Spends, IntermediateUses: material.IntermediateUses),
             next, false, boundary);
     }
