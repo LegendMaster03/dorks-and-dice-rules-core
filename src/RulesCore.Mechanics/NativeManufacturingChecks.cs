@@ -50,7 +50,7 @@ internal static class NativeManufacturingChecks
         IReadOnlyList<NativeCraftingInput>? Inputs = null);
 
     internal static Result Resolve(NativeCraftingScope scope, NativeCraftingRecipeDefinitionPolicy policy,
-        NativeCraftingRecipeCheckDefinition check, string attempt, string? activityAbility, bool planning = false)
+        NativeCraftingRecipeCheckDefinition check, string attempt, string? activityAbility, bool planning = false, IReadOnlyList<string>? cohort = null)
     {
         Result Fail(string reason) => new(NativeCraftingPlanStatus.Unresolved, reason);
         var parameters = policy.ResolveCheck(check);
@@ -79,6 +79,7 @@ internal static class NativeManufacturingChecks
         if (check.ContributionKey is { } contribution)
             actors = actors.Where(p => scope.Contributors(contribution).Any(c =>
                 c.Role == check.ParticipantRole && c.CharacterId == p.CharacterId)).ToArray();
+        if (cohort is not null) actors = actors.Where(p => cohort.Contains(p.CharacterId, StringComparer.Ordinal)).ToArray();
         if (actors.Count != 1) return Fail("manufacturing-check-performer-unresolved");
         var actor = actors[0];
         var state = actor.Competencies.GetValueOrDefault(competency);
