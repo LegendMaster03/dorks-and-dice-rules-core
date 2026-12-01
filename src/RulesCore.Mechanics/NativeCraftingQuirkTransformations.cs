@@ -27,7 +27,8 @@ public static class NativeCraftingQuirkReworking
         IReadOnlySet<NativeCraftingReference>? excluded = null,
         IReadOnlyDictionary<string, bool>? conditions = null,
         NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null,
-        string? priorAllowanceInputKey = null, string? priorAllowanceReceiptId = null)
+        string? priorAllowanceInputKey = null, string? priorAllowanceReceiptId = null,
+        bool requireDurableHistory = false)
     {
         NativeCraftingQuirkReworkResult Fail(string reason) =>
             new(NativeCraftingPlanStatus.Unresolved, reason, null, []);
@@ -128,6 +129,7 @@ public static class NativeCraftingQuirkReworking
                 return Fail("invalid-prior-quirk-allowance-evidence");
             if (history.Value.ValueKind == JsonValueKind.Object)
             {
+                if (requireDurableHistory) return Fail("durable-prior-allowance-required");
                 // Null Source is explicitly recipe-free; omission is not.
                 if (!history.Value.TryGetProperty(nameof(NativeCraftingPriorQuirkAllowance.Source), out _) ||
                     !history.Value.TryGetProperty(nameof(NativeCraftingPriorQuirkAllowance.EffectiveBoonAllowance), out _))

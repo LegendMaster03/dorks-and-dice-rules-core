@@ -298,13 +298,29 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
                 return Fail("enchanting-property-accumulation-unresolved");
             if (change.AllowanceReceiptId is null && target.Product.Quirks.Any(q => q.OriginKind == ProcedureId))
                 return Fail("enchanting-durable-allowance-required");
+            // A recipe that does not require fresh essence can still rework
+            // under the original historical potency, rather than a zero cap.
+            NativeCraftingPotencyResult? fresh = potency;
+            if (change.AllowanceReceiptId is { } allowanceId && p.EssenceRequirementId is null)
+            {
+                var historical = NativeCraftingProvenance.ApplicableAllowance(target.Product, allowanceId, ProcedureId);
+                if (historical?.Potency is not { } originalPotency ||
+                    originalPotency.Potency < p.MinimumPotency || originalPotency.Potency > p.MaximumPotency)
+                    return Fail("enchanting-historical-potency-unresolved");
+                quirkPolicy = quirkPolicy with { TotalBoonAllowance = historical.EffectiveBoonAllowance };
+                fresh = null;
+            }
+            // Property-sensitive selection on a changed ordinary projection
+            // requires coordinated destination eligibility, not an after-the-fact append.
+            if (product.Properties.Count != 0 && (outcome.Boons != 0 || outcome.Flaws != 0))
+                return Fail("enchanting-transformation-property-eligibility-unresolved");
             var result = NativeCraftingQuirkReworking.Resolve(scope, change.HoldingId, change.Revision,
                 scope.OperationId.ToString("N") + ":" + scope.Invocation.Id + ":change",
                 p.Transformation!.Kind, change.ReplaceOccurrences.ToHashSet(StringComparer.Ordinal),
                 outcome, quirkPolicy, _rules, "enchanting", "quirk-roll", "secondary",
                 p.EligibleQuirks.ToHashSet(), performer: new(Role, actor.CharacterId),
-                potency: potency, priorAllowanceInputKey: PriorAllowance,
-                priorAllowanceReceiptId: change.AllowanceReceiptId);
+                potency: fresh, priorAllowanceInputKey: PriorAllowance,
+                priorAllowanceReceiptId: change.AllowanceReceiptId, requireDurableHistory: true);
             if (result.Status != NativeCraftingPlanStatus.Resolved || result.ItemChange is null)
                 return new(result.Status == NativeCraftingPlanStatus.Resolved ? NativeCraftingPlanStatus.Unresolved :
                     result.Status, result.Reason, [], [], result.RequiredInputs);
