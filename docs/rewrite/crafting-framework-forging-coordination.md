@@ -1,6 +1,6 @@
 # Forging — shared contract coordination / implementation handoff
 
-Status: blocked on narrowly scoped shared contract coordination; not an implementation candidate. Baseline 262fc4fd6865f753e40ba9ad05210610d6683801 (PR #251, Foundation v7). This branch is based on the integrated candidate, not main.
+Status: blocked on narrowly scoped shared contract coordination; not an implementation candidate. Baseline 262fc4fd6865f753e40ba9ad05210610d6683801 (PR #251, Foundation v7). PR #251 has since merged into main at f8a7630bd2c866c473e095b909a265c762c582bc; the comparison reports zero file changes relative to the accepted candidate. The draft PR now targets main; the branch retains its original candidate ancestry.
 
 ## Reference and scope
 
@@ -15,7 +15,7 @@ Heliana's Guide to Monster Hunting v2.02, printed pp. 112–113: Forging combine
 - NativeCraftingIntermediateTransfer publishes an unchanged intermediate projection with a distinct inventory occurrence ID; it cannot add magical quality. Neither ordinary transfer nor material consumption authorizes transforming an intermediate in place.
 - Existing cross-workstream tests show real native leaf interoperability under a synthetic parent, or Manufacturing followed by Enchanting on a materialized holding. They do not demonstrate production Forging or transformation of an unpublished physical intermediate.
 
-Reproduction design (not yet executed): invoke actual Manufacturing as a child of a trusted composing root with a one-unit Intermediate result containing an inherent property and Manufacturing quality receipt. Invoke actual Enchanting with its transformation profile targeting that physical product, leaving verified ExistingItems empty. The generated intermediate exists only in Scope.Intermediates, so the holding lookup cannot succeed. Supplying a fabricated existing holding or awarding the intermediate first violates the authority and root-publication requirements. A second child product generated from an ordinary material debit is not a substitute for preserving the same product identity.
+Executable authority fixture (added, not yet executed): `NativeForgingIntermediateAuthorityTests.ExistingHoldingTargetCannotBeSatisfiedByUnpublishedManufacturingIntermediate`.  invoke actual Manufacturing as a child of a trusted composing root with a one-unit Intermediate result containing an inherent property and Manufacturing quality receipt. Invoke actual Enchanting with its transformation profile targeting that physical product, leaving verified ExistingItems empty. The generated intermediate exists only in Scope.Intermediates, so the holding lookup cannot succeed. Supplying a fabricated existing holding or awarding the intermediate first violates the authority and root-publication requirements. A second child product generated from an ordinary material debit is not a substitute for preserving the same product identity.
 
 ## Proposed smallest shared amendment — coordination required
 
@@ -37,7 +37,7 @@ Affected consumers: Foundation scope, step/plan/activity contract and ledger val
 
 ## Acceptance status
 
-No Forging implementation, executable reproduction, or candidate validation is claimed. Existing baseline behavior is not Forging acceptance. The following matrix tracks the assignment's scenarios, with next validation targets:
+No Forging implementation or candidate validation is claimed. The new executable negative authority fixture exercises actual leaf handlers under a synthetic root. It must continue to reject the existing-holding target variant even after an explicitly authorized provisional-target variant is implemented. It is not a positive acceptance test for Forging. Existing baseline behavior is not Forging acceptance. The following matrix tracks the assignment's scenarios, with next validation targets:
 
 | Scenarios | Status | Required validation |
 |---|---|---|
@@ -54,4 +54,4 @@ External dependencies remain deferred as directed: general effects, Attunement, 
 
 ## Validation and disposition
 
-Baseline workflows reported passing in PR #251. No new runtime/test edits or exact-candidate tests have been completed. Local environment could not clone GitHub and lacks the .NET SDK; connector source reads and branch/PR operations are available. The candidate is a documentation-only coordination handoff. Keep draft; not merge-ready, not a production deployment or human playtest candidate. Continue actual implementation once shared contract coordination is resolved in an environment capable of editing and executing the complete test suite. Do not merge PR #251 or main from this workstream.
+Baseline workflows reported passing in PR #251. No runtime changes have been made. A dedicated negative authority test has been added; compilation and exact-candidate workflows have not yet been verified. Local environment could not clone GitHub and lacks the .NET SDK; connector source reads and branch/PR operations are available. The candidate is a coordination handoff and unvalidated executable authority fixture. Keep draft; not merge-ready, not a production deployment or human playtest candidate. Continue actual implementation once shared contract coordination is resolved in an environment capable of editing and executing the complete test suite. Do not merge PR #251 or main from this workstream.
