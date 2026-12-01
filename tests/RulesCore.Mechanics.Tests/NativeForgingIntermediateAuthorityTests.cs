@@ -56,6 +56,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     [InlineData("duplicate-transformation")]
     [InlineData("stale-transformation")]
     [InlineData("lost-physical-quirk")]
+    [InlineData("direct-provisional-target")]
+    [InlineData("root-injected-provisional-target")]
     [InlineData("concurrent-magic-retry")]
     [InlineData("concurrent-physical-retry")]
     public void NativeForgingAddsMagicWithoutInventingHolding(string scenario)
@@ -138,6 +140,13 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             new Dictionary<string, JsonElement> {
                 ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(magicalProfile)
             });
+        if (scenario == "direct-provisional-target")
+            magicalRecipe = magicalRecipe with { Parameters = new Dictionary<string, JsonElement> {
+                ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(magicalProfile),
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection with {
+                    ProvisionalTarget = new("physical", "fabricated", physicalRecipe.Reference)
+                })
+            }};
         var rootRecipe = new NativeCraftingRecipe(Ref("root-recipe"), "forging", [],
             useNativeForging ? new Dictionary<string, JsonElement> {
                 ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeForgingProfile(
@@ -150,7 +159,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                         "abandon-destroy" => NativeForgingFailedMagicDisposition.DestroyPhysical,
                         _ => null
                     }, CommitPhysicalFailureWithoutMagic: scenario == "physical-catastrophe-commit")),
-                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(scenario == "root-injected-provisional-target"
+                    ? selection with { ProvisionalTarget = new("physical", "fabricated", physicalRecipe.Reference) } : selection)
             } : new Dictionary<string, JsonElement>());
         var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 14, ["dexterity"] = 10, ["constitution"] = 10,
@@ -180,7 +190,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             new NativeManufacturingProcedure(_ => quality), enchanting
         ]);
         var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, Guid.NewGuid(),
-            new("forging", rootRecipe.Reference), ActivityId: persistent ? "forging-activity" : null,
+            scenario == "direct-provisional-target" ? new("enchanting", magicalRecipe.Reference) : new("forging", rootRecipe.Reference),
+            ActivityId: persistent ? "forging-activity" : null,
             ParticipantRevisions: separate ? [new("mage", 2)] : null);
         NativeCraftingPlan Run(NativeCraftingRequest operation, long start = 0, long end = 0,
             NativeForgingOperation? work = null)
@@ -457,7 +468,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         if (scenario is "wrong-ability" or "deny-target" or "deny-knowledge" or "deny-capability" or
             "reused-event" or "physical-catastrophe-unresolved" or "magic-catastrophe-unresolved" or
             "destination-conflict" or "duplicate-ordinary-property" or "duplicate-transformation" or
-            "stale-transformation" or "lost-physical-quirk")
+            "stale-transformation" or "lost-physical-quirk" or "direct-provisional-target" or "root-injected-provisional-target")
         {
             Assert.True(plan.Status == (scenario is "deny-target" or "deny-knowledge" or "deny-capability"
                 ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved), plan.Outcome);
