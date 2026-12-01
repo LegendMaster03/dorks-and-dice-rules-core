@@ -15,7 +15,8 @@ public sealed record NativeEnchantingRecipeProfile(
     bool CatastrophicConsumesInputs = false,
     NativeEnchantingTransformationProfile? Transformation = null,
     NativeCraftingReference? CreatorSpell = null,
-    NativeCraftingQuirkSelectionMode QuirkSelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent);
+    NativeCraftingQuirkSelectionMode QuirkSelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent,
+    IReadOnlyList<NativeEnchantingStage>? Stages = null);
 public sealed record NativeEnchantingTransformationProfile(
     NativeCraftingQuirkTransformation Kind, NativeCraftingReference TargetDefinition);
 public sealed record NativeEnchantingTarget(string HoldingId, long Revision,
@@ -28,10 +29,10 @@ public sealed record NativeEnchantingSelection(
 public sealed record NativeEnchantingRoll(NativeRollMode Mode, int First,
     int? Second = null, int AdditionalModifier = 0);
 
-/// <summary>Compiled immediate Enchanting handler. Register through Foundation
-/// with a trusted exact-revision quirk rule set. Unsupported lifecycle,
-/// transformation and property derivations remain unresolved.</summary>
-public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
+/// <summary>Compiled Enchanting handler. Register through Foundation with a trusted
+/// exact-revision quirk rule set. Unsupported transformations and property
+/// derivations remain unresolved.</summary>
+public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
 {
     private const string ProcedureId = "enchanting";
     private const string Role = "crafter";
@@ -51,11 +52,12 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
 
     public NativeCraftingProcedureDescriptor Descriptor { get; } = new(
         ProcedureId, NativeCraftingSubsystem.Enchanting,
-        new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
+        new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
         new HashSet<string> { Capability, ForgingCapability, Knowledge, "skill-proficiency", "verified-capability" },
-        new HashSet<string> { "profile", "selection" },
-        new HashSet<string> { Role }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary" },
-        new HashSet<string> { Capability }, new HashSet<string>(), [],
+        new HashSet<string> { "profile", "selection", "work" },
+        new HashSet<string> { Role }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance },
+        new HashSet<string> { Capability }, new HashSet<string>(),
+        [new(null, "working"), new("working", "working"), new("working", "closed")],
         RequiredParticipantRoles: new HashSet<string> { Role },
         MandatoryRequirements: [
             new(Capability, new(Capability, Capability, Role, MaximumParticipants: 1),
@@ -64,7 +66,11 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
                 }),
             new(Knowledge, new(Knowledge, Knowledge, Role, MaximumParticipants: 1))
         ],
-        InheritableParticipantRoles: new HashSet<string> { Role });
+        InheritableParticipantRoles: new HashSet<string> { Role },
+        SupportedRequirementPhases: new[] { Capability, Knowledge, ForgingCapability, "skill-proficiency", "verified-capability" }
+            .ToDictionary(k => k, _ => (IReadOnlySet<NativeCraftingRequirementPhase>)new HashSet<NativeCraftingRequirementPhase> {
+                NativeCraftingRequirementPhase.Execution, NativeCraftingRequirementPhase.Stage, NativeCraftingRequirementPhase.Completion }),
+        CompletionLifecycleStates: new HashSet<string> { "closed" });
 
     private static bool Id(string? id) => NativeCraftingQuirks.Id(id);
     private static bool Ability(string? id) => id is "strength" or "dexterity" or "constitution" or
@@ -102,16 +108,18 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
                 p.Check.AllowedAbilities.Distinct().Count() == p.Check.AllowedAbilities.Count) &&
             Id(p.QuirkPool) && p.EligibleQuirks is not null && p.EligibleQuirks.Count <= 128 &&
             p.EligibleQuirks.All(NativeCraftingQuirks.ValidReference) &&
-            p.EligibleQuirks.Distinct().Count() == p.EligibleQuirks.Count;
+            p.EligibleQuirks.Distinct().Count() == p.EligibleQuirks.Count && ValidStages(p.Stages);
     }
-    private (NativeEnchantingRecipeProfile Profile, NativeEnchantingSelection Selection)? Configuration(NativeCraftingScope scope)
+    private (NativeEnchantingRecipeProfile Profile, NativeEnchantingSelection Selection, NativeEnchantingWorkOperation? Work)? Configuration(NativeCraftingScope scope)
     {
         if (scope.Recipe is null || scope.Recipe.ProcedureId != ProcedureId) return null;
         var schema = new[] {
             NativeCraftingRecipeDefinitionCodec.Typed<NativeEnchantingRecipeProfile>("profile", JsonValueKind.Object, ValidProfile, required: true),
             NativeCraftingRecipeDefinitionCodec.Typed<NativeEnchantingSelection>("selection", JsonValueKind.Object,
                 s => s.Materials is { Count: <= 128 } && s.Pools is { Count: <= 128 } &&
-                    Ability(s.Ability) && Id(s.CastingContextId), required: true, allowOverride: true)
+                    Ability(s.Ability) && Id(s.CastingContextId), required: true, allowOverride: true),
+            NativeCraftingRecipeDefinitionCodec.Typed<NativeEnchantingWorkOperation>("work", JsonValueKind.Object,
+                ValidWorkOperation, allowOverride: true)
         };
         var resolved = NativeCraftingRecipeParameters.Resolve(scope, schema);
         if (!resolved.Resolved ||
@@ -125,15 +133,45 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
                 t.ReplaceOccurrences.Distinct(StringComparer.Ordinal).Count() != t.ReplaceOccurrences.Count ||
                 (t.AllowanceReceiptId is not null && !Id(t.AllowanceReceiptId)))) ||
             (profile.Check is not null && !profile.Check.AllowedAbilities.Contains(selection.Ability))) return null;
-        return (profile, selection);
+        NativeEnchantingWorkOperation? work = null;
+        if (resolved.Values.TryGetValue("work", out var value) &&
+            !NativeCraftingRecipeDefinitionCodec.TryRead(value, out work)) return null;
+        if ((profile.Stages is { Count: > 0 }) != (work is not null)) return null;
+        if (profile.Stages?.Any(s => s.Check is { } check && !check.AllowedAbilities.Contains(selection.Ability)) == true) return null;
+        return (profile, selection, work);
     }
 
-    public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
-        scope.Context.ActivityId is null && Configuration(scope) is not null
-            ? NativeCraftingExecutionKind.Immediate : null;
+    public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope)
+    {
+        if (Configuration(scope) is not { } config || !SupportedCheckpoints(scope, config.Profile))
+            return null;
+        // A child may execute immediately inside an activity; the parent owns
+        // publication. Persistent child progress requires a separate composition
+        // contract and is not inferred from the root's progress object.
+        return config.Work is null ? NativeCraftingExecutionKind.Immediate :
+            scope.Invocation.Id == "root" ? NativeCraftingExecutionKind.Persistent : null;
+    }
 
-    public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
-        scope.Requirements.Any(r => r.Phase != NativeCraftingRequirementPhase.Initiation) ? null : [];
+    public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope)
+    {
+        if (Configuration(scope) is not { } config || !SupportedCheckpoints(scope, config.Profile))
+            return null;
+        if (config.Work is null)
+            return Checkpoints(scope, "immediate", null, false, NativeCraftingCompletionKind.Invocation);
+        var progress = ReadProgress(scope, config.Profile, config.Selection);
+        if (progress is null || !ValidNext(scope, config.Profile, config.Work, progress)) return null;
+        var boundary = NativeCraftingCompletionKind.Operation;
+        if (config.Work.StageId is null) boundary = NativeCraftingCompletionKind.Activity;
+        else
+        {
+            var stage = config.Profile.Stages!.Single(s => s.Id == config.Work.StageId);
+            var work = Work(scope, stage, config.Work, progress, true);
+            if (work.Status == NativeCraftingPlanStatus.Unresolved) return null;
+            if (work.Work?.TargetsMet == true) boundary = NativeCraftingCompletionKind.Stage;
+        }
+        return Checkpoints(scope, config.Work.PeriodId, config.Work.StageId,
+            boundary == NativeCraftingCompletionKind.Stage, boundary);
+    }
 
     public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
@@ -157,10 +195,18 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
 
     public NativeCraftingStep Resolve(NativeCraftingScope scope)
     {
+        if (Configuration(scope) is not { } config || !SupportedCheckpoints(scope, config.Profile))
+            return Stop("enchanting-configuration-unresolved");
+        if (config.Work is not null) return ResolveWork(scope, config.Profile, config.Selection, config.Work);
+        var failure = EvaluateDue(scope, Checkpoints(scope, "immediate", null, false, NativeCraftingCompletionKind.Invocation));
+        return failure ?? ResolveProduction(scope);
+    }
+
+    private NativeCraftingStep ResolveProduction(NativeCraftingScope scope)
+    {
         NativeCraftingStep Fail(string reason, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(status, reason, [], [], []);
         if (Configuration(scope) is not { } config ||
-            scope.Requirements.Any(r => r.Phase != NativeCraftingRequirementPhase.Initiation) ||
             scope.ParticipantsForRole(Role) is not { Count: 1 } actors)
             return Fail("enchanting-configuration-unresolved");
         var p = config.Profile; var selection = config.Selection; var actor = actors[0];
