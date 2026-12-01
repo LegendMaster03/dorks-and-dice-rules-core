@@ -5,7 +5,8 @@ namespace RulesCore.Mechanics;
 
 /// <summary>Authority-verified game-time window for one selected ready stage.
 /// Units are the exact authored recipe's game-time units, not wall-clock time.</summary>
-public sealed record NativeManufacturingWorkWindow(string StageId, long Start, long End);
+public sealed record NativeManufacturingWorkWindow(string StageId, long Start, long End,
+    IReadOnlyList<string>? Cohort = null);
 public sealed record NativeManufacturingStageAllocations(
     IReadOnlyList<NativeCraftingMaterialAllocation> Materials,
     IReadOnlyList<NativeCraftingRecipePoolAllocation> Pools);
@@ -16,7 +17,9 @@ public sealed record NativeManufacturingPeriodCost(string StageId, long PeriodDu
     bool ChargeStartedPeriod, NativeCraftingRecipePoolRequirement Cost);
 public sealed record NativeManufacturingStageProgress(string StageId, NativeCraftingWorkAmount Work,
     long? LastEnd, bool Completed, long OperatingDuration = 0);
-public sealed record NativeManufacturingProgress(long? LastEnd, IReadOnlyList<NativeManufacturingStageProgress> Stages);
+public sealed record NativeManufacturingWorkReservation(string StageId, string CharacterId, long Start, long End);
+public sealed record NativeManufacturingProgress(long? LastEnd, IReadOnlyList<NativeManufacturingStageProgress> Stages,
+    long? FirstStart = null, IReadOnlyList<NativeManufacturingWorkReservation>? Reservations = null);
 /// <summary>Exact authored disposition of intermediate definitions on
 /// abandonment. Unlisted stock prevents abandonment; completed public awards
 /// and previously consumed inputs are untouched.</summary>
@@ -32,7 +35,7 @@ internal static class NativeManufacturingActivity
     internal const string AttendanceKey = "manufacturing-attendance";
     internal const string AllocationKey = "manufacturing-stage-allocations";
     internal const string AbandonKey = "manufacturing-abandonment";
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
     internal static IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>> FailureMechanics { get; } =
         new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> { ["terminate"] = [], ["restart-stage"] = [] };
     internal static IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>> RetryMechanics { get; } =
@@ -100,6 +103,12 @@ internal static class NativeManufacturingActivity
             if (previous.Lifecycle != "working" || previous.SchemaVersion != SchemaVersion ||
                 !NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingProgress>(previous.Progress, out var saved) ||
                 saved is null || saved.Stages is null || saved.LastEnd is null or < 0 ||
+                saved.FirstStart is null or < 0 || saved.FirstStart > saved.LastEnd || saved.Reservations is null ||
+                saved.Reservations.Count > 256 || saved.Reservations.Any(r => r is null ||
+                    !NativeCraftingQuirks.Id(r.CharacterId) || r.Start < saved.FirstStart || r.End <= r.Start ||
+                    r.End > saved.LastEnd || !stages.Any(s => s.Id == r.StageId && s.Work is not null)) ||
+                saved.Reservations.GroupBy(r => r.CharacterId, StringComparer.Ordinal).Any(g =>
+                    g.OrderBy(r => r.Start).Zip(g.OrderBy(r => r.Start).Skip(1), (a, b) => a.End > b.Start).Any(overlap => overlap)) ||
                 saved.Stages.Count > stages.Length ||
                 saved.Stages.Any(p => p is null || p.Work is null || p.LastEnd is null or < 0 ||
                     p.LastEnd > saved.LastEnd || p.OperatingDuration < 0 || p.OperatingDuration > p.LastEnd ||
@@ -184,7 +193,7 @@ internal static class NativeManufacturingActivity
     }
 
     private static WorkPlan EvaluateWork(NativeCraftingScope scope, NativeCraftingRecipeStageDefinition[] stages,
-        bool partialBatches, bool planning)
+        bool partialBatches, bool planning, bool concurrentStages)
     {
         WorkPlan Fail(string reason, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(status, reason);
@@ -214,20 +223,42 @@ internal static class NativeManufacturingActivity
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingWorkWindow>(input.Value, out var window) ||
             window is null || !ready.Ready.Contains(window.StageId, StringComparer.Ordinal) ||
             window.Start < 0 || window.End < window.Start ||
-            (progress.LastEnd is long cursor && window.Start < cursor))
+            (progress.FirstStart is long first && window.Start < first) ||
+            (!concurrentStages && progress.LastEnd is long cursor && window.Start < cursor) ||
+            (!concurrentStages && window.Cohort is not null))
             return Fail("manufacturing-work-window-invalid");
         var selected = stages.Single(s => s.Id == window.StageId);
         var prior = progress.Stages.SingleOrDefault(p => p.StageId == selected.Id);
+        if ((prior?.LastEnd is long stageCursor && window.Start < stageCursor) ||
+            selected.Dependencies.Any(d => progress.Stages.Single(p => p.StageId == d).LastEnd > window.Start))
+            return Fail("manufacturing-stage-window-precedes-prerequisite");
         var previousWork = prior?.Work ?? Zero;
+        var reservations = (progress.Reservations ?? []).ToList();
         NativeCraftingWorkAmount nextWork;
         bool complete;
         if (selected.Work is { } target && selected.Attendance is { } attendance)
         {
             if (window.End == window.Start) return Fail("manufacturing-empty-work-window");
-            var actors = scope.ParticipantsForRole(attendance.Role)
+            var authorized = scope.ParticipantsForRole(attendance.Role)
                 .Where(p => attendance.ContributionKey is null || scope.Contributors(attendance.ContributionKey)
-                    .Any(c => c.Role == attendance.Role && c.CharacterId == p.CharacterId))
-                .OrderBy(p => p.CharacterId, StringComparer.Ordinal)
+                    .Any(c => c.Role == attendance.Role && c.CharacterId == p.CharacterId)).ToArray();
+            if (concurrentStages)
+            {
+                if (window.Cohort is not { Count: > 0 and <= 128 } ||
+                    window.Cohort.Distinct(StringComparer.Ordinal).Count() != window.Cohort.Count ||
+                    window.Cohort.Any(id => !authorized.Any(p => p.CharacterId == id)) ||
+                    reservations.Any(r => window.Cohort.Contains(r.CharacterId, StringComparer.Ordinal) &&
+                        r.Start < window.End && window.Start < r.End))
+                    return Fail("manufacturing-concurrent-cohort-unresolved");
+                authorized = authorized.Where(p => window.Cohort.Contains(p.CharacterId, StringComparer.Ordinal)).ToArray();
+                // The entire verified window reserves the selected cohort.
+                // Absence or passive presence does not permit a second stage
+                // to credit that actor in an overlapping window.
+                reservations.AddRange(authorized.Select(p =>
+                    new NativeManufacturingWorkReservation(selected.Id, p.CharacterId, window.Start, window.End)));
+                if (reservations.Count > 256) return Fail("manufacturing-reservation-limit");
+            }
+            var actors = authorized.OrderBy(p => p.CharacterId, StringComparer.Ordinal)
                 .Select(p => new NativeCraftingRecipeAttendanceActor(p.CharacterId,
                     Identity("attendance", occurrence, selected.Id, p.CharacterId))).ToArray();
             // The attendance helper verifies complete actor-bound coverage.
@@ -251,16 +282,17 @@ internal static class NativeManufacturingActivity
         }
         else
         {
-            if (window.End != window.Start) return Fail("manufacturing-instant-stage-window-invalid");
+            if (window.End != window.Start || window.Cohort is { Count: > 0 }) return Fail("manufacturing-instant-stage-window-invalid");
             nextWork = Zero;
             complete = true;
         }
         var duration = window.End - window.Start;
         var priorDuration = prior?.OperatingDuration ?? 0;
         if (duration > long.MaxValue - priorDuration) return Fail("manufacturing-duration-overflow");
-        var updated = new NativeManufacturingProgress(window.End,
+        var updated = new NativeManufacturingProgress(Math.Max(window.End, progress.LastEnd ?? window.End),
             [.. progress.Stages.Where(p => p.StageId != selected.Id),
-                new(selected.Id, nextWork, window.End, complete, priorDuration + duration)]);
+                new(selected.Id, nextWork, window.End, complete, priorDuration + duration)],
+            progress.FirstStart ?? window.Start, reservations);
         var terminal = complete && updated.Stages.Count == stages.Length && updated.Stages.All(p => p.Completed);
         var hasFinal = selected.Products?.Any(p => p.Kind == NativeCraftingProductKind.Final) == true;
         if (complete && !terminal && hasFinal && !partialBatches) return Fail("manufacturing-partial-batch-not-authorized");
@@ -341,9 +373,9 @@ internal static class NativeManufacturingActivity
 
     internal static IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope,
         NativeCraftingRecipeDefinitionPolicy policy, NativeCraftingRecipeStageDefinition[] stages, bool partialBatches,
-        NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools, string? activityAbility)
+        NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools, string? activityAbility, bool concurrentStages)
     {
-        var work = EvaluateWork(scope, stages, partialBatches, true);
+        var work = EvaluateWork(scope, stages, partialBatches, true, concurrentStages);
         if (work.Status == NativeCraftingPlanStatus.Resolved && work.StageCompleted && work.Stage?.Checks is { Count: 1 })
         {
             var materials = DueMaterials(work);
@@ -369,14 +401,15 @@ internal static class NativeManufacturingActivity
 
     internal static NativeCraftingStep Resolve(NativeCraftingScope scope, NativeCraftingRecipeDefinitionPolicy policy,
         NativeCraftingRecipeStageDefinition[] stages, bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools,
-        NativeManufacturingPeriodCost[] periodPools, string? activityAbility, Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration)
+        NativeManufacturingPeriodCost[] periodPools, string? activityAbility, Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration,
+        bool concurrentStages)
     {
         NativeCraftingStep Fail(string issue, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(status, issue, [], [], []);
         NativeCraftingStep Pending(string issue, IReadOnlyList<NativeCraftingInput> inputs) =>
             new(NativeCraftingPlanStatus.NeedsInput, issue, [], [], inputs);
 
-        var work = EvaluateWork(scope, stages, partialBatches, false);
+        var work = EvaluateWork(scope, stages, partialBatches, false, concurrentStages);
         if (work.Status == NativeCraftingPlanStatus.NeedsInput) return Pending(work.Issue, work.Inputs ?? []);
         if (work.Status != NativeCraftingPlanStatus.Resolved || work.Stage is not { } stage ||
             work.Progress is not { } progress || work.WindowEvent is not { } eventId)
