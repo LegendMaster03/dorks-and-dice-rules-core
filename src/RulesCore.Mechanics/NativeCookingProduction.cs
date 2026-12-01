@@ -41,6 +41,12 @@ public static class NativeCookingProduction
     public static IReadOnlyList<NativeCraftingProperty> IndividualProperties(NativeCraftingProduct product) =>
         product.Properties.Where(p => p.Value is { } value && NativeMealPortions.HasPortionScope(value)).ToArray();
 
+    // Applicability callbacks see a shared source view as well as a shared
+    // destination. The underlying I-02 planner still uses the full product
+    // for exact source, quantity and occurrence conservation checks.
+    private static NativeCraftingMaterialBinding SharedSource(NativeCraftingMaterialBinding source) =>
+        source.Product is { } product ? source with { Product = SharedProjection(product) } : source;
+
     public static IReadOnlyDictionary<string, NativeCraftingProduct>? DeriveProperties(
         NativeCraftingMaterialPlan materials,
         IReadOnlyList<NativeCraftingOrdinaryPropertyDerivation> derivations,
@@ -50,8 +56,8 @@ public static class NativeCookingProduction
         Func<NativeCraftingProperty, NativeCraftingProduct, bool?> destinationApplicable) =>
         NativeCraftingDestinationEligibility.DeriveOrdinaryProperties(materials, derivations, outputs,
             (source, property) => (property.Value is not { } value ||
-                !NativeMealPortions.HasPortionScope(value)) && sourceApplicable(source, property) == true,
-            (source, property, target) => derivationAuthorized(source, property, SharedProjection(target)),
+                !NativeMealPortions.HasPortionScope(value)) && sourceApplicable(SharedSource(source), property) == true,
+            (source, property, target) => derivationAuthorized(SharedSource(source), property, SharedProjection(target)),
             (property, target) => destinationApplicable(property, SharedProjection(target)));
 
     public static bool DerivedPropertyApplicable(NativeCraftingProduct product, string propertyId,
