@@ -341,15 +341,15 @@ public sealed partial class NativeEnchantingProcedure
             var abandoningActor = scope.ParticipantsForRole(Role).Single();
             var context = new { recipe = scope.Recipe!.Reference, activity = scope.Context.ActivityId,
                 revision = scope.Context.Activity!.Revision, operation = scope.OperationId, abandoningActor.StateRevision, op, progress };
-            var binding = new NativeCraftingInputBinding(Role, abandoningActor.CharacterId, Context: new(
+            var abandonBinding = new NativeCraftingInputBinding(Role, abandoningActor.CharacterId, Context: new(
                 MechanicalContext: JsonSerializer.SerializeToElement(context)));
-            var occurrence = "abandon-" + op.PeriodId;
-            var input = scope.GetInput(Abandonment, occurrence, binding);
+            var abandonOccurrence = "abandon-" + op.PeriodId;
+            var input = scope.GetInput(Abandonment, abandonOccurrence, abandonBinding);
             if (input is null)
-                return scope.InputOccurrences(Abandonment).Any(i => i.OccurrenceId == occurrence) ||
-                    scope.IsInputOccurrenceCommitted(Abandonment, occurrence) ? Stop("enchanting-abandonment-evidence-invalid") :
+                return scope.InputOccurrences(Abandonment).Any(i => i.OccurrenceId == abandonOccurrence) ||
+                    scope.IsInputOccurrenceCommitted(Abandonment, abandonOccurrence) ? Stop("enchanting-abandonment-evidence-invalid") :
                     new(NativeCraftingPlanStatus.NeedsInput, "enchanting-abandonment-confirmation-required", [], [],
-                        [new(Abandonment, "abandonment-confirmation", OccurrenceId: occurrence, Binding: binding)]);
+                        [new(Abandonment, "abandonment-confirmation", OccurrenceId: abandonOccurrence, Binding: abandonBinding)]);
             if (input.Origin != NativeCraftingInputOrigin.VerifiedChoice || input.Value.ValueKind != JsonValueKind.True)
                 return Stop("enchanting-abandonment-unverified");
             var gate = EvaluateDue(scope, Checkpoints(scope, op.PeriodId, null, false, NativeCraftingCompletionKind.Activity));
