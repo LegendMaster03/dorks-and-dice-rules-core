@@ -295,6 +295,14 @@ public sealed class NativeCraftingFramework
                 var key = (use.InvocationId, use.ProductId);
                 if (!Claim(use.UseId) || use.Quantity <= 0 || !intermediate.TryGetValue(key, out var product) ||
                     product.Product.Quantity < use.Quantity) return RejectExpenditure("intermediate-use-unresolved-or-duplicate");
+                // Generic intermediate accounting has no partition contract
+                // for unique quirk occurrences or applicable magical allowances.
+                // A quantity-only split would leave the same state available
+                // for later transfer. Plain batch stock remains divisible.
+                if (use.Quantity < product.Product.Quantity &&
+                    (product.Product.Quirks.Count != 0 ||
+                     (product.Product.ApplicableAllowanceReceiptIds ?? []).Count != 0))
+                    return RejectExpenditure("intermediate-unique-state-split-unresolved");
                 var marker = LedgerId("intermediate-product:", use.ProductId);
                 if (!consequenceIds.Contains(marker) && !ClaimInternal(marker))
                     return RejectExpenditure("intermediate-product-identity-unresolved");
