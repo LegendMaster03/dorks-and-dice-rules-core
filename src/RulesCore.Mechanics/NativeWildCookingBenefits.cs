@@ -6,10 +6,10 @@ namespace RulesCore.Mechanics;
 // Selection comes from the independently trusted evidence adapter, not
 // client-supplied effect values. The resolver obtains all numeric outcomes
 // and source capabilities from the exact committed Harvesting receipt.
-public sealed record NativeWildCookingBenefitChoices(IReadOnlyList<string> CreatureTypes,
+public sealed record NativeWildCookingBenefitChoices(IReadOnlyList<string> CreatureTypeIds,
     string DigestiveDamageType, NativeHarvestedCharacteristic? PrimeCharacteristic = null);
 public sealed record NativeWildCookingBeastBenefit(int DiceCount, int DieSides, int ConstitutionModifier);
-public sealed record NativeWildCookingTypeBenefit(string CreatureType, NativeCraftingReference Definition,
+public sealed record NativeWildCookingTypeBenefit(NativeCraftingReference CreatureType,
     NativeWildCookingBeastBenefit? BeastTemporaryHitPoints = null);
 public sealed record NativeWildCookingDigestiveDie(string DamageType, int Sides);
 public sealed record NativeWildCookingPrimeBenefit(NativeHarvestedCharacteristic Characteristic,
@@ -57,14 +57,14 @@ public static class NativeWildCookingBenefits
             DigestiveDieSides(facts.ChallengeRating) is not int sides ||
             outcome is null || outcome.Successes is < 2 or > 6 ||
             outcome.Quality != (outcome.Successes == 2 ? NativeWildCookingQuality.Standard : NativeWildCookingQuality.Enhanced) ||
-            choices?.CreatureTypes is not { Count: >= 1 and <= 2 } ||
+            choices?.CreatureTypeIds is not { Count: >= 1 and <= 2 } ||
             facts.DamageTypes is null ||
             !facts.DamageTypes.Contains(choices.DigestiveDamageType, StringComparer.Ordinal))
             return null;
-        var sourceTypes = receipt.Source.CreatureTypes.ToHashSet(StringComparer.Ordinal);
-        var types = choices.CreatureTypes.ToHashSet(StringComparer.Ordinal);
+        var sourceTypes = receipt.Source.CreatureTypeIds.ToHashSet(StringComparer.Ordinal);
+        var types = choices.CreatureTypeIds.ToHashSet(StringComparer.Ordinal);
         var expectedCount = receipt.Quality == NativeMonsterCutQuality.Prime ? sourceTypes.Count : 1;
-        if (types.Count != choices.CreatureTypes.Count || types.Count != expectedCount || !types.IsSubsetOf(sourceTypes))
+        if (types.Count != choices.CreatureTypeIds.Count || types.Count != expectedCount || !types.IsSubsetOf(sourceTypes))
             return null;
         var definitions = new List<NativeWildCookingTypeBenefit>();
         foreach (var type in types.OrderBy(t => t, StringComparer.Ordinal))
@@ -72,13 +72,13 @@ public static class NativeWildCookingBenefits
             var reference = NativeWildCookingCatalog.TypeBenefit(catalog, type);
             if (reference is null) return null;
             NativeWildCookingBeastBenefit? beast = null;
-            if (type == "beast")
+            if (NativeWildCookingCatalog.RequiresSourceHitDie(catalog, reference))
             {
                 if (facts.HitDieSides is not int die || facts.ConstitutionModifier is not int modifier)
                     return null;
                 beast = new(2, die, modifier);
             }
-            definitions.Add(new(type, reference, beast));
+            definitions.Add(new(reference, beast));
         }
         NativeWildCookingPrimeBenefit? prime = null;
         if (receipt.Quality == NativeMonsterCutQuality.Prime)
