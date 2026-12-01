@@ -25,7 +25,7 @@ public sealed class NativeManufacturingProcedure(
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
             "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state", "ordinary-transfers", "quirk-propagation", "pools", "rework", "relic", "check-destinations"),
-        Keys("crafter"), Keys(SelectionKey, PoolSelectionKey, NativeManufacturingRework.TargetKey, NativeManufacturingRelic.HistoryKey, NativeManufacturingRelic.CheckKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
+        Keys("crafter"), Keys(SelectionKey, PoolSelectionKey, NativeManufacturingRework.TargetKey, NativeManufacturingRelic.HistoryKey, NativeManufacturingRelic.CheckKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.PerformerKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
             NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey, NativeManufacturingActivity.AbandonKey),
         Keys("competency"), Keys(), [new(null, "working"), new(null, "completed"), new("working", "working"), new("working", "completed"), new(null, "failed"), new("working", "failed"), new("working", "abandoned")],
@@ -385,7 +385,7 @@ public sealed class NativeManufacturingProcedure(
             if (result.Status == NativeCraftingPlanStatus.NeedsInput)
                 return new(result.Status, result.Reason, [], [], result.Inputs ?? []);
             if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is null)
-                return Fail(result.Reason);
+                return Fail(result.Reason, result.Status);
             return NativeManufacturingRework.Resolve(scope, reworkRule, reworkTarget, plan, poolPlan,
                 result, attempt, materialAuthority, verifiedQuirkConfiguration?.Invoke(scope));
         }
@@ -393,7 +393,7 @@ public sealed class NativeManufacturingProcedure(
             definition.CheckDestinations, Attempt, definition.ActivityAbility);
         if (qualityPlan.Status == NativeCraftingPlanStatus.NeedsInput)
             return new(qualityPlan.Status, qualityPlan.Reason, [], [], qualityPlan.Inputs ?? []);
-        if (qualityPlan.Status != NativeCraftingPlanStatus.Resolved) return Fail(qualityPlan.Reason);
+        if (qualityPlan.Status != NativeCraftingPlanStatus.Resolved) return Fail(qualityPlan.Reason, qualityPlan.Status);
         if (qualityPlan.Catastrophic)
             return new(NativeCraftingPlanStatus.Resolved, "manufacturing-catastrophic-failure",
                 plan.Resources, [], [], PoolSpends: poolPlan.Spends, IntermediateUses: plan.IntermediateUses,
