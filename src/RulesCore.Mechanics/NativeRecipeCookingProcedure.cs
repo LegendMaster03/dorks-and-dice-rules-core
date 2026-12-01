@@ -305,10 +305,8 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         // The shared quirk resolver determines batch-wide quirks. An individual
         // portion's metadata is neither a shared ingredient property nor a
         // qualification for a batch-wide boon. Attach it once at publication.
-        var individual = product.Properties.Where(p => p.Value is { } value &&
-            NativeMealPortions.HasPortionScope(value)).ToArray();
-        var shared = product with { Properties = product.Properties.Where(p =>
-            p.Value is not { } value || !NativeMealPortions.HasPortionScope(value)).ToArray() };
+        var individual = NativeCookingProduction.IndividualProperties(product);
+        var shared = NativeCookingProduction.SharedProjection(product);
         var resolved = NativeCraftingQuirks.Resolve(scope, shared, outcome,
             configuration.Policy with { RequiresPotencyEvidence = true }, configuration.Rules,
             batchId, "quirk-selection", "quirk-secondary", configuration.Eligible,
@@ -324,43 +322,22 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         foreach (var definition in (products[0].Properties ?? [])
             .Where(p => p.Derivation.Key == "material-property"))
         {
-            var property = resolved.Product.Properties.SingleOrDefault(p => p.PropertyId == definition.Id);
-            if (property is null || _evidence.MealDerivedPropertyApplicable(scope, property,
-                resolved.Product with { Properties = resolved.Product.Properties
-                    .Where(p => p.PropertyId != property.PropertyId).ToArray() }) != true)
+            if (!NativeCookingProduction.DerivedPropertyApplicable(resolved.Product, definition.Id,
+                (property, destination) => _evidence.MealDerivedPropertyApplicable(scope, property, destination)))
                 return Stop("cooking-final-derived-property-unresolved");
         }
         product = resolved.Product with { Properties = [.. resolved.Product.Properties, .. individual] };
-        if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product) ||
-            NativeMealPortions.PropertiesFor(product, 0) is null)
+        if (!NativeCookingProduction.ValidFinalMeal(product))
             return Stop("cooking-batch-projection-unresolved");
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,
             [product], [], IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation);
     }
 
     private bool QualityConsumptionAuthorized(NativeCraftingScope scope,
-        NativeCraftingMaterialPlan materials, string checkpoint)
-    {
-        foreach (var material in materials.Materials.Where(m => !m.Reusable && m.Product is not null))
-        {
-            var product = material.Product!;
-            if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product))
-                return false;
-            // Ordinary prepared batch receipts are historical facts, not
-            // unique live quality. Magical essence history and generated
-            // occurrences require a separate whole-source disposition.
-            var quality = product.Quirks.Count != 0 ||
-                (product.ApplicableAllowanceReceiptIds ?? []).Count != 0 ||
-                (product.ProductionReceipts ?? []).Any(r => r.Potency?.Essence is not null ||
-                    r.GeneratedOccurrenceIds.Count != 0);
-            if (!quality) continue;
-            if (!NativeCraftingRecipeMaterials.WholeConsumption(materials, material) ||
-                (product.Quirks.Count != 0 && !_evidence.ValidateMaterialQuirks(scope, material)) ||
-                _evidence.AuthorizeQualityConsumption(scope, material, checkpoint) != true)
-                return false;
-        }
-        return true;
-    }
+        NativeCraftingMaterialPlan materials, string checkpoint) =>
+        NativeCraftingMaterialDisposition.AuthorizeConsumption(materials,
+            material => _evidence.ValidateMaterialQuirks(scope, material),
+            material => _evidence.AuthorizeQualityConsumption(scope, material, checkpoint));
 
     private NativeCraftingStep? QualifyMeal(NativeCraftingScope scope,
         NativeCraftingParameterResult authored, NativeCraftingRecipeProductDefinition product,
@@ -432,15 +409,11 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
                     destination.Id, property.Id, property.Definition));
             }
         }
-        return NativeCraftingDestinationEligibility.DeriveOrdinaryProperties(materials, derivations, outputs,
-            (source, property) => (property.Value is not { } value || !NativeMealPortions.HasPortionScope(value)) &&
-                _evidence.MaterialPropertyApplicable(scope, source, property, null) == true,
+        return NativeCookingProduction.DeriveProperties(materials, derivations, outputs,
+            (source, property) => _evidence.MaterialPropertyApplicable(scope, source, property, null),
             (source, property, target) => _evidence.MealPropertyApplicable(scope, source, property,
                 authoredByProduct[target.ProductId]),
-            (property, target) => _evidence.MealDerivedPropertyApplicable(scope, property, target with {
-                Properties = target.Properties.Where(p => p.Value is not { } value ||
-                    !NativeMealPortions.HasPortionScope(value)).ToArray()
-            }));
+            (property, target) => _evidence.MealDerivedPropertyApplicable(scope, property, target));
     }
 
     private NativeCraftingProperty? AuthorizedPortionMetadata(NativeCraftingScope scope,
