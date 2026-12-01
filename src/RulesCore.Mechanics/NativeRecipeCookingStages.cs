@@ -9,12 +9,13 @@ namespace RulesCore.Mechanics;
 // and billing period. Attendance is independently verified per participant.
 public sealed record NativeRecipeCookingStageOperation(string? StageId, string PeriodId,
     long Start, long End, NativeCraftingMaterialAllocation[] Materials,
-    NativeCraftingRecipePoolAllocation[] Pools);
+    NativeCraftingRecipePoolAllocation[] Pools, bool Abandon = false);
 
 public sealed partial class NativeRecipeCookingProcedure
 {
     private sealed record CookingProgress(string BatchId, string[] Completed, string? ActiveStage,
-        NativeCraftingWorkAmount Work, long? Cursor, string[] PaidPeriods, NativeCraftingOutcome? Outcome);
+        NativeCraftingWorkAmount Work, long? Cursor, string[] PaidPeriods, NativeCraftingOutcome? Outcome,
+        Dictionary<string, int> FailedAttempts);
     private sealed record StageContext(NativeRecipeCookingStageOperation Operation,
         NativeCraftingRecipeStageDefinition? Stage, CookingProgress Progress);
     private sealed record WorkResult(NativeCraftingPlanStatus Status, NativeCraftingWorkAmount Amount,
@@ -28,7 +29,7 @@ public sealed partial class NativeRecipeCookingProcedure
         new(NativeCraftingPlanStatus.NeedsInput, "cooking-input-required", [], [], inputs);
     private static bool ValidOperation(NativeRecipeCookingStageOperation op) =>
         NativeCraftingQuirks.Id(op.PeriodId) && (op.StageId is null || NativeCraftingQuirks.Id(op.StageId)) &&
-        op.Start >= 0 && op.End >= op.Start && op.Materials is { Length: <= 128 } &&
+        (!op.Abandon || op.StageId is null) && op.Start >= 0 && op.End >= op.Start && op.Materials is { Length: <= 128 } &&
         op.Pools is { Length: <= 128 } && op.Materials.All(m => m is not null) && op.Pools.All(p => p is not null);
 
     private static NativeCraftingRecipeStageDefinition[]? ReadStages(NativeCraftingParameterResult authored)
@@ -37,13 +38,14 @@ public sealed partial class NativeRecipeCookingProcedure
                 authored.Values["stages"], out var stages) ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(
                 authored.Values["checks"], out var finalChecks)) return null;
-        if (stages!.Any(s => s.Failure is not null || s.Retry is not null ||
+        if (stages!.Any(s => (s.Retry is not null && s.Failure is null) ||
+            (s.Failure is not null && !(s.Checks ?? []).Any(c => c.Mechanic.Key == "cooking-gate")) ||
             s.QuirkPropagation is not null || (s.Work is null && (s.Attendance is not null || s.Pools?.Count > 0)) ||
             (s.Products ?? []).Any(p => p.Kind != NativeCraftingProductKind.Intermediate ||
                 p.RecoverySourceId is not null || p.Properties?.Count > 0))) return null;
         var checks = stages.SelectMany(s => s.Checks ?? []).Concat(finalChecks!).ToArray();
         if (checks.Any(c => c.InputKey != "cooking-roll") ||
-            (checks.Length > 0 && checks.Count(c => c.Mechanic.Key == "cooking-outcome") != 1)) return null;
+            checks.Count(c => c.Mechanic.Key == "cooking-outcome") > 1) return null;
         return stages;
     }
 
@@ -54,13 +56,14 @@ public sealed partial class NativeRecipeCookingProcedure
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeRecipeCookingStageOperation>(raw, out var operation) ||
             scope.Context.Activity?.Lifecycle == "closed") return null;
         var batch = selected.Values["batchId"].GetString()!;
-        var progress = new CookingProgress(batch, [], null, new(0, 0), null, [], null);
+        var progress = new CookingProgress(batch, [], null, new(0, 0), null, [], null, new(StringComparer.Ordinal));
         if (scope.Context.Activity is { } activity)
         {
-            if (activity.SchemaVersion != 1 || activity.Lifecycle != "working" ||
+            if (activity.SchemaVersion != 2 || activity.Lifecycle != "working" ||
                 !NativeCraftingRecipeDefinitionCodec.TryRead<CookingProgress>(activity.Progress, out var saved) ||
                 saved!.BatchId != batch || saved.Completed is null || saved.PaidPeriods is null ||
                 saved.PaidPeriods.Length > 512 || saved.PaidPeriods.Distinct().Count() != saved.PaidPeriods.Length ||
+                saved.FailedAttempts is null || saved.FailedAttempts.Any(p => !stages.Any(s => s.Id == p.Key) || p.Value is < 1 or > 32) ||
                 saved.Work is null || saved.Cursor < 0 || saved.Work.ActiveLabor < 0 || saved.Work.Elapsed < 0 ||
                 (saved.ActiveStage is null && saved.Work != new NativeCraftingWorkAmount(0, 0))) return null;
             progress = saved;
@@ -69,9 +72,19 @@ public sealed partial class NativeRecipeCookingProcedure
             new NativeCraftingRecipeStage(s.Id, s.Dependencies)).ToArray(), progress.Completed);
         if (!ready.Resolved) return null;
         if (operation!.StageId is null)
-            return progress.Completed.Length == stages.Length && progress.ActiveStage is null &&
-                operation.Materials.Length == 0 && operation.Pools.Length == 0 && operation.Start == operation.End
+        {
+            if (operation.Materials.Length != 0 || operation.Pools.Length != 0 || operation.Start != operation.End ||
+                (progress.Cursor is long end && operation.Start < end)) return null;
+            if (operation.Abandon)
+            {
+                if (scope.Context.Activity is null || Authored(scope)?.Values.ContainsKey("abandonPolicy") != true ||
+                    !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingMaterialAllocation[]>(
+                        selected.Values["allocations"], out var abandonAllocations) || abandonAllocations!.Length != 0) return null;
+                return new(operation, null, progress);
+            }
+            return progress.Completed.Length == stages.Length && progress.ActiveStage is null
                 ? new(operation, null, progress) : null;
+        }
         if (!ready.Ready.Contains(operation.StageId) ||
             (progress.ActiveStage is not null && progress.ActiveStage != operation.StageId) ||
             (progress.Cursor is long cursor && operation.Start < cursor) ||
@@ -79,6 +92,7 @@ public sealed partial class NativeRecipeCookingProcedure
                 selected.Values["allocations"], out var finalMaterials) || finalMaterials!.Length != 0)
             return null;
         var stage = stages.Single(s => s.Id == operation.StageId);
+        if (progress.FailedAttempts.GetValueOrDefault(stage.Id) >= MaximumAttempts(stage)) return null;
         if (stage.Work is null ? operation.Start != operation.End : operation.Start >= operation.End)
             return null;
         return new(operation, stage, progress);
@@ -90,10 +104,11 @@ public sealed partial class NativeRecipeCookingProcedure
         var previous = context.Progress.Work;
         WorkResult Fail() => new(NativeCraftingPlanStatus.Unresolved, previous, false, []);
         if (context.Stage is null) return new(NativeCraftingPlanStatus.Resolved, previous, true, []);
-        var windowId = Key(context.Progress.BatchId, op.StageId, op.Start, op.End, op.PeriodId);
+        var attempt = context.Progress.FailedAttempts.GetValueOrDefault(op.StageId!);
+        var windowId = Key(context.Progress.BatchId, op.StageId, attempt, op.Start, op.End, op.PeriodId);
         var binding = new NativeCraftingInputBinding(Context: new(MechanicalContext:
             JsonSerializer.SerializeToElement(new { recipe = scope.Recipe!.Reference, batch = context.Progress.BatchId,
-                stage = op.StageId, start = op.Start, end = op.End, period = op.PeriodId })));
+                stage = op.StageId, attempt, start = op.Start, end = op.End, period = op.PeriodId })));
         var window = planning ? scope.InspectInput("stage-window", windowId, binding) :
             scope.GetInput("stage-window", windowId, binding);
         if (window is null)
@@ -138,13 +153,14 @@ public sealed partial class NativeRecipeCookingProcedure
         {
             var (phase, key, declared) = group.Key;
             if (phase == NativeCraftingRequirementPhase.Execution && (key is null || key == "period" || key == stage))
-                result.Add(new(phase, Key("period", period, key), key));
+                result.Add(new(phase, key == "period" ? Key("period", period, key) :
+                    Key("execution", scope.Context.Activity?.Revision, stage, period, key), key));
             if (phase == NativeCraftingRequirementPhase.Stage && stageMet && stage is not null && key == stage)
                 result.Add(new(phase, Key("stage", stage), key));
             if (phase == NativeCraftingRequirementPhase.Completion &&
                 (declared == NativeCraftingCompletionKind.Operation || declared == boundary ||
                  (declared is null && boundary is NativeCraftingCompletionKind.Invocation or NativeCraftingCompletionKind.Activity)))
-                result.Add(new(phase, Key("completion", period, stage, declared ?? boundary), key, declared ?? boundary));
+                result.Add(new(phase, Key("completion", scope.Context.Activity?.Revision, period, stage, declared ?? boundary), key, declared ?? boundary));
         }
         return result.Distinct().ToArray();
     }
@@ -168,12 +184,17 @@ public sealed partial class NativeRecipeCookingProcedure
         var work = Work(scope, context, false);
         if (work.Status == NativeCraftingPlanStatus.NeedsInput) return Pending(work.Inputs);
         if (work.Status != NativeCraftingPlanStatus.Resolved) return Stop("cooking-stage-work-unresolved");
+        var checks = work.Met && context.Stage is not null ? StageChecks(scope, context, false) : new(null, null);
+        var failed = checks.Failure?.Status == NativeCraftingPlanStatus.Ineligible && context.Stage?.Failure is not null;
+        if (checks.Failure is not null && !failed) return checks.Failure;
+        var completed = work.Met && !failed;
         var boundary = context.Stage is null ? NativeCraftingCompletionKind.Activity :
-            work.Met ? NativeCraftingCompletionKind.Stage : NativeCraftingCompletionKind.Operation;
-        var gate = EvaluateCheckpoints(scope, Checkpoints(scope, op.PeriodId, op.StageId, work.Met, boundary));
+            completed ? NativeCraftingCompletionKind.Stage : NativeCraftingCompletionKind.Operation;
+        var gate = EvaluateCheckpoints(scope, Checkpoints(scope, op.PeriodId, op.StageId, completed, boundary));
         if (gate is not null) return gate;
         if (context.Stage is null)
         {
+            if (op.Abandon) return Abandon(scope, progress);
             var finished = ResolveProduction(scope, progress.Outcome);
             return finished.Status != NativeCraftingPlanStatus.Resolved ? finished : finished with {
                 Completion = NativeCraftingCompletionKind.Activity,
@@ -199,22 +220,29 @@ public sealed partial class NativeRecipeCookingProcedure
                 ActivityUpdate: Update(progress, "working"), PoolSpends: pools.Spends,
                 Completion: NativeCraftingCompletionKind.Operation);
         }
-        foreach (var check in stage.Checks ?? [])
+        if (!failed && checks.Outcome is not null)
         {
-            var result = ResolveCheck(scope, check, "stage:" + stage.Id, 0);
-            if (result.Failure is not null) return result.Failure;
-            if (result.Outcome is not null)
-            {
-                if (progress.Outcome is not null) return Stop("duplicate-cooking-outcome");
-                progress = progress with { Outcome = result.Outcome };
-            }
+            if (progress.Outcome is not null) return Stop("duplicate-cooking-outcome");
+            progress = progress with { Outcome = checks.Outcome };
         }
-        var materials = NativeCraftingRecipeMaterials.Plan(scope, stage.Materials ?? [], op.Materials,
+        var materials = NativeCraftingRecipeMaterials.Plan(scope,
+            failed && stage.Failure!.Key == "retain-inputs" ? [] : stage.Materials ?? [], op.Materials,
             allocation => _evidence.MaterialFacts(scope, allocation));
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "cooking-stage-materials", materials.Status);
         if (materials.Materials.Any(m => m.Definition.DefinitionId.StartsWith("item.crafting-essence.", StringComparison.Ordinal)))
             return Stop("essence-must-be-expended-at-production");
+        if (failed)
+        {
+            var attempts = new Dictionary<string, int>(progress.FailedAttempts, StringComparer.Ordinal);
+            attempts[stage.Id] = attempts.GetValueOrDefault(stage.Id) + 1;
+            progress = progress with { FailedAttempts = attempts, ActiveStage = null, Work = new(0, 0) };
+            return new(NativeCraftingPlanStatus.Resolved,
+                attempts[stage.Id] < MaximumAttempts(stage) ? "cooking-stage-retry-available" : "cooking-stage-attempts-exhausted",
+                materials.Resources, [], [], ActivityUpdate: Update(progress, "working"),
+                PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
+                Completion: NativeCraftingCompletionKind.Operation);
+        }
         var products = new List<NativeCraftingProduct>();
         foreach (var product in stage.Products ?? [])
         {
@@ -229,11 +257,45 @@ public sealed partial class NativeRecipeCookingProcedure
             IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Stage);
     }
 
+    private static int MaximumAttempts(NativeCraftingRecipeStageDefinition stage) =>
+        stage.Retry is { } retry && ProductPolicy.ResolveRetry(retry) is { Resolved: true } rule
+            ? rule.Values["maximumAttempts"].GetInt32() : 1;
+
+    private static CheckResult StageChecks(NativeCraftingScope scope, StageContext context, bool planning)
+    {
+        NativeCraftingOutcome? outcome = null;
+        var stage = context.Stage!;
+        foreach (var check in stage.Checks ?? [])
+        {
+            var result = ResolveCheck(scope, check, "stage:" + stage.Id,
+                context.Progress.FailedAttempts.GetValueOrDefault(stage.Id), planning);
+            if (result.Failure is not null) return result;
+            if (result.Outcome is not null) outcome = result.Outcome;
+        }
+        return new(outcome, null);
+    }
+
+    private static NativeCraftingStep Abandon(NativeCraftingScope scope, CookingProgress progress)
+    {
+        var policy = Authored(scope)!.Values["abandonPolicy"].GetString();
+        var stock = scope.Intermediates;
+        return new(NativeCraftingPlanStatus.Resolved, "cooking-abandoned", [], [], [],
+            ActivityUpdate: Update(progress, "closed"),
+            IntermediateUses: policy == "discard-intermediates" ? stock.Select(i =>
+                new NativeCraftingIntermediateUse("discard-" + Key(i.InvocationId, i.Product.ProductId),
+                    i.InvocationId, i.Product.ProductId, i.Product.Quantity)).ToArray() : [],
+            IntermediateTransfers: policy == "preserve-intermediates" ? stock.Select(i =>
+                new NativeCraftingIntermediateTransfer("preserve-" + Key(i.InvocationId, i.Product.ProductId),
+                    i.InvocationId, i.Product.ProductId, i.Product.Quantity,
+                    "preserved-" + Key(progress.BatchId, i.InvocationId, i.Product.ProductId))).ToArray() : [],
+            Completion: NativeCraftingCompletionKind.Activity);
+    }
+
     private static NativeCraftingActivityUpdate Update(CookingProgress progress, string lifecycle) =>
-        new(lifecycle, 1, NativeCraftingRecipeDefinitionCodec.Encode(progress));
+        new(lifecycle, 2, NativeCraftingRecipeDefinitionCodec.Encode(progress));
 
     private static CheckResult ResolveCheck(NativeCraftingScope scope, NativeCraftingRecipeCheckDefinition check,
-        string stage, int attempt)
+        string stage, int attempt, bool planning = false)
     {
         CheckResult Fail(string reason, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(null, Stop(reason, status));
@@ -247,11 +309,13 @@ public sealed partial class NativeRecipeCookingProcedure
                 c.Role == check.ParticipantRole && c.CharacterId == a.CharacterId)).ToArray();
         if (actors.Count != 1) return Fail("cooking-check-performer-unresolved");
         var actor = actors[0];
+        var batch = Selected(scope).Values["batchId"].GetString();
         var mechanical = JsonSerializer.SerializeToElement(new {
-            recipe = scope.Recipe!.Reference, check = check.Id, stage, attempt, dc, ability, competency = Cooking
+            recipe = scope.Recipe!.Reference, batch, check = check.Id, stage, attempt, dc, ability, competency = Cooking
         });
-        var occurrence = Key(stage, attempt, check.Id);
-        var input = NativeCraftingRecipeChecks.Claim(scope, check, occurrence, actor.CharacterId, mechanical);
+        var occurrence = Key(batch, stage, attempt, check.Id);
+        var input = planning ? NativeCraftingRecipeChecks.Inspect(scope, check, occurrence, actor.CharacterId, mechanical) :
+            NativeCraftingRecipeChecks.Claim(scope, check, occurrence, actor.CharacterId, mechanical);
         if (input is null)
         {
             if (scope.InputOccurrences(check.InputKey).Any(i => i.OccurrenceId == occurrence))
@@ -264,7 +328,14 @@ public sealed partial class NativeRecipeCookingProcedure
             return Fail("cooking-check-unresolved");
         if (check.Mechanic.Key == "cooking-gate")
             return total < dc ? Fail("cooking-gate-failed", NativeCraftingPlanStatus.Ineligible) : new(null, null);
-        var outcome = NativeCraftingOutcomes.Resolve(total, dc, NativeRecipeCookingPolicy.GraduatedOutcomes);
+        var policy = NativeRecipeCookingPolicy.GraduatedOutcomes;
+        if (Authored(scope)?.Values.TryGetValue("outcomeBands", out var configured) == true)
+        {
+            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingOutcomeBand[]>(configured, out var bands))
+                return Fail("cooking-outcome-policy-unresolved");
+            policy = bands!;
+        }
+        var outcome = NativeCraftingOutcomes.Resolve(total, dc, policy);
         return outcome is null ? Fail("cooking-outcome-unresolved") : new(outcome, null);
     }
 }

@@ -94,7 +94,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         ProcedureId, NativeCraftingSubsystem.Cooking,
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
         new HashSet<string> { "competency", "knowledge", "facility" },
-        new HashSet<string> { "materials", "products", "checks", "magic", "quirkPool", "stages", "allocations", "batchId", "stageOperation" },
+        new HashSet<string> { "materials", "products", "checks", "magic", "quirkPool", "stages", "abandonPolicy", "outcomeBands", "allocations", "batchId", "stageOperation" },
         new HashSet<string> { "cook", "helper", "preparer" }, new HashSet<string> { "cooking-roll", "quirk-selection", "quirk-secondary", "stage-window", "stage-attendance" },
         new HashSet<string>(), new HashSet<string>(), [new(null, "working"), new("working", "working"), new("working", "closed")],
         RequiredParticipantRoles: new HashSet<string> { "cook" },
@@ -116,6 +116,13 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         checkMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
             ["cooking-outcome"] = CheckSchema, ["cooking-gate"] = CheckSchema
         },
+        failureMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
+            ["retain-inputs"] = [], ["consume-inputs"] = []
+        },
+        retryMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
+            ["bounded-retry"] = [new("maximumAttempts", JsonValueKind.Number, true,
+                Validate: v => v.TryGetInt32(out var count) && count is >= 1 and <= 32)]
+        },
         propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
             ["authored-reference"] = [],
             ["material-property"] = [new("useId", JsonValueKind.String, true),
@@ -132,7 +139,10 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             NativeCraftingRecipeDefinitionCodec.Typed<NativeRecipeCookingMagic>("magic", JsonValueKind.Object,
                 m => NativeCraftingQualification.TryParseRarity(m.Rarity, out _) &&
                     NativeCraftingQuirks.Id(m.EssenceRequirementId) && m.MinimumPotency is >= 1 and <= 4),
-            new("quirkPool", JsonValueKind.String, Validate: v => NativeCraftingQuirks.Id(v.GetString()))
+            new("quirkPool", JsonValueKind.String, Validate: v => NativeCraftingQuirks.Id(v.GetString())),
+            new("abandonPolicy", JsonValueKind.String, Validate: v => v.GetString() is "discard-intermediates" or "preserve-intermediates"),
+            NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingOutcomeBand[]>("outcomeBands", JsonValueKind.Array,
+                bands => NativeCraftingOutcomes.Resolve(0, 0, bands) is not null && bands.All(b => !b.Catastrophic))
         ];
     private static readonly IReadOnlyList<NativeCraftingParameterRule> SelectionSchema = [
         NativeCraftingRecipeDefinitionCodec.Typed<NativeCraftingMaterialAllocation[]>("allocations",
@@ -173,9 +183,12 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         if (operation is null) return null;
         var work = Work(scope, operation, true);
         if (work.Status == NativeCraftingPlanStatus.Unresolved) return null;
+        var checks = work.Met && operation.Stage is not null ? StageChecks(scope, operation, true) : new(null, null);
+        if (checks.Failure?.Status == NativeCraftingPlanStatus.Unresolved) return null;
+        var completed = work.Met && checks.Failure is null;
         var boundary = operation.Operation.StageId is null ? NativeCraftingCompletionKind.Activity :
-            work.Met ? NativeCraftingCompletionKind.Stage : NativeCraftingCompletionKind.Operation;
-        return Checkpoints(scope, operation.Operation.PeriodId, operation.Operation.StageId, work.Met, boundary);
+            completed ? NativeCraftingCompletionKind.Stage : NativeCraftingCompletionKind.Operation;
+        return Checkpoints(scope, operation.Operation.PeriodId, operation.Operation.StageId, completed, boundary);
     }
 
     public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
@@ -279,7 +292,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
 
         if (checks!.Any(c => c.InputKey != "cooking-roll") ||
             (savedOutcome is not null && checks.Any(c => c.Mechanic.Key == "cooking-outcome")) ||
-            (savedOutcome is null && checks.Length != 0 && checks.Count(c => c.Mechanic.Key == "cooking-outcome") != 1))
+            (savedOutcome is null && checks.Count(c => c.Mechanic.Key == "cooking-outcome") > 1))
             return Stop("cooking-check-boundary-unresolved");
         var outcome = savedOutcome ?? NativeCraftingOutcomes.Checkless();
         foreach (var check in checks)
