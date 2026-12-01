@@ -12,11 +12,19 @@ public sealed record NativeEnchantingRecipeProfile(
     IReadOnlyList<NativeCraftingReference> Essences,
     NativeEnchantingCheckProfile? Check, bool Checkless,
     string QuirkPool, IReadOnlyList<NativeCraftingReference> EligibleQuirks,
-    bool CatastrophicConsumesInputs = false);
+    bool CatastrophicConsumesInputs = false,
+    NativeEnchantingTransformationProfile? Transformation = null,
+    NativeCraftingReference? CreatorSpell = null,
+    NativeCraftingQuirkSelectionMode QuirkSelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent);
+public sealed record NativeEnchantingTransformationProfile(
+    NativeCraftingQuirkTransformation Kind, NativeCraftingReference TargetDefinition);
+public sealed record NativeEnchantingTarget(string HoldingId, long Revision,
+    IReadOnlyList<string> ReplaceOccurrences, string? AllowanceReceiptId = null);
+public sealed record NativeEnchantingCreatorSpellValues(int SaveDc, int AttackModifier);
 public sealed record NativeEnchantingSelection(
     IReadOnlyList<NativeCraftingMaterialAllocation> Materials,
     IReadOnlyList<NativeCraftingRecipePoolAllocation> Pools,
-    string Ability, string CastingContextId);
+    string Ability, string CastingContextId, NativeEnchantingTarget? Target = null);
 public sealed record NativeEnchantingRoll(NativeRollMode Mode, int First,
     int? Second = null, int AdditionalModifier = 0);
 
@@ -32,6 +40,11 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
     private const string Knowledge = "recipe-knowledge";
     private const string Fact = "qualification-fact";
     private const string Check = "enchanting-check";
+    private const string Creator = "creator-spell-values";
+    private const string TargetAuthorization = "enchanting-target";
+    private const string PriorAllowance = "prior-allowance";
+    private const string SaveDc = "creator-spell-save-dc";
+    private const string AttackModifier = "creator-spell-attack-modifier";
     private readonly IReadOnlyList<NativeCraftingQuirkRule> _rules;
     public NativeEnchantingProcedure(IReadOnlyList<NativeCraftingQuirkRule> rules) =>
         _rules = Array.AsReadOnly(rules.ToArray());
@@ -41,7 +54,7 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
         new HashSet<string> { Capability, ForgingCapability, Knowledge, "skill-proficiency", "verified-capability" },
         new HashSet<string> { "profile", "selection" },
-        new HashSet<string> { Role }, new HashSet<string> { Fact, Check, "quirk-roll", "secondary" },
+        new HashSet<string> { Role }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary" },
         new HashSet<string> { Capability }, new HashSet<string>(), [],
         RequiredParticipantRoles: new HashSet<string> { Role },
         MandatoryRequirements: [
@@ -56,12 +69,26 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
     private static bool Id(string? id) => NativeCraftingQuirks.Id(id);
     private static bool Ability(string? id) => id is "strength" or "dexterity" or "constitution" or
         "intelligence" or "wisdom" or "charisma";
+    private NativeCraftingRecipeDefinitionPolicy ProductPolicy() => new(Descriptor,
+        propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
+            [SaveDc] = [], [AttackModifier] = []
+        });
+
     private bool ValidProfile(NativeEnchantingRecipeProfile p)
     {
-        var policy = new NativeCraftingRecipeDefinitionPolicy(Descriptor);
+        var policy = ProductPolicy();
         return p.Product is not null && policy.ValidateProducts([p.Product]) &&
             p.Product.Kind is NativeCraftingProductKind.Final or NativeCraftingProductKind.Intermediate &&
             p.Product.Quantity == 1 &&
+            (p.CreatorSpell is null ? (p.Product.Properties ?? []).Count == 0 :
+                NativeCraftingQuirks.ValidReference(p.CreatorSpell) &&
+                (p.Product.Properties ?? []).Count > 0) &&
+            Enum.IsDefined(p.QuirkSelectionMode) &&
+            (p.Transformation is null ||
+                Enum.IsDefined(p.Transformation.Kind) &&
+                NativeCraftingQuirks.ValidReference(p.Transformation.TargetDefinition) &&
+                p.Product.Definition == p.Transformation.TargetDefinition &&
+                p.Product.Kind == NativeCraftingProductKind.Final) &&
             NativeCraftingRecipeMaterials.ValidateRequirements(p.Materials) && policy.ValidatePools(p.Pools) &&
             p.MinimumPotency >= 0 && p.MaximumPotency <= 5 && p.MinimumPotency <= p.MaximumPotency &&
             p.Essences is not null && p.Essences.Count <= 128 &&
@@ -91,6 +118,12 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingRecipeProfile>(resolved.Values["profile"], out var profile) ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingSelection>(resolved.Values["selection"], out var selection) ||
             profile is null || selection is null ||
+            (profile.Transformation is null) != (selection.Target is null) ||
+            (selection.Target is { } t && (!Id(t.HoldingId) || t.Revision < 0 ||
+                t.ReplaceOccurrences is null || t.ReplaceOccurrences.Count > 128 ||
+                t.ReplaceOccurrences.Any(id => !Id(id)) ||
+                t.ReplaceOccurrences.Distinct(StringComparer.Ordinal).Count() != t.ReplaceOccurrences.Count ||
+                (t.AllowanceReceiptId is not null && !Id(t.AllowanceReceiptId)))) ||
             (profile.Check is not null && !profile.Check.AllowedAbilities.Contains(selection.Ability))) return null;
         return (profile, selection);
     }
@@ -131,9 +164,42 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
             scope.ParticipantsForRole(Role) is not { Count: 1 } actors)
             return Fail("enchanting-configuration-unresolved");
         var p = config.Profile; var selection = config.Selection; var actor = actors[0];
+        NativeCraftingExistingItem? target = null;
+        if (selection.Target is { } selected)
+        {
+            target = scope.Context.ExistingItems.SingleOrDefault(i => i.HoldingId == selected.HoldingId);
+            if (target is null || target.Revision != selected.Revision ||
+                target.Product.Definition != p.Transformation!.TargetDefinition ||
+                target.Product.Quantity != 1 || target.Product.Kind != NativeCraftingProductKind.Final ||
+                !NativeCraftingQuirks.ValidProduct(target.Product) || !NativeCraftingProvenance.Valid(target.Product))
+                return Fail("enchanting-target-unresolved");
+            var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
+                MechanicalContext: JsonSerializer.SerializeToElement(new {
+                    recipe = scope.Recipe!.Reference, actor.StateRevision, target.HoldingId,
+                    target.Revision, target.Product.ProductId, transformation = p.Transformation, selection.Target,
+                    properties = p.Product.Properties, operation = scope.OperationId
+                })));
+            var evidence = scope.GetInput(TargetAuthorization, "target", binding);
+            if (evidence is null)
+                return scope.InputOccurrences(TargetAuthorization).Any(i => i.OccurrenceId == "target") ||
+                    scope.IsInputOccurrenceCommitted(TargetAuthorization, "target")
+                    ? Fail("enchanting-target-authorization-invalid")
+                    : new(NativeCraftingPlanStatus.NeedsInput, "enchanting-target-authorization-required", [], [],
+                        [new(TargetAuthorization, "qualification-fact", OccurrenceId: "target", Binding: binding)]);
+            if (evidence.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
+                evidence.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Fail("enchanting-target-authorization-invalid");
+            if (!evidence.Value.GetBoolean()) return Fail("enchanting-target-ineligible", NativeCraftingPlanStatus.Ineligible);
+            if (p.Transformation.Kind == NativeCraftingQuirkTransformation.Replace &&
+                selected.AllowanceReceiptId is null)
+                return Fail("enchanting-durable-allowance-required");
+        }
         var materials = NativeCraftingRecipeMaterials.Plan(scope, p.Materials, selection.Materials);
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Fail(materials.Issue ?? "enchanting-materials-unresolved", materials.Status);
+        if (target is not null && materials.Materials.Any(m =>
+            m.Allocation.ProducerInvocationId is null && m.Allocation.MaterialId == target.HoldingId))
+            return Fail("enchanting-target-must-not-be-material");
         var pools = NativeCraftingRecipePools.Plan(scope, p.Pools, selection.Pools);
         if (pools.Status != NativeCraftingPlanStatus.Resolved)
             return Fail(pools.Issue ?? "enchanting-pools-unresolved", pools.Status);
@@ -162,7 +228,7 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
         {
             var definition = new NativeCraftingRecipeCheckDefinition("enchanting", Check, Role, new("enchanting-skill"));
             var context = JsonSerializer.SerializeToElement(new { recipe = scope.Recipe!.Reference,
-                actor.StateRevision, check.SkillId, check.Dc, selection.Ability, selection.CastingContextId });
+                actor.StateRevision, check.SkillId, check.Dc, selection, operation = scope.OperationId });
             var input = NativeCraftingRecipeChecks.Claim(scope, definition, "enchanting", actor.CharacterId, context);
             if (input is null)
             {
@@ -180,16 +246,78 @@ public sealed class NativeEnchantingProcedure : INativeCraftingProcedure
             outcome = NativeCraftingOutcomes.Resolve(total.Value, check.Dc, NativeCraftingOutcomes.ProvisionalManufacturing)!;
         }
         if (outcome.Catastrophic)
-            return p.CatastrophicConsumesInputs
+            return p.CatastrophicConsumesInputs && target is null
                 ? new(NativeCraftingPlanStatus.Resolved, "catastrophic", materials.Resources, [], [],
                     PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
                     Completion: NativeCraftingCompletionKind.Invocation)
                 : Fail("enchanting-catastrophe-consequence-unresolved");
-        var product = new NativeCraftingRecipeDefinitionPolicy(Descriptor).BuildProduct(p.Product,
-            scope.Invocation.Id + ":" + p.Product.Id, (_, _) => null);
+        // Capture independently established values for the exact spell,
+        // performer revision and selected casting context.
+        NativeEnchantingCreatorSpellValues? creatorValues = null;
+        if (p.CreatorSpell is { } spell)
+        {
+            var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
+                MechanicalContext: JsonSerializer.SerializeToElement(new {
+                    recipe = scope.Recipe!.Reference, spell, actor.StateRevision,
+                    selection.Ability, selection.CastingContextId, operation = scope.OperationId
+                })));
+            var evidence = scope.GetInput(Creator, "creator", binding);
+            if (evidence is null)
+                return scope.InputOccurrences(Creator).Any(i => i.OccurrenceId == "creator") ||
+                    scope.IsInputOccurrenceCommitted(Creator, "creator")
+                    ? Fail("enchanting-creator-evidence-invalid")
+                    : new(NativeCraftingPlanStatus.NeedsInput, "enchanting-creator-evidence-required", [], [],
+                        [new(Creator, "creator-spell-values", OccurrenceId: "creator", Binding: binding)]);
+            if (evidence.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingCreatorSpellValues>(evidence.Value, out creatorValues) ||
+                creatorValues is null || creatorValues.SaveDc < 0 || creatorValues.SaveDc > 1000000 ||
+                creatorValues.AttackModifier is < -1000000 or > 1000000)
+                return Fail("enchanting-creator-evidence-invalid");
+        }
+        var product = ProductPolicy().BuildProduct(p.Product,
+            scope.OperationId.ToString("N") + ":" + scope.Invocation.Id + ":" + p.Product.Id,
+            (authored, parameters) => NativeCraftingRecipeCreatorProperties.Create(scope, authored, Role,
+                actor.CharacterId, creator => creatorValues is null ? null : authored.Derivation.Key switch {
+                    SaveDc => JsonSerializer.SerializeToElement(creatorValues.SaveDc),
+                    AttackModifier => JsonSerializer.SerializeToElement(creatorValues.AttackModifier),
+                    _ => null
+                }));
         if (product is null) return Fail("enchanting-product-unresolved");
         var quirkPolicy = new NativeCraftingQuirkPolicy(NativeEnchantingEssence.ProvisionalPolicyId,
-            ProcedureId, p.QuirkPool, 128, potency.TotalBoonAllowance, RequiresPotencyEvidence: true);
+            ProcedureId, p.QuirkPool, 128, potency.TotalBoonAllowance,
+            SelectionMode: p.QuirkSelectionMode, RequiresPotencyEvidence: true);
+        if (target is not null && selection.Target is { } change)
+        {
+            // Existing ordinary properties are retained. Replacement and
+            // cross-revision equivalence are not inferred.
+            if (product.Properties.Any(prop => target.Product.Properties
+                .Concat(target.Product.Quirks.SelectMany(q => q.Properties))
+                .Any(old => old.PropertyId == prop.PropertyId ||
+                    (old.Definition.SourceId == prop.Definition.SourceId &&
+                     old.Definition.DefinitionId == prop.Definition.DefinitionId))))
+                return Fail("enchanting-property-accumulation-unresolved");
+            if (change.AllowanceReceiptId is null && target.Product.Quirks.Any(q => q.OriginKind == ProcedureId))
+                return Fail("enchanting-durable-allowance-required");
+            var result = NativeCraftingQuirkReworking.Resolve(scope, change.HoldingId, change.Revision,
+                scope.OperationId.ToString("N") + ":" + scope.Invocation.Id + ":change",
+                p.Transformation!.Kind, change.ReplaceOccurrences.ToHashSet(StringComparer.Ordinal),
+                outcome, quirkPolicy, _rules, "enchanting", "quirk-roll", "secondary",
+                p.EligibleQuirks.ToHashSet(), performer: new(Role, actor.CharacterId),
+                potency: potency, priorAllowanceInputKey: PriorAllowance,
+                priorAllowanceReceiptId: change.AllowanceReceiptId);
+            if (result.Status != NativeCraftingPlanStatus.Resolved || result.ItemChange is null)
+                return new(result.Status == NativeCraftingPlanStatus.Resolved ? NativeCraftingPlanStatus.Unresolved :
+                    result.Status, result.Reason, [], [], result.RequiredInputs);
+            var changed = result.ItemChange.Result with {
+                Properties = [.. result.ItemChange.Result.Properties, .. product.Properties]
+            };
+            if (!NativeCraftingQuirks.ValidProduct(changed) || !NativeCraftingProvenance.Valid(changed))
+                return Fail("enchanting-target-result-unresolved");
+            return new(NativeCraftingPlanStatus.Resolved, result.Reason, materials.Resources, [], [],
+                PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
+                ItemChanges: [result.ItemChange with { Result = changed }],
+                Completion: NativeCraftingCompletionKind.Invocation);
+        }
         var quirks = NativeCraftingQuirks.Resolve(scope, product, outcome, quirkPolicy, _rules,
             "enchanting", "quirk-roll", "secondary", p.EligibleQuirks.ToHashSet(), potency: potency);
         if (quirks.Status != NativeCraftingPlanStatus.Resolved || quirks.Product is null)
