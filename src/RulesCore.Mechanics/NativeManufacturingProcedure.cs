@@ -22,7 +22,7 @@ public sealed class NativeManufacturingProcedure(
         Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
-            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages"),
+            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state"),
         Keys("crafter"), Keys(SelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
             NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey, NativeManufacturingActivity.AbandonKey),
@@ -53,6 +53,8 @@ public sealed class NativeManufacturingProcedure(
         var resolved = NativeCraftingRecipeParameters.Resolve(scope,
             [policy.MaterialRule("materials"), policy.ProductRule("products"),
                 policy.StageRule("stages"), policy.PoolRule("session-pools"),
+                NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingComposedState>("composed-state", JsonValueKind.Object,
+                    NativeManufacturingActivity.ValidComposedState, allowOverride: true),
                 NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingAbandonmentPolicy>("abandonment", JsonValueKind.Object,
                     NativeManufacturingActivity.ValidAbandonment),
                 new("activity-action", JsonValueKind.String, DefaultValue: JsonSerializer.SerializeToElement("work"),
@@ -110,6 +112,16 @@ public sealed class NativeManufacturingProcedure(
         // Abandonment is an authorized activity command, not a recipe default.
         if (abandon && (abandonment is null || scope.Configuration?.TryGetValue("activity-action", out var action) != true ||
                 action.ValueKind != JsonValueKind.String || action.GetString() != "abandon")) return null;
+        // Only the trusted invoking parent may supply child progress. A root
+        // recipe or root configuration cannot masquerade as a child.
+        var isChild = scope.Invocation.Id != "root";
+        if (recipe.Parameters.ContainsKey("composed-state") ||
+            isChild != resolved.Values.ContainsKey("composed-state") && stages is not null ||
+            stages is null && resolved.Values.ContainsKey("composed-state") ||
+            isChild && (abandonment is not null || abandon))
+            return null;
+        if (isChild && stages is not null && !NativeManufacturingActivity.TryComposedState(scope, out _))
+            return null;
         var partialBatches = resolved.Values["allow-partial-batches"].GetBoolean();
         var concurrentStages = resolved.Values["allow-concurrent-stages"].GetBoolean();
         if (stages is null && (!resolved.Values.ContainsKey("materials") || products.Length == 0 ||
