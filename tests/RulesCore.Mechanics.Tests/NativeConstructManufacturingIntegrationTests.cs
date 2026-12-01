@@ -199,6 +199,32 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Reject(verified with { Acquisitions = [external with { Item = external.Item with {
             Product = external.Item.Product with { Properties = [] }
         } }] });
+
+        // A second independently approved event can retire the installed
+        // occurrence, not reissue it as inventory or grant a salvage credit.
+        var retirement = new NativeConstructInstallationRetirement("casing-new", "component",
+            product.ProductId, product.Definition, "retirement-proof");
+        var nextRevisions = revisions with { Character = 5, Origin = 8, Inventory = 13 };
+        var remove = request with {
+            Revisions = nextRevisions, EventId = "retirement-event",
+            TargetAssembly = assembly with { InitialConstruction = false, InitialAllowance = null },
+            TargetProposal = proposal with { Id = "retired-body" },
+            Selections = [], Retirements = [retirement]
+        };
+        var installed = result.Modification.Target!;
+        var removeAuth = new NativeConstructInstallationAuthorization(remove, nextRevisions, installed,
+            installed.Origin.Profile!, [], new HashSet<string> { "acquisition" },
+            new HashSet<string> { product.ProductId }, new HashSet<string> { request.EventId }, "remove-proof");
+        authority.Authorization = removeAuth;
+        Assert.False(planner.Plan(remove, authority).CanApply);
+        authority.Authorization = removeAuth with { VerifiedRetirements = [retirement] };
+        var retired = planner.Plan(remove, authority);
+        Assert.True(retired.CanApply, retired.Issue);
+        Assert.Empty(retired.Debits);
+        Assert.Equal(retirement, Assert.Single(retired.Retirements!));
+        Assert.Equal("casing-new", Assert.Single(retired.Modification!.RemovedInstanceIds));
+        Assert.Equal(existing.Origin.Profile!.Underlying.InherentGrants.Select(x => x.Id).Order(),
+            retired.Modification.Target!.Origin.Profile!.Underlying.InherentGrants.Select(x => x.Id).Order());
     }
 
     [Theory]

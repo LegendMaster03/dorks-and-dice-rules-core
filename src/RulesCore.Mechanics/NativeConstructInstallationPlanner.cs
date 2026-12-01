@@ -11,11 +11,18 @@ public sealed record NativeConstructInstallationRevisions(long Character, long O
 public sealed record NativeConstructInstallationSelection(string InstanceId, string AcquisitionId,
     string HoldingId, long ItemRevision, string ProductId, string SlotId = "component");
 
+// A retirement is an independently authorized disposition of an installed
+// occurrence. It does not imply physical destruction, salvage, transfer or
+// reusable inventory. Preserve historical occurrence and acquisition IDs.
+public sealed record NativeConstructInstallationRetirement(string InstanceId, string SlotId,
+    string InstalledOccurrenceId, NativeCraftingReference Definition, string EvidenceId);
+
 public sealed record NativeConstructInstallationRequest(string RulesetId, string Fingerprint,
     string CharacterId, NativeConstructInstallationRevisions Revisions, string EventId,
     NativeConstructAssemblyRequest TargetAssembly, NativeOriginProposal TargetProposal,
     IReadOnlyList<NativeConstructInstallationSelection> Selections,
-    NativeConstructSourceMigrationEvidence? SourceMigration = null);
+    NativeConstructSourceMigrationEvidence? SourceMigration = null,
+    IReadOnlyList<NativeConstructInstallationRetirement>? Retirements = null);
 
 /// <summary>A current, independently verified, committed acquisition of an
 /// uninstalled singular component. The authority must bind the source policy,
@@ -44,7 +51,8 @@ public sealed record NativeConstructInstallationAuthorization(
     NativeConstructOriginConstructionResult ExistingConstruction, NativeOriginProfile ExistingProfile,
     IReadOnlyList<NativeConstructAcquiredComponent> Acquisitions,
     IReadOnlySet<string> ConsumedAcquisitionIds, IReadOnlySet<string> InstalledProductIds,
-    IReadOnlySet<string> CommittedInstallationEventIds, string EvidenceId);
+    IReadOnlySet<string> CommittedInstallationEventIds, string EvidenceId,
+    IReadOnlyList<NativeConstructInstallationRetirement>? VerifiedRetirements = null);
 
 public interface INativeConstructInstallationAuthority
 {
@@ -60,10 +68,10 @@ public sealed record NativeConstructInstallationDebit(string InstanceId, string 
 public sealed record NativeConstructInstallationPlan(bool CanApply,
     NativeConstructInstallationRequest Request, string? AuthorityEvidenceId,
     NativeConstructModificationPlan? Modification, IReadOnlyList<NativeConstructInstallationDebit> Debits,
-    string? Issue);
+    string? Issue, IReadOnlyList<NativeConstructInstallationRetirement>? Retirements = null);
 
-/// <summary>Additive hardware and option installation boundary. Removal and
-/// replacement need explicit disposition and fail closed here. Existing trusted modification mechanics
+/// <summary>Verified hardware and option installation boundary. Removal and
+/// replacement require exact independently approved retirement evidence. Existing trusted modification mechanics
 /// remain the sole owner of resulting Origin and operating characteristics.</summary>
 public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot catalog)
 {
@@ -77,7 +85,9 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
                 Inventory: >= 0, Resources: >= 0 } ||
             request.TargetAssembly is not { InitialConstruction: false, InitialAllowance: null } ||
             request.TargetAssembly.Components is not { Count: <= 256 } target ||
-            request.TargetProposal is null || request.Selections is not { Count: > 0 and <= 256 })
+            request.TargetProposal is null || request.Selections is not { Count: <= 256 } ||
+            (request.Retirements?.Count ?? 0) > 256 ||
+            request.Selections.Count == 0 && (request.Retirements?.Count ?? 0) == 0)
             return Fail("construct-installation-request-invalid");
         var verified = authority.Load(request);
         if (verified is null || !NativeCraftingQuirks.Id(verified.EvidenceId) ||
@@ -95,10 +105,39 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
 
         var oldParts = session.Installation.Components.ToDictionary(x => x.InstanceId, StringComparer.Ordinal);
         var newParts = target.ToDictionary(x => x.InstanceId, StringComparer.Ordinal);
-        // Do not silently remove acquired hardware, change installed option
-        // definitions or manufacture a replacement from an existing instance.
-        if (oldParts.Any(x => !newParts.TryGetValue(x.Key, out var part) || !RetainsHardware(x.Value, part)))
+        // A replacement base component must use a new instance identity. The
+        // retired physical occurrence must not become a different component
+        // through reuse of its instance ID. Option replacement is independent.
+        if (oldParts.Any(x => newParts.TryGetValue(x.Key, out var part) && !SameBaseHardware(x.Value, part)))
             return Fail("construct-installation-hardware-disposition-unresolved");
+
+        var compiler = new NativeConstructManufacturingRecipeCompiler(catalog);
+        var expectedRetirements = new Dictionary<(string Instance, string Slot), string>();
+        foreach (var part in oldParts.Values)
+        {
+            newParts.TryGetValue(part.InstanceId, out var after);
+            if (after is null)
+                expectedRetirements.Add((part.InstanceId, "component"), part.DefinitionId);
+            if (part.DesignId is { } design && after?.DesignId != design)
+                expectedRetirements.Add((part.InstanceId, "design"), design);
+            if (part.PowerSourceId is { } power && after?.PowerSourceId != power)
+                expectedRetirements.Add((part.InstanceId, "power-source"), power);
+            foreach (var enhancement in (part.EnhancementIds ?? []).Distinct(StringComparer.Ordinal)
+                .Except(after?.EnhancementIds ?? [], StringComparer.Ordinal))
+                expectedRetirements.Add((part.InstanceId, "enhancement:" + enhancement), enhancement);
+        }
+        var retirements = request.Retirements ?? [];
+        var verifiedRetirements = verified.VerifiedRetirements ?? [];
+        if (retirements.Count != expectedRetirements.Count ||
+            verifiedRetirements.Count != retirements.Count ||
+            retirements.Any(r => r is null || !NativeCraftingQuirks.Id(r.InstalledOccurrenceId) ||
+                !NativeCraftingQuirks.Id(r.EvidenceId) ||
+                !expectedRetirements.TryGetValue((r.InstanceId, r.SlotId), out var definition) ||
+                compiler.ReferenceFor(definition) != r.Definition ||
+                !verifiedRetirements.Contains(r)) ||
+            retirements.Select(r => (r.InstanceId, r.SlotId)).Distinct().Count() != retirements.Count ||
+            retirements.Select(r => r.InstalledOccurrenceId).Distinct(StringComparer.Ordinal).Count() != retirements.Count)
+            return Fail("construct-installation-retirement-unresolved");
 
         // A component and every independently authored option are distinct
         // products, even when mounted at the same component instance.
@@ -117,7 +156,7 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
                 .Except(before?.EnhancementIds ?? [], StringComparer.Ordinal))
                 expected.Add((part.InstanceId, "enhancement:" + enhancement), (enhancement, null, null));
         }
-        if (expected.Count != request.Selections.Count || expected.Count == 0)
+        if (expected.Count != request.Selections.Count)
             return Fail("construct-installation-option-acquisition-unresolved");
         if (request.Selections.Any(s => s is null || !NativeCraftingQuirks.Id(s.InstanceId) ||
                 !NativeCraftingQuirks.Id(s.AcquisitionId) || !NativeCraftingQuirks.Id(s.HoldingId) ||
@@ -131,7 +170,6 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
             verified.Acquisitions.Select(a => a.AcquisitionId).Distinct(StringComparer.Ordinal).Count() != expected.Count)
             return Fail("construct-installation-acquisition-unresolved");
 
-        var compiler = new NativeConstructManufacturingRecipeCompiler(catalog);
         var acquisitions = verified.Acquisitions.ToDictionary(x => x.AcquisitionId, StringComparer.Ordinal);
         var debits = new List<NativeConstructInstallationDebit>();
         foreach (var selection in request.Selections)
@@ -187,15 +225,15 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
         if (!modification.AddedInstanceIds.ToHashSet(StringComparer.Ordinal)
                 .SetEquals(debits.Where(x => x.SlotId == "component").Select(x => x.InstanceId)))
             return Fail("construct-installation-modification-mismatch");
-        return new(true, request, verified.EvidenceId, modification, debits.ToArray(), null);
+        if (!modification.RemovedInstanceIds.ToHashSet(StringComparer.Ordinal)
+                .SetEquals(retirements.Where(x => x.SlotId == "component").Select(x => x.InstanceId)))
+            return Fail("construct-installation-modification-mismatch");
+        return new(true, request, verified.EvidenceId, modification, debits.ToArray(), null, retirements.ToArray());
     }
 
-    private static bool RetainsHardware(NativeConstructComponentInstance a, NativeConstructComponentInstance b) =>
+    private static bool SameBaseHardware(NativeConstructComponentInstance a, NativeConstructComponentInstance b) =>
         a.DefinitionId == b.DefinitionId && a.ConstructionVariantId == b.ConstructionVariantId &&
-        (a.DesignId is null || a.DesignId == b.DesignId) &&
-        (a.PowerSourceId is null || a.PowerSourceId == b.PowerSourceId) &&
-        SameSlots(a.Materials, b.Materials) &&
-        (a.EnhancementIds ?? []).All(x => (b.EnhancementIds ?? []).Contains(x, StringComparer.Ordinal));
+        SameSlots(a.Materials, b.Materials);
 
     private static bool SameSlots(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b) =>
         (a?.Count ?? 0) == (b?.Count ?? 0) &&
