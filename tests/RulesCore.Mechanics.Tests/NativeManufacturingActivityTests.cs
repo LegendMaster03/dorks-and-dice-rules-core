@@ -8,7 +8,7 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeManufacturingActivityTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "manufacturing-activity-" + Guid.NewGuid().ToString("N"));
-    private readonly NativeCatalogSnapshot _catalog;
+    private NativeCatalogSnapshot _catalog;
     private NativeCraftingRequest _request;
     private readonly Authority _authority;
     private static NativeCraftingReference Ref(string id) => new(id, "fixture", "1");
@@ -868,6 +868,125 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.All(result.Products, p => Assert.Empty(p.Quirks));
         Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
         Assert.Equal(1, Assert.Single(result.PoolChanges!).Spend.Amount);
+    }
+
+    [Fact]
+    public void CanonicalAlchemicalActuatorRecipeTopologyConservesIntermediateAndRetainedMaterial()
+    {
+        // This is a compatibility fixture, not approval of candidate Construct
+        // costs or a migration of the existing quotation procedure.
+        NativeCatalogSnapshot? real = null;
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            var root = Path.Combine(folder.FullName, "data", "rulesets");
+            if (!File.Exists(Path.Combine(root, "first-party-001", "native", "origination",
+                "construct-assembly", "crafting-recipes.json"))) continue;
+            real = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            break;
+        }
+        Assert.NotNull(real);
+        _catalog = real;
+        NativeCraftingReference Canonical(string id)
+        {
+            Assert.True(real.TryGetById(id, out var entity));
+            return new(id, entity!.RulesetId, real.Fingerprint);
+        }
+        var recipeRef = Canonical("crafting-recipe.construct-component.alchemical-actuator");
+        var reagent = Canonical("crafting-material.alchemical-reagent");
+        var medium = Canonical("crafting-material.activated-medium");
+        var material = Canonical("construct-material.steel");
+        var actuator = Canonical("construct-component.alchemical-actuator");
+        Assert.True(real.TryGetById(recipeRef.DefinitionId, out var source));
+        var steps = source!.Definition.GetProperty("stages").EnumerateArray().ToArray();
+        Assert.Equal(2, steps.Length);
+        var prepare = steps[0];
+        var assemble = steps[1];
+        Assert.Equal("prepare-medium", prepare.GetProperty("stepId").GetString());
+        Assert.Equal("assemble", assemble.GetProperty("stepId").GetString());
+        Assert.Equal("prepare-medium", Assert.Single(assemble.GetProperty("dependencies").EnumerateArray()).GetString());
+        var firstInput = Assert.Single(prepare.GetProperty("inputs").EnumerateArray());
+        var firstOutput = Assert.Single(prepare.GetProperty("outputs").EnumerateArray());
+        var secondInputs = assemble.GetProperty("inputs").EnumerateArray().ToArray();
+        Assert.Equal(reagent.DefinitionId, firstInput.GetProperty("materialId").GetString());
+        Assert.Equal(medium.DefinitionId, firstOutput.GetProperty("materialId").GetString());
+        var slot = secondInputs.Single(i => i.TryGetProperty("materialSlot", out _));
+        Assert.Equal("actuator", slot.GetProperty("materialSlot").GetString());
+        Assert.True(slot.GetProperty("retainedInProduct").GetBoolean());
+        var firstQuantity = firstInput.GetProperty("amount").GetInt64();
+        var intermediateQuantity = firstOutput.GetProperty("amount").GetInt64();
+        var secondQuantity = secondInputs.Single(i => i.TryGetProperty("materialId", out var id) &&
+            id.GetString() == reagent.DefinitionId).GetProperty("amount").GetInt64();
+        var retainedQuantity = slot.GetProperty("amount").GetInt64();
+        Assert.Equal(intermediateQuantity, secondInputs.Single(i => i.TryGetProperty("materialId", out var id) &&
+            id.GetString() == medium.DefinitionId).GetProperty("amount").GetInt64());
+        var propertyRef = new NativeCraftingReference("fixture.composition", "fixture", "1");
+        var stages = new NativeCraftingRecipeStageDefinition[] {
+            new("prepare-medium", [], Materials: [new("reagent", firstQuantity, new(Definitions: [reagent]))],
+                Products: [new("medium", medium, intermediateQuantity, NativeCraftingProductKind.Intermediate)]),
+            new("assemble", ["prepare-medium"], Materials: [
+                new("medium", intermediateQuantity, new(Definitions: [medium])),
+                new("reagent", secondQuantity, new(Definitions: [reagent])),
+                new("actuator-material", retainedQuantity, new(Definitions: [material]), RetainedQuantity: retainedQuantity)
+            ], Products: [new("actuator", actuator, 1, NativeCraftingProductKind.Final, [
+                new("composition", propertyRef, new("retained-composition", new Dictionary<string, JsonElement> {
+                    ["requirements"] = JsonSerializer.SerializeToElement(new[] { "actuator-material" })
+                }))
+            ])])
+        };
+        var gates = steps.Select(step => new NativeCraftingRequirement(
+            step.GetProperty("stepId").GetString()! + "-qualification",
+            new("competency", step.GetProperty("competencyId").GetString()!, "crafter",
+                MinimumRanks: step.GetProperty("minimumRanks").GetInt32(),
+                Quantifier: NativeCraftingParticipantQuantifier.All),
+            Phase: NativeCraftingRequirementPhase.Execution, PhaseKey: step.GetProperty("stepId").GetString())).ToArray();
+        _authority.Recipe = new(recipeRef, "manufacturing", gates, new Dictionary<string, JsonElement> {
+            ["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(stages)
+        });
+        _request = new(real.RulesetId, real.Fingerprint, "character", 4, Guid.NewGuid(),
+            new(Definition: recipeRef), ActivityId: "activity");
+        var actor = new NativeCraftingParticipant("character", 4,
+            new(real.RulesetId, real.Fingerprint, new Dictionary<string,int>(), []),
+            new Dictionary<string, NativeCompetencyTrainingState> {
+                ["competency.alchemy"] = new(2, false)
+            }, "actor-proof");
+        _authority.Context = new(real.RulesetId, real.Fingerprint, "character", 4, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["character"] = actor },
+            new Dictionary<string, NativeCraftingHolding> {
+                ["reagent"] = new("reagent", reagent, firstQuantity + secondQuantity),
+                ["material"] = new("material", material, retainedQuantity)
+            }, new HashSet<Guid>(), [new("crafter", "character")], ActivityId: "activity");
+        Window("prepare-medium", 0, 0);
+        Allocate([new("reagent", "first", "reagent", firstQuantity)], []);
+        var first = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        Assert.Empty(first.Products);
+        Assert.Equal(firstQuantity, Assert.Single(first.Resources).ConsumedQuantity);
+        var intermediate = Assert.Single(first.NextActivity!.Intermediates);
+        Assert.Equal(medium, intermediate.Product.Definition);
+        Commit(first);
+        Window("assemble", 0, 0);
+        Allocate([
+            new("medium", "medium-use", intermediate.Product.ProductId, intermediateQuantity, ProducerInvocationId: intermediate.InvocationId),
+            new("reagent", "second", "reagent", secondQuantity),
+            new("actuator-material", "material-use", "material", retainedQuantity, RetainedQuantity: retainedQuantity)
+        ], []);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("completed", result.NextActivity!.Lifecycle);
+        Assert.Empty(result.NextActivity.Intermediates);
+        Assert.Equal(intermediate.Product.ProductId, Assert.Single(result.IntermediateUses!).ProductId);
+        Assert.Equal(secondQuantity, result.Resources.Single(r => r.HoldingId == "reagent").ConsumedQuantity);
+        var debit = result.Resources.Single(r => r.HoldingId == "material");
+        Assert.Equal(retainedQuantity, debit.ConsumedQuantity);
+        Assert.Equal(retainedQuantity, debit.RetainedQuantity);
+        var product = Assert.Single(result.Products);
+        Assert.Equal(actuator, product.Definition);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingRetainedMaterial[]>(
+            Assert.Single(product.Properties).Value!.Value, out var composition));
+        var retained = Assert.Single(composition!);
+        Assert.Equal(material, retained.Definition);
+        Assert.Equal(retainedQuantity, retained.Quantity);
+        Assert.Equal(debit.UseId, retained.UseId);
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
