@@ -828,6 +828,83 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("combined", NativeCraftingPlanStatus.Resolved, 4, 2)]
+    [InlineData("presence-only", NativeCraftingPlanStatus.Resolved, 2, 2)]
+    [InlineData("unqualified", NativeCraftingPlanStatus.Ineligible, 0, 0)]
+    [InlineData("absent", NativeCraftingPlanStatus.Unresolved, 0, 0)]
+    [InlineData("missing-cohort", NativeCraftingPlanStatus.Unresolved, 0, 0)]
+    public void QualifiedWorkerCohortCreditsCombinedLaborButNotCombinedElapsed(
+        string scenario, NativeCraftingPlanStatus expected, long labor, long elapsed)
+    {
+        var reference = Ref("cooperative-enchanting");
+        var profile = new NativeEnchantingRecipeProfile(
+            new("product", Ref("item"), 1, NativeCraftingProductKind.Final), [], [], null, 0, 5, [],
+            null, true, "pool", [], Stages: [
+                new("ritual", [], new(4, 2, AllowsCombinedLabor: true), [],
+                    RequireContinuousAttendance: true, Workers: new(2))
+            ]);
+        var recipe = new NativeCraftingRecipe(reference, "enchanting", [], new Dictionary<string, System.Text.Json.JsonElement> {
+            ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
+            ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingSelection([], [], "intelligence", "context"))
+        });
+        var character = new NativeCharacterRequest(_catalog.RulesetId, _catalog.Fingerprint,
+            new Dictionary<string, int>(), []);
+        var actor = new NativeCraftingParticipant("actor", 1, character,
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
+        var assistant = actor with { CharacterId = "assistant", EvidenceId = "assistant-evidence" };
+        var op = new NativeEnchantingWorkOperation("one", "ritual", 0, 2, []);
+        var authority = new HandlerAuthority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor, ["assistant"] = assistant },
+            new Dictionary<string, NativeCraftingHolding>(), new HashSet<Guid>(),
+            scenario == "missing-cohort" ? [new("crafter", "actor"), new("worker", "actor")] :
+                [new("crafter", "actor"), new("worker", "actor"), new("worker", "assistant")],
+            ActivityId: "cooperative-activity", Configuration: new Dictionary<string, System.Text.Json.JsonElement> {
+                ["work"] = NativeCraftingRecipeDefinitionCodec.Encode(op)
+            }), recipe);
+        var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+            Guid.NewGuid(), new("enchanting", reference), "cooperative-activity",
+            ParticipantRevisions: [new("assistant", 1)]);
+        var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([])]);
+        var plan = framework.Resolve(request);
+        for (var i = 0; i < 8 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Null(plan.NextActivity);
+            foreach (var input in plan.RequiredInputs)
+            {
+                var binding = input.Binding;
+                var helper = binding?.CharacterId == "assistant";
+                var key = input.Key.Split('/').Last();
+                var value = key == "enchanting-attendance"
+                    ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeAttendanceEvidence(
+                        helper && scenario == "absent" ? [] : [new(0, 2, !helper || scenario != "presence-only")]))
+                    : System.Text.Json.JsonSerializer.SerializeToElement(
+                        key != "enchanting-worker-qualification" || !helper || scenario != "unqualified");
+                var n = authority.Context.Inputs?.Count ?? 0;
+                authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
+                    .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", key,
+                        "proof-" + n, NativeCraftingInputOrigin.VerifiedEvent, value,
+                        binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                        input.OccurrenceId, "event-" + n, binding?.Context)).ToArray() };
+            }
+            plan = framework.Resolve(request);
+        }
+        Assert.True(plan.Status == expected, plan.Outcome);
+        Assert.Empty(plan.Products);
+        if (expected != NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Empty(plan.ConsumedInputs ?? []);
+            Assert.Null(plan.NextActivity);
+            return;
+        }
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingProgress>(
+            plan.NextActivity!.Progress, out var progress));
+        Assert.Equal(new NativeCraftingWorkAmount(labor, elapsed), progress!.Work["ritual"]);
+        Assert.Equal(labor == 4, progress.Completed.Contains("ritual"));
+    }
+
     private sealed class HandlerAuthority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe)
         : INativeCraftingAuthority
     {
