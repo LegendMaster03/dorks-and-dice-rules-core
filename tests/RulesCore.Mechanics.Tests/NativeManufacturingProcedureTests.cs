@@ -1136,6 +1136,47 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Null(NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, authorized, "invalid"));
     }
 
+    [Theory]
+    [InlineData("alternate", false, NativeCraftingPlanStatus.Resolved)]
+    [InlineData("default", false, NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("alternate", true, NativeCraftingPlanStatus.Unresolved)]
+    public void ExplicitAlternativeMaterialsAndDuplicateUseIdsAreConserved(string option, bool duplicate,
+        NativeCraftingPlanStatus expected)
+    {
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        var alternative = Ref("alternative-material");
+        parameters["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 2, new(Definitions: [Ref("material")]), Alternatives:
+                new Dictionary<string, NativeCraftingMaterialSelector> { ["alternate"] = new(Definitions: [alternative]) })
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        var holdings = _authority.Context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+        holdings["alternative"] = new("alternative", alternative, 2);
+        _authority.Context = _authority.Context with { Holdings = holdings };
+        var allocations = new NativeCraftingMaterialAllocation[] {
+            new("ore", "first", "alternative", 1, OptionId: option),
+            new("ore", duplicate ? "first" : "second", "alternative", 1, OptionId: option)
+        };
+        Supply(Resolve(), NativeManufacturingProcedure.SelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(allocations), "alternative-selection",
+            NativeCraftingInputOrigin.VerifiedChoice);
+        var result = Resolve();
+        Assert.Equal(expected, result.Status);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Equal(2L, result.Resources.Sum(r => r.ConsumedQuantity));
+            Assert.All(result.Resources, r => Assert.Equal("alternative", r.HoldingId));
+            Assert.Equal(2, result.Resources.Select(r => r.UseId).Distinct().Count());
+            Assert.Equal(4L, Assert.Single(result.Products).Quantity);
+        }
+        else
+        {
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            Assert.Empty(result.InputEventUses!);
+        }
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
