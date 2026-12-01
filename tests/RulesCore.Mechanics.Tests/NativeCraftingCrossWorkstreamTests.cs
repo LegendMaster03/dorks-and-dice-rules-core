@@ -193,6 +193,11 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
                 ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(magicalProfile),
                 ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(magicalSelection)
             });
+        var reworkParameters = physicalRecipe.Parameters.Where(p => p.Key != "products")
+            .ToDictionary(p => p.Key, p => p.Value);
+        reworkParameters["rework"] = NativeCraftingRecipeDefinitionCodec.Encode(
+            new NativeManufacturingReworkDefinition(item, [physicalRule.Definition.Reference]));
+        var reworkRecipe = new NativeCraftingRecipe(Ref("physical-rework"), "manufacturing", [], reworkParameters);
         var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
             new Dictionary<string,int> { ["strength"] = 14, ["dexterity"] = 10, ["constitution"] = 10,
                 ["intelligence"] = 14, ["wisdom"] = 6, ["charisma"] = 10 }, [],
@@ -202,7 +207,7 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
             new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
             new Dictionary<string, NativeCraftingHolding> {
                 ["material"] = new("material", material, 1), ["essence"] = new("essence", essence, 1)
-            }, new HashSet<Guid>(), [new("crafter", "actor")]), [physicalRecipe, magicalRecipe]);
+            }, new HashSet<Guid>(), [new("crafter", "actor")]), [physicalRecipe, magicalRecipe, reworkRecipe]);
         var quality = new NativeManufacturingQuirkConfiguration(new("manufacturing-quality", "manufacturing", "physical", 3, 3),
             [physicalRule, magicalRule]);
         var framework = new NativeCraftingFramework(_catalog, authority, [
@@ -224,7 +229,9 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
                         "manufacturing-materials" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
                             new("material", "material-use", "material", 1)
                         }),
-                        "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)),
+                        "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(
+                            request.Selection.Definition == reworkRecipe.Reference ? 20 : 15)),
+                        "manufacturing-rework-target" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingReworkSelection("target", 4)),
                         "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 20)),
                         "prior-allowance" => JsonSerializer.SerializeToElement<object?>(null),
                         "manufacturing-quirk" or "quirk-roll" => JsonSerializer.SerializeToElement(1),
@@ -234,7 +241,7 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
                     authority.Context = authority.Context with { Inputs = [
                         .. authority.Context.Inputs ?? [],
                         new(input.InvocationId ?? "root", key, "proof-" + n,
-                            key == "manufacturing-materials" ? NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
+                            key is "manufacturing-materials" or "manufacturing-rework-target" ? NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
                             value, binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
                             input.OccurrenceId, request.OperationId.ToString("N") + "-event-" + n, binding?.Context)
                     ] };
@@ -280,6 +287,34 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
         Assert.Equal(magic.ProducerReceiptId, applicable);
         Assert.Equal(magicalRequest.OperationId, NativeCraftingProvenance.ApplicableAllowance(change.Result, applicable, "enchanting")!.OperationId);
         Assert.Equal(7, change.Result.Properties.Single(p => p.PropertyId == "inherent").Value!.Value.GetInt32());
+
+        authority.Context = authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> {
+                ["target"] = new("target", item, 1), ["material"] = new("material", material, 1)
+            },
+            ExistingItems = [new("target", 4, JsonSerializer.Deserialize<NativeCraftingProduct>(
+                JsonSerializer.Serialize(change.Result))!)], Inputs = [],
+            CommittedOperations = new HashSet<Guid> { physicalRequest.OperationId, magicalRequest.OperationId },
+            PriorInputEventUses = [.. physicalPlan.InputEventUses!, .. magicalPlan.InputEventUses!]
+        };
+        var reworkRequest = physicalRequest with { OperationId = Guid.NewGuid(),
+            Selection = new("manufacturing", reworkRecipe.Reference) };
+        var reworked = Run(reworkRequest);
+        Assert.Empty(reworked.Products);
+        Assert.Equal("material", Assert.Single(reworked.Resources).HoldingId);
+        var final = Assert.Single(reworked.ItemChanges!).Result;
+        Assert.True(NativeCraftingProvenance.Valid(final));
+        Assert.Equal(original.ProductId, final.ProductId);
+        Assert.Equal(magic.OccurrenceId, Assert.Single(final.Quirks).OccurrenceId);
+        Assert.Equal(magic.ProducerReceiptId, Assert.Single(final.Quirks).ProducerReceiptId);
+        Assert.Equal(applicable, Assert.Single(final.ApplicableAllowanceReceiptIds!));
+        Assert.Equal(3, final.ProductionReceipts!.Count);
+        Assert.Contains(final.ProductionReceipts!, r => r.ReceiptId == physicalReceipt.ReceiptId);
+        var newReceipt = final.ProductionReceipts!.Single(r => r.OperationId == reworkRequest.OperationId);
+        Assert.Equal("manufacturing", newReceipt.ProcedureId);
+        Assert.Empty(newReceipt.GeneratedOccurrenceIds);
+        Assert.Null(newReceipt.Potency);
+        Assert.Equal(7, final.Properties.Single(p => p.PropertyId == "inherent").Value!.Value.GetInt32());
     }
 
     private sealed class CompositionFixture : INativeCraftingProcedure
