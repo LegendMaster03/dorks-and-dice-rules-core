@@ -20,6 +20,16 @@ public sealed record NativeManufacturingStageProgress(string StageId, NativeCraf
 public sealed record NativeManufacturingWorkReservation(string StageId, string CharacterId, long Start, long End);
 public sealed record NativeManufacturingProgress(long? LastEnd, IReadOnlyList<NativeManufacturingStageProgress> Stages,
     long? FirstStart = null, IReadOnlyList<NativeManufacturingWorkReservation>? Reservations = null);
+/// <summary>Parent-owned progress, never an independent activity or client
+/// request. Parent persists this envelope atomically with the root ledger.</summary>
+public sealed record NativeManufacturingComposedState(string ActivityId, string InvocationId,
+    NativeCraftingReference Recipe, string Fingerprint, long RootRevision, int SchemaVersion,
+    string Lifecycle, NativeManufacturingProgress? Progress)
+{
+    public static NativeManufacturingComposedState Begin(string activityId, string invocationId,
+        NativeCraftingReference recipe, string fingerprint, long rootRevision = -1) =>
+        new(activityId, invocationId, recipe, fingerprint, rootRevision, 3, "new", null);
+}
 /// <summary>Exact authored disposition of intermediate definitions on
 /// abandonment. Unlisted stock prevents abandonment; completed public awards
 /// and previously consumed inputs are untouched.</summary>
@@ -50,9 +60,11 @@ internal static class NativeManufacturingActivity
     internal static bool ValidStages(NativeCraftingScope scope, NativeCraftingRecipeStageDefinition[] stages,
         bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools)
     {
-        // Persistent children need parent-owned composed progress, not access
-        // to the root's activity snapshot. That contract is not implemented yet.
-        if (scope.Invocation.Id != "root" || stages.Length == 0 ||
+        var child = scope.Invocation.Id != "root";
+        // A child produces only provisional stock. Foundation publishes it
+        // through a root transfer, never a second activity or child award.
+        if (stages.Length == 0 || (child && (partialBatches || stages.Any(s =>
+            s.Products?.Any(p => p.Kind != NativeCraftingProductKind.Intermediate) == true))) ||
             stages.Any(s => s.Checks is { Count: > 1 } ||
                 (s.Checks is { Count: 1 } && (s.Products is not { Count: 1 } ||
                     s.Products[0].Quantity != 1 || s.Checks[0].InputKey != NativeManufacturingChecks.CheckKey)) ||
@@ -75,7 +87,7 @@ internal static class NativeManufacturingActivity
             (r.Phase is NativeCraftingRequirementPhase.Stage or NativeCraftingRequirementPhase.Execution &&
                 r.PhaseKey is not null && !ids.Contains(r.PhaseKey)) ||
             (r.Phase == NativeCraftingRequirementPhase.Completion &&
-                (r.PhaseKey is not null || r.CompletionBoundary == NativeCraftingCompletionKind.Invocation ||
+                (r.PhaseKey is not null || r.CompletionBoundary == (child ? NativeCraftingCompletionKind.Activity : NativeCraftingCompletionKind.Invocation) ||
                     (r.CompletionBoundary == NativeCraftingCompletionKind.Batch && !partialBatches)))))
             return false;
         return true;
@@ -93,16 +105,52 @@ internal static class NativeManufacturingActivity
         NativeCraftingCompletionKind Boundary = NativeCraftingCompletionKind.Operation,
         IReadOnlyList<NativeCraftingInput>? Inputs = null, bool Catastrophic = false, bool Retry = false);
 
+    internal static bool ValidComposedState(NativeManufacturingComposedState state) =>
+        NativeCraftingQuirks.Id(state.ActivityId) && NativeCraftingQuirks.Id(state.InvocationId) &&
+        state.InvocationId != "root" && NativeCraftingQuirks.ValidReference(state.Recipe) &&
+        NativeCraftingQuirks.Id(state.Fingerprint) && state.RootRevision >= -1 &&
+        state.SchemaVersion == SchemaVersion &&
+        (state.Lifecycle == "new" ? state.Progress is null :
+            state.Lifecycle is "working" or "completed" or "failed" && state.Progress is not null);
+
+    internal static bool TryComposedState(NativeCraftingScope scope, out NativeManufacturingComposedState? state)
+    {
+        state = null;
+        if (scope.Invocation.Id == "root" || scope.Context.ActivityId is null ||
+            scope.Configuration?.TryGetValue("composed-state", out var value) != true ||
+            !NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingComposedState>(value, out var parsed) ||
+            parsed is null || !ValidComposedState(parsed) ||
+            parsed.ActivityId != scope.Context.ActivityId || parsed.InvocationId != scope.Invocation.Id ||
+            parsed.Recipe != scope.Recipe?.Reference || parsed.Fingerprint != scope.Context.Fingerprint ||
+            parsed.RootRevision > (scope.Context.Activity?.Revision ?? -1) ||
+            parsed.Lifecycle is "completed" or "failed" ||
+            parsed.Lifecycle == "new" && (scope.CommittedRequirements.Count != 0 ||
+                scope.Intermediates.Any(i => i.InvocationId == scope.Invocation.Id)))
+            return false;
+        state = parsed;
+        return true;
+    }
+
     private static NativeManufacturingProgress? ReadProgress(NativeCraftingScope scope,
         NativeCraftingRecipeStageDefinition[] stages)
     {
         var previous = scope.Context.Activity;
-        NativeManufacturingProgress progress = new(null, []);
-        if (previous is not null)
+        NativeManufacturingProgress? saved = null;
+        if (scope.Invocation.Id != "root")
+        {
+            if (!TryComposedState(scope, out var child) || child is null) return null;
+            if (child.Lifecycle == "working") saved = child.Progress;
+        }
+        else if (previous is not null)
         {
             if (previous.Lifecycle != "working" || previous.SchemaVersion != SchemaVersion ||
-                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingProgress>(previous.Progress, out var saved) ||
-                saved is null || saved.Stages is null || saved.LastEnd is null or < 0 ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingProgress>(previous.Progress, out saved) ||
+                saved is null) return null;
+        }
+        NativeManufacturingProgress progress = new(null, []);
+        if (saved is not null)
+        {
+            if ( saved.Stages is null || saved.LastEnd is null or < 0 ||
                 saved.FirstStart is null or < 0 || saved.FirstStart > saved.LastEnd || saved.Reservations is null ||
                 saved.Reservations.Count > 256 || saved.Reservations.Any(r => r is null ||
                     !NativeCraftingQuirks.Id(r.CharacterId) || r.Start < saved.FirstStart || r.End <= r.Start ||
@@ -205,9 +253,9 @@ internal static class NativeManufacturingActivity
         var ready = NativeCraftingRecipeStages.Ready(stages.Select(s => new NativeCraftingRecipeStage(s.Id, s.Dependencies)).ToArray(), done);
         if (!ready.Resolved || ready.Ready.Count == 0) return Fail("manufacturing-stage-unavailable");
         var revision = previous?.Revision ?? -1;
-        var occurrence = Identity("window", activityId, revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var occurrence = Identity("window", activityId, scope.Invocation.Id, revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var binding = new NativeCraftingInputBinding(Context: new(MechanicalContext: JsonSerializer.SerializeToElement(new {
-            recipe = scope.Recipe!.Reference, activityId, revision, previousEnd = progress.LastEnd,
+            recipe = scope.Recipe!.Reference, activityId, invocation = scope.Invocation.Id, revision, previousEnd = progress.LastEnd,
             ready = ready.Ready.Order(StringComparer.Ordinal).ToArray()
         })));
         var input = planning ? scope.InspectInput(WindowKey, occurrence, binding) : scope.GetInput(WindowKey, occurrence, binding);
@@ -263,7 +311,7 @@ internal static class NativeManufacturingActivity
                     Identity("attendance", occurrence, selected.Id, p.CharacterId))).ToArray();
             // The attendance helper verifies complete actor-bound coverage.
             // No contribution is inferred merely from a role assignment.
-            var stageIdentity = Identity("stage", activityId, selected.Id);
+            var stageIdentity = Identity("stage", activityId, scope.Invocation.Id, selected.Id);
             var work = planning ? NativeCraftingRecipeAttendance.Inspect(scope, attendance, target, previousWork,
                 window.Start, window.End, prior?.LastEnd, AttendanceKey, stageIdentity, actors) :
                 NativeCraftingRecipeAttendance.Claim(scope, attendance, target, previousWork,
@@ -296,7 +344,7 @@ internal static class NativeManufacturingActivity
         var terminal = complete && updated.Stages.Count == stages.Length && updated.Stages.All(p => p.Completed);
         var hasFinal = selected.Products?.Any(p => p.Kind == NativeCraftingProductKind.Final) == true;
         if (complete && !terminal && hasFinal && !partialBatches) return Fail("manufacturing-partial-batch-not-authorized");
-        var boundary = terminal ? NativeCraftingCompletionKind.Activity :
+        var boundary = terminal ? TerminalBoundary(scope) :
             complete && hasFinal ? NativeCraftingCompletionKind.Batch :
             complete ? NativeCraftingCompletionKind.Stage : NativeCraftingCompletionKind.Operation;
         return new(NativeCraftingPlanStatus.Resolved, "manufacturing-work-resolved", updated, selected,
@@ -339,7 +387,10 @@ internal static class NativeManufacturingActivity
     private static string CheckAttempt(WorkPlan work, string allocationEvent) =>
         Identity("attempt", work.WindowEvent!, work.Stage!.Id, work.Stage.Checks![0].Id, allocationEvent);
 
-    private static WorkPlan ApplyOutcome(WorkPlan work, NativeCraftingOutcome outcome)
+    private static NativeCraftingCompletionKind TerminalBoundary(NativeCraftingScope scope) =>
+        scope.Invocation.Id == "root" ? NativeCraftingCompletionKind.Activity : NativeCraftingCompletionKind.Invocation;
+
+    private static WorkPlan ApplyOutcome(NativeCraftingScope scope, WorkPlan work, NativeCraftingOutcome outcome)
     {
         if (!outcome.Catastrophic) return work;
         var retry = work.Stage!.Retry?.Key == "fresh-attempt";
@@ -349,13 +400,13 @@ internal static class NativeManufacturingActivity
                 new(work.Stage.Id, Zero, work.Window!.End, false)] };
         return work with { Progress = progress, Catastrophic = true, Retry = retry,
             ActivityCompleted = !retry, StageCompleted = false,
-            Boundary = retry ? NativeCraftingCompletionKind.Operation : NativeCraftingCompletionKind.Activity };
+            Boundary = retry ? NativeCraftingCompletionKind.Operation : TerminalBoundary(scope) };
     }
 
     private static IReadOnlyList<NativeCraftingRequirementCheckpoint> Checkpoints(NativeCraftingScope scope, WorkPlan work)
     {
         var revision = scope.Context.Activity?.Revision ?? -1;
-        var occurrence = Identity("requirement", scope.Context.ActivityId ?? "", revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var occurrence = Identity("requirement", scope.Context.ActivityId ?? "", scope.Invocation.Id, revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var result = new List<NativeCraftingRequirementCheckpoint>();
         foreach (var key in scope.Requirements.Where(r => r.Phase == NativeCraftingRequirementPhase.Execution &&
                 (r.PhaseKey is null || r.PhaseKey == work.Stage?.Id)).Select(r => r.PhaseKey).Distinct())
@@ -366,7 +417,7 @@ internal static class NativeManufacturingActivity
         foreach (var boundary in new[] { NativeCraftingCompletionKind.Operation, work.Boundary }.Distinct())
             if (scope.Requirements.Any(r => r.Phase == NativeCraftingRequirementPhase.Completion &&
                     (r.CompletionBoundary == boundary || r.CompletionBoundary is null &&
-                        boundary is NativeCraftingCompletionKind.Batch or NativeCraftingCompletionKind.Activity)))
+                        boundary is NativeCraftingCompletionKind.Batch or NativeCraftingCompletionKind.Activity or NativeCraftingCompletionKind.Invocation)))
                 result.Add(new(NativeCraftingRequirementPhase.Completion, occurrence + "-" + boundary, CompletionBoundary: boundary));
         return result;
     }
@@ -395,7 +446,7 @@ internal static class NativeManufacturingActivity
                 cohort: work.Window?.Cohort);
             if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is null)
                 return Checkpoints(scope, work with { Status = result.Status });
-            work = ApplyOutcome(work, result.Outcome);
+            work = ApplyOutcome(scope, work, result.Outcome);
         }
         return Checkpoints(scope, work);
     }
@@ -475,7 +526,7 @@ internal static class NativeManufacturingActivity
                 return Pending(checkResult.Reason, checkResult.Inputs ?? []);
             if (checkResult.Status != NativeCraftingPlanStatus.Resolved || checkResult.Outcome is null)
                 return Fail(checkResult.Reason);
-            work = ApplyOutcome(work, checkResult.Outcome);
+            work = ApplyOutcome(scope, work, checkResult.Outcome);
             progress = work.Progress!;
         }
         var requirements = NativeCraftingRecipeRequirements.EvaluateDue(scope,
@@ -495,12 +546,19 @@ internal static class NativeManufacturingActivity
         if (!work.Catastrophic && checkResult is not null &&
             NativeManufacturingChecks.ApplyQuality(scope, products, checkResult, attempt!, verifiedQuirkConfiguration) is { } quality)
             return quality;
+        var lifecycle = work.ActivityCompleted ? (work.Catastrophic ? "failed" : "completed") : "working";
+        var child = scope.Invocation.Id != "root";
+        var encodedProgress = NativeCraftingRecipeDefinitionCodec.Encode(progress);
+        JsonElement? composedProgress = child ? NativeCraftingRecipeDefinitionCodec.Encode(
+            new NativeManufacturingComposedState(scope.Context.ActivityId!, scope.Invocation.Id, scope.Recipe!.Reference,
+                scope.Context.Fingerprint, checked((scope.Context.Activity?.Revision ?? -1) + 1),
+                SchemaVersion, lifecycle, progress)) : null;
         return new(NativeCraftingPlanStatus.Resolved,
             work.Catastrophic ? (work.Retry ? "manufacturing-stage-restart-required" : "manufacturing-catastrophic-failure") :
             work.ActivityCompleted ? "manufacturing-completed" : work.StageCompleted ? "manufacturing-stage-completed" : "manufacturing-working",
             materials.Resources, products, [],
-            ActivityUpdate: new(work.ActivityCompleted ? (work.Catastrophic ? "failed" : "completed") : "working", SchemaVersion,
-                NativeCraftingRecipeDefinitionCodec.Encode(progress)),
+            ActivityUpdate: child ? null : new(lifecycle, SchemaVersion, encodedProgress),
+            ComposedProgress: composedProgress,
             PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses, Completion: work.Boundary);
     }
 
