@@ -693,6 +693,32 @@ public sealed class NativeWildCookingTests : IDisposable
     }
 
     [Fact]
+    public void VerifiedSparseCompetencyMapUsesZeroLevelInWildAndRecipeCooking()
+    {
+        var actor = _authority.Context.Participants["cook"];
+        actor = actor with { Competencies = new Dictionary<string, NativeCompetencyTrainingState>() };
+        Assert.Equal("satisfied", NativeCompetencyTraining.CheckPrerequisite(_catalog,
+            actor.Competencies, new("competency.cooking", 0)).Status);
+        Assert.Equal(12, NativeRecipeCookingChecks.Total(_catalog, actor, "strength",
+            new(NativeRollMode.Normal, 10)));
+        _authority.Context = _authority.Context with {
+            Participants = new Dictionary<string, NativeCraftingParticipant> { ["cook"] = actor },
+            Inputs = Inputs()
+        };
+        // At level zero a roll of 8 plus Strength +2 does not meet DC 12;
+        // use a distinct verified roll of 10 for the supported check.
+        var inputs = Inputs();
+        inputs[2] = Check("check-1", "cook",
+            new("competency.cooking", "strength", NativeRollMode.Normal, 10, null, 12));
+        _authority.Context = _authority.Context with { Inputs = inputs };
+        var plan = Run();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
+        Assert.Equal("standard-monster-meal", plan.Outcome);
+        Assert.Single(plan.Resources);
+        Assert.Single(plan.Products);
+    }
+
+    [Fact]
     public void OrdinaryProductionHistoryDoesNotRequireQualityDisposition()
     {
         var meal = Assert.Single(Run().Products);

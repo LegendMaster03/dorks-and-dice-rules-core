@@ -16,8 +16,13 @@ public static class NativeCraftingCheckArithmetic
     {
         if (!ValidAbility(ability) ||
             !catalog.TryGetById(competencyId, out var definition) || definition?.Category != "competency" ||
-            !actor.Competencies.TryGetValue(competencyId, out var training) ||
-            NativeCompetencyRankNames.ForRank(training.Ranks) is null)
+            actor.Competencies is null)
+            return null;
+        // Verified sparse training maps use the same zero-level default as
+        // native qualification and Manufacturing. An absent map is not proof.
+        var training = actor.Competencies.TryGetValue(competencyId, out var known)
+            ? known : new NativeCompetencyTrainingState(0, false);
+        if (training is null || NativeCompetencyRankNames.ForRank(training.Ranks) is null)
             return null;
         var projection = new NativeCharacterProjector(catalog).Project(actor.Character with {
             IncludeProvisionalAbilityValues = false, IncludeManualConditionBaselines = false
