@@ -217,6 +217,10 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var recipe = Ref("staged-meal");
         var grain = Ref("grain");
         var dough = Ref("dough");
+        var nutrition = Ref("nutrition");
+        NativeCraftingRecipePropertyDefinition Derived(string id, string use, string source) =>
+            new(id, nutrition, new("material-property", new Dictionary<string, JsonElement> {
+                ["useId"] = Encode(use), ["propertyId"] = Encode(source) }));
         var batch = Guid.NewGuid().ToString("D");
         NativeCraftingParticipant Actor(string id) => new(id, 0,
             new(catalog.RulesetId, catalog.Fingerprint, new Dictionary<string,int>(), []),
@@ -227,8 +231,11 @@ public sealed class NativeRecipeCookingTests : IDisposable
             ParticipantRevisions: [new("helper", 0)]);
         var stages = new NativeCraftingRecipeStageDefinition[] {
             new("prepare", [], Work: new(6, 6, AllowsUnattendedElapsed: true, AllowsCombinedLabor: true),
-                Materials: [new("grain", 2, new(Definitions: [grain]))],
-                Products: [new("dough", dough, 1, NativeCraftingProductKind.Intermediate)],
+                Materials: [new("grain", 2, new(Definitions: [grain], Categories: ["food"],
+                    ProvenanceIds: ["verified-farm"], RequiredProperties: [nutrition]), Alternatives: new Dictionary<string, NativeCraftingMaterialSelector> {
+                        ["substitute"] = new(Definitions: [grain], Categories: ["food"], ProvenanceIds: ["verified-farm"], RequiredProperties: [nutrition]) })],
+                Products: [new("dough", dough, 1, NativeCraftingProductKind.Intermediate,
+                    [Derived("prepared-nutrition", "grain-use", "grain-nutrition")])],
                 Pools: [new("fuel", "cook", "fuel", 1)],
                 Attendance: new("preparer", ContributionKey: "prepare")),
             new("rest", ["prepare"])
@@ -243,7 +250,10 @@ public sealed class NativeRecipeCookingTests : IDisposable
             new Dictionary<string, JsonElement> {
                 ["materials"] = Encode(new NativeCraftingMaterialRequirement[] { new("dough", 1, new(Definitions: [dough])) }),
                 ["products"] = Encode(new NativeCraftingRecipeProductDefinition[] {
-                    new("meal", Ref("meal"), 4, NativeCraftingProductKind.Final) }),
+                    new("meal", Ref("meal"), 4, NativeCraftingProductKind.Final,
+                        [Derived("meal-nutrition", "dough-use", "prepared-nutrition"),
+                         new("portion-garnish", Ref("garnish"), new("portion-value", new Dictionary<string, JsonElement> {
+                             ["index"] = Encode(2), ["value"] = Encode(new { garnish = "herb" }) }))]) }),
                 ["stages"] = Encode(stages)
             });
         var context = new NativeCraftingVerifiedContext(catalog.RulesetId, catalog.Fingerprint, "character", 0, "authority",
@@ -253,8 +263,10 @@ public sealed class NativeRecipeCookingTests : IDisposable
             ActivityId: "meal-activity",
             Contributions: [new("root", "prepare", "preparer", "character", "c1"),
                 new("root", "prepare", "preparer", "helper", "c2")],
-            ResourcePools: [new("character", new("fuel", 3, 3, "none"), "pool-proof")]);
-        var handler = new NativeRecipeCookingProcedure(new Evidence("valid"));
+            ResourcePools: [new("character", new("fuel", 3, 3, "none"), "pool-proof")],
+            ExistingItems: [new("grain", 0, new("grain-product", grain, 2, NativeCraftingProductKind.Final,
+                [new("grain-nutrition", nutrition, "harvest-proof", Encode(new { quality = "verified" }))], []))]);
+        var handler = new NativeRecipeCookingProcedure(new Evidence("material-valid"));
         NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
         NativeCraftingPlan Execute(NativeRecipeCookingStageOperation operation, bool attend,
             NativeCraftingMaterialAllocation[]? final = null, bool provide = true)
@@ -311,19 +323,20 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Empty(interrupted.PoolChanges ?? []);
         Assert.Empty(interrupted.Resources);
         Commit(interrupted);
-        var pending = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2)],
+        var pending = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2, OptionId: "substitute")],
             [new("fuel", "fuel-p2", "character", 1)]), true, provide: false);
         Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
         Assert.Empty(pending.Resources);
         Assert.Empty(pending.PoolChanges ?? []);
         Assert.Null(pending.NextActivity);
 
-        var resumed = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2)],
+        var resumed = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2, OptionId: "substitute")],
             [new("fuel", "fuel-p2", "character", 1)]), true);
         Assert.Single(resumed.PoolChanges!);
         Assert.Single(resumed.Resources);
         Assert.Empty(resumed.Products);
         var intermediate = Assert.Single(resumed.NextActivity!.Intermediates);
+        Assert.Equal("harvest-proof", Assert.Single(intermediate.Product.Properties).SourceOccurrenceId);
         Commit(resumed);
         var rest = Execute(new("rest", "p2", 6, 6, [], []), false);
         Commit(rest);
@@ -331,7 +344,14 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var finish = Execute(new(null, "p2", 6, 6, [], []), false,
             [new("dough", "dough-use", intermediate.Product.ProductId, 1, ProducerInvocationId: "root")]);
         Assert.True(finish.Status == NativeCraftingPlanStatus.Resolved, finish.Outcome);
-        Assert.Equal(4L, Assert.Single(finish.Products).Quantity);
+        var meal = Assert.Single(finish.Products);
+        Assert.Equal(4L, meal.Quantity);
+        var firstPortion = NativeMealPortions.PropertiesFor(meal, 0)!;
+        var garnished = NativeMealPortions.PropertiesFor(meal, 2)!;
+        Assert.Equal("harvest-proof", Assert.Single(firstPortion.Shared).SourceOccurrenceId);
+        Assert.Equal("verified", Assert.Single(firstPortion.Shared).Value!.Value.GetProperty("quality").GetString());
+        Assert.Empty(firstPortion.Individual);
+        Assert.Equal("herb", Assert.Single(garnished.Individual).Value!.Value.GetProperty("garnish").GetString());
         Assert.Single(finish.IntermediateUses!);
         Assert.Empty(finish.NextActivity!.Intermediates);
         Assert.Equal("closed", finish.NextActivity.Lifecycle);
@@ -475,8 +495,13 @@ public sealed class NativeRecipeCookingTests : IDisposable
             return new(new("cooking-test", "recipe-cooking", pool, 8, 3), rules);
         }
         public bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => true;
+        public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
+            NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario == "material-valid";
+        public bool? MealMetadataApplicable(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition destination,
+            NativeCraftingProperty property) => Scenario == "material-valid";
         public NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope,
-            NativeCraftingMaterialAllocation allocation) => null;
+            NativeCraftingMaterialAllocation allocation) => Scenario == "material-valid" && allocation.MaterialId == "grain"
+                ? new("grain", null, Ref("grain"), "verified-grain", ["food"], ["verified-farm"], [Ref("nutrition")]) : null;
     }
 
     public void Dispose()

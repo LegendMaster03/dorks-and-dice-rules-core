@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace RulesCore.Mechanics;
 
 /// <summary>A range of portions in one immutable production batch. Positions
@@ -14,9 +16,47 @@ public sealed record NativeMealPortionSelection(NativeCraftingProduct Batch,
 /// caller supplies the independently verified immutable original batch and
 /// available ranges from current item holdings. These pure functions never
 /// authenticate ownership, spend inventory, award effects, or persist ranges.</summary>
+public sealed record NativeMealScopedProperties(IReadOnlyList<NativeCraftingProperty> Shared,
+    IReadOnlyList<NativeCraftingProperty> Individual);
+
 public static class NativeMealPortions
 {
     private const int RangeLimit = 512;
+    private const string ScopeKey = "$mealPortionIndex";
+
+    internal static bool HasPortionScope(JsonElement value) => value.ValueKind == JsonValueKind.Object &&
+        value.TryGetProperty(ScopeKey, out _);
+
+    internal static JsonElement EncodeIndividual(int index, JsonElement value) =>
+        JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement> {
+            [ScopeKey] = JsonSerializer.SerializeToElement(index), ["value"] = value.Clone()
+        });
+
+    // Individual properties are explicit production metadata. Read them only
+    // for a verified portion selection. Never turn them into quirk occurrences.
+    public static NativeMealScopedProperties? PropertiesFor(NativeCraftingProduct batch, long index)
+    {
+        if (!ValidBatch(batch) || index < 0 || index >= batch.Quantity) return null;
+        var shared = new List<NativeCraftingProperty>();
+        var individual = new List<NativeCraftingProperty>();
+        foreach (var property in batch.Properties)
+        {
+            if (property.Value is not { } value || !HasPortionScope(value))
+            {
+                shared.Add(property);
+                continue;
+            }
+            if (value.EnumerateObject().Count() != 2 ||
+                !value.GetProperty(ScopeKey).TryGetInt32(out var position) || position < 0 || position >= batch.Quantity ||
+                !value.TryGetProperty("value", out var content) || content.ValueKind != JsonValueKind.Object ||
+                !content.EnumerateObject().Any() || HasPortionScope(content) ||
+                property.SourceOccurrenceId != batch.ProductId ||
+                batch.Quirks.Any(q => q.OccurrenceId == property.SourceOccurrenceId ||
+                    q.Properties.Any(p => p.PropertyId == property.PropertyId))) return null;
+            if (position == index) individual.Add(property with { Value = content.Clone() });
+        }
+        return new(shared.ToArray(), individual.ToArray());
+    }
 
     public static NativeMealPortionRange? Initial(NativeCraftingProduct batch) =>
         ValidBatch(batch) ? new(batch.ProductId, batch.Definition, 0, batch.Quantity) : null;

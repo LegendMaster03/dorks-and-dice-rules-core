@@ -86,7 +86,7 @@ public interface INativeRecipeCookingEvidence
     NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope, NativeCraftingMaterialAllocation allocation);
 }
 
-/// <summary>Immediate ordinary and magical meal production slice. One shared
+/// <summary>Ordinary and magical meal production. One shared
 /// product is the batch; Quantity is the number of interchangeable portions.
 /// Neither this handler nor the resulting product authorizes consumption.
 /// Unsupported configuration is rejected rather than silently ignored.</summary>
@@ -131,6 +131,8 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
             ["authored-reference"] = [],
             ["authored-value"] = [new("value", JsonValueKind.Object, true, Validate: v => v.EnumerateObject().Any())],
+            ["portion-value"] = [new("index", JsonValueKind.Number, true, Validate: v => v.TryGetInt32(out var index) && index >= 0),
+                new("value", JsonValueKind.Object, true, Validate: v => v.EnumerateObject().Any())],
             ["material-property"] = [new("useId", JsonValueKind.String, true),
                 new("propertyId", JsonValueKind.String, true)],
             ["creator-level"] = []
@@ -311,15 +313,8 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         }
 
         var batchId = "meal-" + selected.Values["batchId"].GetString();
-        var product = ProductPolicy.BuildProduct(products[0], batchId, (property, values) =>
-            property.Derivation.Key switch {
-                "authored-reference" => new(property.Id, property.Definition, batchId),
-                "authored-value" => AuthorizedMetadata(scope, products[0], property, values, batchId),
-                "material-property" => DeriveMaterialProperty(scope, materials, products[0], property, values),
-                "creator-level" => new(property.Id, property.Definition, cooks[0].EvidenceId,
-                    JsonSerializer.SerializeToElement(NativeCompetencyRankNames.CapEffectiveLevel(training.Ranks))),
-                _ => null
-            });
+        var product = BuildCookingProduct(scope, materials, products[0], batchId,
+            new HashSet<(string, NativeCraftingReference)>());
         if (product is null) return Stop("cooking-property-unresolved");
         if (outcome.Margin is not null)
         {
@@ -343,10 +338,49 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             [product], [], IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation);
     }
 
+    private NativeCraftingProduct? BuildCookingProduct(NativeCraftingScope scope,
+        NativeCraftingMaterialPlan materials, NativeCraftingRecipeProductDefinition destination,
+        string occurrence, HashSet<(string, NativeCraftingReference)> usedMaterialProperties)
+    {
+        var cooks = scope.ParticipantsForRole("cook");
+        if (cooks.Count != 1 || !cooks[0].Competencies.TryGetValue(Cooking, out var training) ||
+            NativeCompetencyRankNames.ForRank(training.Ranks) is null) return null;
+        return ProductPolicy.BuildProduct(destination, occurrence, (property, values) =>
+        {
+            if (property.Derivation.Key == "material-property")
+            {
+                var derived = DeriveMaterialProperty(scope, materials, destination, property, values);
+                return derived is not null &&
+                    usedMaterialProperties.Add((derived.SourceOccurrenceId, derived.Definition)) ? derived : null;
+            }
+            return property.Derivation.Key switch {
+                "authored-reference" => new(property.Id, property.Definition, occurrence),
+                "authored-value" => AuthorizedMetadata(scope, destination, property, values, occurrence),
+                "portion-value" => AuthorizedPortionMetadata(scope, destination, property, values, occurrence),
+                "creator-level" => new(property.Id, property.Definition, cooks[0].EvidenceId,
+                    JsonSerializer.SerializeToElement(NativeCompetencyRankNames.CapEffectiveLevel(training.Ranks))),
+                _ => null
+            };
+        });
+    }
+
+    private NativeCraftingProperty? AuthorizedPortionMetadata(NativeCraftingScope scope,
+        NativeCraftingRecipeProductDefinition destination, NativeCraftingRecipePropertyDefinition authored,
+        NativeCraftingParameterResult parameters, string occurrence)
+    {
+        var index = parameters.Values["index"].GetInt32();
+        if (destination.Kind != NativeCraftingProductKind.Final || index >= destination.Quantity ||
+            NativeMealPortions.HasPortionScope(parameters.Values["value"])) return null;
+        var value = NativeMealPortions.EncodeIndividual(index, parameters.Values["value"]);
+        var property = new NativeCraftingProperty(authored.Id, authored.Definition, occurrence, value);
+        return _evidence.MealMetadataApplicable(scope, destination, property) == true ? property : null;
+    }
+
     private NativeCraftingProperty? AuthorizedMetadata(NativeCraftingScope scope,
         NativeCraftingRecipeProductDefinition destination, NativeCraftingRecipePropertyDefinition authored,
         NativeCraftingParameterResult parameters, string occurrence)
     {
+        if (NativeMealPortions.HasPortionScope(parameters.Values["value"])) return null;
         var property = new NativeCraftingProperty(authored.Id, authored.Definition, occurrence,
             parameters.Values["value"].Clone());
         return _evidence.MealMetadataApplicable(scope, destination, property) == true ? property : null;
@@ -361,6 +395,8 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         var selected = NativeCraftingRecipeMaterials.SelectProperty(materials,
             use, values.Values["propertyId"].GetString()!, property.Id);
         return source is not null && !source.Reusable && selected is not null &&
+            source.Allocation.Quantity > source.Allocation.RetainedQuantity &&
+            (selected.Value is not { } value || !NativeMealPortions.HasPortionScope(value)) &&
             _evidence.MealPropertyApplicable(scope, source, selected, destination) == true ? selected : null;
     }
 

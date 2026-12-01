@@ -42,7 +42,7 @@ public sealed partial class NativeRecipeCookingProcedure
             (s.Failure is not null && !(s.Checks ?? []).Any(c => c.Mechanic.Key == "cooking-gate")) ||
             s.QuirkPropagation is not null || (s.Work is null && (s.Attendance is not null || s.Pools?.Count > 0)) ||
             (s.Products ?? []).Any(p => p.Kind != NativeCraftingProductKind.Intermediate ||
-                p.RecoverySourceId is not null || p.Properties?.Count > 0))) return null;
+                p.RecoverySourceId is not null || (p.Properties ?? []).Any(v => v.Derivation.Key == "portion-value")))) return null;
         var checks = stages.SelectMany(s => s.Checks ?? []).Concat(finalChecks!).ToArray();
         if (checks.Any(c => c.InputKey != "cooking-roll") ||
             checks.Count(c => c.Mechanic.Key == "cooking-outcome") > 1) return null;
@@ -245,10 +245,12 @@ public sealed partial class NativeRecipeCookingProcedure
                 Completion: NativeCraftingCompletionKind.Operation);
         }
         var products = new List<NativeCraftingProduct>();
+        var usedProperties = new HashSet<(string, NativeCraftingReference)>();
         foreach (var product in stage.Products ?? [])
         {
             if (_evidence.IsPreparationProduct(scope, product) != true) return Stop("preparation-product-unverified");
-            var built = ProductPolicy.BuildProduct(product, "prep-" + Key(progress.BatchId, stage.Id, product.Id), (_, _) => null);
+            var built = BuildCookingProduct(scope, materials, product,
+                "prep-" + Key(progress.BatchId, stage.Id, product.Id), usedProperties);
             if (built is null) return Stop("preparation-product-unresolved");
             products.Add(built);
         }
