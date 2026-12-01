@@ -1,50 +1,70 @@
-# Construct Assembly — initial Manufacturing integration increment
+# Construct Assembly — Crafting Framework integration
 
-Baseline: merged PR #251, `f8a7630bd2c866c473e095b909a265c762c582bc`, reviewed dependency `262fc4fd6865f753e40ba9ad05210610d6683801`. Foundation v7.
+Baseline: merged PR #251, `f8a7630bd2c866c473e095b909a265c762c582bc`, reviewed dependency `262fc4fd6865f753e40ba9ad05210610d6683801`. Foundation v7. Branch `feature/crafting-framework-construct-assembly-integration`, draft PR #253.
 
-**Incomplete development candidate, not merge-ready.** This increment compiles canonical single-stage component definitions into the existing native Manufacturing procedure. It does not implement the acquisition-to-installation boundary or persistent multistage execution.
+## Boundaries
 
-## Compatibility findings
+The existing creature-origination method authors an initial 200-point allowance, `recipe-inputs` cost model and starting-resource unit costs. Initial construction remains the original authorized Origin service: no replay of historical crafting, no gameplay replenishment. NativeCraftingResourceQuoter and NativeCraftingProcess remain read-only quotation and dependency-validation mechanisms. Neither debits stock nor establishes production or installation.
 
-The current native Construct recipe corpus contains 90 recipes and 91 stages. Every recipe identifies the produced definition; all stages contain step identity, competency, minimum ranks, dependencies, inputs and outputs. There is one multistage recipe: the alchemical actuator. Designs, enhancements and power mechanisms have their own source recipes and are not silently included in base component output.
+NativeConstructManufacturingRecipeCompiler maps the exact canonical definition/variant/slot selection to the existing Manufacturing recipe contract. NativeConstructManufacturingExecutor obtains authority-verified policy, context, resource holdings, qualifications and input events, then resolves through Foundation v7. It returns the exact compilation identity for each resolved operation; persist this with product acquisition evidence and any activity state. Resume only using the persisted compilation identity, not a recomputed substitute based on client changes. Activated medium must be verified stock from the same root activity and recipe, not a matching external holding. No shared Foundation, Manufacturing or Origin contract changes.
 
-The current creature-origination rule authors the 200-point initial allowance and recipe-inputs unit-cost schedule. The initial construction service and existing Origin/operating-state implementation are unchanged. A quotation is not a debit, production receipt, or installation event.
+NativeConstructInstallationPlanner requires a separately approved request, exact current character/Origin/operating-state/inventory/resource revisions, distinct uninstalled item occurrence, holding revision, definition/variant/slot composition, and independently verified committed acquisition. The acquisition record must come from the original committed transaction. For Manufacturing, verify receipt and canonical composition; for a separately verified external acquisition, check exact product, source and retained composition without inventing a production receipt or claiming the procedure was Manufacturing. External purchase/transfer logic and authority are not implemented here. Base component, design, enhancement and power-source slots are separate acquired occurrences. The adapter will not permit one product, holding or acquisition to cover two slots.
 
-| Canonical recipe | Compatibility |
+Retirement requires independently verified installed occurrence, exact source and disposition evidence for each removed component or option. Retirement makes no salvage credit, destroys no item by inference, and does not make the occurrence available for reacquisition. A base-hardware replacement must use a distinct component instance. Source-option replacement still requires existing source migration validation. Reuse the existing NativeConstructModificationPlanner, NativeConstructOriginConstructionService and operating-session/source-ledger mechanics; do not grant traits directly from crafting.
+
+## Catalog compatibility
+
+90 recipes / 91 stages: 52 component recipes (including variants), 12 design recipes, 22 enhancement recipes, four power-source recipes. None explicitly authors a procedure ID; source text describes provisional mechanics/balance. The only multistage recipe is the alchemical actuator. Option recipes use fixed material IDs, not component slots. No standalone raw-to-processed material conversion recipe is authored in this corpus; actuator medium preparation exercises processing within a recipe. Do not invent a conversion or treat activated medium as general stock.
+
+| Recipe | Integration |
 | --- | --- |
-| External casing, default and size variants | Single-stage woodworking; explicit material slot, retained quantity; tested default candidate and selected small recipe identity. |
-| Manipulator | Single-stage tinkering; selected grip and fine mechanisms retained. Compiler shape supported; independent execution fixture still required. |
-| Alchemical actuator | Two stages; alchemical reagent -> activated medium, then three retained actuator units, one medium and one additional reagent. Preserve producer-pinned intermediate consumption, not a free external replacement. Explicitly unresolved here. |
-| Structural frame and other smithing recipes | No automatic identification of smithing with Manufacturing or Forging. Exact independently authorized procedure required. |
-| Designs, enhancements, power mechanisms | Separate component-option production/acquisition mapping remains unresolved. |
-| Other single-stage component recipes | No corpus-wide gameplay readiness assertion. Policy and every applicable restriction require verification. |
+| External casing (default and size variants) | Canonical selected slot; actual verified woodworking/material debit and retention; exact variant identity. |
+| Manipulator | Ordinary tinkering, grip and fine mechanisms; shape compatible, not independently execution-tested here. |
+| Alchemical actuator | Actual two-stage execution; two reagent units consumed across stages, one internally produced/consumed medium, three actuator material units retained. Verified stage windows; instantaneous/checkless execution only when independently authorized. |
+| Structural frame / smithing | No inference that Smithing determines procedure. Do not replace required Forging with Manufacturing. |
+| Designs, enhancements, power sources | Independent option production and installation identity; examples compiled; reinforced frame representative execution and installation fixture. |
+| Other single-stage recipes | Compatible structural shape is not blanket gameplay approval; verify exact source policy and every applicable restriction. |
 
-Native recipe source definitions are not duplicated. The compiler reuses the existing variant resolver and quote's dependency-validated stage presentation; quote pricing issues do not authorize or prevent material expenditure. It generates exact native references from the catalog's ruleset ID, source path and immutable fingerprint. This reference convention is proposed for this adapter; consumer coordination is needed before adopting it outside the workstream.
+The adapter generates native references from ruleset ID, source path and immutable catalog fingerprint; this is a proposed consumer reference convention, not a global catalog contract. Recipe-specific gameplay DC, work duration, facility, tools and checks are not universally authored. Checkless execution and instantaneous stage policy must be independently approved. An exact authorized tool/equipment/facility/verified-fact requirement can be mapped through existing Manufacturing evidence gates. No general check or duration is invented; unsupported authoring or execution policy fails closed. Retained-composition property reference is supplied by trusted policy; tests use explicitly synthetic property definitions and authority fixtures against real canonical recipes. Physical mass accounting remains in existing quotation/evaluator logic, with uncertified mass unresolved; retained quantity is a subset of consumed quantity, not a second debit. No raw-material unit conversion added.
 
-The compiler requires an independently authorized exact recipe policy with an explicit checkless determination and, when applicable, retained-composition property reference. Current authored Construct quotation records do not supply universal gameplay DCs, time, facility or checks. The initial tests use a clearly identified verified policy fixture, not a claim of general approved gameplay balance. Actual tools, facilities, checks and knowledge restrictions must be independently authorized for any gameplay recipe; do not use the checkless adapter where they apply. New unsupported authored fields fail closed.
+## Acceptance matrix
 
-The actual Manufacturing handler resolves exact material holdings, competency qualification, independently bound allocation event, debits, retained composition and production receipt. No starting allowance is read as a gameplay balance. No new subsystem or shared Foundation change is introduced.
+These are the intended acceptance checks and their coverage at the final development increment, not a certification of uncompleted CI. Use the exact PR head and workflow conclusions to confirm execution.
 
-## Remaining installation and persistence boundary
+| # | Scenario | Evidence / scope |
+| --- | --- | --- |
+| 1 | Initial configuration | Existing NativeBasicConstructStartingTests and Origin regressions. |
+| 2 | Allowance / quote | Existing 163-point basic-body quote, 200-point limit, recipe-input and intermediate accounting regressions. |
+| 3 | Quote not expenditure | No transaction or product returned from quote; existing unauthorized modification preview tests; pending casing plan. |
+| 4 | Canonical actual manufacture | Casing and actuator integration tests; reinforced-frame production fixture. |
+| 5 | Exact variant | Small casing compiles exact recipe; medium mismatch rejected. |
+| 6 | Selected materials | Actual wood/steel holdings and retention; wrong category and absent slots rejected. |
+| 7 | Dependency sequence | Actual actuator staged activity; existing shared Manufacturing stage tests reject out-of-order windows. |
+| 8 | Conservation | Actual actuator intermediate consumed from same root; external substitute rejected. |
+| 9 | Retained composition | Casing, actuator and design fixture; installation rejects missing composition. |
+| 10 | Qualifications | Casing rank-negative test; staged alchemy gate; independently authorized facility fixture and existing Manufacturing qualification suite. |
+| 11 | Insufficient/unauthorized stock | Insufficient wood fixture; verified allocations and shared material tests. |
+| 12 | Production provenance | Actual recipe/operation/product receipt checks, compilation identity, exact activity provenance. |
+| 13 | Separate production and installation | Production plan has no Origin mutation; independently approved installation tested. |
+| 14 | Exact acquisition | Manufactured casing and external purchase fixture; separate option slot. |
+| 15 | Unauthorized installation | Missing authority, receipt, composition, stale revision and external evidence mismatch rejected. |
+| 16 | Duplicate evidence | Consumed acquisition, installed product and committed event rejected; uniqueness per selection; verified retirement does not reissue stock. |
+| 17 | Incompatible installation | Missing parent target fixture and existing native evaluator compatibility tests. |
+| 18 | Unrelated state preserved | Casing addition/removal and design modification reuse existing Origin grant IDs. |
+| 19 | Power / dependency reevaluation | Existing operating/evaluator tests; install delegates to existing native modifier; no independent full source-replacement fixture. |
+| 20 | Operational suppression | Existing powered/unpowered Origin applicability tests unchanged. |
+| 21 | Source migration | Retained mechanical deprivation history fixture, rejection of erased history; source replacement remains contingent on verified native migration. |
+| 22 | No allowance reuse | Explicit non-initial/no-allowance guard, allowance-reuse fixture, existing over-200 post-creation preview. |
+| 23 | Unavailable procedure | Explicit Forging policy returns unresolved; no substitution. |
+| 24 | Noncommittable failures | Pending, negative, incompatible, stale and duplicate tests check no products, debits or modification. |
+| 25 | Regressions | Both complete workflows required at exact final PR head. |
 
-Production evidence is not installation authority. The next increment must obtain exact, independently verified committed acquisition/product occurrence, source recipe and component revisions, variant and slot composition, character/Origin/operating-state/inventory/resource revisions, one-use acquisition identity and separately authorized installation event. It must compare changed/new installed hardware against that evidence and delegate to NativeConstructModificationPlanner, not grant traits from the crafting result. Attachments, enhancement and source identities are independent. Reject stale state, duplicate occurrence and initial allowance reuse. The existing planner assumes trusted completed installation facts; do not expose it directly as a gameplay authorization endpoint.
+## Consumer and parallel-workstream handoff
 
-Persist the expenditure, production/acquisition record, intermediate ledger and committed operation/event IDs atomically. For installation, persist exact consumption/transfer of acquired occurrence, new assembly and Origin profile, migrated source ledger and operating state atomically with optimistic revision checks. Durable inventory/consumer persistence remains external.
+Production: authenticate actor(s), route and exact recipe-specific policy, verify resource and item revisions, input event and availability; call the executor. Atomically persist Foundation resource and pool debits, committed operation/event IDs, intermediate stock and next activity, exact compilation identity, product receipts and committed acquired product/holding records. A pending/unresolved/ineligible plan is not a commit. The authority must bind each acquired product to the compiled source configuration and original receipt/operation, including immediate production where no activity exists.
 
-For the multistage actuator, a selector restricted only by definition can accept an external holding. A Construct-specific verified allocation boundary or a coordinated producer-bound selector amendment is needed to ensure the medium was produced by this exact activity and consumed exactly once. Pin material slot configuration and exact recipe policy throughout resumption. Do not alter Foundation or Manufacturing independently; do not implement Forging here.
+Installation: authenticate current character, all optimistic revisions, actual acquired holdings and original source evidence, independent installation permission, retirement disposition and applicable source migration snapshots. The request's source migration and retirement data are not authority until independently verified. Reserve/check globally unique acquisition and product occurrence IDs and existing installed-occurrence bindings. Call NativeConstructInstallationPlanner; on CanApply, atomically consume the named holdings, record exact per-slot installation occurrences and retired occurrences, persist new assembly and Origin profile, source migration and operating state, preserve historical resource/retirement/acquisition/event identities, and advance all applicable revisions. Recheck every revision and exclusive occurrence at commit; do not persist an authorization result computed for a different revision. Retirement never credits inventory; returning a retired item to commerce requires an external authorized transfer/reacquisition policy. General inventory persistence and Character Sheet migration remain external.
 
-## Acceptance matrix (initial increment, not an acceptance sign-off)
+Forging: if a source recipe requires Forging, obtain its exact approved procedure policy, preserve recipe and selected materials/variant, and supply an independently verified completed acquisition with correct product/retained-composition facts to the installation boundary. The external acquisition boundary does not execute Forging or pretend a Forging receipt is a Manufacturing receipt. Coordinate the exact native-reference and retained-composition contract before consumer integration. No required shared contract amendments identified; no changes to Forging, Wild Cooking, shared Foundation or existing Origin authorization.
 
-| Scenarios from assignment | Disposition |
-| --- | --- |
-| 1–2 | Existing paths unchanged; current allowance inspected; regression execution pending. |
-| 3–6, 9–12 | Initial canonical casing execution and source/variant/material-policy rejection fixtures authored; execution/CI not yet confirmed. Insufficient holdings and actor negative cases still need targeted tests. |
-| 7–8 | Not implemented; stage provenance restriction identified. |
-| 13 | Compiler and production handler do not issue installation or Origin effects; independent integration acceptance pending. |
-| 14–21 | Production-to-installation and operating/source migration boundary not implemented. |
-| 22 | Compiler uses no gameplay allowance; dedicated regression remains required. |
-| 23 | Unavailable procedure and multistage execution rejected in initial fixtures. |
-| 24 | Initial pending plan assertions authored; broader failure matrix pending. |
-| 25 | Full regression/structure and native API CI results required. |
-
-Reference review is incomplete: the requested Heliana v2.02 Drive PDF metadata was verified, but its applicable text was not independently recovered in this increment. No new source-specific checks or conversion rules are claimed. No merge or deployment.
+Remaining: source-specific approved check/time/knowledge/physical property policy and general durable inventory, item-state acquisition and installation authority; unsupported temporary forms/source custody and incomplete mass/load authoring remain unresolved. Reference review limitation: Heliana v2.02 Drive PDF metadata was verified but applicable text not recovered. No new source-specific Heliana mechanic is claimed. Independent final acceptance and exact-candidate CI required before merge. No merge or deployment.

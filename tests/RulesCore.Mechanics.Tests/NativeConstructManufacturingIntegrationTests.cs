@@ -52,8 +52,11 @@ public sealed class NativeConstructManufacturingIntegrationTests
             },
             new Dictionary<string, NativeCraftingHolding> { ["wood"] = new("wood", material, 4) },
             new HashSet<Guid>(), [new("crafter", "character")]), compiled.Recipe);
-        NativeCraftingPlan Resolve() => new NativeCraftingFramework(catalog, authority,
-            [new NativeManufacturingProcedure()]).Resolve(request);
+        var executor = new NativeConstructManufacturingExecutor(catalog);
+        var materialSlots = new Dictionary<string, string> { ["casing"] = Wood };
+        NativeConstructManufacturingExecutionResult Execute() => executor.Resolve(request,
+            new ExecutionAuthority(new(authority.Context, Component, null, materialSlots, policy)));
+        NativeCraftingPlan Resolve() => Execute().Plan;
 
         var savedContext = authority.Context;
         var actor = savedContext.Participants["character"];
@@ -91,7 +94,9 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Assert.Empty(insufficient.Resources);
         Assert.Empty(insufficient.Products);
         authority.Context = allocated;
-        var result = Resolve();
+        var execution = Execute();
+        Assert.NotNull(execution.CompilationId);
+        var result = execution.Plan;
         Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
         var debit = Assert.Single(result.Resources);
         Assert.Equal("wood", debit.HoldingId);
@@ -180,6 +185,17 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Reject(verified with { Acquisitions = [acquisition with { Item = acquisition.Item with {
             Product = product with { Properties = [] } } }] });
         Reject(verified with { Acquisitions = [acquisition with { VariantId = "small" }] });
+        var allowanceReuse = request with { TargetAssembly = target with { InitialAllowance = 200 } };
+        authority.Authorization = verified with { AuthorizedRequest = allowanceReuse };
+        Assert.False(planner.Plan(allowanceReuse, authority).CanApply);
+        var incompatible = request with { TargetAssembly = target with {
+            Components = target.Components.Select(x => x.InstanceId == "casing-new"
+                ? x with { ParentInstanceId = "missing-parent" } : x).ToArray()
+        } };
+        authority.Authorization = verified with { AuthorizedRequest = incompatible };
+        var deniedIncompatible = planner.Plan(incompatible, authority);
+        Assert.False(deniedIncompatible.CanApply);
+        Assert.Empty(deniedIncompatible.Debits);
         // Separate external acquisition evidence is not a fabricated
         // production receipt. It must independently bind the exact product.
         var external = acquisition with {
@@ -225,6 +241,104 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Assert.Equal("casing-new", Assert.Single(retired.Modification!.RemovedInstanceIds));
         Assert.Equal(existing.Origin.Profile!.Underlying.InherentGrants.Select(x => x.Id).Order(),
             retired.Modification.Target!.Origin.Profile!.Underlying.InherentGrants.Select(x => x.Id).Order());
+
+        // A design is a distinct acquired option, not the existing frame.
+        // The source migration snapshot retains the existing mechanical
+        // engine's deprivation history through the same modification planner.
+        const string designId = "construct-design.reinforced-frame";
+        var compiler = new NativeConstructManufacturingRecipeCompiler(catalog);
+        var designPolicy = Policy(compiler, "crafting-recipe." + designId) with { AdditionalQualifications = [
+            new("workshop-access", new("facility", "verified-workshop", "crafter"))
+        ] };
+        var design = ProduceDesign(catalog, designPolicy);
+        var designAcquisition = new NativeConstructAcquiredComponent("design-acquisition",
+            new("design-holding", 1, design), designId, null, null, designPolicy);
+        var source = new NativeConstructSourceLedgerState(
+            new Dictionary<string, NativeConstructSourceState> {
+                ["generator"] = new("construct-power-source.mechanical-engine")
+            }, [], 2);
+        var designRequest = request with {
+            EventId = "design-installation",
+            TargetProposal = proposal with { Id = "design-body" },
+            TargetAssembly = assembly with { InitialConstruction = false, InitialAllowance = null,
+                Components = assembly.Components.Select(x => x.InstanceId == "frame"
+                    ? x with { DesignId = designId } : x).ToArray() },
+            Selections = [new("frame", "design-acquisition", "design-holding", 1,
+                design.ProductId, "design")],
+            SourceMigration = new(source, source)
+        };
+        var designAuth = verified with { AuthorizedRequest = designRequest, Acquisitions = [designAcquisition] };
+        authority.Authorization = designAuth;
+        var designResult = planner.Plan(designRequest, authority);
+        Assert.True(designResult.CanApply, designResult.Issue);
+        Assert.Equal("design", Assert.Single(designResult.Debits).SlotId);
+        Assert.Empty(designResult.Modification!.AddedInstanceIds);
+        Assert.Equal("frame", Assert.Single(designResult.Modification.ChangedInstanceIds));
+        Assert.Equal(2, designResult.Modification.SourceMigration!.After.ConsecutiveDaysWithoutFullMechanicalRation);
+        Assert.Empty(designResult.Modification.SourceMigration.RetiredSourceInstanceIds);
+        Assert.Empty(designResult.Modification.SourceMigration.IncomingSourceInstanceIds);
+        var erased = designRequest with { SourceMigration = new(source,
+            source with { ConsecutiveDaysWithoutFullMechanicalRation = 0 }) };
+        authority.Authorization = designAuth with { AuthorizedRequest = erased };
+        Assert.False(planner.Plan(erased, authority).CanApply);
+    }
+
+    private static NativeCraftingProduct ProduceDesign(NativeCatalogSnapshot catalog,
+        NativeConstructManufacturingPolicy policy)
+    {
+        var compiler = new NativeConstructManufacturingRecipeCompiler(catalog);
+        // The fixture's verified policy requires a facility; the catalog
+        // itself does not universally author such a requirement.
+        var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "character", 4, Guid.NewGuid(), new(Definition: policy.Recipe));
+        var context = new NativeCraftingVerifiedContext(request.RulesetId, request.Fingerprint,
+            request.CharacterId, request.StateRevision, "verified-fixture",
+            new Dictionary<string, NativeCraftingParticipant> {
+                ["character"] = new("character", 4,
+                    new(request.RulesetId, request.Fingerprint, new Dictionary<string, int>(), []),
+                    new Dictionary<string, NativeCompetencyTrainingState> {
+                        ["competency.smithing"] = new(2, false)
+                    }, "verified-actor")
+            },
+            new Dictionary<string, NativeCraftingHolding> {
+                ["steel"] = new("steel", compiler.ReferenceFor("construct-material.steel")!, 2)
+            }, new HashSet<Guid>(), [new("crafter", "character")]);
+        var authority = new ExecutionAuthority(new(context, "construct-design.reinforced-frame", null, null, policy));
+        var executor = new NativeConstructManufacturingExecutor(catalog);
+        NativeCraftingPlan Resolve() => executor.Resolve(request, authority).Plan;
+        void Supply(string key, System.Text.Json.JsonElement value, NativeCraftingInputOrigin origin)
+        {
+            var pending = Resolve();
+            Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
+            Assert.Empty(pending.Resources);
+            var input = Assert.Single(pending.RequiredInputs);
+            Assert.Equal("root/" + key, input.Key);
+            var current = authority.Authorization.Context;
+            authority.Authorization = authority.Authorization with { Context = current with { Inputs = [
+                .. (current.Inputs ?? []),
+                new("root", key, "proof-" + Guid.NewGuid().ToString("N"), origin, value,
+                    OccurrenceId: input.OccurrenceId, EventId: Guid.NewGuid().ToString("N"),
+                    Context: input.Binding!.Context)
+            ] } };
+        }
+        var initial = authority.Authorization;
+        Supply("manufacturing-qualification", NativeCraftingRecipeDefinitionCodec.Encode(false),
+            NativeCraftingInputOrigin.VerifiedFact);
+        var denied = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, denied.Status);
+        Assert.Empty(denied.Products);
+        Assert.Empty(denied.Resources);
+        authority.Authorization = initial;
+        Supply("manufacturing-qualification", NativeCraftingRecipeDefinitionCodec.Encode(true),
+            NativeCraftingInputOrigin.VerifiedFact);
+        Supply(NativeManufacturingProcedure.SelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                new("material-0", "steel-use", "steel", 2, RetainedQuantity: 2)
+            }), NativeCraftingInputOrigin.VerifiedChoice);
+        var completed = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, completed.Status);
+        Assert.Equal(2L, Assert.Single(completed.Resources).RetainedQuantity);
+        return Assert.Single(completed.Products);
     }
 
     [Theory]
