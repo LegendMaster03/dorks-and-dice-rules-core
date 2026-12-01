@@ -395,6 +395,47 @@ public sealed class NativeWildCookingTests : IDisposable
     }
 
     [Theory]
+    [InlineData(3, true, true)]
+    [InlineData(0, true, false)]
+    [InlineData(2, false, false)]
+    public void SourceDependentBenefitUsesExactAuthoredDicePolicy(int count, bool includeModifier, bool resolves)
+    {
+        // Synthetic policy variations verify the source of truth, not new
+        // first-party balance. Keep the historical verified cut unchanged.
+        var context = _cutAuthority.Context;
+        _cutAuthority.Context = context with {
+            Source = context.Source with {
+                CreatureTypeIds = ["creature-type.beast"],
+                Facts = context.Source.Facts! with { HitDieSides = 10, ConstitutionModifier = 3 }
+            },
+            Check = context.Check with { SkillId = "skill.survival" }
+        };
+        var prepared = NativeHarvestingCuts.Resolve(_catalog, _cutRequest, _cutAuthority);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, prepared.Status);
+        var receipt = prepared.Receipt!;
+        var path = Path.Combine(_directory, "first-party-001", "native", "creature-types.json");
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        var beast = root["entries"]!.AsArray().Single(e =>
+            e!["id"]!.GetValue<string>() == "creature-type.beast")!;
+        var policy = beast["wildCookingMealBenefit"]!.AsObject();
+        policy["dice"]!["count"] = count;
+        if (!includeModifier) policy.Remove("modifierFrom");
+        File.WriteAllText(path, root.ToJsonString());
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
+        var choices = new NativeWildCookingBenefitChoices(["creature-type.beast"], "acid",
+            receipt.Source.Facts!.Characteristics![0]);
+        var benefit = NativeWildCookingBenefits.Resolve(catalog, receipt,
+            new(2, NativeWildCookingQuality.Standard), choices);
+        if (!resolves) Assert.Null(benefit);
+        else
+        {
+            Assert.NotNull(benefit);
+            Assert.Equal(new NativeWildCookingBeastBenefit(count, 10, 3),
+                Assert.Single(benefit!.CreatureTypeBenefits).BeastTemporaryHitPoints);
+        }
+    }
+
+    [Theory]
     [InlineData("creature-type.outsider")]
     [InlineData("creature-type.magical-beast")]
     [InlineData("creature-type.vermin")]

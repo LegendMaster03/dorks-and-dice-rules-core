@@ -72,11 +72,13 @@ public static class NativeWildCookingBenefits
             var reference = NativeWildCookingCatalog.TypeBenefit(catalog, type);
             if (reference is null) return null;
             NativeWildCookingBeastBenefit? beast = null;
-            if (NativeWildCookingCatalog.RequiresSourceHitDie(catalog, reference))
+            if (!NativeWildCookingCatalog.TrySourceHitDieCount(catalog, reference, out var diceCount))
+                return null;
+            if (diceCount is int count)
             {
                 if (facts.HitDieSides is not int die || facts.ConstitutionModifier is not int modifier)
                     return null;
-                beast = new(2, die, modifier);
+                beast = new(count, die, modifier);
             }
             definitions.Add(new(reference, beast));
         }

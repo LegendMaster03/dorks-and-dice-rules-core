@@ -52,15 +52,31 @@ public static class NativeWildCookingCatalog
         return new(creatureType.Id, creatureType.RulesetId, catalog.Fingerprint);
     }
 
-    internal static bool RequiresSourceHitDie(NativeCatalogSnapshot catalog, NativeCraftingReference type)
+    // Return the authored dice count for the supported source-dependent
+    // temporary-HP descriptor. Static/deferred policies need no such facts.
+    // A partial or unsupported dynamic descriptor must not masquerade as
+    // an ordinary reference-only benefit.
+    internal static bool TrySourceHitDieCount(NativeCatalogSnapshot catalog,
+        NativeCraftingReference type, out int? count)
     {
-        if (!catalog.TryGetById(type.DefinitionId, out var creatureType) || creatureType is null ||
-            !creatureType.Definition.TryGetProperty("wildCookingMealBenefit", out var policy) ||
-            policy.ValueKind != JsonValueKind.Object ||
-            !policy.TryGetProperty("dice", out var dice) || dice.ValueKind != JsonValueKind.Object)
+        count = null;
+        if (TypeBenefit(catalog, type.DefinitionId) != type ||
+            !catalog.TryGetById(type.DefinitionId, out var creatureType) || creatureType is null ||
+            !creatureType.Definition.TryGetProperty("wildCookingMealBenefit", out var policy))
             return false;
-        return Text(dice, "sidesFrom") == "verified-source-hit-die" &&
-            Text(policy, "modifierFrom") == "verified-source-constitution-modifier";
+        var hasDice = policy.TryGetProperty("dice", out var dice);
+        if (hasDice && dice.ValueKind != JsonValueKind.Object) return false;
+        var dynamic = (hasDice && dice.TryGetProperty("sidesFrom", out _)) ||
+            policy.TryGetProperty("modifierFrom", out _);
+        if (!dynamic) return true;
+        if (!hasDice || Text(policy, "kind") != "temporary-hit-points" ||
+            Text(dice, "sidesFrom") != "verified-source-hit-die" ||
+            Text(policy, "modifierFrom") != "verified-source-constitution-modifier" ||
+            !dice.TryGetProperty("count", out var authored) || authored.ValueKind != JsonValueKind.Number ||
+            !authored.TryGetInt32(out var value) || value is < 1 or > 128)
+            return false;
+        count = value;
+        return true;
     }
 
     public static NativeWildCookingMealDefinition? Meal(NativeCatalogSnapshot catalog)
