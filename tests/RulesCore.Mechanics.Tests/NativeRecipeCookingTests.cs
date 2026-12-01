@@ -342,6 +342,110 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Empty(duplicate.Products);
     }
 
+
+    [Theory]
+    [InlineData("retain-inputs", true, "discard-intermediates")]
+    [InlineData("consume-inputs", false, "discard-intermediates")]
+    [InlineData("retain-inputs", false, "preserve-intermediates")]
+    public void FailedStageCommitsDistinctAttemptAndHonorsDisposition(string failurePolicy, bool succeedOnRetry,
+        string abandonPolicy)
+    {
+        var folder = Path.Combine(directory, "first-party-001");
+        Directory.CreateDirectory(Path.Combine(folder, "native"));
+        File.WriteAllText(Path.Combine(folder, "manifest.json"),
+            """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+        File.WriteAllText(Path.Combine(folder, "native", "competency.json"),
+            """{"id":"competency.cooking","name":"Cooking","kind":"competency"}""");
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(directory, "first-party-001"));
+        var recipe = Ref("retry-meal");
+        var grain = Ref("grain");
+        var batch = Guid.NewGuid().ToString("D");
+        var actor = new NativeCraftingParticipant("character", 0, new(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string,int> { ["constitution"] = 10 }, []),
+            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0, false) }, "actor");
+        var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint, "character", 0,
+            Guid.NewGuid(), new(Definition: recipe), ActivityId: "retry-activity");
+        var definition = new NativeCraftingRecipe(recipe, NativeRecipeCookingProcedure.ProcedureId, [
+            new("gate", new("facility", "kitchen", "cook"), Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "bake")
+        ], new Dictionary<string, JsonElement> {
+            ["materials"] = Encode(Array.Empty<NativeCraftingMaterialRequirement>()),
+            ["products"] = Encode(new NativeCraftingRecipeProductDefinition[] { new("meal", Ref("meal"), 2, NativeCraftingProductKind.Final) }),
+            ["stages"] = Encode(new NativeCraftingRecipeStageDefinition[] {
+                new("prep", [], Products: [new("dough", Ref("dough"), 1, NativeCraftingProductKind.Intermediate)]),
+                new("bake", ["prep"], Materials: [new("grain", 1, new(Definitions: [grain]))],
+                    Checks: [new("test", "cooking-roll", "cook", new("cooking-gate", new Dictionary<string, JsonElement> { ["dc"] = Encode(10) }))],
+                    Failure: new(failurePolicy), Retry: new("bounded-retry", new Dictionary<string, JsonElement> {
+                        ["maximumAttempts"] = Encode(2) }))
+            }),
+            ["abandonPolicy"] = Encode(abandonPolicy)
+        });
+        var context = new NativeCraftingVerifiedContext(catalog.RulesetId, catalog.Fingerprint, "character", 0, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["character"] = actor },
+            new Dictionary<string, NativeCraftingHolding> { ["grain"] = new("grain", grain, 2) },
+            new HashSet<Guid>(), [new("cook", "character")], ActivityId: "retry-activity");
+        var handler = new NativeRecipeCookingProcedure(new Evidence("valid"));
+        NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
+        NativeCraftingPlan Execute(NativeRecipeCookingStageOperation operation, int die)
+        {
+            request = request with { OperationId = Guid.NewGuid(), ActivityRevision = context.Activity?.Revision };
+            context = context with { Inputs = [], Configuration = new Dictionary<string, JsonElement> {
+                ["allocations"] = Encode(Array.Empty<NativeCraftingMaterialAllocation>()),
+                ["batchId"] = Encode(batch), ["stageOperation"] = Encode(operation) } };
+            var plan = Run();
+            for (var i = 0; i < 4 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+            {
+                Assert.Empty(plan.Resources);
+                Assert.Empty(plan.Products);
+                Assert.Null(plan.NextActivity);
+                var input = Assert.Single(plan.RequiredInputs);
+                var key = input.Key.Split('/').Last();
+                var binding = input.Binding;
+                var value = key == "stage-window" ? Encode(true) : Encode(new NativeRecipeCookingRoll(NativeRollMode.Normal, die));
+                var eventId = Guid.NewGuid().ToString("D");
+                context = context with { Inputs = (context.Inputs ?? []).Append(new NativeCraftingVerifiedInput(
+                    input.InvocationId ?? "root", key, eventId, NativeCraftingInputOrigin.VerifiedEvent, value,
+                    binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                    input.OccurrenceId, eventId, binding?.Context)).ToArray() };
+                plan = Run();
+            }
+            return plan;
+        }
+        void Commit(NativeCraftingPlan plan)
+        {
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            var holdings = context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+            foreach (var use in plan.Resources) holdings[use.HoldingId] = holdings[use.HoldingId] with {
+                AvailableQuantity = holdings[use.HoldingId].AvailableQuantity - use.ConsumedQuantity };
+            context = context with { Activity = plan.NextActivity, Holdings = holdings,
+                CommittedOperations = context.CommittedOperations.Append(plan.Request.OperationId).ToHashSet(),
+                PriorInputEventUses = (context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray() };
+        }
+        var prep = Execute(new("prep", "p1", 0, 0, [], []), 10);
+        Assert.Single(prep.NextActivity!.Intermediates);
+        Commit(prep);
+        var first = Execute(new("bake", "p1", 0, 0, [new("grain", "attempt-one", "grain", 1)], []), 1);
+        Assert.Equal("cooking-stage-retry-available", first.Outcome);
+        Assert.Equal(failurePolicy == "consume-inputs" ? 1 : 0, first.Resources.Count);
+        Assert.Equal(2, first.ConsumedInputs!.Count);
+        Assert.Empty(first.Products);
+        Assert.DoesNotContain(first.RequirementOutcomes!, o => o.RequirementId == "gate");
+        var firstRoll = first.ConsumedInputs!.Single(i => i.Key == "cooking-roll");
+        Commit(first);
+        Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, Run().Status);
+        var second = Execute(new("bake", "p1", 0, 0, [new("grain", "attempt-two", "grain", 1)], []), succeedOnRetry ? 20 : 1);
+        Assert.Equal(succeedOnRetry ? "cooking-stage-completed" : "cooking-stage-attempts-exhausted", second.Outcome);
+        Assert.NotEqual(firstRoll.OccurrenceId, second.ConsumedInputs!.Single(i => i.Key == "cooking-roll").OccurrenceId);
+        if (succeedOnRetry) Assert.Contains(second.RequirementOutcomes!, o => o.RequirementId == "gate" && o.Satisfied == true);
+        Commit(second);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Execute(new("bake", "p2", 1, 1, [], []), 20).Status);
+        var abandoned = Execute(new(null, "p2", 1, 1, [], [], Abandon: true), 20);
+        Assert.True(abandoned.Status == NativeCraftingPlanStatus.Resolved, abandoned.Outcome);
+        Assert.Equal("closed", abandoned.NextActivity!.Lifecycle);
+        Assert.Empty(abandoned.NextActivity.Intermediates);
+        Assert.Equal(abandonPolicy == "preserve-intermediates" ? 1 : 0, abandoned.PublishedIntermediates?.Count ?? 0);
+        Commit(abandoned);
+    }
+
     private sealed record Authority(NativeCraftingVerifiedContext Context, NativeCraftingRecipe Definition)
         : INativeCraftingAuthority
     {

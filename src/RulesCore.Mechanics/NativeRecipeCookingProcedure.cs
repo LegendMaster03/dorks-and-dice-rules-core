@@ -77,6 +77,11 @@ public interface INativeRecipeCookingEvidence
     NativeRecipeCookingQuirkConfiguration? Quirks(NativeCraftingScope scope, string pool) => null;
     bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
         NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => null;
+    bool? MealMetadataApplicable(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition destination,
+        NativeCraftingProperty property) => null;
+    bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
+        NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => null;
+    bool ValidateMaterialQuirks(NativeCraftingScope scope, NativeCraftingMaterialBinding source) => false;
     bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => null;
     NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope, NativeCraftingMaterialAllocation allocation);
 }
@@ -125,6 +130,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         },
         propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
             ["authored-reference"] = [],
+            ["authored-value"] = [new("value", JsonValueKind.Object, true, Validate: v => v.EnumerateObject().Any())],
             ["material-property"] = [new("useId", JsonValueKind.String, true),
                 new("propertyId", JsonValueKind.String, true)],
             ["creator-level"] = []
@@ -183,7 +189,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         if (operation is null) return null;
         var work = Work(scope, operation, true);
         if (work.Status == NativeCraftingPlanStatus.Unresolved) return null;
-        var checks = work.Met && operation.Stage is not null ? StageChecks(scope, operation, true) : new(null, null);
+        var checks = work.Met && operation.Stage is not null ? StageChecks(scope, operation, true) : new CheckResult(null, null);
         if (checks.Failure?.Status == NativeCraftingPlanStatus.Unresolved) return null;
         var completed = work.Met && checks.Failure is null;
         var boundary = operation.Operation.StageId is null ? NativeCraftingCompletionKind.Activity :
@@ -257,7 +263,9 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
                 gate.Eligible == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
         }
         var materials = NativeCraftingRecipeMaterials.Plan(scope, requirements!, allocations,
-            allocation => _evidence.MaterialFacts(scope, allocation));
+            allocation => _evidence.MaterialFacts(scope, allocation),
+            binding => _evidence.ValidateMaterialQuirks(scope, binding),
+            (binding, property, quirk) => _evidence.MaterialPropertyApplicable(scope, binding, property, quirk));
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "cooking-materials-unresolved", materials.Status);
         var essenceBindings = materials.Materials.Where(m => m.Definition.DefinitionId
@@ -306,6 +314,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         var product = ProductPolicy.BuildProduct(products[0], batchId, (property, values) =>
             property.Derivation.Key switch {
                 "authored-reference" => new(property.Id, property.Definition, batchId),
+                "authored-value" => AuthorizedMetadata(scope, products[0], property, values, batchId),
                 "material-property" => DeriveMaterialProperty(scope, materials, products[0], property, values),
                 "creator-level" => new(property.Id, property.Definition, cooks[0].EvidenceId,
                     JsonSerializer.SerializeToElement(NativeCompetencyRankNames.CapEffectiveLevel(training.Ranks))),
@@ -332,6 +341,15 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         }
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,
             [product], [], IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation);
+    }
+
+    private NativeCraftingProperty? AuthorizedMetadata(NativeCraftingScope scope,
+        NativeCraftingRecipeProductDefinition destination, NativeCraftingRecipePropertyDefinition authored,
+        NativeCraftingParameterResult parameters, string occurrence)
+    {
+        var property = new NativeCraftingProperty(authored.Id, authored.Definition, occurrence,
+            parameters.Values["value"].Clone());
+        return _evidence.MealMetadataApplicable(scope, destination, property) == true ? property : null;
     }
 
     private NativeCraftingProperty? DeriveMaterialProperty(NativeCraftingScope scope,

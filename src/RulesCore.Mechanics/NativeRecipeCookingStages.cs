@@ -184,7 +184,7 @@ public sealed partial class NativeRecipeCookingProcedure
         var work = Work(scope, context, false);
         if (work.Status == NativeCraftingPlanStatus.NeedsInput) return Pending(work.Inputs);
         if (work.Status != NativeCraftingPlanStatus.Resolved) return Stop("cooking-stage-work-unresolved");
-        var checks = work.Met && context.Stage is not null ? StageChecks(scope, context, false) : new(null, null);
+        var checks = work.Met && context.Stage is not null ? StageChecks(scope, context, false) : new CheckResult(null, null);
         var failed = checks.Failure?.Status == NativeCraftingPlanStatus.Ineligible && context.Stage?.Failure is not null;
         if (checks.Failure is not null && !failed) return checks.Failure;
         var completed = work.Met && !failed;
@@ -225,9 +225,10 @@ public sealed partial class NativeRecipeCookingProcedure
             if (progress.Outcome is not null) return Stop("duplicate-cooking-outcome");
             progress = progress with { Outcome = checks.Outcome };
         }
-        var materials = NativeCraftingRecipeMaterials.Plan(scope,
-            failed && stage.Failure!.Key == "retain-inputs" ? [] : stage.Materials ?? [], op.Materials,
-            allocation => _evidence.MaterialFacts(scope, allocation));
+        var materials = NativeCraftingRecipeMaterials.Plan(scope, stage.Materials ?? [], op.Materials,
+            allocation => _evidence.MaterialFacts(scope, allocation),
+            binding => _evidence.ValidateMaterialQuirks(scope, binding),
+            (binding, property, quirk) => _evidence.MaterialPropertyApplicable(scope, binding, property, quirk));
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "cooking-stage-materials", materials.Status);
         if (materials.Materials.Any(m => m.Definition.DefinitionId.StartsWith("item.crafting-essence.", StringComparison.Ordinal)))
@@ -239,8 +240,8 @@ public sealed partial class NativeRecipeCookingProcedure
             progress = progress with { FailedAttempts = attempts, ActiveStage = null, Work = new(0, 0) };
             return new(NativeCraftingPlanStatus.Resolved,
                 attempts[stage.Id] < MaximumAttempts(stage) ? "cooking-stage-retry-available" : "cooking-stage-attempts-exhausted",
-                materials.Resources, [], [], ActivityUpdate: Update(progress, "working"),
-                PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
+                stage.Failure!.Key == "retain-inputs" ? [] : materials.Resources, [], [], ActivityUpdate: Update(progress, "working"),
+                PoolSpends: pools.Spends, IntermediateUses: stage.Failure.Key == "retain-inputs" ? [] : materials.IntermediateUses,
                 Completion: NativeCraftingCompletionKind.Operation);
         }
         var products = new List<NativeCraftingProduct>();
