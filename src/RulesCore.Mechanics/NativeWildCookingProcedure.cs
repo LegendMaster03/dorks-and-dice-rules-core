@@ -306,36 +306,15 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
     {
         if (!scope.Catalog.TryGetById(roll.MechanicId, out var definition) || definition is null)
             return null;
-        var request = actor.Character with {
-            IncludeProvisionalAbilityValues = false, IncludeManualConditionBaselines = false };
-        int? competencyLevel = null;
-        if (definition.Category == "competency")
+        var resolved = definition.Category switch
         {
-            if (!actor.Competencies.TryGetValue(roll.MechanicId, out var state) ||
-                NativeCompetencyRankNames.ForRank(state.Ranks) is null)
-                return null;
-            competencyLevel = NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks);
-        }
-        else if (definition.Category == "skill")
-        {
-            var check = NativeHarvestingSkillChecks.Resolve(scope.Catalog, actor, roll.MechanicId,
-                roll.Ability, roll.Mode, roll.First, roll.Second, roll.AdditionalModifier);
-            return check is { } resolved ? new(actor.CharacterId, roll.MechanicId,
-                resolved.SelectedDie, resolved.Total, roll.Dc) : null;
-        }
-        else return null;
-
-        var projection = new NativeCharacterProjector(scope.Catalog).Project(request);
-        if (projection.Status == "invalid" ||
-            projection.AbilityImprovementChoices?.Any(c => c.Status != "resolved") == true)
-            return null;
-        var modifierKey = "ability." + roll.Ability + ".modifier";
-        if (!projection.Values.TryGetValue(modifierKey, out var modifier) || modifier.Status != "resolved" ||
-            modifier.Value is not int bonus) return null;
-        var die = NativeRolls.Resolve(roll.Mode, roll.First, roll.Second);
-        if (die.Status != "resolved" || die.Selected is not int selected) return null;
-        var total = (long)selected + bonus + (competencyLevel ?? 0) + roll.AdditionalModifier;
-        return total is >= int.MinValue and <= int.MaxValue
-            ? new(actor.CharacterId, roll.MechanicId, selected, (int)total, roll.Dc) : null;
+            "skill" => NativeCraftingCheckArithmetic.Skill(scope.Catalog, actor, roll.MechanicId,
+                roll.Ability, roll.Mode, roll.First, roll.Second, roll.AdditionalModifier),
+            "competency" => NativeCraftingCheckArithmetic.Competency(scope.Catalog, actor, roll.MechanicId,
+                roll.Ability, roll.Mode, roll.First, roll.Second, roll.AdditionalModifier),
+            _ => null
+        };
+        return resolved is { } check ? new(actor.CharacterId, roll.MechanicId,
+            check.SelectedDie, check.Total, roll.Dc) : null;
     }
 }
