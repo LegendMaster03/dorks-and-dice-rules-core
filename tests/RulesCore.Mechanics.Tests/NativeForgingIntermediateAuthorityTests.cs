@@ -24,8 +24,10 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     }
 
 
-    [Fact]
-    public void ExistingHoldingTargetCannotBeSatisfiedByUnpublishedManufacturingIntermediate()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeForgingAddsMagicWithoutInventingHolding(bool useNativeForging)
     {
         var item = Ref("item");
         var material = Ref("material");
@@ -66,7 +68,11 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(magicalProfile)
             });
         var rootRecipe = new NativeCraftingRecipe(Ref("root-recipe"), "forging", [],
-            new Dictionary<string, JsonElement>());
+            useNativeForging ? new Dictionary<string, JsonElement> {
+                ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeForgingProfile(
+                    physicalRecipe.Reference, magicalRecipe.Reference)),
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
+            } : new Dictionary<string, JsonElement>());
         var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 14, ["dexterity"] = 10, ["constitution"] = 10,
                 ["intelligence"] = 10, ["wisdom"] = 6, ["charisma"] = 10 }, [],
@@ -81,7 +87,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         var quality = new NativeManufacturingQuirkConfiguration(new("manufacturing-quality", "manufacturing", "physical", 3, 3),
             [physicalRule, magicalRule]);
         var framework = new NativeCraftingFramework(_catalog, authority, [
-            root, new NativeManufacturingProcedure(_ => quality), new NativeEnchantingProcedure([physicalRule, magicalRule])
+            useNativeForging ? (INativeCraftingProcedure)new NativeForgingProcedure() : root,
+            new NativeManufacturingProcedure(_ => quality), new NativeEnchantingProcedure([physicalRule, magicalRule])
         ]);
         var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, Guid.NewGuid(),
             new("forging", rootRecipe.Reference));
@@ -93,6 +100,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             Assert.Empty(plan.ItemChanges!);
             Assert.Empty(plan.IntermediateUses!);
             Assert.Empty(plan.InputEventUses!);
+            Assert.Empty(plan.IntermediateTransformations ?? []);
             Assert.Null(plan.NextActivity);
             foreach (var input in plan.RequiredInputs)
             {
@@ -104,7 +112,9 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                     }),
                     "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)),
                     "manufacturing-quirk" => JsonSerializer.SerializeToElement(1),
-                    "qualification-fact" => JsonSerializer.SerializeToElement(true),
+                    "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 20)),
+                    "quirk-roll" => JsonSerializer.SerializeToElement(1),
+                    "qualification-fact" or "enchanting-target" => JsonSerializer.SerializeToElement(true),
                     _ => throw new InvalidOperationException("Unexpected fixture input: " + key)
                 };
                 var n = authority.Context.Inputs?.Count ?? 0;
@@ -117,6 +127,41 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 ] };
             }
             plan = framework.Resolve(request);
+        }
+        if (useNativeForging)
+        {
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            Assert.Equal("forged", plan.Outcome);
+            var transformation = Assert.Single(plan.IntermediateTransformations!);
+            var before = transformation.Change.Expected.Product;
+            var after = transformation.Change.Result;
+            Assert.Equal(before.ProductId, after.ProductId);
+            Assert.Equal("physical", transformation.Change.Expected.InvocationId);
+            Assert.Equal("magic", transformation.InvocationId);
+            Assert.Equal(before.Properties, after.Properties);
+            Assert.Equal(Assert.Single(before.Quirks), after.Quirks.Single(q => q.OriginKind == "manufacturing"));
+            Assert.Single(after.Quirks.Where(q => q.OriginKind == "enchanting"));
+            Assert.Equal(2, after.ProductionReceipts!.Count);
+            Assert.Equal(Assert.Single(before.ProductionReceipts!), after.ProductionReceipts!.Single(x => x.ProcedureId == "manufacturing"));
+            var magical = after.ProductionReceipts!.Single(x => x.ProcedureId == "enchanting");
+            Assert.Equal(1, magical.Potency!.Potency);
+            Assert.Equal(magical.ReceiptId, Assert.Single(after.ApplicableAllowanceReceiptIds!));
+            Assert.True(NativeCraftingProvenance.Valid(after));
+            var publication = Assert.Single(plan.PublishedIntermediates!);
+            var award = Assert.Single(plan.Products);
+            Assert.Equal(before.ProductId, publication.Source.Product.ProductId);
+            Assert.Equal(after, publication.Source.Product);
+            Assert.Equal(award, publication.Product);
+            Assert.NotEqual(before.ProductId, award.ProductId);
+            Assert.Equal(after.Quirks, award.Quirks);
+            Assert.Equal(after.ProductionReceipts, award.ProductionReceipts);
+            Assert.Equal(NativeCraftingProductKind.Final, award.Kind);
+            Assert.Equal(2, plan.Resources.Count);
+            Assert.Equal(1L, Assert.Single(plan.IntermediateUses!).Quantity);
+            Assert.Empty(plan.ItemChanges!);
+            Assert.Empty(authority.Context.ExistingItems ?? []);
+            Assert.Null(plan.NextActivity);
+            return;
         }
         Assert.True(plan.Status == NativeCraftingPlanStatus.Unresolved, plan.Outcome);
         Assert.Equal("enchanting-target-unresolved", plan.Outcome);
@@ -141,6 +186,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         Assert.Empty(plan.InputEventUses!);
         Assert.Empty(plan.ConsumedInputs!);
         Assert.Empty(plan.PublishedIntermediates!);
+        Assert.Empty(plan.IntermediateTransformations ?? []);
         Assert.Null(plan.NextActivity);
     }
 
@@ -150,10 +196,13 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         NativeCraftingReference magicalRecipe, NativeEnchantingSelection selection) : INativeCraftingProcedure
     {
         internal NativeCraftingIntermediate? ObservedIntermediate { get; private set; }
-        public NativeCraftingProcedureDescriptor Descriptor { get; } = new("forging", NativeCraftingSubsystem.Manufacturing,
-            new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
-            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "crafter" },
-            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "enchanting", "manufacturing" }, []);
+        public NativeCraftingProcedureDescriptor Descriptor { get; } = new(
+            Id: "forging", Subsystem: NativeCraftingSubsystem.Manufacturing,
+            SupportedExecutions: new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
+            RequirementKeys: new HashSet<string>(), ParameterKeys: new HashSet<string>(),
+            ParticipantRoles: new HashSet<string> { "crafter" }, InputKeys: new HashSet<string>(),
+            SubstitutableRequirementKeys: new HashSet<string>(),
+            ChildProcedures: new HashSet<string> { "enchanting", "manufacturing" }, Transitions: []);
         public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) => NativeCraftingExecutionKind.Immediate;
         public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) => [];
         public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
