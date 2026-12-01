@@ -282,6 +282,17 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.NotNull(NativeWildCookingCatalog.TypeBenefit(catalog, "plant"));
         Assert.NotNull(NativeWildCookingCatalog.TypeBenefit(catalog, "fey"));
         Assert.Null(NativeWildCookingCatalog.TypeBenefit(catalog, "outsider"));
+        var ankheg = new NativeCraftingReference("monster.ankheg", catalog.RulesetId, catalog.Fingerprint);
+        var baseFacts = NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg);
+        Assert.NotNull(baseFacts);
+        Assert.Equal("2", baseFacts.ChallengeRating);
+        Assert.Contains(new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Movement, "walk", 30),
+            baseFacts.Characteristics!);
+        Assert.Contains(new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Movement, "burrow", 10),
+            baseFacts.Characteristics!);
+        Assert.Null(baseFacts.DamageTypes);
+        Assert.All(baseFacts.Characteristics!, c => Assert.Equal(NativeHarvestedCharacteristicKind.Movement, c.Kind));
+        Assert.Null(NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg with { Revision = "stale" }));
         var inventory = NativeInventoryResolver.Project(catalog, [
             new("cut", cut.DefinitionId, 1, true, false, false),
             new("meal", meal.Definition.DefinitionId, 3, true, false, false)
