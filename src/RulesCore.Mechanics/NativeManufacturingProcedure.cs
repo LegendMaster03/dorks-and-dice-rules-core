@@ -22,7 +22,7 @@ public sealed class NativeManufacturingProcedure(
         Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
-            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action"),
+            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages"),
         Keys("crafter"), Keys(SelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
             NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey, NativeManufacturingActivity.AbandonKey),
@@ -42,7 +42,7 @@ public sealed class NativeManufacturingProcedure(
         NativeCraftingItemRarity? Rarity, NativeCraftingReference[] Knowledge,
         NativeCraftingRecipeStageDefinition[]? Stages, bool PartialBatches, NativeCraftingRecipePoolRequirement[] SessionPools,
         NativeManufacturingPeriodCost[] PeriodPools,
-        NativeManufacturingAbandonmentPolicy? Abandonment, bool Abandon)?
+        NativeManufacturingAbandonmentPolicy? Abandonment, bool Abandon, bool ConcurrentStages)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -60,6 +60,7 @@ public sealed class NativeManufacturingProcedure(
                 NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingPeriodCost[]>("period-pools", JsonValueKind.Array,
                     costs => NativeManufacturingActivity.ValidPeriodCosts(costs, policy)),
                 new("allow-partial-batches", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
+                new("allow-concurrent-stages", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
                 policy.CheckRule("checks"),
                 new("activity-ability", JsonValueKind.String, AllowOverride: true,
                     Validate: v => NativeManufacturingChecks.Ability(v.GetString())),
@@ -110,8 +111,9 @@ public sealed class NativeManufacturingProcedure(
         if (abandon && (abandonment is null || scope.Configuration?.TryGetValue("activity-action", out var action) != true ||
                 action.ValueKind != JsonValueKind.String || action.GetString() != "abandon")) return null;
         var partialBatches = resolved.Values["allow-partial-batches"].GetBoolean();
+        var concurrentStages = resolved.Values["allow-concurrent-stages"].GetBoolean();
         if (stages is null && (!resolved.Values.ContainsKey("materials") || products.Length == 0 ||
-                partialBatches || sessionPools.Length != 0 || periodPools.Length != 0 || abandonment is not null || abandon ||
+                partialBatches || concurrentStages || sessionPools.Length != 0 || periodPools.Length != 0 || abandonment is not null || abandon ||
                 scope.Requirements.Any(r => r.Phase != NativeCraftingRequirementPhase.Initiation)) ||
             stages is not null && (materials.Length != 0 || products.Length != 0 ||
                 !NativeManufacturingActivity.ValidStages(scope, stages, partialBatches, sessionPools, periodPools)))
@@ -164,7 +166,7 @@ public sealed class NativeManufacturingProcedure(
                 refs is null) return null;
             knowledge = refs;
         }
-        return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools, abandonment, abandon);
+        return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools, abandonment, abandon, concurrentStages);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -173,7 +175,7 @@ public sealed class NativeManufacturingProcedure(
 
     public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
         Definition(scope) is { } definition ? (definition.Stages is null ? [] : definition.Abandon ?
-            NativeManufacturingActivity.AbandonmentCheckpoints(scope) : NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools, definition.ActivityAbility)) : null;
+            NativeManufacturingActivity.AbandonmentCheckpoints(scope) : NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools, definition.ActivityAbility, definition.ConcurrentStages)) : null;
 
     public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
@@ -206,7 +208,7 @@ public sealed class NativeManufacturingProcedure(
             if (definition.Abandon)
                 return NativeManufacturingActivity.Abandon(scope, stages, definition.Abandonment!);
             return NativeManufacturingActivity.Resolve(scope, Policy, stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools,
-                definition.ActivityAbility, verifiedQuirkConfiguration);
+                definition.ActivityAbility, verifiedQuirkConfiguration, definition.ConcurrentStages);
         }
 
         // The authority must verify this operation-bound allocation event,
