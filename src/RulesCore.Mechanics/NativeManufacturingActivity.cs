@@ -517,7 +517,7 @@ internal static class NativeManufacturingActivity
                 activityAbility, cohort: work.Window?.Cohort);
             if (qualityPlan.Status == NativeCraftingPlanStatus.NeedsInput)
                 return Pending(qualityPlan.Reason, qualityPlan.Inputs ?? []);
-            if (qualityPlan.Status != NativeCraftingPlanStatus.Resolved) return Fail(qualityPlan.Reason);
+            if (qualityPlan.Status != NativeCraftingPlanStatus.Resolved) return Fail(qualityPlan.Reason, qualityPlan.Status);
             if (qualityPlan.Catastrophic) work = ApplyOutcome(scope, work, qualityPlan.Entries.Last().Result.Outcome!);
             progress = work.Progress!;
         }
