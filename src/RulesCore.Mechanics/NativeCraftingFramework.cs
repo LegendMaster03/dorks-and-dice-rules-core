@@ -966,7 +966,9 @@ public sealed class NativeCraftingFramework
             receipts[0].InvocationId == invocationId && receipts[0].Recipe == recipe &&
             receipts[0].ProcedureId == "enchanting" && receipts[0].ProducingProductId == before.ProductId &&
             receipts[0].Potency is not null && receipts[0].OriginalAllowanceReceiptId is null &&
-            (after.ApplicableAllowanceReceiptIds ?? []).Contains(receipts[0].ReceiptId) &&
+            (after.ApplicableAllowanceReceiptIds ?? []).ToHashSet(StringComparer.Ordinal)
+                .SetEquals((before.ApplicableAllowanceReceiptIds ?? []).Append(receipts[0].ReceiptId)) &&
+            !(before.ApplicableAllowanceReceiptIds ?? []).Contains(receipts[0].ReceiptId) &&
             added.All(q => q.OriginKind == "enchanting" && q.ProducerReceiptId == receipts[0].ReceiptId) &&
             receipts[0].GeneratedOccurrenceIds.ToHashSet(StringComparer.Ordinal)
                 .SetEquals(added.Select(q => q.OccurrenceId));

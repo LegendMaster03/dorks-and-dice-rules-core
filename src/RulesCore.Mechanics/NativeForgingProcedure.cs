@@ -73,9 +73,10 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
         if (Configuration(scope) is not { } config) return Stop("forging-configuration-unresolved");
         var physical = scope.Invoke(new("physical", new("manufacturing", config.Profile.Manufacturing)));
         if (physical.Status != NativeCraftingPlanStatus.Resolved) return physical;
-        if (physical.Outcome == "catastrophic" && physical.Products.Count == 0 && scope.Intermediates.Count == 0)
-            return new(NativeCraftingPlanStatus.Resolved, "catastrophic-physical", [], [], [],
-                Completion: NativeCraftingCompletionKind.Invocation);
+        if (physical.Outcome == "manufacturing-catastrophic-failure")
+            // No generic rule says the magical side has not already incurred
+            // costs. Reject until a combined physical-failure policy is authored.
+            return Stop("forging-physical-failure-disposition-unresolved");
         if (physical.Completion != NativeCraftingCompletionKind.Invocation || physical.Products.Count != 1 ||
             scope.Intermediates.Count != 1 || scope.Intermediates[0] is not { InvocationId: "physical" } source ||
             source.Product.ProductId != physical.Products[0].ProductId) return Stop("forging-physical-product-unresolved");
