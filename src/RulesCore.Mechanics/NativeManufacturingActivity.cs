@@ -72,9 +72,8 @@ internal static class NativeManufacturingActivity
                 ((s.Failure?.Key == "restart-stage") != (s.Retry?.Key == "fresh-attempt")) ||
                 (s.Work is null && s.Attendance is not null) ||
                 (s.Work is { } w && (w.ActiveLabor == 0 && w.Elapsed == 0 || s.Attendance is null)) ||
-                s.Materials?.Any(m => m.RetainedQuantity != 0) == true ||
                 s.Products?.Any(p => p.Kind == NativeCraftingProductKind.Recovery ||
-                    p.RecoverySourceId is not null || p.Properties is { Count: > 0 }) == true ||
+                    p.RecoverySourceId is not null) == true ||
                 (s.Pools ?? []).Any(p => sessionPools.Any(sp => sp.Id == p.Id))))
             return false;
         if (periodPools.Any(p => !stages.Any(s => s.Id == p.StageId && s.Work is not null) ||
@@ -536,7 +535,9 @@ internal static class NativeManufacturingActivity
         if (work.StageCompleted)
             foreach (var authored in stage.Products ?? [])
             {
-                var product = policy.BuildProduct(authored, Identity("product", eventId, stage.Id, authored.Id), (_, _) => null);
+                var product = NativeManufacturingProductDerivations.Build(scope, policy, authored,
+                    Identity("product", eventId, stage.Id, authored.Id), allocationEvent, materials,
+                    checkResult?.Outcome, attempt);
                 if (product is null) return Fail("manufacturing-stage-product-unresolved");
                 products.Add(product);
             }
