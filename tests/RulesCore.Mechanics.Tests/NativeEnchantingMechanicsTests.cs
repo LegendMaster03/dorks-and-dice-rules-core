@@ -236,9 +236,18 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         }
     }
 
-    [Fact]
-    public void ActualHandlerReworksZeroQuirkProductUsingOriginalAllowanceWithoutFreshEssence()
+    [Theory]
+    [InlineData("quirks")]
+    [InlineData("replace-property")]
+    [InlineData("replace-wrong-id")]
+    [InlineData("replace-denied")]
+    [InlineData("catastrophe")]
+    [InlineData("catastrophe-denied")]
+    public void ActualHandlerReworksZeroQuirkProductUsingOriginalAllowanceWithoutFreshEssence(string scenario)
     {
+        bool replaceProperty = scenario.StartsWith("replace-", StringComparison.Ordinal);
+        bool catastrophic = scenario.StartsWith("catastrophe", StringComparison.Ordinal);
+        var dc = Ref("captured-dc");
         var item = Ref("enchanted-product");
         var essence = Ref("item.crafting-essence.robust");
         var rule = new NativeCraftingQuirkRule(new(Ref("boon"), [Ref("boon-effect")]),
@@ -251,10 +260,11 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             new Dictionary<string, NativeCraftingParticipant> { ["actor"] = participant },
             new Dictionary<string, NativeCraftingHolding> { ["essence"] = new("essence", essence, 1) },
             new HashSet<Guid>(), [new("crafter", "actor")]);
-        var product = new NativeCraftingRecipeProductDefinition("product", item, 1, NativeCraftingProductKind.Final);
+        var product = new NativeCraftingRecipeProductDefinition("product", item, 1, NativeCraftingProductKind.Final,
+            replaceProperty ? [new("old-dc", dc, new("creator-spell-save-dc"))] : null);
         var profile = new NativeEnchantingRecipeProfile(product,
             [new("essence", 1, new(Definitions: [essence]))], [], "essence", 2, 5, [essence],
-            null, true, "pool", [rule.Definition.Reference]);
+            null, true, "pool", [rule.Definition.Reference], CreatorSpell: replaceProperty ? Ref("spell") : null);
         var selection = new NativeEnchantingSelection([new("essence", "consume", "essence", 1)], [],
             "intelligence", "verified-context");
         NativeCraftingRecipe Recipe(string id, NativeEnchantingRecipeProfile p, NativeEnchantingSelection selected) =>
@@ -275,11 +285,14 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
                 {
                     var binding = input.Binding;
                     Assert.NotEqual("verified-item-quirk-allowance", input.Kind);
-                    var value = input.Kind == "check"
-                        ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 20))
-                        : input.Key.Split('/').Last() == "quirk-roll"
-                            ? System.Text.Json.JsonSerializer.SerializeToElement(1)
-                            : System.Text.Json.JsonSerializer.SerializeToElement(true);
+                    var key = input.Key.Split('/').Last();
+                    var value = input.Kind switch {
+                        "check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 20)),
+                        "creator-spell-values" => NativeCraftingRecipeDefinitionCodec.Encode(
+                            new NativeEnchantingCreatorSpellValues(request.Selection.Definition!.DefinitionId == "create" ? 12 : 16, 7)),
+                        _ => key == "quirk-roll" ? System.Text.Json.JsonSerializer.SerializeToElement(1) :
+                            System.Text.Json.JsonSerializer.SerializeToElement(key != "enchanting-target" || scenario != "replace-denied")
+                    };
                     var n = authority.Context.Inputs?.Count ?? 0;
                     authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
                         .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", input.Key.Split('/').Last(),
@@ -303,11 +316,20 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.Equal(2, original.EffectiveBoonAllowance);
         var restored = System.Text.Json.JsonSerializer.Deserialize<NativeCraftingProduct>(
             System.Text.Json.JsonSerializer.Serialize(created))!;
+        var material = new NativeCraftingProperty("inherent", Ref("inherent"), "material-origin");
+        restored = restored with { Properties = [.. restored.Properties, material] };
         var reworkRecipe = Recipe("rework", profile with {
+            Product = replaceProperty ? product with {
+                Properties = [new("new-dc", dc, new("creator-spell-save-dc"))]
+            } : product,
             Materials = [], EssenceRequirementId = null, MinimumPotency = 0, Essences = [],
-            Check = new("skill.demo", 11, ["intelligence"]), Checkless = false,
-            Transformation = new(NativeCraftingQuirkTransformation.Replace, item)
-        }, selection with { Materials = [], Target = new("target", 3, [], original.ReceiptId) });
+            Check = replaceProperty ? null : new("skill.demo", catastrophic ? 40 : 11, ["intelligence"]),
+            Checkless = replaceProperty,
+            CatastrophicConsumesInputs = catastrophic,
+            Transformation = new(NativeCraftingQuirkTransformation.Replace, item,
+                replaceProperty ? [dc] : null, CatastrophicDestroysTarget: scenario == "catastrophe")
+        }, selection with { Materials = [], Target = new("target", 3, [], original.ReceiptId,
+            replaceProperty ? [scenario == "replace-wrong-id" ? "inherent" : "old-dc"] : null) });
         var reworkAuthority = new HandlerAuthority(context with {
             Holdings = new Dictionary<string, NativeCraftingHolding> { ["target"] = new("target", item, 1) },
             ExistingItems = [new("target", 3, restored)],
@@ -315,11 +337,39 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         }, reworkRecipe);
         var request = createRequest with { OperationId = Guid.NewGuid(), Selection = new("enchanting", reworkRecipe.Reference) };
         var reworked = Run(reworkAuthority, request);
-        Assert.True(reworked.Status == NativeCraftingPlanStatus.Resolved, reworked.Outcome);
-        Assert.Empty(reworked.Resources);
+        var expected = scenario switch {
+            "replace-denied" => NativeCraftingPlanStatus.Ineligible,
+            "replace-wrong-id" or "catastrophe-denied" => NativeCraftingPlanStatus.Unresolved,
+            _ => NativeCraftingPlanStatus.Resolved
+        };
+        Assert.True(reworked.Status == expected, reworked.Outcome);
         Assert.Empty(reworked.Products);
+        if (expected != NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Empty(reworked.Resources);
+            Assert.Empty(reworked.ItemChanges ?? []);
+            Assert.Empty(reworked.ConsumedInputs ?? []);
+            return;
+        }
+        if (catastrophic)
+        {
+            Assert.Equal("catastrophic", reworked.Outcome);
+            Assert.Empty(reworked.ItemChanges ?? []);
+            var use = Assert.Single(reworked.Resources);
+            Assert.Equal("target", use.HoldingId);
+            Assert.Equal(1L, use.ConsumedQuantity);
+            return;
+        }
+        Assert.Empty(reworked.Resources);
         var result = Assert.Single(reworked.ItemChanges!).Result;
-        Assert.Equal(2, result.Quirks.Count);
+        Assert.Contains(material, result.Properties);
+        if (replaceProperty)
+        {
+            Assert.Empty(result.Quirks);
+            Assert.DoesNotContain(result.Properties, p => p.PropertyId == "old-dc");
+            Assert.Equal(16, result.Properties.Single(p => p.PropertyId == "new-dc").Value!.Value.GetInt32());
+        }
+        else Assert.Equal(2, result.Quirks.Count);
         Assert.All(result.Quirks, q => Assert.Equal(original.ReceiptId, NativeCraftingProvenance.OriginalAllowanceFor(result, q)));
         Assert.Equal(original.ReceiptId, Assert.Single(result.ApplicableAllowanceReceiptIds!));
         Assert.Equal(2, result.ProductionReceipts!.Count);
