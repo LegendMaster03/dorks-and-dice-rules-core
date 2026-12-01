@@ -1,0 +1,45 @@
+[
+  {
+    "id": "item.monster-cut",
+    "name": "Monster Cut",
+    "kind": "item",
+    "inventoryCategory": "harvest-component",
+    "requiresAttunement": false,
+    "requiresOccurrenceProvenance": true,
+    "weightResolution": "occurrence-dependent",
+    "acquisition": "verified-cut-preparation",
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item.monster-meal",
+    "name": "Monster Meal",
+    "kind": "item",
+    "inventoryCategory": "food",
+    "requiresAttunement": false,
+    "requiresOccurrenceProvenance": true,
+    "weightResolution": "occurrence-dependent",
+    "productionProcedure": "wild-cooking",
+    "quantityUnit": "portion",
+    "catalogReferences": [
+      "item-property.monster-meal-quality",
+      "item-property.monster-meal-source"
+    ],
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-quality",
+    "name": "Monster Meal Quality",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "valueContract": "NativeWildCookingOutcome",
+    "status": "production-metadata-only"
+  },
+  {
+    "id": "item-property.monster-meal-source",
+    "name": "Monster Meal Source",
+    "kind": "item-property",
+    "propertyScope": "batch",
+    "valueContract": "NativeWildCookingMealSource",
+    "status": "production-metadata-only"
+  }
+]
