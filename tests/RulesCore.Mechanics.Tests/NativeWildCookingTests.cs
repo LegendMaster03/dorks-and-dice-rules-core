@@ -685,6 +685,14 @@ public sealed class NativeWildCookingTests : IDisposable
     public void IndividualPortionMetadataNeverQualifiesTheSharedBatch()
     {
         _evidence.RequireScopedDestinations = true;
+        var item = Assert.Single(_authority.Context.ExistingItems!);
+        _authority.Context = _authority.Context with { ExistingItems = [item with {
+            Product = item.Product with { Properties = [.. item.Product.Properties,
+                new("source-portion", Ref("property.source-portion"), item.Product.ProductId,
+                    JsonSerializer.SerializeToElement(new Dictionary<string, object> {
+                        ["$mealPortionIndex"] = 0, ["value"] = new { fixture = true }
+                    }))] }
+        }] };
         var plan = Run();
         Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
         var meal = Assert.Single(plan.Products);
@@ -821,10 +829,13 @@ public sealed class NativeWildCookingTests : IDisposable
             NativeCraftingProduct destination) => Destination &&
                 (!RequireScopedDestinations || !destination.Properties.Any(p => p.PropertyId == "portion-first"));
         public bool? SourceApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property) => true;
+            NativeCraftingProperty property) => !RequireScopedDestinations ||
+                source.Product?.Properties.Any(p => p.PropertyId == "source-portion") != true;
         public bool? DerivationAuthorized(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
             NativeCraftingProperty property, NativeCraftingProduct destination) => Derivation &&
-                (!RequireScopedDestinations || !destination.Properties.Any(p => p.PropertyId == "portion-first"));
+                (!RequireScopedDestinations ||
+                    (!destination.Properties.Any(p => p.PropertyId == "portion-first") &&
+                        source.Product?.Properties.Any(p => p.PropertyId == "source-portion") != true));
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
