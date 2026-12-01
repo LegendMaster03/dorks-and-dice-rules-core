@@ -31,7 +31,7 @@ public sealed record NativeConstructInstallationRequest(string RulesetId, string
 public sealed record NativeConstructAcquiredComponent(string AcquisitionId,
     NativeCraftingExistingItem Item, string ComponentId, string? VariantId,
     IReadOnlyDictionary<string, string>? MaterialSlots, NativeConstructManufacturingPolicy? Policy,
-    NativeConstructExternalAcquisitionEvidence? ExternalEvidence = null);
+    NativeConstructExternalAcquisitionEvidence? ExternalEvidence = null, string? CompilationId = null);
 
 /// <summary>Separate independently authenticated acquisition (e.g. purchase
 /// or transfer). The authority verifies the completed transaction, physical
@@ -190,7 +190,8 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
             string? receiptId = null, acquisitionEvidenceId = null;
             if (acquisition.ExternalEvidence is { } external)
             {
-                if (acquisition.Policy is not null || !NativeCraftingQuirks.Id(external.EvidenceId) ||
+                if (acquisition.Policy is not null || acquisition.CompilationId is not null ||
+                    !NativeCraftingQuirks.Id(external.EvidenceId) ||
                     !NativeCraftingQuirks.ValidReference(external.Source) ||
                     external.ProductId != product.ProductId || external.Component != product.Definition ||
                     compiler.ReferenceFor(acquisition.ComponentId) != product.Definition ||
@@ -203,6 +204,7 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
                 var compiled = compiler.Compile(acquisition.ComponentId, acquisition.VariantId,
                     acquisition.MaterialSlots, acquisition.Policy).Definition;
                 if (compiled is null || compiled.Component != product.Definition ||
+                    acquisition.CompilationId != NativeConstructManufacturingExecutor.CompilationIdFor(compiled, acquisition.Policy!) ||
                     !CompositionMatches(compiled.Recipe, acquisition.Policy!, product))
                     return Fail("construct-installation-product-mismatch");
                 var receipts = (product.ProductionReceipts ?? []).Where(r =>

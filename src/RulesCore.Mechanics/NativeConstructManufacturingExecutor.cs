@@ -40,12 +40,7 @@ public sealed class NativeConstructManufacturingExecutor(NativeCatalogSnapshot c
             return Stop(compiled.Issue ?? "construct-production-definition-unresolved");
         if (request.Selection.Definition != definition.Recipe.Reference)
             return Stop("construct-production-reference-mismatch");
-        var id = "construct-compilation-" + Convert.ToHexString(SHA256.HashData(
-            JsonSerializer.SerializeToUtf8Bytes(new {
-                definition.Recipe, definition.Component, definition.ConstructionVariantId,
-                slots = definition.MaterialSlots.OrderBy(x => x.Key, StringComparer.Ordinal).ToArray(),
-                authorization.Policy
-            })));
+        var id = CompilationIdFor(definition, authorization.Policy);
         if (authorization.Context.Activity is not null
                 ? authorization.SavedCompilationId != id
                 : authorization.SavedCompilationId is not null)
@@ -57,6 +52,15 @@ public sealed class NativeConstructManufacturingExecutor(NativeCatalogSnapshot c
             new ExactAuthority(authorization.Context, definition.Recipe), [procedure]).Resolve(request);
         return new(plan, plan.Status == NativeCraftingPlanStatus.Resolved ? id : null);
     }
+
+    internal static string CompilationIdFor(NativeConstructManufacturingDefinition definition,
+        NativeConstructManufacturingPolicy policy) =>
+        "construct-compilation-" + Convert.ToHexString(SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(new {
+                definition.Recipe, definition.Component, definition.ConstructionVariantId,
+                slots = definition.MaterialSlots.OrderBy(x => x.Key, StringComparer.Ordinal).ToArray(),
+                Policy = policy
+            })));
 
     private static NativeCraftingMaterialFacts? IntermediateFacts(NativeCraftingScope scope,
         NativeCraftingMaterialAllocation allocation)

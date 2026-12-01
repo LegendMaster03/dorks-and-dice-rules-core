@@ -118,11 +118,11 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Assert.True(NativeCraftingProvenance.Valid(product));
         // No origin or installation service is invoked.
         Assert.Null(result.NextActivity);
-        VerifyInstallation(catalog, policy, product);
+        VerifyInstallation(catalog, policy, product, execution.CompilationId!);
     }
 
     private static void VerifyInstallation(NativeCatalogSnapshot catalog,
-        NativeConstructManufacturingPolicy policy, NativeCraftingProduct product)
+        NativeConstructManufacturingPolicy policy, NativeCraftingProduct product, string compilationId)
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "data", "reference",
@@ -152,7 +152,7 @@ public sealed class NativeConstructManufacturingIntegrationTests
             [new("casing-new", "acquisition", "casing-holding", 8, product.ProductId)]);
         var acquisition = new NativeConstructAcquiredComponent("acquisition",
             new("casing-holding", 8, product), Component, null,
-            new Dictionary<string, string> { ["casing"] = Wood }, policy);
+            new Dictionary<string, string> { ["casing"] = Wood }, policy, CompilationId: compilationId);
         var verified = new NativeConstructInstallationAuthorization(request, revisions, existing,
             existing.Origin.Profile!, [acquisition], new HashSet<string>(), new HashSet<string>(),
             new HashSet<string>(), "installation-proof");
@@ -185,6 +185,8 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Reject(verified with { Acquisitions = [acquisition with { Item = acquisition.Item with {
             Product = product with { Properties = [] } } }] });
         Reject(verified with { Acquisitions = [acquisition with { VariantId = "small" }] });
+        Reject(verified with { Acquisitions = [acquisition with { CompilationId = null }] });
+        Reject(verified with { Acquisitions = [acquisition with { CompilationId = "different-compilation" }] });
         var allowanceReuse = request with { TargetAssembly = target with { InitialAllowance = 200 } };
         authority.Authorization = verified with { AuthorizedRequest = allowanceReuse };
         Assert.False(planner.Plan(allowanceReuse, authority).CanApply);
@@ -199,7 +201,7 @@ public sealed class NativeConstructManufacturingIntegrationTests
         // Separate external acquisition evidence is not a fabricated
         // production receipt. It must independently bind the exact product.
         var external = acquisition with {
-            Policy = null,
+            Policy = null, CompilationId = null,
             Item = acquisition.Item with { Product = product with { ProductionReceipts = [] } },
             ExternalEvidence = new("verified-purchase", new("purchase.fixture", "fixture", "1"),
                 product.ProductId, product.Definition, Composition)
@@ -250,9 +252,10 @@ public sealed class NativeConstructManufacturingIntegrationTests
         var designPolicy = Policy(compiler, "crafting-recipe." + designId) with { AdditionalQualifications = [
             new("workshop-access", new("facility", "verified-workshop", "crafter"))
         ] };
-        var design = ProduceDesign(catalog, designPolicy);
+        var (design, designCompilationId) = ProduceDesign(catalog, designPolicy);
         var designAcquisition = new NativeConstructAcquiredComponent("design-acquisition",
-            new("design-holding", 1, design), designId, null, null, designPolicy);
+            new("design-holding", 1, design), designId, null, null, designPolicy,
+            CompilationId: designCompilationId);
         var source = new NativeConstructSourceLedgerState(
             new Dictionary<string, NativeConstructSourceState> {
                 ["generator"] = new("construct-power-source.mechanical-engine")
@@ -283,7 +286,7 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Assert.False(planner.Plan(erased, authority).CanApply);
     }
 
-    private static NativeCraftingProduct ProduceDesign(NativeCatalogSnapshot catalog,
+    private static (NativeCraftingProduct Product, string CompilationId) ProduceDesign(NativeCatalogSnapshot catalog,
         NativeConstructManufacturingPolicy policy)
     {
         var compiler = new NativeConstructManufacturingRecipeCompiler(catalog);
@@ -335,10 +338,12 @@ public sealed class NativeConstructManufacturingIntegrationTests
             NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
                 new("material-0", "steel-use", "steel", 2, RetainedQuantity: 2)
             }), NativeCraftingInputOrigin.VerifiedChoice);
-        var completed = Resolve();
+        var execution = executor.Resolve(request, authority);
+        var completed = execution.Plan;
         Assert.Equal(NativeCraftingPlanStatus.Resolved, completed.Status);
         Assert.Equal(2L, Assert.Single(completed.Resources).RetainedQuantity);
-        return Assert.Single(completed.Products);
+        Assert.NotNull(execution.CompilationId);
+        return (Assert.Single(completed.Products), execution.CompilationId!);
     }
 
     [Theory]
