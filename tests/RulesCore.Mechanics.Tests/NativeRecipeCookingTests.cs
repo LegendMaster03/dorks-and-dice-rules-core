@@ -116,6 +116,24 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [Theory]
     [InlineData("ordinary", 10, 15, 0, false, 0)]
     [InlineData("alternative", 10, 17, 0, false, 0)]
+    [InlineData("boundary", 20, 39, 4, true, 0)]
+    [InlineData("boundary", 20, 38, 4, true, 0)]
+    [InlineData("boundary", 20, 37, 3, true, 0)]
+    [InlineData("boundary", 20, 34, 3, true, 0)]
+    [InlineData("boundary", 20, 33, 2, true, 0)]
+    [InlineData("boundary", 20, 30, 2, true, 0)]
+    [InlineData("boundary", 20, 29, 1, true, 0)]
+    [InlineData("boundary", 20, 26, 1, true, 0)]
+    [InlineData("boundary", 20, 25, 0, true, 0)]
+    [InlineData("boundary", 20, 21, 0, true, 0)]
+    [InlineData("boundary", 20, 20, 1, true, 0)]
+    [InlineData("boundary", 20, 17, 1, true, 0)]
+    [InlineData("boundary", 20, 16, 2, true, 0)]
+    [InlineData("boundary", 20, 13, 2, true, 0)]
+    [InlineData("boundary", 20, 12, 3, true, 0)]
+    [InlineData("boundary", 20, 11, 3, true, 0)]
+    [InlineData("fake-essence", 20, 10, 0, true, 0)]
+    [InlineData("insufficient-essence", 20, 10, 0, true, 0)]
     [InlineData("four-flaws", 1, 19, 4, false, 0)]
     [InlineData("magical", 20, 10, 1, true, 0)]
     [InlineData("magical-checkless", 20, 10, 0, true, 0)]
@@ -123,6 +141,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [InlineData("portion-only-eligibility", 20, 10, 0, true, 0)]
     [InlineData("additional-boons", 20, 10, 1, true, 0)]
     [InlineData("derived-final-denied", 20, 10, 1, true, 0)]
+    [InlineData("derived-final-valid", 20, 10, 1, true, 0)]
     [InlineData("quality-consume-authorized", 10, 15, 0, false, 0)]
     [InlineData("quality-consume-denied", 10, 15, 0, false, 0)]
     [InlineData("quality-consume-unknown", 10, 15, 0, false, 0)]
@@ -140,11 +159,18 @@ public sealed class NativeRecipeCookingTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "native", "competency.json"),
             """{"id":"competency.cooking","name":"Cooking","kind":"competency"}""");
         File.WriteAllText(Path.Combine(folder, "native", "essence.json"),
-            """{"id":"item.crafting-essence.robust","name":"Robust Essence","kind":"item","inventoryCategory":"essence","essenceGrade":"robust"}""");
+            """
+            [
+              {"id":"item.crafting-essence.robust","name":"Robust Essence","kind":"item","inventoryCategory":"essence","essenceGrade":"robust"},
+              {"id":"item.crafting-essence.mythic","name":"Mythic Essence","kind":"item","inventoryCategory":"essence","essenceGrade":"mythic"},
+              {"id":"item.crafting-essence.fake","name":"Robust Essence","kind":"item","inventoryCategory":"essence","essenceGrade":"robust"}
+            ]
+            """);
         var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(directory, "first-party-001"));
         var recipe = Ref("checked-meal");
         var grain = Ref("grain");
-        var essence = Ref("item.crafting-essence.robust");
+        var essence = Ref(scenario == "boundary" ? "item.crafting-essence.mythic" :
+            scenario == "fake-essence" ? "item.crafting-essence.fake" : "item.crafting-essence.robust");
         var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint, "character", 0,
             Guid.NewGuid(), new(Definition: recipe));
         var actor = new NativeCraftingParticipant("character", 0,
@@ -159,7 +185,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
         {
             materials.Add(new("essence", 1, new(Definitions: [essence])));
             allocations.Add(new("essence", "consume-essence", "essence", 1));
-            holdings["essence"] = new("essence", essence, 1);
+            holdings["essence"] = new("essence", essence, scenario == "insufficient-essence" ? 0 : 1);
         }
         var checkParameters = new Dictionary<string, JsonElement> { ["dc"] = Encode(dc) };
         if (scenario == "alternative") checkParameters["ability"] = Encode("intelligence");
@@ -179,7 +205,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
                     [new("creator", Ref("creator-level"), new("creator-level")),
                      new("garnish", Ref("garnish"), new("portion-value", new Dictionary<string, JsonElement> {
                          ["index"] = Encode(0), ["value"] = Encode(new { kind = "herb" }) }))]) });
-        if (scenario == "derived-final-denied") parameters["products"] = Encode(
+        if (scenario is "derived-final-denied" or "derived-final-valid") parameters["products"] = Encode(
             new NativeCraftingRecipeProductDefinition[] {
                 new("meal", Ref("meal"), 4, NativeCraftingProductKind.Final,
                     [new("nutrition", Ref("nutrition"), new("material-property", new Dictionary<string, JsonElement> {
@@ -192,7 +218,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
             [new("cook", "character")], Configuration: new Dictionary<string, JsonElement> {
                 ["allocations"] = Encode(allocations.ToArray()), ["batchId"] = Encode(Guid.NewGuid().ToString("D"))
             });
-        if (scenario == "derived-final-denied") context = context with {
+        if (scenario is "derived-final-denied" or "derived-final-valid") context = context with {
             ExistingItems = [new("grain", 0, new("grain", grain, 2, NativeCraftingProductKind.Final,
                 [new("grain-nutrition", Ref("nutrition"), "grain-source", Encode(2))], []))] };
         if (scenario.StartsWith("quality-consume-", StringComparison.Ordinal))
@@ -207,9 +233,10 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var handler = new NativeRecipeCookingProcedure(new Evidence(scenario));
         NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
         var result = Run();
-        if (minimumOverride != 0)
+        if (minimumOverride != 0 || scenario is "fake-essence" or "insufficient-essence")
         {
-            Assert.Equal(NativeCraftingPlanStatus.Ineligible, result.Status);
+            Assert.Equal(scenario == "fake-essence" ? NativeCraftingPlanStatus.Unresolved :
+                NativeCraftingPlanStatus.Ineligible, result.Status);
             Assert.Empty(result.Resources);
             Assert.Empty(result.Products);
             return;
@@ -247,7 +274,13 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var product = Assert.Single(result.Products);
         Assert.Equal(4L, product.Quantity);
         Assert.Equal(quirks, product.Quirks.Count);
-        Assert.Equal(3, Assert.Single(product.Properties).Value!.Value.GetInt32());
+        if (scenario == "derived-final-valid")
+        {
+            var nutrition = Assert.Single(product.Properties);
+            Assert.Equal("grain-source", nutrition.SourceOccurrenceId);
+            Assert.Equal(2, nutrition.Value!.Value.GetInt32());
+        }
+        else Assert.Equal(3, Assert.Single(product.Properties).Value!.Value.GetInt32());
         Assert.Equal(quirks, product.Quirks.Select(q => q.OccurrenceId).Distinct().Count());
         var receipt = Assert.Single(product.ProductionReceipts!);
         Assert.Equal(request.OperationId, receipt.OperationId);
@@ -257,12 +290,12 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Equal(product.ProductId, receipt.ProducingProductId);
         Assert.Equal(product.Quirks.Select(q => q.OccurrenceId).Order(StringComparer.Ordinal), receipt.GeneratedOccurrenceIds);
         Assert.All(product.Quirks, q => Assert.Equal(receipt.ReceiptId, q.ProducerReceiptId));
-        Assert.Equal(magical ? 1 : 0, receipt.EffectiveBoonAllowance);
+        Assert.Equal(magical ? scenario == "boundary" ? 3 : 1 : 0, receipt.EffectiveBoonAllowance);
         if (magical)
         {
             Assert.Equal(receipt.ReceiptId, Assert.Single(product.ApplicableAllowanceReceiptIds!));
             Assert.NotNull(NativeCraftingProvenance.ApplicableAllowance(product, receipt.ReceiptId, NativeRecipeCookingProcedure.ProcedureId));
-            Assert.Equal(2, receipt.Potency!.Potency);
+            Assert.Equal(scenario == "boundary" ? 4 : 2, receipt.Potency!.Potency);
             Assert.Equal(essence, receipt.Potency.Essence!.Definition);
             Assert.Equal("essence", receipt.Potency.Essence.HoldingId);
             Assert.Contains(result.Resources, u => u.HoldingId == "essence" && u.ConsumedQuantity == 1);
@@ -475,9 +508,9 @@ public sealed class NativeRecipeCookingTests : IDisposable
 
 
     [Theory]
-    [InlineData("retain-inputs", true, "discard-intermediates")]
-    [InlineData("consume-inputs", false, "discard-intermediates")]
-    [InlineData("retain-inputs", false, "preserve-intermediates")]
+    [InlineData("retain-inputs", true, "discard-intermediates", null)]
+    [InlineData("consume-inputs", false, "discard-intermediates", null)]
+    [InlineData("retain-inputs", false, "preserve-intermediates", null)]
     [InlineData("retain-inputs", false, "discard-intermediates", "retain-quality")]
     [InlineData("consume-inputs", false, "discard-intermediates", "deny-failure-quality")]
     [InlineData("consume-inputs", false, "discard-intermediates", "deny-success-quality")]
@@ -654,11 +687,11 @@ public sealed class NativeRecipeCookingTests : IDisposable
              (Scenario.StartsWith("authorize-", StringComparison.Ordinal) && checkpoint != "production" &&
               source.Allocation.Quantity == 1));
         public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario is "material-valid" or "derived-final-denied";
+            NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario is "material-valid" or "derived-final-denied" or "derived-final-valid";
         public bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => Scenario is "material-valid" or "derived-final-denied";
+            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => Scenario is "material-valid" or "derived-final-denied" or "derived-final-valid";
         public bool? MealDerivedPropertyApplicable(NativeCraftingScope scope, NativeCraftingProperty property,
-            NativeCraftingProduct destination) => (Scenario == "material-valid" ||
+            NativeCraftingProduct destination) => (Scenario is "material-valid" or "derived-final-valid" ||
                 (Scenario == "derived-final-denied" && destination.Quirks.Count == 0)) &&
                 destination.Properties.All(p => p.PropertyId != property.PropertyId);
         public bool? MealMetadataApplicable(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition destination,
