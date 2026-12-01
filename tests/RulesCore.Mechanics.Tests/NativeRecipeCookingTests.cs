@@ -123,6 +123,11 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [InlineData("portion-only-eligibility", 20, 10, 0, true, 0)]
     [InlineData("additional-boons", 20, 10, 1, true, 0)]
     [InlineData("derived-final-denied", 20, 10, 1, true, 0)]
+    [InlineData("quality-consume-authorized", 10, 15, 0, false, 0)]
+    [InlineData("quality-consume-denied", 10, 15, 0, false, 0)]
+    [InlineData("quality-consume-unknown", 10, 15, 0, false, 0)]
+    [InlineData("quality-consume-partial", 10, 15, 0, false, 0)]
+    [InlineData("quality-consume-invalid-projection", 10, 15, 0, false, 0)]
     [InlineData("pending", 20, 10, 0, false, 0)]
     [InlineData("insufficient-potency", 20, 10, 0, true, 3)]
     public void CheckedMealThroughActualFoundation(string scenario, int die, int dc, int quirks,
@@ -190,6 +195,15 @@ public sealed class NativeRecipeCookingTests : IDisposable
         if (scenario == "derived-final-denied") context = context with {
             ExistingItems = [new("grain", 0, new("grain", grain, 2, NativeCraftingProductKind.Final,
                 [new("grain-nutrition", Ref("nutrition"), "grain-source", Encode(2))], []))] };
+        if (scenario.StartsWith("quality-consume-", StringComparison.Ordinal))
+        {
+            var quantity = scenario == "quality-consume-partial" ? 3L : 2L;
+            holdings["grain"] = new("grain", grain, quantity);
+            context = context with { ExistingItems = [new("grain", 0, new("grain", grain,
+                quantity, NativeCraftingProductKind.Final, [],
+                [new("source-quality", Ref("source-flaw"), "manufacturing", "source",
+                    [new("source-effect", Ref("source-effect"), "source-quality")])]))] };
+        }
         var handler = new NativeRecipeCookingProcedure(new Evidence(scenario));
         NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
         var result = Run();
@@ -218,7 +232,9 @@ public sealed class NativeRecipeCookingTests : IDisposable
             context = context with { Inputs = (context.Inputs ?? []).Append(verified).ToArray() };
             result = Run();
         }
-        if (scenario is "portion-only-eligibility" or "derived-final-denied")
+        if (scenario is "portion-only-eligibility" or "derived-final-denied" or
+            "quality-consume-denied" or "quality-consume-unknown" or "quality-consume-partial" or
+            "quality-consume-invalid-projection")
         {
             Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
             Assert.Empty(result.Resources);
@@ -592,6 +608,17 @@ public sealed class NativeRecipeCookingTests : IDisposable
             return new(new("cooking-test", "recipe-cooking", pool, 8, 3), rules);
         }
         public bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => true;
+        public bool ValidateMaterialQuirks(NativeCraftingScope scope, NativeCraftingMaterialBinding source) =>
+            Scenario != "quality-consume-invalid-projection" &&
+            source.Product?.Quirks is { Count: 1 } quirks &&
+            quirks[0].Definition == Ref("source-flaw") &&
+            quirks[0].Properties is { Count: 1 } properties &&
+            properties[0].Definition == Ref("source-effect") &&
+            properties[0].SourceOccurrenceId == quirks[0].OccurrenceId;
+        public bool? AuthorizeQualityConsumption(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
+            string checkpoint) => Scenario == "quality-consume-unknown" ? null :
+            Scenario != "quality-consume-denied" && checkpoint == "production" &&
+            source.Allocation.RequirementId == "grain" && source.Allocation.Quantity == 2;
         public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
             NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario is "material-valid" or "derived-final-denied";
         public bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,

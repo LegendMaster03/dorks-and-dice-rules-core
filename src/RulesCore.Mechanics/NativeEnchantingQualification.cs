@@ -121,19 +121,10 @@ public sealed partial class NativeEnchantingProcedure
             {
                 var allocation = material.Allocation;
                 if (consumeQualityMaterials?.Contains(allocation.RequirementId, StringComparer.Ordinal) != true ||
-                    allocation.Quantity != product.Quantity || allocation.RetainedQuantity != 0 ||
-                    plan.Materials.Count(m => m.Allocation.MaterialId == allocation.MaterialId &&
-                        m.Allocation.ProducerInvocationId == allocation.ProducerInvocationId) != 1 ||
+                    !NativeCraftingRecipeMaterials.WholeConsumption(plan, material) ||
                     product.Quirks.Any(q => _rules.Count(r => r.Definition.Reference == q.Definition &&
                         NativeCraftingQuirks.ValidRule(r) && NativeCraftingQuirks.OccurrenceMatchesRule(q, r)) != 1))
                     return Stop("enchanting-quality-material-disposition-unresolved");
-                var exactDebit = allocation.ProducerInvocationId is { } producer
-                    ? product.ProductId == allocation.MaterialId && plan.IntermediateUses.Count(u =>
-                        u.UseId == allocation.UseId && u.InvocationId == producer &&
-                        u.ProductId == allocation.MaterialId && u.Quantity == product.Quantity) == 1
-                    : plan.Resources.Count(u => u.UseId == allocation.UseId && u.HoldingId == allocation.MaterialId &&
-                        u.ConsumedQuantity == product.Quantity && u.RetainedQuantity == 0) == 1;
-                if (!exactDebit) return Stop("enchanting-quality-material-debit-unresolved");
             }
             else if ((product.ProductionReceipts ?? []).Count == 0) continue;
             var revision = material.Allocation.ProducerInvocationId is null

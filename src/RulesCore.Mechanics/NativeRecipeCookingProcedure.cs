@@ -86,6 +86,10 @@ public interface INativeRecipeCookingEvidence
     bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
         NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => null;
     bool ValidateMaterialQuirks(NativeCraftingScope scope, NativeCraftingMaterialBinding source) => false;
+    // Independent exact recipe/checkpoint/source disposition. Ingredient
+    // qualification does not imply permission to extinguish quality.
+    bool? AuthorizeQualityConsumption(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
+        string checkpoint) => null;
     bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => null;
     NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope, NativeCraftingMaterialAllocation allocation);
 }
@@ -251,6 +255,8 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             (binding, property, quirk) => _evidence.MaterialPropertyApplicable(scope, binding, property, quirk));
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "cooking-materials-unresolved", materials.Status);
+        if (!QualityConsumptionAuthorized(scope, materials, "production"))
+            return Stop("cooking-quality-material-disposition-unresolved");
         var essenceBindings = materials.Materials.Where(m => m.Definition.DefinitionId
             .StartsWith("item.crafting-essence.", StringComparison.Ordinal)).ToArray();
         NativeCraftingEssence? essence = null;
@@ -349,6 +355,30 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             return Stop("cooking-batch-projection-unresolved");
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,
             [product], [], IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation);
+    }
+
+    private bool QualityConsumptionAuthorized(NativeCraftingScope scope,
+        NativeCraftingMaterialPlan materials, string checkpoint)
+    {
+        foreach (var material in materials.Materials.Where(m => !m.Reusable && m.Product is not null))
+        {
+            var product = material.Product!;
+            if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product))
+                return false;
+            // Ordinary prepared batch receipts are historical facts, not
+            // unique live quality. Magical essence history and generated
+            // occurrences require a separate whole-source disposition.
+            var quality = product.Quirks.Count != 0 ||
+                (product.ApplicableAllowanceReceiptIds ?? []).Count != 0 ||
+                (product.ProductionReceipts ?? []).Any(r => r.Potency?.Essence is not null ||
+                    r.GeneratedOccurrenceIds.Count != 0);
+            if (!quality) continue;
+            if (!NativeCraftingRecipeMaterials.WholeConsumption(materials, material) ||
+                (product.Quirks.Count != 0 && !_evidence.ValidateMaterialQuirks(scope, material)) ||
+                _evidence.AuthorizeQualityConsumption(scope, material, checkpoint) != true)
+                return false;
+        }
+        return true;
     }
 
     private NativeCraftingStep? QualifyMeal(NativeCraftingScope scope,

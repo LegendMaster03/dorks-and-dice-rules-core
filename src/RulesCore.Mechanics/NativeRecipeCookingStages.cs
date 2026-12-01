@@ -247,6 +247,10 @@ public sealed partial class NativeRecipeCookingProcedure
             return Stop(materials.Issue ?? "cooking-stage-materials", materials.Status);
         if (materials.Materials.Any(m => m.Definition.DefinitionId.StartsWith("item.crafting-essence.", StringComparison.Ordinal)))
             return Stop("essence-must-be-expended-at-production");
+        if ((!failed || stage.Failure!.Key == "consume-inputs") &&
+            !QualityConsumptionAuthorized(scope, materials, Key(stage.Id, op.PeriodId,
+                failed ? "failed" : "completed")))
+            return Stop("cooking-quality-material-disposition-unresolved");
         if (failed)
         {
             var attempts = new Dictionary<string, int>(progress.FailedAttempts, StringComparer.Ordinal);

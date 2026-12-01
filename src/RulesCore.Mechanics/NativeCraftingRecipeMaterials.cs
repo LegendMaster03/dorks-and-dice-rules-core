@@ -202,6 +202,27 @@ public static class NativeCraftingRecipeMaterials
             intermediates.ToArray(), bindings.ToArray());
     }
 
+    // Shared exact whole-source debit check for procedures that explicitly
+    // authorize consuming unique quality state. Not an authorization itself.
+    internal static bool WholeConsumption(NativeCraftingMaterialPlan plan, NativeCraftingMaterialBinding material)
+    {
+        if (plan.Status != NativeCraftingPlanStatus.Resolved || material.Reusable ||
+            material.Product is not { } product || !NativeCraftingQuirks.ValidProduct(product) ||
+            !NativeCraftingProvenance.Valid(product) || product.Definition != material.Definition)
+            return false;
+        var allocation = material.Allocation;
+        if (allocation.Quantity != product.Quantity || allocation.RetainedQuantity != 0 ||
+            plan.Materials.Count(m => m.Allocation.MaterialId == allocation.MaterialId &&
+                m.Allocation.ProducerInvocationId == allocation.ProducerInvocationId) != 1)
+            return false;
+        return allocation.ProducerInvocationId is { } producer
+            ? product.ProductId == allocation.MaterialId && plan.IntermediateUses.Count(u =>
+                u.UseId == allocation.UseId && u.InvocationId == producer &&
+                u.ProductId == allocation.MaterialId && u.Quantity == product.Quantity) == 1
+            : plan.Resources.Count(u => u.UseId == allocation.UseId && u.HoldingId == allocation.MaterialId &&
+                u.ConsumedQuantity == product.Quantity && u.RetainedQuantity == 0) == 1;
+    }
+
     // Structural attribution only: no quirk rule or effect interpretation.
     // A top-level mirror is an exact copy of one nested property, not another
     // candidate. Reject conflicting IDs, values, definitions or occurrence
