@@ -160,7 +160,8 @@ internal static class NativeManufacturingMaterials
     internal static bool ValidateAfterQuality(NativeCraftingScope scope,
         IReadOnlyList<NativeCraftingProduct> before, IReadOnlyList<NativeCraftingProduct> after,
         IReadOnlyList<NativeManufacturingOrdinaryTransferRule> ordinary,
-        NativeManufacturingMaterialAuthority? authority, NativeManufacturingQuirkConfiguration? configuration)
+        NativeManufacturingMaterialAuthority? authority, NativeManufacturingQuirkConfiguration? configuration,
+        bool requireInheritedHistory = true)
     {
         if (before.Count != after.Count) return false;
         for (int i = 0; i < before.Count; i++)
@@ -197,7 +198,7 @@ internal static class NativeManufacturingMaterials
                 if (rule.RequiredProperties?.Any(p => !present.Contains(p)) == true ||
                     rule.ForbiddenProperties?.Any(present.Contains) == true) return false;
             }
-            if (prior.Quirks.Count != 0 && authority?.HistoricalAllowancesValid?.Invoke(product) != true)
+            if (requireInheritedHistory && prior.Quirks.Count != 0 && authority?.HistoricalAllowancesValid?.Invoke(product) != true)
                 return false;
             var validated = NativeCraftingQuirks.Resolve(scope, product, NativeCraftingOutcomes.Checkless(),
                 configuration.Policy, configuration.Rules, "manufacturing-final-validation",
