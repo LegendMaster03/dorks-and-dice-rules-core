@@ -164,6 +164,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
             Assert.Equal(boons, product.Quirks.Count(q => q.Definition == Ref("boon")));
             Assert.Equal(flaws, product.Quirks.Count(q => q.Definition == Ref("flaw")));
             Assert.All(product.Quirks, q => Assert.Equal("manufacturing", q.OriginKind));
+            AssertProductionReceipt(product);
         }
     }
 
@@ -314,6 +315,24 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Resolved, Resolve().Status);
     }
 
+    private void AssertProductionReceipt(NativeCraftingProduct product)
+    {
+        var receipt = Assert.Single(product.ProductionReceipts!);
+        Assert.Equal(_request.OperationId, receipt.OperationId);
+        Assert.Equal("root", receipt.InvocationId);
+        Assert.Equal("manufacturing", receipt.ProcedureId);
+        Assert.Equal(_authority.Recipe.Reference, receipt.Recipe);
+        Assert.Equal(product.ProductId, receipt.ProducingProductId);
+        Assert.Equal(product.Quirks.Select(q => q.OccurrenceId).Order(StringComparer.Ordinal),
+            receipt.GeneratedOccurrenceIds);
+        Assert.All(product.Quirks, q => Assert.Equal(receipt.ReceiptId, q.ProducerReceiptId));
+        Assert.Null(receipt.Potency);
+        Assert.Empty(product.ApplicableAllowanceReceiptIds!);
+        var restored = JsonSerializer.Deserialize<NativeCraftingProduct>(JsonSerializer.Serialize(product))!;
+        Assert.True(NativeCraftingProvenance.Valid(restored));
+        Assert.Equal(receipt.ReceiptId, Assert.Single(restored.ProductionReceipts!).ReceiptId);
+    }
+
     [Fact]
     public void ChecklessBatchUsesExactAllocationAndNoActivityOrQuirk()
     {
@@ -325,6 +344,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(4L, product.Quantity);
         Assert.Equal(Ref("product"), product.Definition);
         Assert.Empty(product.Quirks);
+        AssertProductionReceipt(product);
         Assert.Null(result.NextActivity);
         Assert.Equal(NativeCraftingCompletionKind.Invocation, Assert.Single(result.Invocations).Completion);
         Assert.Equal("allocation-event", Assert.Single(result.InputEventUses!).EventId);

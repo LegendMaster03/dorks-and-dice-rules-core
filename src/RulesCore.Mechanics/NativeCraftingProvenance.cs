@@ -86,7 +86,23 @@ public static class NativeCraftingProvenance
         return receipt?.Potency is null ? null : receipt.OriginalAllowanceReceiptId ?? receipt.ReceiptId;
     }
 
-    // Called only by compiled quirk resolution after the full outcome is known.
+    // A compiled producer that does not invoke quirk resolution still
+    // records its own operation/recipe identity. This records no allowance
+    // and does not reinterpret inherited production receipts as its own.
+    internal static NativeCraftingProduct? RecordUnmodifiedProduction(
+        NativeCraftingScope scope, NativeCraftingProduct product, string procedureId,
+        string attemptId, string policyId)
+    {
+        if (scope.OperationId == Guid.Empty || !NativeCraftingQuirks.Id(procedureId) ||
+            (scope.Recipe?.ProcedureId ?? scope.Invocation.Selection.ProcedureId) != procedureId ||
+            !NativeCraftingQuirks.Id(attemptId) || !NativeCraftingQuirks.Id(policyId) ||
+            !NativeCraftingQuirks.ValidProduct(product) || !Valid(product)) return null;
+        return Record(scope, product, product.Quirks,
+            new(policyId, procedureId, "no-generation", 0, 0),
+            attemptId, null, 0, null, false);
+    }
+
+    // Called by compiled production after the full outcome is known.
     // A successful zero-quirk result still receives a receipt.
     internal static NativeCraftingProduct? Record(NativeCraftingScope scope, NativeCraftingProduct original,
         IReadOnlyList<NativeCraftingQuirkOccurrence> resolved, NativeCraftingQuirkPolicy policy,

@@ -192,6 +192,14 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Contains(batch.RequirementOutcomes!, r => r.RequirementId == "batch");
         Assert.DoesNotContain(batch.RequirementOutcomes!, r => r.RequirementId == "terminal");
         var intermediate = Assert.Single(batch.NextActivity.Intermediates);
+        var stageReceipts = new[] { Assert.Single(batch.Products), intermediate.Product }
+            .Select(p => Assert.Single(p.ProductionReceipts!)).ToArray();
+        Assert.All(stageReceipts, r => {
+            Assert.Equal(_request.OperationId, r.OperationId);
+            Assert.Equal(_authority.Recipe.Reference, r.Recipe);
+            Assert.Empty(r.GeneratedOccurrenceIds);
+        });
+        Assert.NotEqual(stageReceipts[0].ReceiptId, stageReceipts[1].ReceiptId);
         Commit(batch);
 
         Window("assemble", 5, 5);
@@ -200,7 +208,12 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Resolved, final.Status);
         Assert.Equal(NativeCraftingCompletionKind.Activity, Assert.Single(final.Invocations).Completion);
         Assert.Equal("completed", final.NextActivity!.Lifecycle);
-        Assert.Equal(Ref("finished"), Assert.Single(final.Products).Definition);
+        var finished = Assert.Single(final.Products);
+        Assert.Equal(Ref("finished"), finished.Definition);
+        var finalReceipt = Assert.Single(finished.ProductionReceipts!);
+        Assert.Equal(_request.OperationId, finalReceipt.OperationId);
+        Assert.NotEqual(stageReceipts[1].OperationId, finalReceipt.OperationId);
+        Assert.Empty(finished.ApplicableAllowanceReceiptIds!);
         Assert.Empty(final.NextActivity.Intermediates);
         Assert.Single(final.IntermediateUses!);
         Assert.Contains(final.RequirementOutcomes!, r => r.RequirementId == "terminal");

@@ -441,6 +441,8 @@ public sealed class NativeManufacturingProcedure(
                     definition.OrdinaryTransfers, materialAuthority, configuration))
                 return Fail("manufacturing-final-quality-ineligible");
         }
+        if (!NativeManufacturingQualityPlan.CompleteProvenance(scope, products))
+            return Fail("manufacturing-production-provenance-unresolved");
         return new(NativeCraftingPlanStatus.Resolved, "manufacturing-completed",
             plan.Resources, products, [], PoolSpends: poolPlan.Spends, IntermediateUses: plan.IntermediateUses,
             Completion: NativeCraftingCompletionKind.Invocation);

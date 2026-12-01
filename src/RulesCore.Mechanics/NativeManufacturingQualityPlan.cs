@@ -65,6 +65,27 @@ internal static class NativeManufacturingQualityPlan
         return new(NativeCraftingPlanStatus.Resolved, "manufacturing-checks-resolved", entries);
     }
 
+    // Checked products already have a receipt if quality generated quirks.
+    // Every other completed output still needs its own producer identity,
+    // independently of any receipts carried by transferred occurrences.
+    internal static bool CompleteProvenance(NativeCraftingScope scope,
+        List<NativeCraftingProduct> products)
+    {
+        for (var i = 0; i < products.Count; i++)
+        {
+            var product = products[i];
+            if ((product.ProductionReceipts ?? []).Any(r => r.OperationId == scope.OperationId &&
+                r.InvocationId == scope.Invocation.Id && r.ProcedureId == "manufacturing" &&
+                r.Recipe == scope.Recipe?.Reference && r.ProducingProductId == product.ProductId))
+                continue;
+            var recorded = NativeCraftingProvenance.RecordUnmodifiedProduction(scope, product,
+                "manufacturing", product.ProductId, "manufacturing.production.no-generation-v1");
+            if (recorded is null) return false;
+            products[i] = recorded;
+        }
+        return true;
+    }
+
     internal static NativeCraftingStep? Apply(NativeCraftingScope scope, Resolution resolved,
         IReadOnlyList<NativeCraftingRecipeProductDefinition> authored, List<NativeCraftingProduct> products,
         NativeManufacturingQuirkConfiguration? configuration)

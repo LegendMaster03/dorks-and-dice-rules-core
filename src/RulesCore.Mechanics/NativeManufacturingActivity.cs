@@ -560,6 +560,8 @@ internal static class NativeManufacturingActivity
                     ordinaryTransfers.Where(r => r.StageId == stage.Id).ToArray(), materialAuthority, configuration))
                 return Fail("manufacturing-final-quality-ineligible");
         }
+        if (!work.Catastrophic && !NativeManufacturingQualityPlan.CompleteProvenance(scope, products))
+            return Fail("manufacturing-production-provenance-unresolved");
         var intermediateUses = materials.IntermediateUses.ToList();
         var transfers = new List<NativeCraftingIntermediateTransfer>();
         if (work.Catastrophic && work.ActivityCompleted && scope.Invocation.Id == "root")
