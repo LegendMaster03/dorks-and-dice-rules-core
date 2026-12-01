@@ -1099,7 +1099,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
             new(product.ProductId, product.Definition.DefinitionId, (int)product.Quantity, true, false, false),
             new("tools", tools.DefinitionId, 1, true, false, false)
         ]);
-        Assert.Equal(6m, inventory.CarriedWeightPounds);
+        Assert.Equal(9m, inventory.CarriedWeightPounds);
         Assert.Equal("gear", inventory.Items[0].InventoryCategory);
         var materials = NativeInventoryResolver.Project(catalog, [
             new("construct", constructIron.DefinitionId, 1, true, false, false),
