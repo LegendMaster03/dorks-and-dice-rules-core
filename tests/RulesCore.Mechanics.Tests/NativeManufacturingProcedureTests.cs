@@ -1032,6 +1032,94 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
     }
 
+    [Fact]
+    public void CanonicalInventoryDefinitionsSurviveActualManufacturingAndProjection()
+    {
+        NativeCatalogSnapshot? catalog = null;
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            var root = Path.Combine(folder.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "items", "mundane-equipment.json")))
+            {
+                catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+                break;
+            }
+        }
+        Assert.NotNull(catalog);
+        NativeCraftingReference Canonical(string id)
+        {
+            Assert.True(catalog.TryGetById(id, out var entity));
+            return new(id, entity!.RulesetId, catalog.Fingerprint);
+        }
+        var iron = Canonical("item.iron");
+        var spike = Canonical("item.iron-spike");
+        var tools = Canonical("baseitem.smith-s-tools");
+        var constructIron = Canonical("construct-material.iron");
+        var activated = Canonical("crafting-material.activated-medium");
+        var harvested = Canonical("item.harvest-component.bone");
+        // Synthetic compatibility recipe, not an approved production quantity.
+        var recipe = new NativeCraftingRecipe(new("fixture.spike", catalog.RulesetId, catalog.Fingerprint),
+            "manufacturing", [], new Dictionary<string, JsonElement> {
+                ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+                    new("iron", 1, new(Definitions: [iron])),
+                    new("tools", 1, new(Definitions: [tools]), Reusable: true)
+                }),
+                ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+                    new("spikes", spike, 2, NativeCraftingProductKind.Final)
+                })
+            });
+        var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint, "character", 4, Guid.NewGuid(),
+            new(Definition: recipe.Reference));
+        var actor = new NativeCraftingParticipant("character", 4,
+            new(catalog.RulesetId, catalog.Fingerprint, new Dictionary<string,int>(), []),
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor");
+        var authority = new Authority(new(catalog.RulesetId, catalog.Fingerprint, "character", 4, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["character"] = actor },
+            new Dictionary<string, NativeCraftingHolding> {
+                ["iron"] = new("iron", iron, 1), ["tools"] = new("tools", tools, 1),
+                ["construct-iron"] = new("construct-iron", constructIron, 1)
+            }, new HashSet<Guid>(), [new("crafter", "character")]), recipe);
+        var framework = new NativeCraftingFramework(catalog, authority, [new NativeManufacturingProcedure()]);
+        var pending = framework.Resolve(request);
+        Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
+        var required = Assert.Single(pending.RequiredInputs);
+        authority.Context = authority.Context with { Inputs = [
+            new("root", NativeManufacturingProcedure.SelectionKey, "allocation-proof", NativeCraftingInputOrigin.VerifiedChoice,
+                NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                    new("iron", "iron-use", "iron", 1), new("tools", "tool-use", "tools", 1)
+                }), OccurrenceId: required.OccurrenceId, EventId: "allocation", Context: required.Binding!.Context)
+        ] };
+        var result = framework.Resolve(request);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("iron", Assert.Single(result.Resources).HoldingId);
+        var product = Assert.Single(result.Products);
+        Assert.Equal(spike, product.Definition);
+        Assert.Equal(2L, product.Quantity);
+        var inventory = NativeInventoryResolver.Project(catalog, [
+            new(product.ProductId, product.Definition.DefinitionId, (int)product.Quantity, true, false, false),
+            new("tools", tools.DefinitionId, 1, true, false, false)
+        ]);
+        Assert.Equal(6m, inventory.CarriedWeightPounds);
+        Assert.Equal("gear", inventory.Items[0].InventoryCategory);
+        var materials = NativeInventoryResolver.Project(catalog, [
+            new("construct", constructIron.DefinitionId, 1, true, false, false),
+            new("activated", activated.DefinitionId, 1, true, false, false),
+            new("harvested", harvested.DefinitionId, 1, true, false, false)
+        ]);
+        Assert.Null(materials.CarriedWeightPounds);
+        Assert.Equal("material", materials.Items[0].InventoryCategory);
+        Assert.Equal("material", materials.Items[1].InventoryCategory);
+        Assert.Equal("harvest-component", materials.Items[2].InventoryCategory);
+        Assert.All(materials.Items, item => Assert.Null(item.UnitWeightPounds));
+        // A Construct recipe unit is not the ordinary one-pound iron item.
+        authority.Context = authority.Context with { Inputs = [
+            authority.Context.Inputs![0] with { Value = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                new("iron", "iron-use", "construct-iron", 1), new("tools", "tool-use", "tools", 1)
+            }) }
+        ] };
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, framework.Resolve(request).Status);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
