@@ -989,6 +989,63 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(debit.UseId, retained.UseId);
     }
 
+    [Fact]
+    public void CheckedPersistentChildKeepsPhysicalQualityAndCommitsOnlyThroughParent()
+    {
+        CheckedStage(21, false);
+        SetupComposed();
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeStageDefinition[]>(
+            parameters["stages"], out var stages));
+        var stage = Assert.Single(stages!);
+        var values = new Dictionary<string, JsonElement> {
+            ["competency"] = JsonSerializer.SerializeToElement("competency.smithing"),
+            ["dc"] = JsonSerializer.SerializeToElement(21)
+        };
+        var check = new NativeCraftingRecipeCheckDefinition("physical-check", "manufacturing-check",
+            "crafter", new("competency-check", values), "production");
+        parameters["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new[] {
+            stage with { Checks = [check] }
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        _authority.Context = _authority.Context with {
+            Contributions = [new("physical", "production", "crafter", "character", "physical-proof")]
+        };
+        Assert.Equal("strength", NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, check));
+        Window("refine", 0, 2);
+        Attendance(0, 2);
+        var first = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        Assert.Empty(first.Products);
+        Commit(first);
+        Window("refine", 2, 4);
+        Attendance(2, 4);
+        Allocate([new("ore", "ore", "ore", 2)], []);
+        var pending = Resolve();
+        var input = Assert.Single(pending.RequiredInputs);
+        Assert.Equal("physical/manufacturing-check", input.Key);
+        Assert.Equal("character", input.Binding!.CharacterId);
+        Supply(pending, input, NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)));
+        pending = Resolve();
+        input = Assert.Single(pending.RequiredInputs);
+        Assert.Equal("physical/manufacturing-quirk", input.Key);
+        Supply(pending, input, JsonSerializer.SerializeToElement(1));
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        var product = Assert.Single(result.Products);
+        var quirk = Assert.Single(product.Quirks);
+        Assert.Equal("manufacturing", quirk.OriginKind);
+        Assert.Equal(Ref("flaw"), quirk.Definition);
+        Assert.Single(result.PublishedIntermediates!);
+        Assert.Equal("forging", result.NextActivity!.ProcedureId);
+        Assert.Equal("completed", result.NextActivity.Lifecycle);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+        Assert.Equal(NativeCraftingCompletionKind.Invocation,
+            result.Invocations.Single(i => i.InvocationId == "physical").Completion);
+        Commit(result);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
     private sealed class Authority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe) : INativeCraftingAuthority
     {
