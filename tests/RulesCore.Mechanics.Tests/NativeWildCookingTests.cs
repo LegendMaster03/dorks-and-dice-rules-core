@@ -70,7 +70,7 @@ public sealed class NativeWildCookingTests : IDisposable
         _cutAuthority = new(new(new(Ref("creature.fixture"), "creature-occurrence", ["creature-type.plant"], "Large",
             2, Start.AddMinutes(-20), Facts: new("5", ["piercing", "acid"],
                 [new(NativeHarvestedCharacteristicKind.Movement, "climb", 30),
-                    new(NativeHarvestedCharacteristicKind.Resistance, "acid")])), actor, _cutDefinition, "harvest-occurrence",
+                    new(NativeHarvestedCharacteristicKind.Resistance, "acid", 25)])), actor, _cutDefinition, "harvest-occurrence",
             Start.AddMinutes(-15), Start.AddMinutes(-5),
             new("harvest-check", "skill.nature", "wisdom", NativeRollMode.Normal, 12),
             "harvest-proof", true, true, false));
@@ -290,19 +290,14 @@ public sealed class NativeWildCookingTests : IDisposable
         }
         Assert.Null(NativeWildCookingCatalog.TypeBenefit(catalog, "plant"));
         Assert.Equal(0, catalog.Search("item-property.monster-meal-type-", "item-property").Total);
-        var ankheg = new NativeCraftingReference("monster.ankheg", catalog.RulesetId, catalog.Fingerprint);
-        var baseFacts = NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg);
-        Assert.NotNull(baseFacts);
-        Assert.Equal("2", baseFacts.ChallengeRating);
-        Assert.Contains(new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Movement, "walk", 30),
-            baseFacts.Characteristics!);
-        Assert.Contains(new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Movement, "burrow", 10),
-            baseFacts.Characteristics!);
-        Assert.Null(baseFacts.DamageTypes);
-        Assert.Null(baseFacts.HitDieSides);
-        Assert.Equal(2, baseFacts.ConstitutionModifier);
-        Assert.All(baseFacts.Characteristics!, c => Assert.Equal(NativeHarvestedCharacteristicKind.Movement, c.Kind));
-        Assert.Null(NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg with { Revision = "stale" }));
+        var baseProjection = new NativeCreatureProjector(catalog).Project("monster.ankheg");
+        Assert.Equal("partial", baseProjection.Status);
+        Assert.Equal("2", baseProjection.ChallengeRating);
+        Assert.Equal(30, baseProjection.Values["movement.walk"].Value);
+        Assert.Equal(10, baseProjection.Values["movement.burrow"].Value);
+        Assert.Equal(2, baseProjection.Values["ability.constitution.modifier"].Value);
+        // No automatic conversion from this partial stat-block projection to
+        // an authenticated, complete effective creature occurrence snapshot.
         var inventory = NativeInventoryResolver.Project(catalog, [
             new("cut", cut.DefinitionId, 1, true, false, false),
             new("meal", meal.Definition.DefinitionId, 3, true, false, false)
@@ -350,6 +345,36 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Equal(NativeWildCookingCatalog.TypeBenefit(_catalog, type), selected.CreatureType);
         Assert.Equal(type == "creature-type.beast" ? new NativeWildCookingBeastBenefit(2, 10, 3) : null,
             selected.BeastTemporaryHitPoints);
+    }
+
+    [Fact]
+    public void PrimeMealPreservesActualNativeResistancePercentage()
+    {
+        var chosen = new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Resistance, "acid", 25);
+        _evidence.Choices = new(["creature-type.plant"], "acid", chosen);
+        var meal = Assert.Single(Run().Products);
+        var property = Assert.Single(meal.Properties.Where(p => p.PropertyId == "wild-cooking-benefits"));
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingMealBenefits>(
+            property.Value!.Value, out var benefits));
+        Assert.Equal(chosen, benefits!.PrimeBenefit!.Characteristic);
+        _evidence.Choices = new(["creature-type.plant"], "acid", chosen with { Value = 50 });
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Run().Status);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void ResistanceSnapshotCannotDiscardOrInventMagnitude(int? magnitude)
+    {
+        var context = _cutAuthority.Context;
+        _cutAuthority.Context = context with { Source = context.Source with {
+            Facts = context.Source.Facts! with { Characteristics = [
+                new(NativeHarvestedCharacteristicKind.Resistance, "acid", magnitude)
+            ] }
+        } };
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved,
+            NativeHarvestingCuts.Resolve(_catalog, _cutRequest, _cutAuthority).Status);
     }
 
     [Fact]
