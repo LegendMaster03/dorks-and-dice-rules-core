@@ -65,10 +65,7 @@ internal static class NativeManufacturingActivity
         // through a root transfer, never a second activity or child award.
         if (stages.Length == 0 || (child && (partialBatches || stages.Any(s =>
             s.Products?.Any(p => p.Kind != NativeCraftingProductKind.Intermediate) == true))) ||
-            stages.Any(s => s.Checks is { Count: > 1 } ||
-                (s.Checks is { Count: 1 } && (s.Products is not { Count: 1 } ||
-                    s.Products[0].Quantity != 1 || s.Checks[0].InputKey != NativeManufacturingChecks.CheckKey)) ||
-                (s.Checks is not { Count: 1 } && (s.Failure is not null || s.Retry is not null)) ||
+            stages.Any(s => (s.Checks is not { Count: > 0 } && (s.Failure is not null || s.Retry is not null)) ||
                 ((s.Failure?.Key == "restart-stage") != (s.Retry?.Key == "fresh-attempt")) ||
                 (s.Work is null && s.Attendance is not null) ||
                 (s.Work is { } w && (w.ActiveLabor == 0 && w.Elapsed == 0 || s.Attendance is null)) ||
@@ -382,8 +379,8 @@ internal static class NativeManufacturingActivity
         }))));
     }
 
-    private static string CheckAttempt(WorkPlan work, string allocationEvent) =>
-        Identity("attempt", work.WindowEvent!, work.Stage!.Id, work.Stage.Checks![0].Id, allocationEvent);
+    private static string CheckAttempt(WorkPlan work, string allocationEvent, NativeCraftingRecipeCheckDefinition check) =>
+        Identity("attempt", work.WindowEvent!, work.Stage!.Id, check.Id, allocationEvent);
 
     private static NativeCraftingCompletionKind TerminalBoundary(NativeCraftingScope scope) =>
         scope.Invocation.Id == "root" ? NativeCraftingCompletionKind.Activity : NativeCraftingCompletionKind.Invocation;
@@ -422,10 +419,10 @@ internal static class NativeManufacturingActivity
 
     internal static IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope,
         NativeCraftingRecipeDefinitionPolicy policy, NativeCraftingRecipeStageDefinition[] stages, bool partialBatches,
-        NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools, string? activityAbility, bool concurrentStages)
+        NativeCraftingRecipePoolRequirement[] sessionPools, NativeManufacturingPeriodCost[] periodPools, string? activityAbility, bool concurrentStages, NativeManufacturingCheckDestination[] destinations)
     {
         var work = EvaluateWork(scope, stages, partialBatches, true, concurrentStages);
-        if (work.Status == NativeCraftingPlanStatus.Resolved && work.StageCompleted && work.Stage?.Checks is { Count: 1 })
+        if (work.Status == NativeCraftingPlanStatus.Resolved && work.StageCompleted && work.Stage?.Checks is { Count: > 0 })
         {
             var materials = DueMaterials(work);
             var pools = DuePools(work, sessionPools, periodPools);
@@ -439,12 +436,12 @@ internal static class NativeManufacturingActivity
                     return Checkpoints(scope, work with { Status = NativeCraftingPlanStatus.NeedsInput });
                 allocationEvent = input.EventId!;
             }
-            var result = NativeManufacturingChecks.Resolve(scope, policy, work.Stage.Checks[0],
-                CheckAttempt(work, allocationEvent), activityAbility, planning: true,
-                cohort: work.Window?.Cohort);
-            if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is null)
+            var result = NativeManufacturingQualityPlan.Resolve(scope, policy, work.Stage.Checks, work.Stage.Products ?? [],
+                destinations.Where(d => d.StageId == work.Stage.Id).ToArray(), c => CheckAttempt(work, allocationEvent, c),
+                activityAbility, planning: true, cohort: work.Window?.Cohort);
+            if (result.Status != NativeCraftingPlanStatus.Resolved)
                 return Checkpoints(scope, work with { Status = result.Status });
-            work = ApplyOutcome(scope, work, result.Outcome);
+            if (result.Catastrophic) work = ApplyOutcome(scope, work, result.Entries.Last().Result.Outcome!);
         }
         return Checkpoints(scope, work);
     }
@@ -453,7 +450,7 @@ internal static class NativeManufacturingActivity
         NativeCraftingRecipeStageDefinition[] stages, bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools,
         NativeManufacturingPeriodCost[] periodPools, string? activityAbility, Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration,
         bool concurrentStages, NativeManufacturingOrdinaryTransferRule[] ordinaryTransfers,
-        NativeManufacturingMaterialAuthority? materialAuthority)
+        NativeManufacturingMaterialAuthority? materialAuthority, NativeManufacturingCheckDestination[] destinations)
     {
         NativeCraftingStep Fail(string issue, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(status, issue, [], [], []);
@@ -512,17 +509,16 @@ internal static class NativeManufacturingActivity
                 allocations.Pools.Select(a => a with { UseId = Identity("pool", input.EventId!, a.UseId) }).ToArray());
             if (pools.Status != NativeCraftingPlanStatus.Resolved) return Fail(pools.Issue ?? "manufacturing-pools-unresolved", pools.Status);
         }
-        NativeManufacturingChecks.Result? checkResult = null;
-        string? attempt = null;
-        if (work.StageCompleted && stage.Checks is { Count: 1 })
+        NativeManufacturingQualityPlan.Resolution? qualityPlan = null;
+        if (work.StageCompleted && stage.Checks is { Count: > 0 })
         {
-            attempt = CheckAttempt(work, allocationEvent);
-            checkResult = NativeManufacturingChecks.Resolve(scope, policy, stage.Checks[0], attempt, activityAbility, cohort: work.Window?.Cohort);
-            if (checkResult.Status == NativeCraftingPlanStatus.NeedsInput)
-                return Pending(checkResult.Reason, checkResult.Inputs ?? []);
-            if (checkResult.Status != NativeCraftingPlanStatus.Resolved || checkResult.Outcome is null)
-                return Fail(checkResult.Reason);
-            work = ApplyOutcome(scope, work, checkResult.Outcome);
+            qualityPlan = NativeManufacturingQualityPlan.Resolve(scope, policy, stage.Checks, stage.Products ?? [],
+                destinations.Where(d => d.StageId == stage.Id).ToArray(), c => CheckAttempt(work, allocationEvent, c),
+                activityAbility, cohort: work.Window?.Cohort);
+            if (qualityPlan.Status == NativeCraftingPlanStatus.NeedsInput)
+                return Pending(qualityPlan.Reason, qualityPlan.Inputs ?? []);
+            if (qualityPlan.Status != NativeCraftingPlanStatus.Resolved) return Fail(qualityPlan.Reason);
+            if (qualityPlan.Catastrophic) work = ApplyOutcome(scope, work, qualityPlan.Entries.Last().Result.Outcome!);
             progress = work.Progress!;
         }
         var requirements = NativeCraftingRecipeRequirements.EvaluateDue(scope,
@@ -537,11 +533,12 @@ internal static class NativeManufacturingActivity
             {
                 var product = NativeManufacturingProductDerivations.Build(scope, policy, authored,
                     Identity("product", eventId, stage.Id, authored.Id), allocationEvent, materials,
-                    checkResult?.Outcome, attempt);
+                    qualityPlan?.SingleOutcome(authored.Id)?.Result.Outcome,
+                    qualityPlan?.SingleOutcome(authored.Id)?.Attempt);
                 if (product is null) return Fail("manufacturing-stage-product-unresolved");
                 products.Add(product);
             }
-        var configuration = checkResult is not null || stage.QuirkPropagation is { Count: > 0 }
+        var configuration = qualityPlan is not null || stage.QuirkPropagation is { Count: > 0 }
             ? verifiedQuirkConfiguration?.Invoke(scope) : null;
         IReadOnlyList<NativeCraftingProduct>? projectedProducts = null;
         if (work.StageCompleted && !work.Catastrophic)
@@ -554,9 +551,9 @@ internal static class NativeManufacturingActivity
             projectedProducts = projected;
             products = projected.ToList();
         }
-        if (!work.Catastrophic && checkResult is not null)
+        if (!work.Catastrophic && qualityPlan is not null)
         {
-            if (NativeManufacturingChecks.ApplyQuality(scope, products, checkResult, attempt!, _ => configuration) is { } quality)
+            if (NativeManufacturingQualityPlan.Apply(scope, qualityPlan, stage.Products ?? [], products, configuration) is { } quality)
                 return quality;
             if (projectedProducts is null || !NativeManufacturingMaterials.ValidateAfterQuality(scope, projectedProducts, products,
                     ordinaryTransfers.Where(r => r.StageId == stage.Id).ToArray(), materialAuthority, configuration))
