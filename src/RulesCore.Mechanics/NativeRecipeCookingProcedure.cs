@@ -331,6 +331,18 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             return new(resolved.Status == NativeCraftingPlanStatus.Resolved
                 ? NativeCraftingPlanStatus.Unresolved : resolved.Status, resolved.Reason,
                 [], [], resolved.RequiredInputs);
+        // Derived batch properties must remain eligible after generated quirks.
+        // Keep individual portion metadata and the evaluated property itself
+        // out of the eligibility projection.
+        foreach (var definition in (products[0].Properties ?? [])
+            .Where(p => p.Derivation.Key == "material-property"))
+        {
+            var property = resolved.Product.Properties.SingleOrDefault(p => p.PropertyId == definition.Id);
+            if (property is null || _evidence.MealDerivedPropertyApplicable(scope, property,
+                resolved.Product with { Properties = resolved.Product.Properties
+                    .Where(p => p.PropertyId != property.PropertyId).ToArray() }) != true)
+                return Stop("cooking-final-derived-property-unresolved");
+        }
         product = resolved.Product with { Properties = [.. resolved.Product.Properties, .. individual] };
         if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product) ||
             NativeMealPortions.PropertiesFor(product, 0) is null)

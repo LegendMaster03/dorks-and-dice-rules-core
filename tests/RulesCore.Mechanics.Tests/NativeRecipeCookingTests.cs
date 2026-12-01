@@ -122,6 +122,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [InlineData("magical-zero-quirks", 5, 10, 0, true, 0)]
     [InlineData("portion-only-eligibility", 20, 10, 0, true, 0)]
     [InlineData("additional-boons", 20, 10, 1, true, 0)]
+    [InlineData("derived-final-denied", 20, 10, 1, true, 0)]
     [InlineData("pending", 20, 10, 0, false, 0)]
     [InlineData("insufficient-potency", 20, 10, 0, true, 3)]
     public void CheckedMealThroughActualFoundation(string scenario, int die, int dc, int quirks,
@@ -173,6 +174,11 @@ public sealed class NativeRecipeCookingTests : IDisposable
                     [new("creator", Ref("creator-level"), new("creator-level")),
                      new("garnish", Ref("garnish"), new("portion-value", new Dictionary<string, JsonElement> {
                          ["index"] = Encode(0), ["value"] = Encode(new { kind = "herb" }) }))]) });
+        if (scenario == "derived-final-denied") parameters["products"] = Encode(
+            new NativeCraftingRecipeProductDefinition[] {
+                new("meal", Ref("meal"), 4, NativeCraftingProductKind.Final,
+                    [new("nutrition", Ref("nutrition"), new("material-property", new Dictionary<string, JsonElement> {
+                        ["useId"] = Encode("consume-grain"), ["propertyId"] = Encode("grain-nutrition") }))]) });
         if (magical) parameters["magic"] = Encode(new NativeRecipeCookingMagic("rare", "essence",
             minimumOverride == 0 ? 2 : minimumOverride));
         var definition = new NativeCraftingRecipe(recipe, NativeRecipeCookingProcedure.ProcedureId, [], parameters);
@@ -181,6 +187,9 @@ public sealed class NativeRecipeCookingTests : IDisposable
             [new("cook", "character")], Configuration: new Dictionary<string, JsonElement> {
                 ["allocations"] = Encode(allocations.ToArray()), ["batchId"] = Encode(Guid.NewGuid().ToString("D"))
             });
+        if (scenario == "derived-final-denied") context = context with {
+            ExistingItems = [new("grain", 0, new("grain", grain, 2, NativeCraftingProductKind.Final,
+                [new("grain-nutrition", Ref("nutrition"), "grain-source", Encode(2))], []))] };
         var handler = new NativeRecipeCookingProcedure(new Evidence(scenario));
         NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
         var result = Run();
@@ -209,7 +218,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
             context = context with { Inputs = (context.Inputs ?? []).Append(verified).ToArray() };
             result = Run();
         }
-        if (scenario == "portion-only-eligibility")
+        if (scenario is "portion-only-eligibility" or "derived-final-denied")
         {
             Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
             Assert.Empty(result.Resources);
@@ -584,11 +593,12 @@ public sealed class NativeRecipeCookingTests : IDisposable
         }
         public bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => true;
         public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario == "material-valid";
+            NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario is "material-valid" or "derived-final-denied";
         public bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => Scenario == "material-valid";
+            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => Scenario is "material-valid" or "derived-final-denied";
         public bool? MealDerivedPropertyApplicable(NativeCraftingScope scope, NativeCraftingProperty property,
-            NativeCraftingProduct destination) => Scenario == "material-valid" &&
+            NativeCraftingProduct destination) => (Scenario == "material-valid" ||
+                (Scenario == "derived-final-denied" && destination.Quirks.Count == 0)) &&
                 destination.Properties.All(p => p.PropertyId != property.PropertyId);
         public bool? MealMetadataApplicable(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition destination,
             NativeCraftingProperty property) => Scenario is "material-valid" or "portion-only-eligibility";
