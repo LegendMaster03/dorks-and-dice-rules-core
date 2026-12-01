@@ -12,12 +12,14 @@ public sealed record NativeForgingOperation(string Action, NativeEnchantingWorkO
 public sealed record NativeForgingProgress(string Ability, string CastingContextId,
     NativeManufacturingComposedState? PhysicalChild, string? PhysicalProductId,
     [property: JsonPropertyName(NativeEnchantingProcedure.EnchantingChildrenKey)]
-    IReadOnlyDictionary<string, NativeEnchantingChildState> EnchantingChildren);
+    IReadOnlyDictionary<string, NativeEnchantingChildState> EnchantingChildren,
+    long? MagicFirstStart = null);
 
 /// <summary>Singular native Forging. Children own checks, qualification, resource
 /// costs and quality; this root owns composition, progress and publication.
-/// A single timed child may be composed with an immediate child. Concurrent
-/// timed/timed scheduling requires its own verified cross-child work policy.</summary>
+/// Timed children advance against their own verified work windows with a
+/// common start; terminal magic waits for actual physical stock. No additive
+/// duration or second clock is invented by the composing root.</summary>
 public sealed class NativeForgingProcedure : INativeCraftingProcedure
 {
     private const string Physical = "physical";
@@ -36,6 +38,7 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
         NativeCraftingReference Product, bool PhysicalTimed, bool MagicTimed, NativeForgingOperation? Work)
     {
         public bool Persistent => PhysicalTimed || MagicTimed;
+        public bool Concurrent => PhysicalTimed && MagicTimed;
     }
 
     private Config? Configuration(NativeCraftingScope scope)
@@ -71,7 +74,6 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
             magic.Transformation.CatastrophicDestroysTarget || magic.AllowAbandonment) return null;
         var physicalTimed = physical.Parameters.TryGetValue("stages", out var stagesValue);
         var magicTimed = magic.Stages is { Count: > 0 };
-        if (physicalTimed && magicTimed) return null;
         IReadOnlyList<NativeCraftingRecipeProductDefinition>? products;
         IReadOnlyList<NativeCraftingRecipeCheckDefinition>? checks;
         if (physicalTimed)
@@ -137,19 +139,34 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                 physical.ActivityId != scope.Context.ActivityId || physical.InvocationId != Physical ||
                 physical.Recipe != config.Profile.Manufacturing || physical.Fingerprint != scope.Context.Fingerprint ||
                 physical.RootRevision > prior.Revision)) ||
-            config.PhysicalTimed != (saved.PhysicalChild is not null)) return null;
+            (!config.Concurrent && config.PhysicalTimed != (saved.PhysicalChild is not null)) ||
+            saved.EnchantingChildren.Any(p => !config.MagicTimed || p.Key != Magic ||
+                p.Value is null || p.Value.Closed || p.Value.Recipe != config.Profile.Enchanting ||
+                p.Value.InvocationId != Magic || p.Value.Progress is null)) return null;
+        if (config.Concurrent)
+        {
+            var magical = saved.EnchantingChildren.GetValueOrDefault(Magic);
+            if ((magical is null) != (saved.MagicFirstStart is null) ||
+                (magical is not null && (saved.MagicFirstStart is null or < 0 ||
+                    magical.Progress.Cursor is null || magical.Progress.Cursor <= saved.MagicFirstStart)) ||
+                (saved.PhysicalChild?.Progress?.FirstStart is long physicalStart &&
+                    saved.MagicFirstStart is long magicalStart && physicalStart != magicalStart))
+                return null;
+        }
+        else if (saved.MagicFirstStart is not null) return null;
         if (saved.PhysicalProductId is null)
         {
-            if (scope.Intermediates.Count != 0 || saved.EnchantingChildren.Count != 0 ||
-                saved.PhysicalChild is not { Lifecycle: "working" } child ||
-                child.RootRevision != prior.Revision) return null;
+            if (scope.Intermediates.Count != 0 ||
+                (saved.PhysicalChild is not null && saved.PhysicalChild.Lifecycle != "working") ||
+                (config.Concurrent
+                    ? saved.PhysicalChild is null && saved.EnchantingChildren.Count == 0
+                    : saved.EnchantingChildren.Count != 0 ||
+                        saved.PhysicalChild is not { RootRevision: var revision } || revision != prior.Revision))
+                return null;
         }
         else if (scope.Intermediates.Count != 1 ||
             !MatchesSource(scope.Intermediates[0], config, saved.PhysicalProductId) ||
-            (config.PhysicalTimed && saved.PhysicalChild?.Lifecycle != "completed") ||
-            saved.EnchantingChildren.Any(p => !config.MagicTimed || p.Key != Magic ||
-                p.Value is null || p.Value.Closed || p.Value.Recipe != config.Profile.Enchanting ||
-                p.Value.InvocationId != Magic)) return null;
+            (config.PhysicalTimed && saved.PhysicalChild?.Lifecycle != "completed")) return null;
         return saved;
     }
 
@@ -209,15 +226,22 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                     scope.Intermediates[0]);
         }
 
-        if (state.PhysicalProductId is null)
+        var magicOperation = config.Work?.MagicWork;
+        var advanceConcurrentMagic = config.Concurrent && magicOperation is not null;
+        if (state.PhysicalProductId is null && !advanceConcurrentMagic)
         {
-            if (config.Work?.MagicWork is not null) return Stop("forging-magic-work-before-physical-product");
+            if (magicOperation is not null) return Stop("forging-magic-work-before-physical-product");
             IReadOnlyDictionary<string, JsonElement>? parameters = null;
             if (config.PhysicalTimed)
             {
                 if (scope.Context.ActivityId is not { } activity) return Stop("forging-activity-required");
-                var childState = state.PhysicalChild ?? NativeManufacturingComposedState.Begin(
-                    activity, Physical, config.Profile.Manufacturing, scope.Context.Fingerprint);
+                var revision = scope.Context.Activity?.Revision ?? -1;
+                // Only verified saved root progress is rebased when an intervening
+                // magical operation advanced the root revision, never client state.
+                var childState = state.PhysicalChild is { } saved
+                    ? saved with { RootRevision = revision }
+                    : NativeManufacturingComposedState.Begin(activity, Physical,
+                        config.Profile.Manufacturing, scope.Context.Fingerprint, revision);
                 parameters = new Dictionary<string, JsonElement> {
                     ["composed-state"] = NativeCraftingRecipeDefinitionCodec.Encode(childState)
                 };
@@ -231,6 +255,9 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                     next is null || next.InvocationId != Physical || next.Recipe != config.Profile.Manufacturing ||
                     next.RootRevision != (scope.Context.Activity?.Revision ?? -1) + 1)
                     return Stop("forging-physical-progress-unresolved");
+                if (config.Concurrent && state.MagicFirstStart is long magicalStart &&
+                    next.Progress?.FirstStart != magicalStart)
+                    return Stop("forging-concurrent-start-mismatch");
                 state = state with { PhysicalChild = next };
                 if (next.Lifecycle == "working" && scope.Intermediates.Count == 0 && physical.Products.Count == 0)
                     return Working(physical.Outcome, state);
@@ -238,7 +265,8 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                     return Stop("forging-physical-progress-unresolved");
             }
             if (physical.Outcome == "manufacturing-catastrophic-failure")
-                return config.Profile.CommitPhysicalFailureWithoutMagic && scope.Intermediates.Count == 0 &&
+                return config.Profile.CommitPhysicalFailureWithoutMagic &&
+                    state.EnchantingChildren.Count == 0 && scope.Intermediates.Count == 0 &&
                     physical.Products.Count == 0
                     ? Finish("catastrophic-physical", "failed", state)
                     : Stop("forging-physical-failure-disposition-unresolved");
@@ -249,12 +277,23 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
             state = state with { PhysicalProductId = physical.Products[0].ProductId };
             if (config.Persistent) return Working("forging-physical-completed", state);
         }
-        if (scope.Intermediates.Count != 1 ||
-            !MatchesSource(scope.Intermediates[0], config, state.PhysicalProductId))
+        NativeCraftingIntermediate? source = null;
+        if (state.PhysicalProductId is { } physicalId)
+        {
+            if (scope.Intermediates.Count != 1 ||
+                !MatchesSource(scope.Intermediates[0], config, physicalId))
+                return Stop("forging-physical-product-unresolved");
+            source = scope.Intermediates[0];
+        }
+        else if (!advanceConcurrentMagic || magicOperation?.StageId is null || scope.Intermediates.Count != 0)
             return Stop("forging-physical-product-unresolved");
-        var source = scope.Intermediates[0];
+        if (config.Concurrent && magicOperation is { StageId: not null } magicWindow &&
+            state.MagicFirstStart is null &&
+            state.PhysicalChild?.Progress?.FirstStart is long physicalStart && magicWindow.Start != physicalStart)
+            return Stop("forging-concurrent-start-mismatch");
         var selection = config.Selection with {
-            ProvisionalTarget = new(source.InvocationId, source.Product.ProductId)
+            ProvisionalTarget = new(Physical, source?.Product.ProductId,
+                config.Concurrent ? config.Profile.Manufacturing : null)
         };
         var magicParameters = new Dictionary<string, JsonElement> {
             ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
@@ -273,13 +312,18 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
                 !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingChildState>(childProgress, out var child) ||
                 child is null || child.InvocationId != Magic || child.Recipe != config.Profile.Enchanting)
                 return Stop("forging-magic-progress-unresolved");
-            state = state with { EnchantingChildren = new Dictionary<string, NativeEnchantingChildState> { [Magic] = child } };
+            state = state with {
+                EnchantingChildren = new Dictionary<string, NativeEnchantingChildState> { [Magic] = child },
+                MagicFirstStart = config.Concurrent ? state.MagicFirstStart ?? magicOperation!.Start : null
+            };
             if (!child.Closed)
                 return magic.Completion is NativeCraftingCompletionKind.Operation or NativeCraftingCompletionKind.Stage &&
                     magic.IntermediateChanges?.Count is null or 0 && magic.Products.Count == 0 &&
-                    scope.Intermediates.Count == 1 && MatchesSource(scope.Intermediates[0], config, source.Product.ProductId)
+                    (source is null ? scope.Intermediates.Count == 0 :
+                        scope.Intermediates.Count == 1 && MatchesSource(scope.Intermediates[0], config, source.Product.ProductId))
                     ? Working(magic.Outcome, state) : Stop("forging-magic-progress-unresolved");
         }
+        if (source is null) return Stop("forging-physical-product-unresolved");
         if (magic.Outcome == "catastrophic" && (magic.IntermediateChanges?.Count ?? 0) == 0)
             return config.Profile.FailedMagic is { } disposition
                 ? DisposePhysical(disposition, "catastrophic-magic", "failed", state, source)

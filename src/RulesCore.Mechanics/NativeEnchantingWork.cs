@@ -112,7 +112,11 @@ public sealed partial class NativeEnchantingProcedure
         // target is exact and stable for a staged Forging child.
         var identity = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             selection.ProvisionalTarget is null ? (object)identityState :
-                new { identityState, selection.ProvisionalTarget })));
+                selection.ProvisionalTarget.PlannedProducerRecipe is null
+                    ? new { identityState, selection.ProvisionalTarget }
+                    : new { identityState, selection.ProvisionalTarget.ProducerInvocationId,
+                        selection.ProvisionalTarget.PlannedProducerRecipe,
+                        targetDefinition = profile.Transformation!.TargetDefinition })));
         NativeEnchantingProgress Initial() => new(identity, [],
             new Dictionary<string, NativeCraftingWorkAmount>(), [], null);
         var saved = scope.Context.Activity;
@@ -435,7 +439,8 @@ public sealed partial class NativeEnchantingProcedure
                 m.Allocation.MaterialId == target.HoldingId) ||
              (selection.ProvisionalTarget is { } provisional &&
                 m.Allocation.ProducerInvocationId == provisional.ProducerInvocationId &&
-                m.Allocation.MaterialId == provisional.ProductId) ||
+                (provisional.PlannedProducerRecipe is not null ||
+                    m.Allocation.MaterialId == provisional.ProductId)) ||
              (m.Product is { } source && source.Properties.Count != 0))))
             return Stop("enchanting-stage-material-disposition-unresolved");
         var disposition = ResolveMaterialHistoryDisposition(scope, material, "period-" + op.PeriodId);

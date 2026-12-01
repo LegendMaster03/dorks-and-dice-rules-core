@@ -30,7 +30,11 @@ public sealed record NativeEnchantingTransformationProfile(
 public sealed record NativeEnchantingTarget(string HoldingId, long Revision,
     IReadOnlyList<string> ReplaceOccurrences, string? AllowanceReceiptId = null,
     IReadOnlyList<string>? ReplacePropertyIds = null);
-public sealed record NativeEnchantingIntermediateTarget(string ProducerInvocationId, string ProductId);
+// A timed Forging child may pin the exact planned producer recipe while
+// the physical object is still being manufactured. Terminal production
+// always requires the actual product ID in addition to the producer pin.
+public sealed record NativeEnchantingIntermediateTarget(string ProducerInvocationId, string? ProductId,
+    NativeCraftingReference? PlannedProducerRecipe = null);
 public sealed record NativeEnchantingCreatorSpellValues(int SaveDc, int AttackModifier);
 public sealed record NativeEnchantingSelection(
     IReadOnlyList<NativeCraftingMaterialAllocation> Materials,
@@ -166,7 +170,11 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             (selection.ProvisionalTarget is { } provisional && (selection.Target is not null ||
                 scope.Invocation.Id == "root" || scope.Invocation.Substitutions?.GetValueOrDefault(Capability) != "forging" ||
                 scope.Configuration?.ContainsKey("selection") != true ||
-                !Id(provisional.ProducerInvocationId) || !Id(provisional.ProductId) ||
+                !Id(provisional.ProducerInvocationId) ||
+                (provisional.ProductId is not null && !Id(provisional.ProductId)) ||
+                (provisional.PlannedProducerRecipe is null && !Id(provisional.ProductId)) ||
+                (provisional.PlannedProducerRecipe is { } producer &&
+                    !NativeCraftingQuirks.ValidReference(producer)) ||
                 profile.Transformation?.Kind != NativeCraftingQuirkTransformation.AuthorizedAddition ||
                 profile.Transformation.ReplaceOrdinaryProperties is not null ||
                 profile.Transformation.CatastrophicDestroysTarget)) ||
@@ -183,6 +191,9 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         if (resolved.Values.TryGetValue("work", out var value) &&
             !NativeCraftingRecipeDefinitionCodec.TryRead(value, out work)) return null;
         if ((profile.Stages is { Count: > 0 }) != (work is not null)) return null;
+        if (selection.ProvisionalTarget is { } provisionalTarget &&
+            ((provisionalTarget.PlannedProducerRecipe is not null && work is null) ||
+             (provisionalTarget.ProductId is null && work?.StageId is null))) return null;
         if (work?.Abandon == true && (!profile.AllowAbandonment || scope.Invocation.Id != "root" ||
             scope.Context.Activity is not { Lifecycle: "working" } ||
             scope.Configuration?.ContainsKey("work") != true)) return null;
@@ -315,6 +326,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 i.InvocationId == selectedIntermediate.ProducerInvocationId &&
                 i.Product.ProductId == selectedIntermediate.ProductId);
             if (provisionalTarget is null || provisionalTarget.ProcedureId != "manufacturing" ||
+                (selectedIntermediate.PlannedProducerRecipe is { } producer &&
+                    provisionalTarget.Definition != producer) ||
                 provisionalTarget.Product.Definition != p.Transformation!.TargetDefinition ||
                 provisionalTarget.Product.Quantity != 1 ||
                 provisionalTarget.Product.Kind != NativeCraftingProductKind.Intermediate ||
