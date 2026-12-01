@@ -391,7 +391,8 @@ internal static class NativeManufacturingActivity
                 allocationEvent = input.EventId!;
             }
             var result = NativeManufacturingChecks.Resolve(scope, policy, work.Stage.Checks[0],
-                CheckAttempt(work, allocationEvent), activityAbility, planning: true);
+                CheckAttempt(work, allocationEvent), activityAbility, planning: true,
+                cohort: work.Window?.Cohort);
             if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is null)
                 return Checkpoints(scope, work with { Status = result.Status });
             work = ApplyOutcome(work, result.Outcome);
@@ -469,7 +470,7 @@ internal static class NativeManufacturingActivity
         if (work.StageCompleted && stage.Checks is { Count: 1 })
         {
             attempt = CheckAttempt(work, allocationEvent);
-            checkResult = NativeManufacturingChecks.Resolve(scope, policy, stage.Checks[0], attempt, activityAbility);
+            checkResult = NativeManufacturingChecks.Resolve(scope, policy, stage.Checks[0], attempt, activityAbility, cohort: work.Window?.Cohort);
             if (checkResult.Status == NativeCraftingPlanStatus.NeedsInput)
                 return Pending(checkResult.Reason, checkResult.Inputs ?? []);
             if (checkResult.Status != NativeCraftingPlanStatus.Resolved || checkResult.Outcome is null)
