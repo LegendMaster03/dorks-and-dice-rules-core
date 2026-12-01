@@ -807,6 +807,103 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Empty(result.ItemChanges!);
     }
 
+    private void RelicRecipe(bool consume, bool magical = false, string provenance = "site-a")
+    {
+        var fragment = Ref(magical ? "magic-fragment" : "relic-fragment");
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("fragments", 2, new(Definitions: [fragment], ProvenanceIds: ["site-a"]))
+        });
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("restored", Ref("relic"), 1, NativeCraftingProductKind.Final)
+        });
+        values["relic"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingRelicDefinition(
+            "site-a", magical, 2, [fragment], "method", "knowledge", "facility", ConsumeFragmentsOnFailure: consume));
+        if (magical) values["rarity"] = JsonSerializer.SerializeToElement("Uncommon");
+        var gates = new List<NativeCraftingRequirement> {
+            new("method", new("competency", "competency.smithing", "crafter", MinimumRanks: 1)),
+            new("knowledge", new("recipe-knowledge", "recipe", "crafter")),
+            new("facility", new("facility", "workshop", "crafter"))
+        };
+        if (magical) gates.Add(new("rarity", new("magical-rarity", "competency.smithing", "crafter")));
+        _authority.Recipe = _authority.Recipe with { Parameters = values, Requirements = gates };
+        _authority.Context = _authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["fragment"] = new("fragment", fragment, 3) }
+        };
+        _knowledge = [new("character", 4, Ref("recipe"), "knowledge-proof")];
+        _materialAuthority = new(Facts: a => new(a.MaterialId, a.ProducerInvocationId, fragment, "provenance-proof",
+            ProvenanceIds: [provenance]));
+        Supply(Resolve(), "manufacturing-qualification", JsonSerializer.SerializeToElement(true), "workshop-access");
+        Supply(Resolve(), NativeManufacturingProcedure.SelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                new("fragments", "allocation", "fragment", 2)
+            }), "fragments-selected", NativeCraftingInputOrigin.VerifiedChoice);
+    }
+
+    [Theory]
+    [InlineData(false, 0, 14, false)]
+    [InlineData(false, 0, 14, true)]
+    [InlineData(true, 1, 15, false)]
+    public void OrdinaryRelicUsesVerifiedHistoryAndAuthoredFailureDisposition(
+        bool previouslyFailed, int additional, int check, bool consume)
+    {
+        RelicRecipe(consume);
+        Supply(Resolve(), "manufacturing-relic-history",
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingRelicHistory(previouslyFailed, additional)),
+            "history-proof");
+        Supply(Resolve(), "manufacturing-relic-history-check", JsonSerializer.SerializeToElement(check), "history-check");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        if (check >= 15)
+        {
+            Assert.Equal(Ref("relic"), Assert.Single(result.Products).Definition);
+            Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+            Assert.Empty(Assert.Single(result.Products).Quirks);
+        }
+        else
+        {
+            Assert.Equal("manufacturing-relic-history-failed", result.Outcome);
+            Assert.Empty(result.Products);
+            if (consume) Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+            else Assert.Empty(result.Resources);
+            Assert.Contains(result.InputEventUses!, e => e.EventId == "history-check");
+        }
+    }
+
+    [Fact]
+    public void FailedRelicAttemptCannotRetryWithOnlyOldFragments()
+    {
+        RelicRecipe(false);
+        Supply(Resolve(), "manufacturing-relic-history",
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingRelicHistory(true, 0)), "history-proof");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, result.Status);
+        Assert.Empty(result.RequiredInputs);
+        Assert.Empty(result.Resources);
+        Assert.Empty(result.Products);
+    }
+
+    [Fact]
+    public void WrongRelicOriginCannotQualifyEvenWhenDefinitionMatches()
+    {
+        RelicRecipe(false, provenance: "other-site");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, result.Status);
+        Assert.Empty(result.Products);
+        Assert.Empty(result.Resources);
+    }
+
+    [Fact]
+    public void MagicalRelicUsesExplicitRarityAndMatchingFragmentsWithoutHistoryRoll()
+    {
+        RelicRecipe(false, magical: true);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal(Ref("relic"), Assert.Single(result.Products).Definition);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+        Assert.DoesNotContain(result.ConsumedInputs!, i => i.Key == "manufacturing-relic-history-check");
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
