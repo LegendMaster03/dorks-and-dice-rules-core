@@ -11,7 +11,12 @@ public sealed record NativeEnchantingStage(string Id, IReadOnlyList<string> Depe
     NativeCraftingWorkTarget Work, IReadOnlyList<NativeCraftingRecipePoolRequirement> PeriodPools,
     NativeEnchantingCheckProfile? Check = null, bool RequireContinuousAttendance = false,
     IReadOnlyList<NativeCraftingMaterialRequirement>? PeriodMaterials = null,
-    IReadOnlyList<NativeCraftingMaterialRequirement>? CompletionMaterials = null);
+    IReadOnlyList<NativeCraftingMaterialRequirement>? CompletionMaterials = null,
+    NativeEnchantingWorkerParticipation? Workers = null);
+
+// Opt-in auxiliary workers. Each selected worker requires independently
+// verified stage qualification and attendance, not universal spellcasting.
+public sealed record NativeEnchantingWorkerParticipation(int MinimumConcurrentParticipants = 1);
 
 /// <summary>Authorized operation selection, not evidence of time or casting.
 /// A null stage selects terminal publication after all stages are complete.</summary>
@@ -34,13 +39,17 @@ public sealed partial class NativeEnchantingProcedure
     public const string EnchantingChildrenKey = "enchantingChildren";
     private const string Window = "enchanting-window";
     private const string Attendance = "enchanting-attendance";
+    private const string WorkerRole = "worker";
+    private const string WorkerQualification = "enchanting-worker-qualification";
 
     private bool ValidStages(IReadOnlyList<NativeEnchantingStage>? stages)
     {
         if (stages is null || stages.Count == 0) return true;
         if (stages.Count > 32 || stages.Any(s => s is null || !Id(s.Id) || s.Id.Length > 64 ||
             s.Dependencies is null || s.Work is null || s.Work.ActiveLabor < 0 || s.Work.Elapsed < 0 ||
-            (s.Work.ActiveLabor == 0 && s.Work.Elapsed == 0) || s.Work.AllowsCombinedLabor ||
+            (s.Work.ActiveLabor == 0 && s.Work.Elapsed == 0) ||
+            (s.Work.AllowsCombinedLabor && s.Workers is null) ||
+            (s.Workers is { } workers && workers.MinimumConcurrentParticipants is < 1 or > 128) ||
             s.PeriodPools is null || !ProductPolicy().ValidatePools(s.PeriodPools) ||
             !NativeCraftingRecipeMaterials.ValidateRequirements([.. (s.PeriodMaterials ?? []), .. (s.CompletionMaterials ?? [])]) ||
             (s.PeriodMaterials ?? []).Concat(s.CompletionMaterials ?? []).Any(m => m.RetainedQuantity != 0) ||
@@ -204,9 +213,15 @@ public sealed partial class NativeEnchantingProcedure
         NativeEnchantingStage stage, NativeEnchantingWorkOperation op, NativeEnchantingProgress progress, bool planning)
     {
         var previous = progress.Work.GetValueOrDefault(stage.Id) ?? new NativeCraftingWorkAmount(0, 0);
-        var policy = new NativeCraftingRecipeAttendancePolicy(Role, RequireContinuous: stage.RequireContinuousAttendance);
-        var actor = scope.ParticipantsForRole(Role).Single();
-        var cohort = new[] { new NativeCraftingRecipeAttendanceActor(actor.CharacterId, "attendance-" + op.PeriodId) };
+        var role = stage.Workers is null ? Role : WorkerRole;
+        var policy = new NativeCraftingRecipeAttendancePolicy(role,
+            stage.Workers?.MinimumConcurrentParticipants ?? 1, stage.RequireContinuousAttendance);
+        var actors = scope.ParticipantsForRole(role);
+        if (actors.Count < policy.MinimumConcurrentParticipants || actors.Count > 128)
+            return new(NativeCraftingPlanStatus.Unresolved, null, null, [], "enchanting-worker-cohort-unavailable");
+        var cohort = actors.OrderBy(a => a.CharacterId, StringComparer.Ordinal).Select(a =>
+            new NativeCraftingRecipeAttendanceActor(a.CharacterId, stage.Workers is null ?
+                "attendance-" + op.PeriodId : WorkerOccurrence("attendance", op.PeriodId, a.CharacterId))).ToArray();
         // The activity cursor prohibits overlapping intervals across stages;
         // continuity applies after the first interval of this particular stage.
         var cursor = progress.Work.ContainsKey(stage.Id) ? progress.Cursor : null;
@@ -214,6 +229,46 @@ public sealed partial class NativeEnchantingProcedure
             op.Start, op.End, cursor, Attendance, stage.Id, cohort) :
             NativeCraftingRecipeAttendance.Claim(scope, policy, stage.Work, previous,
                 op.Start, op.End, cursor, Attendance, stage.Id, cohort);
+    }
+
+    private static string WorkerOccurrence(string prefix, string period, string actor) =>
+        prefix + "-" + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { period, actor })));
+
+    private static NativeCraftingStep? QualifyWorkers(NativeCraftingScope scope,
+        NativeEnchantingStage stage, NativeEnchantingWorkOperation op)
+    {
+        if (stage.Workers is null) return null;
+        var workers = scope.ParticipantsForRole(WorkerRole);
+        if (workers.Count < stage.Workers.MinimumConcurrentParticipants || workers.Count > 128)
+            return Stop("enchanting-worker-cohort-unavailable");
+        var requests = new List<NativeCraftingInput>();
+        foreach (var worker in workers)
+        {
+            var occurrence = WorkerOccurrence("worker", op.PeriodId, worker.CharacterId);
+            var binding = new NativeCraftingInputBinding(WorkerRole, worker.CharacterId, Context: new(
+                MechanicalContext: JsonSerializer.SerializeToElement(new {
+                    recipe = scope.Recipe!.Reference, activity = scope.Context.ActivityId,
+                    operation = scope.OperationId, scope.Invocation.Id, stage = stage.Id,
+                    worker.StateRevision, op.PeriodId, op.Start, op.End
+                })));
+            var evidence = scope.GetInput(WorkerQualification, occurrence, binding);
+            if (evidence is null)
+            {
+                if (scope.InputOccurrences(WorkerQualification).Any(i => i.OccurrenceId == occurrence) ||
+                    scope.IsInputOccurrenceCommitted(WorkerQualification, occurrence))
+                    return Stop("enchanting-worker-qualification-invalid");
+                requests.Add(new(WorkerQualification, "verified-worker-qualification",
+                    OccurrenceId: occurrence, Binding: binding));
+                continue;
+            }
+            if (evidence.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
+                evidence.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Stop("enchanting-worker-qualification-invalid");
+            if (!evidence.Value.GetBoolean())
+                return Stop("enchanting-worker-ineligible", NativeCraftingPlanStatus.Ineligible);
+        }
+        return requests.Count == 0 ? null :
+            new(NativeCraftingPlanStatus.NeedsInput, "enchanting-worker-qualification-required", [], [], requests);
     }
 
     private NativeCraftingStep ResolveWork(NativeCraftingScope scope, NativeEnchantingRecipeProfile profile,
@@ -247,6 +302,8 @@ public sealed partial class NativeEnchantingProcedure
                     [new(Window, "verified-work-window", OccurrenceId: occurrence, Binding: binding)]);
         if (window.Origin != NativeCraftingInputOrigin.VerifiedEvent || window.Value.ValueKind != JsonValueKind.True)
             return Stop("enchanting-window-unverified");
+        var workerGate = QualifyWorkers(scope, stage, op);
+        if (workerGate is not null) return workerGate;
         var work = Work(scope, stage, op, progress, false);
         if (work.Status == NativeCraftingPlanStatus.NeedsInput)
             return new(work.Status, "enchanting-attendance-required", [], [], work.RequiredInputs);
