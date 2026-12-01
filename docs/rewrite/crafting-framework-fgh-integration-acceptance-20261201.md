@@ -37,7 +37,7 @@ The integration owner inspected the actual Foundation, Enchanting, Forging, Cons
 
 P = passed at the supported native boundary in actual reviewed paths/fixtures, contingent on exact final complete CI. A = partially supported: specified non-generalized configuration/coverage gap remains. U = unresolved design policy, not a technical failure. E = external owner, no claim of live completion. The scenario numbering refers to the original 22/25/29 workstream assignments. Equivalent scenarios share evidence; earlier matrix details remain in the linked reports. Actual fixture tests are executed by the complete CI; external state is simulated, not production persistence.
 
-### F — Forging (22)
+### Forging (22)
 
 Primary actual handler fixture: `NativeForgingIntermediateAuthorityTests.NativeForgingAddsMagicWithoutInventingHolding`. Existing shared Foundation and D/E tests are retained.
 
@@ -68,7 +68,7 @@ Primary actual handler fixture: `NativeForgingIntermediateAuthorityTests.NativeF
 
 No new general Forging recipe catalog, effect/Attunement rules, item rarity upgrades or numerical balance. Multi-stage physical topology, provisional replacement, unsupported target shapes and unapproved combined failure configurations remain outside the supported slice.
 
-### G — Construct Assembly (25)
+### Construct Assembly (25)
 
 Primary fixtures: `NativeConstructManufacturingIntegrationTests` casing, actuator, independent option, facility, acquisition/installation/retirement and source-ledger cases. Existing native Construct and Origin regressions run in full.
 
@@ -102,7 +102,7 @@ Primary fixtures: `NativeConstructManufacturingIntegrationTests` casing, actuato
 
 Catalog reports 90 canonical recipes/91 stages; representative native execution is not a blanket certification of all recipes. Checkless/instant policy is exact-authority-only; authored checked/timed Construct policies, unit conversion, broader stage topology and source-specific balancing remain unresolved rather than inferred. Forged components can later arrive via independently verified acquisition with retained composition; no invented Manufacturing receipt and no claim of an implemented native Forging-to-Construct recipe adapter.
 
-### H — Wild Cooking (29)
+### Wild Cooking (29)
 
 Primary fixtures: `NativeWildCookingTests` through actual Harvesting cut preparation and Foundation. Separate source-derived benefit, scoped-property, visibility and range tests run in the same suite.
 
@@ -144,7 +144,7 @@ Do not choose a default failed-attempt cut disposition, interrupted activity rul
 
 - Exact union `2fa641a759d0ef0ed72693f3d9afa76da440f43b`: structure [46584368576](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46584368576) and native API [46584368141](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46584368141) both passed.
 - Sparse-state correction `57130f16617bdfa1b343b992cce4dd62bc697b3d`: structure [46584799656](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46584799656) and native API [46584799640](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46584799640) both passed. Actual logs: 2,059 Mechanics tests, 202 Host tests, 810 Python tests, 0 failed/skipped C# tests; Release build, authoritative/working split, Docker layering and ingress/readiness smoke all passed.
-- Runtime revision `cf203981f3f0ed27da3d14f885ab13164aa503dc`: [structure 46585247627](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46585247627), [native API 46585247624](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46585247624). Exact report-bearing candidate must also pass both complete workflows. Final run IDs, actual counts and conclusions belong in PR #257's updated description; do not infer success from an earlier candidate.
+- Runtime revision `cf203981f3f0ed27da3d14f885ab13164aa503dc`: [structure 46585247627](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46585247627), [native API 46585247624](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/46585247624). Both passed; actual native API logs: 2,062 Mechanics tests, 202 Host tests, 810 Python tests (3,074 total; 0 failed/skipped C#). Exact report-bearing candidate must also pass both complete workflows. Final run IDs, actual counts and conclusions belong in PR #257's updated description; do not infer success from an earlier candidate.
 
 Host: register actual Forging + Manufacturing + Enchanting and Wild Cooking with exact trusted authorities; Construct adapters remain explicit application entrypoints. Revalidate source, participant, holdings, item/activity/Origin/operating/resource revisions, check/choice/attendance and event-use evidence; re-resolve plans or validate exact committed payloads. Atomically persist resource/pool debits, root stock transformation/publication and receipts, saved activities, Construct compilation/acquisition/installation/retirement and Origin/operating updates, cut occurrence/consumption and immutable meal range partition plus exclusive events. Never treat a plan, preview, recipe quote, visibility projection or candidate cut receipt as authority. General item effects, Attunement, item rarity, spell persistence, digestion, meal consumption and physiological eligibility, storage/spoilage, Competition and Character Sheet migration remain external. Existing native source-specific unresolved policies are not blanket production support.
 

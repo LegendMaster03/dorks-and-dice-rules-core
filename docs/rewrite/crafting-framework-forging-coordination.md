@@ -1,5 +1,7 @@
 # Forging — native implementation and shared-contract handoff
 
+> Integrated status: [consolidated acceptance report](crafting-framework-fgh-integration-acceptance-20261201.md) supersedes historical implementation-candidate and pending-CI statements for PR #257. The original workstream snapshot below is retained for provenance.
+
 Status: native implementation candidate with all primary production paths; not merge-approved. Latest expanded acceptance CI and shared integration review are required. PR #252. Baseline PR #251 / Foundation v7, reviewed candidate `262fc4fd6865f753e40ba9ad05210610d6683801`, merged main `f8a7630bd2c866c473e095b909a265c762c582bc`. Main contains the accepted baseline tree; this branch retains the original integration candidate ancestry. No main merge, deployment, production registration or other workstream merge.
 
 ## Reference and scope

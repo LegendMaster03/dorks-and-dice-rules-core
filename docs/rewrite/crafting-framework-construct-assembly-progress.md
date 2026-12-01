@@ -1,5 +1,7 @@
 # Construct Assembly — Crafting Framework integration
 
+> Integrated status: [consolidated acceptance report](crafting-framework-fgh-integration-acceptance-20261201.md) supersedes historical implementation-candidate and pending-CI statements for PR #257. The original workstream snapshot below is retained for provenance.
+
 Baseline: merged PR #251, `f8a7630bd2c866c473e095b909a265c762c582bc`, reviewed dependency `262fc4fd6865f753e40ba9ad05210610d6683801`. Foundation v7. Branch `feature/crafting-framework-construct-assembly-integration`, draft PR #253.
 
 ## Boundaries

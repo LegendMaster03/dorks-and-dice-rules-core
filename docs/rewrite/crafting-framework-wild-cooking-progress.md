@@ -1,5 +1,7 @@
 # Wild Cooking — provisional native procedure increment
 
+> Integrated status: [consolidated acceptance report](crafting-framework-fgh-integration-acceptance-20261201.md) supersedes historical implementation-candidate and pending-CI statements for PR #257. The original workstream snapshot below is retained for provenance.
+
 Baseline: merged integration PR #251, main revision `f8a7630bd2c866c473e095b909a265c762c582bc`, Foundation v7. Reviewed integration candidate was `262fc4fd6865f753e40ba9ad05210610d6683801`.
 
 Status: implementation candidate for the supported production subset, not full workstream acceptance. Direct completed-window Wild Cooking, native Harvesting cut preparation, narrow native catalog identities, and source-derived production descriptors for all 14 Wild Hearth creature types are implemented. The catalog defines production metadata, not active character effects. The fixture adapters are not production authorities. Design-dependent failure/retry, overlapping CR boundaries, mappings for three additional native creature types, and consumer effect application remain unresolved.
