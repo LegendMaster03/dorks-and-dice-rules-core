@@ -38,19 +38,29 @@ public static class NativeWildCookingCatalog
             Text(entity.Definition, "propertyScope") == "batch" ? reference : null;
     }
 
-    // Only explicitly classified types are eligible. The native taxonomy
-    // does not authorize a parent-type benefit merely by inheritance.
-    public static NativeCraftingReference? TypeBenefit(NativeCatalogSnapshot catalog, string type)
+    // The existing native taxonomy owns identity and type-specific policy.
+    // This is a projection of a policy attached to a canonical creature type,
+    // not a second creature-type record or a synthetic benefit definition.
+    public static NativeCraftingReference? TypeBenefit(NativeCatalogSnapshot catalog, string creatureTypeId)
     {
-        if (!NativeCraftingQuirks.Id(type) ||
-            !catalog.TryGetById("creature-type." + type, out var creatureType) ||
-            creatureType?.Category != "creatureType") return null;
-        var id = "item-property.monster-meal-type-" + type;
-        var reference = Resolve(catalog, id, "item-property", "creatureTypeId", creatureType.Id);
-        return reference is not null && catalog.TryGetById(id, out var entity) && entity is not null &&
-            Text(entity.Definition, "propertyScope") == "batch" &&
-            entity.Definition.TryGetProperty("benefitPolicy", out var policy) &&
-            policy.ValueKind == JsonValueKind.Object && Text(policy, "kind") is not null ? reference : null;
+        if (!NativeCraftingQuirks.Id(creatureTypeId) ||
+            !catalog.TryGetById(creatureTypeId, out var creatureType) ||
+            creatureType?.Category != "creatureType" ||
+            !creatureType.Definition.TryGetProperty("wildCookingMealBenefit", out var policy) ||
+            policy.ValueKind != JsonValueKind.Object || Text(policy, "kind") is null ||
+            Text(policy, "execution") != "deferred-consumer") return null;
+        return new(creatureType.Id, creatureType.RulesetId, catalog.Fingerprint);
+    }
+
+    internal static bool RequiresSourceHitDie(NativeCatalogSnapshot catalog, NativeCraftingReference type)
+    {
+        if (!catalog.TryGetById(type.DefinitionId, out var creatureType) || creatureType is null ||
+            !creatureType.Definition.TryGetProperty("wildCookingMealBenefit", out var policy) ||
+            policy.ValueKind != JsonValueKind.Object ||
+            !policy.TryGetProperty("dice", out var dice) || dice.ValueKind != JsonValueKind.Object)
+            return false;
+        return Text(dice, "sidesFrom") == "verified-source-hit-die" &&
+            Text(policy, "modifierFrom") == "verified-source-constitution-modifier";
     }
 
     public static NativeWildCookingMealDefinition? Meal(NativeCatalogSnapshot catalog)
