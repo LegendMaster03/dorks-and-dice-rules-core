@@ -305,7 +305,11 @@ public sealed class NativeRecipeCookingTests : IDisposable
                 holdings[use.HoldingId] = holdings[use.HoldingId] with {
                     AvailableQuantity = holdings[use.HoldingId].AvailableQuantity - use.ConsumedQuantity };
             var remaining = (plan.PoolChanges ?? []).LastOrDefault()?.Change.Current ?? context.ResourcePools!.Single().Resource.Current;
-            context = context with { Activity = plan.NextActivity, Holdings = holdings,
+            var existing = (context.ExistingItems ?? []).Where(i => holdings[i.HoldingId].AvailableQuantity > 0)
+                .Select(i => holdings[i.HoldingId].AvailableQuantity == i.Product.Quantity ? i :
+                    i with { Revision = i.Revision + 1, Product = i.Product with { Quantity = holdings[i.HoldingId].AvailableQuantity } })
+                .ToArray();
+            context = context with { Activity = plan.NextActivity, Holdings = holdings, ExistingItems = existing,
                 ResourcePools = [new("character", new("fuel", 3, remaining, "none"), "pool-proof")],
                 CommittedOperations = context.CommittedOperations.Append(plan.Request.OperationId).ToHashSet(),
                 PriorInputEventUses = (context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray() };
