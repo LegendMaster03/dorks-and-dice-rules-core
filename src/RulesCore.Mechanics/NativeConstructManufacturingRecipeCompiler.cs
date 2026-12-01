@@ -12,7 +12,7 @@ namespace RulesCore.Mechanics;
 /// </summary>
 public sealed record NativeConstructManufacturingPolicy(
     NativeCraftingReference Recipe, string ProcedureId, bool ChecklessAuthorized,
-    NativeCraftingReference? RetainedCompositionProperty);
+    NativeCraftingReference? RetainedCompositionProperty, bool InstantStagesAuthorized = false);
 
 /// <summary>
 /// An executable recipe definition plus its canonical Construct configuration.
@@ -26,7 +26,7 @@ public sealed record NativeConstructManufacturingCompilation(
     NativeConstructManufacturingDefinition? Definition, string? Issue);
 
 /// <summary>
-/// Translate a single-stage canonical Construct recipe into the existing
+/// Translate a canonical Construct recipe into the existing
 /// Manufacturing contract. This is an in-process trusted definition adapter,
 /// not a fourth procedure or a public endpoint. The host must authorize the
 /// exact configuration, recipe revision and policy before returning the
@@ -101,13 +101,13 @@ public sealed class NativeConstructManufacturingRecipeCompiler(NativeCatalogSnap
             recipe.TryGetProperty("procedureId", out var procedure) &&
                 (procedure.ValueKind != JsonValueKind.String || procedure.GetString() != policy.ProcedureId) ||
             !recipe.TryGetProperty("stages", out var stages) ||
-            stages.ValueKind != JsonValueKind.Array || stages.GetArrayLength() != 1)
+            stages.ValueKind != JsonValueKind.Array || stages.GetArrayLength() is < 1 or > 2 ||
+            stages.GetArrayLength() > 1 && !policy.InstantStagesAuthorized)
             return Fail("construct-production-stage-policy-unresolved");
 
-        var authoredStage = stages[0];
-        if (authoredStage.ValueKind != JsonValueKind.Object ||
+        if (stages.EnumerateArray().Any(authoredStage => authoredStage.ValueKind != JsonValueKind.Object ||
             authoredStage.EnumerateObject().Any(p => p.Name is not
-                ("stepId" or "competencyId" or "minimumRanks" or "dependencies" or "inputs" or "outputs")))
+                ("stepId" or "competencyId" or "minimumRanks" or "dependencies" or "inputs" or "outputs"))))
             return Fail("construct-production-stage-policy-unresolved");
 
         var method = new NativeOriginContractValidator(catalog).FindMethod(
@@ -125,45 +125,78 @@ public sealed class NativeConstructManufacturingRecipeCompiler(NativeCatalogSnap
                  "crafting-quote-price-overflow")) ||
             quote.Presentation?.Recipes is not { Count: 1 } views ||
             views[0].RecipeId != variant.RecipeId ||
-            views[0].Stages is not { Count: 1 } quotedStages)
+            views[0].Stages is not { Count: >= 1 and <= 2 } quotedStages)
             return Fail("construct-production-recipe-structure-unresolved");
 
-        var stage = quotedStages[0];
-        if (stage.Dependencies.Count != 0 || stage.Outputs.Count != 0)
+        var staged = quotedStages.Count == 2;
+        // Current catalog has one two-stage, linear recipe. Support only an
+        // exact fully consumed intermediate with no retained early material.
+        // More complex stage topologies need their own approved disposition.
+        var first = quotedStages[0];
+        var last = quotedStages[^1];
+        NativeCraftingReference? intermediate = null;
+        if (first.Dependencies.Count != 0 || last.Outputs.Count != 0)
             return Fail("construct-production-stage-policy-unresolved");
-
-        var materials = new List<NativeCraftingMaterialRequirement>();
-        for (var i = 0; i < stage.Inputs.Count; i++)
+        if (staged)
         {
-            var input = stage.Inputs[i];
-            if (ReferenceFor(input.MaterialId) is not { } materialReference)
-                return Fail("construct-production-material-unresolved");
-            materials.Add(new("material-" + i, input.Amount,
-                new(Definitions: [materialReference]),
-                input.RetainedInProduct ? input.Amount : 0));
-        }
-        var retained = materials.Where(m => m.RetainedQuantity > 0).Select(m => m.Id).ToArray();
-        NativeCraftingRecipePropertyDefinition[] properties = [];
-        if (retained.Length > 0)
-        {
-            if (policy.RetainedCompositionProperty is not { } composition ||
-                !NativeCraftingQuirks.ValidReference(composition))
-                return Fail("construct-production-composition-policy-unresolved");
-            properties = [new("construct-retained-composition", composition,
-                new("retained-composition", new Dictionary<string, JsonElement> {
-                    ["requirements"] = NativeCraftingRecipeDefinitionCodec.Encode(retained)
-                }))];
+            if (first.Outputs.Count != 1 || first.Inputs.Any(x => x.RetainedInProduct) ||
+                last.Dependencies.Count != 1 || last.Dependencies[0] != first.StepId ||
+                first.Inputs.Any(x => x.MaterialId == first.Outputs[0].MaterialId) ||
+                last.Inputs.Count(x => x.MaterialId == first.Outputs[0].MaterialId &&
+                    x.Amount == first.Outputs[0].Amount && !x.RetainedInProduct) != 1 ||
+                ReferenceFor(first.Outputs[0].MaterialId) is not { } reference)
+                return Fail("construct-production-intermediate-unresolved");
+            intermediate = reference;
         }
 
-        var result = new NativeCraftingRecipe(recipeReference, "manufacturing",
-            [new("construct-stage-competency", new("competency", stage.CompetencyId,
-                "crafter", stage.MinimumRanks))],
-            new Dictionary<string, JsonElement> {
-                ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(materials.ToArray()),
-                ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
-                    new("component", componentReference, 1, NativeCraftingProductKind.Final, properties)
-                })
-            });
+        var requirements = new List<NativeCraftingRequirement>();
+        var compiledStages = new List<NativeCraftingRecipeStageDefinition>();
+        for (var stageIndex = 0; stageIndex < quotedStages.Count; stageIndex++)
+        {
+            var stage = quotedStages[stageIndex];
+            var materials = new List<NativeCraftingMaterialRequirement>();
+            for (var n = 0; n < stage.Inputs.Count; n++)
+            {
+                var input = stage.Inputs[n];
+                if (ReferenceFor(input.MaterialId) is not { } materialReference)
+                    return Fail("construct-production-material-unresolved");
+                var fromIntermediate = staged && stageIndex == 1 && materialReference == intermediate;
+                materials.Add(new("material-" + n, input.Amount,
+                    new(Definitions: [materialReference],
+                        ProvenanceIds: fromIntermediate ? [NativeConstructManufacturingExecutor.IntermediateProvenance] : null),
+                    input.RetainedInProduct ? input.Amount : 0));
+            }
+            var retained = materials.Where(m => m.RetainedQuantity > 0).Select(m => m.Id).ToArray();
+            NativeCraftingRecipePropertyDefinition[] properties = [];
+            if (retained.Length > 0)
+            {
+                if (policy.RetainedCompositionProperty is not { } composition ||
+                    !NativeCraftingQuirks.ValidReference(composition))
+                    return Fail("construct-production-composition-policy-unresolved");
+                properties = [new("construct-retained-composition", composition,
+                    new("retained-composition", new Dictionary<string, JsonElement> {
+                        ["requirements"] = NativeCraftingRecipeDefinitionCodec.Encode(retained)
+                    }))];
+            }
+            NativeCraftingRecipeProductDefinition[] products = staged && stageIndex == 0
+                ? [new("intermediate", intermediate!, stage.Outputs[0].Amount, NativeCraftingProductKind.Intermediate)]
+                : [new("component", componentReference, 1, NativeCraftingProductKind.Final, properties)];
+            requirements.Add(new(staged ? stage.StepId + "-competency" : "construct-stage-competency",
+                new("competency", stage.CompetencyId, "crafter", stage.MinimumRanks,
+                    Quantifier: NativeCraftingParticipantQuantifier.All),
+                Phase: staged ? NativeCraftingRequirementPhase.Execution : NativeCraftingRequirementPhase.Initiation,
+                PhaseKey: staged ? stage.StepId : null));
+            compiledStages.Add(new(stage.StepId, stage.Dependencies, Materials: materials.ToArray(), Products: products));
+        }
+        var parameters = staged
+            ? new Dictionary<string, JsonElement> {
+                ["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(compiledStages.ToArray())
+            }
+            : new Dictionary<string, JsonElement> {
+                ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(compiledStages[0].Materials!),
+                ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(compiledStages[0].Products!)
+            };
+        var result = new NativeCraftingRecipe(recipeReference, "manufacturing", requirements.ToArray(), parameters);
         return new(new(result, componentReference, variantId, assigned), null);
     }
 }

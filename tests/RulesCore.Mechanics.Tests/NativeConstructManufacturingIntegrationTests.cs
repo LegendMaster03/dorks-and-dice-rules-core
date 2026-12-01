@@ -127,6 +127,119 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Assert.Equal("construct-production-stage-policy-unresolved", result.Issue);
     }
 
+    [Fact]
+    public void CanonicalActuatorConsumesOnlyItsOwnIntermediateAndPinsConfiguration()
+    {
+        var catalog = Catalog();
+        var compiler = new NativeConstructManufacturingRecipeCompiler(catalog);
+        var policy = Policy(compiler, "crafting-recipe.construct-component.alchemical-actuator")
+            with { InstantStagesAuthorized = true };
+        const string component = "construct-component.alchemical-actuator";
+        const string steel = "construct-material.steel";
+        var slots = new Dictionary<string, string> { ["actuator"] = steel };
+        var reagent = compiler.ReferenceFor("crafting-material.alchemical-reagent")!;
+        var medium = compiler.ReferenceFor("crafting-material.activated-medium")!;
+        var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "character", 4, Guid.NewGuid(), new(Definition: policy.Recipe), ActivityId: "actuator-activity");
+        var context = new NativeCraftingVerifiedContext(request.RulesetId, request.Fingerprint,
+            request.CharacterId, request.StateRevision, "verified-fixture",
+            new Dictionary<string, NativeCraftingParticipant> {
+                ["character"] = new("character", 4,
+                    new(request.RulesetId, request.Fingerprint, new Dictionary<string, int>(), []),
+                    new Dictionary<string, NativeCompetencyTrainingState> {
+                        ["competency.alchemy"] = new(2, false)
+                    }, "verified-actor")
+            },
+            new Dictionary<string, NativeCraftingHolding> {
+                ["reagent"] = new("reagent", reagent, 2),
+                ["steel"] = new("steel", compiler.ReferenceFor(steel)!, 3),
+                ["external-medium"] = new("external-medium", medium, 1)
+            }, new HashSet<Guid>(), [new("crafter", "character")], ActivityId: request.ActivityId);
+        var authority = new ExecutionAuthority(new(context, component, null, slots, policy));
+        var executor = new NativeConstructManufacturingExecutor(catalog);
+        NativeConstructManufacturingExecutionResult Resolve() => executor.Resolve(request, authority);
+        void Supply(string key, System.Text.Json.JsonElement value, NativeCraftingInputOrigin origin)
+        {
+            var pending = Resolve().Plan;
+            Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
+            Assert.Empty(pending.Resources);
+            Assert.Empty(pending.Products);
+            var input = Assert.Single(pending.RequiredInputs);
+            Assert.Equal("root/" + key, input.Key);
+            var current = authority.Authorization.Context;
+            authority.Authorization = authority.Authorization with { Context = current with { Inputs = [
+                .. (current.Inputs ?? []),
+                new("root", key, "proof-" + Guid.NewGuid().ToString("N"), origin, value,
+                    OccurrenceId: input.OccurrenceId, EventId: Guid.NewGuid().ToString("N"),
+                    Context: input.Binding!.Context)
+            ] } };
+        }
+        void Window(string stage) => Supply("manufacturing-work-window",
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingWorkWindow(stage, 0, 0)),
+            NativeCraftingInputOrigin.VerifiedEvent);
+        void Allocate(params NativeCraftingMaterialAllocation[] materials) =>
+            Supply("manufacturing-stage-allocations",
+                NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingStageAllocations(materials, [])),
+                NativeCraftingInputOrigin.VerifiedChoice);
+
+        Window("prepare-medium");
+        Allocate(new NativeCraftingMaterialAllocation("material-0", "reagent-first", "reagent", 1));
+        var first = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Plan.Status);
+        Assert.NotNull(first.CompilationId);
+        Assert.Empty(first.Plan.Products);
+        var next = Assert.IsType<NativeCraftingActivityState>(first.Plan.NextActivity);
+        var intermediate = Assert.Single(next.Intermediates);
+        Assert.Equal(medium, intermediate.Product.Definition);
+        var holdings = context.Holdings.ToDictionary(x => x.Key, x => x.Value);
+        holdings["reagent"] = holdings["reagent"] with { AvailableQuantity = 1 };
+        authority.Authorization = authority.Authorization with {
+            SavedCompilationId = first.CompilationId,
+            Context = context with { Activity = next, Holdings = holdings,
+                CommittedOperations = new HashSet<Guid> { request.OperationId },
+                PriorInputEventUses = first.Plan.InputEventUses }
+        };
+        request = request with { ActivityRevision = next.Revision, OperationId = Guid.NewGuid() };
+
+        var saved = authority.Authorization;
+        authority.Authorization = saved with { MaterialSlots = new Dictionary<string, string> {
+            ["actuator"] = "construct-material.wood"
+        } };
+        Assert.Equal("construct-production-compilation-mismatch", Resolve().Plan.Outcome);
+        authority.Authorization = saved;
+
+        Window("assemble");
+        var beforeAllocation = authority.Authorization;
+        Allocate(new("material-0", "steel-use", "steel", 3, RetainedQuantity: 3),
+            new("material-1", "medium-use", "external-medium", 1),
+            new("material-2", "reagent-second", "reagent", 1));
+        var rejected = Resolve().Plan;
+        Assert.NotEqual(NativeCraftingPlanStatus.Resolved, rejected.Status);
+        Assert.Empty(rejected.Resources);
+        Assert.Empty(rejected.Products);
+        Assert.Null(rejected.NextActivity);
+        authority.Authorization = beforeAllocation;
+
+        Allocate(new("material-0", "steel-use", "steel", 3, RetainedQuantity: 3),
+            new("material-1", "medium-use", intermediate.Product.ProductId, 1, ProducerInvocationId: "root"),
+            new("material-2", "reagent-second", "reagent", 1));
+        var final = Resolve().Plan;
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, final.Status);
+        Assert.Equal("completed", final.NextActivity!.Lifecycle);
+        Assert.Empty(final.NextActivity.Intermediates);
+        Assert.Equal(intermediate.Product.ProductId, Assert.Single(final.IntermediateUses!).ProductId);
+        Assert.Equal(3L, final.Resources.Single(r => r.HoldingId == "steel").RetainedQuantity);
+        Assert.Equal(1L, final.Resources.Single(r => r.HoldingId == "reagent").ConsumedQuantity);
+        Assert.Equal(compiler.ReferenceFor(component), Assert.Single(final.Products).Definition);
+    }
+
+    private sealed class ExecutionAuthority(NativeConstructManufacturingAuthorization authorization)
+        : INativeConstructManufacturingAuthority
+    {
+        public NativeConstructManufacturingAuthorization Authorization { get; set; } = authorization;
+        public NativeConstructManufacturingAuthorization? Load(NativeCraftingRequest request) => Authorization;
+    }
+
     private sealed class Authority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe)
         : INativeCraftingAuthority
     {
