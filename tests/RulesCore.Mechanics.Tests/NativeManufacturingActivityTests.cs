@@ -782,6 +782,94 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Single(result.IntermediateUses!);
     }
 
+    [Theory]
+    [InlineData("preserve")]
+    [InlineData("destroy")]
+    [InlineData("unlisted")]
+    public void CatastrophicTerminalStageAccountsForUnrelatedIntermediateStock(string disposition)
+    {
+        CheckedStage(33, false);
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeStageDefinition[]>(parameters["stages"], out var old));
+        var checkedStage = Assert.Single(old!);
+        parameters.Remove("session-pools");
+        parameters["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
+            new("refine", [], Products: [
+                new("metal", Ref("metal"), 1, NativeCraftingProductKind.Intermediate),
+                new("wood", Ref("wood"), 1, NativeCraftingProductKind.Intermediate)]),
+            new("assemble", ["refine"], Materials: [new("metal", 1, new(Definitions: [Ref("metal")]))],
+                Products: [new("finished", Ref("finished"), 1, NativeCraftingProductKind.Final)], Checks: checkedStage.Checks)
+        });
+        if (disposition != "unlisted")
+            parameters["catastrophe-stock"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingAbandonmentPolicy(
+                disposition == "preserve" ? [Ref("wood")] : [], disposition == "destroy" ? [Ref("wood")] : []));
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters, Requirements = [] };
+        Window("refine", 0, 0);
+        var first = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        var stock = first.NextActivity!.Intermediates;
+        var metal = stock.Single(i => i.Product.Definition == Ref("metal"));
+        var wood = stock.Single(i => i.Product.Definition == Ref("wood"));
+        Commit(first);
+        Window("assemble", 0, 0);
+        Allocate([new("metal", "metal", metal.Product.ProductId, 1, ProducerInvocationId: metal.InvocationId)], []);
+        Supply(Resolve(), Assert.Single(Resolve().RequiredInputs), NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)));
+        var final = Resolve();
+        if (disposition == "unlisted")
+        {
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, final.Status);
+            Assert.Empty(final.Products);
+            Assert.Empty(final.IntermediateUses!);
+            Assert.Null(final.NextActivity);
+            return;
+        }
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, final.Status);
+        Assert.Equal("failed", final.NextActivity!.Lifecycle);
+        Assert.Empty(final.NextActivity.Intermediates);
+        Assert.Equal(2, final.IntermediateUses!.Count);
+        Assert.Contains(final.IntermediateUses!, u => u.ProductId == metal.Product.ProductId);
+        Assert.Contains(final.IntermediateUses!, u => u.ProductId == wood.Product.ProductId);
+        if (disposition == "preserve")
+            Assert.Equal(Ref("wood"), Assert.Single(final.Products).Definition);
+        else Assert.Empty(final.Products);
+    }
+
+    [Fact]
+    public void PersistentMappedChecksPublishIndividuallyQualifiedBatchAtStageCompletion()
+    {
+        CheckedStage(15, false);
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeStageDefinition[]>(parameters["stages"], out var original));
+        var stage = Assert.Single(original!);
+        var check = Assert.Single(stage.Checks!);
+        parameters["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
+            stage with {
+                Products = [new("one", Ref("finished"), 1, NativeCraftingProductKind.Final),
+                    new("two", Ref("finished"), 1, NativeCraftingProductKind.Final)],
+                Checks = [check with { Id = "first" }, check with { Id = "second" }]
+            }
+        });
+        parameters["check-destinations"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingCheckDestination[] {
+            new("first", "one", "refine"), new("second", "two", "refine")
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters, Requirements = [] };
+        // Use two ordinary check results (DC 15, total 15 and 16).
+        Window("refine", 0, 4);
+        Attendance(0, 4, helperActive: false);
+        Allocate([new("ore", "ore", "ore", 1)], [new("session-fuel", "fuel", "character", 1)]);
+        var pending = Resolve();
+        Supply(pending, Assert.Single(pending.RequiredInputs), NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(10)));
+        pending = Resolve();
+        Supply(pending, Assert.Single(pending.RequiredInputs), NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(11)));
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("completed", result.NextActivity!.Lifecycle);
+        Assert.Equal(2, result.Products.Count);
+        Assert.All(result.Products, p => Assert.Empty(p.Quirks));
+        Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
+        Assert.Equal(1, Assert.Single(result.PoolChanges!).Spend.Amount);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
     private sealed class Authority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe) : INativeCraftingAuthority
     {
