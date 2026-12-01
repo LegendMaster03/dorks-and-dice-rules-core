@@ -9,19 +9,29 @@ namespace RulesCore.Mechanics;
 /// own separately authored check or explicit checkless resolution.</summary>
 public sealed record NativeEnchantingStage(string Id, IReadOnlyList<string> Dependencies,
     NativeCraftingWorkTarget Work, IReadOnlyList<NativeCraftingRecipePoolRequirement> PeriodPools,
-    NativeEnchantingCheckProfile? Check = null, bool RequireContinuousAttendance = false);
+    NativeEnchantingCheckProfile? Check = null, bool RequireContinuousAttendance = false,
+    IReadOnlyList<NativeCraftingMaterialRequirement>? PeriodMaterials = null,
+    IReadOnlyList<NativeCraftingMaterialRequirement>? CompletionMaterials = null);
 
 /// <summary>Authorized operation selection, not evidence of time or casting.
 /// A null stage selects terminal publication after all stages are complete.</summary>
 public sealed record NativeEnchantingWorkOperation(string PeriodId, string? StageId,
-    long Start, long End, IReadOnlyList<NativeCraftingRecipePoolAllocation> Pools);
+    long Start, long End, IReadOnlyList<NativeCraftingRecipePoolAllocation> Pools,
+    IReadOnlyList<NativeCraftingMaterialAllocation>? Materials = null);
 
 public sealed record NativeEnchantingProgress(string PerformerBinding,
     IReadOnlyList<string> Completed, IReadOnlyDictionary<string, NativeCraftingWorkAmount> Work,
     IReadOnlyList<string> Periods, long? Cursor);
 
+/// <summary>Parent-owned child progress. Persist the exact returned object in
+/// the verified root activity's progress, under EnchantingChildrenKey keyed
+/// by the stable child invocation ID. This is not a separate activity ledger.</summary>
+public sealed record NativeEnchantingChildState(int SchemaVersion,
+    NativeCraftingReference Recipe, string InvocationId, bool Closed, NativeEnchantingProgress Progress);
+
 public sealed partial class NativeEnchantingProcedure
 {
+    public const string EnchantingChildrenKey = "enchantingChildren";
     private const string Window = "enchanting-window";
     private const string Attendance = "enchanting-attendance";
 
@@ -32,6 +42,8 @@ public sealed partial class NativeEnchantingProcedure
             s.Dependencies is null || s.Work is null || s.Work.ActiveLabor < 0 || s.Work.Elapsed < 0 ||
             (s.Work.ActiveLabor == 0 && s.Work.Elapsed == 0) || s.Work.AllowsCombinedLabor ||
             s.PeriodPools is null || !ProductPolicy().ValidatePools(s.PeriodPools) ||
+            !NativeCraftingRecipeMaterials.ValidateRequirements([.. (s.PeriodMaterials ?? []), .. (s.CompletionMaterials ?? [])]) ||
+            (s.PeriodMaterials ?? []).Concat(s.CompletionMaterials ?? []).Any(m => m.RetainedQuantity != 0) ||
             (s.Check is { } c && (!Id(c.SkillId) || c.Dc < 0 || c.AllowedAbilities is not { Count: > 0 and <= 6 } ||
                 c.AllowedAbilities.Any(a => !Ability(a)) ||
                 c.AllowedAbilities.Distinct().Count() != c.AllowedAbilities.Count))))
@@ -42,7 +54,8 @@ public sealed partial class NativeEnchantingProcedure
 
     private static bool ValidWorkOperation(NativeEnchantingWorkOperation op) =>
         Id(op.PeriodId) && op.PeriodId.Length <= 64 && op.Pools is { Count: <= 128 } &&
-        (op.StageId is null ? op.Start == 0 && op.End == 0 && op.Pools.Count == 0 :
+        (op.Materials is null or { Count: <= 128 }) &&
+        (op.StageId is null ? op.Start == 0 && op.End == 0 && op.Pools.Count == 0 && (op.Materials?.Count ?? 0) == 0 :
             Id(op.StageId) && op.Start >= 0 && op.End > op.Start);
 
     private static bool SupportedCheckpoints(NativeCraftingScope scope, NativeEnchantingRecipeProfile profile)
@@ -56,7 +69,7 @@ public sealed partial class NativeEnchantingProcedure
             NativeCraftingRequirementPhase.Completion =>
                 r.PhaseKey is null && (r.CompletionBoundary is null or NativeCraftingCompletionKind.Operation ||
                     (stages.Count == 0 ? r.CompletionBoundary == NativeCraftingCompletionKind.Invocation :
-                        r.CompletionBoundary is NativeCraftingCompletionKind.Stage or NativeCraftingCompletionKind.Activity)),
+                        r.CompletionBoundary == NativeCraftingCompletionKind.Stage || r.CompletionBoundary == TerminalBoundary(scope))),
             _ => false
         });
     }
@@ -74,14 +87,38 @@ public sealed partial class NativeEnchantingProcedure
         // checkpoints, but the authority cannot silently change the activity.
         var identity = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
             actor = actors[0].CharacterId, selection.Ability, selection.CastingContextId,
-            selection.Target, scope.Invocation.Substitutions
+            selection.Target, scope.Invocation.Substitutions, recipe = scope.Recipe!.Reference,
+            scope.Invocation.Id, activity = scope.Context.ActivityId
         })));
-        if (scope.Context.Activity is null) return new(identity, [],
+        NativeEnchantingProgress Initial() => new(identity, [],
             new Dictionary<string, NativeCraftingWorkAmount>(), [], null);
         var saved = scope.Context.Activity;
-        if (saved.SchemaVersion != 1 || saved.Lifecycle != "working" ||
-            !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingProgress>(saved.Progress, out var progress) ||
-            progress is null || progress.PerformerBinding != identity ||
+        NativeEnchantingProgress? progress;
+        if (scope.Invocation.Id == "root")
+        {
+            if (saved is null) return Initial();
+            if (saved.SchemaVersion != 1 || saved.Lifecycle != "working" ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead(saved.Progress, out progress)) return null;
+        }
+        else
+        {
+            // Only verified saved root progress is accepted, never a recipe
+            // parameter or arbitrary new invocation configuration. Missing
+            // state for a previously started child must not reset its work.
+            if (saved is null) return scope.CommittedRequirements.Count == 0 ? Initial() : null;
+            if (!saved.Progress.TryGetProperty(EnchantingChildrenKey, out var children))
+                return scope.CommittedRequirements.Count == 0 ? Initial() : null;
+            if (children.ValueKind != JsonValueKind.Object ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<Dictionary<string, NativeEnchantingChildState>>(children, out var states) ||
+                states is null || states.Count > 32) return null;
+            if (!states.TryGetValue(scope.Invocation.Id, out var state))
+                return scope.CommittedRequirements.Count == 0 ? Initial() : null;
+            if (scope.CommittedRequirements.Count == 0 || state is null || state.SchemaVersion != 1 ||
+                state.Closed || state.Recipe != scope.Recipe!.Reference || state.InvocationId != scope.Invocation.Id)
+                return null;
+            progress = state.Progress;
+        }
+        if (progress is null || progress.PerformerBinding != identity ||
             progress.Completed is null || progress.Work is null || progress.Periods is null ||
             progress.Periods.Count > 256 || progress.Periods.Any(p => !Id(p)) ||
             progress.Periods.Distinct().Count() != progress.Periods.Count ||
@@ -100,6 +137,20 @@ public sealed partial class NativeEnchantingProcedure
         }
         return progress.Completed.All(progress.Work.ContainsKey) ? progress : null;
     }
+
+    private static NativeCraftingCompletionKind TerminalBoundary(NativeCraftingScope scope) =>
+        scope.Invocation.Id == "root" ? NativeCraftingCompletionKind.Activity : NativeCraftingCompletionKind.Invocation;
+
+    private static NativeCraftingStep AttachProgress(NativeCraftingScope scope, NativeCraftingStep step,
+        NativeEnchantingProgress progress, bool closed, NativeCraftingCompletionKind boundary) =>
+        scope.Invocation.Id == "root" ? step with {
+            ActivityUpdate = new(closed ? "closed" : "working", 1, NativeCraftingRecipeDefinitionCodec.Encode(progress)),
+            Completion = boundary
+        } : step with {
+            ComposedProgress = NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingChildState(
+                1, scope.Recipe!.Reference, scope.Invocation.Id, closed, progress)),
+            Completion = boundary
+        };
 
     private static bool ValidNext(NativeCraftingScope scope, NativeEnchantingRecipeProfile profile,
         NativeEnchantingWorkOperation op, NativeEnchantingProgress progress)
@@ -173,14 +224,13 @@ public sealed partial class NativeEnchantingProcedure
             return Stop("enchanting-progress-unresolved");
         if (op.StageId is null)
         {
-            var gate = EvaluateDue(scope, Checkpoints(scope, op.PeriodId, null, false, NativeCraftingCompletionKind.Activity));
+            var terminal = TerminalBoundary(scope);
+            var gate = EvaluateDue(scope, Checkpoints(scope, op.PeriodId, null, false, terminal));
             if (gate is not null) return gate;
             var result = ResolveProduction(scope);
-            return result.Status == NativeCraftingPlanStatus.Resolved ? result with {
-                ActivityUpdate = new("closed", 1, NativeCraftingRecipeDefinitionCodec.Encode(progress with {
-                    Periods = [.. progress.Periods, op.PeriodId] })),
-                Completion = NativeCraftingCompletionKind.Activity
-            } : result;
+            return result.Status == NativeCraftingPlanStatus.Resolved
+                ? AttachProgress(scope, result, progress with { Periods = [.. progress.Periods, op.PeriodId] }, true, terminal)
+                : result;
         }
         var stage = profile.Stages!.Single(s => s.Id == op.StageId);
         var actor = scope.ParticipantsForRole(Role).Single();
@@ -230,13 +280,28 @@ public sealed partial class NativeEnchantingProcedure
         var pools = NativeCraftingRecipePools.Plan(scope, stage.PeriodPools, op.Pools);
         if (pools.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(pools.Issue ?? "enchanting-period-cost-unresolved", pools.Status);
+        var requirements = (stage.PeriodMaterials ?? []).Concat(work.Work.TargetsMet ?
+            stage.CompletionMaterials ?? [] : []).ToArray();
+        var material = NativeCraftingRecipeMaterials.Plan(scope, requirements, op.Materials ?? []);
+        if (material.Status != NativeCraftingPlanStatus.Resolved)
+            return Stop(material.Issue ?? "enchanting-stage-material-unresolved", material.Status);
+        // Essence governs final production or historical allowance; do not
+        // consume it during a stage without an authored persistence policy.
+        // Preserve material property provenance pending I-02 integration.
+        if (material.Materials.Any(m => !m.Reusable &&
+            (NativeCraftingEssenceIdentity.NativePotency(scope.Catalog, m.Definition) is not null ||
+             (selection.Target is { } target && m.Allocation.ProducerInvocationId is null &&
+                m.Allocation.MaterialId == target.HoldingId) ||
+             (m.Product is { } source && (source.Properties.Count != 0 || source.Quirks.Count != 0 ||
+                source.ProductionReceipts is { Count: > 0 })))))
+            return Stop("enchanting-stage-material-disposition-unresolved");
         var nextWork = progress.Work.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         nextWork[stage.Id] = amount;
         var next = progress with { Work = nextWork, Cursor = op.End,
             Periods = [.. progress.Periods, op.PeriodId],
             Completed = work.Work.TargetsMet ? [.. progress.Completed, stage.Id] : progress.Completed };
-        return new(NativeCraftingPlanStatus.Resolved, "enchanting-work-credited", [], [], [],
-            ActivityUpdate: new("working", 1, NativeCraftingRecipeDefinitionCodec.Encode(next)),
-            PoolSpends: pools.Spends, Completion: boundary);
+        return AttachProgress(scope, new(NativeCraftingPlanStatus.Resolved, "enchanting-work-credited",
+            material.Resources, [], [], PoolSpends: pools.Spends, IntermediateUses: material.IntermediateUses),
+            next, false, boundary);
     }
 }

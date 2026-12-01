@@ -145,11 +145,12 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
     {
         if (Configuration(scope) is not { } config || !SupportedCheckpoints(scope, config.Profile))
             return null;
-        // A child may execute immediately inside an activity; the parent owns
-        // publication. Persistent child progress requires a separate composition
-        // contract and is not inferred from the root's progress object.
+        // Child creation must be provisional stock; a child transformation
+        // is staged by Foundation. No direct final award from a child.
+        if (scope.Invocation.Id != "root" && config.Profile.Transformation is null &&
+            config.Profile.Product.Kind != NativeCraftingProductKind.Intermediate) return null;
         return config.Work is null ? NativeCraftingExecutionKind.Immediate :
-            scope.Invocation.Id == "root" ? NativeCraftingExecutionKind.Persistent : null;
+            scope.Context.ActivityId is not null ? NativeCraftingExecutionKind.Persistent : null;
     }
 
     public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope)
@@ -161,7 +162,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         var progress = ReadProgress(scope, config.Profile, config.Selection);
         if (progress is null || !ValidNext(scope, config.Profile, config.Work, progress)) return null;
         var boundary = NativeCraftingCompletionKind.Operation;
-        if (config.Work.StageId is null) boundary = NativeCraftingCompletionKind.Activity;
+        if (config.Work.StageId is null) boundary = TerminalBoundary(scope);
         else
         {
             var stage = config.Profile.Stages!.Single(s => s.Id == config.Work.StageId);
