@@ -13,6 +13,14 @@ public sealed class NativeManufacturingProcedure(
     Func<NativeCraftingScope, NativeCraftingParticipant, IReadOnlyList<NativeCraftingRecipeKnowledgeEvidence>?>? verifiedKnowledge = null,
     Func<NativeCraftingScope, NativeManufacturingMaterialAuthority?>? verifiedMaterialAuthority = null) : INativeCraftingProcedure
 {
+    /// <summary>Resolve only the applicable authored activity ability using
+    /// the same compiled policy as the physical check. A composing procedure
+    /// must independently authorize the exact recipe/check and override.
+    /// This is not participant qualification or a resolved check.</summary>
+    public static string? ResolveAssociatedAbility(RulesCore.Content.NativeCatalogSnapshot catalog,
+        NativeCraftingRecipeCheckDefinition check, string? authorizedActivityAbility = null) =>
+        NativeManufacturingChecks.ResolveAssociatedAbility(catalog, check, authorizedActivityAbility);
+
     public const string SelectionKey = "manufacturing-materials";
     public const string PoolSelectionKey = "manufacturing-pools";
     private static IReadOnlySet<string> Keys(params string[] keys) =>
