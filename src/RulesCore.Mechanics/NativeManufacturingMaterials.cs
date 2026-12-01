@@ -154,4 +154,58 @@ internal static class NativeManufacturingMaterials
             return null;
         return outputs.Keys.Select(id => result[id]).ToArray();
     }
+    // Revalidate the complete destination after quality generation. Existing
+    // quirks cannot qualify themselves, and a later generated quirk cannot
+    // silently invalidate an inherited effect or ordinary property.
+    internal static bool ValidateAfterQuality(NativeCraftingScope scope,
+        IReadOnlyList<NativeCraftingProduct> before, IReadOnlyList<NativeCraftingProduct> after,
+        IReadOnlyList<NativeManufacturingOrdinaryTransferRule> ordinary,
+        NativeManufacturingMaterialAuthority? authority, NativeManufacturingQuirkConfiguration? configuration)
+    {
+        if (before.Count != after.Count) return false;
+        for (int i = 0; i < before.Count; i++)
+        {
+            var prior = before[i];
+            var product = after[i];
+            if (!NativeCraftingQuirks.ValidProduct(product) || prior.ProductId != product.ProductId ||
+                prior.Definition != product.Definition || prior.Quantity != product.Quantity ||
+                prior.Properties.Any(p => !product.Properties.Any(q => NativeCraftingQuirks.SameProperty(p, q))) ||
+                prior.Quirks.Any(q => !product.Quirks.Any(r => r.OccurrenceId == q.OccurrenceId &&
+                    r.Definition == q.Definition && r.OriginKind == q.OriginKind && r.OriginId == q.OriginId &&
+                    r.Properties.Count == q.Properties.Count &&
+                    q.Properties.All(p => r.Properties.Any(x => NativeCraftingQuirks.SameProperty(p, x))))))
+                return false;
+            foreach (var property in prior.Properties.Where(p => ordinary.Any(r =>
+                r.DestinationPropertyId == p.PropertyId && r.Definition == p.Definition)))
+                if (authority?.DestinationEligible?.Invoke(property, product with {
+                    Properties = product.Properties.Where(p => p.PropertyId != property.PropertyId).ToArray()
+                }) != true) return false;
+            if (product.Quirks.Count == 0) continue;
+            if (configuration is null || configuration.Policy.ProcedureId != "manufacturing" ||
+                configuration.Policy.RequiresPotencyEvidence) return false;
+            foreach (var occurrence in product.Quirks)
+            {
+                var rule = configuration.Rules.SingleOrDefault(r => r.Definition.Reference == occurrence.Definition);
+                if (rule is null || !NativeCraftingQuirks.OccurrenceMatchesRule(occurrence, rule)) return false;
+                // The inherited rules already passed pool/recipe eligibility.
+                // Reassess all relevant Manufacturing occurrences after the
+                // complete property set is known.
+                if (occurrence.OriginKind != configuration.Policy.ProcedureId) continue;
+                var present = product.Properties.Where(p => p.SourceOccurrenceId != occurrence.OccurrenceId)
+                    .Concat(product.Quirks.Where(q => q.OccurrenceId != occurrence.OccurrenceId)
+                        .SelectMany(q => q.Properties)).Select(p => p.Definition).ToHashSet();
+                if (rule.RequiredProperties?.Any(p => !present.Contains(p)) == true ||
+                    rule.ForbiddenProperties?.Any(present.Contains) == true) return false;
+            }
+            if (prior.Quirks.Count != 0 && authority?.HistoricalAllowancesValid?.Invoke(product) != true)
+                return false;
+            var validated = NativeCraftingQuirks.Resolve(scope, product, NativeCraftingOutcomes.Checkless(),
+                configuration.Policy, configuration.Rules, "manufacturing-final-validation",
+                "unused-selection", "unused-secondary", configuration.Eligible,
+                configuration.Excluded, configuration.Conditions);
+            if (validated.Status != NativeCraftingPlanStatus.Resolved || validated.Product is null) return false;
+        }
+        return true;
+    }
+
 }
