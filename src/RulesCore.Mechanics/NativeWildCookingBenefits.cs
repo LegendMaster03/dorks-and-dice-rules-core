@@ -8,7 +8,9 @@ namespace RulesCore.Mechanics;
 // and source capabilities from the exact committed Harvesting receipt.
 public sealed record NativeWildCookingBenefitChoices(IReadOnlyList<string> CreatureTypes,
     string DigestiveDamageType, NativeHarvestedCharacteristic? PrimeCharacteristic = null);
-public sealed record NativeWildCookingTypeBenefit(string CreatureType, NativeCraftingReference Definition);
+public sealed record NativeWildCookingBeastBenefit(int DiceCount, int DieSides, int ConstitutionModifier);
+public sealed record NativeWildCookingTypeBenefit(string CreatureType, NativeCraftingReference Definition,
+    NativeWildCookingBeastBenefit? BeastTemporaryHitPoints = null);
 public sealed record NativeWildCookingDigestiveDie(string DamageType, int Sides);
 public sealed record NativeWildCookingPrimeBenefit(NativeHarvestedCharacteristic Characteristic,
     bool RequiresExistingMovementMode, bool RequiresHigherConsumerValue);
@@ -19,7 +21,7 @@ public sealed record NativeWildCookingMealBenefits(string SourceChallengeRating,
 
 /// <summary>Production descriptors, not active effects. This resolver uses
 /// the supported unambiguous reference bands and authored exact type
-/// definitions. Missing source evidence, unsupported type effects,
+/// definitions. Missing source evidence, unsupported type effects, and
 /// ambiguous die thresholds remain unresolved. No
 /// automatic character modification or general digestion is introduced.</summary>
 public static class NativeWildCookingBenefits
@@ -69,7 +71,14 @@ public static class NativeWildCookingBenefits
         {
             var reference = NativeWildCookingCatalog.TypeBenefit(catalog, type);
             if (reference is null) return null;
-            definitions.Add(new(type, reference));
+            NativeWildCookingBeastBenefit? beast = null;
+            if (type == "beast")
+            {
+                if (facts.HitDieSides is not int die || facts.ConstitutionModifier is not int modifier)
+                    return null;
+                beast = new(2, die, modifier);
+            }
+            definitions.Add(new(type, reference, beast));
         }
         NativeWildCookingPrimeBenefit? prime = null;
         if (receipt.Quality == NativeMonsterCutQuality.Prime)
