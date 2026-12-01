@@ -37,7 +37,9 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     [InlineData("persistent-magic")]
     [InlineData("abandon-preserve")]
     [InlineData("abandon-destroy")]
-    [InlineData("both-timed-unresolved")]
+    [InlineData("concurrent-physical-longer")]
+    [InlineData("concurrent-magic-longer")]
+    [InlineData("concurrent-interrupted")]
     [InlineData("magic-checkless")]
     [InlineData("separate-participants")]
     [InlineData("reused-event")]
@@ -48,8 +50,11 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     {
         var useNativeForging = scenario != "legacy-target";
         var catastrophe = scenario.StartsWith("magic-catastrophe-", StringComparison.Ordinal);
-        var physicalTimed = scenario is "persistent-physical" or "both-timed-unresolved";
-        var magicTimed = scenario is "persistent-magic" or "abandon-preserve" or "abandon-destroy" or "both-timed-unresolved";
+        var concurrent = scenario.StartsWith("concurrent-", StringComparison.Ordinal);
+        var physicalTimed = scenario == "persistent-physical" || concurrent;
+        var magicTimed = scenario is "persistent-magic" or "abandon-preserve" or "abandon-destroy" || concurrent;
+        var physicalDuration = scenario == "concurrent-physical-longer" ? 6 : 4;
+        var magicalDuration = scenario == "concurrent-magic-longer" ? 6 : 4;
         var persistent = physicalTimed || magicTimed;
         var checkless = scenario == "magic-checkless";
         var separate = scenario == "separate-participants";
@@ -90,7 +95,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 physicalRecipe.Parameters["products"], out var physicalProducts));
             physicalRecipe = physicalRecipe with { Parameters = new Dictionary<string, JsonElement> {
                 ["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
-                    new("forge", [], Work: new(4, 4), Materials: physicalMaterials!,
+                    new("forge", [], Work: new(physicalDuration, physicalDuration), Materials: physicalMaterials!,
                         Products: physicalProducts!, Checks: [check], Attendance: new("crafter", 1))
                 })
             }};
@@ -100,7 +105,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             checkless ? null : new("skill.demo", 19, [ability!]), checkless, "magical", [magicalRule.Definition.Reference],
             CatastrophicConsumesInputs: catastrophe,
             Transformation: new(NativeCraftingQuirkTransformation.AuthorizedAddition, item),
-            Stages: magicTimed ? [new("ritual", [], new(4, 4), [new("period-fuel", "crafter", "fuel", 1)])] : null);
+            Stages: magicTimed ? [new("ritual", [], new(magicalDuration, magicalDuration),
+                [new("period-fuel", "crafter", "fuel", 1)])] : null);
         var selection = new NativeEnchantingSelection([new("essence", "essence-use", "essence", 1)], [],
             scenario == "wrong-ability" ? "wisdom" : ability!, "forge-context");
         var magicalRecipe = new NativeCraftingRecipe(Ref("magical-recipe"), "enchanting", [],
@@ -238,16 +244,100 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, framework.Resolve(completed.Request).Status);
             request = request with { ActivityRevision = next.Revision, OperationId = Guid.NewGuid() };
         }
-        var plan = Run(request, 0, 2);
-        if (scenario == "both-timed-unresolved")
+        NativeCraftingPlan MagicWindow(string period, long start, long end) => Run(request, start, end,
+            new("advance", new(period, "ritual", start, end,
+                [new("period-fuel", "fuel-" + period, "actor", 1)])));
+        NativeCraftingPlan MagicTerminal(string period) => Run(request, work: new("advance",
+            new(period, null, 0, 0, [])));
+        void AssertNoCommit(NativeCraftingPlan rejected)
         {
-            Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
-            Assert.Empty(plan.Resources);
-            Assert.Empty(plan.Products);
-            Assert.Null(plan.NextActivity);
-            return;
+            Assert.Equal(NativeCraftingPlanStatus.Unresolved, rejected.Status);
+            Assert.Empty(rejected.Resources);
+            Assert.Empty(rejected.Products);
+            Assert.Empty(rejected.PoolChanges ?? []);
+            Assert.Empty(rejected.InputEventUses ?? []);
+            Assert.Empty(rejected.IntermediateTransformations ?? []);
+            Assert.Null(rejected.NextActivity);
         }
-        if (persistent)
+        NativeCraftingPlan plan;
+        if (concurrent)
+        {
+            // Opposite invocation orders both work. The first physical and
+            // magical work share game-time origin, not operation timestamps.
+            var magicFirst = scenario == "concurrent-physical-longer";
+            var gap = scenario == "concurrent-interrupted" ? 2 : 0;
+            if (magicFirst)
+            {
+                plan = MagicWindow("first", 0, 2);
+                Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+                Assert.Empty(plan.Products);
+                Assert.Empty(plan.NextActivity!.Intermediates);
+                Assert.Equal(2, Assert.Single(plan.PoolChanges!).Change.Current);
+                Commit(plan);
+                AssertNoCommit(MagicTerminal("no-physical"));
+                AssertNoCommit(Run(request, 1, 3));
+                plan = Run(request, 0, 2);
+            }
+            else
+            {
+                plan = Run(request, 0, 2);
+            }
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.NextActivity!.Intermediates);
+            Commit(plan);
+            if (!magicFirst)
+            {
+                AssertNoCommit(MagicWindow("wrong-start", 1, 3));
+                plan = MagicWindow("first", 0, 2);
+                Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+                Assert.Empty(plan.NextActivity!.Intermediates);
+                Assert.Equal(2, Assert.Single(plan.PoolChanges!).Change.Current);
+                Commit(plan);
+            }
+            AssertNoCommit(MagicTerminal("too-early"));
+            if (magicFirst)
+            {
+                plan = MagicWindow("second", 2 + gap, magicalDuration + gap);
+                Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+                Assert.Empty(plan.Products);
+                Assert.Empty(plan.NextActivity!.Intermediates);
+                Assert.Equal(1, Assert.Single(plan.PoolChanges!).Change.Current);
+                Commit(plan);
+                AssertNoCommit(MagicTerminal("still-no-physical"));
+            }
+            plan = Run(request, 2 + gap, physicalDuration + gap);
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            Assert.Empty(plan.Products);
+            var stock = Assert.Single(plan.NextActivity!.Intermediates);
+            Assert.Single(plan.Resources);
+            Commit(plan);
+            if (!magicFirst)
+            {
+                AssertNoCommit(MagicTerminal("magic-incomplete"));
+                plan = MagicWindow("second", 2 + gap, magicalDuration + gap);
+                Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+                Assert.Empty(plan.Products);
+                Assert.Equal(stock.Product.ProductId, Assert.Single(plan.NextActivity!.Intermediates).Product.ProductId);
+                Assert.Equal(1, Assert.Single(plan.PoolChanges!).Change.Current);
+                Commit(plan);
+            }
+            plan = MagicTerminal("finish");
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeForgingProgress>(plan.NextActivity!.Progress, out var progress));
+            Assert.Equal(0L, progress!.MagicFirstStart);
+            Assert.Equal(0L, progress.PhysicalChild!.Progress!.FirstStart);
+            Assert.Equal((long)(physicalDuration + gap), progress.PhysicalChild.Progress.LastEnd);
+            Assert.Equal((long)(magicalDuration + gap), progress.EnchantingChildren["magic"].Progress.Cursor);
+            Assert.Equal((long)(Math.Max(physicalDuration, magicalDuration) + gap),
+                Math.Max(progress.PhysicalChild.Progress.LastEnd!.Value, progress.EnchantingChildren["magic"].Progress.Cursor!.Value));
+            Assert.Empty(plan.PoolChanges ?? []);
+        }
+        else
+        {
+            plan = Run(request, 0, 2);
+        }
+        if (persistent && !concurrent)
         {
             Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
             Assert.Empty(plan.Products);
