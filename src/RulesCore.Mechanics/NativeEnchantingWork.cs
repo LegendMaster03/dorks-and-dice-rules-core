@@ -339,7 +339,8 @@ public sealed partial class NativeEnchantingProcedure
             return Stop(pools.Issue ?? "enchanting-period-cost-unresolved", pools.Status);
         var requirements = (stage.PeriodMaterials ?? []).Concat(work.Work.TargetsMet ?
             stage.CompletionMaterials ?? [] : []).ToArray();
-        var material = NativeCraftingRecipeMaterials.Plan(scope, requirements, op.Materials ?? []);
+        var material = PlanMaterials(scope, requirements, op.Materials ?? [], "period-" + op.PeriodId, out var materialInteraction);
+        if (materialInteraction is not null) return materialInteraction;
         if (material.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(material.Issue ?? "enchanting-stage-material-unresolved", material.Status);
         // Essence governs final production or historical allowance; do not
