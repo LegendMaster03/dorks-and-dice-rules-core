@@ -153,7 +153,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         public NativeCraftingProcedureDescriptor Descriptor { get; } = new("forging", NativeCraftingSubsystem.Manufacturing,
             new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
             new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "crafter" },
-            new HashSet<string>(), new HashSet<string> { "enchanting", "manufacturing" }, []);
+            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "enchanting", "manufacturing" }, []);
         public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) => NativeCraftingExecutionKind.Immediate;
         public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) => [];
         public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
