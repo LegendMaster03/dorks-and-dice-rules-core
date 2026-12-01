@@ -57,7 +57,8 @@ public sealed record NativeWildCookingRoll(string MechanicId, string Ability, Na
 public sealed record NativeWildCookingMealDefinition(NativeCraftingReference Definition,
     NativeCraftingReference QualityPropertyDefinition, NativeCraftingReference SourcePropertyDefinition,
     IReadOnlyList<NativeCraftingProperty> OtherProperties,
-    IReadOnlyList<NativeCraftingOrdinaryPropertyDerivation> Derivations);
+    IReadOnlyList<NativeCraftingOrdinaryPropertyDerivation> Derivations,
+    NativeWildCookingBenefitChoices? BenefitChoices = null);
 
 /// <summary>Independent authority for exact harvest occurrence, completed work,
 /// GM-approved check choices and contextual modifiers, and authored meal
@@ -248,9 +249,16 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
             cut.SourceOccurrenceId, NativeCraftingRecipeDefinitionCodec.Encode(new NativeWildCookingMealSource(
                 cut.Definition, cut.SourceCreatureId, cut.SourceOccurrenceId, cut.Quality, cut.CreatureProficiency,
                 cut.Portions, cut.EvidenceId, cut.Receipt)));
-        if (meal.OtherProperties.Count > 126 || meal.Derivations.Count > 128)
+        var benefitDefinition = NativeWildCookingCatalog.BenefitProperty(scope.Catalog);
+        var benefits = NativeWildCookingBenefits.Resolve(scope.Catalog, cut.Receipt, outcome, meal.BenefitChoices);
+        if (benefitDefinition is null || benefits is null ||
+            benefitDefinition == meal.QualityPropertyDefinition || benefitDefinition == meal.SourcePropertyDefinition)
+            return Stop("wild-cooking-benefits-unresolved");
+        var benefit = new NativeCraftingProperty("wild-cooking-benefits", benefitDefinition,
+            cut.SourceOccurrenceId, NativeCraftingRecipeDefinitionCodec.Encode(benefits));
+        if (meal.OtherProperties.Count > 125 || meal.Derivations.Count > 128)
             return Stop("wild-cooking-meal-property-limit");
-        var metadata = new[] { quality, origin }.Concat(meal.OtherProperties).ToArray();
+        var metadata = new[] { quality, origin, benefit }.Concat(meal.OtherProperties).ToArray();
         if (metadata.Any(p => p is null ||
             (p.SourceOccurrenceId != batchId && p.SourceOccurrenceId != cut.SourceOccurrenceId) ||
             evidence.MetadataApplicable(scope, cut, outcome, p) != true ||
@@ -270,6 +278,12 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         if (projected is null || !projected.TryGetValue("meal", out var derived))
             return Stop("wild-cooking-property-derivation-unresolved");
         product = derived;
+        // An adapter or ordinary material derivation must not duplicate
+        // native outcome, source or benefit metadata under another ID.
+        foreach (var reserved in new[] { quality, origin, benefit })
+            if (product.Properties.Count(p => p.Definition == reserved.Definition) != 1 ||
+                !product.Properties.Any(p => p == reserved))
+                return Stop("wild-cooking-reserved-metadata-conflict");
         foreach (var p in product.Properties)
             if (evidence.DestinationEligible(scope, p, product with {
                 Properties = product.Properties.Where(x => x.PropertyId != p.PropertyId).ToArray() }) != true)
