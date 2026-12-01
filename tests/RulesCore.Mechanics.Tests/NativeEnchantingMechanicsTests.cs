@@ -81,17 +81,24 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false, NativeCraftingPlanStatus.Ineligible)]
-    [InlineData(true, false, NativeCraftingPlanStatus.Resolved)]
-    [InlineData(true, true, NativeCraftingPlanStatus.Resolved)]
+    [InlineData(false, false, NativeCraftingPlanStatus.Ineligible, null)]
+    [InlineData(true, false, NativeCraftingPlanStatus.Resolved, null)]
+    [InlineData(true, true, NativeCraftingPlanStatus.Resolved, null)]
+    [InlineData(true, false, NativeCraftingPlanStatus.Resolved, "pass")]
+    [InlineData(true, true, NativeCraftingPlanStatus.Resolved, "pass")]
+    [InlineData(true, false, NativeCraftingPlanStatus.Ineligible, "fail")]
+    [InlineData(true, true, NativeCraftingPlanStatus.Unresolved, "replay")]
     public void NativeHandlerRequiresVerifiedCapabilityAndExecutesThroughFoundation(bool qualified, bool checkless,
-        NativeCraftingPlanStatus expected)
+        NativeCraftingPlanStatus expected, string? extraChecks)
     {
         var reference = Ref("enchanting-recipe");
         var profile = new NativeEnchantingRecipeProfile(
             new("product", Ref("magic-product"), 1, NativeCraftingProductKind.Final),
             [], [], null, 0, 5, [], checkless ? null : new("skill.demo", 15, ["intelligence"]),
-            checkless, "pool", []);
+            checkless, "pool", [], FinalPassChecks: extraChecks is null ? null : [
+                new("prepare", new("skill.demo", 10, ["intelligence"])),
+                new("stabilize", new("skill.demo", 10, ["intelligence"]))
+            ]);
         var selection = new NativeEnchantingSelection([], [], "intelligence", "verified-casting-context");
         var recipe = new NativeCraftingRecipe(reference, "enchanting", [],
             new Dictionary<string, System.Text.Json.JsonElement> {
@@ -111,15 +118,17 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([])]);
         var plan = framework.Resolve(request);
         Assert.Equal(NativeCraftingPlanStatus.NeedsInput, plan.Status);
-        for (var i = 0; i < 4 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+        for (var i = 0; i < 8 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
         {
             Assert.Empty(plan.Products);
             Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
             foreach (var input in plan.RequiredInputs)
             {
                 var binding = input.Binding;
                 var value = input.Kind == "check"
-                    ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 11))
+                    ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal,
+                        extraChecks == "fail" && input.OccurrenceId == "final-pass-stabilize" ? 1 : 11))
                     : System.Text.Json.JsonSerializer.SerializeToElement(
                         binding?.Context?.RequirementId != "spellcasting-capability" || qualified);
                 var n = authority.Context.Inputs?.Count ?? 0;
@@ -127,7 +136,8 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
                     .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", input.Key.Split('/').Last(),
                         "proof-" + n, NativeCraftingInputOrigin.VerifiedEvent, value,
                         binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
-                        input.OccurrenceId, "event-" + n, binding?.Context)).ToArray() };
+                        input.OccurrenceId, extraChecks == "replay" && input.Kind == "check" ? "replayed-check" : "event-" + n,
+                        binding?.Context)).ToArray() };
             }
             plan = framework.Resolve(request);
         }
@@ -139,7 +149,12 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             Assert.Equal(request.OperationId, receipt.OperationId);
             Assert.Equal(0, receipt.EffectiveBoonAllowance);
         }
-        else Assert.Empty(plan.Products);
+        else
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+        }
     }
 
     [Theory]
