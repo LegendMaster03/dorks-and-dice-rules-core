@@ -408,7 +408,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         {
             Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
             var pools = authority.Context.ResourcePools!.Select(pool => {
-                var change = (plan.PoolChanges ?? []).SingleOrDefault(p => p.Spend.ResourceId == pool.Resource.ResourceId);
+                var change = (plan.PoolChanges ?? []).SingleOrDefault(p => p.Spend.ResourceId == pool.Resource.Id);
                 return change is null ? pool : pool with { Resource = pool.Resource with { Current = change.Change.Current } };
             }).ToArray();
             authority.Context = authority.Context with {
