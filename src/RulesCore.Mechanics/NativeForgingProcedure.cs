@@ -113,15 +113,21 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
         if (!physical.Parameters.TryGetValue("rarity", out var rarityValue) ||
             rarityValue.ValueKind != JsonValueKind.String ||
             !NativeCraftingQualification.TryParseRarity(rarityValue.GetString(), out var rarity) ||
-            !checks[0].Mechanic.Parameters.TryGetValue("competency", out var competencyValue) ||
+            checks[0].Mechanic.Parameters is not { } checkParameters ||
+            !checkParameters.TryGetValue("competency", out var competencyValue) ||
             competencyValue.ValueKind != JsonValueKind.String) return null;
         var competency = competencyValue.GetString();
         var gate = physical.Requirements?.FirstOrDefault(r => r is not null &&
+            NativeCraftingQuirks.Id(r.Id) && !r.Id.Contains('/') &&
             r.Phase == NativeCraftingRequirementPhase.Initiation && r.PhaseKey is null &&
+            r.CompletionBoundary is null &&
             (r.Alternatives?.Count ?? 0) == 0 && (r.ContextualSubstitutions?.Count ?? 0) == 0 &&
             r.Default is { } option && option.MechanicKey == "magical-rarity" &&
             option.SubjectId == competency && option.ParticipantRole == checks[0].ParticipantRole &&
-            option.ContributionKey is null && !option.RequiresProficiency &&
+            option.ContributionKey is null && !option.RequiresProficiency && option.MinimumRanks >= 0 &&
+            option.MinimumParticipants is >= 1 and <= 128 &&
+            (option.MaximumParticipants is null ||
+                (option.MaximumParticipants >= option.MinimumParticipants && option.MaximumParticipants <= 128)) &&
             option.Quantifier is NativeCraftingParticipantQuantifier.Any or NativeCraftingParticipantQuantifier.All);
         if (gate is null) return null;
         NativeForgingOperation? op = null;

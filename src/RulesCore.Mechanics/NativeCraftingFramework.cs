@@ -378,6 +378,8 @@ public sealed class NativeCraftingFramework
             {
                 var effectiveRoles = ResolveEffectiveRoles(invocation.Id, descriptor, parent, parentRoles, out var roleIssue);
                 if (effectiveRoles is null) return Fail(roleIssue!);
+                // Preserve the exact verified scopes in invocation provenance.
+                var invocationScopes = roleScopes.Where(s => s.InvocationId == invocation.Id).ToArray();
                 var requirements = (descriptor.MandatoryRequirements ?? []).Concat(recipe?.Requirements ?? []).ToArray();
                 var parameters = recipe?.Parameters;
                 var configuration = parent is null ? context.Configuration : invocation.Parameters;
