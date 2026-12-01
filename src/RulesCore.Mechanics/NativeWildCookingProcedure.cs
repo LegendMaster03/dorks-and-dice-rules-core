@@ -85,6 +85,7 @@ public interface INativeWildCookingEvidence
         NativeCraftingProperty property) => null;
     bool? DerivationAuthorized(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
         NativeCraftingProperty property, NativeCraftingProduct destination) => null;
+    bool ValidateMaterialQuirks(NativeCraftingScope scope, NativeCraftingMaterialBinding source) => false;
     bool? AuthorizeQualityConsumption(NativeCraftingScope scope, NativeCraftingMaterialBinding source) => null;
 }
 
@@ -185,16 +186,12 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Stop(materials.Issue ?? "wild-cooking-materials-unresolved", materials.Status);
         var source = materials.Materials.Single();
-        if (source.Product is { } held)
-        {
-            if (held.ProductId != cut.SourceOccurrenceId ||
-                !NativeCraftingQuirks.ValidProduct(held) || !NativeCraftingProvenance.Valid(held))
-                return Stop("wild-cooking-cut-projection-unresolved");
-            if ((held.Quirks.Count != 0 || held.ProductionReceipts?.Count > 0) &&
-                (!NativeCraftingRecipeMaterials.WholeConsumption(materials, source) ||
-                    evidence.AuthorizeQualityConsumption(scope, source) != true))
-                return Stop("wild-cooking-quality-disposition-unresolved");
-        }
+        if (source.Product is { } held && held.ProductId != cut.SourceOccurrenceId)
+            return Stop("wild-cooking-cut-projection-unresolved");
+        if (!NativeCraftingMaterialDisposition.AuthorizeConsumption(materials,
+            material => evidence.ValidateMaterialQuirks(scope, material),
+            material => evidence.AuthorizeQualityConsumption(scope, material)))
+            return Stop("wild-cooking-quality-disposition-unresolved");
 
         var windowInput = scope.GetInput(WindowInput);
         if (windowInput is null) return Pending(WindowInput, "event");
@@ -271,9 +268,9 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
 
         var product = new NativeCraftingProduct(batchId, meal.Definition, cut.Portions,
             NativeCraftingProductKind.Final, metadata, []);
-        if (!NativeCraftingQuirks.ValidProduct(product) || NativeMealPortions.PropertiesFor(product, 0) is null)
+        if (!NativeCookingProduction.ValidFinalMeal(product))
             return Stop("wild-cooking-batch-projection-unresolved");
-        var projected = NativeCraftingDestinationEligibility.DeriveOrdinaryProperties(materials,
+        var projected = NativeCookingProduction.DeriveProperties(materials,
             meal.Derivations, new Dictionary<string, NativeCraftingProduct> { ["meal"] = product },
             (m, p) => evidence.SourceApplicable(scope, m, p),
             (m, p, d) => evidence.DerivationAuthorized(scope, m, p, d),
@@ -287,14 +284,13 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
             if (product.Properties.Count(p => p.Definition == reserved.Definition) != 1 ||
                 !product.Properties.Any(p => p == reserved))
                 return Stop("wild-cooking-reserved-metadata-conflict");
-        foreach (var p in product.Properties)
-            if (evidence.DestinationEligible(scope, p, product with {
-                Properties = product.Properties.Where(x => x.PropertyId != p.PropertyId).ToArray() }) != true)
-                return Stop("wild-cooking-destination-unresolved");
+        if (!NativeCookingProduction.ValidateDestinations(product,
+            (property, destination) => evidence.DestinationEligible(scope, property, destination)))
+            return Stop("wild-cooking-destination-unresolved");
 
         var recorded = NativeCraftingProvenance.RecordUnmodifiedProduction(scope, product, ProcedureId,
             batchId, "wild-cooking.provisional-v1");
-        if (recorded is null || NativeMealPortions.PropertiesFor(recorded, 0) is null)
+        if (recorded is null || !NativeCookingProduction.ValidFinalMeal(recorded))
             return Stop("wild-cooking-production-provenance-unresolved");
         return new(NativeCraftingPlanStatus.Resolved,
             outcome.Quality == NativeWildCookingQuality.Enhanced ? "enhanced-monster-meal" : "standard-monster-meal",
