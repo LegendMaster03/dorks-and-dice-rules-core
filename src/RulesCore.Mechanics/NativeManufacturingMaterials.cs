@@ -63,7 +63,11 @@ internal static class NativeManufacturingMaterials
         if (plan.Status != NativeCraftingPlanStatus.Resolved) return null;
         var source = plan.Materials.Where(m => !m.Reusable && m.Product is not null).ToArray();
         if (source.Any(m => !NativeCraftingQuirks.ValidProduct(m.Product!) ||
-                m.Product!.Quirks.Count > 0 && authority?.ValidateQuirkProjection?.Invoke(m) != true))
+                m.Product!.Quirks.Count > 0 && authority?.ValidateQuirkProjection?.Invoke(m) != true ||
+                (m.Product.Properties.Count != 0 || m.Product.Quirks.Count != 0) &&
+                (m.Product.Quantity != 1 || m.Allocation.Quantity != 1 || plan.Materials.Count(x =>
+                    x.Allocation.MaterialId == m.Allocation.MaterialId &&
+                    x.Allocation.ProducerInvocationId == m.Allocation.ProducerInvocationId) != 1)))
             return null;
         if (source.Length == 0 && ordinary.Count == 0 && quirkRules.Count == 0)
             return outputs.Values.ToArray();
