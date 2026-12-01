@@ -17,19 +17,19 @@ public sealed class NativeMealVisibilityTests
         var meal = new NativeCraftingProduct("meal", Ref("meal"), 4, NativeCraftingProductKind.Final,
             [ordinary, effect], [quirk]);
         var hidden = NativeMealVisibility.Project(meal, 0, new HashSet<string> { "nutrition" }, new HashSet<string>(),
-            new HashSet<string> { "effect" });
+            new HashSet<NativeMealEffectDisclosure> { new("secret", "effect") });
         Assert.NotNull(hidden);
         Assert.Single(hidden!.Shared);
         Assert.Empty(hidden.Quirks);
         Assert.Same(quirk, Assert.Single(meal.Quirks));
         Assert.Equal(2, meal.Properties.Count);
         Assert.Null(NativeMealVisibility.Project(meal, 0, new HashSet<string> { "effect" },
-            new HashSet<string>(), new HashSet<string>()));
+            new HashSet<string>(), new HashSet<NativeMealEffectDisclosure>()));
         var discovered = NativeMealVisibility.Project(meal, 0, new HashSet<string> { "nutrition" },
-            new HashSet<string> { "secret" }, new HashSet<string>());
+            new HashSet<string> { "secret" }, new HashSet<NativeMealEffectDisclosure>());
         Assert.Empty(Assert.Single(discovered!.Quirks).Effects);
         var full = NativeMealVisibility.Project(meal, 0, new HashSet<string> { "nutrition" },
-            new HashSet<string> { "secret" }, new HashSet<string> { "effect" });
+            new HashSet<string> { "secret" }, new HashSet<NativeMealEffectDisclosure> { new("secret", "effect") });
         Assert.Single(Assert.Single(full!.Quirks).Effects);
         Assert.Single(full.Shared);
     }
@@ -45,6 +45,6 @@ public sealed class NativeMealVisibilityTests
         var meal = new NativeCraftingProduct("meal", Ref("meal"), 4, NativeCraftingProductKind.Final,
             [new("scoped", Ref("property"), "meal", parsed.RootElement.Clone())], []);
         Assert.Null(NativeMealPortions.PropertiesFor(meal, 0));
-        Assert.Null(NativeMealVisibility.Project(meal, 0, new HashSet<string>(), new HashSet<string>(), new HashSet<string>()));
+        Assert.Null(NativeMealVisibility.Project(meal, 0, new HashSet<string>(), new HashSet<string>(), new HashSet<NativeMealEffectDisclosure>()));
     }
 }

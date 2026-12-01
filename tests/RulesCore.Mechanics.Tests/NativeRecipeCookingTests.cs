@@ -231,7 +231,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
             ParticipantRevisions: [new("helper", 0)]);
         var stages = new NativeCraftingRecipeStageDefinition[] {
             new("prepare", [], Work: new(6, 6, AllowsUnattendedElapsed: true, AllowsCombinedLabor: true),
-                Materials: [new("grain", 2, new(Definitions: [grain], Categories: ["food"],
+                Materials: [new("grain", 2, new(Definitions: [Ref("wheat")], Categories: ["food"],
                     ProvenanceIds: ["verified-farm"], RequiredProperties: [nutrition]), Alternatives: new Dictionary<string, NativeCraftingMaterialSelector> {
                         ["substitute"] = new(Definitions: [grain], Categories: ["food"], ProvenanceIds: ["verified-farm"], RequiredProperties: [nutrition]) })],
                 Products: [new("dough", dough, 1, NativeCraftingProductKind.Intermediate,
@@ -333,6 +333,13 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Empty(pending.Resources);
         Assert.Empty(pending.PoolChanges ?? []);
         Assert.Null(pending.NextActivity);
+
+        var invalidDefault = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2)],
+            [new("fuel", "fuel-p2", "character", 1)]), true);
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, invalidDefault.Status);
+        Assert.Empty(invalidDefault.Resources);
+        Assert.Empty(invalidDefault.PoolChanges ?? []);
+        Assert.Null(invalidDefault.NextActivity);
 
         var resumed = Execute(new("prepare", "p2", 4, 6, [new("grain", "grain-use", "grain", 2, OptionId: "substitute")],
             [new("fuel", "fuel-p2", "character", 1)]), true);

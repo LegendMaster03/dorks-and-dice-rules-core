@@ -11,6 +11,8 @@ public sealed record NativeMealVisibilityView(string BatchId, NativeCraftingRefe
     IReadOnlyList<NativeMealVisibleProperty> Shared, IReadOnlyList<NativeMealVisibleProperty> Individual,
     IReadOnlyList<NativeMealVisibleQuirk> Quirks);
 
+public sealed record NativeMealEffectDisclosure(string QuirkId, string PropertyId);
+
 public static class NativeMealVisibility
 {
     /// <summary>The host supplies the exact authorized portion and separate
@@ -20,7 +22,7 @@ public static class NativeMealVisibility
     /// discovery event, effect application or persistence is inferred.</summary>
     public static NativeMealVisibilityView? Project(NativeCraftingProduct batch, long portionIndex,
         IReadOnlySet<string> disclosedProperties, IReadOnlySet<string> disclosedQuirks,
-        IReadOnlySet<string> disclosedEffects)
+        IReadOnlySet<NativeMealEffectDisclosure> disclosedEffects)
     {
         var properties = NativeMealPortions.PropertiesFor(batch, portionIndex);
         if (properties is null || disclosedProperties is null || disclosedQuirks is null ||
@@ -35,7 +37,8 @@ public static class NativeMealVisibility
             !quirks.ContainsKey(p.SourceOccurrenceId) && !effectIds.Contains(p.PropertyId);
         if (disclosedProperties.Any(id => !batch.Properties.Any(p => p.PropertyId == id && Ordinary(p))) ||
             disclosedQuirks.Any(id => !quirks.ContainsKey(id)) ||
-            disclosedEffects.Any(id => !effectIds.Contains(id))) return null;
+            disclosedEffects.Any(e => e is null || !quirks.TryGetValue(e.QuirkId, out var q) ||
+                !q.Properties.Any(p => p.PropertyId == e.PropertyId))) return null;
 
         static NativeMealVisibleProperty View(NativeCraftingProperty p) =>
             new(p.PropertyId, p.Definition, p.Value?.Clone());
@@ -44,6 +47,6 @@ public static class NativeMealVisibility
             properties.Individual.Where(p => Ordinary(p) && disclosedProperties.Contains(p.PropertyId)).Select(View).ToArray(),
             batch.Quirks.Where(q => disclosedQuirks.Contains(q.OccurrenceId))
                 .Select(q => new NativeMealVisibleQuirk(q.OccurrenceId, q.Definition,
-                    q.Properties.Where(p => disclosedEffects.Contains(p.PropertyId)).Select(View).ToArray())).ToArray());
+                    q.Properties.Where(p => disclosedEffects.Contains(new(q.OccurrenceId, p.PropertyId))).Select(View).ToArray())).ToArray());
     }
 }
