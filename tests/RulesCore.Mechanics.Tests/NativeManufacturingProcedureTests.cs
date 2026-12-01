@@ -977,6 +977,61 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
     }
 
+    [Theory]
+    [InlineData(2, NativeCraftingPlanStatus.Resolved)]
+    [InlineData(1, NativeCraftingPlanStatus.Ineligible)]
+    public void MappedCollaborativeChecksUseSeparateVerifiedPerformersAndQualifications(int helperLevel, NativeCraftingPlanStatus expected)
+    {
+        CheckedBatch(true);
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(values["checks"], out var checks));
+        values["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(checks!.Select(c => {
+            var parameters = c.Mechanic.Parameters!.ToDictionary(p => p.Key, p => p.Value);
+            parameters["allowPerformerChoice"] = JsonSerializer.SerializeToElement(true);
+            parameters["minimumLevel"] = JsonSerializer.SerializeToElement(2);
+            return c with { Mechanic = c.Mechanic with { Parameters = parameters } };
+        }).ToArray());
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        var first = _authority.Context.Participants["character"];
+        var second = first with {
+            CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-proof",
+            Character = first.Character with { AbilityScores = new Dictionary<string,int> {
+                ["strength"] = 10, ["dexterity"] = 10, ["constitution"] = 10,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10
+            } },
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
+                ["competency.smithing"] = new(helperLevel, false)
+            }
+        };
+        _authority.Context = _authority.Context with {
+            Participants = new Dictionary<string, NativeCraftingParticipant> { ["character"] = first, ["helper"] = second },
+            Roles = [new("crafter", "character"), new("crafter", "helper")]
+        };
+        var request = _request with { ParticipantRevisions = [new("helper", 7)] };
+        Select(request: request);
+        Supply(Resolve(request), "manufacturing-performer", JsonSerializer.SerializeToElement("character"), "first-performer", NativeCraftingInputOrigin.VerifiedChoice);
+        var firstCheck = Resolve(request);
+        Assert.Equal("character", Assert.Single(firstCheck.RequiredInputs).Binding!.CharacterId);
+        Supply(firstCheck, "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "first-check");
+        Supply(Resolve(request), "manufacturing-performer", JsonSerializer.SerializeToElement("helper"), "second-performer", NativeCraftingInputOrigin.VerifiedChoice);
+        var secondCheck = Resolve(request);
+        if (expected == NativeCraftingPlanStatus.Ineligible)
+        {
+            Assert.Equal(expected, secondCheck.Status);
+            Assert.Empty(secondCheck.Products);
+            Assert.Empty(secondCheck.Resources);
+            return;
+        }
+        Assert.Equal("helper", Assert.Single(secondCheck.RequiredInputs).Binding!.CharacterId);
+        Supply(secondCheck, "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "second-check");
+        Supply(Resolve(request), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "first-quality");
+        var result = Resolve(request);
+        Assert.Equal(expected, result.Status);
+        Assert.Single(result.Products[0].Quirks);
+        Assert.Empty(result.Products[1].Quirks);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
