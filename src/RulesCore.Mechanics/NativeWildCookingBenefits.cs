@@ -15,12 +15,12 @@ public sealed record NativeWildCookingPrimeBenefit(NativeHarvestedCharacteristic
 public sealed record NativeWildCookingMealBenefits(string SourceChallengeRating,
     IReadOnlyList<NativeWildCookingTypeBenefit> CreatureTypeBenefits,
     NativeWildCookingDigestiveDie DigestiveDie, NativeWildCookingPrimeBenefit? PrimeBenefit,
-    int? EnhancedHealingHitPoints);
+    decimal? EnhancedHealingHitPoints, bool EnhancedHealingApplicationRequiresResolution);
 
 /// <summary>Production descriptors, not active effects. This resolver uses
 /// the supported unambiguous reference bands and authored exact type
 /// definitions. Missing source evidence, unsupported type effects,
-/// ambiguous thresholds or fractional healing remain unresolved. No
+/// ambiguous die thresholds remain unresolved. No
 /// automatic character modification or general digestion is introduced.</summary>
 public static class NativeWildCookingBenefits
 {
@@ -85,15 +85,12 @@ public static class NativeWildCookingBenefits
         }
         else if (choices.PrimeCharacteristic is not null) return null;
 
-        // Fractional CR healing requires an explicit rounding or fractional
-        // HP decision; do not silently convert it to zero or one.
-        int? healing = null;
-        if (outcome.Quality == NativeWildCookingQuality.Enhanced)
-        {
-            if (cr != decimal.Truncate(cr)) return null;
-            healing = (int)cr;
-        }
+        // Keep exact source magnitude. Applying fractional healing to
+        // integer HP needs a consumer-side policy; it is not a production
+        // rounding rule and does not invalidate an otherwise eligible meal.
+        decimal? healing = outcome.Quality == NativeWildCookingQuality.Enhanced ? cr : null;
+        bool healingRequiresResolution = healing is decimal h && h != decimal.Truncate(h);
         return new(facts.ChallengeRating!, definitions.ToArray(),
-            new(choices.DigestiveDamageType, sides), prime, healing);
+            new(choices.DigestiveDamageType, sides), prime, healing, healingRequiresResolution);
     }
 }
