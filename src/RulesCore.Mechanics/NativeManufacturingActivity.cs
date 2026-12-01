@@ -382,6 +382,14 @@ internal static class NativeManufacturingActivity
             work.Progress is not { } progress || work.WindowEvent is not { } eventId)
             return Fail(work.Issue, work.Status);
 
+        // Ongoing actor qualification precedes requests for expenditure or
+        // check evidence. Completion checkpoints depend on the actual check.
+        var executionRequirements = NativeCraftingRecipeRequirements.EvaluateDue(scope,
+            Checkpoints(scope, work).Where(c => c.Phase == NativeCraftingRequirementPhase.Execution).ToArray());
+        if (executionRequirements.Any(r => r.Satisfied is null)) return Fail("manufacturing-timed-requirement-unresolved");
+        if (executionRequirements.Any(r => r.Satisfied == false))
+            return Fail("manufacturing-timed-requirement-not-satisfied", NativeCraftingPlanStatus.Ineligible);
+
         // Material and stage-pool costs are due once at stage completion.
         // Session pools are explicitly authored per resolved work window; no
         // rate or calendar period is inferred. All costs are claimed atomically.
@@ -436,7 +444,8 @@ internal static class NativeManufacturingActivity
             work = ApplyOutcome(work, checkResult.Outcome);
             progress = work.Progress!;
         }
-        var requirements = NativeCraftingRecipeRequirements.EvaluateDue(scope, Checkpoints(scope, work));
+        var requirements = NativeCraftingRecipeRequirements.EvaluateDue(scope,
+            Checkpoints(scope, work).Where(c => c.Phase != NativeCraftingRequirementPhase.Execution).ToArray());
         if (requirements.Any(r => r.Satisfied is null)) return Fail("manufacturing-timed-requirement-unresolved");
         if (requirements.Any(r => r.Satisfied == false))
             return Fail("manufacturing-timed-requirement-not-satisfied", NativeCraftingPlanStatus.Ineligible);
