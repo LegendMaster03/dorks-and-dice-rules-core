@@ -22,7 +22,7 @@ public sealed class NativeManufacturingProcedure(
         Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
-            "allow-partial-batches", "session-pools"),
+            "allow-partial-batches", "session-pools", "period-pools"),
         Keys("crafter"), Keys(SelectionKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
             NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey),
@@ -40,7 +40,8 @@ public sealed class NativeManufacturingProcedure(
     private (NativeCraftingMaterialRequirement[] Materials, NativeCraftingRecipeProductDefinition[] Products,
         NativeCraftingRecipeCheckDefinition? Check, string? ActivityAbility,
         NativeCraftingItemRarity? Rarity, NativeCraftingReference[] Knowledge,
-        NativeCraftingRecipeStageDefinition[]? Stages, bool PartialBatches, NativeCraftingRecipePoolRequirement[] SessionPools)?
+        NativeCraftingRecipeStageDefinition[]? Stages, bool PartialBatches, NativeCraftingRecipePoolRequirement[] SessionPools,
+        NativeManufacturingPeriodCost[] PeriodPools)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -51,6 +52,8 @@ public sealed class NativeManufacturingProcedure(
         var resolved = NativeCraftingRecipeParameters.Resolve(scope,
             [policy.MaterialRule("materials"), policy.ProductRule("products"),
                 policy.StageRule("stages"), policy.PoolRule("session-pools"),
+                NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingPeriodCost[]>("period-pools", JsonValueKind.Array,
+                    costs => NativeManufacturingActivity.ValidPeriodCosts(costs, policy)),
                 new("allow-partial-batches", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
                 policy.CheckRule("checks"),
                 new("activity-ability", JsonValueKind.String, AllowOverride: true,
@@ -86,12 +89,19 @@ public sealed class NativeManufacturingProcedure(
                 parsed is null) return null;
             sessionPools = parsed;
         }
+        NativeManufacturingPeriodCost[] periodPools = [];
+        if (resolved.Values.TryGetValue("period-pools", out var periodValue))
+        {
+            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingPeriodCost[]>(periodValue, out var parsed) ||
+                parsed is null) return null;
+            periodPools = parsed;
+        }
         var partialBatches = resolved.Values["allow-partial-batches"].GetBoolean();
         if (stages is null && (!resolved.Values.ContainsKey("materials") || products.Length == 0 ||
-                partialBatches || sessionPools.Length != 0 ||
+                partialBatches || sessionPools.Length != 0 || periodPools.Length != 0 ||
                 scope.Requirements.Any(r => r.Phase != NativeCraftingRequirementPhase.Initiation)) ||
             stages is not null && (materials.Length != 0 || products.Length != 0 ||
-                !NativeManufacturingActivity.ValidStages(scope, stages, partialBatches, sessionPools)))
+                !NativeManufacturingActivity.ValidStages(scope, stages, partialBatches, sessionPools, periodPools)))
             return null;
 
         // Do not silently drop authored mechanics. Intermediate stock is
@@ -141,7 +151,7 @@ public sealed class NativeManufacturingProcedure(
                 refs is null) return null;
             knowledge = refs;
         }
-        return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools);
+        return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -150,7 +160,7 @@ public sealed class NativeManufacturingProcedure(
 
     public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
         Definition(scope) is { } definition ? (definition.Stages is null ? [] :
-            NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.ActivityAbility)) : null;
+            NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools, definition.ActivityAbility)) : null;
 
     public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
@@ -179,7 +189,7 @@ public sealed class NativeManufacturingProcedure(
         if (Definition(scope) is not { } definition || scope.Recipe is not { } recipe)
             return Fail("manufacturing-recipe-unresolved");
         if (definition.Stages is { } stages)
-            return NativeManufacturingActivity.Resolve(scope, Policy, stages, definition.PartialBatches, definition.SessionPools,
+            return NativeManufacturingActivity.Resolve(scope, Policy, stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools,
                 definition.ActivityAbility, verifiedQuirkConfiguration);
 
         // The authority must verify this operation-bound allocation event,
