@@ -24,7 +24,7 @@ public sealed class NativeManufacturingProcedure(
         Keys("competency", "skill-proficiency", "recipe-knowledge", "technique-knowledge",
             "magical-rarity", "tool", "equipment", "facility", "verified-fact"),
         Keys("materials", "products", "checks", "activity-ability", "rarity", "knowledge", "stages",
-            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state", "ordinary-transfers", "quirk-propagation", "pools", "rework", "relic"),
+            "allow-partial-batches", "session-pools", "period-pools", "abandonment", "activity-action", "allow-concurrent-stages", "composed-state", "ordinary-transfers", "quirk-propagation", "pools", "rework", "relic", "check-destinations"),
         Keys("crafter"), Keys(SelectionKey, PoolSelectionKey, NativeManufacturingRework.TargetKey, NativeManufacturingRelic.HistoryKey, NativeManufacturingRelic.CheckKey, NativeManufacturingChecks.CheckKey, NativeManufacturingChecks.ModifierKey,
             NativeManufacturingChecks.QuirkKey, NativeManufacturingChecks.SecondaryKey, NativeManufacturingQualifications.FactKey,
             NativeManufacturingActivity.WindowKey, NativeManufacturingActivity.AttendanceKey, NativeManufacturingActivity.AllocationKey, NativeManufacturingActivity.AbandonKey),
@@ -42,12 +42,12 @@ public sealed class NativeManufacturingProcedure(
         retryMechanics: NativeManufacturingActivity.RetryMechanics, allowQuirkPropagation: true);
 
     private (NativeCraftingMaterialRequirement[] Materials, NativeCraftingRecipeProductDefinition[] Products,
-        NativeCraftingRecipeCheckDefinition? Check, string? ActivityAbility,
+        NativeCraftingRecipeCheckDefinition[] Checks, string? ActivityAbility,
         NativeCraftingItemRarity? Rarity, NativeCraftingReference[] Knowledge,
         NativeCraftingRecipeStageDefinition[]? Stages, bool PartialBatches, NativeCraftingRecipePoolRequirement[] SessionPools,
         NativeManufacturingPeriodCost[] PeriodPools,
         NativeManufacturingAbandonmentPolicy? Abandonment, bool Abandon, bool ConcurrentStages,
-        NativeManufacturingOrdinaryTransferRule[] OrdinaryTransfers, NativeCraftingRecipeQuirkPropagationRule[] QuirkPropagation, NativeCraftingRecipePoolRequirement[] Pools, NativeManufacturingReworkDefinition? Rework, NativeManufacturingRelicDefinition? Relic)?
+        NativeManufacturingOrdinaryTransferRule[] OrdinaryTransfers, NativeCraftingRecipeQuirkPropagationRule[] QuirkPropagation, NativeCraftingRecipePoolRequirement[] Pools, NativeManufacturingReworkDefinition? Rework, NativeManufacturingRelicDefinition? Relic, NativeManufacturingCheckDestination[] CheckDestinations)?
         Definition(NativeCraftingScope scope)
     {
         if (scope.Recipe is not { Kind: NativeCraftingDefinitionKind.Recipe } recipe ||
@@ -75,6 +75,8 @@ public sealed class NativeManufacturingProcedure(
                 new("allow-partial-batches", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
                 new("allow-concurrent-stages", JsonValueKind.True, DefaultValue: JsonSerializer.SerializeToElement(false)),
                 policy.CheckRule("checks"),
+                NativeCraftingRecipeDefinitionCodec.Typed<NativeManufacturingCheckDestination[]>("check-destinations", JsonValueKind.Array,
+                    NativeManufacturingQualityPlan.ValidDestinations),
                 new("activity-ability", JsonValueKind.String, AllowOverride: true,
                     Validate: v => NativeManufacturingChecks.Ability(v.GetString())),
                 new("rarity", JsonValueKind.String, Validate: v =>
@@ -167,23 +169,29 @@ public sealed class NativeManufacturingProcedure(
         if (products.Any(p => p.Kind == NativeCraftingProductKind.Recovery ||
                 p.RecoverySourceId is not null))
             return null;
-        NativeCraftingRecipeCheckDefinition? check = null;
+        NativeCraftingRecipeCheckDefinition[] checks = [];
         if (resolved.Values.TryGetValue("checks", out var checkValue))
         {
             if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(checkValue,
-                out var checks) || checks is null || checks.Length > 1)
-                return null;
-            check = checks.SingleOrDefault();
+                out var parsed) || parsed is null) return null;
+            checks = parsed;
+        }
+        NativeManufacturingCheckDestination[] destinations = [];
+        if (resolved.Values.TryGetValue("check-destinations", out var mappingValue))
+        {
+            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingCheckDestination[]>(mappingValue, out var parsed) ||
+                parsed is null) return null;
+            destinations = parsed;
         }
         var activityAbility = resolved.Values.TryGetValue("activity-ability", out var overrideValue)
             ? overrideValue.GetString() : null;
-        // A shared check over multiple products, or multiple checks over one
-        // product, requires explicit allocation/quality semantics. No implicit
-        // aggregation, worst-check rule, or batch quirk copying is introduced.
-        if (check is not null && (stages is not null || check.InputKey != NativeManufacturingChecks.CheckKey ||
-                (rework is null && (products.Length != 1 || products[0].Quantity != 1))) ||
-            (rework is not null && check is null) ||
-            check is null && activityAbility is not null && (stages is null || !stages.Any(s => s.Checks is { Count: > 0 })))
+        if (stages is not null && (checks.Length != 0 || destinations.Any(d => !stages.Any(s => s.Id == d.StageId))) ||
+            stages is null && destinations.Any(d => d.StageId is not null) ||
+            rework is not null && (checks.Length != 1 || checks[0].InputKey != NativeManufacturingChecks.CheckKey || destinations.Length != 0) ||
+            stages is null && rework is null && !NativeManufacturingQualityPlan.Valid(checks, products, destinations) ||
+            stages is not null && stages.Any(s => !NativeManufacturingQualityPlan.Valid(s.Checks ?? [], s.Products ?? [],
+                destinations.Where(d => d.StageId == s.Id).ToArray())) ||
+            checks.Length == 0 && activityAbility is not null && (stages is null || !stages.Any(s => s.Checks is { Count: > 0 })))
             return null;
         NativeCraftingItemRarity? rarity = null;
         if (resolved.Values.TryGetValue("rarity", out var rarityValue))
@@ -199,7 +207,7 @@ public sealed class NativeManufacturingProcedure(
             rarityGates.Any(r => (r.Alternatives?.Values.Any(a => a.MechanicKey != "magical-rarity") == true) ||
                 (r.ContextualSubstitutions?.Values.Any(a => a.Replacement.MechanicKey != "magical-rarity") == true)))
             return null;
-        if (relic is not null && (check is not null || !NativeManufacturingRelic.ValidRecipe(scope, relic, materials, rarity)))
+        if (relic is not null && (checks.Length != 0 || !NativeManufacturingRelic.ValidRecipe(scope, relic, materials, rarity)))
             return null;
         NativeCraftingReference[] knowledge = [];
         if (resolved.Values.TryGetValue("knowledge", out var knowledgeValue))
@@ -224,7 +232,7 @@ public sealed class NativeManufacturingProcedure(
         }
         if (stages is null)
         {
-            if (!NativeManufacturingProductDerivations.ValidComposition(materials, products, check is not null) ||
+            if (!NativeManufacturingProductDerivations.ValidComposition(materials, products, checks.Length != 0) ||
                 ordinary.Any(r => r.StageId is not null) ||
                 !NativeManufacturingMaterials.ValidRuleTargets(materials, products, ordinary, quirkPropagation) ||
                 isChild && products.Any(p => p.Kind != NativeCraftingProductKind.Intermediate)) return null;
@@ -234,8 +242,8 @@ public sealed class NativeManufacturingProcedure(
                 !NativeManufacturingMaterials.ValidRuleTargets(s.Materials ?? [], s.Products ?? [],
                 ordinary.Where(r => r.StageId == s.Id).ToArray(), s.QuirkPropagation ?? [])))
             return null;
-        return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools,
-            abandonment, abandon, concurrentStages, ordinary, quirkPropagation, pools, rework, relic);
+        return (materials, products, checks, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools,
+            abandonment, abandon, concurrentStages, ordinary, quirkPropagation, pools, rework, relic, destinations);
     }
 
     public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) =>
@@ -244,7 +252,7 @@ public sealed class NativeManufacturingProcedure(
 
     public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) =>
         Definition(scope) is { } definition ? (definition.Stages is null ? [] : definition.Abandon ?
-            NativeManufacturingActivity.AbandonmentCheckpoints(scope) : NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools, definition.ActivityAbility, definition.ConcurrentStages)) : null;
+            NativeManufacturingActivity.AbandonmentCheckpoints(scope) : NativeManufacturingActivity.PlanRequirements(scope, Policy, definition.Stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools, definition.ActivityAbility, definition.ConcurrentStages, definition.CheckDestinations)) : null;
 
     public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
         NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
@@ -278,7 +286,7 @@ public sealed class NativeManufacturingProcedure(
                 return NativeManufacturingActivity.Abandon(scope, stages, definition.Abandonment!);
             return NativeManufacturingActivity.Resolve(scope, Policy, stages, definition.PartialBatches, definition.SessionPools, definition.PeriodPools,
                 definition.ActivityAbility, verifiedQuirkConfiguration, definition.ConcurrentStages,
-                definition.OrdinaryTransfers, verifiedMaterialAuthority?.Invoke(scope));
+                definition.OrdinaryTransfers, verifiedMaterialAuthority?.Invoke(scope), definition.CheckDestinations);
         }
 
         // The authority must verify this operation-bound allocation event,
@@ -365,45 +373,51 @@ public sealed class NativeManufacturingProcedure(
             reworkTarget = selection.Value;
             if (reworkTarget is null) return Fail("manufacturing-rework-target-unresolved");
         }
-        NativeManufacturingChecks.Result? result = null;
-        string? attempt = null;
-        if (definition.Check is { } check)
-        {
-            attempt = Identity("attempt", input.EventId!, costEvent, scope.Invocation.Id, check.Id,
+        string Attempt(NativeCraftingRecipeCheckDefinition check) =>
+            Identity("attempt", input.EventId!, costEvent, scope.Invocation.Id, check.Id,
                 reworkTarget?.EventId ?? "production", reworkTarget?.Item.HoldingId ?? "",
                 reworkTarget?.Item.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "");
-            result = NativeManufacturingChecks.Resolve(scope, Policy, check, attempt, definition.ActivityAbility);
+        if (definition.Rework is { } reworkRule && reworkTarget is not null)
+        {
+            var check = definition.Checks.Single();
+            var attempt = Attempt(check);
+            var result = NativeManufacturingChecks.Resolve(scope, Policy, check, attempt, definition.ActivityAbility);
             if (result.Status == NativeCraftingPlanStatus.NeedsInput)
                 return new(result.Status, result.Reason, [], [], result.Inputs ?? []);
-            if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is not { } outcome)
+            if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is null)
                 return Fail(result.Reason);
-            if (definition.Rework is { } reworkRule && reworkTarget is not null)
-                return NativeManufacturingRework.Resolve(scope, reworkRule, reworkTarget, plan, poolPlan,
-                    result, attempt, materialAuthority, verifiedQuirkConfiguration?.Invoke(scope));
-            if (outcome.Catastrophic)
-                return new(NativeCraftingPlanStatus.Resolved, "manufacturing-catastrophic-failure",
-                    plan.Resources, [], [], PoolSpends: poolPlan.Spends, IntermediateUses: plan.IntermediateUses,
-                    Completion: NativeCraftingCompletionKind.Invocation);
+            return NativeManufacturingRework.Resolve(scope, reworkRule, reworkTarget, plan, poolPlan,
+                result, attempt, materialAuthority, verifiedQuirkConfiguration?.Invoke(scope));
         }
+        var qualityPlan = NativeManufacturingQualityPlan.Resolve(scope, Policy, definition.Checks, definition.Products,
+            definition.CheckDestinations, Attempt, definition.ActivityAbility);
+        if (qualityPlan.Status == NativeCraftingPlanStatus.NeedsInput)
+            return new(qualityPlan.Status, qualityPlan.Reason, [], [], qualityPlan.Inputs ?? []);
+        if (qualityPlan.Status != NativeCraftingPlanStatus.Resolved) return Fail(qualityPlan.Reason);
+        if (qualityPlan.Catastrophic)
+            return new(NativeCraftingPlanStatus.Resolved, "manufacturing-catastrophic-failure",
+                plan.Resources, [], [], PoolSpends: poolPlan.Spends, IntermediateUses: plan.IntermediateUses,
+                Completion: NativeCraftingCompletionKind.Invocation);
         var products = new List<NativeCraftingProduct>();
         foreach (var authored in definition.Products)
         {
             var product = NativeManufacturingProductDerivations.Build(scope, Policy, authored,
                 Identity("product", input.EventId!, scope.Invocation.Id, authored.Id),
-                input.EventId!, plan, result?.Outcome, attempt);
+                input.EventId!, plan, qualityPlan.SingleOutcome(authored.Id)?.Result.Outcome,
+                qualityPlan.SingleOutcome(authored.Id)?.Attempt);
             if (product is null) return Fail("manufacturing-product-unresolved");
             products.Add(product);
         }
-        var configuration = result is not null || definition.QuirkPropagation.Length > 0 ? verifiedQuirkConfiguration?.Invoke(scope) : null;
+        var configuration = qualityPlan.Entries.Count != 0 || definition.QuirkPropagation.Length > 0 ? verifiedQuirkConfiguration?.Invoke(scope) : null;
         var projected = NativeManufacturingMaterials.Apply(scope, plan,
             definition.Products.Select((p, i) => (p.Id, Product: products[i])).ToDictionary(p => p.Id, p => p.Product),
             definition.OrdinaryTransfers, definition.QuirkPropagation, materialAuthority,
             configuration);
         if (projected is null) return Fail("manufacturing-property-disposition-unresolved");
         products = projected.ToList();
-        if (result is not null)
+        if (qualityPlan.Entries.Count != 0)
         {
-            if (NativeManufacturingChecks.ApplyQuality(scope, products, result, attempt!, _ => configuration) is { } quality)
+            if (NativeManufacturingQualityPlan.Apply(scope, qualityPlan, definition.Products, products, configuration) is { } quality)
                 return quality;
             if (!NativeManufacturingMaterials.ValidateAfterQuality(scope, projected, products,
                     definition.OrdinaryTransfers, materialAuthority, configuration))
