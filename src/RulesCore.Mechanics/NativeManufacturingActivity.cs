@@ -70,7 +70,6 @@ internal static class NativeManufacturingActivity
                     s.Products[0].Quantity != 1 || s.Checks[0].InputKey != NativeManufacturingChecks.CheckKey)) ||
                 (s.Checks is not { Count: 1 } && (s.Failure is not null || s.Retry is not null)) ||
                 ((s.Failure?.Key == "restart-stage") != (s.Retry?.Key == "fresh-attempt")) ||
-                s.QuirkPropagation is { Count: > 0 } ||
                 (s.Work is null && s.Attendance is not null) ||
                 (s.Work is { } w && (w.ActiveLabor == 0 && w.Elapsed == 0 || s.Attendance is null)) ||
                 s.Materials?.Any(m => m.RetainedQuantity != 0) == true ||
@@ -454,7 +453,8 @@ internal static class NativeManufacturingActivity
     internal static NativeCraftingStep Resolve(NativeCraftingScope scope, NativeCraftingRecipeDefinitionPolicy policy,
         NativeCraftingRecipeStageDefinition[] stages, bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools,
         NativeManufacturingPeriodCost[] periodPools, string? activityAbility, Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration,
-        bool concurrentStages)
+        bool concurrentStages, NativeManufacturingOrdinaryTransferRule[] ordinaryTransfers,
+        NativeManufacturingMaterialAuthority? materialAuthority)
     {
         NativeCraftingStep Fail(string issue, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(status, issue, [], [], []);
@@ -506,12 +506,9 @@ internal static class NativeManufacturingActivity
                     .Distinct(StringComparer.Ordinal).Count() != allocations.Materials.Count + allocations.Pools.Count)
                 return Fail("manufacturing-stage-allocation-invalid");
             allocationEvent = input.EventId!;
-            materials = NativeCraftingRecipeMaterials.Plan(scope, materialRequirements,
-                allocations.Materials.Select(a => a with { UseId = Identity("material", input.EventId!, a.UseId) }).ToArray());
+            materials = NativeManufacturingMaterials.Plan(scope, materialRequirements,
+                allocations.Materials.Select(a => a with { UseId = Identity("material", input.EventId!, a.UseId) }).ToArray(), materialAuthority);
             if (materials.Status != NativeCraftingPlanStatus.Resolved) return Fail(materials.Issue ?? "manufacturing-materials-unresolved", materials.Status);
-            if (materials.Materials.Any(m => !m.Reusable && m.Product is { } product &&
-                    (product.Properties.Count != 0 || product.Quirks.Count != 0)))
-                return Fail("manufacturing-property-disposition-unresolved");
             pools = NativeCraftingRecipePools.Plan(scope, poolRequirements,
                 allocations.Pools.Select(a => a with { UseId = Identity("pool", input.EventId!, a.UseId) }).ToArray());
             if (pools.Status != NativeCraftingPlanStatus.Resolved) return Fail(pools.Issue ?? "manufacturing-pools-unresolved", pools.Status);
@@ -543,6 +540,15 @@ internal static class NativeManufacturingActivity
                 if (product is null) return Fail("manufacturing-stage-product-unresolved");
                 products.Add(product);
             }
+        if (work.StageCompleted && !work.Catastrophic)
+        {
+            var projected = NativeManufacturingMaterials.Apply(scope, materials,
+                (stage.Products ?? []).Select((p, i) => (p.Id, Product: products[i])).ToDictionary(p => p.Id, p => p.Product),
+                ordinaryTransfers.Where(r => r.StageId == stage.Id).ToArray(), stage.QuirkPropagation ?? [],
+                materialAuthority, stage.QuirkPropagation is { Count: > 0 } ? verifiedQuirkConfiguration?.Invoke(scope) : null);
+            if (projected is null) return Fail("manufacturing-property-disposition-unresolved");
+            products = projected.ToList();
+        }
         if (!work.Catastrophic && checkResult is not null &&
             NativeManufacturingChecks.ApplyQuality(scope, products, checkResult, attempt!, verifiedQuirkConfiguration) is { } quality)
             return quality;
