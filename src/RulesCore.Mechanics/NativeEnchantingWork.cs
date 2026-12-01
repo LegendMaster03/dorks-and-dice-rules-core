@@ -108,6 +108,10 @@ public sealed partial class NativeEnchantingProcedure
         var ready = NativeCraftingRecipeStages.Ready(profile.Stages!.Select(s =>
             new NativeCraftingRecipeStage(s.Id, s.Dependencies)).ToArray(), progress.Completed);
         if (!ready.Resolved) return false;
+        // A continuous stage cannot be interrupted by crediting another
+        // stage's work. Noncontinuous stages may interleave without overlap.
+        if (profile.Stages!.Any(s => s.RequireContinuousAttendance && s.Id != op.StageId &&
+            progress.Work.ContainsKey(s.Id) && !progress.Completed.Contains(s.Id))) return false;
         return op.StageId is null ? progress.Completed.Count == profile.Stages!.Count :
             ready.Ready.Contains(op.StageId) && (progress.Cursor is null || op.Start >= progress.Cursor);
     }

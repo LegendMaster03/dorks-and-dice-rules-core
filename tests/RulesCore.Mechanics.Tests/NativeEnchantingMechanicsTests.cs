@@ -325,6 +325,146 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.Equal(2, result.ProductionReceipts!.Count);
     }
 
+    [Fact]
+    public void PersistentEnchantingCreditsVerifiedIntervalsAndRecurringSpellsExactlyOnce()
+    {
+        var recipeRef = Ref("persistent-enchanting");
+        var spell = Ref("spell.ritual");
+        var stage = new NativeEnchantingStage("ritual", [], new(4, 4),
+            [new("ritual-slot", "crafter", "spell-slot.1", 1, Spell: spell)],
+            new("skill.demo", 10, ["intelligence"]), RequireContinuousAttendance: true);
+        var profile = new NativeEnchantingRecipeProfile(
+            new("product", Ref("enchanted-item"), 1, NativeCraftingProductKind.Final),
+            [], [], null, 0, 5, [], null, true, "pool", [], Stages: [stage]);
+        var selection = new NativeEnchantingSelection([], [], "intelligence", "casting-context");
+        var recipe = new NativeCraftingRecipe(recipeRef, "enchanting", [
+            new("prepared", new("verified-capability", "spell-prepared", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Execution, PhaseKey: "ritual"),
+            new("ritual-complete", new("verified-capability", "ritual-complete", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "ritual"),
+            new("release", new("verified-capability", "release", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Completion)
+        ], new Dictionary<string, System.Text.Json.JsonElement> {
+            ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
+            ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
+        });
+        var character = new NativeCharacterRequest(_catalog.RulesetId, _catalog.Fingerprint,
+            new Dictionary<string, int> { ["intelligence"] = 14 }, [],
+            Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) });
+        var participant = new NativeCraftingParticipant("actor", 1, character,
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
+        var authority = new HandlerAuthority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = participant },
+            new Dictionary<string, NativeCraftingHolding>(), new HashSet<Guid>(), [new("crafter", "actor")],
+            ActivityId: "enchanting-activity",
+            ResourcePools: [new("actor", new("spell-slot.1", 3, 3, "long-rest", 1), "slots")]), recipe);
+        var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([])]);
+        NativeCraftingPlan Run(string period, long start, long end, string spellEvent, bool finish = false,
+            bool deny = false, bool failCheck = false)
+        {
+            var op = new NativeEnchantingWorkOperation(period, finish ? null : "ritual", start, end,
+                finish ? [] : [new("ritual-slot", "slot-" + period, "actor", 1, spellEvent)]);
+            var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+                Guid.NewGuid(), new("enchanting", recipeRef), "enchanting-activity", authority.Context.Activity?.Revision);
+            authority.Context = authority.Context with {
+                Inputs = [], Configuration = new Dictionary<string, System.Text.Json.JsonElement> {
+                    ["work"] = NativeCraftingRecipeDefinitionCodec.Encode(op)
+                },
+                SpellExpenditures = finish ? [] :
+                    [new(spellEvent, "actor", "spell-slot.1", 1, spell, "proof-" + spellEvent)]
+            };
+            var plan = framework.Resolve(request);
+            for (var i = 0; i < 12 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+            {
+                Assert.Empty(plan.Products);
+                Assert.Empty(plan.PoolChanges ?? []);
+                Assert.Empty(plan.ConsumedInputs ?? []);
+                Assert.Null(plan.NextActivity);
+                foreach (var input in plan.RequiredInputs)
+                {
+                    var binding = input.Binding;
+                    var key = input.Key.Split('/').Last();
+                    var value = key switch {
+                        "enchanting-attendance" => NativeCraftingRecipeDefinitionCodec.Encode(
+                            new NativeCraftingRecipeAttendanceEvidence([new(start, end, true)])),
+                        "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(
+                            new NativeEnchantingRoll(NativeRollMode.Normal, failCheck ? 1 : 12)),
+                        _ => System.Text.Json.JsonSerializer.SerializeToElement(
+                            !deny || binding?.Context?.RequirementId != "prepared")
+                    };
+                    var n = authority.Context.Inputs?.Count ?? 0;
+                    authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
+                        .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", key,
+                            "proof-" + n, NativeCraftingInputOrigin.VerifiedEvent, value,
+                            binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                            input.OccurrenceId, request.OperationId.ToString("N") + "-event-" + n,
+                            binding?.Context)).ToArray() };
+                }
+                plan = framework.Resolve(request);
+            }
+            return plan;
+        }
+        void Commit(NativeCraftingPlan plan)
+        {
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            var pools = authority.Context.ResourcePools!.Select(pool => {
+                var change = (plan.PoolChanges ?? []).SingleOrDefault(p => p.Spend.ResourceId == pool.Resource.ResourceId);
+                return change is null ? pool : pool with { Resource = pool.Resource with { Current = change.Change.Current } };
+            }).ToArray();
+            authority.Context = authority.Context with {
+                Activity = plan.NextActivity, ResourcePools = pools,
+                CommittedOperations = authority.Context.CommittedOperations.Append(plan.Request.OperationId).ToHashSet(),
+                PriorInputEventUses = (authority.Context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray()
+            };
+        }
+
+        var first = Run("one", 0, 2, "cast-one");
+        Assert.True(first.Status == NativeCraftingPlanStatus.Resolved, first.Outcome);
+        Assert.Empty(first.Products);
+        Assert.Equal(2, Assert.Single(first.PoolChanges!).Change.Current);
+        Assert.Equal(NativeCraftingCompletionKind.Operation, Assert.Single(first.Invocations).Completion);
+        Commit(first);
+        Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, framework.Resolve(first.Request).Status);
+
+        var early = Run("early", 0, 0, "", finish: true);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, early.Status);
+        var overlap = Run("overlap", 1, 3, "cast-overlap");
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, overlap.Status);
+        var gap = Run("gap", 3, 5, "cast-gap");
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, gap.Status);
+        var denied = Run("denied", 2, 4, "cast-denied", deny: true);
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, denied.Status);
+        var failed = Run("failed", 2, 4, "cast-failed", failCheck: true);
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, failed.Status);
+        var replay = Run("replay", 2, 4, "cast-one");
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, replay.Status);
+        foreach (var rejected in new[] { early, overlap, gap, denied, failed, replay })
+        {
+            Assert.Empty(rejected.Products);
+            Assert.Empty(rejected.PoolChanges ?? []);
+            Assert.Empty(rejected.ConsumedInputs ?? []);
+            Assert.Null(rejected.NextActivity);
+        }
+        var second = Run("two", 2, 4, "cast-two");
+        Assert.True(second.Status == NativeCraftingPlanStatus.Resolved, second.Outcome);
+        Assert.Equal(1, Assert.Single(second.PoolChanges!).Change.Current);
+        Assert.Equal(NativeCraftingCompletionKind.Stage, Assert.Single(second.Invocations).Completion);
+        Assert.Contains(second.RequirementOutcomes!, r => r.RequirementId == "ritual-complete" && r.Satisfied == true);
+        Assert.Empty(second.Products);
+        Commit(second);
+        var finish = Run("finish", 0, 0, "", finish: true);
+        Assert.True(finish.Status == NativeCraftingPlanStatus.Resolved, finish.Outcome);
+        Assert.Equal("closed", finish.NextActivity!.Lifecycle);
+        Assert.Single(finish.Products);
+        Assert.Empty(finish.PoolChanges ?? []);
+        Assert.Contains(finish.RequirementOutcomes!, r => r.RequirementId == "release" && r.Satisfied == true);
+        Assert.Equal(NativeCraftingCompletionKind.Activity, Assert.Single(finish.Invocations).Completion);
+        Commit(finish);
+        var repeated = Run("finish-again", 0, 0, "", finish: true);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, repeated.Status);
+        Assert.Empty(repeated.Products);
+    }
+
     private sealed class HandlerAuthority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe)
         : INativeCraftingAuthority
     {
