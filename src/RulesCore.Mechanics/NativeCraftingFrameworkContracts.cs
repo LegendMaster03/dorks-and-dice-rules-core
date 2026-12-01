@@ -102,6 +102,12 @@ public sealed record NativeCraftingIntermediateTransfer(string UseId, string Inv
     string ProductId, long Quantity, string OutputProductId);
 public sealed record NativeCraftingIntermediatePublication(NativeCraftingIntermediateTransfer Transfer,
     NativeCraftingIntermediate Source, NativeCraftingProduct Product);
+// Exact, singular additive transformation. The original producer and internal
+// identity remain pinned; Foundation validates the complete before projection.
+public sealed record NativeCraftingIntermediateChange(string ChangeId,
+    NativeCraftingIntermediate Expected, NativeCraftingProduct Result);
+public sealed record NativeCraftingIntermediateTransformation(string InvocationId,
+    NativeCraftingReference? Definition, NativeCraftingIntermediateChange Change);
 public sealed record NativeCraftingActivityState(string ActivityId, long Revision,
     string ProcedureId, NativeCraftingReference? Definition, string Lifecycle,
     int SchemaVersion, JsonElement Progress, IReadOnlyList<string> CommittedConsequenceIds,
@@ -216,7 +222,8 @@ public sealed record NativeCraftingStep(
     NativeCraftingCompletionKind? Completion = null,
     IReadOnlyList<string>? ReleaseItemChangeIds = null,
     IReadOnlyList<string>? DiscardItemChangeIds = null,
-    IReadOnlyList<NativeCraftingIntermediateTransfer>? IntermediateTransfers = null);
+    IReadOnlyList<NativeCraftingIntermediateTransfer>? IntermediateTransfers = null,
+    IReadOnlyList<NativeCraftingIntermediateChange>? IntermediateChanges = null);
 public sealed record NativeCraftingInvocationEvidence(string InvocationId,
     NativeCraftingReference? Definition, string ProcedureId, NativeCraftingExecutionKind Execution,
     IReadOnlyDictionary<string, string> Substitutions,
@@ -246,7 +253,8 @@ public sealed record NativeCraftingPlan(
     IReadOnlyList<NativeCraftingInputEventUse>? InputEventUses = null,
     IReadOnlyList<NativeCraftingStagedItemChange>? PublishedComposedItemChanges = null,
     IReadOnlyList<NativeCraftingStagedItemChange>? DiscardedComposedItemChanges = null,
-    IReadOnlyList<NativeCraftingIntermediatePublication>? PublishedIntermediates = null);
+    IReadOnlyList<NativeCraftingIntermediatePublication>? PublishedIntermediates = null,
+    IReadOnlyList<NativeCraftingIntermediateTransformation>? IntermediateTransformations = null);
 
 // Load verifies access, all participant revisions, exact saved activity (or
 // absence for a new ID), receipts, holdings, invocation roles, performance,
