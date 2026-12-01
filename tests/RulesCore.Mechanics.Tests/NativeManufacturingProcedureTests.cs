@@ -1120,6 +1120,22 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Ineligible, framework.Resolve(request).Status);
     }
 
+    [Fact]
+    public void ParentFacingAssociatedAbilityUsesSameAuthoredSelectionPolicy()
+    {
+        CheckedRecipe(20);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(
+            _authority.Recipe.Parameters["checks"], out var checks));
+        var check = Assert.Single(checks!);
+        Assert.Equal("strength", NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, check));
+        Assert.Null(NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, check, "dexterity"));
+        var values = check.Mechanic.Parameters!.ToDictionary(p => p.Key, p => p.Value);
+        values["allowAbilityOverride"] = JsonSerializer.SerializeToElement(true);
+        var authorized = check with { Mechanic = check.Mechanic with { Parameters = values } };
+        Assert.Equal("dexterity", NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, authorized, "dexterity"));
+        Assert.Null(NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, authorized, "invalid"));
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
