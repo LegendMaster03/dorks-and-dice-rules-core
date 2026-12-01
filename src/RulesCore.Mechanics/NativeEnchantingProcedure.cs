@@ -4,6 +4,9 @@ namespace RulesCore.Mechanics;
 
 public sealed record NativeEnchantingCheckProfile(string SkillId, int Dc,
     IReadOnlyList<string> AllowedAbilities);
+/// <summary>An additional explicitly authored pass gate, not a second
+/// graduated outcome or a contributor to the final check's margin.</summary>
+public sealed record NativeEnchantingPassCheck(string Id, NativeEnchantingCheckProfile Check);
 public sealed record NativeEnchantingRecipeProfile(
     NativeCraftingRecipeProductDefinition Product,
     IReadOnlyList<NativeCraftingMaterialRequirement> Materials,
@@ -16,11 +19,16 @@ public sealed record NativeEnchantingRecipeProfile(
     NativeEnchantingTransformationProfile? Transformation = null,
     NativeCraftingReference? CreatorSpell = null,
     NativeCraftingQuirkSelectionMode QuirkSelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent,
-    IReadOnlyList<NativeEnchantingStage>? Stages = null);
+    IReadOnlyList<NativeEnchantingStage>? Stages = null,
+    IReadOnlyList<NativeEnchantingPassCheck>? FinalPassChecks = null,
+    bool AllowAbandonment = false);
 public sealed record NativeEnchantingTransformationProfile(
-    NativeCraftingQuirkTransformation Kind, NativeCraftingReference TargetDefinition);
+    NativeCraftingQuirkTransformation Kind, NativeCraftingReference TargetDefinition,
+    IReadOnlyList<NativeCraftingReference>? ReplaceOrdinaryProperties = null,
+    bool CatastrophicDestroysTarget = false);
 public sealed record NativeEnchantingTarget(string HoldingId, long Revision,
-    IReadOnlyList<string> ReplaceOccurrences, string? AllowanceReceiptId = null);
+    IReadOnlyList<string> ReplaceOccurrences, string? AllowanceReceiptId = null,
+    IReadOnlyList<string>? ReplacePropertyIds = null);
 public sealed record NativeEnchantingCreatorSpellValues(int SaveDc, int AttackModifier);
 public sealed record NativeEnchantingSelection(
     IReadOnlyList<NativeCraftingMaterialAllocation> Materials,
@@ -55,9 +63,9 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
         new HashSet<string> { Capability, ForgingCapability, Knowledge, "skill-proficiency", "verified-capability" },
         new HashSet<string> { "profile", "selection", "work" },
-        new HashSet<string> { Role }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance },
+        new HashSet<string> { Role, WorkerRole }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance, WorkerQualification, MaterialFacts, MaterialApplicability, QuirkConditions, Abandonment },
         new HashSet<string> { Capability }, new HashSet<string>(),
-        [new(null, "working"), new("working", "working"), new("working", "closed")],
+        [new(null, "working"), new("working", "working"), new("working", "closed"), new("working", "abandoned")],
         RequiredParticipantRoles: new HashSet<string> { Role },
         MandatoryRequirements: [
             new(Capability, new(Capability, Capability, Role, MaximumParticipants: 1),
@@ -70,7 +78,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         SupportedRequirementPhases: new[] { Capability, Knowledge, ForgingCapability, "skill-proficiency", "verified-capability" }
             .ToDictionary(k => k, _ => (IReadOnlySet<NativeCraftingRequirementPhase>)new HashSet<NativeCraftingRequirementPhase> {
                 NativeCraftingRequirementPhase.Execution, NativeCraftingRequirementPhase.Stage, NativeCraftingRequirementPhase.Completion }),
-        CompletionLifecycleStates: new HashSet<string> { "closed" });
+        CompletionLifecycleStates: new HashSet<string> { "closed", "abandoned" });
 
     private static bool Id(string? id) => NativeCraftingQuirks.Id(id);
     private static bool Ability(string? id) => id is "strength" or "dexterity" or "constitution" or
@@ -79,6 +87,17 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
             [SaveDc] = [], [AttackModifier] = []
         });
+
+    private static bool ValidCheck(NativeEnchantingCheckProfile? check) =>
+        check is not null && Id(check.SkillId) && check.Dc >= 0 &&
+        check.AllowedAbilities is { Count: > 0 and <= 6 } &&
+        check.AllowedAbilities.All(Ability) &&
+        check.AllowedAbilities.Distinct(StringComparer.Ordinal).Count() == check.AllowedAbilities.Count;
+
+    private static bool ValidPassChecks(IReadOnlyList<NativeEnchantingPassCheck>? checks) =>
+        checks is null || checks.Count <= 32 &&
+        checks.All(c => c is not null && Id(c.Id) && c.Id.Length <= 64 && ValidCheck(c.Check)) &&
+        checks.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() == checks.Count;
 
     private bool ValidProfile(NativeEnchantingRecipeProfile p)
     {
@@ -94,7 +113,13 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 Enum.IsDefined(p.Transformation.Kind) &&
                 NativeCraftingQuirks.ValidReference(p.Transformation.TargetDefinition) &&
                 p.Product.Definition == p.Transformation.TargetDefinition &&
-                p.Product.Kind == NativeCraftingProductKind.Final) &&
+                p.Product.Kind == NativeCraftingProductKind.Final &&
+                (!p.Transformation.CatastrophicDestroysTarget || p.CatastrophicConsumesInputs) &&
+                (p.Transformation.ReplaceOrdinaryProperties is null ||
+                    p.Transformation.ReplaceOrdinaryProperties is { Count: > 0 and <= 128 } replacements &&
+                    replacements.All(NativeCraftingQuirks.ValidReference) &&
+                    replacements.Distinct().Count() == replacements.Count &&
+                    p.Product.Properties is { Count: > 0 })) &&
             NativeCraftingRecipeMaterials.ValidateRequirements(p.Materials) && policy.ValidatePools(p.Pools) &&
             p.MinimumPotency >= 0 && p.MaximumPotency <= 5 && p.MinimumPotency <= p.MaximumPotency &&
             p.Essences is not null && p.Essences.Count <= 128 &&
@@ -102,13 +127,12 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             (p.EssenceRequirementId is null ? p.MinimumPotency == 0 && p.Essences.Count == 0 :
                 p.Essences.Count > 0 && p.Materials.Count(m => m.Id == p.EssenceRequirementId && !m.Reusable && m.RetainedQuantity == 0) == 1) &&
             p.Checkless == (p.Check is null) &&
-            (p.Check is null || Id(p.Check.SkillId) && p.Check.Dc >= 0 &&
-                p.Check.AllowedAbilities is { Count: > 0 and <= 6 } &&
-                p.Check.AllowedAbilities.All(Ability) &&
-                p.Check.AllowedAbilities.Distinct().Count() == p.Check.AllowedAbilities.Count) &&
+            (p.Check is null || ValidCheck(p.Check)) &&
+            ValidPassChecks(p.FinalPassChecks) &&
             Id(p.QuirkPool) && p.EligibleQuirks is not null && p.EligibleQuirks.Count <= 128 &&
             p.EligibleQuirks.All(NativeCraftingQuirks.ValidReference) &&
-            p.EligibleQuirks.Distinct().Count() == p.EligibleQuirks.Count && ValidStages(p.Stages);
+            p.EligibleQuirks.Distinct().Count() == p.EligibleQuirks.Count && ValidStages(p.Stages) &&
+            (!p.AllowAbandonment || p.Stages is { Count: > 0 });
     }
     private (NativeEnchantingRecipeProfile Profile, NativeEnchantingSelection Selection, NativeEnchantingWorkOperation? Work)? Configuration(NativeCraftingScope scope)
     {
@@ -131,13 +155,20 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 t.ReplaceOccurrences is null || t.ReplaceOccurrences.Count > 128 ||
                 t.ReplaceOccurrences.Any(id => !Id(id)) ||
                 t.ReplaceOccurrences.Distinct(StringComparer.Ordinal).Count() != t.ReplaceOccurrences.Count ||
-                (t.AllowanceReceiptId is not null && !Id(t.AllowanceReceiptId)))) ||
+                (t.AllowanceReceiptId is not null && !Id(t.AllowanceReceiptId)) ||
+                (t.ReplacePropertyIds is { } ids && (ids.Count > 128 || ids.Any(id => !Id(id)) ||
+                    ids.Distinct(StringComparer.Ordinal).Count() != ids.Count)) ||
+                (t.ReplacePropertyIds?.Count ?? 0) != (profile.Transformation?.ReplaceOrdinaryProperties?.Count ?? 0))) ||
             (profile.Check is not null && !profile.Check.AllowedAbilities.Contains(selection.Ability))) return null;
         NativeEnchantingWorkOperation? work = null;
         if (resolved.Values.TryGetValue("work", out var value) &&
             !NativeCraftingRecipeDefinitionCodec.TryRead(value, out work)) return null;
         if ((profile.Stages is { Count: > 0 }) != (work is not null)) return null;
-        if (profile.Stages?.Any(s => s.Check is { } check && !check.AllowedAbilities.Contains(selection.Ability)) == true) return null;
+        if (work?.Abandon == true && (!profile.AllowAbandonment || scope.Invocation.Id != "root" ||
+            scope.Context.Activity is not { Lifecycle: "working" } ||
+            scope.Configuration?.ContainsKey("work") != true)) return null;
+        if (profile.Stages?.Any(s => s.Check is { } check && !check.AllowedAbilities.Contains(selection.Ability)) == true ||
+            profile.FinalPassChecks?.Any(c => !c.Check.AllowedAbilities.Contains(selection.Ability)) == true) return null;
         return (profile, selection, work);
     }
 
@@ -145,11 +176,12 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
     {
         if (Configuration(scope) is not { } config || !SupportedCheckpoints(scope, config.Profile))
             return null;
-        // A child may execute immediately inside an activity; the parent owns
-        // publication. Persistent child progress requires a separate composition
-        // contract and is not inferred from the root's progress object.
+        // Child creation must be provisional stock; a child transformation
+        // is staged by Foundation. No direct final award from a child.
+        if (scope.Invocation.Id != "root" && config.Profile.Transformation is null &&
+            config.Profile.Product.Kind != NativeCraftingProductKind.Intermediate) return null;
         return config.Work is null ? NativeCraftingExecutionKind.Immediate :
-            scope.Invocation.Id == "root" ? NativeCraftingExecutionKind.Persistent : null;
+            scope.Context.ActivityId is not null ? NativeCraftingExecutionKind.Persistent : null;
     }
 
     public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope)
@@ -161,13 +193,16 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         var progress = ReadProgress(scope, config.Profile, config.Selection);
         if (progress is null || !ValidNext(scope, config.Profile, config.Work, progress)) return null;
         var boundary = NativeCraftingCompletionKind.Operation;
-        if (config.Work.StageId is null) boundary = NativeCraftingCompletionKind.Activity;
+        if (config.Work.StageId is null) boundary = TerminalBoundary(scope);
         else
         {
             var stage = config.Profile.Stages!.Single(s => s.Id == config.Work.StageId);
             var work = Work(scope, stage, config.Work, progress, true);
             if (work.Status == NativeCraftingPlanStatus.Unresolved) return null;
-            if (work.Work?.TargetsMet == true) boundary = NativeCraftingCompletionKind.Stage;
+            if (work.Work?.TargetsMet == true &&
+                !(stage.FailedCheckDisposition == NativeEnchantingFailedCheckDisposition.ConsumePeriodCostsAndRestartStage &&
+                    InspectFailedPass(scope, stage, config.Work, config.Selection)))
+                boundary = NativeCraftingCompletionKind.Stage;
         }
         return Checkpoints(scope, config.Work.PeriodId, config.Work.StageId,
             boundary == NativeCraftingCompletionKind.Stage, boundary);
@@ -211,6 +246,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             return Fail("enchanting-configuration-unresolved");
         var p = config.Profile; var selection = config.Selection; var actor = actors[0];
         NativeCraftingExistingItem? target = null;
+        var replacedProperties = new HashSet<string>(StringComparer.Ordinal);
         if (selection.Target is { } selected)
         {
             target = scope.Context.ExistingItems.SingleOrDefault(i => i.HoldingId == selected.HoldingId);
@@ -219,11 +255,24 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 target.Product.Quantity != 1 || target.Product.Kind != NativeCraftingProductKind.Final ||
                 !NativeCraftingQuirks.ValidProduct(target.Product) || !NativeCraftingProvenance.Valid(target.Product))
                 return Fail("enchanting-target-unresolved");
+            if (selected.ReplacePropertyIds is { Count: > 0 } ids)
+            {
+                replacedProperties.UnionWith(ids);
+                var selectedProperties = target.Product.Properties.Where(prop => replacedProperties.Contains(prop.PropertyId)).ToArray();
+                if (selectedProperties.Length != replacedProperties.Count ||
+                    !selectedProperties.Select(prop => prop.Definition).ToHashSet().SetEquals(p.Transformation.ReplaceOrdinaryProperties!) ||
+                    selectedProperties.Any(prop => target.Product.Quirks.Any(q => q.OccurrenceId == prop.SourceOccurrenceId ||
+                        q.Properties.Any(qp => qp.PropertyId == prop.PropertyId))) ||
+                    selected.AllowanceReceiptId is null)
+                    return Fail("enchanting-ordinary-replacement-unresolved");
+            }
             var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
                 MechanicalContext: JsonSerializer.SerializeToElement(new {
                     recipe = scope.Recipe!.Reference, actor.StateRevision, target.HoldingId,
                     target.Revision, target.Product.ProductId, transformation = p.Transformation, selection.Target,
-                    properties = p.Product.Properties, operation = scope.OperationId
+                    properties = p.Product.Properties, existingProperties = target.Product.Properties,
+                    existingQuirks = target.Product.Quirks.Select(q => new { q.OccurrenceId, q.Definition, q.OriginKind }).ToArray(),
+                    operation = scope.OperationId
                 })));
             var evidence = scope.GetInput(TargetAuthorization, "target", binding);
             if (evidence is null)
@@ -240,7 +289,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 selected.AllowanceReceiptId is null)
                 return Fail("enchanting-durable-allowance-required");
         }
-        var materials = NativeCraftingRecipeMaterials.Plan(scope, p.Materials, selection.Materials);
+        var materials = PlanMaterials(scope, p.Materials, selection.Materials, "production", out var materialInteraction);
+        if (materialInteraction is not null) return materialInteraction;
         if (materials.Status != NativeCraftingPlanStatus.Resolved)
             return Fail(materials.Issue ?? "enchanting-materials-unresolved", materials.Status);
         if (target is not null && materials.Materials.Any(m =>
@@ -251,7 +301,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             return Fail(pools.Issue ?? "enchanting-pools-unresolved", pools.Status);
         // Until destination eligibility is integrated, do not discard a
         // consumed existing or intermediate item's inherent properties/quirks.
-        if (materials.Materials.Any(m => m.Product is not null &&
+        if (materials.Materials.Any(m => !m.Reusable && m.Product is not null &&
             (m.Product.Properties.Count > 0 || m.Product.Quirks.Count > 0 ||
              m.Product.ProductionReceipts is { Count: > 0 })))
             return Fail("enchanting-property-propagation-unresolved");
@@ -269,6 +319,15 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             p.MinimumPotency, p.MaximumPotency, NativeEnchantingEssence.ProvisionalAllowance);
         if (potency is null) return Fail("enchanting-potency-unresolved");
         if (!potency.Eligible) return Fail("enchanting-potency-ineligible", NativeCraftingPlanStatus.Ineligible);
+        foreach (var gate in p.FinalPassChecks ?? [])
+        {
+            var pass = gate.Check;
+            var result = ResolvePassCheck(scope, pass, "final-pass-" + gate.Id, new {
+                recipe = scope.Recipe!.Reference, actor.StateRevision, selection, operation = scope.OperationId,
+                gate.Id, pass.SkillId, pass.Dc, phase = "final-pass"
+            }, selection);
+            if (result is not null) return result;
+        }
         var outcome = NativeCraftingOutcomes.Checkless();
         if (p.Check is { } check)
         {
@@ -291,8 +350,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             if (total is null) return Fail("enchanting-skill-check-unresolved");
             outcome = NativeCraftingOutcomes.Resolve(total.Value, check.Dc, NativeCraftingOutcomes.ProvisionalManufacturing)!;
         }
-        if (outcome.Catastrophic)
-            return p.CatastrophicConsumesInputs && target is null
+        if (outcome.Catastrophic && target is null)
+            return p.CatastrophicConsumesInputs
                 ? new(NativeCraftingPlanStatus.Resolved, "catastrophic", materials.Resources, [], [],
                     PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
                     Completion: NativeCraftingCompletionKind.Invocation)
@@ -300,7 +359,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         // Capture independently established values for the exact spell,
         // performer revision and selected casting context.
         NativeEnchantingCreatorSpellValues? creatorValues = null;
-        if (p.CreatorSpell is { } spell)
+        if (!outcome.Catastrophic && p.CreatorSpell is { } spell)
         {
             var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
                 MechanicalContext: JsonSerializer.SerializeToElement(new {
@@ -320,7 +379,9 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 creatorValues.AttackModifier is < -1000000 or > 1000000)
                 return Fail("enchanting-creator-evidence-invalid");
         }
-        var product = ProductPolicy().BuildProduct(p.Product,
+        // A catastrophic rework validates history and explicit destruction;
+        // it never derives or awards a replacement property.
+        var product = ProductPolicy().BuildProduct(outcome.Catastrophic ? p.Product with { Properties = [] } : p.Product,
             scope.OperationId.ToString("N") + ":" + scope.Invocation.Id + ":" + p.Product.Id,
             (authored, parameters) => NativeCraftingRecipeCreatorProperties.Create(scope, authored, Role,
                 actor.CharacterId, creator => creatorValues is null ? null : authored.Derivation.Key switch {
@@ -332,11 +393,15 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         var quirkPolicy = new NativeCraftingQuirkPolicy(NativeEnchantingEssence.ProvisionalPolicyId,
             ProcedureId, p.QuirkPool, 128, potency.TotalBoonAllowance,
             SelectionMode: p.QuirkSelectionMode, RequiresPotencyEvidence: true);
+        var conditionInteraction = ResolveQuirkConditions(scope, p, selection, target, product, outcome, out var conditions);
+        if (conditionInteraction is not null) return conditionInteraction;
         if (target is not null && selection.Target is { } change)
         {
-            // Existing ordinary properties are retained. Replacement and
-            // cross-revision equivalence are not inferred.
-            if (product.Properties.Any(prop => target.Product.Properties
+            // Exact replacement is distinct from accumulation. The target
+            // authorization must independently certify each selected ordinary
+            // property is magical and replaceable, not an inherent material
+            // property. No quirk effect can be detached from its occurrence.
+            if (product.Properties.Any(prop => target.Product.Properties.Where(old => !replacedProperties.Contains(old.PropertyId))
                 .Concat(target.Product.Quirks.SelectMany(q => q.Properties))
                 .Any(old => old.PropertyId == prop.PropertyId ||
                     (old.Definition.SourceId == prop.Definition.SourceId &&
@@ -358,20 +423,44 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             }
             // Property-sensitive selection on a changed ordinary projection
             // requires coordinated destination eligibility, not an after-the-fact append.
-            if (product.Properties.Count != 0 && (outcome.Boons != 0 || outcome.Flaws != 0))
+            if ((product.Properties.Count != 0 || replacedProperties.Count != 0) && (outcome.Boons != 0 || outcome.Flaws != 0))
                 return Fail("enchanting-transformation-property-eligibility-unresolved");
             var result = NativeCraftingQuirkReworking.Resolve(scope, change.HoldingId, change.Revision,
                 scope.OperationId.ToString("N") + ":" + scope.Invocation.Id + ":change",
                 p.Transformation!.Kind, change.ReplaceOccurrences.ToHashSet(StringComparer.Ordinal),
                 outcome, quirkPolicy, _rules, "enchanting", "quirk-roll", "secondary",
-                p.EligibleQuirks.ToHashSet(), performer: new(Role, actor.CharacterId),
+                p.EligibleQuirks.ToHashSet(), conditions: conditions, performer: new(Role, actor.CharacterId),
                 potency: fresh, priorAllowanceInputKey: PriorAllowance,
                 priorAllowanceReceiptId: change.AllowanceReceiptId, requireDurableHistory: true);
+            if (result.Status == NativeCraftingPlanStatus.Resolved && result.Catastrophic)
+            {
+                // Child destruction requires a composing root disposition;
+                // an ordinary child material debit must not destroy a target
+                // before the parent has authorized terminal publication.
+                if (!p.CatastrophicConsumesInputs || !p.Transformation.CatastrophicDestroysTarget ||
+                    scope.Invocation.Id != "root" ||
+                    !scope.Context.Holdings.TryGetValue(change.HoldingId, out var holding) ||
+                    holding.Definition != target.Product.Definition || holding.AvailableQuantity != 1 ||
+                    scope.RemainingHoldingQuantity(change.HoldingId) != 1)
+                    return Fail("enchanting-target-destruction-unresolved");
+                return new(NativeCraftingPlanStatus.Resolved, "catastrophic",
+                    [.. materials.Resources, new(scope.OperationId.ToString("N") + ":destroy-target", change.HoldingId, 1)],
+                    [], [], PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
+                    Completion: NativeCraftingCompletionKind.Invocation);
+            }
             if (result.Status != NativeCraftingPlanStatus.Resolved || result.ItemChange is null)
                 return new(result.Status == NativeCraftingPlanStatus.Resolved ? NativeCraftingPlanStatus.Unresolved :
                     result.Status, result.Reason, [], [], result.RequiredInputs);
+            // A changed property can alter the continued eligibility of
+            // retained quirks. Leave property-sensitive cases to I-02 rather
+            // than duplicating its rules or silently retaining an invalid effect.
+            if ((replacedProperties.Count != 0 || product.Properties.Count != 0) &&
+                result.ItemChange.Result.Quirks.Any(q => _rules.Any(r => r.Definition.Reference == q.Definition &&
+                    (r.RequiredProperties is { Count: > 0 } || r.ForbiddenProperties is { Count: > 0 }))))
+                return Fail("enchanting-retained-property-eligibility-unresolved");
             var changed = result.ItemChange.Result with {
-                Properties = [.. result.ItemChange.Result.Properties, .. product.Properties]
+                Properties = [.. result.ItemChange.Result.Properties.Where(prop => !replacedProperties.Contains(prop.PropertyId)),
+                    .. product.Properties]
             };
             if (!NativeCraftingQuirks.ValidProduct(changed) || !NativeCraftingProvenance.Valid(changed))
                 return Fail("enchanting-target-result-unresolved");
@@ -381,7 +470,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 Completion: NativeCraftingCompletionKind.Invocation);
         }
         var quirks = NativeCraftingQuirks.Resolve(scope, product, outcome, quirkPolicy, _rules,
-            "enchanting", "quirk-roll", "secondary", p.EligibleQuirks.ToHashSet(), potency: potency);
+            "enchanting", "quirk-roll", "secondary", p.EligibleQuirks.ToHashSet(), conditions: conditions, performer: new(Role, actor.CharacterId), potency: potency);
         if (quirks.Status != NativeCraftingPlanStatus.Resolved || quirks.Product is null)
             return new(quirks.Status, quirks.Reason, [], [], quirks.RequiredInputs);
         return new(NativeCraftingPlanStatus.Resolved, quirks.Reason, materials.Resources, [quirks.Product], [],
