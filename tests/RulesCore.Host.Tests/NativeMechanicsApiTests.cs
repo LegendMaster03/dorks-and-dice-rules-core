@@ -173,6 +173,11 @@ public sealed class NativeMechanicsApiTests
             if (syntheticOpenChoiceCatalog)
             {
                 var fixtureNative = Path.Combine(package, "native");
+                // This test explicitly controls the open-choice spell list.
+                // Remove the published spell references only in the fixture
+                // so synthetic Prestidigitation never duplicates a real ID.
+                var publishedSpells = Path.Combine(fixtureNative, "spells");
+                if (Directory.Exists(publishedSpells)) Directory.Delete(publishedSpells, recursive: true);
                 File.WriteAllText(Path.Combine(fixtureNative, "synthetic-open-choice-catalog.json"), """
                     [
                       {"id":"spell.fixture-cantrip-a","kind":"spell","name":"Fixture Cantrip A",
