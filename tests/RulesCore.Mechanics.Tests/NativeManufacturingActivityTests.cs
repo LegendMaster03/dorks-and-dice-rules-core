@@ -97,18 +97,18 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         ] };
     }
 
-    private void Window(string stage, long start, long end)
+    private void Window(string stage, long start, long end, IReadOnlyList<string>? cohort = null)
     {
         var plan = Resolve();
         var input = Assert.Single(plan.RequiredInputs);
         Assert.Equal("root/manufacturing-work-window", input.Key);
-        Supply(plan, input, NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingWorkWindow(stage, start, end)));
+        Supply(plan, input, NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingWorkWindow(stage, start, end, cohort)));
     }
 
-    private void Attendance(long start, long end, bool helperActive = true, bool helperPresent = true)
+    private void Attendance(long start, long end, bool helperActive = true, bool helperPresent = true, int count = 2)
     {
         var plan = Resolve();
-        Assert.Equal(2, plan.RequiredInputs.Count);
+        Assert.Equal(count, plan.RequiredInputs.Count);
         foreach (var input in plan.RequiredInputs)
         {
             Assert.Equal("root/manufacturing-attendance", input.Key);
@@ -336,7 +336,13 @@ public sealed class NativeManufacturingActivityTests : IDisposable
                 Failure: retry ? new("restart-stage") : null,
                 Retry: retry ? new("fresh-attempt") : null)
         });
-        _authority.Recipe = recipe with { Parameters = parameters };
+        var gate = new NativeCraftingRequirementOption("competency", "competency.smithing", "crafter",
+            MinimumRanks: 2, Quantifier: NativeCraftingParticipantQuantifier.All);
+        _authority.Recipe = recipe with { Parameters = parameters, Requirements = [
+            new("live", gate, Phase: NativeCraftingRequirementPhase.Execution),
+            new("quality-gate", gate, Phase: NativeCraftingRequirementPhase.Stage, PhaseKey: "refine"),
+            new("terminal", gate, Phase: NativeCraftingRequirementPhase.Completion, CompletionBoundary: NativeCraftingCompletionKind.Activity)
+        ] };
         var actors = _authority.Context.Participants.ToDictionary(p => p.Key, p => p.Value);
         var actor = actors["character"];
         actors["character"] = actor with { Character = actor.Character with {
@@ -377,6 +383,8 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
         Assert.Equal("completed", result.NextActivity!.Lifecycle);
         Assert.Equal(Ref("flaw"), Assert.Single(Assert.Single(result.Products).Quirks).Definition);
+        Assert.Contains(result.RequirementOutcomes!, r => r.RequirementId == "quality-gate");
+        Assert.Contains(result.RequirementOutcomes!, r => r.RequirementId == "terminal");
         Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
     }
 
@@ -388,6 +396,8 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         var result = Resolve();
         Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
         Assert.Equal("failed", result.NextActivity!.Lifecycle);
+        Assert.DoesNotContain(result.RequirementOutcomes!, r => r.RequirementId == "quality-gate");
+        Assert.Contains(result.RequirementOutcomes!, r => r.RequirementId == "terminal");
         Assert.Equal(NativeCraftingCompletionKind.Activity, Assert.Single(result.Invocations).Completion);
         Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
         Assert.Empty(result.Products);
@@ -404,6 +414,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Resolved, failure.Status);
         Assert.Equal("working", failure.NextActivity!.Lifecycle);
         Assert.Equal("manufacturing-stage-restart-required", failure.Outcome);
+        Assert.DoesNotContain(failure.RequirementOutcomes!, r => r.RequirementId == "quality-gate" || r.RequirementId == "terminal");
         Assert.Equal(NativeCraftingCompletionKind.Operation, Assert.Single(failure.Invocations).Completion);
         Assert.Empty(failure.Products);
         Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingProgress>(failure.NextActivity.Progress, out var progress));
@@ -524,6 +535,60 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         else Assert.Empty(final.Products);
         Commit(final);
         Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    [Fact]
+    public void IndependentStagesCanOverlapWithDisjointCohortsButNotDuplicateLabor()
+    {
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        parameters.Remove("session-pools");
+        parameters["allow-concurrent-stages"] = JsonSerializer.SerializeToElement(true);
+        parameters["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
+            new("refine", [], Work: new(4, 4), Attendance: new("crafter"),
+                Products: [new("metal", Ref("metal"), 1, NativeCraftingProductKind.Intermediate)]),
+            new("carve", [], Work: new(3, 3), Attendance: new("crafter"),
+                Products: [new("wood", Ref("wood"), 1, NativeCraftingProductKind.Intermediate)]),
+            new("assemble", ["refine", "carve"],
+                Materials: [new("metal", 1, new(Definitions: [Ref("metal")])),
+                    new("wood", 1, new(Definitions: [Ref("wood")]))],
+                Products: [new("finished", Ref("finished"), 1, NativeCraftingProductKind.Final)])
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters, Requirements = [] };
+        Window("refine", 0, 4, ["character"]);
+        Attendance(0, 4, count: 1);
+        var first = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        Assert.Equal(NativeCraftingCompletionKind.Stage, Assert.Single(first.Invocations).Completion);
+        Commit(first);
+
+        Window("carve", 0, 3, ["character"]); // would credit the same performer twice
+        var conflict = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, conflict.Status);
+        Assert.Null(conflict.NextActivity);
+        _authority.Context = _authority.Context with { Inputs = null };
+        Window("carve", 0, 3, ["helper"]);
+        Attendance(0, 3, count: 1);
+        var second = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, second.Status);
+        Assert.Equal(2, second.NextActivity!.Intermediates.Count);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingProgress>(second.NextActivity.Progress, out var progress));
+        Assert.Equal(4L, progress!.LastEnd);
+        Assert.Equal(2, progress.Reservations!.Count);
+        var metal = second.NextActivity.Intermediates.Single(i => i.Product.Definition == Ref("metal"));
+        var wood = second.NextActivity.Intermediates.Single(i => i.Product.Definition == Ref("wood"));
+        Commit(second);
+
+        Window("assemble", 3, 3); // refine was not complete until time 4
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+        _authority.Context = _authority.Context with { Inputs = null };
+        Window("assemble", 4, 4);
+        Allocate([new("metal", "metal-use", metal.Product.ProductId, 1, ProducerInvocationId: metal.InvocationId),
+            new("wood", "wood-use", wood.Product.ProductId, 1, ProducerInvocationId: wood.InvocationId)], []);
+        var final = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, final.Status);
+        Assert.Equal("completed", final.NextActivity!.Lifecycle);
+        Assert.Equal(Ref("finished"), Assert.Single(final.Products).Definition);
+        Assert.Equal(2, final.IntermediateUses!.Count);
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
