@@ -166,6 +166,9 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
         var cut = evidence.Cut(scope, cutInput);
         if (cut is null || cut.HoldingId != selectedHolding || !NativeHarvestingCuts.Valid(cut.Receipt) ||
             !NativeCraftingQuirks.Id(cut.HoldingId) || !NativeCraftingQuirks.Id(cut.EvidenceId) ||
+            NativeWildCookingCatalog.Cut(scope.Catalog) is not { } currentCut ||
+            cut.Definition.DefinitionId != currentCut.DefinitionId ||
+            cut.Definition.SourceId != currentCut.SourceId ||
             NativeWildCookingPolicy.BaseDc(cut.CreatureProficiency) is not { } baseDc)
             return Stop("wild-cooking-cut-provenance-unresolved");
         if (!cut.Eligible || cut.Portions <= 0)
@@ -232,17 +235,17 @@ public sealed class NativeWildCookingProcedure(INativeWildCookingEvidence eviden
 
         var batchId = "meal-" + scope.OperationId.ToString("D") + "-" + scope.Invocation.Id;
         var meal = evidence.Meal(scope, cut, outcome, batchId);
-        if (meal is null || !NativeCraftingQuirks.ValidReference(meal.Definition) ||
+        var canonicalMeal = NativeWildCookingCatalog.Meal(scope.Catalog);
+        if (meal is null || canonicalMeal is null || meal.Definition != canonicalMeal.Definition ||
+            meal.QualityPropertyDefinition != canonicalMeal.QualityPropertyDefinition ||
+            meal.SourcePropertyDefinition != canonicalMeal.SourcePropertyDefinition ||
             evidence.MealDefinitionEligible(scope, cut, outcome, meal.Definition) != true ||
-            !NativeCraftingQuirks.ValidReference(meal.QualityPropertyDefinition) ||
-            !NativeCraftingQuirks.ValidReference(meal.SourcePropertyDefinition) ||
-            meal.QualityPropertyDefinition == meal.SourcePropertyDefinition ||
             meal.OtherProperties is null || meal.Derivations is null)
             return Stop("wild-cooking-meal-definition-unresolved");
 
-        // Authority supplies the exact property definitions, not the
-        // production result. Derive the immutable outcome and source payloads
-        // from the already resolved native checks and verified cut.
+        // Canonical destination/metadata definitions are required for new
+        // production; the authenticated cut may carry a historical revision.
+        // Derive immutable payloads from native checks and verified source facts.
         var quality = new NativeCraftingProperty("wild-cooking-quality", meal.QualityPropertyDefinition,
             batchId, NativeCraftingRecipeDefinitionCodec.Encode(outcome));
         var origin = new NativeCraftingProperty("wild-cooking-source", meal.SourcePropertyDefinition,
