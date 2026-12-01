@@ -46,10 +46,11 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
 
     private NativeManufacturingQuirkConfiguration? _quirkConfiguration;
     private IReadOnlyList<NativeCraftingRecipeKnowledgeEvidence>? _knowledge;
+    private NativeManufacturingMaterialAuthority? _materialAuthority;
 
     private NativeCraftingPlan Resolve(NativeCraftingRequest? request = null) =>
         new NativeCraftingFramework(_catalog, _authority,
-            [new NativeManufacturingProcedure(_ => _quirkConfiguration, (_, _) => _knowledge)])
+            [new NativeManufacturingProcedure(_ => _quirkConfiguration, (_, _) => _knowledge, _ => _materialAuthority)])
             .Resolve(request ?? _request);
 
     private void Select(long quantity = 2, string eventId = "allocation-event",
@@ -477,6 +478,104 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Unresolved, result.Status);
         Assert.Empty(result.Products);
         Assert.Empty(result.Resources);
+    }
+
+    private static readonly NativeCraftingReference Inherent = Ref("property.inherent");
+    private void MaterialPropertyRecipe(bool transfer, bool applicableQualification = true)
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        var selector = new NativeCraftingMaterialSelector(Definitions: [Ref("material")],
+            PropertyRequirements: [new(Inherent, NativeCraftingMaterialPropertyOrigin.Ordinary,
+                applicableQualification ? NativeCraftingMaterialPropertyQualification.Applicable :
+                    NativeCraftingMaterialPropertyQualification.Recorded)]);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 1, selector)
+        });
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("finished", Ref("product"), 1, NativeCraftingProductKind.Final)
+        });
+        if (transfer)
+            values["ordinary-transfers"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingOrdinaryTransferRule[] {
+                new("ore", "source-property", Inherent, "finished", "inherited-property")
+            });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        _authority.Context = _authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["ore"] = new("ore", Ref("material"), 1) },
+            ExistingItems = [new("ore", 1, new("ore", Ref("material"), 1, NativeCraftingProductKind.Final,
+                [new("source-property", Inherent, "origin-occurrence", JsonSerializer.SerializeToElement(7))], []))]
+        };
+    }
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void ActualManufacturingSeparatesApplicabilityTransferPermissionAndDestinationEligibility(
+        bool applicable, bool authorized, bool eligible)
+    {
+        MaterialPropertyRecipe(true);
+        _materialAuthority = new(Applicable: (_, _, _) => applicable,
+            AuthorizeOrdinaryTransfer: (_, _, _) => authorized,
+            DestinationEligible: (_, _) => eligible);
+        Select(1);
+        var result = Resolve();
+        if (!applicable || !authorized || !eligible)
+        {
+            Assert.NotEqual(NativeCraftingPlanStatus.Resolved, result.Status);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            return;
+        }
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        var property = Assert.Single(Assert.Single(result.Products).Properties);
+        Assert.Equal("inherited-property", property.PropertyId);
+        Assert.Equal(Inherent, property.Definition);
+        Assert.Equal("origin-occurrence", property.SourceOccurrenceId);
+        Assert.Equal(7, property.Value!.Value.GetInt32());
+        Assert.Empty(Assert.Single(result.Products).Quirks);
+        Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecordedPropertyQualificationDoesNotAuthorizeImplicitLoss(bool authorizeLoss)
+    {
+        MaterialPropertyRecipe(false, applicableQualification: false);
+        _materialAuthority = new(AuthorizeOrdinaryLoss: (_, _) => authorizeLoss);
+        Select(1);
+        var result = Resolve();
+        Assert.Equal(authorizeLoss ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved, result.Status);
+        if (authorizeLoss) Assert.Empty(Assert.Single(result.Products).Properties);
+        else Assert.Empty(result.Resources);
+    }
+
+    [Theory]
+    [InlineData("missing", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("manual", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("wrong", NativeCraftingPlanStatus.Ineligible)]
+    [InlineData("verified", NativeCraftingPlanStatus.Resolved)]
+    public void HarvestIdentityAloneDoesNotProveOccurrenceProvenance(string mode, NativeCraftingPlanStatus expected)
+    {
+        var material = Ref("item.harvest-component.bone");
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 1, new(Definitions: [material], Categories: ["harvest-component"], ProvenanceIds: ["specific-creature"]))
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        _authority.Context = _authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["ore"] = new("ore", material, 1) }
+        };
+        if (mode != "missing")
+            _materialAuthority = new(Facts: a => new(a.MaterialId, a.ProducerInvocationId, material, "material-proof",
+                ["harvest-component"], mode switch {
+                    "manual" => null, "wrong" => ["different-creature"], _ => ["specific-creature"]
+                }));
+        Select(1);
+        var result = Resolve();
+        Assert.Equal(expected, result.Status);
+        if (mode != "verified") Assert.Empty(result.Resources);
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
