@@ -126,8 +126,7 @@ public static class NativeHarvestingCuts
 
     private static bool Id(string? value) => NativeCraftingQuirks.Id(value);
     private static bool Reference(NativeCraftingReference? value) => NativeCraftingQuirks.ValidReference(value);
-    private static bool Ability(string? value) => value is "strength" or "dexterity" or "constitution"
-        or "intelligence" or "wisdom" or "charisma";
+    private static bool Ability(string? value) => NativeCraftingCheckArithmetic.ValidAbility(value);
     private static bool SourceValid(NativeHarvestingCutSource? source) => source is not null &&
         Reference(source.CreatureDefinition) && Id(source.CreatureOccurrenceId) &&
         source.CreatureTypeIds is { Count: >= 1 and <= 2 } && source.CreatureTypeIds.All(id => Id(id) && id.StartsWith("creature-type.", StringComparison.Ordinal)) &&
@@ -183,7 +182,7 @@ public static class NativeHarvestingCuts
         if (!allowed.Any(t => t!.SkillKey == context.Check.SkillId))
             return Stop("cut-skill-ineligible", NativeCraftingPlanStatus.Ineligible);
 
-        var check = NativeHarvestingSkillChecks.Resolve(catalog, actor, context.Check.SkillId,
+        var check = NativeCraftingCheckArithmetic.Skill(catalog, actor, context.Check.SkillId,
             context.Check.Ability, context.Check.Mode, context.Check.First, context.Check.Second,
             context.Check.AdditionalModifier);
         if (check is null) return Stop("cut-check-unresolved");
@@ -216,30 +215,3 @@ public static class NativeHarvestingCuts
     }
 }
 
-// Shared narrow Skill check arithmetic for Harvesting cut preparation and
-// Wild Cooking. Applicable ability and additional modifier are independently
-// authorized; no automatic bonus from equipment or other participants.
-internal static class NativeHarvestingSkillChecks
-{
-    internal static (int SelectedDie, int Total)? Resolve(NativeCatalogSnapshot catalog,
-        NativeCraftingParticipant actor, string skillId, string ability, NativeRollMode mode,
-        int first, int? second, int additionalModifier)
-    {
-        if (!catalog.TryGetById(skillId, out var definition) || definition?.Category != "skill" ||
-            definition.Definition.TryGetProperty("childSkills", out _) || actor.Character.Skills is null ||
-            ability is not ("strength" or "dexterity" or "constitution" or "intelligence" or "wisdom" or "charisma"))
-            return null;
-        var skills = new Dictionary<string, NativeSkillTraining>(actor.Character.Skills, StringComparer.Ordinal);
-        skills[skillId] = (skills.GetValueOrDefault(skillId) ?? new()) with { Ability = ability };
-        var projection = new NativeCharacterProjector(catalog).Project(actor.Character with {
-            Skills = skills, IncludeProvisionalAbilityValues = false, IncludeManualConditionBaselines = false
-        });
-        if (projection.Status == "invalid" || projection.AbilityImprovementChoices?.Any(c => c.Status != "resolved") == true ||
-            !projection.Values.TryGetValue(skillId + ".total", out var modifier) ||
-            modifier.Status != "resolved" || modifier.Value is not int bonus) return null;
-        var die = NativeRolls.Resolve(mode, first, second);
-        if (die.Status != "resolved" || die.Selected is not int selected) return null;
-        var total = (long)selected + bonus + additionalModifier;
-        return total is >= int.MinValue and <= int.MaxValue ? (selected, (int)total) : null;
-    }
-}
