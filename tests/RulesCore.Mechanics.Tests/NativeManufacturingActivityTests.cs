@@ -271,15 +271,51 @@ public sealed class NativeManufacturingActivityTests : IDisposable
     {
         Window("refine", 0, 2);
         Attendance(0, 2);
+        Allocate([], [new("session-fuel", "fuel-first", "character", 1)]);
+        Commit(Resolve());
         var participants = _authority.Context.Participants.ToDictionary(p => p.Key, p => p.Value);
         participants["helper"] = participants["helper"] with {
+            StateRevision = 6,
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1, false) }
         };
         _authority.Context = _authority.Context with { Participants = participants };
+        _request = _request with { ParticipantRevisions = [new("helper", 6)] };
+        Window("refine", 2, 4);
+        Attendance(2, 4);
         var result = Resolve();
         Assert.Equal(NativeCraftingPlanStatus.Ineligible, result.Status);
         Assert.Null(result.NextActivity);
         Assert.Empty(result.PoolChanges!);
+        Assert.Contains(result.RequirementOutcomes!, r => r.RequirementId == "live" && r.Satisfied == false);
+        Assert.Contains(result.RequirementOutcomes!, r => r.RequirementId == "initiation" && r.PreviouslyCommitted);
+    }
+
+    [Fact]
+    public void ResumptionRejectsOverlappingWindowAndInsufficientPoolWithoutEffects()
+    {
+        Window("refine", 0, 2);
+        Attendance(0, 2);
+        Allocate([], [new("session-fuel", "fuel-first", "character", 1)]);
+        Commit(Resolve());
+        Window("refine", 1, 3);
+        var overlap = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, overlap.Status);
+        Assert.Null(overlap.NextActivity);
+        _authority.Context = _authority.Context with { Inputs = null, ResourcePools = [
+            new("character", new("fuel", 10, 1, "none"), "fuel-proof")
+        ] };
+        Window("refine", 2, 4);
+        Attendance(2, 4);
+        Allocate([new("ore", "ore-use", "ore", 2)], [
+            new("session-fuel", "fuel", "character", 1),
+            new("finish-fuel", "finish", "character", 2)
+        ]);
+        var insufficient = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Ineligible, insufficient.Status);
+        Assert.Null(insufficient.NextActivity);
+        Assert.Empty(insufficient.Resources);
+        Assert.Empty(insufficient.Products);
+        Assert.Empty(insufficient.PoolChanges!);
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
