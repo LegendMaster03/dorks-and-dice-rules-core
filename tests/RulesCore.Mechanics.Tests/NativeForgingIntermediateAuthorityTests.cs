@@ -19,7 +19,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "manifest.json"),
             """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
         File.WriteAllText(Path.Combine(folder, "native", "rules.json"),
-            """[{"id":"competency.smithing","name":"Smithing","kind":"competency","associatedAbilities":["strength"]},{"id":"skill.demo","name":"Demo","kind":"skill","defaultAbility":"wisdom"},{"id":"item.crafting-essence.frail","name":"Frail","kind":"item","inventoryCategory":"essence","essenceGrade":"frail"}]""");
+            """[{"id":"competency.smithing","name":"Smithing","kind":"competency","associatedAbilities":["strength"]},{"id":"skill.demo","name":"Demo","kind":"skill","defaultAbility":"wisdom"},{"id":"item.crafting-essence.frail","name":"Frail","kind":"item","inventoryCategory":"essence","essenceGrade":"frail"},{"id":"item.crafting-essence.robust","name":"Robust","kind":"item","inventoryCategory":"essence","essenceGrade":"robust"}]""");
         _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
     }
 
@@ -46,6 +46,13 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     [InlineData("deny-capability")]
     [InlineData("physical-catastrophe-unresolved")]
     [InlineData("physical-catastrophe-commit")]
+    [InlineData("physical-rework")]
+    [InlineData("magic-rework")]
+    [InlineData("magic-rework-wrong-essence")]
+    [InlineData("magic-rework-physical-occurrence")]
+    [InlineData("destination-conflict")]
+    [InlineData("destination-required-physical")]
+    [InlineData("duplicate-ordinary-property")]
     public void NativeForgingAddsMagicWithoutInventingHolding(string scenario)
     {
         var useNativeForging = scenario != "legacy-target";
@@ -63,9 +70,12 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
         var material = Ref("material");
         var essence = Ref("item.crafting-essence.frail");
         var physicalRule = new NativeCraftingQuirkRule(new(Ref("physical-flaw"), [Ref("physical-effect")]),
-            NativeCraftingQuirkKind.Flaw, 1, new HashSet<string> { "physical" });
+            NativeCraftingQuirkKind.Flaw, 1, new HashSet<string> { "physical" },
+            ForbiddenProperties: scenario == "destination-conflict" ? new HashSet<NativeCraftingReference> { Ref("magic-effect") } : null);
         var magicalRule = new NativeCraftingQuirkRule(new(Ref("magic-boon"), [Ref("magic-effect")]),
-            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "magical" });
+            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "magical" },
+            RequiredProperties: scenario == "destination-required-physical" ?
+                new HashSet<NativeCraftingReference> { Ref("inherent"), Ref("physical-effect") } : null);
         var check = new NativeCraftingRecipeCheckDefinition("quality", "manufacturing-check", "crafter",
             new("competency-check", new Dictionary<string, JsonElement> {
                 ["competency"] = JsonSerializer.SerializeToElement("competency.smithing"),
@@ -100,10 +110,13 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 })
             }};
         }
-        var magicalProfile = new NativeEnchantingRecipeProfile(new("item", item, 1, NativeCraftingProductKind.Final),
+        var duplicateProperty = scenario == "duplicate-ordinary-property";
+        var magicalProfile = new NativeEnchantingRecipeProfile(new("item", item, 1, NativeCraftingProductKind.Final,
+            duplicateProperty ? [new("duplicate", Ref("inherent"), new("creator-spell-save-dc"))] : null),
             [new("essence", 1, new(Definitions: [essence]))], [], "essence", 1, 1, [essence],
             checkless ? null : new("skill.demo", 19, [ability!]), checkless, "magical", [magicalRule.Definition.Reference],
             CatastrophicConsumesInputs: catastrophe,
+            CreatorSpell: duplicateProperty ? Ref("spell") : null,
             Transformation: new(NativeCraftingQuirkTransformation.AuthorizedAddition, item),
             Stages: magicTimed ? [new("ritual", [], new(magicalDuration, magicalDuration),
                 [new("period-fuel", "crafter", "fuel", 1)])] : null);
@@ -188,9 +201,13 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                         "manufacturing-stage-allocations" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingStageAllocations(
                             [new("material", "material-use", "material", 1)], [])),
                         "enchanting-window" or "forging-abandonment" => JsonSerializer.SerializeToElement(true),
-                        "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(physicalCatastrophe ? 1 : 15)),
+                        "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(
+                            operation.Selection.Definition == Ref("physical-rework") ? 20 : physicalCatastrophe ? 1 : 15)),
+                        "manufacturing-rework-target" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingReworkSelection("target", 3)),
+                        "creator-spell-values" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingCreatorSpellValues(12, 7)),
                         "manufacturing-quirk" => JsonSerializer.SerializeToElement(1),
-                        "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, catastrophe ? 1 : 20)),
+                        "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal,
+                            operation.Selection.Definition == Ref("magic-rework") ? 15 : catastrophe ? 1 : 20)),
                         "quirk-roll" => JsonSerializer.SerializeToElement(1),
                         "qualification-fact" => JsonSerializer.SerializeToElement(!(input.InvocationId == "magic" &&
                             ((scenario == "deny-knowledge" && binding?.Context?.RequirementId == "recipe-knowledge") ||
@@ -206,7 +223,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                     authority.Context = authority.Context with { Inputs = [
                         .. authority.Context.Inputs ?? [],
                         new(input.InvocationId ?? input.Key.Split('/')[0], key, "proof-" + n,
-                            key is "manufacturing-materials" or "manufacturing-stage-allocations" or "forging-abandonment" ?
+                            key is "manufacturing-materials" or "manufacturing-stage-allocations" or "manufacturing-rework-target" or "forging-abandonment" ?
                                 NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
                             value, binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
                             input.OccurrenceId, eventId, binding?.Context)
@@ -399,7 +416,8 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
             else plan = Run(request);
         }
         if (scenario is "wrong-ability" or "deny-target" or "deny-knowledge" or "deny-capability" or
-            "reused-event" or "physical-catastrophe-unresolved" or "magic-catastrophe-unresolved")
+            "reused-event" or "physical-catastrophe-unresolved" or "magic-catastrophe-unresolved" or
+            "destination-conflict" or "duplicate-ordinary-property")
         {
             Assert.True(plan.Status == (scenario is "deny-target" or "deny-knowledge" or "deny-capability"
                 ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved), plan.Outcome);
@@ -496,6 +514,79 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 Assert.Equal(NativeCraftingPlanStatus.Unresolved, Run(request).Status);
             }
             else Assert.Null(plan.NextActivity);
+            if (scenario == "physical-rework" || scenario.StartsWith("magic-rework", StringComparison.Ordinal))
+            {
+                // Materialize the actual root award (never an independently
+                // manufactured stand-in) at a verified inventory revision.
+                var physical = award.Quirks.Single(q => q.OriginKind == "manufacturing");
+                var magicQuirk = award.Quirks.Single(q => q.OriginKind == "enchanting");
+                var physicalRework = scenario == "physical-rework";
+                var freshEssence = scenario == "magic-rework-wrong-essence" ? Ref("item.crafting-essence.robust") : essence;
+                var reworkParameters = physicalRecipe.Parameters.Where(p => p.Key != "products")
+                    .ToDictionary(p => p.Key, p => p.Value);
+                reworkParameters["rework"] = NativeCraftingRecipeDefinitionCodec.Encode(
+                    new NativeManufacturingReworkDefinition(item, [physicalRule.Definition.Reference]));
+                var physicalReworkRecipe = new NativeCraftingRecipe(Ref("physical-rework"), "manufacturing", [], reworkParameters);
+                var magicReworkProfile = magicalProfile with {
+                    Materials = [new("essence", 1, new(Definitions: [freshEssence]))],
+                    Essences = [freshEssence],
+                    MaximumPotency = 5,
+                    Check = new("skill.demo", 19, ["intelligence"]),
+                    Transformation = new(NativeCraftingQuirkTransformation.Replace, item)
+                };
+                var magicReworkSelection = selection with {
+                    Ability = "intelligence",
+                    Target = new("target", 3, [scenario == "magic-rework-physical-occurrence" ?
+                        physical.OccurrenceId : magicQuirk.OccurrenceId], magical.ReceiptId)
+                };
+                var magicalReworkRecipe = new NativeCraftingRecipe(Ref("magic-rework"), "enchanting", [],
+                    new Dictionary<string, JsonElement> {
+                        ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(magicReworkProfile),
+                        ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(magicReworkSelection)
+                    });
+                authority.Recipes = [.. authority.Recipes, physicalReworkRecipe, magicalReworkRecipe];
+                authority.Context = authority.Context with {
+                    Holdings = new Dictionary<string, NativeCraftingHolding> {
+                        ["target"] = new("target", item, 1),
+                        ["material"] = new("material", material, 1),
+                        ["essence"] = new("essence", freshEssence, 1)
+                    },
+                    ExistingItems = [new("target", 3, JsonSerializer.Deserialize<NativeCraftingProduct>(
+                        JsonSerializer.Serialize(award))!)],
+                    Inputs = [], CommittedOperations = new HashSet<Guid> { request.OperationId },
+                    PriorInputEventUses = plan.InputEventUses
+                };
+                var rework = Run(request with { OperationId = Guid.NewGuid(),
+                    Selection = physicalRework ? new("manufacturing", physicalReworkRecipe.Reference) :
+                        new("enchanting", magicalReworkRecipe.Reference) });
+                if (scenario is "magic-rework-wrong-essence" or "magic-rework-physical-occurrence")
+                {
+                    AssertNoCommit(rework);
+                    Assert.Empty(rework.ItemChanges ?? []);
+                    return;
+                }
+                Assert.True(rework.Status == NativeCraftingPlanStatus.Resolved, rework.Outcome);
+                Assert.Empty(rework.Products);
+                Assert.Empty(rework.IntermediateTransformations ?? []);
+                Assert.Equal(physicalRework ? "material" : "essence", Assert.Single(rework.Resources).HoldingId);
+                var change = Assert.Single(rework.ItemChanges!);
+                Assert.Equal(3L, change.ExpectedRevision);
+                var final = change.Result;
+                Assert.Equal(award.ProductId, final.ProductId);
+                Assert.Equal(award.Properties, final.Properties);
+                var retained = Assert.Single(final.Quirks);
+                Assert.Equal(physicalRework ? magicQuirk.OccurrenceId : physical.OccurrenceId, retained.OccurrenceId);
+                Assert.Equal(physicalRework ? magicQuirk.ProducerReceiptId : physical.ProducerReceiptId, retained.ProducerReceiptId);
+                Assert.Equal(magical.ReceiptId, Assert.Single(final.ApplicableAllowanceReceiptIds!));
+                Assert.Equal(3, final.ProductionReceipts!.Count);
+                Assert.All(award.ProductionReceipts!, receipt =>
+                    Assert.Contains(final.ProductionReceipts!, r => r.ReceiptId == receipt.ReceiptId && r.OperationId == receipt.OperationId));
+                var reworkReceipt = final.ProductionReceipts!.Single(r => r.OperationId == rework.Request.OperationId);
+                Assert.Equal(physicalRework ? "manufacturing" : "enchanting", reworkReceipt.ProcedureId);
+                Assert.Empty(reworkReceipt.GeneratedOccurrenceIds);
+                Assert.Equal(physicalRework ? null : magical.ReceiptId, reworkReceipt.OriginalAllowanceReceiptId);
+                Assert.True(NativeCraftingProvenance.Valid(final));
+            }
             return;
         }
         Assert.True(plan.Status == NativeCraftingPlanStatus.Unresolved, plan.Outcome);
@@ -563,9 +654,10 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     private sealed class Authority(NativeCraftingVerifiedContext context, IReadOnlyList<NativeCraftingRecipe> recipes) : INativeCraftingAuthority
     {
         public NativeCraftingVerifiedContext Context { get; set; } = context;
+        public IReadOnlyList<NativeCraftingRecipe> Recipes { get; set; } = recipes;
         public NativeCraftingVerifiedContext? Load(NativeCraftingRequest request) => Context;
         public NativeCraftingRecipe? GetRecipe(NativeCraftingVerifiedContext context, NativeCraftingReference reference) =>
-            recipes.SingleOrDefault(r => r.Reference == reference);
+            Recipes.SingleOrDefault(r => r.Reference == reference);
     }
     public void Dispose() => Directory.Delete(_directory, true);
 }
