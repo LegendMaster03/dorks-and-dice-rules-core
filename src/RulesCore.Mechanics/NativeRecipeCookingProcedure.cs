@@ -292,7 +292,7 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
                 return Stop("exact-cooking-essence-definition-required");
             // Material planning already binds the exact authorized reference
             // and quantity. Native catalog identity validates the grade.
-            var grade = NativeEssenceGrade(scope.Catalog, binding.Definition);
+            var grade = NativeCraftingEssenceIdentity.NativePotency(scope.Catalog, binding.Definition);
             if (grade is null) return Stop("cooking-essence-grade-unresolved");
             essence = new(binding.Definition, binding.Allocation.MaterialId, grade.Value);
         }
@@ -316,24 +316,34 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         var product = BuildCookingProduct(scope, materials, products[0], batchId,
             new HashSet<(string, NativeCraftingReference)>());
         if (product is null) return Stop("cooking-property-unresolved");
-        if (outcome.Margin is not null)
+        NativeRecipeCookingQuirkConfiguration configuration;
+        if (authored.Values.TryGetValue("quirkPool", out var poolValue))
         {
-            if (!authored.Values.TryGetValue("quirkPool", out var poolValue))
-                return Stop("cooking-quirk-pool-required");
             var pool = poolValue.GetString()!;
-            var configuration = _evidence.Quirks(scope, pool);
-            if (configuration is null || configuration.Policy.Pool != pool)
+            var authorized = _evidence.Quirks(scope, pool);
+            if (authorized is null || authorized.Policy.Pool != pool)
                 return Stop("cooking-quirk-policy-unresolved");
-            var resolved = NativeCraftingQuirks.Resolve(scope, product, outcome,
-                configuration.Policy with { RequiresPotencyEvidence = true }, configuration.Rules,
-                batchId, "quirk-selection", "quirk-secondary", configuration.Eligible,
-                configuration.Excluded, configuration.Conditions, potency: potency);
-            if (resolved.Status != NativeCraftingPlanStatus.Resolved || resolved.Product is null)
-                return new(resolved.Status == NativeCraftingPlanStatus.Resolved
-                    ? NativeCraftingPlanStatus.Unresolved : resolved.Status, resolved.Reason,
-                    [], [], resolved.RequiredInputs);
-            product = resolved.Product;
+            configuration = authorized;
         }
+        else
+        {
+            if (outcome.Margin is not null) return Stop("cooking-quirk-pool-required");
+            // Checkless production needs a durable receipt even though no
+            // selection is possible. The culinary allowance is independent
+            // of Enchanting; no invented pool contents or roll are required.
+            configuration = new(new("cooking.checkless.provisional-v1", ProcedureId,
+                "checkless", potency.TotalBoonAllowance, potency.TotalBoonAllowance), []);
+        }
+        var resolved = NativeCraftingQuirks.Resolve(scope, product, outcome,
+            configuration.Policy with { RequiresPotencyEvidence = true }, configuration.Rules,
+            batchId, "quirk-selection", "quirk-secondary", configuration.Eligible,
+            configuration.Excluded, configuration.Conditions, potency: potency,
+            establishAllowance: magic is not null);
+        if (resolved.Status != NativeCraftingPlanStatus.Resolved || resolved.Product is null)
+            return new(resolved.Status == NativeCraftingPlanStatus.Resolved
+                ? NativeCraftingPlanStatus.Unresolved : resolved.Status, resolved.Reason,
+                [], [], resolved.RequiredInputs);
+        product = resolved.Product;
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,
             [product], [], IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation);
     }
@@ -400,21 +410,4 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             _evidence.MealPropertyApplicable(scope, source, selected, destination) == true ? selected : null;
     }
 
-    // Temporary procedure-local grade lookup pending the Enchanting-owned
-    // neutral identity helper. This does not derive rarity from potency.
-    private static int? NativeEssenceGrade(NativeCatalogSnapshot catalog, NativeCraftingReference reference)
-    {
-        if (!catalog.TryGetById(reference.DefinitionId, out var entity) || entity?.Category != "item" ||
-            !entity.Definition.TryGetProperty("inventoryCategory", out var category) ||
-            category.ValueKind != JsonValueKind.String || category.GetString() != "essence" ||
-            !entity.Definition.TryGetProperty("essenceGrade", out var grade) ||
-            grade.ValueKind != JsonValueKind.String) return null;
-        return (reference.DefinitionId, grade.GetString()) switch {
-            ("item.crafting-essence.frail", "frail") => 1,
-            ("item.crafting-essence.robust", "robust") => 2,
-            ("item.crafting-essence.potent", "potent") => 3,
-            ("item.crafting-essence.mythic", "mythic") => 4,
-            _ => null
-        };
-    }
 }

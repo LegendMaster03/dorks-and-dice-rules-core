@@ -104,6 +104,11 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Equal(4L, product.Quantity);
         Assert.Empty(product.Quirks);
         Assert.Equal(0, Assert.Single(product.Properties).Value!.Value.GetInt32());
+        var receipt = Assert.Single(product.ProductionReceipts!);
+        Assert.Equal(request.OperationId, receipt.OperationId);
+        Assert.Equal(recipe, receipt.Recipe);
+        Assert.Empty(receipt.GeneratedOccurrenceIds);
+        Assert.Empty(product.ApplicableAllowanceReceiptIds!);
         Assert.Null(result.NextActivity);
     }
 
@@ -113,6 +118,8 @@ public sealed class NativeRecipeCookingTests : IDisposable
     [InlineData("alternative", 10, 17, 0, false, 0)]
     [InlineData("four-flaws", 1, 19, 4, false, 0)]
     [InlineData("magical", 20, 10, 1, true, 0)]
+    [InlineData("magical-checkless", 20, 10, 0, true, 0)]
+    [InlineData("magical-zero-quirks", 5, 10, 0, true, 0)]
     [InlineData("additional-boons", 20, 10, 1, true, 0)]
     [InlineData("pending", 20, 10, 0, false, 0)]
     [InlineData("insufficient-potency", 20, 10, 0, true, 3)]
@@ -158,6 +165,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
                 new("finish", "cooking-roll", "cook", new("cooking-outcome", checkParameters)) }),
             ["quirkPool"] = Encode("food")
         };
+        if (scenario == "magical-checkless") { parameters.Remove("checks"); parameters.Remove("quirkPool"); }
         if (magical) parameters["magic"] = Encode(new NativeRecipeCookingMagic("rare", "essence",
             minimumOverride == 0 ? 2 : minimumOverride));
         var definition = new NativeCraftingRecipe(recipe, NativeRecipeCookingProcedure.ProcedureId, [], parameters);
@@ -201,6 +209,29 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Equal(quirks, product.Quirks.Count);
         Assert.Equal(3, Assert.Single(product.Properties).Value!.Value.GetInt32());
         Assert.Equal(quirks, product.Quirks.Select(q => q.OccurrenceId).Distinct().Count());
+        var receipt = Assert.Single(product.ProductionReceipts!);
+        Assert.Equal(request.OperationId, receipt.OperationId);
+        Assert.Equal(recipe, receipt.Recipe);
+        Assert.Equal("root", receipt.InvocationId);
+        Assert.Equal(NativeRecipeCookingProcedure.ProcedureId, receipt.ProcedureId);
+        Assert.Equal(product.ProductId, receipt.ProducingProductId);
+        Assert.Equal(product.Quirks.Select(q => q.OccurrenceId).Order(StringComparer.Ordinal), receipt.GeneratedOccurrenceIds);
+        Assert.All(product.Quirks, q => Assert.Equal(receipt.ReceiptId, q.ProducerReceiptId));
+        Assert.Equal(magical ? 1 : 0, receipt.EffectiveBoonAllowance);
+        if (magical)
+        {
+            Assert.Equal(receipt.ReceiptId, Assert.Single(product.ApplicableAllowanceReceiptIds!));
+            Assert.NotNull(NativeCraftingProvenance.ApplicableAllowance(product, receipt.ReceiptId, NativeRecipeCookingProcedure.ProcedureId));
+            Assert.Equal(2, receipt.Potency!.Potency);
+            Assert.Contains(result.Resources, u => u.HoldingId == "essence" && u.ConsumedQuantity == 1);
+        }
+        else Assert.Empty(product.ApplicableAllowanceReceiptIds!);
+        var initial = NativeMealPortions.Initial(product)!;
+        var split = NativeMealPortions.Split(product, initial, 2)!;
+        var selection = NativeMealPortions.Select(product, split, [split[0]])!;
+        Assert.Same(product, selection.Batch);
+        Assert.Same(receipt, Assert.Single(selection.Batch.ProductionReceipts!));
+        Assert.Null(NativeMealPortions.Select(product, selection.Remaining, [split[0]]));
     }
 
 
@@ -348,6 +379,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
         Assert.Empty(resumed.Products);
         var intermediate = Assert.Single(resumed.NextActivity!.Intermediates);
         Assert.Equal("harvest-proof", Assert.Single(intermediate.Product.Properties).SourceOccurrenceId);
+        Assert.Equal(resumed.Request.OperationId, Assert.Single(intermediate.Product.ProductionReceipts!).OperationId);
         Commit(resumed);
         var rest = Execute(new("rest", "p2", 6, 6, [], []), false);
         Commit(rest);

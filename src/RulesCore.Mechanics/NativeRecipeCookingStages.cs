@@ -252,7 +252,12 @@ public sealed partial class NativeRecipeCookingProcedure
             var built = BuildCookingProduct(scope, materials, product,
                 "prep-" + Key(progress.BatchId, stage.Id, product.Id), usedProperties);
             if (built is null) return Stop("preparation-product-unresolved");
-            products.Add(built);
+            var prepared = NativeCraftingQuirks.Resolve(scope, built, NativeCraftingOutcomes.Checkless(),
+                new("cooking.preparation.v1", ProcedureId, "preparation", 0, 0), [],
+                built.ProductId, "quirk-selection", "quirk-secondary", establishAllowance: false);
+            if (prepared.Status != NativeCraftingPlanStatus.Resolved || prepared.Product is null)
+                return Stop("preparation-provenance-unresolved");
+            products.Add(prepared.Product);
         }
         progress = progress with { Completed = [.. progress.Completed, stage.Id], ActiveStage = null, Work = new(0, 0) };
         return new(NativeCraftingPlanStatus.Resolved, "cooking-stage-completed", materials.Resources, products, [],

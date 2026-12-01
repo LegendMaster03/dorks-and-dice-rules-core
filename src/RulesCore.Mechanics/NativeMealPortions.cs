@@ -119,7 +119,7 @@ public static class NativeMealPortions
     }
 
     private static bool ValidBatch(NativeCraftingProduct? batch) =>
-        NativeCraftingQuirks.ValidProduct(batch) && batch!.Kind == NativeCraftingProductKind.Final &&
+        NativeCraftingQuirks.ValidProduct(batch) && NativeCraftingProvenance.Valid(batch!) && batch!.Kind == NativeCraftingProductKind.Final &&
         batch.Quantity <= int.MaxValue && batch.RecoverySourceId is null;
 
     private static bool ValidRange(NativeCraftingProduct batch, NativeMealPortionRange? range) =>
