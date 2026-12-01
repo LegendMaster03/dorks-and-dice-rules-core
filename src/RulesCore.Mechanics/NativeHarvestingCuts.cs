@@ -31,9 +31,30 @@ public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
             NativeHarvestedCharacteristicKind.Resistance or NativeHarvestedCharacteristicKind.Immunity =>
                 value.Value is null,
             NativeHarvestedCharacteristicKind.Sense =>
-                value.Value is null or > 0,
+                value.Key == "passive-perception" ? value.Value is >= 0 : value.Value is null or > 0,
             _ => false
         });
+
+    /// <summary>Read the existing preliminary native bestiary projection
+    /// for the exact current definition. These are base-definition facts,
+    /// not independently authenticated effective occurrence characteristics.
+    /// A trusted authority must reconcile occurrence overrides and supply
+    /// verified damage, resistance/immunity and sense facts separately.
+    /// Never interpret imported attack text or damage tags as proof.</summary>
+    public static NativeHarvestingCutFacts? FromNativeDefinition(NativeCatalogSnapshot catalog,
+        NativeCraftingReference reference)
+    {
+        if (!NativeCraftingQuirks.ValidReference(reference) || reference.SourceId != catalog.RulesetId ||
+            reference.Revision != catalog.Fingerprint) return null;
+        var projected = new NativeCreatureProjector(catalog).Project(reference.DefinitionId);
+        if (projected.Status is not ("partial" or "resolved")) return null;
+        var movement = new List<NativeHarvestedCharacteristic>();
+        foreach (var mode in new[] { "walk", "burrow", "climb", "fly", "swim" })
+            if (projected.Values.TryGetValue("movement." + mode, out var value) &&
+                value.Status == "resolved" && value.Value is int feet && feet > 0)
+                movement.Add(new(NativeHarvestedCharacteristicKind.Movement, mode, feet));
+        return new(projected.ChallengeRating, null, Array.AsReadOnly(movement.ToArray()));
+    }
 
     internal NativeHarvestingCutFacts Snapshot() => this with {
         DamageTypes = DamageTypes is null ? null : Array.AsReadOnly(DamageTypes.ToArray()),
