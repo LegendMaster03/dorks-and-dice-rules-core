@@ -121,7 +121,15 @@
       "parent": "creature-type.outsider",
       "description": "Further shared celestial traits belong to more specialized descendants.",
       "kind": "creatureType",
-      "rulesStatus": "selected-native-type; inheritance-resolver-under-development"
+      "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
+      "wildCookingMealBenefit": {
+        "kind": "healing-die-selection",
+        "trigger": "incoming-healing-roll",
+        "rollEachDieTwice": true,
+        "selection": "higher",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.fiend",
@@ -133,7 +141,26 @@
       "originationMethods": [
         "biological",
         "spawning"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "conditional-protection-and-checks",
+        "sourceHazardProtection": "burning",
+        "checks": [
+          {
+            "sourceAbility": "charisma",
+            "skill": "deception",
+            "mode": "advantage"
+          },
+          {
+            "sourceAbility": "dexterity",
+            "skill": "stealth",
+            "mode": "advantage"
+          }
+        ],
+        "consumerResolution": "native-hazard-and-skill-mapping-required",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.elemental",
@@ -148,7 +175,15 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "elemental-manifestation"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "damage-die-reroll",
+        "damageTypeFrom": "digestive-die",
+        "rerollFace": 1,
+        "useNewRoll": true,
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.fey",
@@ -170,7 +205,14 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "biological"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "conditional-protection",
+        "charmSaveMode": "advantage",
+        "magicalSleepProtection": true,
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.beast",
@@ -194,7 +236,18 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "biological"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "temporary-hit-points",
+        "trigger": "consumption",
+        "dice": {
+          "count": 2,
+          "sidesFrom": "verified-source-hit-die"
+        },
+        "modifierFrom": "verified-source-constitution-modifier",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.magical-beast",
@@ -250,7 +303,26 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "biological"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "inspiration-and-checks",
+        "sourceResource": "heroic-inspiration",
+        "checks": [
+          {
+            "sourceAbility": "charisma",
+            "skill": "persuasion",
+            "mode": "advantage"
+          },
+          {
+            "sourceAbility": "intelligence",
+            "skill": "history",
+            "mode": "advantage"
+          }
+        ],
+        "consumerResolution": "native-resource-and-skill-mapping-required",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.giant",
@@ -272,7 +344,15 @@
       },
       "description": "No mandatory Large size or uniform Strength. Humanoid mechanical ancestry does not automatically settle Humanoid spell-target eligibility.",
       "kind": "creatureType",
-      "rulesStatus": "selected-native-type; inheritance-resolver-under-development"
+      "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
+      "wildCookingMealBenefit": {
+        "kind": "carrying-capacity-and-condition-protection",
+        "carryingCapacityMultiplier": 2,
+        "condition": "grappled",
+        "sourceSaveMode": "advantage",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.monstrosity",
@@ -285,7 +365,20 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "biological"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "transformation-protection-and-attack-option",
+        "involuntaryShapeChangeProtection": true,
+        "sourceAttack": "unarmed-strike",
+        "alternativeDamage": {
+          "count": 1,
+          "sides": 6,
+          "type": "slashing"
+        },
+        "consumerResolution": "native-transformation-and-attack-mapping-required",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.aberration",
@@ -309,7 +402,21 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "biological"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "information-protection",
+        "remoteMagicalObservation": "requires-consent",
+        "magicalThoughtDetection": "requires-consent",
+        "checksAgainstConsumer": [
+          {
+            "skill": "insight",
+            "purpose": "intent-or-sincerity",
+            "mode": "disadvantage"
+          }
+        ],
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.construct",
@@ -345,7 +452,15 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "construct-assembly"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "defense-adjustment",
+        "sourceDefense": "armor-class",
+        "modifier": 2,
+        "consumerResolution": "native-defense-profile-required",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.dragon",
@@ -374,7 +489,28 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "biological"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "frightening-aura",
+        "trigger": "creature-turn-start-within-range",
+        "rangeFeet": 10,
+        "sourceSaveAbility": "wisdom",
+        "dc": {
+          "base": 8,
+          "consumerProficiency": true,
+          "consumerAbilityChoice": [
+            "charisma",
+            "strength"
+          ]
+        },
+        "condition": "frightened",
+        "conditionDurationMinutes": 1,
+        "repeatSave": "affected-turn-end",
+        "successImmunity": "remaining-meal-duration",
+        "consumerResolution": "native-saving-throw-and-condition-mapping-required",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.ooze",
@@ -401,7 +537,15 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "division"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "condition-protection-and-space",
+        "condition": "restrained",
+        "sourceSaveMode": "advantage",
+        "occupiedSpaceSizeReduction": 1,
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.plant",
@@ -427,7 +571,17 @@
       "rulesStatus": "selected-native-type; inheritance-resolver-under-development",
       "originationMethods": [
         "plant-reproduction"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "temporary-hit-points",
+        "trigger": "consumer-turn-start",
+        "dice": {
+          "count": 1,
+          "sides": 4
+        },
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     },
     {
       "id": "creature-type.undead",
@@ -464,7 +618,21 @@
       "originationMethods": [
         "reanimation",
         "transformation"
-      ]
+      ],
+      "wildCookingMealBenefit": {
+        "kind": "zero-hit-point-protection",
+        "trigger": "reduced-to-zero-hit-points",
+        "sourceSaveAbility": "constitution",
+        "dc": {
+          "base": 5,
+          "addDamageTaken": true
+        },
+        "successHitPoints": 1,
+        "maximumSuccessfulUses": 1,
+        "consumerResolution": "native-saving-throw-and-health-event-mapping-required",
+        "source": "wild-hearth-v0.90",
+        "execution": "deferred-consumer"
+      }
     }
   ]
 }
