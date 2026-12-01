@@ -33,32 +33,13 @@ public sealed record NativeRecipeCookingQuirkConfiguration(NativeCraftingQuirkPo
 
 public static class NativeRecipeCookingChecks
 {
-    public static bool ValidAbility(string? ability) => ability is
-        "strength" or "dexterity" or "constitution" or "intelligence" or "wisdom" or "charisma";
+    public static bool ValidAbility(string? ability) => NativeCraftingCheckArithmetic.ValidAbility(ability);
 
-    // Roll mode and additional modifier must be independently verified by the
-    // check event authority. Only the effective score/level contribute here.
     public static int? Total(NativeCatalogSnapshot catalog, NativeCraftingParticipant participant,
-        string ability, NativeRecipeCookingRoll roll)
-    {
-        if (!ValidAbility(ability) || !participant.Competencies.TryGetValue(
-                NativeRecipeCookingProcedure.Cooking, out var training) ||
-            NativeCompetencyRankNames.ForRank(training.Ranks) is null)
-            return null;
-        var projection = new NativeCharacterProjector(catalog).Project(participant.Character with {
-            IncludeProvisionalAbilityValues = false, IncludeManualConditionBaselines = false
-        });
-        if (projection.Status == "invalid" ||
-            projection.AbilityImprovementChoices?.Any(c => c.Status != "resolved") == true ||
-            !projection.Values.TryGetValue("ability." + ability + ".modifier", out var modifier) ||
-            modifier.Status != "resolved" || modifier.Value is not int bonus)
-            return null;
-        var die = NativeRolls.Resolve(roll.Mode, roll.First, roll.Second);
-        if (die.Status != "resolved" || die.Selected is not int selected) return null;
-        var total = (long)selected + bonus + NativeCompetencyRankNames.CapEffectiveLevel(training.Ranks) +
-            roll.AdditionalModifier;
-        return total is >= int.MinValue and <= int.MaxValue ? (int)total : null;
-    }
+        string ability, NativeRecipeCookingRoll roll) =>
+        NativeCraftingCheckArithmetic.Competency(catalog, participant, NativeRecipeCookingProcedure.Cooking,
+            ability, roll.Mode, roll.First, roll.Second, roll.AdditionalModifier)?.Total;
+
 }
 
 /// <summary>Trusted application adapter. Decisions must be bound to the exact
