@@ -4,6 +4,9 @@ namespace RulesCore.Mechanics;
 
 public sealed record NativeEnchantingCheckProfile(string SkillId, int Dc,
     IReadOnlyList<string> AllowedAbilities);
+/// <summary>An additional explicitly authored pass gate, not a second
+/// graduated outcome or a contributor to the final check's margin.</summary>
+public sealed record NativeEnchantingPassCheck(string Id, NativeEnchantingCheckProfile Check);
 public sealed record NativeEnchantingRecipeProfile(
     NativeCraftingRecipeProductDefinition Product,
     IReadOnlyList<NativeCraftingMaterialRequirement> Materials,
@@ -16,7 +19,8 @@ public sealed record NativeEnchantingRecipeProfile(
     NativeEnchantingTransformationProfile? Transformation = null,
     NativeCraftingReference? CreatorSpell = null,
     NativeCraftingQuirkSelectionMode QuirkSelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent,
-    IReadOnlyList<NativeEnchantingStage>? Stages = null);
+    IReadOnlyList<NativeEnchantingStage>? Stages = null,
+    IReadOnlyList<NativeEnchantingPassCheck>? FinalPassChecks = null);
 public sealed record NativeEnchantingTransformationProfile(
     NativeCraftingQuirkTransformation Kind, NativeCraftingReference TargetDefinition,
     IReadOnlyList<NativeCraftingReference>? ReplaceOrdinaryProperties = null,
@@ -83,6 +87,17 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             [SaveDc] = [], [AttackModifier] = []
         });
 
+    private static bool ValidCheck(NativeEnchantingCheckProfile? check) =>
+        check is not null && Id(check.SkillId) && check.Dc >= 0 &&
+        check.AllowedAbilities is { Count: > 0 and <= 6 } &&
+        check.AllowedAbilities.All(Ability) &&
+        check.AllowedAbilities.Distinct(StringComparer.Ordinal).Count() == check.AllowedAbilities.Count;
+
+    private static bool ValidPassChecks(IReadOnlyList<NativeEnchantingPassCheck>? checks) =>
+        checks is null || checks.Count <= 32 &&
+        checks.All(c => c is not null && Id(c.Id) && c.Id.Length <= 64 && ValidCheck(c.Check)) &&
+        checks.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() == checks.Count;
+
     private bool ValidProfile(NativeEnchantingRecipeProfile p)
     {
         var policy = ProductPolicy();
@@ -111,10 +126,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             (p.EssenceRequirementId is null ? p.MinimumPotency == 0 && p.Essences.Count == 0 :
                 p.Essences.Count > 0 && p.Materials.Count(m => m.Id == p.EssenceRequirementId && !m.Reusable && m.RetainedQuantity == 0) == 1) &&
             p.Checkless == (p.Check is null) &&
-            (p.Check is null || Id(p.Check.SkillId) && p.Check.Dc >= 0 &&
-                p.Check.AllowedAbilities is { Count: > 0 and <= 6 } &&
-                p.Check.AllowedAbilities.All(Ability) &&
-                p.Check.AllowedAbilities.Distinct().Count() == p.Check.AllowedAbilities.Count) &&
+            (p.Check is null || ValidCheck(p.Check)) &&
+            ValidPassChecks(p.FinalPassChecks) &&
             Id(p.QuirkPool) && p.EligibleQuirks is not null && p.EligibleQuirks.Count <= 128 &&
             p.EligibleQuirks.All(NativeCraftingQuirks.ValidReference) &&
             p.EligibleQuirks.Distinct().Count() == p.EligibleQuirks.Count && ValidStages(p.Stages);
@@ -149,7 +162,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         if (resolved.Values.TryGetValue("work", out var value) &&
             !NativeCraftingRecipeDefinitionCodec.TryRead(value, out work)) return null;
         if ((profile.Stages is { Count: > 0 }) != (work is not null)) return null;
-        if (profile.Stages?.Any(s => s.Check is { } check && !check.AllowedAbilities.Contains(selection.Ability)) == true) return null;
+        if (profile.Stages?.Any(s => s.Check is { } check && !check.AllowedAbilities.Contains(selection.Ability)) == true ||
+            profile.FinalPassChecks?.Any(c => !c.Check.AllowedAbilities.Contains(selection.Ability)) == true) return null;
         return (profile, selection, work);
     }
 
@@ -297,6 +311,15 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             p.MinimumPotency, p.MaximumPotency, NativeEnchantingEssence.ProvisionalAllowance);
         if (potency is null) return Fail("enchanting-potency-unresolved");
         if (!potency.Eligible) return Fail("enchanting-potency-ineligible", NativeCraftingPlanStatus.Ineligible);
+        foreach (var gate in p.FinalPassChecks ?? [])
+        {
+            var check = gate.Check;
+            var result = ResolvePassCheck(scope, check, "final-pass-" + gate.Id, new {
+                recipe = scope.Recipe!.Reference, actor.StateRevision, selection, operation = scope.OperationId,
+                gate.Id, check.SkillId, check.Dc, phase = "final-pass"
+            }, selection);
+            if (result is not null) return result;
+        }
         var outcome = NativeCraftingOutcomes.Checkless();
         if (p.Check is { } check)
         {

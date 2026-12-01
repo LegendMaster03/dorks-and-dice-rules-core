@@ -53,9 +53,7 @@ public sealed partial class NativeEnchantingProcedure
             s.PeriodPools is null || !ProductPolicy().ValidatePools(s.PeriodPools) ||
             !NativeCraftingRecipeMaterials.ValidateRequirements([.. (s.PeriodMaterials ?? []), .. (s.CompletionMaterials ?? [])]) ||
             (s.PeriodMaterials ?? []).Concat(s.CompletionMaterials ?? []).Any(m => m.RetainedQuantity != 0) ||
-            (s.Check is { } c && (!Id(c.SkillId) || c.Dc < 0 || c.AllowedAbilities is not { Count: > 0 and <= 6 } ||
-                c.AllowedAbilities.Any(a => !Ability(a)) ||
-                c.AllowedAbilities.Distinct().Count() != c.AllowedAbilities.Count))))
+            (s.Check is { } c && !ValidCheck(c))))
             return false;
         return NativeCraftingRecipeStages.Ready(stages.Select(s =>
             new NativeCraftingRecipeStage(s.Id, s.Dependencies)).ToArray(), []).Resolved;
@@ -271,6 +269,29 @@ public sealed partial class NativeEnchantingProcedure
             new(NativeCraftingPlanStatus.NeedsInput, "enchanting-worker-qualification-required", [], [], requests);
     }
 
+    private static NativeCraftingStep? ResolvePassCheck(NativeCraftingScope scope,
+        NativeEnchantingCheckProfile check, string occurrence, object mechanical,
+        NativeEnchantingSelection selection)
+    {
+        var actor = scope.ParticipantsForRole(Role).Single();
+        var definition = new NativeCraftingRecipeCheckDefinition("enchanting-pass", Check, Role, new("enchanting-skill"));
+        var context = JsonSerializer.SerializeToElement(mechanical);
+        var input = NativeCraftingRecipeChecks.Claim(scope, definition, occurrence, actor.CharacterId, context);
+        if (input is null)
+        {
+            var required = NativeCraftingRecipeChecks.Request(scope, definition, occurrence, actor.CharacterId, context);
+            return required is null || scope.InputOccurrences(Check).Any(i => i.OccurrenceId == occurrence) ||
+                scope.IsInputOccurrenceCommitted(Check, occurrence) ? Stop("enchanting-pass-check-invalid") :
+                new(NativeCraftingPlanStatus.NeedsInput, "enchanting-pass-check-required", [], [], [required]);
+        }
+        if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingRoll>(input.Value, out var roll) || roll is null)
+            return Stop("enchanting-pass-roll-unresolved");
+        var total = NativeEnchantingChecks.Total(scope.Catalog, actor, check.SkillId, selection.Ability,
+            roll.Mode, roll.First, roll.Second, roll.AdditionalModifier);
+        if (total is null) return Stop("enchanting-pass-check-unresolved");
+        return total < check.Dc ? Stop("enchanting-pass-check-failed", NativeCraftingPlanStatus.Ineligible) : null;
+    }
+
     private NativeCraftingStep ResolveWork(NativeCraftingScope scope, NativeEnchantingRecipeProfile profile,
         NativeEnchantingSelection selection, NativeEnchantingWorkOperation op)
     {
@@ -314,25 +335,12 @@ public sealed partial class NativeEnchantingProcedure
         if (failure is not null) return failure;
         if (stage.Check is { } check)
         {
-            var checkId = "period-" + op.PeriodId;
-            var definition = new NativeCraftingRecipeCheckDefinition("enchanting-period", Check, Role, new("enchanting-skill"));
-            var context = JsonSerializer.SerializeToElement(new { recipe = scope.Recipe!.Reference,
-                activity = scope.Context.ActivityId, operation = scope.OperationId,
-                actor.StateRevision, op, check.SkillId, check.Dc, selection.Ability, selection.CastingContextId });
-            var input = NativeCraftingRecipeChecks.Claim(scope, definition, checkId, actor.CharacterId, context);
-            if (input is null)
-            {
-                var required = NativeCraftingRecipeChecks.Request(scope, definition, checkId, actor.CharacterId, context);
-                return required is null || scope.InputOccurrences(Check).Any(i => i.OccurrenceId == checkId) ||
-                    scope.IsInputOccurrenceCommitted(Check, checkId) ? Stop("enchanting-period-check-invalid") :
-                    new(NativeCraftingPlanStatus.NeedsInput, "enchanting-period-check-required", [], [], [required]);
-            }
-            if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingRoll>(input.Value, out var roll) || roll is null)
-                return Stop("enchanting-period-roll-unresolved");
-            var total = NativeEnchantingChecks.Total(scope.Catalog, actor, check.SkillId, selection.Ability,
-                roll.Mode, roll.First, roll.Second, roll.AdditionalModifier);
-            if (total is null) return Stop("enchanting-period-check-unresolved");
-            if (total < check.Dc) return Stop("enchanting-period-check-failed", NativeCraftingPlanStatus.Ineligible);
+            var gate = ResolvePassCheck(scope, check, "period-" + op.PeriodId, new {
+                recipe = scope.Recipe!.Reference, activity = scope.Context.ActivityId,
+                operation = scope.OperationId, actor.StateRevision, op, check.SkillId,
+                check.Dc, selection.Ability, selection.CastingContextId
+            }, selection);
+            if (gate is not null) return gate;
         }
         var pools = NativeCraftingRecipePools.Plan(scope, stage.PeriodPools, op.Pools);
         if (pools.Status != NativeCraftingPlanStatus.Resolved)
