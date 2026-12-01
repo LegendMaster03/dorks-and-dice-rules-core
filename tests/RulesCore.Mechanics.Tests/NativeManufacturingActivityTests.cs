@@ -423,6 +423,46 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecurringFuelTracksOperatingPeriodsNotSessionCount(bool chargeStarted)
+    {
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        parameters.Remove("session-pools");
+        parameters["period-pools"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingPeriodCost[] {
+            new("refine", 3, chargeStarted, new("period-fuel", "crafter", "fuel", 2))
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        Window("refine", 0, 1);
+        Attendance(0, 1);
+        if (chargeStarted) Allocate([], [new("period-fuel", "period-one", "character", 2)]);
+        var first = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        Assert.Equal(chargeStarted ? 2 : 0, first.PoolChanges!.Sum(p => p.Spend.Amount));
+        Commit(first);
+
+        Window("refine", 3, 4); // an idle gap is not operating time
+        Attendance(3, 4);
+        var second = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, second.Status);
+        Assert.Empty(second.PoolChanges!);
+        Commit(second);
+
+        Window("refine", 4, 6);
+        Attendance(4, 6);
+        Allocate([new("ore", "ore", "ore", 2)], [
+            new("period-fuel", "period-two", "character", 2),
+            new("finish-fuel", "finish", "character", 2)
+        ]);
+        var third = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, third.Status);
+        Assert.Equal(4, third.PoolChanges!.Sum(p => p.Spend.Amount));
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingProgress>(third.NextActivity!.Progress, out var progress));
+        Assert.Equal(4L, Assert.Single(progress!.Stages).OperatingDuration);
+        Assert.Equal(Ref("byproduct"), Assert.Single(third.Products).Definition);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
     private sealed class Authority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe) : INativeCraftingAuthority
     {
