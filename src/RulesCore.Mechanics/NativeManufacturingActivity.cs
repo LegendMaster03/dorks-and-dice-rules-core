@@ -450,7 +450,8 @@ internal static class NativeManufacturingActivity
         NativeCraftingRecipeStageDefinition[] stages, bool partialBatches, NativeCraftingRecipePoolRequirement[] sessionPools,
         NativeManufacturingPeriodCost[] periodPools, string? activityAbility, Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration,
         bool concurrentStages, NativeManufacturingOrdinaryTransferRule[] ordinaryTransfers,
-        NativeManufacturingMaterialAuthority? materialAuthority, NativeManufacturingCheckDestination[] destinations)
+        NativeManufacturingMaterialAuthority? materialAuthority, NativeManufacturingCheckDestination[] destinations,
+        NativeManufacturingAbandonmentPolicy? catastropheStock)
     {
         NativeCraftingStep Fail(string issue, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
             new(status, issue, [], [], []);
@@ -559,6 +560,38 @@ internal static class NativeManufacturingActivity
                     ordinaryTransfers.Where(r => r.StageId == stage.Id).ToArray(), materialAuthority, configuration))
                 return Fail("manufacturing-final-quality-ineligible");
         }
+        var intermediateUses = materials.IntermediateUses.ToList();
+        var transfers = new List<NativeCraftingIntermediateTransfer>();
+        if (work.Catastrophic && work.ActivityCompleted && scope.Invocation.Id == "root")
+        {
+            // The applicable stage allocations are already due. Only the
+            // remaining, exact stock needs an additional explicit disposition.
+            foreach (var stock in scope.Intermediates.OrderBy(s => s.Product.ProductId, StringComparer.Ordinal))
+            {
+                var consumed = materials.IntermediateUses.Where(u => u.InvocationId == stock.InvocationId &&
+                    u.ProductId == stock.Product.ProductId).Sum(u => u.Quantity);
+                if (consumed > stock.Product.Quantity) return Fail("manufacturing-catastrophe-stock-invalid");
+                var remaining = stock.Product.Quantity - consumed;
+                if (remaining == 0) continue;
+                if (catastropheStock is null || stock.InvocationId != scope.Invocation.Id ||
+                    stock.ProcedureId != "manufacturing" || stock.Definition != scope.Recipe?.Reference ||
+                    !stages.Any(s => s.Products?.Any(p => p.Kind == NativeCraftingProductKind.Intermediate &&
+                        p.Definition == stock.Product.Definition) == true))
+                    return Fail("manufacturing-catastrophe-stock-disposition-unresolved");
+                if (catastropheStock.Preserve.Contains(stock.Product.Definition))
+                {
+                    if (consumed != 0 && (stock.Product.Properties.Count != 0 || stock.Product.Quirks.Count != 0))
+                        return Fail("manufacturing-catastrophe-property-split-unresolved");
+                    transfers.Add(new(Identity("catastrophe-preserve", eventId, stock.Product.ProductId),
+                        stock.InvocationId, stock.Product.ProductId, remaining,
+                        Identity("catastrophe-preserved-product", eventId, stock.Product.ProductId)));
+                }
+                else if (catastropheStock.Destroy.Contains(stock.Product.Definition))
+                    intermediateUses.Add(new(Identity("catastrophe-destroy", eventId, stock.Product.ProductId),
+                        stock.InvocationId, stock.Product.ProductId, remaining));
+                else return Fail("manufacturing-catastrophe-stock-disposition-unresolved");
+            }
+        }
         var lifecycle = work.ActivityCompleted ? (work.Catastrophic ? "failed" : "completed") : "working";
         var child = scope.Invocation.Id != "root";
         var encodedProgress = NativeCraftingRecipeDefinitionCodec.Encode(progress);
@@ -572,7 +605,8 @@ internal static class NativeManufacturingActivity
             materials.Resources, products, [],
             ActivityUpdate: child ? null : new(lifecycle, SchemaVersion, encodedProgress),
             ComposedProgress: composedProgress,
-            PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses, Completion: work.Boundary);
+            PoolSpends: pools.Spends, IntermediateUses: intermediateUses, Completion: work.Boundary,
+            IntermediateTransfers: transfers);
     }
 
     private static string Identity(string kind, params string[] parts) =>
