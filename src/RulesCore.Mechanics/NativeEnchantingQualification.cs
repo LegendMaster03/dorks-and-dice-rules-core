@@ -102,23 +102,45 @@ public sealed partial class NativeEnchantingProcedure
     // Original receipts remain historical source facts; a different new
     // product does not acquire their allowance or occurrence identity.
     private NativeCraftingStep? ResolveMaterialHistoryDisposition(NativeCraftingScope scope,
-        NativeCraftingMaterialPlan plan, string checkpoint)
+        NativeCraftingMaterialPlan plan, string checkpoint, IReadOnlyList<string>? consumeQualityMaterials = null)
     {
         var actor = scope.ParticipantsForRole(Role).Single();
         var required = new List<NativeCraftingInput>();
         foreach (var material in plan.Materials.Where(m => !m.Reusable && m.Product is not null))
         {
             var product = material.Product!;
-            if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product) ||
-                product.Quirks.Count != 0 || (product.ApplicableAllowanceReceiptIds ?? []).Count != 0 ||
-                (product.ProductionReceipts ?? []).Any(r => r.Potency is not null ||
-                    r.GeneratedOccurrenceIds.Count != 0 || r.ProcedureId != "manufacturing"))
+            if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product))
                 return Stop("enchanting-property-propagation-unresolved");
-            if ((product.ProductionReceipts ?? []).Count == 0) continue;
+            var qualityBearing = product.Quirks.Count != 0 || (product.ApplicableAllowanceReceiptIds ?? []).Count != 0 ||
+                (product.ProductionReceipts ?? []).Any(r => r.Potency is not null ||
+                    r.GeneratedOccurrenceIds.Count != 0 || r.ProcedureId != "manufacturing");
+            // Only explicitly authored whole consumption can extinguish live
+            // quality state. Do not interpret a selected ingredient as permission
+            // to erase or move its quirks/allowances. History remains evidence.
+            if (qualityBearing)
+            {
+                var allocation = material.Allocation;
+                if (consumeQualityMaterials?.Contains(allocation.RequirementId, StringComparer.Ordinal) != true ||
+                    allocation.Quantity != product.Quantity || allocation.RetainedQuantity != 0 ||
+                    plan.Materials.Count(m => m.Allocation.MaterialId == allocation.MaterialId &&
+                        m.Allocation.ProducerInvocationId == allocation.ProducerInvocationId) != 1 ||
+                    product.Quirks.Any(q => _rules.Count(r => r.Definition.Reference == q.Definition &&
+                        NativeCraftingQuirks.ValidRule(r) && NativeCraftingQuirks.OccurrenceMatchesRule(q, r)) != 1))
+                    return Stop("enchanting-quality-material-disposition-unresolved");
+                var exactDebit = allocation.ProducerInvocationId is { } producer
+                    ? product.ProductId == allocation.MaterialId && plan.IntermediateUses.Count(u =>
+                        u.UseId == allocation.UseId && u.InvocationId == producer &&
+                        u.ProductId == allocation.MaterialId && u.Quantity == product.Quantity) == 1
+                    : plan.Resources.Count(u => u.UseId == allocation.UseId && u.HoldingId == allocation.MaterialId &&
+                        u.ConsumedQuantity == product.Quantity && u.RetainedQuantity == 0) == 1;
+                if (!exactDebit) return Stop("enchanting-quality-material-debit-unresolved");
+            }
+            else if ((product.ProductionReceipts ?? []).Count == 0) continue;
             var revision = material.Allocation.ProducerInvocationId is null
                 ? scope.Context.ExistingItems.SingleOrDefault(i => i.HoldingId == material.Allocation.MaterialId)?.Revision : null;
             var context = new { recipe = scope.Recipe!.Reference, operation = scope.OperationId,
-                actor.StateRevision, checkpoint, material, revision };
+                actor.StateRevision, checkpoint, material, revision, qualityBearing,
+                disposition = qualityBearing ? "consume-entire-source-quality" : "consume-ordinary-component" };
             var occurrence = FactOccurrence("consume-component", context);
             var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
                 MechanicalContext: JsonSerializer.SerializeToElement(context)));
@@ -194,7 +216,8 @@ public sealed partial class NativeEnchantingProcedure
         // Every ordinary attribute on consumed material must have an exact
         // authored disposition. No unspecified property loss is authorized.
         if (plan.Materials.Any(m => !m.Reusable && m.Product is { } product &&
-            product.Properties.Any(p => !selections.Any(s => s.UseId == m.Allocation.UseId &&
+            product.Properties.Any(p => !product.Quirks.Any(q => q.OccurrenceId == p.SourceOccurrenceId) &&
+                !selections.Any(s => s.UseId == m.Allocation.UseId &&
                 s.SourcePropertyId == p.PropertyId && s.Definition == p.Definition))))
             return Stop("enchanting-property-propagation-unresolved");
         if (selections.Length == 0) return null;

@@ -21,7 +21,8 @@ public sealed record NativeEnchantingRecipeProfile(
     NativeCraftingQuirkSelectionMode QuirkSelectionMode = NativeCraftingQuirkSelectionMode.WeightedEvent,
     IReadOnlyList<NativeEnchantingStage>? Stages = null,
     IReadOnlyList<NativeEnchantingPassCheck>? FinalPassChecks = null,
-    bool AllowAbandonment = false);
+    bool AllowAbandonment = false,
+    IReadOnlyList<string>? ConsumeQualityMaterials = null);
 public sealed record NativeEnchantingTransformationProfile(
     NativeCraftingQuirkTransformation Kind, NativeCraftingReference TargetDefinition,
     IReadOnlyList<NativeCraftingReference>? ReplaceOrdinaryProperties = null,
@@ -126,6 +127,10 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                     replacements.Distinct().Count() == replacements.Count &&
                     p.Product.Properties is { Count: > 0 })) &&
             NativeCraftingRecipeMaterials.ValidateRequirements(p.Materials) && policy.ValidatePools(p.Pools) &&
+            (p.ConsumeQualityMaterials is null || p.ConsumeQualityMaterials is { Count: > 0 and <= 128 } quality &&
+                quality.All(id => Id(id) && id != p.EssenceRequirementId &&
+                    p.Materials.Count(m => m.Id == id && !m.Reusable && m.RetainedQuantity == 0) == 1) &&
+                quality.Distinct(StringComparer.Ordinal).Count() == quality.Count) &&
             p.MinimumPotency >= 0 && p.MaximumPotency <= 5 && p.MinimumPotency <= p.MaximumPotency &&
             p.Essences is not null && p.Essences.Count <= 128 &&
             p.Essences.All(NativeCraftingQuirks.ValidReference) && p.Essences.Distinct().Count() == p.Essences.Count &&
@@ -306,7 +311,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             return Fail(pools.Issue ?? "enchanting-pools-unresolved", pools.Status);
         // Consuming an ordinary manufactured component is distinct from
         // transferring an existing item's magical/physical quality or allowance.
-        var disposition = ResolveMaterialHistoryDisposition(scope, materials, "production");
+        var disposition = ResolveMaterialHistoryDisposition(scope, materials, "production",
+            p.ConsumeQualityMaterials);
         if (disposition is not null) return disposition;
         var essence = materials.Materials.Where(m => m.Allocation.RequirementId == p.EssenceRequirementId).ToArray();
         if (p.EssenceRequirementId is not null &&
@@ -353,7 +359,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             if (total is null) return Fail("enchanting-skill-check-unresolved");
             outcome = NativeCraftingOutcomes.Resolve(total.Value, check.Dc, NativeCraftingOutcomes.ProvisionalManufacturing)!;
         }
-        if (outcome.Catastrophic && materials.Materials.Any(m => !m.Reusable && m.Product?.Properties.Count > 0))
+        if (outcome.Catastrophic && materials.Materials.Any(m => !m.Reusable && m.Product is { } source &&
+            source.Properties.Any(prop => !source.Quirks.Any(q => q.OccurrenceId == prop.SourceOccurrenceId))))
             return Fail("enchanting-catastrophic-property-disposition-unresolved");
         if (outcome.Catastrophic && target is null)
             return p.CatastrophicConsumesInputs

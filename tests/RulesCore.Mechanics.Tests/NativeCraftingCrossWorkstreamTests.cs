@@ -318,13 +318,23 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ActualChecklessManufacturedComponentRequiresVerifiedConsumptionDisposition(bool authorized)
+    [InlineData("ordinary", true, true)]
+    [InlineData("ordinary", false, true)]
+    [InlineData("physical", true, true)]
+    [InlineData("physical", false, true)]
+    [InlineData("physical", true, false)]
+    [InlineData("magical", true, true)]
+    [InlineData("magical", false, true)]
+    [InlineData("magical", true, false)]
+    public void ActualManufacturedOrEnchantedComponentRequiresVerifiedConsumptionDisposition(
+        string sourceKind, bool authorized, bool authored)
     {
         var component = Ref("component");
         var product = Ref("magic-product");
         var material = Ref("material");
+        var essence = Ref("item.crafting-essence.frail");
+        var flaw = new NativeCraftingQuirkRule(new(Ref("component-flaw"), [Ref("flaw-effect")]),
+            NativeCraftingQuirkKind.Flaw, 1, new HashSet<string> { "physical" });
         var physical = new NativeCraftingRecipe(Ref("component-recipe"), "manufacturing", [],
             new Dictionary<string, JsonElement> {
                 ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
@@ -334,8 +344,30 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
                     new("component", component, 1, NativeCraftingProductKind.Final)
                 })
             });
+        if (sourceKind == "physical")
+        {
+            var parameters = physical.Parameters.ToDictionary(p => p.Key, p => p.Value);
+            parameters["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeCheckDefinition[] {
+                new("quality", "manufacturing-check", "crafter", new("competency-check",
+                    new Dictionary<string, JsonElement> {
+                        ["competency"] = JsonSerializer.SerializeToElement("competency.smithing"),
+                        ["dc"] = JsonSerializer.SerializeToElement(20)
+                    }))
+            });
+            physical = physical with { Parameters = parameters };
+        }
+        var sourceProfile = new NativeEnchantingRecipeProfile(new("component", component, 1, NativeCraftingProductKind.Final),
+            [new("essence", 1, new(Definitions: [essence]))], [], "essence", 1, 1, [essence], null, true, "magical", []);
+        var sourceSelection = new NativeEnchantingSelection([new("essence", "source-essence", "essence", 1)], [],
+            "intelligence", "casting-context");
+        var magicalSource = new NativeCraftingRecipe(Ref("magical-component"), "enchanting", [],
+            new Dictionary<string, JsonElement> {
+                ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(sourceProfile),
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(sourceSelection)
+            });
         var profile = new NativeEnchantingRecipeProfile(new("product", product, 1, NativeCraftingProductKind.Final),
-            [new("component", 1, new(Definitions: [component]))], [], null, 0, 5, [], null, true, "magical", []);
+            [new("component", 1, new(Definitions: [component]))], [], null, 0, 5, [], null, true, "magical", [],
+            ConsumeQualityMaterials: authored && sourceKind != "ordinary" ? ["component"] : null);
         var selection = new NativeEnchantingSelection([new("component", "component-use", "component", 1)], [],
             "intelligence", "casting-context");
         var magical = new NativeCraftingRecipe(Ref("component-enchanting"), "enchanting", [],
@@ -344,13 +376,17 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
                 ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
             });
         var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
-            new Dictionary<string, int>(), []), new Dictionary<string, NativeCompetencyTrainingState>(), "actor-proof");
+            new Dictionary<string, int> { ["strength"] = 14, ["intelligence"] = 14 }, []),
+            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }, "actor-proof");
         var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
             new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
-            new Dictionary<string, NativeCraftingHolding> { ["material"] = new("material", material, 1) },
-            new HashSet<Guid>(), [new("crafter", "actor")]), [physical, magical]);
+            new Dictionary<string, NativeCraftingHolding> {
+                ["material"] = new("material", material, 1), ["essence"] = new("essence", essence, 1)
+            },
+            new HashSet<Guid>(), [new("crafter", "actor")]), [physical, magicalSource, magical]);
+        var quality = new NativeManufacturingQuirkConfiguration(new("manufacturing-quality", "manufacturing", "physical", 3, 3), [flaw]);
         var framework = new NativeCraftingFramework(_catalog, authority,
-            [new NativeManufacturingProcedure(), new NativeEnchantingProcedure([])]);
+            [new NativeManufacturingProcedure(_ => quality), new NativeEnchantingProcedure([flaw])]);
         bool dispositionRequested = false;
         NativeCraftingPlan Run(NativeCraftingRequest request)
         {
@@ -367,6 +403,8 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
                     var value = key == "manufacturing-materials" ?
                         NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
                             new("material", "use", "material", 1) }) :
+                        key == "manufacturing-check" ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)) :
+                        key == "manufacturing-quirk" ? JsonSerializer.SerializeToElement(1) :
                         JsonSerializer.SerializeToElement(key != "enchanting-material-disposition" || authorized);
                     var binding = input.Binding;
                     var n = authority.Context.Inputs?.Count ?? 0;
@@ -383,13 +421,15 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
             return plan;
         }
         var physicalRequest = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
-            Guid.NewGuid(), new("manufacturing", physical.Reference));
+            Guid.NewGuid(), sourceKind == "magical" ? new("enchanting", magicalSource.Reference) :
+                new("manufacturing", physical.Reference));
         var created = Run(physicalRequest);
         Assert.True(created.Status == NativeCraftingPlanStatus.Resolved, created.Outcome);
         var source = Assert.Single(created.Products);
         var receipt = Assert.Single(source.ProductionReceipts!);
         Assert.Equal(physicalRequest.OperationId, receipt.OperationId);
-        Assert.Empty(source.Quirks);
+        Assert.Equal(sourceKind == "physical" ? 1 : 0, source.Quirks.Count);
+        Assert.Equal(sourceKind == "magical" ? 1 : 0, source.ApplicableAllowanceReceiptIds!.Count);
         authority.Context = authority.Context with {
             Holdings = new Dictionary<string, NativeCraftingHolding> { ["component"] = new("component", component, 1) },
             ExistingItems = [new("component", 2, JsonSerializer.Deserialize<NativeCraftingProduct>(
@@ -399,10 +439,11 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
         };
         var magicRequest = physicalRequest with { OperationId = Guid.NewGuid(), Selection = new("enchanting", magical.Reference) };
         var result = Run(magicRequest);
-        Assert.True(dispositionRequested);
-        Assert.True(result.Status == (authorized ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved),
+        Assert.Equal(authored || sourceKind == "ordinary", dispositionRequested);
+        var allowed = authorized && (authored || sourceKind == "ordinary");
+        Assert.True(result.Status == (allowed ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved),
             result.Outcome);
-        if (!authorized)
+        if (!allowed)
         {
             Assert.Empty(result.Products);
             Assert.Empty(result.Resources);
@@ -413,6 +454,7 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
         var output = Assert.Single(result.Products);
         Assert.Equal(product, output.Definition);
         Assert.Equal(magicRequest.OperationId, Assert.Single(output.ProductionReceipts!).OperationId);
+        Assert.DoesNotContain(output.ProductionReceipts!, r => r.ReceiptId == receipt.ReceiptId);
         Assert.DoesNotContain(output.ApplicableAllowanceReceiptIds!, id => id == receipt.ReceiptId);
         Assert.Empty(output.Quirks);
     }
