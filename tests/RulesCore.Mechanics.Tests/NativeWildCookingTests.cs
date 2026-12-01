@@ -450,6 +450,9 @@ public sealed class NativeWildCookingTests : IDisposable
     [InlineData("missing-prime-selection")]
     [InlineData("ambiguous-cr")]
     [InlineData("duplicate-reserved")]
+    [InlineData("wrong-meal-definition")]
+    [InlineData("wrong-quality-definition")]
+    [InlineData("wrong-source-definition")]
     public void UnsupportedOrUnverifiedBenefitsCannotPublishMeal(string scenario)
     {
         var receipt = _evidence.Receipt;
@@ -468,6 +471,9 @@ public sealed class NativeWildCookingTests : IDisposable
             case "missing-prime-selection":
                 _evidence.Choices = new(["plant"], "acid"); break;
             case "duplicate-reserved": _evidence.DuplicateBenefit = true; break;
+            case "wrong-meal-definition": _evidence.InvalidDefinition = "meal"; break;
+            case "wrong-quality-definition": _evidence.InvalidDefinition = "quality"; break;
+            case "wrong-source-definition": _evidence.InvalidDefinition = "source"; break;
         }
         _evidence.Receipt = receipt;
         var plan = Run();
@@ -677,6 +683,7 @@ public sealed class NativeWildCookingTests : IDisposable
         public bool AssistanceAuthorized { get; set; } = true;
         public NativeWildCookingBenefitChoices? Choices { get; set; }
         public bool DuplicateBenefit { get; set; }
+        public string? InvalidDefinition { get; set; }
         public int WindowParticipants { get; private set; }
         public List<string> ObservedAssistants { get; } = [];
         public NativeWildCookingCut? Cut(NativeCraftingScope scope, NativeCraftingVerifiedInput selection) =>
@@ -699,6 +706,9 @@ public sealed class NativeWildCookingTests : IDisposable
             NativeWildCookingOutcome outcome, string batchId) => MealKnown
             && NativeWildCookingCatalog.Meal(scope.Catalog) is { } native
             ? native with {
+                Definition = InvalidDefinition == "meal" ? Ref("item.raw-meat") : native.Definition,
+                QualityPropertyDefinition = InvalidDefinition == "quality" ? Ref("property.invalid") : native.QualityPropertyDefinition,
+                SourcePropertyDefinition = InvalidDefinition == "source" ? Ref("property.invalid") : native.SourcePropertyDefinition,
                 BenefitChoices = Choices ?? new(
                     cut.Quality == NativeMonsterCutQuality.Prime ? cut.Receipt.Source.CreatureTypes :
                         [cut.Receipt.Source.CreatureTypes[0]], "acid",
