@@ -904,6 +904,79 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.DoesNotContain(result.ConsumedInputs!, i => i.Key == "manufacturing-relic-history-check");
     }
 
+    private void CheckedBatch(bool explicitMapping, bool sameOutput = false)
+    {
+        CheckedRecipe(15);
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(parameters["checks"], out var checks));
+        var first = Assert.Single(checks!);
+        parameters["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeCheckDefinition[] {
+            first with { Id = "first" }, first with { Id = "second" }
+        });
+        parameters["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("one", Ref("product"), 1, NativeCraftingProductKind.Final),
+            new("two", Ref("product"), 1, NativeCraftingProductKind.Final)
+        });
+        if (explicitMapping)
+            parameters["check-destinations"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingCheckDestination[] {
+                new("first", "one"), new("second", sameOutput ? "one" : "two")
+            });
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExplicitMappedChecksProduceDistinctOccurrencesWithoutDuplicatingMaterialCosts(bool sameOutput)
+    {
+        CheckedBatch(true, sameOutput);
+        Select();
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "first-check");
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "second-check");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "first-quality");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "second-quality");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+        Assert.Equal(2, result.Products.Count);
+        Assert.All(result.Products, p => Assert.Equal(1L, p.Quantity));
+        Assert.Equal(2, result.Products.Select(p => p.ProductId).Distinct().Count());
+        Assert.Equal(2, result.Products.SelectMany(p => p.Quirks).Select(q => q.OccurrenceId).Distinct().Count());
+        Assert.Equal(sameOutput ? 2 : 1, result.Products[0].Quirks.Count);
+        Assert.Equal(sameOutput ? 0 : 1, result.Products[1].Quirks.Count);
+    }
+
+    [Fact]
+    public void CheckedBatchCannotInferDestinationMapping()
+    {
+        CheckedBatch(false);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    [Fact]
+    public void CatastropheAbortsWholeExplicitCheckedBatch()
+    {
+        CheckedBatch(true);
+        Select();
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "first-check");
+        // DC 15, native modifier +5: a natural 1 has margin -9,
+        // so author a higher DC for the second check before binding evidence.
+        var parameters = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeCheckDefinition[]>(parameters["checks"], out var checks));
+        var second = checks![1];
+        var mechanics = second.Mechanic.Parameters!.ToDictionary(p => p.Key, p => p.Value);
+        mechanics["dc"] = JsonSerializer.SerializeToElement(33);
+        checks[1] = second with { Mechanic = second.Mechanic with { Parameters = mechanics } };
+        parameters["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(checks);
+        _authority.Recipe = _authority.Recipe with { Parameters = parameters };
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "second-check");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("manufacturing-catastrophic-failure", result.Outcome);
+        Assert.Empty(result.Products);
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
