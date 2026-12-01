@@ -191,7 +191,8 @@ internal static class NativeManufacturingMaterials
                 // The inherited rules already passed pool/recipe eligibility.
                 // Reassess all relevant Manufacturing occurrences after the
                 // complete property set is known.
-                if (occurrence.OriginKind != configuration.Policy.ProcedureId) continue;
+                if (occurrence.OriginKind != configuration.Policy.ProcedureId &&
+                    !(requireInheritedHistory && prior.Quirks.Any(q => q.OccurrenceId == occurrence.OccurrenceId))) continue;
                 var present = product.Properties.Where(p => p.SourceOccurrenceId != occurrence.OccurrenceId)
                     .Concat(product.Quirks.Where(q => q.OccurrenceId != occurrence.OccurrenceId)
                         .SelectMany(q => q.Properties)).Select(p => p.Definition).ToHashSet();
