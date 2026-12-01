@@ -207,8 +207,8 @@ public sealed class NativeConstructManufacturingRecipeCompiler(NativeCatalogSnap
         // Manufacturing qualification/evidence contract; no default gates.
         foreach (var gate in policy.AdditionalQualifications ?? [])
         {
-            if (gate is null || gate.Default.MechanicKey is not ("tool" or "equipment" or "facility" or "verified-fact") ||
-                gate.Alternatives is { Count: > 0 } ||
+            if (gate is null || gate.Default is null || gate.Default.MechanicKey is not ("tool" or "equipment" or "facility" or "verified-fact") ||
+                gate.Alternatives is { Count: > 0 } || gate.ContextualSubstitutions is { Count: > 0 } ||
                 gate.Phase != (staged ? NativeCraftingRequirementPhase.Execution : NativeCraftingRequirementPhase.Initiation) ||
                 (staged ? !quotedStages.Any(x => x.StepId == gate.PhaseKey) : gate.PhaseKey is not null) ||
                 requirements.Any(x => x.Id == gate.Id))

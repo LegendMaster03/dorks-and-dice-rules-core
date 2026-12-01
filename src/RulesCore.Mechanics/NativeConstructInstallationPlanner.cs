@@ -23,7 +23,16 @@ public sealed record NativeConstructInstallationRequest(string RulesetId, string
 /// original acquisition, not reconstruct them from the installation request.</summary>
 public sealed record NativeConstructAcquiredComponent(string AcquisitionId,
     NativeCraftingExistingItem Item, string ComponentId, string? VariantId,
-    IReadOnlyDictionary<string, string>? MaterialSlots, NativeConstructManufacturingPolicy Policy);
+    IReadOnlyDictionary<string, string>? MaterialSlots, NativeConstructManufacturingPolicy? Policy,
+    NativeConstructExternalAcquisitionEvidence? ExternalEvidence = null);
+
+/// <summary>Separate independently authenticated acquisition (e.g. purchase
+/// or transfer). The authority verifies the completed transaction, physical
+/// configuration and ownership. A quote or arbitrary item ID is not evidence.
+/// No pricing, trade or transfer policy is introduced by this record.</summary>
+public sealed record NativeConstructExternalAcquisitionEvidence(string EvidenceId,
+    NativeCraftingReference Source, string ProductId, NativeCraftingReference Component,
+    NativeCraftingReference? RetainedCompositionProperty);
 
 /// <summary>Authority loads one exact independently approved installation
 /// event and current state. Acquisition availability and spent occurrence IDs
@@ -45,8 +54,8 @@ public interface INativeConstructInstallationAuthority
 /// <summary>Consume one verified uninstalled occurrence into the named
 /// installation. Not a general inventory persistence mechanism.</summary>
 public sealed record NativeConstructInstallationDebit(string InstanceId, string AcquisitionId,
-    string HoldingId, long ExpectedItemRevision, string ProductId, string ProductionReceiptId,
-    long Quantity = 1, string SlotId = "component");
+    string HoldingId, long ExpectedItemRevision, string ProductId, string? ProductionReceiptId,
+    long Quantity = 1, string SlotId = "component", string? AcquisitionEvidenceId = null);
 
 public sealed record NativeConstructInstallationPlan(bool CanApply,
     NativeConstructInstallationRequest Request, string? AuthorityEvidenceId,
@@ -112,7 +121,7 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
             return Fail("construct-installation-option-acquisition-unresolved");
         if (request.Selections.Any(s => s is null || !NativeCraftingQuirks.Id(s.InstanceId) ||
                 !NativeCraftingQuirks.Id(s.AcquisitionId) || !NativeCraftingQuirks.Id(s.HoldingId) ||
-                !NativeCraftingQuirks.Id(s.ProductId) || s.ItemRevision < 0) ||
+                !NativeCraftingQuirks.Id(s.ProductId) || !NativeCraftingQuirks.Id(s.SlotId) || s.ItemRevision < 0) ||
             request.Selections.Select(s => (s.InstanceId, s.SlotId)).Distinct().Count() != expected.Count ||
             request.Selections.Select(s => s.AcquisitionId).Distinct(StringComparer.Ordinal).Count() != expected.Count ||
             request.Selections.Select(s => s.HoldingId).Distinct(StringComparer.Ordinal).Count() != expected.Count ||
@@ -140,18 +149,34 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
                 !NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product))
                 return Fail("construct-installation-acquisition-unverified");
 
-            var compiled = compiler.Compile(acquisition.ComponentId, acquisition.VariantId,
-                acquisition.MaterialSlots, acquisition.Policy).Definition;
-            if (compiled is null || compiled.Component != product.Definition ||
-                !CompositionMatches(compiled.Recipe, acquisition.Policy, product))
-                return Fail("construct-installation-product-mismatch");
-            var receipts = (product.ProductionReceipts ?? []).Where(r =>
-                r.Recipe == compiled.Recipe.Reference && r.ProcedureId == "manufacturing" &&
-                r.ProducingProductId == product.ProductId && r.InvocationId == "root").ToArray();
-            if (receipts.Length != 1)
-                return Fail("construct-installation-production-receipt-unverified");
+            string? receiptId = null, acquisitionEvidenceId = null;
+            if (acquisition.ExternalEvidence is { } external)
+            {
+                if (acquisition.Policy is not null || !NativeCraftingQuirks.Id(external.EvidenceId) ||
+                    !NativeCraftingQuirks.ValidReference(external.Source) ||
+                    external.ProductId != product.ProductId || external.Component != product.Definition ||
+                    compiler.ReferenceFor(acquisition.ComponentId) != product.Definition ||
+                    !ExternalCompositionMatches(acquisition, external, compiler, product))
+                    return Fail("construct-installation-external-acquisition-unverified");
+                acquisitionEvidenceId = external.EvidenceId;
+            }
+            else
+            {
+                var compiled = compiler.Compile(acquisition.ComponentId, acquisition.VariantId,
+                    acquisition.MaterialSlots, acquisition.Policy).Definition;
+                if (compiled is null || compiled.Component != product.Definition ||
+                    !CompositionMatches(compiled.Recipe, acquisition.Policy!, product))
+                    return Fail("construct-installation-product-mismatch");
+                var receipts = (product.ProductionReceipts ?? []).Where(r =>
+                    r.Recipe == compiled.Recipe.Reference && r.ProcedureId == "manufacturing" &&
+                    r.ProducingProductId == product.ProductId && r.InvocationId == "root").ToArray();
+                if (receipts.Length != 1)
+                    return Fail("construct-installation-production-receipt-unverified");
+                receiptId = receipts[0].ReceiptId;
+            }
             debits.Add(new(selection.InstanceId, selection.AcquisitionId, selection.HoldingId,
-                selection.ItemRevision, selection.ProductId, receipts[0].ReceiptId, SlotId: selection.SlotId));
+                selection.ItemRevision, selection.ProductId, receiptId, SlotId: selection.SlotId,
+                AcquisitionEvidenceId: acquisitionEvidenceId));
         }
 
         var modification = new NativeConstructModificationPlanner(catalog).Plan(
@@ -190,10 +215,47 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
             NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeStageDefinition[]>(staged, out var stages))
             materials = stages!.SelectMany(s => s.Materials ?? []).ToArray();
         else return false;
-        var retained = materials.Where(m => m.RetainedQuantity > 0).ToArray();
+        var expected = materials.Where(m => m.RetainedQuantity > 0)
+            .GroupBy(m => m.Default.Definitions!.Single())
+            .ToDictionary(g => g.Key, g => g.Sum(m => m.RetainedQuantity));
+        return CompositionMatches(expected, policy.RetainedCompositionProperty, product);
+    }
+
+    // The quote validates source recipe identity and slot quantities without
+    // assuming its required manufacturing/forging procedure was executed.
+    // Only the independently authenticated external acquisition authorizes
+    // possession; the quote is used solely for the composition comparison.
+    private bool ExternalCompositionMatches(NativeConstructAcquiredComponent acquisition,
+        NativeConstructExternalAcquisitionEvidence external,
+        NativeConstructManufacturingRecipeCompiler compiler, NativeCraftingProduct product)
+    {
+        var method = new NativeOriginContractValidator(catalog).FindMethod(
+            new("rule.creature-origination", "construct-assembly"));
+        if (method is null) return false;
+        var quote = NativeCraftingResourceQuoter.Evaluate(catalog, method.AuthoredDefinition,
+            [new(acquisition.ComponentId, acquisition.MaterialSlots, acquisition.VariantId)]);
+        if (quote.Issues.Any(i => i.Code is not
+                ("crafting-quote-prices-unresolved" or "crafting-quote-price-invalid" or
+                 "crafting-quote-resource-unknown" or "crafting-quote-resource-price-unresolved" or
+                 "crafting-quote-price-overflow")) ||
+            quote.Presentation?.Recipes is not { Count: 1 } views ||
+            views[0].SourceDefinitionId != acquisition.ComponentId)
+            return false;
+        var expected = new Dictionary<NativeCraftingReference, long>();
+        foreach (var input in views[0].Stages.SelectMany(stage => stage.Inputs).Where(x => x.RetainedInProduct))
+        {
+            if (compiler.ReferenceFor(input.MaterialId) is not { } reference) return false;
+            expected[reference] = checked(expected.GetValueOrDefault(reference) + input.Amount);
+        }
+        return CompositionMatches(expected, external.RetainedCompositionProperty, product);
+    }
+
+    private static bool CompositionMatches(IReadOnlyDictionary<NativeCraftingReference, long> expected,
+        NativeCraftingReference? propertyDefinition, NativeCraftingProduct product)
+    {
         var properties = product.Properties.Where(p => p.PropertyId == "construct-retained-composition").ToArray();
-        if (retained.Length == 0) return properties.Length == 0;
-        if (properties.Length != 1 || properties[0].Definition != policy.RetainedCompositionProperty ||
+        if (expected.Count == 0) return properties.Length == 0;
+        if (properties.Length != 1 || propertyDefinition is null || properties[0].Definition != propertyDefinition ||
             properties[0].Value is not { } value ||
             !NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingRetainedMaterial[]>(value, out var entries) ||
             entries is null || entries.Length == 0 || entries.Length > 128 ||
@@ -202,8 +264,6 @@ public sealed class NativeConstructInstallationPlanner(NativeCatalogSnapshot cat
                 e.ProducerInvocationId is not null || !NativeCraftingQuirks.ValidReference(e.Definition)) ||
             entries.Select(e => e.UseId).Distinct(StringComparer.Ordinal).Count() != entries.Length)
             return false;
-        var expected = retained.GroupBy(m => m.Default.Definitions!.Single())
-            .ToDictionary(g => g.Key, g => g.Sum(m => m.RetainedQuantity));
         var actual = entries.GroupBy(e => e.Definition).ToDictionary(g => g.Key, g => g.Sum(e => e.Quantity));
         return expected.Count == actual.Count && expected.All(p => actual.GetValueOrDefault(p.Key) == p.Value);
     }

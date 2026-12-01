@@ -55,6 +55,18 @@ public sealed class NativeConstructManufacturingIntegrationTests
         NativeCraftingPlan Resolve() => new NativeCraftingFramework(catalog, authority,
             [new NativeManufacturingProcedure()]).Resolve(request);
 
+        var savedContext = authority.Context;
+        var actor = savedContext.Participants["character"];
+        authority.Context = savedContext with { Participants = new Dictionary<string, NativeCraftingParticipant> {
+            ["character"] = actor with { Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
+                ["competency.woodworking"] = new(0, false)
+            } }
+        } };
+        var unqualified = Resolve();
+        Assert.NotEqual(NativeCraftingPlanStatus.Resolved, unqualified.Status);
+        Assert.Empty(unqualified.Resources);
+        Assert.Empty(unqualified.Products);
+        authority.Context = savedContext;
         var pending = Resolve();
         Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
         Assert.Empty(pending.Products);
@@ -70,6 +82,15 @@ public sealed class NativeConstructManufacturingIntegrationTests
                 Context: input.Binding!.Context)
         ] };
 
+        var allocated = authority.Context;
+        authority.Context = allocated with { Holdings = new Dictionary<string, NativeCraftingHolding> {
+            ["wood"] = new("wood", material, 3)
+        } };
+        var insufficient = Resolve();
+        Assert.NotEqual(NativeCraftingPlanStatus.Resolved, insufficient.Status);
+        Assert.Empty(insufficient.Resources);
+        Assert.Empty(insufficient.Products);
+        authority.Context = allocated;
         var result = Resolve();
         Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
         var debit = Assert.Single(result.Resources);
@@ -159,6 +180,25 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Reject(verified with { Acquisitions = [acquisition with { Item = acquisition.Item with {
             Product = product with { Properties = [] } } }] });
         Reject(verified with { Acquisitions = [acquisition with { VariantId = "small" }] });
+        // Separate external acquisition evidence is not a fabricated
+        // production receipt. It must independently bind the exact product.
+        var external = acquisition with {
+            Policy = null,
+            Item = acquisition.Item with { Product = product with { ProductionReceipts = [] } },
+            ExternalEvidence = new("verified-purchase", new("purchase.fixture", "fixture", "1"),
+                product.ProductId, product.Definition, Composition)
+        };
+        authority.Authorization = verified with { Acquisitions = [external] };
+        var bought = planner.Plan(request, authority);
+        Assert.True(bought.CanApply, bought.Issue);
+        Assert.Equal("verified-purchase", Assert.Single(bought.Debits).AcquisitionEvidenceId);
+        Assert.Null(Assert.Single(bought.Debits).ProductionReceiptId);
+        Reject(verified with { Acquisitions = [external with {
+            ExternalEvidence = external.ExternalEvidence! with { ProductId = "another-product" }
+        }] });
+        Reject(verified with { Acquisitions = [external with { Item = external.Item with {
+            Product = external.Item.Product with { Properties = [] }
+        } }] });
     }
 
     [Theory]

@@ -17,8 +17,8 @@ public interface INativeConstructManufacturingAuthority
     NativeConstructManufacturingAuthorization? Load(NativeCraftingRequest request);
 }
 
-/// <summary>Persist the compilation ID alongside the existing activity and its
-/// consequences in the same transaction. No independent activity store.</summary>
+/// <summary>Persist the compilation ID alongside the existing activity, production
+/// occurrence and consequences in the same transaction. No independent activity store.</summary>
 public sealed record NativeConstructManufacturingExecutionResult(
     NativeCraftingPlan Plan, string? CompilationId = null);
 
@@ -55,7 +55,7 @@ public sealed class NativeConstructManufacturingExecutor(NativeCatalogSnapshot c
             new(Facts: allocation => IntermediateFacts(scope, allocation)));
         var plan = new NativeCraftingFramework(catalog,
             new ExactAuthority(authorization.Context, definition.Recipe), [procedure]).Resolve(request);
-        return new(plan, plan.Status == NativeCraftingPlanStatus.Resolved && plan.NextActivity is not null ? id : null);
+        return new(plan, plan.Status == NativeCraftingPlanStatus.Resolved ? id : null);
     }
 
     private static NativeCraftingMaterialFacts? IntermediateFacts(NativeCraftingScope scope,
