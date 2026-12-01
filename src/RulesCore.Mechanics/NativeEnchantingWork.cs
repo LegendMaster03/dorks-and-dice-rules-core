@@ -423,14 +423,15 @@ public sealed partial class NativeEnchantingProcedure
             return Stop(material.Issue ?? "enchanting-stage-material-unresolved", material.Status);
         // Essence governs final production or historical allowance; do not
         // consume it during a stage without an authored persistence policy.
-        // Preserve material property provenance pending I-02 integration.
+        // Stage-only expenditures do not have a destination property projection.
         if (material.Materials.Any(m => !m.Reusable &&
             (NativeCraftingEssenceIdentity.NativePotency(scope.Catalog, m.Definition) is not null ||
              (selection.Target is { } target && m.Allocation.ProducerInvocationId is null &&
                 m.Allocation.MaterialId == target.HoldingId) ||
-             (m.Product is { } source && (source.Properties.Count != 0 || source.Quirks.Count != 0 ||
-                source.ProductionReceipts is { Count: > 0 })))))
+             (m.Product is { } source && source.Properties.Count != 0))))
             return Stop("enchanting-stage-material-disposition-unresolved");
+        var disposition = ResolveMaterialHistoryDisposition(scope, material, "period-" + op.PeriodId);
+        if (disposition is not null) return disposition;
         var nextWork = progress.Work.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         if (restart) nextWork.Remove(stage.Id);
         else nextWork[stage.Id] = amount;

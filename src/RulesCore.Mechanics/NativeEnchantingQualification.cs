@@ -96,6 +96,51 @@ public sealed partial class NativeEnchantingProcedure
         return plan;
     }
 
+    // A receipt identifies historical production, not an automatic quirk or
+    // allowance. A plain manufactured component may be consumed only with
+    // explicit evidence for its exact allocation and verified projection.
+    // Original receipts remain historical source facts; a different new
+    // product does not acquire their allowance or occurrence identity.
+    private NativeCraftingStep? ResolveMaterialHistoryDisposition(NativeCraftingScope scope,
+        NativeCraftingMaterialPlan plan, string checkpoint)
+    {
+        var actor = scope.ParticipantsForRole(Role).Single();
+        var required = new List<NativeCraftingInput>();
+        foreach (var material in plan.Materials.Where(m => !m.Reusable && m.Product is not null))
+        {
+            var product = material.Product!;
+            if (!NativeCraftingQuirks.ValidProduct(product) || !NativeCraftingProvenance.Valid(product) ||
+                product.Quirks.Count != 0 || (product.ApplicableAllowanceReceiptIds ?? []).Count != 0 ||
+                (product.ProductionReceipts ?? []).Any(r => r.Potency is not null ||
+                    r.GeneratedOccurrenceIds.Count != 0 || r.ProcedureId != "manufacturing"))
+                return Stop("enchanting-property-propagation-unresolved");
+            if ((product.ProductionReceipts ?? []).Count == 0) continue;
+            var revision = material.Allocation.ProducerInvocationId is null
+                ? scope.Context.ExistingItems.SingleOrDefault(i => i.HoldingId == material.Allocation.MaterialId)?.Revision : null;
+            var context = new { recipe = scope.Recipe!.Reference, operation = scope.OperationId,
+                actor.StateRevision, checkpoint, material, revision };
+            var occurrence = FactOccurrence("consume-component", context);
+            var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
+                MechanicalContext: JsonSerializer.SerializeToElement(context)));
+            var input = scope.GetInput(MaterialDisposition, occurrence, binding);
+            if (input is null)
+            {
+                if (scope.InputOccurrences(MaterialDisposition).Any(i => i.OccurrenceId == occurrence) ||
+                    scope.IsInputOccurrenceCommitted(MaterialDisposition, occurrence))
+                    return Stop("enchanting-material-disposition-evidence-invalid");
+                required.Add(new(MaterialDisposition, "verified-material-disposition",
+                    OccurrenceId: occurrence, Binding: binding));
+                continue;
+            }
+            if (input.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
+                input.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Stop("enchanting-material-disposition-evidence-invalid");
+            if (!input.Value.GetBoolean()) return Stop("enchanting-material-disposition-denied");
+        }
+        return required.Count == 0 ? null : new(NativeCraftingPlanStatus.NeedsInput,
+            "enchanting-material-disposition-required", [], [], required);
+    }
+
     // Distinct verified events establish source applicability, explicit
     // quantity-specific attribute derivation and destination eligibility.
     // No client bool or generic material qualification grants copying.

@@ -56,6 +56,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
     private const string AttackModifier = "creator-spell-attack-modifier";
     private const string MaterialProperty = "material-property";
     private const string MaterialDerivation = "enchanting-material-derivation";
+    private const string MaterialDisposition = "enchanting-material-disposition";
     private readonly IReadOnlyList<NativeCraftingQuirkRule> _rules;
     public NativeEnchantingProcedure(IReadOnlyList<NativeCraftingQuirkRule> rules) =>
         _rules = Array.AsReadOnly(rules.ToArray());
@@ -65,7 +66,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
         new HashSet<string> { Capability, ForgingCapability, Knowledge, "skill-proficiency", "verified-capability" },
         new HashSet<string> { "profile", "selection", "work" },
-        new HashSet<string> { Role, WorkerRole }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance, WorkerQualification, MaterialFacts, MaterialApplicability, MaterialDerivation, QuirkConditions, Abandonment },
+        new HashSet<string> { Role, WorkerRole }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance, WorkerQualification, MaterialFacts, MaterialApplicability, MaterialDerivation, MaterialDisposition, QuirkConditions, Abandonment },
         new HashSet<string> { Capability }, new HashSet<string>(),
         [new(null, "working"), new("working", "working"), new("working", "closed"), new("working", "abandoned")],
         RequiredParticipantRoles: new HashSet<string> { Role },
@@ -303,11 +304,10 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         var pools = NativeCraftingRecipePools.Plan(scope, p.Pools, selection.Pools);
         if (pools.Status != NativeCraftingPlanStatus.Resolved)
             return Fail(pools.Issue ?? "enchanting-pools-unresolved", pools.Status);
-        // Ordinary attribute derivation is explicit. Intact quirk and
-        // receipt-bearing source disposition is not implied by that operation.
-        if (materials.Materials.Any(m => !m.Reusable && m.Product is not null &&
-            (m.Product.Quirks.Count > 0 || m.Product.ProductionReceipts is { Count: > 0 })))
-            return Fail("enchanting-property-propagation-unresolved");
+        // Consuming an ordinary manufactured component is distinct from
+        // transferring an existing item's magical/physical quality or allowance.
+        var disposition = ResolveMaterialHistoryDisposition(scope, materials, "production");
+        if (disposition is not null) return disposition;
         var essence = materials.Materials.Where(m => m.Allocation.RequirementId == p.EssenceRequirementId).ToArray();
         if (p.EssenceRequirementId is not null &&
             (essence.Length != 1 || essence[0].Allocation.ProducerInvocationId is not null ||

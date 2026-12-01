@@ -317,6 +317,106 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
         Assert.Equal(7, final.Properties.Single(p => p.PropertyId == "inherent").Value!.Value.GetInt32());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ActualChecklessManufacturedComponentRequiresVerifiedConsumptionDisposition(bool authorized)
+    {
+        var component = Ref("component");
+        var product = Ref("magic-product");
+        var material = Ref("material");
+        var physical = new NativeCraftingRecipe(Ref("component-recipe"), "manufacturing", [],
+            new Dictionary<string, JsonElement> {
+                ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+                    new("material", 1, new(Definitions: [material]))
+                }),
+                ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+                    new("component", component, 1, NativeCraftingProductKind.Final)
+                })
+            });
+        var profile = new NativeEnchantingRecipeProfile(new("product", product, 1, NativeCraftingProductKind.Final),
+            [new("component", 1, new(Definitions: [component]))], [], null, 0, 5, [], null, true, "magical", []);
+        var selection = new NativeEnchantingSelection([new("component", "component-use", "component", 1)], [],
+            "intelligence", "casting-context");
+        var magical = new NativeCraftingRecipe(Ref("component-enchanting"), "enchanting", [],
+            new Dictionary<string, JsonElement> {
+                ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
+            });
+        var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
+            new Dictionary<string, int>(), []), new Dictionary<string, NativeCompetencyTrainingState>(), "actor-proof");
+        var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
+            new Dictionary<string, NativeCraftingHolding> { ["material"] = new("material", material, 1) },
+            new HashSet<Guid>(), [new("crafter", "actor")]), [physical, magical]);
+        var framework = new NativeCraftingFramework(_catalog, authority,
+            [new NativeManufacturingProcedure(), new NativeEnchantingProcedure([])]);
+        bool dispositionRequested = false;
+        NativeCraftingPlan Run(NativeCraftingRequest request)
+        {
+            var plan = framework.Resolve(request);
+            for (int attempt = 0; attempt < 10 && plan.Status == NativeCraftingPlanStatus.NeedsInput; attempt++)
+            {
+                Assert.Empty(plan.Products);
+                Assert.Empty(plan.Resources);
+                Assert.Empty(plan.InputEventUses!);
+                foreach (var input in plan.RequiredInputs)
+                {
+                    var key = input.Key.Split('/').Last();
+                    if (key == "enchanting-material-disposition") dispositionRequested = true;
+                    var value = key == "manufacturing-materials" ?
+                        NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                            new("material", "use", "material", 1) }) :
+                        JsonSerializer.SerializeToElement(key != "enchanting-material-disposition" || authorized);
+                    var binding = input.Binding;
+                    var n = authority.Context.Inputs?.Count ?? 0;
+                    authority.Context = authority.Context with { Inputs = [
+                        .. authority.Context.Inputs ?? [],
+                        new(input.InvocationId ?? "root", key, "proof-" + n,
+                            key == "manufacturing-materials" ? NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
+                            value, binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                            input.OccurrenceId, request.OperationId.ToString("N") + "-event-" + n, binding?.Context)
+                    ] };
+                }
+                plan = framework.Resolve(request);
+            }
+            return plan;
+        }
+        var physicalRequest = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+            Guid.NewGuid(), new("manufacturing", physical.Reference));
+        var created = Run(physicalRequest);
+        Assert.True(created.Status == NativeCraftingPlanStatus.Resolved, created.Outcome);
+        var source = Assert.Single(created.Products);
+        var receipt = Assert.Single(source.ProductionReceipts!);
+        Assert.Equal(physicalRequest.OperationId, receipt.OperationId);
+        Assert.Empty(source.Quirks);
+        authority.Context = authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["component"] = new("component", component, 1) },
+            ExistingItems = [new("component", 2, JsonSerializer.Deserialize<NativeCraftingProduct>(
+                JsonSerializer.Serialize(source))!)], Inputs = [],
+            CommittedOperations = new HashSet<Guid> { physicalRequest.OperationId },
+            PriorInputEventUses = created.InputEventUses
+        };
+        var magicRequest = physicalRequest with { OperationId = Guid.NewGuid(), Selection = new("enchanting", magical.Reference) };
+        var result = Run(magicRequest);
+        Assert.True(dispositionRequested);
+        Assert.True(result.Status == (authorized ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved),
+            result.Outcome);
+        if (!authorized)
+        {
+            Assert.Empty(result.Products);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.InputEventUses!);
+            return;
+        }
+        Assert.Equal("component", Assert.Single(result.Resources).HoldingId);
+        var output = Assert.Single(result.Products);
+        Assert.Equal(product, output.Definition);
+        Assert.Equal(magicRequest.OperationId, Assert.Single(output.ProductionReceipts!).OperationId);
+        Assert.DoesNotContain(output.ApplicableAllowanceReceiptIds!, id => id == receipt.ReceiptId);
+        Assert.Empty(output.Quirks);
+    }
+
     private sealed class CompositionFixture : INativeCraftingProcedure
     {
         internal NativeCraftingProduct? Source { get; private set; }
