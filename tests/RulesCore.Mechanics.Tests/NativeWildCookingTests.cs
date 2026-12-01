@@ -38,7 +38,7 @@ public sealed class NativeWildCookingTests : IDisposable
         File.WriteAllText(Path.Combine(root, "native", "competency.json"),
             """{"id":"competency.cooking","name":"Cooking","kind":"competency","associatedAbilities":["constitution"]}""");
         File.WriteAllText(Path.Combine(root, "native", "skill.json"),
-            """[{"id":"skill.athletics","name":"Athletics","kind":"skill","defaultAbility":"strength"},{"id":"skill.survival","name":"Survival","kind":"skill","defaultAbility":"wisdom"},{"id":"skill.nature","name":"Nature","kind":"skill","defaultAbility":"intelligence"}]""");
+            """[{"id":"skill.athletics","name":"Athletics","kind":"skill","defaultAbility":"strength"},{"id":"skill.survival","name":"Survival","kind":"skill","defaultAbility":"wisdom"},{"id":"skill.nature","name":"Nature","kind":"skill","defaultAbility":"intelligence"},{"id":"skill.arcana","name":"Arcana","kind":"skill","defaultAbility":"intelligence"},{"id":"skill.religion","name":"Religion","kind":"skill","defaultAbility":"intelligence"},{"id":"skill.investigation","name":"Investigation","kind":"skill","defaultAbility":"intelligence"},{"id":"skill.medicine","name":"Medicine","kind":"skill","defaultAbility":"wisdom"}]""");
         File.WriteAllText(Path.Combine(root, "native", "harvesting.json"), """
             {"id":"procedure.harvesting.loot-tavern-lite","name":"Harvesting","kind":"harvesting-procedure",
              "source":{"workKey":"fixture","workDisplayName":"Fixture","provider":"Fixture","gameEdition":"5e","releaseKind":"fixture","publicationDate":"2026-11-30","referenceUri":"https://example.test"},
@@ -46,12 +46,10 @@ public sealed class NativeWildCookingTests : IDisposable
                 "carving":{"mechanicKey":"carving","abilityKey":"dexterity","abilityDisplayName":"Dexterity","defaultRollMode":"normal"},
                 "totalMechanicKey":"total","sameActorRollMode":"disadvantage","componentDcAggregation":"cumulative-in-order","awardMode":"ordered-prefix",
                 "helpers":{"maximumByCreatureSize":{"Large":4},"standardHelpActionApplies":false}},
-             "creatureTypes":[{"key":"plant","displayName":"Plant","skillKey":"skill.nature","defaultComponents":[]},
-                {"key":"fey","displayName":"Fey","skillKey":"skill.nature","defaultComponents":[]},
-                {"key":"giant","displayName":"Giant","skillKey":"skill.athletics","defaultComponents":[]}]}
+             "creatureTypes":[{"key":"aberration","displayName":"Aberration","skillKey":"skill.arcana","defaultComponents":[]},{"key":"beast","displayName":"Beast","skillKey":"skill.survival","defaultComponents":[]},{"key":"celestial","displayName":"Celestial","skillKey":"skill.religion","defaultComponents":[]},{"key":"construct","displayName":"Construct","skillKey":"skill.investigation","defaultComponents":[]},{"key":"dragon","displayName":"Dragon","skillKey":"skill.survival","defaultComponents":[]},{"key":"elemental","displayName":"Elemental","skillKey":"skill.arcana","defaultComponents":[]},{"key":"fey","displayName":"Fey","skillKey":"skill.arcana","defaultComponents":[]},{"key":"fiend","displayName":"Fiend","skillKey":"skill.religion","defaultComponents":[]},{"key":"giant","displayName":"Giant","skillKey":"skill.medicine","defaultComponents":[]},{"key":"humanoid","displayName":"Humanoid","skillKey":"skill.medicine","defaultComponents":[]},{"key":"monstrosity","displayName":"Monstrosity","skillKey":"skill.survival","defaultComponents":[]},{"key":"ooze","displayName":"Ooze","skillKey":"skill.nature","defaultComponents":[]},{"key":"plant","displayName":"Plant","skillKey":"skill.nature","defaultComponents":[]},{"key":"undead","displayName":"Undead","skillKey":"skill.medicine","defaultComponents":[]}]}
             """);
         File.WriteAllText(Path.Combine(root, "native", "creature-types.json"),
-            """[{"id":"creature-type.plant","name":"Plant","kind":"creatureType"},{"id":"creature-type.fey","name":"Fey","kind":"creatureType"}]""");
+            """[{"id":"creature-type.aberration","name":"Aberration","kind":"creatureType"},{"id":"creature-type.beast","name":"Beast","kind":"creatureType"},{"id":"creature-type.celestial","name":"Celestial","kind":"creatureType"},{"id":"creature-type.construct","name":"Construct","kind":"creatureType"},{"id":"creature-type.dragon","name":"Dragon","kind":"creatureType"},{"id":"creature-type.elemental","name":"Elemental","kind":"creatureType"},{"id":"creature-type.fey","name":"Fey","kind":"creatureType"},{"id":"creature-type.fiend","name":"Fiend","kind":"creatureType"},{"id":"creature-type.giant","name":"Giant","kind":"creatureType"},{"id":"creature-type.humanoid","name":"Humanoid","kind":"creatureType"},{"id":"creature-type.monstrosity","name":"Monstrosity","kind":"creatureType"},{"id":"creature-type.ooze","name":"Ooze","kind":"creatureType"},{"id":"creature-type.plant","name":"Plant","kind":"creatureType"},{"id":"creature-type.undead","name":"Undead","kind":"creatureType"},{"id":"creature-type.outsider","name":"Outsider","kind":"creatureType"},{"id":"creature-type.magical-beast","name":"Magical-beast","kind":"creatureType"},{"id":"creature-type.vermin","name":"Vermin","kind":"creatureType"}]""");
         File.Copy(Path.Combine(ContentRoot(), "first-party-001", "native", "items", "monster-meals.json"),
             Path.Combine(root, "native", "monster-meals.json"));
         _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
@@ -227,7 +225,7 @@ public sealed class NativeWildCookingTests : IDisposable
         var context = _cutAuthority.Context;
         _cutAuthority.Context = context with {
             Source = context.Source with { CreatureTypes = ["plant", "giant"] },
-            Check = context.Check with { SkillId = "skill.athletics", Ability = "strength", First = 10 } };
+            Check = context.Check with { SkillId = "skill.medicine", Ability = "strength", First = 10 } };
         var plan = NativeHarvestingCuts.Resolve(_catalog, _cutRequest, _cutAuthority);
         Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
         Assert.Equal(NativeMonsterCutQuality.Prime, plan.Receipt!.Quality);
@@ -244,6 +242,7 @@ public sealed class NativeWildCookingTests : IDisposable
     [InlineData("committed")]
     [InlineData("unknown-size")]
     [InlineData("wrong-revision")]
+    [InlineData("wrong-cut-definition")]
     public void HarvestingRejectsUnverifiedIneligibleOrRepeatedPreparation(string scenario)
     {
         var context = _cutAuthority.Context;
@@ -258,6 +257,7 @@ public sealed class NativeWildCookingTests : IDisposable
             "committed" => context with { OperationAlreadyCommitted = true },
             "unknown-size" => context with { Source = context.Source with { CreatureSize = "Gargantuan" } },
             "wrong-revision" => context with { Actor = context.Actor with { StateRevision = 3 } },
+            "wrong-cut-definition" => context with { CutDefinition = Ref("item.raw-meat") },
             _ => context
         };
         var plan = NativeHarvestingCuts.Resolve(_catalog, _cutRequest, _cutAuthority);
@@ -279,9 +279,10 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Empty(meal.OtherProperties);
         Assert.Empty(meal.Derivations);
         Assert.NotNull(NativeWildCookingCatalog.BenefitProperty(catalog));
-        Assert.NotNull(NativeWildCookingCatalog.TypeBenefit(catalog, "plant"));
-        Assert.NotNull(NativeWildCookingCatalog.TypeBenefit(catalog, "fey"));
-        Assert.Null(NativeWildCookingCatalog.TypeBenefit(catalog, "outsider"));
+        foreach (var type in new[] { "aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant", "humanoid", "monstrosity", "ooze", "plant", "undead" })
+            Assert.NotNull(NativeWildCookingCatalog.TypeBenefit(catalog, type));
+        foreach (var type in new[] { "outsider", "magical-beast", "vermin" })
+            Assert.Null(NativeWildCookingCatalog.TypeBenefit(catalog, type));
         var ankheg = new NativeCraftingReference("monster.ankheg", catalog.RulesetId, catalog.Fingerprint);
         var baseFacts = NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg);
         Assert.NotNull(baseFacts);
@@ -291,6 +292,8 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Contains(new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Movement, "burrow", 10),
             baseFacts.Characteristics!);
         Assert.Null(baseFacts.DamageTypes);
+        Assert.Null(baseFacts.HitDieSides);
+        Assert.Equal(2, baseFacts.ConstitutionModifier);
         Assert.All(baseFacts.Characteristics!, c => Assert.Equal(NativeHarvestedCharacteristicKind.Movement, c.Kind));
         Assert.Null(NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg with { Revision = "stale" }));
         var inventory = NativeInventoryResolver.Project(catalog, [
@@ -301,6 +304,75 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Equal("food", inventory.Items[1].InventoryCategory);
         Assert.Null(inventory.CarriedWeightPounds);
         Assert.All(inventory.Items, item => Assert.Null(item.UnitWeightPounds));
+    }
+
+    [Theory]
+    [InlineData("aberration", "skill.arcana")]
+    [InlineData("beast", "skill.survival")]
+    [InlineData("celestial", "skill.religion")]
+    [InlineData("construct", "skill.investigation")]
+    [InlineData("dragon", "skill.survival")]
+    [InlineData("elemental", "skill.arcana")]
+    [InlineData("fey", "skill.arcana")]
+    [InlineData("fiend", "skill.religion")]
+    [InlineData("giant", "skill.medicine")]
+    [InlineData("humanoid", "skill.medicine")]
+    [InlineData("monstrosity", "skill.survival")]
+    [InlineData("ooze", "skill.nature")]
+    [InlineData("plant", "skill.nature")]
+    [InlineData("undead", "skill.medicine")]
+    public void EveryReferenceTypeProducesItsExactNativeBenefitThroughFoundation(string type, string skill)
+    {
+        var context = _cutAuthority.Context;
+        _cutAuthority.Context = context with {
+            Source = context.Source with {
+                CreatureTypes = [type],
+                Facts = context.Source.Facts! with { HitDieSides = 10, ConstitutionModifier = 3 }
+            },
+            Check = context.Check with { SkillId = skill }
+        };
+        var prepared = NativeHarvestingCuts.Resolve(_catalog, _cutRequest, _cutAuthority);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, prepared.Status);
+        _evidence.Receipt = prepared.Receipt!;
+        var plan = Run();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
+        var property = Assert.Single(Assert.Single(plan.Products).Properties.Where(p => p.PropertyId == "wild-cooking-benefits"));
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingMealBenefits>(property.Value!.Value, out var benefits));
+        var selected = Assert.Single(benefits!.CreatureTypeBenefits);
+        Assert.Equal(type, selected.CreatureType);
+        Assert.Equal(NativeWildCookingCatalog.TypeBenefit(_catalog, type), selected.Definition);
+        Assert.Equal(type == "beast" ? new NativeWildCookingBeastBenefit(2, 10, 3) : null,
+            selected.BeastTemporaryHitPoints);
+    }
+
+    [Fact]
+    public void BeastRequiresActualHitDieAndConstitutionEvidence()
+    {
+        var context = _cutAuthority.Context;
+        _cutAuthority.Context = context with {
+            Source = context.Source with { CreatureTypes = ["beast"] },
+            Check = context.Check with { SkillId = "skill.survival" }
+        };
+        var prepared = NativeHarvestingCuts.Resolve(_catalog, _cutRequest, _cutAuthority);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, prepared.Status);
+        _evidence.Receipt = prepared.Receipt!;
+        var plan = Run();
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, plan.Status);
+        Assert.Empty(plan.Products);
+        Assert.Empty(plan.Resources);
+    }
+
+    [Theory]
+    [InlineData("outsider")]
+    [InlineData("magical-beast")]
+    [InlineData("vermin")]
+    public void AdditionalNativeTypeDoesNotInheritUnapprovedReferenceBenefits(string type)
+    {
+        var receipt = _evidence.Receipt;
+        var facts = receipt.Source.Facts!;
+        Assert.Null(NativeWildCookingBenefits.Resolve(_catalog,
+            receipt with { Source = receipt.Source with { CreatureTypes = [type] } },
+            new(2, NativeWildCookingQuality.Standard), new([type], "acid", facts.Characteristics![0])));
     }
 
     [Theory]
