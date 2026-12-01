@@ -35,6 +35,8 @@ public sealed class NativeManufacturingProcedure(
         CompletionLifecycleStates: Keys("completed", "failed", "abandoned"), AllowsPartialBatchOutputs: true);
 
     private NativeCraftingRecipeDefinitionPolicy Policy => new(Descriptor, checkMechanics: NativeManufacturingChecks.Schemas,
+        propertyMechanics: NativeManufacturingProductDerivations.PropertyMechanics,
+        dynamicCreatorPropertyMechanics: NativeManufacturingProductDerivations.CreatorMechanics,
         failureMechanics: NativeManufacturingActivity.FailureMechanics,
         retryMechanics: NativeManufacturingActivity.RetryMechanics, allowQuirkPropagation: true);
 
@@ -138,11 +140,7 @@ public sealed class NativeManufacturingProcedure(
         // Do not silently drop authored mechanics. Intermediate stock is
         // available to a composing parent; an immediate root cannot leave it.
         if (products.Any(p => p.Kind == NativeCraftingProductKind.Recovery ||
-                p.RecoverySourceId is not null || p.Properties is { Count: > 0 }))
-            return null;
-        // Until exact composition/property resolution is enabled, retained
-        // composition must not be accepted and then lost in the product.
-        if (materials.Any(m => m.RetainedQuantity != 0))
+                p.RecoverySourceId is not null))
             return null;
         NativeCraftingRecipeCheckDefinition? check = null;
         if (resolved.Values.TryGetValue("checks", out var checkValue))
@@ -200,13 +198,15 @@ public sealed class NativeManufacturingProcedure(
         // revalidation after generation. Do not assume that is automatic.
         if (stages is null)
         {
-            if (ordinary.Any(r => r.StageId is not null) ||
+            if (!NativeManufacturingProductDerivations.ValidComposition(materials, products, check is not null) ||
+                ordinary.Any(r => r.StageId is not null) ||
                 !NativeManufacturingMaterials.ValidRuleTargets(materials, products, ordinary, quirkPropagation) ||
                 check is not null && (ordinary.Length != 0 || quirkPropagation.Length != 0) ||
                 isChild && products.Any(p => p.Kind != NativeCraftingProductKind.Intermediate)) return null;
         }
         else if (quirkPropagation.Length != 0 || ordinary.Any(r => !stages.Any(s => s.Id == r.StageId)) ||
-            stages.Any(s => !NativeManufacturingMaterials.ValidRuleTargets(s.Materials ?? [], s.Products ?? [],
+            stages.Any(s => !NativeManufacturingProductDerivations.ValidComposition(s.Materials ?? [], s.Products ?? [], s.Checks is { Count: > 0 }) ||
+                !NativeManufacturingMaterials.ValidRuleTargets(s.Materials ?? [], s.Products ?? [],
                 ordinary.Where(r => r.StageId == s.Id).ToArray(), s.QuirkPropagation ?? []) ||
                 s.Checks is { Count: > 0 } && (ordinary.Any(r => r.StageId == s.Id) || s.QuirkPropagation is { Count: > 0 })))
             return null;
@@ -294,47 +294,39 @@ public sealed class NativeManufacturingProcedure(
         if (plan.Status != NativeCraftingPlanStatus.Resolved)
             return Fail(plan.Issue ?? "manufacturing-materials-unresolved", plan.Status);
 
-        var products = new List<NativeCraftingProduct>();
-        foreach (var authored in definition.Products)
-        {
-            var product = Policy.BuildProduct(authored,
-                Identity("product", input.EventId!, scope.Invocation.Id, authored.Id),
-                (_, _) => null);
-            if (product is null) return Fail("manufacturing-product-unresolved");
-            products.Add(product);
-        }
+        NativeManufacturingChecks.Result? result = null;
+        string? attempt = null;
         if (definition.Check is { } check)
         {
-            var attempt = Identity("attempt", input.EventId!, scope.Invocation.Id, check.Id);
-            var result = NativeManufacturingChecks.Resolve(scope, Policy, check, attempt, definition.ActivityAbility);
+            attempt = Identity("attempt", input.EventId!, scope.Invocation.Id, check.Id);
+            result = NativeManufacturingChecks.Resolve(scope, Policy, check, attempt, definition.ActivityAbility);
             if (result.Status == NativeCraftingPlanStatus.NeedsInput)
                 return new(result.Status, result.Reason, [], [], result.Inputs ?? []);
             if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is not { } outcome)
                 return Fail(result.Reason);
-            // Default checked Manufacturing consumes the allocated production
-            // inputs on catastrophe. Reusable equipment was never debited.
-            // Other authored consequences remain unsupported in this slice.
             if (outcome.Catastrophic)
                 return new(NativeCraftingPlanStatus.Resolved, "manufacturing-catastrophic-failure",
                     plan.Resources, [], [], IntermediateUses: plan.IntermediateUses,
                     Completion: NativeCraftingCompletionKind.Invocation);
-
-            if (NativeManufacturingMaterials.Apply(scope, plan,
-                    definition.Products.Select((p, i) => (p.Id, Product: products[i])).ToDictionary(p => p.Id, p => p.Product),
-                    [], [], materialAuthority, null) is null)
-                return Fail("manufacturing-property-disposition-unresolved");
-            if (NativeManufacturingChecks.ApplyQuality(scope, products, result, attempt, verifiedQuirkConfiguration) is { } quality)
-                return quality;
         }
-        else
+        var products = new List<NativeCraftingProduct>();
+        foreach (var authored in definition.Products)
         {
-            var projected = NativeManufacturingMaterials.Apply(scope, plan,
-                definition.Products.Select((p, i) => (p.Id, Product: products[i])).ToDictionary(p => p.Id, p => p.Product),
-                definition.OrdinaryTransfers, definition.QuirkPropagation, materialAuthority,
-                definition.QuirkPropagation.Length > 0 ? verifiedQuirkConfiguration?.Invoke(scope) : null);
-            if (projected is null) return Fail("manufacturing-property-disposition-unresolved");
-            products = projected.ToList();
+            var product = NativeManufacturingProductDerivations.Build(scope, Policy, authored,
+                Identity("product", input.EventId!, scope.Invocation.Id, authored.Id),
+                input.EventId!, plan, result?.Outcome, attempt);
+            if (product is null) return Fail("manufacturing-product-unresolved");
+            products.Add(product);
         }
+        var projected = NativeManufacturingMaterials.Apply(scope, plan,
+            definition.Products.Select((p, i) => (p.Id, Product: products[i])).ToDictionary(p => p.Id, p => p.Product),
+            definition.OrdinaryTransfers, definition.QuirkPropagation, materialAuthority,
+            definition.QuirkPropagation.Length > 0 ? verifiedQuirkConfiguration?.Invoke(scope) : null);
+        if (projected is null) return Fail("manufacturing-property-disposition-unresolved");
+        products = projected.ToList();
+        if (result is not null &&
+            NativeManufacturingChecks.ApplyQuality(scope, products, result, attempt!, verifiedQuirkConfiguration) is { } quality)
+            return quality;
         return new(NativeCraftingPlanStatus.Resolved, "manufacturing-completed",
             plan.Resources, products, [], IntermediateUses: plan.IntermediateUses,
             Completion: NativeCraftingCompletionKind.Invocation);
