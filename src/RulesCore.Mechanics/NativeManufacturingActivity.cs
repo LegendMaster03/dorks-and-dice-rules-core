@@ -84,10 +84,10 @@ internal static class NativeManufacturingActivity
             foreach (var p in progress.Stages)
             {
                 var stage = stages.Single(s => s.Id == p.StageId);
-                var target = stage.Work ?? new NativeCraftingWorkTarget(0, 0);
+                var savedTarget = stage.Work ?? new NativeCraftingWorkTarget(0, 0);
                 if (p.Work.ActiveLabor < 0 || p.Work.Elapsed < 0 ||
-                    p.Work.ActiveLabor > target.ActiveLabor || p.Work.Elapsed > target.Elapsed ||
-                    p.Completed != (p.Work.ActiveLabor == target.ActiveLabor && p.Work.Elapsed == target.Elapsed) ||
+                    p.Work.ActiveLabor > savedTarget.ActiveLabor || p.Work.Elapsed > savedTarget.Elapsed ||
+                    p.Completed != (p.Work.ActiveLabor == savedTarget.ActiveLabor && p.Work.Elapsed == savedTarget.Elapsed) ||
                     stage.Dependencies.Any(d => !progress.Stages.Any(x => x.StageId == d && x.Completed)))
                     return Fail("manufacturing-progress-invalid");
             }
