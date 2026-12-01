@@ -103,11 +103,16 @@ public sealed partial class NativeEnchantingProcedure
         // Pin performer, casting context, substitution and target for the
         // lifetime of the activity. Allocations can be selected at their due
         // checkpoints, but the authority cannot silently change the activity.
-        var identity = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
+        var identityState = new {
             actor = actors[0].CharacterId, selection.Ability, selection.CastingContextId,
             selection.Target, scope.Invocation.Substitutions, recipe = scope.Recipe!.Reference,
             scope.Invocation.Id, activity = scope.Context.ActivityId
-        })));
+        };
+        // Preserve legacy existing-item/creation identity. The provisional
+        // target is exact and stable for a staged Forging child.
+        var identity = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            selection.ProvisionalTarget is null ? (object)identityState :
+                new { identityState, selection.ProvisionalTarget })));
         NativeEnchantingProgress Initial() => new(identity, [],
             new Dictionary<string, NativeCraftingWorkAmount>(), [], null);
         var saved = scope.Context.Activity;
@@ -428,6 +433,9 @@ public sealed partial class NativeEnchantingProcedure
             (NativeCraftingEssenceIdentity.NativePotency(scope.Catalog, m.Definition) is not null ||
              (selection.Target is { } target && m.Allocation.ProducerInvocationId is null &&
                 m.Allocation.MaterialId == target.HoldingId) ||
+             (selection.ProvisionalTarget is { } provisional &&
+                m.Allocation.ProducerInvocationId == provisional.ProducerInvocationId &&
+                m.Allocation.MaterialId == provisional.ProductId) ||
              (m.Product is { } source && source.Properties.Count != 0))))
             return Stop("enchanting-stage-material-disposition-unresolved");
         var disposition = ResolveMaterialHistoryDisposition(scope, material, "period-" + op.PeriodId);

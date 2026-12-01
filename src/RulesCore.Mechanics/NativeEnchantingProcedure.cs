@@ -169,7 +169,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 !Id(provisional.ProducerInvocationId) || !Id(provisional.ProductId) ||
                 profile.Transformation?.Kind != NativeCraftingQuirkTransformation.AuthorizedAddition ||
                 profile.Transformation.ReplaceOrdinaryProperties is not null ||
-                profile.Transformation.CatastrophicDestroysTarget || profile.Stages is { Count: > 0 })) ||
+                profile.Transformation.CatastrophicDestroysTarget)) ||
             (selection.Target is { } t && (!Id(t.HoldingId) || t.Revision < 0 ||
                 t.ReplaceOccurrences is null || t.ReplaceOccurrences.Count > 128 ||
                 t.ReplaceOccurrences.Any(id => !Id(id)) ||
