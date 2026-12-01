@@ -194,21 +194,17 @@ public sealed class NativeManufacturingProcedure(
                 parsed is null) return null;
             quirkPropagation = parsed;
         }
-        // Mixed inherited and generated quality requires final-product
-        // revalidation after generation. Do not assume that is automatic.
         if (stages is null)
         {
             if (!NativeManufacturingProductDerivations.ValidComposition(materials, products, check is not null) ||
                 ordinary.Any(r => r.StageId is not null) ||
                 !NativeManufacturingMaterials.ValidRuleTargets(materials, products, ordinary, quirkPropagation) ||
-                check is not null && (ordinary.Length != 0 || quirkPropagation.Length != 0) ||
                 isChild && products.Any(p => p.Kind != NativeCraftingProductKind.Intermediate)) return null;
         }
         else if (quirkPropagation.Length != 0 || ordinary.Any(r => !stages.Any(s => s.Id == r.StageId)) ||
             stages.Any(s => !NativeManufacturingProductDerivations.ValidComposition(s.Materials ?? [], s.Products ?? [], s.Checks is { Count: > 0 }) ||
                 !NativeManufacturingMaterials.ValidRuleTargets(s.Materials ?? [], s.Products ?? [],
-                ordinary.Where(r => r.StageId == s.Id).ToArray(), s.QuirkPropagation ?? []) ||
-                s.Checks is { Count: > 0 } && (ordinary.Any(r => r.StageId == s.Id) || s.QuirkPropagation is { Count: > 0 })))
+                ordinary.Where(r => r.StageId == s.Id).ToArray(), s.QuirkPropagation ?? [])))
             return null;
         return (materials, products, check, activityAbility, rarity, knowledge, stages, partialBatches, sessionPools, periodPools,
             abandonment, abandon, concurrentStages, ordinary, quirkPropagation);
@@ -318,15 +314,21 @@ public sealed class NativeManufacturingProcedure(
             if (product is null) return Fail("manufacturing-product-unresolved");
             products.Add(product);
         }
+        var configuration = result is not null || definition.QuirkPropagation.Length > 0 ? verifiedQuirkConfiguration?.Invoke(scope) : null;
         var projected = NativeManufacturingMaterials.Apply(scope, plan,
             definition.Products.Select((p, i) => (p.Id, Product: products[i])).ToDictionary(p => p.Id, p => p.Product),
             definition.OrdinaryTransfers, definition.QuirkPropagation, materialAuthority,
-            definition.QuirkPropagation.Length > 0 ? verifiedQuirkConfiguration?.Invoke(scope) : null);
+            configuration);
         if (projected is null) return Fail("manufacturing-property-disposition-unresolved");
         products = projected.ToList();
-        if (result is not null &&
-            NativeManufacturingChecks.ApplyQuality(scope, products, result, attempt!, verifiedQuirkConfiguration) is { } quality)
-            return quality;
+        if (result is not null)
+        {
+            if (NativeManufacturingChecks.ApplyQuality(scope, products, result, attempt!, _ => configuration) is { } quality)
+                return quality;
+            if (!NativeManufacturingMaterials.ValidateAfterQuality(scope, projected, products,
+                    definition.OrdinaryTransfers, materialAuthority, configuration))
+                return Fail("manufacturing-final-quality-ineligible");
+        }
         return new(NativeCraftingPlanStatus.Resolved, "manufacturing-completed",
             plan.Resources, products, [], IntermediateUses: plan.IntermediateUses,
             Completion: NativeCraftingCompletionKind.Invocation);
