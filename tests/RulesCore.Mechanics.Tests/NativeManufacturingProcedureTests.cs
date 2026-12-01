@@ -538,6 +538,53 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void ActualManufacturingRequiresSeparateAuthorizationForBatchDerivation(
+        bool deriveAttribute, bool authorized, bool expected)
+    {
+        MaterialPropertyRecipe(true);
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 2, new(Definitions: [Ref("material")]))
+        });
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("finished", Ref("product"), 3, NativeCraftingProductKind.Final)
+        });
+        values["ordinary-transfers"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingOrdinaryTransferRule[] {
+            new("ore", "source-property", Inherent, "finished", "inherited-property", DeriveAttribute: deriveAttribute)
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        var old = Assert.Single(_authority.Context.ExistingItems!);
+        _authority.Context = _authority.Context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["ore"] = new("ore", Ref("material"), 4) },
+            ExistingItems = [old with { Product = old.Product with { Quantity = 4 } }]
+        };
+        _materialAuthority = new(Applicable: (_, _, _) => true,
+            AuthorizeOrdinaryTransfer: (_, _, _) => true,
+            AuthorizeOrdinaryDerivation: (material, _, output) => authorized &&
+                material.Allocation.Quantity == 2 && output.Quantity == 3,
+            DestinationEligible: (_, _) => true);
+        if (deriveAttribute) Select(2);
+        var result = Resolve();
+        Assert.Equal(expected, result.Status == NativeCraftingPlanStatus.Resolved);
+        if (!expected)
+        {
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            return;
+        }
+        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+        var batch = Assert.Single(result.Products);
+        Assert.Equal(3L, batch.Quantity);
+        var property = Assert.Single(batch.Properties);
+        Assert.Equal("origin-occurrence", property.SourceOccurrenceId);
+        Assert.Equal(7, property.Value!.Value.GetInt32());
+        Assert.Empty(batch.Quirks);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void RecordedPropertyQualificationDoesNotAuthorizeImplicitLoss(bool authorizeLoss)

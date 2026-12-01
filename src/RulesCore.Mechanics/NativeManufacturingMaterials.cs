@@ -13,13 +13,15 @@ public sealed record NativeManufacturingMaterialAuthority(
     Func<NativeCraftingMaterialBinding, NativeCraftingQuirkOccurrence, NativeCraftingProduct, bool?>? AuthorizeQuirkTransfer = null,
     Func<NativeCraftingProduct, bool?>? HistoricalAllowancesValid = null,
     Func<NativeCraftingMaterialBinding, NativeCraftingProperty, bool?>? AuthorizeOrdinaryLoss = null,
-    Func<NativeCraftingMaterialBinding, NativeCraftingQuirkOccurrence, bool?>? AuthorizeQuirkLoss = null);
+    Func<NativeCraftingMaterialBinding, NativeCraftingQuirkOccurrence, bool?>? AuthorizeQuirkLoss = null,
+    Func<NativeCraftingMaterialBinding, NativeCraftingProperty, NativeCraftingProduct, bool?>? AuthorizeOrdinaryDerivation = null);
 
-/// <summary>Authored exact ordinary transfer. A null StageId selects the
-/// immediate operation. Ambiguous source occurrences are never guessed.</summary>
+/// <summary>Authored exact ordinary transfer or explicit attribute derivation.
+/// A null StageId selects the immediate operation. Ambiguous source occurrences
+/// are never guessed; derivation requires a separate affirmative authority.</summary>
 public sealed record NativeManufacturingOrdinaryTransferRule(string MaterialRequirementId,
     string SourcePropertyId, NativeCraftingReference Definition, string OutputId,
-    string DestinationPropertyId, string? StageId = null);
+    string DestinationPropertyId, string? StageId = null, bool DeriveAttribute = false);
 
 internal static class NativeManufacturingMaterials
 {
@@ -36,7 +38,7 @@ internal static class NativeManufacturingMaterials
         IReadOnlyList<NativeManufacturingOrdinaryTransferRule> ordinary,
         IReadOnlyList<NativeCraftingRecipeQuirkPropagationRule> quirks) =>
         ordinary.All(r => materials.Any(m => m.Id == r.MaterialRequirementId && !m.Reusable) &&
-            products.Any(p => p.Id == r.OutputId && p.Quantity == 1 &&
+            products.Any(p => p.Id == r.OutputId && (r.DeriveAttribute || p.Quantity == 1) &&
                 p.Properties?.Any(prop => prop.Id == r.DestinationPropertyId) != true)) &&
         quirks.All(r => materials.Any(m => m.Id == r.MaterialRequirementId && !m.Reusable) &&
             products.Any(p => p.Id == r.OutputId && p.Quantity == 1));
@@ -64,7 +66,7 @@ internal static class NativeManufacturingMaterials
         var source = plan.Materials.Where(m => !m.Reusable && m.Product is not null).ToArray();
         if (source.Any(m => !NativeCraftingQuirks.ValidProduct(m.Product!) ||
                 m.Product!.Quirks.Count > 0 && authority?.ValidateQuirkProjection?.Invoke(m) != true ||
-                (m.Product.Properties.Count != 0 || m.Product.Quirks.Count != 0) &&
+                m.Product.Quirks.Count != 0 &&
                 (m.Product.Quantity != 1 || m.Allocation.Quantity != 1 || plan.Materials.Count(x =>
                     x.Allocation.MaterialId == m.Allocation.MaterialId &&
                     x.Allocation.ProducerInvocationId == m.Allocation.ProducerInvocationId) != 1)))
@@ -73,6 +75,7 @@ internal static class NativeManufacturingMaterials
             return outputs.Values.ToArray();
 
         var transfers = new List<NativeCraftingOrdinaryPropertyTransfer>();
+        var derivations = new List<NativeCraftingOrdinaryPropertyDerivation>();
         var movedOrdinary = new HashSet<(string Use, string Property)>();
         foreach (var rule in ordinary)
         {
@@ -81,7 +84,11 @@ internal static class NativeManufacturingMaterials
                     !m.Product.Quirks.Any(q => q.OccurrenceId == p.SourceOccurrenceId))).ToArray();
             if (matches.Length != 1 || !movedOrdinary.Add((matches[0].Allocation.UseId, rule.SourcePropertyId)))
                 return null;
-            transfers.Add(new(matches[0].Allocation.UseId, rule.SourcePropertyId, rule.OutputId, rule.DestinationPropertyId));
+            if (rule.DeriveAttribute)
+                derivations.Add(new(matches[0].Allocation.UseId, rule.SourcePropertyId, rule.OutputId,
+                    rule.DestinationPropertyId, rule.Definition));
+            else
+                transfers.Add(new(matches[0].Allocation.UseId, rule.SourcePropertyId, rule.OutputId, rule.DestinationPropertyId));
         }
 
         var selections = new List<NativeCraftingRecipeQuirkPropagationSelection>();
@@ -105,8 +112,14 @@ internal static class NativeManufacturingMaterials
                 if (!movedQuirks.Contains((use, q.OccurrenceId)) &&
                     authority?.AuthorizeQuirkLoss?.Invoke(material, q) != true) return null;
             foreach (var property in product.Properties.Where(p => !product.Quirks.Any(q => q.OccurrenceId == p.SourceOccurrenceId)))
-                if (!movedOrdinary.Contains((use, property.PropertyId)) &&
-                    authority?.AuthorizeOrdinaryLoss?.Invoke(material, property) != true) return null;
+                if (!movedOrdinary.Contains((use, property.PropertyId)))
+                {
+                    // Loss of a property on split stock is not established by
+                    // an ordinary singular-loss callback. Require explicit
+                    // derivation for all ordinary attributes on such stock.
+                    if (product.Quantity != 1 || material.Allocation.Quantity != 1 ||
+                        authority?.AuthorizeOrdinaryLoss?.Invoke(material, property) != true) return null;
+                }
         }
 
         IReadOnlyDictionary<string, NativeCraftingProduct> result = outputs;
@@ -117,6 +130,16 @@ internal static class NativeManufacturingMaterials
                 (m, p) => authority.Applicable?.Invoke(m, p, null),
                 (m, p, output) => authority.AuthorizeOrdinaryTransfer?.Invoke(m, p, output),
                 (p, output) => authority.DestinationEligible?.Invoke(p, output));
+            if (projected is null) return null;
+            result = projected;
+        }
+        if (derivations.Count != 0)
+        {
+            if (authority is null) return null;
+            var projected = NativeCraftingDestinationEligibility.DeriveOrdinaryProperties(plan, derivations, result,
+                (material, property) => authority.Applicable?.Invoke(material, property, null),
+                (material, property, output) => authority.AuthorizeOrdinaryDerivation?.Invoke(material, property, output),
+                (property, output) => authority.DestinationEligible?.Invoke(property, output));
             if (projected is null) return null;
             result = projected;
         }
@@ -135,10 +158,10 @@ internal static class NativeManufacturingMaterials
             result = projected.Products;
         }
         // Ordinary eligibility must still hold after intact quirk propagation.
-        foreach (var transfer in transfers)
+        foreach (var rule in ordinary)
         {
-            var target = result[transfer.OutputId];
-            var property = target.Properties.SingleOrDefault(p => p.PropertyId == transfer.DestinationPropertyId);
+            var target = result[rule.OutputId];
+            var property = target.Properties.SingleOrDefault(p => p.PropertyId == rule.DestinationPropertyId);
             if (property is null || authority?.DestinationEligible?.Invoke(property, target with {
                     Properties = target.Properties.Where(p => p.PropertyId != property.PropertyId).ToArray()
                 }) != true) return null;
