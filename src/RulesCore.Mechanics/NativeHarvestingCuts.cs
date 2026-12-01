@@ -3,13 +3,51 @@ using RulesCore.Content;
 namespace RulesCore.Mechanics;
 
 public enum NativeMonsterCutQuality { Basic, Prime }
+public enum NativeHarvestedCharacteristicKind { Movement, Resistance, Immunity, Sense }
+
+// These are effective, independently authenticated source-occurrence facts.
+// Null means unavailable; an empty collection is a verified absence. Do not
+// interpret source-shaped attack text or inherited type defaults as proof.
+public sealed record NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind Kind,
+    string Key, int? Value = null);
+public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
+    IReadOnlyList<string>? DamageTypes,
+    IReadOnlyList<NativeHarvestedCharacteristic>? Characteristics)
+{
+    public static bool Valid(NativeHarvestingCutFacts? facts) =>
+        facts is null || ((facts.ChallengeRating is null || NativeCraftingQuirks.Id(facts.ChallengeRating)) &&
+        (facts.DamageTypes is null || (facts.DamageTypes.Count <= 64 &&
+            facts.DamageTypes.All(NativeCraftingQuirks.Id) &&
+            facts.DamageTypes.Distinct(StringComparer.Ordinal).Count() == facts.DamageTypes.Count)) &&
+        (facts.Characteristics is null || (facts.Characteristics.Count <= 128 &&
+            facts.Characteristics.All(ValidCharacteristic) &&
+            facts.Characteristics.Select(x => (x.Kind, x.Key)).Distinct().Count() == facts.Characteristics.Count)));
+
+    public static bool ValidCharacteristic(NativeHarvestedCharacteristic? value) =>
+        value is not null && NativeCraftingQuirks.Id(value.Key) && (value.Kind switch
+        {
+            NativeHarvestedCharacteristicKind.Movement =>
+                value.Key is "walk" or "burrow" or "climb" or "fly" or "swim" && value.Value is > 0,
+            NativeHarvestedCharacteristicKind.Resistance or NativeHarvestedCharacteristicKind.Immunity =>
+                value.Value is null,
+            NativeHarvestedCharacteristicKind.Sense =>
+                value.Value is null or > 0,
+            _ => false
+        });
+
+    internal NativeHarvestingCutFacts Snapshot() => this with {
+        DamageTypes = DamageTypes is null ? null : Array.AsReadOnly(DamageTypes.ToArray()),
+        Characteristics = Characteristics is null ? null : Array.AsReadOnly(Characteristics.ToArray())
+    };
+}
 
 /// <summary>Independently verified source occurrence, not a creature-type
 /// inference from an inventory name. The pinned definition permits later
 /// retrieval of source characteristics without substituting the latest revision.</summary>
 public sealed record NativeHarvestingCutSource(NativeCraftingReference CreatureDefinition,
     string CreatureOccurrenceId, IReadOnlyList<string> CreatureTypes, string CreatureSize,
-    int ProficiencyBonus, DateTimeOffset DiedAt, int? OccupiedSquareSideFeet = null);
+    int ProficiencyBonus, DateTimeOffset DiedAt, int? OccupiedSquareSideFeet = null,
+    NativeHarvestingCutFacts? Facts = null);
 public sealed record NativeHarvestingCutRequest(string RulesetId, string Fingerprint,
     Guid OperationId, string CreatureOccurrenceId, string CharacterId, long CharacterRevision,
     string CheckEventId);
@@ -65,7 +103,8 @@ public static class NativeHarvestingCuts
         Reference(source.CreatureDefinition) && Id(source.CreatureOccurrenceId) &&
         source.CreatureTypes is { Count: >= 1 and <= 2 } && source.CreatureTypes.All(Id) &&
         source.CreatureTypes.Distinct(StringComparer.OrdinalIgnoreCase).Count() == source.CreatureTypes.Count &&
-        BaseDc(source.ProficiencyBonus) is not null && Portions(source.CreatureSize, source.OccupiedSquareSideFeet) is not null;
+        BaseDc(source.ProficiencyBonus) is not null && Portions(source.CreatureSize, source.OccupiedSquareSideFeet) is not null &&
+        NativeHarvestingCutFacts.Valid(source.Facts);
     private static bool Chronology(NativeHarvestingCutSource source, DateTimeOffset start, DateTimeOffset end) =>
         start >= source.DiedAt && start - source.DiedAt <= TimeSpan.FromMinutes(FreshnessMinutes) &&
         end - start == TimeSpan.FromMinutes(PreparationMinutes);
@@ -116,7 +155,10 @@ public static class NativeHarvestingCuts
         if (check is null) return Stop("cut-check-unresolved");
         var dc = BaseDc(context.Source.ProficiencyBonus)!.Value;
         var portions = Portions(context.Source.CreatureSize, context.Source.OccupiedSquareSideFeet)!.Value;
-        var source = context.Source with { CreatureTypes = Array.AsReadOnly(context.Source.CreatureTypes.ToArray()) };
+        var source = context.Source with {
+            CreatureTypes = Array.AsReadOnly(context.Source.CreatureTypes.ToArray()),
+            Facts = context.Source.Facts?.Snapshot()
+        };
         var receipt = new NativeHarvestingCutReceipt(request.OperationId, context.CutDefinition,
             context.CutOccurrenceId, source, actor.CharacterId, actor.StateRevision, context.StartedAt,
             context.CompletedAt, context.Check, dc, check.Value.SelectedDie, check.Value.Total,
