@@ -17,6 +17,11 @@ public sealed record NativeManufacturingPeriodCost(string StageId, long PeriodDu
 public sealed record NativeManufacturingStageProgress(string StageId, NativeCraftingWorkAmount Work,
     long? LastEnd, bool Completed, long OperatingDuration = 0);
 public sealed record NativeManufacturingProgress(long? LastEnd, IReadOnlyList<NativeManufacturingStageProgress> Stages);
+/// <summary>Exact authored disposition of intermediate definitions on
+/// abandonment. Unlisted stock prevents abandonment; completed public awards
+/// and previously consumed inputs are untouched.</summary>
+public sealed record NativeManufacturingAbandonmentPolicy(
+    IReadOnlyList<NativeCraftingReference> Preserve, IReadOnlyList<NativeCraftingReference> Destroy);
 
 /// <summary>Root-owned staged Manufacturing. Foundation supplies revisions,
 /// exclusive input events, requirement receipts, intermediate stock and the
@@ -26,6 +31,7 @@ internal static class NativeManufacturingActivity
     internal const string WindowKey = "manufacturing-work-window";
     internal const string AttendanceKey = "manufacturing-attendance";
     internal const string AllocationKey = "manufacturing-stage-allocations";
+    internal const string AbandonKey = "manufacturing-abandonment";
     private const int SchemaVersion = 2;
     internal static IReadOnlyDictionary<string, IReadOnlyList<NativeCraftingParameterRule>> FailureMechanics { get; } =
         new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> { ["terminate"] = [], ["restart-stage"] = [] };
@@ -84,12 +90,9 @@ internal static class NativeManufacturingActivity
         NativeCraftingCompletionKind Boundary = NativeCraftingCompletionKind.Operation,
         IReadOnlyList<NativeCraftingInput>? Inputs = null, bool Catastrophic = false, bool Retry = false);
 
-    private static WorkPlan EvaluateWork(NativeCraftingScope scope, NativeCraftingRecipeStageDefinition[] stages,
-        bool partialBatches, bool planning)
+    private static NativeManufacturingProgress? ReadProgress(NativeCraftingScope scope,
+        NativeCraftingRecipeStageDefinition[] stages)
     {
-        WorkPlan Fail(string reason, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
-            new(status, reason);
-        if (scope.Context.ActivityId is not { } activityId) return Fail("manufacturing-activity-required");
         var previous = scope.Context.Activity;
         NativeManufacturingProgress progress = new(null, []);
         if (previous is not null)
@@ -102,7 +105,7 @@ internal static class NativeManufacturingActivity
                     p.LastEnd > saved.LastEnd || p.OperatingDuration < 0 || p.OperatingDuration > p.LastEnd ||
                     p.Work.Elapsed > p.OperatingDuration || !stages.Any(s => s.Id == p.StageId)) ||
                 saved.Stages.Select(p => p.StageId).Distinct(StringComparer.Ordinal).Count() != saved.Stages.Count)
-                return Fail("manufacturing-progress-invalid");
+                return null;
             progress = saved;
             foreach (var p in progress.Stages)
             {
@@ -113,11 +116,82 @@ internal static class NativeManufacturingActivity
                     (p.Completed != (p.Work.ActiveLabor == savedTarget.ActiveLabor && p.Work.Elapsed == savedTarget.Elapsed) &&
                         !(stage.Work is null && !p.Completed && stage.Retry?.Key == "fresh-attempt")) ||
                     stage.Dependencies.Any(d => !progress.Stages.Any(x => x.StageId == d && x.Completed)))
-                    return Fail("manufacturing-progress-invalid");
+                    return null;
             }
             if (progress.Stages.Count == 0 || progress.Stages.Max(p => p.LastEnd) != progress.LastEnd)
-                return Fail("manufacturing-progress-cursor-invalid");
+                return null;
         }
+        return progress;
+    }
+
+    internal static bool ValidAbandonment(NativeManufacturingAbandonmentPolicy policy) =>
+        policy.Preserve is not null && policy.Destroy is not null &&
+        policy.Preserve.Count <= 128 && policy.Destroy.Count <= 128 &&
+        policy.Preserve.Concat(policy.Destroy).All(NativeCraftingQuirks.ValidReference) &&
+        policy.Preserve.Concat(policy.Destroy).Distinct().Count() == policy.Preserve.Count + policy.Destroy.Count;
+
+    internal static IReadOnlyList<NativeCraftingRequirementCheckpoint> AbandonmentCheckpoints(NativeCraftingScope scope) =>
+        Checkpoints(scope, new(NativeCraftingPlanStatus.Resolved, "manufacturing-abandonment",
+            ActivityCompleted: true, Boundary: NativeCraftingCompletionKind.Activity));
+
+    internal static NativeCraftingStep Abandon(NativeCraftingScope scope, NativeCraftingRecipeStageDefinition[] stages,
+        NativeManufacturingAbandonmentPolicy policy)
+    {
+        NativeCraftingStep Fail(string issue, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
+            new(status, issue, [], [], []);
+        if (scope.Invocation.Id != "root" || scope.Context.Activity is not { Lifecycle: "working" } activity ||
+            ReadProgress(scope, stages) is not { } progress || !ValidAbandonment(policy))
+            return Fail("manufacturing-abandonment-unresolved");
+        var stock = scope.Intermediates.OrderBy(i => i.Product.ProductId, StringComparer.Ordinal).ToArray();
+        if (stock.Length > 128 || stock.Any(i => i.InvocationId != scope.Invocation.Id ||
+            i.ProcedureId != "manufacturing" || i.Definition != scope.Recipe?.Reference ||
+            !stages.Any(s => s.Products?.Any(p => p.Kind == NativeCraftingProductKind.Intermediate &&
+                p.Definition == i.Product.Definition) == true) ||
+            !policy.Preserve.Contains(i.Product.Definition) && !policy.Destroy.Contains(i.Product.Definition)))
+            return Fail("manufacturing-abandonment-stock-disposition-unresolved");
+        var occurrence = Identity("abandonment", activity.ActivityId,
+            activity.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var binding = new NativeCraftingInputBinding(Context: new(MechanicalContext: JsonSerializer.SerializeToElement(new {
+            recipe = scope.Recipe!.Reference, activity = activity.ActivityId, revision = activity.Revision,
+            stock, policy
+        })));
+        var input = scope.GetInput(AbandonKey, occurrence, binding);
+        if (input is null)
+        {
+            if (scope.IsInputOccurrenceCommitted(AbandonKey, occurrence) ||
+                scope.InputOccurrences(AbandonKey).Any(i => i.OccurrenceId == occurrence))
+                return Fail("manufacturing-abandonment-evidence-invalid");
+            return new(NativeCraftingPlanStatus.NeedsInput, "manufacturing-abandonment-confirmation-required", [], [],
+                [new(AbandonKey, "abandonment-confirmation", OccurrenceId: occurrence, Binding: binding)]);
+        }
+        if (input.Origin != NativeCraftingInputOrigin.VerifiedChoice || !NativeCraftingQuirks.Id(input.EventId) ||
+            input.Value.ValueKind != JsonValueKind.True)
+            return Fail("manufacturing-abandonment-evidence-invalid");
+        var outcomes = NativeCraftingRecipeRequirements.EvaluateDue(scope, AbandonmentCheckpoints(scope));
+        if (outcomes.Any(o => o.Satisfied is null)) return Fail("manufacturing-abandonment-qualification-unresolved");
+        if (outcomes.Any(o => o.Satisfied == false))
+            return Fail("manufacturing-abandonment-qualification-unmet", NativeCraftingPlanStatus.Ineligible);
+        var preserve = stock.Where(i => policy.Preserve.Contains(i.Product.Definition)).Select(i =>
+            new NativeCraftingIntermediateTransfer(Identity("preserve", input.EventId!, i.Product.ProductId),
+                i.InvocationId, i.Product.ProductId, i.Product.Quantity,
+                Identity("preserved-product", input.EventId!, i.Product.ProductId))).ToArray();
+        var destroy = stock.Where(i => policy.Destroy.Contains(i.Product.Definition)).Select(i =>
+            new NativeCraftingIntermediateUse(Identity("destroy", input.EventId!, i.Product.ProductId),
+                i.InvocationId, i.Product.ProductId, i.Product.Quantity)).ToArray();
+        return new(NativeCraftingPlanStatus.Resolved, "manufacturing-abandoned", [], [], [],
+            ActivityUpdate: new("abandoned", SchemaVersion, NativeCraftingRecipeDefinitionCodec.Encode(progress)),
+            IntermediateUses: destroy, Completion: NativeCraftingCompletionKind.Activity, IntermediateTransfers: preserve);
+    }
+
+    private static WorkPlan EvaluateWork(NativeCraftingScope scope, NativeCraftingRecipeStageDefinition[] stages,
+        bool partialBatches, bool planning)
+    {
+        WorkPlan Fail(string reason, NativeCraftingPlanStatus status = NativeCraftingPlanStatus.Unresolved) =>
+            new(status, reason);
+        if (scope.Context.ActivityId is not { } activityId) return Fail("manufacturing-activity-required");
+        var previous = scope.Context.Activity;
+        var progress = ReadProgress(scope, stages);
+        if (progress is null) return Fail("manufacturing-progress-invalid");
         var done = progress.Stages.Where(p => p.Completed).Select(p => p.StageId).ToArray();
         var ready = NativeCraftingRecipeStages.Ready(stages.Select(s => new NativeCraftingRecipeStage(s.Id, s.Dependencies)).ToArray(), done);
         if (!ready.Resolved || ready.Ready.Count == 0) return Fail("manufacturing-stage-unavailable");
