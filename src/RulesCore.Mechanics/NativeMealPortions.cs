@@ -47,6 +47,7 @@ public static class NativeMealPortions
                 continue;
             }
             if (value.EnumerateObject().Count() != 2 ||
+                value.GetProperty(ScopeKey).ValueKind != JsonValueKind.Number ||
                 !value.GetProperty(ScopeKey).TryGetInt32(out var position) || position < 0 || position >= batch.Quantity ||
                 !value.TryGetProperty("value", out var content) || content.ValueKind != JsonValueKind.Object ||
                 !content.EnumerateObject().Any() || HasPortionScope(content) ||
