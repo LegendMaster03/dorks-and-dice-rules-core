@@ -27,7 +27,7 @@ public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
         value is not null && NativeCraftingQuirks.Id(value.Key) && (value.Kind switch
         {
             NativeHarvestedCharacteristicKind.Movement =>
-                value.Key is "walk" or "burrow" or "climb" or "fly" or "swim" && value.Value is > 0,
+                value.Key is ("walk" or "burrow" or "climb" or "fly" or "swim") && value.Value is > 0,
             NativeHarvestedCharacteristicKind.Resistance or NativeHarvestedCharacteristicKind.Immunity =>
                 value.Value is null,
             NativeHarvestedCharacteristicKind.Sense =>
@@ -156,7 +156,7 @@ public static class NativeHarvestingCuts
         var dc = BaseDc(context.Source.ProficiencyBonus)!.Value;
         var portions = Portions(context.Source.CreatureSize, context.Source.OccupiedSquareSideFeet)!.Value;
         var source = context.Source with {
-            CreatureTypes = Array.AsReadOnly(context.Source.CreatureTypes.ToArray()),
+            CreatureTypes = Array.AsReadOnly(allowed.Select(t => t!.Key).ToArray()),
             Facts = context.Source.Facts?.Snapshot()
         };
         var receipt = new NativeHarvestingCutReceipt(request.OperationId, context.CutDefinition,
