@@ -50,7 +50,7 @@ internal static class NativeManufacturingChecks
         IReadOnlyList<NativeCraftingInput>? Inputs = null);
 
     internal static Result Resolve(NativeCraftingScope scope, NativeCraftingRecipeDefinitionPolicy policy,
-        NativeCraftingRecipeCheckDefinition check, string attempt, string? activityAbility)
+        NativeCraftingRecipeCheckDefinition check, string attempt, string? activityAbility, bool planning = false)
     {
         Result Fail(string reason) => new(NativeCraftingPlanStatus.Unresolved, reason);
         var parameters = policy.ResolveCheck(check);
@@ -105,7 +105,8 @@ internal static class NativeManufacturingChecks
         {
             var modifierBinding = NativeCraftingRecipeChecks.Binding(scope, check, actor.CharacterId, context);
             if (modifierBinding is null) return Fail("manufacturing-modifier-binding-unresolved");
-            var modifier = scope.GetInput(ModifierKey, occurrence, modifierBinding);
+            var modifier = planning ? scope.InspectInput(ModifierKey, occurrence, modifierBinding) :
+                scope.GetInput(ModifierKey, occurrence, modifierBinding);
             if (modifier is null)
             {
                 if (scope.IsInputOccurrenceCommitted(ModifierKey, occurrence) ||
@@ -121,7 +122,8 @@ internal static class NativeManufacturingChecks
         var rollContext = JsonSerializer.SerializeToElement(new { check = context, other, allowManual });
         var binding = NativeCraftingRecipeChecks.Binding(scope, check, actor.CharacterId, rollContext);
         if (binding is null) return Fail("manufacturing-check-binding-unresolved");
-        var roll = scope.GetInput(CheckKey, occurrence, binding);
+        var roll = planning ? scope.InspectInput(CheckKey, occurrence, binding) :
+            scope.GetInput(CheckKey, occurrence, binding);
         if (roll is null)
         {
             if (scope.IsInputOccurrenceCommitted(CheckKey, occurrence) ||
@@ -155,4 +157,30 @@ internal static class NativeManufacturingChecks
         return outcome is null ? Fail("manufacturing-outcome-unresolved") :
             new(NativeCraftingPlanStatus.Resolved, "manufacturing-check-resolved", outcome, binding);
     }
+    internal static NativeCraftingStep? ApplyQuality(NativeCraftingScope scope,
+        List<NativeCraftingProduct> products, Result result, string attempt,
+        Func<NativeCraftingScope, NativeManufacturingQuirkConfiguration?>? verifiedQuirkConfiguration)
+    {
+        NativeCraftingStep Fail(string issue) => new(NativeCraftingPlanStatus.Unresolved, issue, [], [], []);
+        if (result.Status != NativeCraftingPlanStatus.Resolved || result.Outcome is not { } outcome ||
+            outcome.Catastrophic || products.Count != 1)
+            return Fail("manufacturing-quality-unresolved");
+        if (outcome.Boons == 0 && outcome.Flaws == 0) return null;
+        var configuration = verifiedQuirkConfiguration?.Invoke(scope);
+        if (configuration is null || configuration.Policy is null ||
+            configuration.Policy.ProcedureId != "manufacturing" || configuration.Policy.RequiresPotencyEvidence ||
+            configuration.Policy.TotalBoonAllowance < outcome.Boons ||
+            configuration.Policy.AbsoluteQuirkLimit < outcome.Boons + outcome.Flaws)
+            return Fail("manufacturing-quirk-policy-unresolved");
+        var quirks = NativeCraftingQuirks.Resolve(scope, products.Single(), outcome,
+            configuration.Policy, configuration.Rules, attempt, QuirkKey, SecondaryKey,
+            configuration.Eligible, configuration.Excluded, configuration.Conditions, performer: result.Performer);
+        if (quirks.Status == NativeCraftingPlanStatus.NeedsInput)
+            return new(quirks.Status, quirks.Reason, [], [], quirks.RequiredInputs);
+        if (quirks.Status != NativeCraftingPlanStatus.Resolved || quirks.Product is null)
+            return Fail(quirks.Reason);
+        products[0] = quirks.Product;
+        return null;
+    }
+
 }
