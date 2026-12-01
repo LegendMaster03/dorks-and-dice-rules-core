@@ -73,8 +73,10 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         });
     }
 
+    private NativeManufacturingQuirkConfiguration? _quirks;
+
     private NativeCraftingPlan Resolve(NativeCraftingRequest? request = null) =>
-        new NativeCraftingFramework(_catalog, _authority, [new NativeManufacturingProcedure()])
+        new NativeCraftingFramework(_catalog, _authority, [new NativeManufacturingProcedure(_ => _quirks)])
             .Resolve(request ?? _request);
 
     private void Supply(NativeCraftingPlan pending, NativeCraftingInput input, JsonElement value,
@@ -316,6 +318,109 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         Assert.Empty(insufficient.Resources);
         Assert.Empty(insufficient.Products);
         Assert.Empty(insufficient.PoolChanges!);
+    }
+
+    private void CheckedStage(int dc, bool retry)
+    {
+        var recipe = BuildRecipe(timed: false);
+        var parameters = recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        var values = new Dictionary<string, JsonElement> {
+            ["competency"] = JsonSerializer.SerializeToElement("competency.smithing"),
+            ["dc"] = JsonSerializer.SerializeToElement(dc)
+        };
+        parameters["stages"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeStageDefinition[] {
+            new("refine", [], Work: new(4, 4), Attendance: new("crafter"),
+                Materials: [new("ore", 1, new(Definitions: [Ref("ore")]))],
+                Products: [new("finished", Ref("finished"), 1, NativeCraftingProductKind.Final)],
+                Checks: [new("quality", "manufacturing-check", "crafter", new("competency-check", values), "production")],
+                Failure: retry ? new("restart-stage") : null,
+                Retry: retry ? new("fresh-attempt") : null)
+        });
+        _authority.Recipe = recipe with { Parameters = parameters };
+        var actors = _authority.Context.Participants.ToDictionary(p => p.Key, p => p.Value);
+        var actor = actors["character"];
+        actors["character"] = actor with { Character = actor.Character with {
+            AbilityScores = new Dictionary<string, int> {
+                ["strength"] = 16, ["dexterity"] = 10, ["constitution"] = 10,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10
+            }
+        } };
+        _authority.Context = _authority.Context with { Participants = actors,
+            Contributions = [new("production", "crafter", "character")] };
+        _quirks = new(new("manufacturing-quality", "manufacturing", "physical", 3, 3),
+            [new(new(Ref("flaw"), [Ref("flaw-effect")]), NativeCraftingQuirkKind.Flaw, 1,
+                new HashSet<string> { "physical" }, Repeatable: true)]);
+    }
+
+    private void CheckedWindow(long start, long end, int die)
+    {
+        Window("refine", start, end);
+        Attendance(start, end, helperActive: false);
+        Allocate([new("ore", "ore", "ore", 1)], [new("session-fuel", "fuel", "character", 1)]);
+        var pending = Resolve();
+        var input = Assert.Single(pending.RequiredInputs);
+        Assert.Equal("root/manufacturing-check", input.Key);
+        Assert.Equal("character", input.Binding!.CharacterId);
+        Supply(pending, input, NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(die)));
+    }
+
+    [Fact]
+    public void CheckedStageWaitsForFlawEvidenceAndPublishesFunctionalProduct()
+    {
+        CheckedStage(21, false);
+        CheckedWindow(0, 4, 15);
+        var pending = Resolve();
+        var quirk = Assert.Single(pending.RequiredInputs);
+        Assert.Equal("root/manufacturing-quirk", quirk.Key);
+        Supply(pending, quirk, JsonSerializer.SerializeToElement(1));
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("completed", result.NextActivity!.Lifecycle);
+        Assert.Equal(Ref("flaw"), Assert.Single(Assert.Single(result.Products).Quirks).Definition);
+        Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
+    }
+
+    [Fact]
+    public void CatastropheTerminatesWithoutProductAndConsumesDueMaterials()
+    {
+        CheckedStage(33, false);
+        CheckedWindow(0, 4, 15);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("failed", result.NextActivity!.Lifecycle);
+        Assert.Equal(NativeCraftingCompletionKind.Activity, Assert.Single(result.Invocations).Completion);
+        Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
+        Assert.Empty(result.Products);
+        Commit(result);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    [Fact]
+    public void AuthoredRestartConsumesFailedAttemptAndRequiresNewWorkAndEvidence()
+    {
+        CheckedStage(33, true);
+        CheckedWindow(0, 4, 15);
+        var failure = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, failure.Status);
+        Assert.Equal("working", failure.NextActivity!.Lifecycle);
+        Assert.Equal("manufacturing-stage-restart-required", failure.Outcome);
+        Assert.Equal(NativeCraftingCompletionKind.Operation, Assert.Single(failure.Invocations).Completion);
+        Assert.Empty(failure.Products);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingProgress>(failure.NextActivity.Progress, out var progress));
+        Assert.Equal(new NativeCraftingWorkAmount(0, 0), Assert.Single(progress!.Stages).Work);
+        Assert.Equal(1L, Assert.Single(failure.Resources).ConsumedQuantity);
+        Commit(failure);
+        CheckedWindow(4, 8, 20);
+        for (int i = 0; i < 2; i++)
+        {
+            var pending = Resolve();
+            Supply(pending, Assert.Single(pending.RequiredInputs), JsonSerializer.SerializeToElement(1));
+        }
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal("completed", result.NextActivity!.Lifecycle);
+        Assert.Equal(2, Assert.Single(result.Products).Quirks.Count);
+        Assert.Equal(1L, Assert.Single(result.Resources).ConsumedQuantity);
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
