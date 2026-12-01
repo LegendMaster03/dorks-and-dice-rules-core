@@ -74,7 +74,7 @@ public sealed record NativeHarvestingCutFacts(string? ChallengeRating,
 /// inference from an inventory name. The pinned definition permits later
 /// retrieval of source characteristics without substituting the latest revision.</summary>
 public sealed record NativeHarvestingCutSource(NativeCraftingReference CreatureDefinition,
-    string CreatureOccurrenceId, IReadOnlyList<string> CreatureTypes, string CreatureSize,
+    string CreatureOccurrenceId, IReadOnlyList<string> CreatureTypeIds, string CreatureSize,
     int ProficiencyBonus, DateTimeOffset DiedAt, int? OccupiedSquareSideFeet = null,
     NativeHarvestingCutFacts? Facts = null);
 public sealed record NativeHarvestingCutRequest(string RulesetId, string Fingerprint,
@@ -130,8 +130,8 @@ public static class NativeHarvestingCuts
         or "intelligence" or "wisdom" or "charisma";
     private static bool SourceValid(NativeHarvestingCutSource? source) => source is not null &&
         Reference(source.CreatureDefinition) && Id(source.CreatureOccurrenceId) &&
-        source.CreatureTypes is { Count: >= 1 and <= 2 } && source.CreatureTypes.All(Id) &&
-        source.CreatureTypes.Distinct(StringComparer.OrdinalIgnoreCase).Count() == source.CreatureTypes.Count &&
+        source.CreatureTypeIds is { Count: >= 1 and <= 2 } && source.CreatureTypeIds.All(id => Id(id) && id.StartsWith("creature-type.", StringComparison.Ordinal)) &&
+        source.CreatureTypeIds.Distinct(StringComparer.OrdinalIgnoreCase).Count() == source.CreatureTypeIds.Count &&
         BaseDc(source.ProficiencyBonus) is not null && Portions(source.CreatureSize, source.OccupiedSquareSideFeet) is not null &&
         NativeHarvestingCutFacts.Valid(source.Facts);
     private static bool Chronology(NativeHarvestingCutSource source, DateTimeOffset start, DateTimeOffset end) =>
@@ -168,13 +168,17 @@ public static class NativeHarvestingCuts
         if (!Chronology(context.Source, context.StartedAt, context.CompletedAt))
             return Stop("cut-preparation-window-ineligible", NativeCraftingPlanStatus.Ineligible);
 
-        // Reuse the existing mapping; both types must be known before choosing
-        // one allowed Skill. No second creature-type table.
+        // Validate explicit effective classifications in the existing taxonomy.
+        // Only adapt the existing Harvesting table's legacy short keys here;
+        // neither Harvesting nor Cooking owns a second classification system.
+        if (context.Source.CreatureTypeIds.Any(id =>
+            !catalog.TryGetById(id, out var type) || type?.Category != "creatureType"))
+            return Stop("cut-creature-type-unresolved");
         NativeHarvestingCatalog harvesting;
         try { harvesting = new NativeHarvestingResolver(catalog).GetCatalog(request.Fingerprint); }
         catch (InvalidOperationException) { return Stop("cut-harvesting-catalog-unresolved"); }
-        var allowed = context.Source.CreatureTypes.Select(type => harvesting.CreatureTypes.SingleOrDefault(t =>
-            string.Equals(t.Key, type, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var allowed = context.Source.CreatureTypeIds.Select(type => harvesting.CreatureTypes.SingleOrDefault(t =>
+            string.Equals("creature-type." + t.Key, type, StringComparison.Ordinal))).ToArray();
         if (allowed.Any(t => t is null)) return Stop("cut-creature-type-unresolved");
         if (!allowed.Any(t => t!.SkillKey == context.Check.SkillId))
             return Stop("cut-skill-ineligible", NativeCraftingPlanStatus.Ineligible);
@@ -186,7 +190,7 @@ public static class NativeHarvestingCuts
         var dc = BaseDc(context.Source.ProficiencyBonus)!.Value;
         var portions = Portions(context.Source.CreatureSize, context.Source.OccupiedSquareSideFeet)!.Value;
         var source = context.Source with {
-            CreatureTypes = Array.AsReadOnly(allowed.Select(t => t!.Key).ToArray()),
+            CreatureTypeIds = Array.AsReadOnly(context.Source.CreatureTypeIds.ToArray()),
             Facts = context.Source.Facts?.Snapshot()
         };
         var receipt = new NativeHarvestingCutReceipt(request.OperationId, context.CutDefinition,
