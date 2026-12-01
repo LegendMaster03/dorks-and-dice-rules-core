@@ -156,6 +156,7 @@ public sealed class NativeCraftingFramework
         var publishedItems = new List<NativeCraftingStagedItemChange>();
         var discardedItems = new List<NativeCraftingStagedItemChange>();
         var publishedIntermediates = new List<NativeCraftingIntermediatePublication>();
+        var intermediateTransformations = new List<NativeCraftingIntermediateTransformation>();
         // Track all intermediate identities visible during this resolution, including
         // those fully consumed before the root returns its output.
         var intermediateProductIds = new HashSet<string>((previous?.Intermediates ?? [])
@@ -198,7 +199,8 @@ public sealed class NativeCraftingFramework
             !id.StartsWith("staged-item:", StringComparison.Ordinal) &&
             !id.StartsWith("item-release:", StringComparison.Ordinal) &&
             !id.StartsWith("item-discard:", StringComparison.Ordinal) &&
-            !id.StartsWith("intermediate-product:", StringComparison.Ordinal) && ClaimInternal(id);
+            !id.StartsWith("intermediate-product:", StringComparison.Ordinal) &&
+            !id.StartsWith("intermediate-transform:", StringComparison.Ordinal) && ClaimInternal(id);
         bool IsInputCommitted(string invocationId, string key, string occurrence) =>
             previous?.CommittedConsequenceIds.Contains(InputOccurrenceId(invocationId, key, occurrence)) == true;
         NativeCraftingVerifiedInput? ReadInput(NativeCraftingVerifiedInput? input,
@@ -391,6 +393,10 @@ public sealed class NativeCraftingFramework
                     return Fail("invalid-substitution");
                 var scope = new NativeCraftingScope(_catalog, context, request.OperationId, recipe, invocation, descriptor, configuration,
                     child => Invoke(child, descriptor, effectiveRoles, invocation.Id),
+                    (childProcedure, childReference) => descriptor.ChildProcedures.Contains(childProcedure) &&
+                        _authority.GetRecipe(context, childReference) is { } childRecipe &&
+                        childRecipe.Reference == childReference && childRecipe.ProcedureId == childProcedure
+                            ? childRecipe : null,
                     () => intermediate.Values.ToArray(), () => stagedItems.Values.ToArray(), effectiveRoles, requirements,
                     RemainingHolding, RemainingPool, RecordExpenditures,
                     (key, occurrence, binding) => ReadInput(invocationInputs.SingleOrDefault(i =>
@@ -722,6 +728,7 @@ public sealed class NativeCraftingFramework
                         step.ComposedProgress is not null || step.PoolSpends?.Count > 0 || step.ItemChanges?.Count > 0 ||
                         step.IntermediateUses?.Count > 0 || step.ReleaseItemChangeIds?.Count > 0 ||
                         step.DiscardItemChangeIds?.Count > 0 || step.IntermediateTransfers?.Count > 0 ||
+                        step.IntermediateChanges?.Count > 0 ||
                         step.Completion is not null || !RequestsValid(step.RequiredInputs))
                         return Fail("invalid-interaction");
                     return Need(invocation.Id, step.RequiredInputs);
@@ -752,7 +759,7 @@ public sealed class NativeCraftingFramework
                     transfers.Any(t => step.Products.Any(p => p.ProductId == t.OutputProductId)))
                     return Fail("invalid-intermediate-transfer");
                 var materialResult = step.Products.Any(p => p.Kind != NativeCraftingProductKind.Intermediate) ||
-                    step.ItemChanges?.Count > 0 || releases.Count > 0 || transfers.Count > 0;
+                    step.ItemChanges?.Count > 0 || releases.Count > 0 || transfers.Count > 0 || step.IntermediateChanges?.Count > 0;
                 var terminalLifecycle = step.ActivityUpdate is { } completion &&
                     descriptor.CompletionLifecycleStates?.Contains(completion.Lifecycle) == true;
                 // Legacy immediate outputs are invocation completion. Persistent
@@ -800,6 +807,29 @@ public sealed class NativeCraftingFramework
                 }
                 if (!RecordExpenditures(step.Resources, step.PoolSpends ?? [], step.IntermediateUses ?? []))
                     return failure!;
+                var intermediateChanges = step.IntermediateChanges ?? [];
+                // Only the reviewed Forging-to-Enchanting addition is supported.
+                // No general intermediate mutation, replacement, or split contract.
+                if (intermediateChanges.Count > 1 || (intermediateChanges.Count != 0 &&
+                    (parent?.Id != "forging" || descriptor.Id != "enchanting" ||
+                     boundary != NativeCraftingCompletionKind.Invocation || step.Products.Count != 0 ||
+                     step.ItemChanges?.Count > 0)))
+                    return Fail("intermediate-transformation-not-permitted");
+                foreach (var change in intermediateChanges)
+                {
+                    var key = (change.Expected.InvocationId, change.Expected.Product.ProductId);
+                    if (!intermediate.TryGetValue(key, out var source) ||
+                        source.ProcedureId != "manufacturing" ||
+                        !JsonElement.DeepEquals(JsonSerializer.SerializeToElement(source),
+                            JsonSerializer.SerializeToElement(change.Expected)) ||
+                        !IntermediateAdditionMatches(source.Product, change.Result, request.OperationId,
+                            invocation.Id, recipe?.Reference) ||
+                        !Claim(change.ChangeId) ||
+                        !ClaimInternal(LedgerId("intermediate-transform:", key.Item1, key.Item2)))
+                        return Fail("intermediate-transformation-unresolved-or-duplicate");
+                    intermediate[key] = source with { Product = change.Result };
+                    intermediateTransformations.Add(new(invocation.Id, recipe?.Reference, change));
+                }
                 foreach (var change in step.ItemChanges ?? [])
                 {
                     var item = existingItems.SingleOrDefault(i => i.HoldingId == change.HoldingId);
@@ -908,11 +938,41 @@ public sealed class NativeCraftingFramework
                 .Select(p => new NativeCraftingParticipantEvidence(p.CharacterId, p.StateRevision, p.EvidenceId)).ToArray(),
             context.Roles.ToArray(), requirementOutcomes.ToArray(), resolved ? consumedInputs.ToArray() : [],
             resolved ? inputEventUses.Values.ToArray() : [], resolved ? publishedItems.ToArray() : [],
-            resolved ? discardedItems.ToArray() : [], resolved ? publishedIntermediates.ToArray() : []);
+            resolved ? discardedItems.ToArray() : [], resolved ? publishedIntermediates.ToArray() : [],
+            resolved ? intermediateTransformations.ToArray() : []);
     }
 
     private static string LedgerId(string prefix, params string[] parts) =>
         prefix + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(parts)));
+    private static bool IntermediateAdditionMatches(NativeCraftingProduct before,
+        NativeCraftingProduct after, Guid operationId, string invocationId, NativeCraftingReference? recipe)
+    {
+        if (before.Quantity != 1 || before.Kind != NativeCraftingProductKind.Intermediate ||
+            after.ProductId != before.ProductId || after.Definition != before.Definition ||
+            after.Quantity != before.Quantity || after.Kind != before.Kind ||
+            after.RecoverySourceId != before.RecoverySourceId ||
+            !ProductValid(after) || !NativeCraftingQuirks.ValidProduct(after)) return false;
+        static bool Same<T>(T a, T b) => JsonElement.DeepEquals(
+            JsonSerializer.SerializeToElement(a), JsonSerializer.SerializeToElement(b));
+        if (before.Properties.Any(p => !after.Properties.Any(q => Same(p, q))) ||
+            before.Quirks.Any(p => !after.Quirks.Any(q => Same(p, q))) ||
+            (before.ProductionReceipts ?? []).Any(p => !(after.ProductionReceipts ?? []).Any(q => Same(p, q))) ||
+            (before.ApplicableAllowanceReceiptIds ?? []).Any(id => !(after.ApplicableAllowanceReceiptIds ?? []).Contains(id)))
+            return false;
+        var receipts = (after.ProductionReceipts ?? []).Where(p =>
+            !(before.ProductionReceipts ?? []).Any(q => q.ReceiptId == p.ReceiptId)).ToArray();
+        var added = after.Quirks.Where(q => !before.Quirks.Any(p => p.OccurrenceId == q.OccurrenceId)).ToArray();
+        return receipts is { Length: 1 } && receipts[0].OperationId == operationId &&
+            receipts[0].InvocationId == invocationId && receipts[0].Recipe == recipe &&
+            receipts[0].ProcedureId == "enchanting" && receipts[0].ProducingProductId == before.ProductId &&
+            receipts[0].Potency is not null && receipts[0].OriginalAllowanceReceiptId is null &&
+            (after.ApplicableAllowanceReceiptIds ?? []).ToHashSet(StringComparer.Ordinal)
+                .SetEquals((before.ApplicableAllowanceReceiptIds ?? []).Append(receipts[0].ReceiptId)) &&
+            !(before.ApplicableAllowanceReceiptIds ?? []).Contains(receipts[0].ReceiptId) &&
+            added.All(q => q.OriginKind == "enchanting" && q.ProducerReceiptId == receipts[0].ReceiptId) &&
+            receipts[0].GeneratedOccurrenceIds.ToHashSet(StringComparer.Ordinal)
+                .SetEquals(added.Select(q => q.OccurrenceId));
+    }
     private static bool ItemChangeMatches(NativeCraftingItemChange change, NativeCraftingExistingItem? item) =>
         item is not null && item.Revision == change.ExpectedRevision && ProductValid(change.Result) &&
         change.Result.ProductId == item.Product.ProductId && change.Result.Definition == item.Product.Definition &&
@@ -1026,6 +1086,7 @@ public sealed class NativeCraftingFramework
 public sealed class NativeCraftingScope
 {
     private readonly Func<NativeCraftingInvocation, NativeCraftingStep> _invoke;
+    private readonly Func<string, NativeCraftingReference, NativeCraftingRecipe?> _childRecipe;
     private readonly Func<IReadOnlyList<NativeCraftingIntermediate>> _intermediates;
     private readonly Func<IReadOnlyList<NativeCraftingStagedItemChange>> _stagedItems;
     private readonly IReadOnlyList<NativeCraftingRoleAssignment> _roles;
@@ -1047,6 +1108,7 @@ public sealed class NativeCraftingScope
     internal NativeCraftingScope(NativeCatalogSnapshot catalog, NativeCraftingVerifiedContext context,
         Guid operationId, NativeCraftingRecipe? recipe, NativeCraftingInvocation invocation, NativeCraftingProcedureDescriptor descriptor,
         IReadOnlyDictionary<string, JsonElement>? configuration, Func<NativeCraftingInvocation, NativeCraftingStep> invoke,
+        Func<string, NativeCraftingReference, NativeCraftingRecipe?> childRecipe,
         Func<IReadOnlyList<NativeCraftingIntermediate>> intermediates,
         Func<IReadOnlyList<NativeCraftingStagedItemChange>> stagedItems,
         IReadOnlyList<NativeCraftingRoleAssignment> roles, IReadOnlyList<NativeCraftingRequirement> requirements,
@@ -1076,7 +1138,7 @@ public sealed class NativeCraftingScope
         _inputOccurrences = (context.Inputs ?? []).Where(i => i.InvocationId == invocation.Id && descriptor.InputKeys.Contains(i.Key))
             .Select(i => new NativeCraftingInputOccurrence(i.Key, i.OccurrenceId,
                 new(i.ParticipantRole, i.CharacterId, i.ContributionKey, i.Context), i.Origin, i.EvidenceId)).ToArray();
-        Configuration = configuration; _descriptor = descriptor; _invoke = invoke; _intermediates = intermediates; _stagedItems = stagedItems;
+        Configuration = configuration; _descriptor = descriptor; _invoke = invoke; _childRecipe = childRecipe; _intermediates = intermediates; _stagedItems = stagedItems;
         _roles = roles.ToArray(); Requirements = requirements.ToArray();
         _remainingHolding = remainingHolding; _remainingPool = remainingPool; _recordExpenditures = recordExpenditures;
         _readInput = readInput; _inspectInput = inspectInput; _reject = reject;
@@ -1086,6 +1148,9 @@ public sealed class NativeCraftingScope
     public Guid OperationId { get; }
     public NativeCraftingScopeContext Context { get; }
     public NativeCraftingRecipe? Recipe { get; }
+    // Read-only exact authorized child definition; does not execute or qualify it.
+    public NativeCraftingRecipe? GetChildRecipe(string procedure, NativeCraftingReference reference) =>
+        _descriptor.ChildProcedures.Contains(procedure) ? _childRecipe(procedure, reference) : null;
     public NativeCraftingInvocation Invocation { get; }
     public IReadOnlyDictionary<string, JsonElement>? Configuration { get; }
     public IReadOnlyList<NativeCraftingParticipant> ParticipantsForRole(string role) =>

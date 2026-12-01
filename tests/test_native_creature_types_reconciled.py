@@ -32,7 +32,13 @@ class NativeCreatureTypeTests(unittest.TestCase):
         for identity,entry in types.items():
             with self.subTest(identity=identity):
                 expected=dict(source[identity],kind="creatureType",rulesStatus="selected-native-type; inheritance-resolver-under-development")
-                self.assertEqual(expected,entry)
+                # Cooking policy extends the canonical type, not the historical
+                # inheritance evidence. Keep the original identity/default checks.
+                self.assertEqual(expected,{k:v for k,v in entry.items() if k!="wildCookingMealBenefit"})
+                if "wildCookingMealBenefit" in entry:
+                    policy=entry["wildCookingMealBenefit"]
+                    self.assertIsInstance(policy["kind"],str)
+                    self.assertEqual(policy["execution"],"deferred-consumer")
                 parents=entry.get("parent",[])
                 if isinstance(parents,str): parents=[parents]
                 for parent in parents:
