@@ -243,31 +243,8 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             (scope.Context.ActivityId is null && allocations!.Any(a => a.ProducerInvocationId is not null)))
             return Stop("unsupported-cooking-product");
 
-        var cooks = scope.ParticipantsForRole("cook");
-        if (cooks.Count != 1 || !cooks[0].Competencies.TryGetValue(Cooking, out var training) ||
-            NativeCompetencyRankNames.ForRank(training.Ranks) is null)
-            return Stop("cooking-competency-unresolved");
-        NativeRecipeCookingMagic? magic = null;
-        if (authored.Values.TryGetValue("magic", out var magicValue) &&
-            !NativeCraftingRecipeDefinitionCodec.TryRead(magicValue, out magic))
-            return Stop("invalid-cooking-magic");
-        if (magic is null)
-        {
-            var ordinary = _evidence.IsOrdinaryMeal(scope, products[0]);
-            if (ordinary != true) return Stop("ordinary-meal-destination-unverified",
-                ordinary == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
-        }
-        else
-        {
-            if (!NativeCraftingQualification.TryParseRarity(magic.Rarity, out var rarity))
-                return Stop("unknown-meal-rarity");
-            var destination = _evidence.IsMagicalMeal(scope, products[0], rarity);
-            if (destination != true) return Stop("magical-meal-destination-unverified",
-                destination == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
-            var gate = NativeCraftingQualification.Evaluate(new(magic.Rarity, training.Ranks, true, true));
-            if (gate.Eligible != true) return Stop("cooking-rarity-qualification",
-                gate.Eligible == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
-        }
+        var qualification = QualifyMeal(scope, authored, products[0], out var magic);
+        if (qualification is not null) return qualification;
         var materials = NativeCraftingRecipeMaterials.Plan(scope, requirements!, allocations,
             allocation => _evidence.MaterialFacts(scope, allocation),
             binding => _evidence.ValidateMaterialQuirks(scope, binding),
@@ -360,6 +337,41 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
             return Stop("cooking-batch-projection-unresolved");
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,
             [product], [], IntermediateUses: materials.IntermediateUses, Completion: NativeCraftingCompletionKind.Invocation);
+    }
+
+    private NativeCraftingStep? QualifyMeal(NativeCraftingScope scope,
+        NativeCraftingParameterResult authored, NativeCraftingRecipeProductDefinition product,
+        out NativeRecipeCookingMagic? magic)
+    {
+        magic = null;
+        if (product.Kind != NativeCraftingProductKind.Final ||
+            product.RecoverySourceId is not null || product.Quantity > int.MaxValue)
+            return Stop("unsupported-cooking-product");
+        var cooks = scope.ParticipantsForRole("cook");
+        if (cooks.Count != 1 || !cooks[0].Competencies.TryGetValue(Cooking, out var training) ||
+            NativeCompetencyRankNames.ForRank(training.Ranks) is null)
+            return Stop("cooking-competency-unresolved");
+        if (authored.Values.TryGetValue("magic", out var magicValue) &&
+            !NativeCraftingRecipeDefinitionCodec.TryRead(magicValue, out magic))
+            return Stop("invalid-cooking-magic");
+        if (magic is null)
+        {
+            var ordinary = _evidence.IsOrdinaryMeal(scope, product);
+            if (ordinary != true) return Stop("ordinary-meal-destination-unverified",
+                ordinary == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
+        }
+        else
+        {
+            if (!NativeCraftingQualification.TryParseRarity(magic.Rarity, out var rarity))
+                return Stop("unknown-meal-rarity");
+            var destination = _evidence.IsMagicalMeal(scope, product, rarity);
+            if (destination != true) return Stop("magical-meal-destination-unverified",
+                destination == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
+            var gate = NativeCraftingQualification.Evaluate(new(magic.Rarity, training.Ranks, true, true));
+            if (gate.Eligible != true) return Stop("cooking-rarity-qualification",
+                gate.Eligible == false ? NativeCraftingPlanStatus.Ineligible : NativeCraftingPlanStatus.Unresolved);
+        }
+        return null;
     }
 
     private IReadOnlyDictionary<string, NativeCraftingProduct>? BuildCookingProducts(NativeCraftingScope scope,

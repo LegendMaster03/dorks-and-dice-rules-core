@@ -255,8 +255,12 @@ public sealed class NativeRecipeCookingTests : IDisposable
     }
 
 
-    [Fact]
-    public void PersistentCookingUsesVerifiedAttendanceAndRecurringCosts()
+    [Theory]
+    [InlineData("material-valid")]
+    [InlineData("destination-denied")]
+    [InlineData("destination-unresolved")]
+    [InlineData("rarity-unqualified")]
+    public void PersistentCookingUsesVerifiedAttendanceAndRecurringCosts(string scenario)
     {
         var folder = Path.Combine(directory, "first-party-001");
         Directory.CreateDirectory(Path.Combine(folder, "native"));
@@ -317,7 +321,13 @@ public sealed class NativeRecipeCookingTests : IDisposable
             ResourcePools: [new("character", new("fuel", 3, 3, "none"), "pool-proof")],
             ExistingItems: [new("grain", 0, new("grain-product", grain, 2, NativeCraftingProductKind.Final,
                 [new("grain-nutrition", nutrition, "harvest-proof", Encode(new { quality = "verified" }))], []))]);
-        var handler = new NativeRecipeCookingProcedure(new Evidence("material-valid"));
+        if (scenario == "rarity-unqualified")
+        {
+            var parameters = definition.Parameters!.ToDictionary(p => p.Key, p => p.Value);
+            parameters["magic"] = Encode(new NativeRecipeCookingMagic("rare", "essence", 2));
+            definition = definition with { Parameters = parameters };
+        }
+        var handler = new NativeRecipeCookingProcedure(new Evidence(scenario));
         NativeCraftingPlan Run() => new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
         NativeCraftingPlan Execute(NativeRecipeCookingStageOperation operation, bool attend,
             NativeCraftingMaterialAllocation[]? final = null, bool provide = true)
@@ -366,6 +376,19 @@ public sealed class NativeRecipeCookingTests : IDisposable
                 PriorInputEventUses = (context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray() };
         }
 
+        if (scenario != "material-valid")
+        {
+            var rejected = Execute(new("prepare", "p1", 0, 2, [],
+                [new("fuel", "fuel-p1", "character", 1)]), true);
+            Assert.Equal(scenario == "destination-unresolved" ? NativeCraftingPlanStatus.Unresolved :
+                NativeCraftingPlanStatus.Ineligible, rejected.Status);
+            Assert.Empty(rejected.Resources);
+            Assert.Empty(rejected.Products);
+            Assert.Empty(rejected.PoolChanges ?? []);
+            Assert.Empty(rejected.ConsumedInputs ?? []);
+            Assert.Null(rejected.NextActivity);
+            return;
+        }
         var premature = Execute(new("rest", "p0", 0, 0, [], []), false);
         Assert.Equal(NativeCraftingPlanStatus.Unresolved, premature.Status);
         var first = Execute(new("prepare", "p1", 0, 2, [], [new("fuel", "fuel-p1", "character", 1)]), true);

@@ -181,6 +181,20 @@ public sealed partial class NativeRecipeCookingProcedure
         if (context is null) return Stop("cooking-stage-operation-unresolved");
         var op = context.Operation;
         var progress = context.Progress;
+        // Qualify the final destination and performer before any preparation
+        // window can spend resources or commit progress. An existing activity
+        // may still be explicitly abandoned if the performer loses eligibility.
+        if (!op.Abandon)
+        {
+            var authored = Authored(scope);
+            if (authored?.Resolved != true ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeCraftingRecipeProductDefinition[]>(
+                    authored.Values["products"], out var destinations) ||
+                destinations is not { Length: 1 })
+                return Stop("cooking-destination-unresolved");
+            var qualification = QualifyMeal(scope, authored, destinations[0], out _);
+            if (qualification is not null) return qualification;
+        }
         var work = Work(scope, context, false);
         if (work.Status == NativeCraftingPlanStatus.NeedsInput) return Pending(work.Inputs);
         if (work.Status != NativeCraftingPlanStatus.Resolved) return Stop("cooking-stage-work-unresolved");
