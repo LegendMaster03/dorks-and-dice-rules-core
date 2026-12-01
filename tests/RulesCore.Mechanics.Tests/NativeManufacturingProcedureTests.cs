@@ -657,6 +657,70 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(0L, Assert.Single(Assert.Single(result.Products).Properties).Value!.Value.GetInt64());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckedInheritedPropertyIsRevalidatedAgainstGeneratedQuality(bool remainsEligible)
+    {
+        CheckedRecipe(15); // one boon
+        MaterialPropertyRecipe(true);
+        _materialAuthority = new(Applicable: (_, _, _) => true,
+            AuthorizeOrdinaryTransfer: (_, _, _) => true,
+            DestinationEligible: (_, destination) => remainsEligible || destination.Quirks.Count == 0);
+        Select(1);
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        Supply(Resolve(), "manufacturing-quirk", JsonSerializer.SerializeToElement(1), "boon");
+        var result = Resolve();
+        Assert.Equal(remainsEligible ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved, result.Status);
+        if (remainsEligible)
+        {
+            var product = Assert.Single(result.Products);
+            Assert.Single(product.Quirks);
+            Assert.Contains(product.Properties, p => p.PropertyId == "inherited-property" && p.SourceOccurrenceId == "origin-occurrence");
+        }
+        else
+        {
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.Products);
+            Assert.Empty(result.InputEventUses!);
+        }
+    }
+
+    [Theory]
+    [InlineData(3, NativeCraftingPlanStatus.Resolved)]
+    [InlineData(1, NativeCraftingPlanStatus.Ineligible)]
+    public void ImmediateAbstractCostUsesExactVerifiedPoolWithoutAnActivity(int available, NativeCraftingPlanStatus expected)
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["pools"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipePoolRequirement[] {
+            new("cost", "crafter", "copper", 2)
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        _authority.Context = _authority.Context with { ResourcePools = [
+            new("character", new("copper", 10, available, "none"), "copper-proof")
+        ] };
+        Select();
+        Supply(Resolve(), NativeManufacturingProcedure.PoolSelectionKey,
+            NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipePoolAllocation[] {
+                new("cost", "debit", "character", 2)
+            }), "pool-event", NativeCraftingInputOrigin.VerifiedChoice);
+        var result = Resolve();
+        Assert.Equal(expected, result.Status);
+        Assert.Null(result.NextActivity);
+        if (expected == NativeCraftingPlanStatus.Resolved)
+        {
+            Assert.Equal(2, Assert.Single(result.PoolChanges!).Spend.Amount);
+            Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+            Assert.Equal(4L, Assert.Single(result.Products).Quantity);
+        }
+        else
+        {
+            Assert.Empty(result.Products);
+            Assert.Empty(result.Resources);
+            Assert.Empty(result.PoolChanges!);
+        }
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private sealed class ParentProcedure : INativeCraftingProcedure
