@@ -92,6 +92,80 @@ public sealed class NativeConstructManufacturingIntegrationTests
         Assert.True(NativeCraftingProvenance.Valid(product));
         // No origin or installation service is invoked.
         Assert.Null(result.NextActivity);
+        VerifyInstallation(catalog, policy, product);
+    }
+
+    private static void VerifyInstallation(NativeCatalogSnapshot catalog,
+        NativeConstructManufacturingPolicy policy, NativeCraftingProduct product)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "data", "reference",
+            "construct-basic-starting-build-20261120.json"))) root = root.Parent;
+        Assert.NotNull(root);
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root!.FullName,
+            "data", "reference", "construct-basic-starting-build-20261120.json")));
+        var assembly = System.Text.Json.JsonSerializer.Deserialize<NativeConstructAssemblyRequest>(
+            json.RootElement.GetProperty("assembly").GetRawText(),
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        var service = new NativeConstructOriginConstructionService(catalog);
+        var proposal = new NativeOriginProposal("starting-body", NativeOriginIntent.Custom,
+            new("rule.creature-origination", "construct-assembly"), [], [], []);
+        var draft = service.Evaluate(new(new(proposal), assembly));
+        proposal = proposal with { Manifestations = draft.Origin.EvaluatedProposal.Candidates
+            .Select((candidate, i) => new NativeOriginManifestation("starting-grant-" + i,
+                candidate.Id, SelectedValue: candidate.Identity.Kind == NativeOriginCharacteristicKind.Intrinsic
+                    ? candidate.OfferedValue : null)).ToArray() };
+        var existing = service.Evaluate(new(new(proposal), assembly));
+        Assert.True(existing.IsMechanicallyAuthorized);
+        var target = assembly with { InitialConstruction = false, InitialAllowance = null,
+            Components = [.. assembly.Components, new("casing-new", Component,
+                new Dictionary<string, string> { ["casing"] = Wood })] };
+        var revisions = new NativeConstructInstallationRevisions(4, 7, 3, 12, 2);
+        var request = new NativeConstructInstallationRequest(catalog.RulesetId, catalog.Fingerprint,
+            "character", revisions, "installation-event", target, proposal with { Id = "new-body" },
+            [new("casing-new", "acquisition", "casing-holding", 8, product.ProductId)]);
+        var acquisition = new NativeConstructAcquiredComponent("acquisition",
+            new("casing-holding", 8, product), Component, null,
+            new Dictionary<string, string> { ["casing"] = Wood }, policy);
+        var verified = new NativeConstructInstallationAuthorization(request, revisions, existing,
+            existing.Origin.Profile!, [acquisition], new HashSet<string>(), new HashSet<string>(),
+            new HashSet<string>(), "installation-proof");
+        var authority = new InstallationAuthority(verified);
+        var planner = new NativeConstructInstallationPlanner(catalog);
+        var result = planner.Plan(request, authority);
+        Assert.True(result.CanApply, result.Issue);
+        var debit = Assert.Single(result.Debits);
+        Assert.Equal(product.ProductId, debit.ProductId);
+        Assert.Equal(1L, debit.Quantity);
+        Assert.Equal("casing-new", Assert.Single(result.Modification!.AddedInstanceIds));
+        Assert.Equal(existing.Origin.Profile!.Underlying.InherentGrants.Select(x => x.Id).Order(),
+            result.Modification.Target!.Origin.Profile!.Underlying.InherentGrants.Select(x => x.Id).Order());
+
+        void Reject(NativeConstructInstallationAuthorization? auth)
+        {
+            authority.Authorization = auth;
+            var denied = planner.Plan(request, authority);
+            Assert.False(denied.CanApply);
+            Assert.Empty(denied.Debits);
+            Assert.Null(denied.Modification);
+        }
+        Reject(null);
+        Reject(verified with { CurrentRevisions = revisions with { Inventory = 13 } });
+        Reject(verified with { ConsumedAcquisitionIds = new HashSet<string> { "acquisition" } });
+        Reject(verified with { InstalledProductIds = new HashSet<string> { product.ProductId } });
+        Reject(verified with { CommittedInstallationEventIds = new HashSet<string> { request.EventId } });
+        Reject(verified with { Acquisitions = [acquisition with { Item = acquisition.Item with {
+            Product = product with { ProductionReceipts = [] } } }] });
+        Reject(verified with { Acquisitions = [acquisition with { Item = acquisition.Item with {
+            Product = product with { Properties = [] } } }] });
+        Reject(verified with { Acquisitions = [acquisition with { VariantId = "small" }] });
+    }
+
+    private sealed class InstallationAuthority(NativeConstructInstallationAuthorization authorization)
+        : INativeConstructInstallationAuthority
+    {
+        public NativeConstructInstallationAuthorization? Authorization { get; set; } = authorization;
+        public NativeConstructInstallationAuthorization? Load(NativeConstructInstallationRequest request) => Authorization;
     }
 
     [Fact]
