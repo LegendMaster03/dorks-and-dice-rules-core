@@ -9,6 +9,17 @@ public sealed class NativeWildCookingTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "wild-cooking-" + Guid.NewGuid().ToString("N"));
     private readonly NativeCatalogSnapshot _catalog;
+    private readonly NativeCraftingReference _cutDefinition;
+    private static string ContentRoot()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            var root = Path.Combine(folder.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "items", "monster-meals.json")))
+                return root;
+        }
+        throw new InvalidOperationException("Native Monster Meal content not found.");
+    }
     private readonly NativeCraftingRequest _request;
     private readonly Authority _authority;
     private readonly Evidence _evidence = new();
@@ -38,7 +49,11 @@ public sealed class NativeWildCookingTests : IDisposable
              "creatureTypes":[{"key":"dragon","displayName":"Dragon","skillKey":"skill.survival","defaultComponents":[]},
                 {"key":"giant","displayName":"Giant","skillKey":"skill.athletics","defaultComponents":[]}]}
             """);
+        File.Copy(Path.Combine(ContentRoot(), "first-party-001", "native", "items", "monster-meals.json"),
+            Path.Combine(root, "native", "monster-meals.json"));
         _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
+        _cutDefinition = NativeWildCookingCatalog.Cut(_catalog)!;
+        Assert.NotNull(_cutDefinition);
         _request = new(_catalog.RulesetId, _catalog.Fingerprint, "cook", 4, Guid.NewGuid(),
             new(ProcedureId: NativeWildCookingProcedure.ProcedureId));
         var actor = new NativeCraftingParticipant("cook", 4,
@@ -51,7 +66,7 @@ public sealed class NativeWildCookingTests : IDisposable
         _cutRequest = new(_catalog.RulesetId, _catalog.Fingerprint, Guid.NewGuid(),
             "creature-occurrence", "cook", 4, "harvest-check");
         _cutAuthority = new(new(new(Ref("creature.fixture"), "creature-occurrence", ["dragon"], "Large",
-            2, Start.AddMinutes(-20)), actor, Ref("item.cut"), "harvest-occurrence",
+            2, Start.AddMinutes(-20)), actor, _cutDefinition, "harvest-occurrence",
             Start.AddMinutes(-15), Start.AddMinutes(-5),
             new("harvest-check", "skill.survival", "wisdom", NativeRollMode.Normal, 12),
             "harvest-proof", true, true, false));
@@ -60,10 +75,10 @@ public sealed class NativeWildCookingTests : IDisposable
         _evidence.Receipt = prepared.Receipt!;
         _authority = new(new(_catalog.RulesetId, _catalog.Fingerprint, "cook", 4, "authority",
             new Dictionary<string, NativeCraftingParticipant> { ["cook"] = actor },
-            new Dictionary<string, NativeCraftingHolding> { ["cut"] = new("cut", Ref("item.cut"), 1) },
+            new Dictionary<string, NativeCraftingHolding> { ["cut"] = new("cut", _cutDefinition, 1) },
             new HashSet<Guid>(), [new("cook", "cook")],
             Inputs: Inputs(), Contributions: Contributions(),
-            ExistingItems: [new("cut", 1, new("harvest-occurrence", Ref("item.cut"), 1,
+            ExistingItems: [new("cut", 1, new("harvest-occurrence", _cutDefinition, 1,
                 NativeCraftingProductKind.Final,
                 [new("cut-attribute", Ref("property.cut-attribute"), "harvest-occurrence",
                     JsonSerializer.SerializeToElement("fixture-attribute"))], []))]));
@@ -104,6 +119,10 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Equal(1L, Assert.Single(plan.Resources).ConsumedQuantity);
         var product = Assert.Single(plan.Products);
         Assert.Equal(3L, product.Quantity);
+        var native = NativeWildCookingCatalog.Meal(_catalog)!;
+        Assert.Equal(native.Definition, product.Definition);
+        Assert.Equal(native.QualityPropertyDefinition, product.Properties.Single(p => p.PropertyId == "wild-cooking-quality").Definition);
+        Assert.Equal(native.SourcePropertyDefinition, product.Properties.Single(p => p.PropertyId == "wild-cooking-source").Definition);
         Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingOutcome>(
             product.Properties.Single(p => p.PropertyId == "wild-cooking-quality").Value!.Value, out var outcome));
         Assert.Equal(new NativeWildCookingOutcome(successes, quality), outcome);
@@ -112,7 +131,7 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingMealSource>(
             originProperty.Value!.Value, out var origin));
         Assert.Equal("creature.fixture", origin!.SourceCreatureId);
-        Assert.Equal(Ref("item.cut"), origin.CutDefinition);
+        Assert.Equal(_cutDefinition, origin.CutDefinition);
         Assert.Equal(NativeMonsterCutQuality.Prime, origin.CutQuality);
         Assert.Equal(3, origin.PortionEntitlement);
         Assert.Equal("creature-occurrence", origin.HarvestReceipt.Source.CreatureOccurrenceId);
@@ -228,6 +247,57 @@ public sealed class NativeWildCookingTests : IDisposable
     }
 
     [Fact]
+    public void ActualCatalogProvidesInventoryCompatibleCutAndMealIdentities()
+    {
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(ContentRoot(), "first-party-001"));
+        var cut = NativeWildCookingCatalog.Cut(catalog);
+        var meal = NativeWildCookingCatalog.Meal(catalog);
+        Assert.NotNull(cut);
+        Assert.NotNull(meal);
+        Assert.Equal(catalog.Fingerprint, cut.Revision);
+        Assert.Equal(catalog.Fingerprint, meal.Definition.Revision);
+        Assert.Empty(meal.OtherProperties);
+        Assert.Empty(meal.Derivations);
+        var inventory = NativeInventoryResolver.Project(catalog, [
+            new("cut", cut.DefinitionId, 1, true, false, false),
+            new("meal", meal.Definition.DefinitionId, 3, true, false, false)
+        ]);
+        Assert.Equal("harvest-component", inventory.Items[0].InventoryCategory);
+        Assert.Equal("food", inventory.Items[1].InventoryCategory);
+        Assert.Null(inventory.CarriedWeightPounds);
+        Assert.All(inventory.Items, item => Assert.Null(item.UnitWeightPounds));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AssistantContributionIsIndependentlyVerifiedForTheAssignedCheck(bool authorized)
+    {
+        var cook = _authority.Context.Participants["cook"];
+        var helper = cook with { CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-proof" };
+        _authority.Context = _authority.Context with {
+            Participants = new Dictionary<string, NativeCraftingParticipant> { ["cook"] = cook, ["helper"] = helper },
+            Roles = [new("cook", "cook"), new("assistant", "helper")],
+            Contributions = [.. Contributions(), new("root", "assist-2", "assistant", "helper", "assist-proof")]
+        };
+        _evidence.AssistanceAuthorized = authorized;
+        var plan = Run(_request with { ParticipantRevisions = [new("helper", 7)] });
+        Assert.Equal(authorized ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved, plan.Status);
+        Assert.Equal(2, _evidence.WindowParticipants);
+        Assert.Equal(["helper"], _evidence.ObservedAssistants);
+        if (authorized)
+        {
+            Assert.Equal("standard-monster-meal", plan.Outcome);
+            Assert.Single(plan.Products);
+        }
+        else
+        {
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.Products);
+        }
+    }
+
+    [Fact]
     public void IndependentCollaboratorsMayUseSameMechanicWithDistinctActorRevisions()
     {
         var actor = _authority.Context.Participants["cook"];
@@ -293,7 +363,7 @@ public sealed class NativeWildCookingTests : IDisposable
                 break;
             case "insufficient-cut":
                 _authority.Context = _authority.Context with {
-                    Holdings = new Dictionary<string, NativeCraftingHolding> { ["cut"] = new("cut", Ref("item.cut"), 0) },
+                    Holdings = new Dictionary<string, NativeCraftingHolding> { ["cut"] = new("cut", _cutDefinition, 0) },
                     ExistingItems = [] };
                 break;
             case "check-performer-assists":
@@ -323,7 +393,7 @@ public sealed class NativeWildCookingTests : IDisposable
                 break;
             case "stacked-cut":
                 _authority.Context = _authority.Context with {
-                    Holdings = new Dictionary<string, NativeCraftingHolding> { ["cut"] = new("cut", Ref("item.cut"), 2) },
+                    Holdings = new Dictionary<string, NativeCraftingHolding> { ["cut"] = new("cut", _cutDefinition, 2) },
                     ExistingItems = [] };
                 break;
             case "unknown-meal": _evidence.MealKnown = false; break;
@@ -395,22 +465,34 @@ public sealed class NativeWildCookingTests : IDisposable
         public bool MealKnown { get; set; } = true;
         public bool Destination { get; set; } = true;
         public bool Derivation { get; set; } = true;
+        public bool AssistanceAuthorized { get; set; } = true;
+        public int WindowParticipants { get; private set; }
+        public List<string> ObservedAssistants { get; } = [];
         public NativeWildCookingCut? Cut(NativeCraftingScope scope, NativeCraftingVerifiedInput selection) =>
             new(WrongSource ? "other-cut" : "cut", Receipt, "cut-holding-proof", Eligible);
         public bool? Window(NativeCraftingScope scope, NativeCraftingVerifiedInput input,
-            NativeWildCookingWindow window, IReadOnlyList<NativeCraftingParticipant> participants) => true;
+            NativeWildCookingWindow window, IReadOnlyList<NativeCraftingParticipant> participants)
+        {
+            WindowParticipants = participants.Count;
+            return true;
+        }
         public bool? Check(NativeCraftingScope scope, NativeWildCookingCut cut,
             NativeCraftingVerifiedInput input, NativeWildCookingRoll roll, int baseDc,
             NativeWildCookingWindowContext context, NativeCraftingParticipant performer,
-            IReadOnlyList<NativeCraftingParticipant> assistants) => baseDc == 12 && roll.Dc == baseDc;
+            IReadOnlyList<NativeCraftingParticipant> assistants)
+        {
+            ObservedAssistants.AddRange(assistants.Select(a => a.CharacterId));
+            return baseDc == 12 && roll.Dc == baseDc && (assistants.Count == 0 || AssistanceAuthorized);
+        }
         public NativeWildCookingMealDefinition? Meal(NativeCraftingScope scope, NativeWildCookingCut cut,
             NativeWildCookingOutcome outcome, string batchId) => MealKnown
-            ? new(Ref("item.monster-meal"),
-                Ref("property.meal-quality"), Ref("property.meal-source"),
-                [new("portion-first", Ref("property.individual"), batchId,
+            && NativeWildCookingCatalog.Meal(scope.Catalog) is { } native
+            ? native with {
+                OtherProperties = [new("portion-first", Ref("property.individual"), batchId,
                     JsonSerializer.SerializeToElement(new Dictionary<string, object> {
                         ["$mealPortionIndex"] = 0, ["value"] = new { fixture = true } }))],
-                [new("wild-cut-use", "cut-attribute", "meal", "derived-cut-attribute", Ref("property.cut-attribute"))]) : null;
+                Derivations = [new("wild-cut-use", "cut-attribute", "meal", "derived-cut-attribute", Ref("property.cut-attribute"))]
+            } : null;
         public bool? MealDefinitionEligible(NativeCraftingScope scope, NativeWildCookingCut cut,
             NativeWildCookingOutcome outcome, NativeCraftingReference definition) => true;
         public bool? MetadataApplicable(NativeCraftingScope scope, NativeWildCookingCut cut,
