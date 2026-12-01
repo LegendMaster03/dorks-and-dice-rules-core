@@ -55,7 +55,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
 
     private void Select(long quantity = 2, string eventId = "allocation-event",
         NativeCraftingInputOrigin origin = NativeCraftingInputOrigin.VerifiedChoice,
-        NativeCraftingRequest? request = null)
+        NativeCraftingRequest? request = null, long retained = 0)
     {
         var pending = Resolve(request);
         Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
@@ -66,7 +66,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         _authority.Context = _authority.Context with { Inputs = [
             new("root", NativeManufacturingProcedure.SelectionKey, "selection-proof", origin,
                 NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
-                    new("ore", "selected-ore", "ore", quantity)
+                    new("ore", "selected-ore", "ore", quantity, RetainedQuantity: retained)
                 }), OccurrenceId: input.OccurrenceId, EventId: eventId, Context: input.Binding!.Context)
         ] };
     }
@@ -576,6 +576,85 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         var result = Resolve();
         Assert.Equal(expected, result.Status);
         if (mode != "verified") Assert.Empty(result.Resources);
+    }
+
+    [Fact]
+    public void RetainedCompositionAndCapturedDynamicCreatorValuesUseExistingProperties()
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 2, new(Definitions: [Ref("material")]), RetainedQuantity: 1)
+        });
+        var creatorParameters = new Dictionary<string, JsonElement> {
+            ["competency"] = JsonSerializer.SerializeToElement("competency.smithing")
+        };
+        var dynamic = new NativeCraftingRecipePropertyDefinition("dynamic-level", Ref("property.dynamic"),
+            new("creator-competency-level", creatorParameters), Dynamic: true);
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("finished", Ref("product"), 1, NativeCraftingProductKind.Final, [
+                new("composition", Ref("property.composition"), new("retained-composition",
+                    new Dictionary<string, JsonElement> { ["requirements"] = JsonSerializer.SerializeToElement(new[] { "ore" }) })),
+                new("captured-level", Ref("property.captured"), new("creator-competency-level", creatorParameters)),
+                dynamic
+            ])
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        Select(2, retained: 1);
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        var debit = Assert.Single(result.Resources);
+        Assert.Equal(2L, debit.ConsumedQuantity);
+        Assert.Equal(1L, debit.RetainedQuantity);
+        var product = Assert.Single(result.Products);
+        var composition = product.Properties.Single(p => p.PropertyId == "composition");
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeManufacturingRetainedMaterial[]>(
+            composition.Value!.Value, out var entries));
+        var retained = Assert.Single(entries!);
+        Assert.Equal(debit.UseId, retained.UseId);
+        Assert.Equal("ore", retained.MaterialId);
+        Assert.Equal(1L, retained.Quantity);
+        Assert.Equal(Ref("material"), retained.Definition);
+        Assert.Null(retained.FactsEvidenceId);
+        Assert.Equal(2, product.Properties.Single(p => p.PropertyId == "captured-level").Value!.Value.GetInt32());
+        var dynamicProperty = product.Properties.Single(p => p.PropertyId == dynamic.Id);
+        var actor = _authority.Context.Participants["character"];
+        Assert.Equal(2, NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
+            _catalog, dynamicProperty, dynamic, Ref("recipe"), actor)!.Value.GetInt32());
+        var advanced = actor with { StateRevision = actor.StateRevision + 1,
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(4, false) } };
+        Assert.Equal(4, NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
+            _catalog, dynamicProperty, dynamic, Ref("recipe"), advanced)!.Value.GetInt32());
+        Assert.Null(NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
+            _catalog, dynamicProperty, dynamic, Ref("recipe"), advanced with { CharacterId = "impostor" }));
+    }
+
+    [Fact]
+    public void UnassignedRetainedQuantityIsNotSilentlyLost()
+    {
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+            new("ore", 2, new(Definitions: [Ref("material")]), RetainedQuantity: 1)
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Resolve().Status);
+    }
+
+    [Fact]
+    public void OutcomeDerivedPropertyUsesActualCheckMargin()
+    {
+        CheckedRecipe(20);
+        var values = _authority.Recipe.Parameters.ToDictionary(p => p.Key, p => p.Value);
+        values["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+            new("finished", Ref("product"), 1, NativeCraftingProductKind.Final, [
+                new("margin", Ref("property.margin"), new("outcome-margin"))
+            ])
+        });
+        _authority.Recipe = _authority.Recipe with { Parameters = values };
+        Select();
+        Supply(Resolve(), "manufacturing-check", NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)), "check");
+        var result = Resolve();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, result.Status);
+        Assert.Equal(0L, Assert.Single(Assert.Single(result.Products).Properties).Value!.Value.GetInt64());
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
