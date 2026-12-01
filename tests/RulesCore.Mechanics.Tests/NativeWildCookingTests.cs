@@ -68,9 +68,10 @@ public sealed class NativeWildCookingTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, "standard-monster-meal", "Standard")]
-    [InlineData(20, "enhanced-monster-meal", "Enhanced")]
-    public void RecipeFreeNativeExecutionUsesSelectedAbilitiesAndSharedMealBatch(int lastDie, string result, string quality)
+    [InlineData(1, "standard-monster-meal", NativeWildCookingQuality.Standard, 2)]
+    [InlineData(20, "enhanced-monster-meal", NativeWildCookingQuality.Enhanced, 4)]
+    public void RecipeFreeNativeExecutionUsesSelectedAbilitiesAndSharedMealBatch(int lastDie, string result,
+        NativeWildCookingQuality quality, int successes)
     {
         _authority.Context = _authority.Context with { Inputs = Inputs(lastDie) };
         var plan = Run();
@@ -81,8 +82,17 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Equal(1L, Assert.Single(plan.Resources).ConsumedQuantity);
         var product = Assert.Single(plan.Products);
         Assert.Equal(3L, product.Quantity);
-        Assert.Equal(quality, product.Properties.Single(p => p.PropertyId == "quality").Value!.Value.GetString());
-        Assert.Equal("harvest-occurrence", product.Properties.Single(p => p.PropertyId == "source").SourceOccurrenceId);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingOutcome>(
+            product.Properties.Single(p => p.PropertyId == "wild-cooking-quality").Value!.Value, out var outcome));
+        Assert.Equal(new NativeWildCookingOutcome(successes, quality), outcome);
+        var originProperty = product.Properties.Single(p => p.PropertyId == "wild-cooking-source");
+        Assert.Equal("harvest-occurrence", originProperty.SourceOccurrenceId);
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingMealSource>(
+            originProperty.Value!.Value, out var origin));
+        Assert.Equal("creature.fixture", origin!.SourceCreatureId);
+        Assert.Equal(Ref("item.cut"), origin.CutDefinition);
+        Assert.Equal(NativeWildCookingCutQuality.Prime, origin.CutQuality);
+        Assert.Equal(3, origin.PortionEntitlement);
         Assert.Equal("fixture-attribute", product.Properties.Single(p => p.PropertyId == "derived-cut-attribute").Value!.Value.GetString());
         Assert.Empty(product.Quirks);
         var receipt = Assert.Single(product.ProductionReceipts!);
@@ -131,6 +141,9 @@ public sealed class NativeWildCookingTests : IDisposable
     [InlineData("duplicate-event")]
     [InlineData("prior-event")]
     [InlineData("wrong-performer")]
+    [InlineData("extra-check")]
+    [InlineData("alternative-ability-fails")]
+    [InlineData("insufficient-cut")]
     [InlineData("check-performer-assists")]
     [InlineData("missing-check")]
     [InlineData("unverified-roll")]
@@ -154,6 +167,17 @@ public sealed class NativeWildCookingTests : IDisposable
                 _authority.Context = _authority.Context with { PriorInputEventUses = [new(inputs[2].EventId!, true)] };
                 break;
             case "wrong-performer": inputs[3] = inputs[3] with { CharacterId = "outsider" }; break;
+            case "extra-check":
+                inputs = [.. inputs, Check("check-4", "cook", new("skill.athletics", "wisdom", NativeRollMode.Normal, 20, null, 12))];
+                break;
+            case "alternative-ability-fails":
+                inputs[3] = Check("check-2", "cook", new("skill.athletics", "intelligence", NativeRollMode.Normal, 11, null, 12));
+                break;
+            case "insufficient-cut":
+                _authority.Context = _authority.Context with {
+                    Holdings = new Dictionary<string, NativeCraftingHolding> { ["cut"] = new("cut", Ref("item.cut"), 0) },
+                    ExistingItems = [] };
+                break;
             case "check-performer-assists":
                 _authority.Context = _authority.Context with {
                     Roles = [new("cook", "cook"), new("assistant", "cook")],
@@ -236,13 +260,12 @@ public sealed class NativeWildCookingTests : IDisposable
             NativeWildCookingWindow window, IReadOnlyList<NativeCraftingParticipant> participants) => true;
         public bool? Check(NativeCraftingScope scope, NativeWildCookingCut cut,
             NativeCraftingVerifiedInput input, NativeWildCookingRoll roll, int baseDc,
-            NativeCraftingWindowContext context, NativeCraftingParticipant performer,
+            NativeWildCookingWindowContext context, NativeCraftingParticipant performer,
             IReadOnlyList<NativeCraftingParticipant> assistants) => baseDc == 12 && roll.Dc == baseDc;
         public NativeWildCookingMealDefinition? Meal(NativeCraftingScope scope, NativeWildCookingCut cut,
             NativeWildCookingOutcome outcome, string batchId) => MealKnown
             ? new(Ref("item.monster-meal"),
-                new("quality", Ref("property.meal-quality"), batchId, JsonSerializer.SerializeToElement(outcome.Quality.ToString())),
-                new("source", Ref("property.meal-source"), cut.SourceOccurrenceId, JsonSerializer.SerializeToElement(cut.SourceCreatureId)),
+                Ref("property.meal-quality"), Ref("property.meal-source"),
                 [new("portion-first", Ref("property.individual"), batchId,
                     JsonSerializer.SerializeToElement(new Dictionary<string, object> {
                         ["$mealPortionIndex"] = 0, ["value"] = new { fixture = true } }))],
