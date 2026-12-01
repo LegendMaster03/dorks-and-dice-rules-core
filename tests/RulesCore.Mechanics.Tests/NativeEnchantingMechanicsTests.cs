@@ -332,7 +332,9 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         var spell = Ref("spell.ritual");
         var stage = new NativeEnchantingStage("ritual", [], new(4, 4),
             [new("ritual-slot", "crafter", "spell-slot.1", 1, Spell: spell)],
-            new("skill.demo", 10, ["intelligence"]), RequireContinuousAttendance: true);
+            new("skill.demo", 10, ["intelligence"]), RequireContinuousAttendance: true,
+            PeriodMaterials: [new("fuel", 1, new(Definitions: [Ref("fuel")]))],
+            CompletionMaterials: [new("seal", 1, new(Definitions: [Ref("seal")]))]);
         var profile = new NativeEnchantingRecipeProfile(
             new("product", Ref("enchanted-item"), 1, NativeCraftingProductKind.Final),
             [], [], null, 0, 5, [], null, true, "pool", [], Stages: [stage]);
@@ -355,15 +357,24 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
         var authority = new HandlerAuthority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
             new Dictionary<string, NativeCraftingParticipant> { ["actor"] = participant },
-            new Dictionary<string, NativeCraftingHolding>(), new HashSet<Guid>(), [new("crafter", "actor")],
+            new Dictionary<string, NativeCraftingHolding> {
+                ["fuel"] = new("fuel", Ref("fuel"), 2), ["seal"] = new("seal", Ref("seal"), 1)
+            }, new HashSet<Guid>(), [new("crafter", "actor")],
             ActivityId: "enchanting-activity",
             ResourcePools: [new("actor", new("spell-slot.1", 3, 3, "long-rest", 1), "slots")]), recipe);
         var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([])]);
         NativeCraftingPlan Run(string period, long start, long end, string spellEvent, bool finish = false,
-            bool deny = false, bool failCheck = false)
+            bool deny = false, bool failCheck = false, bool omitSeal = false, bool earlySeal = false)
         {
+            var materials = new List<NativeCraftingMaterialAllocation>();
+            if (!finish)
+            {
+                materials.Add(new("fuel", "fuel-" + period, "fuel", 1));
+                if ((start == 2 && end == 4 && !omitSeal) || earlySeal)
+                    materials.Add(new("seal", "seal-" + period, "seal", 1));
+            }
             var op = new NativeEnchantingWorkOperation(period, finish ? null : "ritual", start, end,
-                finish ? [] : [new("ritual-slot", "slot-" + period, "actor", 1, spellEvent)]);
+                finish ? [] : [new("ritual-slot", "slot-" + period, "actor", 1, spellEvent)], materials);
             var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
                 Guid.NewGuid(), new("enchanting", recipeRef), "enchanting-activity", authority.Context.Activity?.Revision);
             authority.Context = authority.Context with {
@@ -378,6 +389,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             {
                 Assert.Empty(plan.Products);
                 Assert.Empty(plan.PoolChanges ?? []);
+                Assert.Empty(plan.Resources);
                 Assert.Empty(plan.ConsumedInputs ?? []);
                 Assert.Null(plan.NextActivity);
                 foreach (var input in plan.RequiredInputs)
@@ -411,17 +423,27 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
                 var change = (plan.PoolChanges ?? []).SingleOrDefault(p => p.Spend.ResourceId == pool.Resource.Id);
                 return change is null ? pool : pool with { Resource = pool.Resource with { Current = change.Change.Current } };
             }).ToArray();
+            var holdings = authority.Context.Holdings.ToDictionary(p => p.Key, p => p.Value);
+            foreach (var use in plan.Resources)
+                holdings[use.HoldingId] = holdings[use.HoldingId] with {
+                    AvailableQuantity = holdings[use.HoldingId].AvailableQuantity - use.ConsumedQuantity
+                };
             authority.Context = authority.Context with {
-                Activity = plan.NextActivity, ResourcePools = pools,
+                Activity = plan.NextActivity, ResourcePools = pools, Holdings = holdings,
                 CommittedOperations = authority.Context.CommittedOperations.Append(plan.Request.OperationId).ToHashSet(),
                 PriorInputEventUses = (authority.Context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray()
             };
         }
 
+        var earlySeal = Run("early-seal", 0, 2, "cast-early-seal", earlySeal: true);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, earlySeal.Status);
+        Assert.Empty(earlySeal.Resources);
+        Assert.Empty(earlySeal.PoolChanges ?? []);
         var first = Run("one", 0, 2, "cast-one");
         Assert.True(first.Status == NativeCraftingPlanStatus.Resolved, first.Outcome);
         Assert.Empty(first.Products);
         Assert.Equal(2, Assert.Single(first.PoolChanges!).Change.Current);
+        Assert.Equal("fuel", Assert.Single(first.Resources).HoldingId);
         Assert.Equal(NativeCraftingCompletionKind.Operation, Assert.Single(first.Invocations).Completion);
         Commit(first);
         Assert.Equal(NativeCraftingPlanStatus.AlreadyCommitted, framework.Resolve(first.Request).Status);
@@ -438,9 +460,12 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.Equal(NativeCraftingPlanStatus.Ineligible, failed.Status);
         var replay = Run("replay", 2, 4, "cast-one");
         Assert.Equal(NativeCraftingPlanStatus.Unresolved, replay.Status);
-        foreach (var rejected in new[] { early, overlap, gap, denied, failed, replay })
+        var missingSeal = Run("missing-seal", 2, 4, "cast-missing-seal", omitSeal: true);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, missingSeal.Status);
+        foreach (var rejected in new[] { early, overlap, gap, denied, failed, replay, missingSeal })
         {
             Assert.Empty(rejected.Products);
+            Assert.Empty(rejected.Resources);
             Assert.Empty(rejected.PoolChanges ?? []);
             Assert.Empty(rejected.ConsumedInputs ?? []);
             Assert.Null(rejected.NextActivity);
@@ -448,10 +473,12 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         var second = Run("two", 2, 4, "cast-two");
         Assert.True(second.Status == NativeCraftingPlanStatus.Resolved, second.Outcome);
         Assert.Equal(1, Assert.Single(second.PoolChanges!).Change.Current);
+        Assert.Equal(new[] { "fuel", "seal" }, second.Resources.Select(r => r.HoldingId).Order().ToArray());
         Assert.Equal(NativeCraftingCompletionKind.Stage, Assert.Single(second.Invocations).Completion);
         Assert.Contains(second.RequirementOutcomes!, r => r.RequirementId == "ritual-complete" && r.Satisfied == true);
         Assert.Empty(second.Products);
         Commit(second);
+        Assert.All(authority.Context.Holdings.Values, h => Assert.Equal(0L, h.AvailableQuantity));
         var finish = Run("finish", 0, 0, "", finish: true);
         Assert.True(finish.Status == NativeCraftingPlanStatus.Resolved, finish.Outcome);
         Assert.Equal("closed", finish.NextActivity!.Lifecycle);
@@ -585,6 +612,169 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
                 ActivityUpdate: new("closed", 1, System.Text.Json.JsonSerializer.SerializeToElement(new { })),
                 ReleaseItemChangeIds: scope.StagedItemChanges.Select(s => s.Change.ChangeId).ToArray(),
                 Completion: NativeCraftingCompletionKind.Activity);
+        }
+    }
+
+    [Fact]
+    public void PersistentEnchantingChildResumesFromVerifiedParentProgressAndPublishesOnlyAtRoot()
+    {
+        var childRef = Ref("child-recipe");
+        var parentRef = Ref("parent-recipe");
+        var profile = new NativeEnchantingRecipeProfile(
+            new("product", Ref("enchanted-product"), 1, NativeCraftingProductKind.Intermediate),
+            [], [], null, 0, 5, [], null, true, "pool", [],
+            Stages: [new("ritual", [], new(4, 4), [])]);
+        var selection = new NativeEnchantingSelection([], [], "strength", "tool-context");
+        var recipe = new NativeCraftingRecipe(childRef, "enchanting", [
+            new("finish", new("verified-capability", "ritual-complete", "crafter"),
+                Phase: NativeCraftingRequirementPhase.Completion)
+        ], new Dictionary<string, System.Text.Json.JsonElement> {
+            ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
+            ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selection)
+        });
+        var parentRecipe = new NativeCraftingRecipe(parentRef, "forging", [], new Dictionary<string, System.Text.Json.JsonElement>());
+        var actor = new NativeCraftingParticipant("actor", 1,
+            new(_catalog.RulesetId, _catalog.Fingerprint, new Dictionary<string, int>(), []),
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
+        var authority = new HandlerAuthority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
+            new Dictionary<string, NativeCraftingHolding>(), new HashSet<Guid>(), [new("crafter", "actor")],
+            ActivityId: "forge-activity"), recipe) { Parent = parentRecipe };
+        var framework = new NativeCraftingFramework(_catalog, authority, [new PersistentParentFixture(childRef), new NativeEnchantingProcedure([])]);
+        NativeCraftingPlan Run(string period, long start, long end, bool finish = false, bool publish = false)
+        {
+            var op = new NativeEnchantingWorkOperation(period, finish ? null : "ritual", start, end, []);
+            var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+                Guid.NewGuid(), new("forging", parentRef), "forge-activity", authority.Context.Activity?.Revision);
+            authority.Context = authority.Context with {
+                Inputs = [], Configuration = new Dictionary<string, System.Text.Json.JsonElement> {
+                    ["work"] = NativeCraftingRecipeDefinitionCodec.Encode(op),
+                    ["publish"] = System.Text.Json.JsonSerializer.SerializeToElement(publish)
+                }
+            };
+            var plan = framework.Resolve(request);
+            for (var i = 0; i < 10 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+            {
+                Assert.Empty(plan.Products);
+                Assert.Empty(plan.Resources);
+                Assert.Empty(plan.ItemChanges ?? []);
+                Assert.Null(plan.NextActivity);
+                foreach (var input in plan.RequiredInputs)
+                {
+                    var binding = input.Binding;
+                    var key = input.Key.Split('/').Last();
+                    var value = key == "enchanting-attendance"
+                        ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeAttendanceEvidence([new(start, end, true)]))
+                        : System.Text.Json.JsonSerializer.SerializeToElement(true);
+                    var n = authority.Context.Inputs?.Count ?? 0;
+                    authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
+                        .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "child", key,
+                            "proof-" + n, NativeCraftingInputOrigin.VerifiedEvent, value,
+                            binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                            input.OccurrenceId, request.OperationId.ToString("N") + "-event-" + n, binding?.Context)).ToArray() };
+                }
+                plan = framework.Resolve(request);
+            }
+            return plan;
+        }
+        void Commit(NativeCraftingPlan plan)
+        {
+            Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+            authority.Context = authority.Context with {
+                Activity = plan.NextActivity,
+                CommittedOperations = authority.Context.CommittedOperations.Append(plan.Request.OperationId).ToHashSet(),
+                PriorInputEventUses = (authority.Context.PriorInputEventUses ?? []).Concat(plan.InputEventUses ?? []).ToArray()
+            };
+        }
+        var first = Run("one", 0, 2);
+        Assert.True(first.Status == NativeCraftingPlanStatus.Resolved, first.Outcome);
+        Assert.Empty(first.Products);
+        Assert.Empty(first.NextActivity!.Intermediates);
+        Assert.Equal(2, first.NextActivity.Progress.GetProperty("parentLabor").GetInt64());
+        Commit(first);
+        var saved = authority.Context.Activity!;
+        // Missing child state cannot be treated as a fresh child when
+        // the Foundation initiation receipt already proves it started.
+        authority.Context = authority.Context with { Activity = saved with {
+            Progress = System.Text.Json.JsonSerializer.SerializeToElement(new { parentLabor = 2 })
+        }};
+        var reset = Run("reset", 2, 4);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, reset.Status);
+        Assert.Null(reset.NextActivity);
+        authority.Context = authority.Context with { Activity = saved };
+        var premature = Run("early", 0, 0, finish: true, publish: true);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, premature.Status);
+        var second = Run("two", 2, 4);
+        Assert.True(second.Status == NativeCraftingPlanStatus.Resolved, second.Outcome);
+        Assert.Empty(second.Products);
+        Assert.Equal(4, second.NextActivity!.Progress.GetProperty("parentLabor").GetInt64());
+        Assert.Equal(NativeCraftingCompletionKind.Stage, second.Invocations.Single(i => i.InvocationId == "child").Completion);
+        Commit(second);
+        var complete = Run("complete", 0, 0, finish: true);
+        Assert.True(complete.Status == NativeCraftingPlanStatus.Resolved, complete.Outcome);
+        Assert.Empty(complete.Products);
+        var stock = Assert.Single(complete.NextActivity!.Intermediates);
+        Assert.Equal("child", stock.InvocationId);
+        Assert.Equal(complete.Request.OperationId, Assert.Single(stock.Product.ProductionReceipts!).OperationId);
+        Assert.Equal(NativeCraftingCompletionKind.Invocation, complete.Invocations.Single(i => i.InvocationId == "child").Completion);
+        Commit(complete);
+        var again = Run("again", 0, 0, finish: true);
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, again.Status);
+        Assert.Empty(again.Products);
+        Assert.Null(again.NextActivity);
+        var release = Run("release", 0, 0, finish: true, publish: true);
+        Assert.True(release.Status == NativeCraftingPlanStatus.Resolved, release.Outcome);
+        var award = Assert.Single(release.Products);
+        Assert.Equal(stock.Product.ProductionReceipts, award.ProductionReceipts);
+        Assert.Equal(NativeCraftingProductKind.Final, award.Kind);
+        Assert.Empty(release.NextActivity!.Intermediates);
+        Assert.Equal("closed", release.NextActivity.Lifecycle);
+    }
+
+    // Synthetic root records its own concurrent work, exact returned child
+    // progress and explicit publication. No Forging gameplay is implemented.
+    private sealed class PersistentParentFixture(NativeCraftingReference recipe) : INativeCraftingProcedure
+    {
+        public NativeCraftingProcedureDescriptor Descriptor { get; } = new("forging", NativeCraftingSubsystem.Manufacturing,
+            new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Persistent },
+            new HashSet<string>(), new HashSet<string> { "work", "publish" }, new HashSet<string> { "crafter" },
+            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "enchanting" },
+            [new(null, "working"), new("working", "working"), new("working", "closed")],
+            CompletionLifecycleStates: new HashSet<string> { "closed" });
+        public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) => NativeCraftingExecutionKind.Persistent;
+        public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) => [];
+        public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
+            NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
+            NativeCraftingRequirementOccurrenceContext occurrence) => new(null);
+        public NativeCraftingStep Resolve(NativeCraftingScope scope)
+        {
+            NativeCraftingStep Stop() => new(NativeCraftingPlanStatus.Unresolved, "fixture-child-not-complete", [], [], []);
+            var parent = scope.Context.Activity?.Progress;
+            var labor = parent?.GetProperty("parentLabor").GetInt64() ?? 0L;
+            if (scope.Configuration is null || !scope.Configuration.TryGetValue("work", out var work) ||
+                !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingWorkOperation>(work, out var op)) return Stop();
+            if (scope.Configuration["publish"].GetBoolean())
+            {
+                if (scope.Intermediates.Count != 1) return Stop();
+                var stock = scope.Intermediates.Single();
+                return new(NativeCraftingPlanStatus.Resolved, "closed", [], [], [],
+                    ActivityUpdate: new("closed", 1, parent!.Value),
+                    IntermediateTransfers: [new("publish-child", stock.InvocationId, stock.Product.ProductId, 1, "finished")],
+                    Completion: NativeCraftingCompletionKind.Activity);
+            }
+            var result = scope.Invoke(new("child", new("enchanting", recipe),
+                new Dictionary<string, string> { ["spellcasting-capability"] = "forging" },
+                new Dictionary<string, System.Text.Json.JsonElement> { ["work"] = work }));
+            if (result.Status != NativeCraftingPlanStatus.Resolved) return result;
+            if (result.ComposedProgress is not { } progress) return Stop();
+            var next = System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object> {
+                ["parentLabor"] = labor + op!.End - op.Start,
+                [NativeEnchantingProcedure.EnchantingChildrenKey] = new Dictionary<string, System.Text.Json.JsonElement> {
+                    ["child"] = progress
+                }
+            });
+            return new(NativeCraftingPlanStatus.Resolved, "working", [], [], [],
+                ActivityUpdate: new("working", 1, next), Completion: NativeCraftingCompletionKind.Operation);
         }
     }
 
