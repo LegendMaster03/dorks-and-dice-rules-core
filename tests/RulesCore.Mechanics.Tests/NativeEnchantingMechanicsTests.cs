@@ -236,6 +236,95 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ActualHandlerReworksZeroQuirkProductUsingOriginalAllowanceWithoutFreshEssence()
+    {
+        var item = Ref("enchanted-product");
+        var essence = Ref("item.crafting-essence.robust");
+        var rule = new NativeCraftingQuirkRule(new(Ref("boon"), [Ref("boon-effect")]),
+            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "pool" }, Repeatable: true);
+        var character = new NativeCharacterRequest(_catalog.RulesetId, _catalog.Fingerprint, new Dictionary<string, int> { ["intelligence"] = 14 }, [],
+            Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) });
+        var participant = new NativeCraftingParticipant("actor", 1, character,
+            new Dictionary<string, NativeCompetencyTrainingState>(), "actor-evidence");
+        var context = new NativeCraftingVerifiedContext(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = participant },
+            new Dictionary<string, NativeCraftingHolding> { ["essence"] = new("essence", essence, 1) },
+            new HashSet<Guid>(), [new("crafter", "actor")]);
+        var product = new NativeCraftingRecipeProductDefinition("product", item, 1, NativeCraftingProductKind.Final);
+        var profile = new NativeEnchantingRecipeProfile(product,
+            [new("essence", 1, new(Definitions: [essence]))], [], "essence", 2, 5, [essence],
+            null, true, "pool", [rule.Definition.Reference]);
+        var selection = new NativeEnchantingSelection([new("essence", "consume", "essence", 1)], [],
+            "intelligence", "verified-context");
+        NativeCraftingRecipe Recipe(string id, NativeEnchantingRecipeProfile p, NativeEnchantingSelection selected) =>
+            new(Ref(id), "enchanting", [], new Dictionary<string, System.Text.Json.JsonElement> {
+                ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(p),
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(selected)
+            });
+        NativeCraftingPlan Run(HandlerAuthority authority, NativeCraftingRequest request)
+        {
+            var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([rule])]);
+            var plan = framework.Resolve(request);
+            for (var i = 0; i < 10 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+            {
+                Assert.Empty(plan.Products);
+                Assert.Empty(plan.ItemChanges ?? []);
+                Assert.Empty(plan.Resources);
+                foreach (var input in plan.RequiredInputs)
+                {
+                    var binding = input.Binding;
+                    Assert.NotEqual("verified-item-quirk-allowance", input.Kind);
+                    var value = input.Kind == "check"
+                        ? NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 20))
+                        : input.Key.Split('/').Last() == "quirk-roll"
+                            ? System.Text.Json.JsonSerializer.SerializeToElement(1)
+                            : System.Text.Json.JsonSerializer.SerializeToElement(true);
+                    var n = authority.Context.Inputs?.Count ?? 0;
+                    authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
+                        .Append(new NativeCraftingVerifiedInput(input.InvocationId ?? "root", input.Key.Split('/').Last(),
+                            "proof-" + n, NativeCraftingInputOrigin.VerifiedEvent, value,
+                            binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                            input.OccurrenceId, request.OperationId.ToString("N") + "-event-" + n, binding?.Context)).ToArray() };
+                }
+                plan = framework.Resolve(request);
+            }
+            return plan;
+        }
+        var creationRecipe = Recipe("create", profile, selection);
+        var createRequest = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1,
+            Guid.NewGuid(), new("enchanting", creationRecipe.Reference));
+        var creation = Run(new(context, creationRecipe), createRequest);
+        Assert.True(creation.Status == NativeCraftingPlanStatus.Resolved, creation.Outcome);
+        var created = Assert.Single(creation.Products);
+        Assert.Empty(created.Quirks);
+        Assert.Single(creation.Resources);
+        var original = Assert.Single(created.ProductionReceipts!);
+        Assert.Equal(2, original.EffectiveBoonAllowance);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<NativeCraftingProduct>(
+            System.Text.Json.JsonSerializer.Serialize(created))!;
+        var reworkRecipe = Recipe("rework", profile with {
+            Materials = [], EssenceRequirementId = null, MinimumPotency = 0, Essences = [],
+            Check = new("skill.demo", 11, ["intelligence"]), Checkless = false,
+            Transformation = new(NativeCraftingQuirkTransformation.Replace, item)
+        }, selection with { Materials = [], Target = new("target", 3, [], original.ReceiptId) });
+        var reworkAuthority = new HandlerAuthority(context with {
+            Holdings = new Dictionary<string, NativeCraftingHolding> { ["target"] = new("target", item, 1) },
+            ExistingItems = [new("target", 3, restored)],
+            CommittedOperations = new HashSet<Guid> { createRequest.OperationId }
+        }, reworkRecipe);
+        var request = createRequest with { OperationId = Guid.NewGuid(), Selection = new("enchanting", reworkRecipe.Reference) };
+        var reworked = Run(reworkAuthority, request);
+        Assert.True(reworked.Status == NativeCraftingPlanStatus.Resolved, reworked.Outcome);
+        Assert.Empty(reworked.Resources);
+        Assert.Empty(reworked.Products);
+        var result = Assert.Single(reworked.ItemChanges!).Result;
+        Assert.Equal(2, result.Quirks.Count);
+        Assert.All(result.Quirks, q => Assert.Equal(original.ReceiptId, NativeCraftingProvenance.OriginalAllowanceFor(result, q)));
+        Assert.Equal(original.ReceiptId, Assert.Single(result.ApplicableAllowanceReceiptIds!));
+        Assert.Equal(2, result.ProductionReceipts!.Count);
+    }
+
     private sealed class HandlerAuthority(NativeCraftingVerifiedContext context, NativeCraftingRecipe recipe)
         : INativeCraftingAuthority
     {
