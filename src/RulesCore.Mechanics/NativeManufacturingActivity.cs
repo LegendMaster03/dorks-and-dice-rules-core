@@ -122,7 +122,7 @@ internal static class NativeManufacturingActivity
             parsed is null || !ValidComposedState(parsed) ||
             parsed.ActivityId != scope.Context.ActivityId || parsed.InvocationId != scope.Invocation.Id ||
             parsed.Recipe != scope.Recipe?.Reference || parsed.Fingerprint != scope.Context.Fingerprint ||
-            parsed.RootRevision > (scope.Context.Activity?.Revision ?? -1) ||
+            parsed.RootRevision != (scope.Context.Activity?.Revision ?? -1) ||
             parsed.Lifecycle is "completed" or "failed" ||
             parsed.Lifecycle == "new" && (scope.CommittedRequirements.Count != 0 ||
                 scope.Intermediates.Any(i => i.InvocationId == scope.Invocation.Id)))
