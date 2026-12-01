@@ -401,6 +401,16 @@ public static class NativeCraftingQuirks
             Enqueue(NativeCraftingQuirkKind.Boon, selected.AdditionalBoons, ancestry);
             Enqueue(NativeCraftingQuirkKind.Flaw, selected.AdditionalFlaws, ancestry);
         }
+        // Selection eligibility must still hold on the completed generated
+        // projection. Later choices cannot invalidate an earlier newly
+        // generated occurrence. Do not reapply historical selection gates to
+        // unrelated existing effects, and never reroll an invalid projection.
+        var finalProjection = product with { Quirks = existing.ToArray() };
+        var originalIds = product.Quirks.Select(occurrence => occurrence.OccurrenceId).ToHashSet(StringComparer.Ordinal);
+        if (existing.Any(occurrence => !originalIds.Contains(occurrence.OccurrenceId) &&
+            !NativeCraftingDestinationEligibility.QuirkPropertiesEligible(
+                byReference[occurrence.Definition], occurrence, finalProjection)))
+            return Fail("generated-quirk-final-property-ineligible");
         var projected = NativeCraftingProvenance.Record(scope, product, existing, policy, attemptId,
             potency, boonLimit, originalAllowanceReceiptId, establishAllowance);
         if (projected is null) return Fail("production-provenance-unresolved");

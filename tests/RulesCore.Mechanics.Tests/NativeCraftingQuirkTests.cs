@@ -432,6 +432,55 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LaterGeneratedQuirkMustNotInvalidateEarlierPropertyEligibility(bool conflicts)
+    {
+        var first = Rule("a") with {
+            ForbiddenProperties = new HashSet<NativeCraftingReference> {
+                Ref(conflicts ? "effect-b" : "unrelated-effect")
+            }
+        };
+        var second = Rule("b");
+        var plan = Supply(ResolveProduct(Product(), new(9, 2, 0, false), Policy(), [first, second]),
+            (NativeCraftingInputOrigin.VerifiedEvent, 1), (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        Assert.Equal(conflicts ? NativeCraftingPlanStatus.Unresolved : NativeCraftingPlanStatus.Resolved, plan.Status);
+        if (conflicts)
+        {
+            Assert.Equal("generated-quirk-final-property-ineligible", plan.Outcome);
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+        }
+        else Assert.Equal(2, Assert.Single(plan.Products).Quirks.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void QuirkOnlyReplacementCannotInvalidatePreviouslyEligibleRetainedOccurrence(bool dependsOnRemoved)
+    {
+        var removed = Rule("physical");
+        var retained = Rule("magic") with {
+            RequiredProperties = new HashSet<NativeCraftingReference> {
+                Ref(dependsOnRemoved ? "effect-physical" : "inherent-property")
+            }
+        };
+        SaveItem(Product() with { Properties = [Material()],
+            Quirks = [Occurrence(removed, "manufacturing", "removed"), Occurrence(retained, "enchanting", "retained")] });
+        var plan = Run(Rework("manufacturing", [removed, retained], new HashSet<string> { "removed" },
+            new(0, 0, 0, false)));
+        Assert.Equal(dependsOnRemoved ? NativeCraftingPlanStatus.Unresolved : NativeCraftingPlanStatus.Resolved, plan.Status);
+        if (dependsOnRemoved)
+        {
+            Assert.Equal("transformation-destination-quirk-ineligible", plan.Outcome);
+            Assert.Empty(plan.ItemChanges ?? []);
+            Assert.Empty(plan.Resources);
+        }
+        else Assert.Equal("retained", Assert.Single(Assert.Single(plan.ItemChanges!).Result.Quirks).OccurrenceId);
+    }
+
     [Fact]
     public void DuplicateEventInOneResolutionIsRejected()
     {

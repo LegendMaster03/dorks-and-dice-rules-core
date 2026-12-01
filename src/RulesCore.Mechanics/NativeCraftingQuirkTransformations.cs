@@ -198,7 +198,14 @@ public static class NativeCraftingQuirkReworking
             return new(result.Status, result.Reason, null, result.RequiredInputs, result.Catastrophic);
         if (result.Product.Quirks.Any(q => replaceOccurrences.Contains(q.OccurrenceId)))
             return Fail("reused-quirk-occurrence");
-        if (ordinaryChanged && result.Product.Quirks.Any(q =>
+        // Ordinary changes and replaced/generated quirk effects can both
+        // invalidate retained occurrences. Reject newly introduced property
+        // conflicts, without reinterpreting unrelated historical eligibility.
+        var originalById = original.Quirks.ToDictionary(q => q.OccurrenceId, StringComparer.Ordinal);
+        if (result.Product.Quirks.Any(q =>
+            originalById.TryGetValue(q.OccurrenceId, out var priorOccurrence) &&
+            (ordinaryChanged || NativeCraftingDestinationEligibility.QuirkPropertiesEligible(
+                exactRules[q.Definition], priorOccurrence, original)) &&
             !NativeCraftingDestinationEligibility.QuirkPropertiesEligible(exactRules[q.Definition], q, result.Product)))
             return Fail("transformation-destination-quirk-ineligible");
         return new(NativeCraftingPlanStatus.Resolved, result.Reason,
