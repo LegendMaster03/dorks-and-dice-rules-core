@@ -73,30 +73,8 @@ public static class NativeEnchantingChecks
 {
     public static int? Total(NativeCatalogSnapshot catalog, NativeCraftingParticipant participant,
         string skillId, string authorizedAbility, NativeRollMode mode,
-        int first, int? second = null, int authorizedAdditionalModifier = 0)
-    {
-        if (!NativeCraftingQuirks.Id(skillId) ||
-            authorizedAbility is not ("strength" or "dexterity" or "constitution" or
-                "intelligence" or "wisdom" or "charisma") ||
-            !catalog.TryGetById(skillId, out var skill) || skill?.Category != "skill" ||
-            skill.Definition.TryGetProperty("childSkills", out _) ||
-            participant.Character.Skills is null ||
-            !participant.Character.Skills.TryGetValue(skillId, out var existing) || existing is null)
-            return null;
-
-        // Keep native Skill composition (earned proficiency, fixed modifiers,
-        // ability allocations and unresolved states) rather than recalculating it.
-        // Override only this check's governing ability on an ephemeral request.
-        var skills = new Dictionary<string, NativeSkillTraining>(participant.Character.Skills,
-            StringComparer.Ordinal) { [skillId] = existing with { Ability = authorizedAbility } };
-        var projection = new NativeCharacterProjector(catalog).Project(participant.Character with { Skills = skills });
-        if (projection.Status == "invalid" ||
-            !projection.Values.TryGetValue(skillId + ".total", out var modifier) ||
-            modifier.Status != "resolved" || modifier.Value is not int bonus)
-            return null;
-        var roll = NativeRolls.Resolve(mode, first, second);
-        if (roll.Status != "resolved" || roll.Selected is not int selected) return null;
-        var total = (long)selected + bonus + authorizedAdditionalModifier;
-        return total is >= int.MinValue and <= int.MaxValue ? (int)total : null;
-    }
+        int first, int? second = null, int authorizedAdditionalModifier = 0) =>
+        NativeCraftingCheckArithmetic.Skill(catalog, participant, skillId, authorizedAbility, mode,
+            first, second, authorizedAdditionalModifier, requireTrainingEntry: true,
+            strictProjection: false)?.Total;
 }

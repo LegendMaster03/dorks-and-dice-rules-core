@@ -59,6 +59,19 @@ public static class NativeMealPortions
         return new(shared.ToArray(), individual.ToArray());
     }
 
+    // Called only after validating the complete batch. Preserve the encoded
+    // values and attribution while limiting eligibility to the applicable scope.
+    internal static NativeCraftingProduct EligibilityProjection(NativeCraftingProduct product,
+        NativeCraftingProperty property)
+    {
+        int? portion = property.Value is { } value && HasPortionScope(value)
+            ? value.GetProperty(ScopeKey).GetInt32() : null;
+        return product with { Properties = product.Properties.Where(p =>
+            p.PropertyId != property.PropertyId &&
+            (p.Value is not { } candidate || !HasPortionScope(candidate) ||
+                (portion is int index && candidate.GetProperty(ScopeKey).GetInt32() == index))).ToArray() };
+    }
+
     public static NativeMealPortionRange? Initial(NativeCraftingProduct batch) =>
         ValidBatch(batch) ? new(batch.ProductId, batch.Definition, 0, batch.Quantity) : null;
 

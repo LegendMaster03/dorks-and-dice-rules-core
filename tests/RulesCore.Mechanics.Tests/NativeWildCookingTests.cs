@@ -70,7 +70,7 @@ public sealed class NativeWildCookingTests : IDisposable
         _cutAuthority = new(new(new(Ref("creature.fixture"), "creature-occurrence", ["creature-type.plant"], "Large",
             2, Start.AddMinutes(-20), Facts: new("5", ["piercing", "acid"],
                 [new(NativeHarvestedCharacteristicKind.Movement, "climb", 30),
-                    new(NativeHarvestedCharacteristicKind.Resistance, "acid")])), actor, _cutDefinition, "harvest-occurrence",
+                    new(NativeHarvestedCharacteristicKind.Resistance, "acid", 25)])), actor, _cutDefinition, "harvest-occurrence",
             Start.AddMinutes(-15), Start.AddMinutes(-5),
             new("harvest-check", "skill.nature", "wisdom", NativeRollMode.Normal, 12),
             "harvest-proof", true, true, false));
@@ -290,19 +290,14 @@ public sealed class NativeWildCookingTests : IDisposable
         }
         Assert.Null(NativeWildCookingCatalog.TypeBenefit(catalog, "plant"));
         Assert.Equal(0, catalog.Search("item-property.monster-meal-type-", "item-property").Total);
-        var ankheg = new NativeCraftingReference("monster.ankheg", catalog.RulesetId, catalog.Fingerprint);
-        var baseFacts = NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg);
-        Assert.NotNull(baseFacts);
-        Assert.Equal("2", baseFacts.ChallengeRating);
-        Assert.Contains(new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Movement, "walk", 30),
-            baseFacts.Characteristics!);
-        Assert.Contains(new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Movement, "burrow", 10),
-            baseFacts.Characteristics!);
-        Assert.Null(baseFacts.DamageTypes);
-        Assert.Null(baseFacts.HitDieSides);
-        Assert.Equal(2, baseFacts.ConstitutionModifier);
-        Assert.All(baseFacts.Characteristics!, c => Assert.Equal(NativeHarvestedCharacteristicKind.Movement, c.Kind));
-        Assert.Null(NativeHarvestingCutFacts.FromNativeDefinition(catalog, ankheg with { Revision = "stale" }));
+        var baseProjection = new NativeCreatureProjector(catalog).Project("monster.ankheg");
+        Assert.Equal("partial", baseProjection.Status);
+        Assert.Equal("2", baseProjection.ChallengeRating);
+        Assert.Equal(30, baseProjection.Values["movement.walk"].Value);
+        Assert.Equal(10, baseProjection.Values["movement.burrow"].Value);
+        Assert.Equal(2, baseProjection.Values["ability.constitution.modifier"].Value);
+        // No automatic conversion from this partial stat-block projection to
+        // an authenticated, complete effective creature occurrence snapshot.
         var inventory = NativeInventoryResolver.Project(catalog, [
             new("cut", cut.DefinitionId, 1, true, false, false),
             new("meal", meal.Definition.DefinitionId, 3, true, false, false)
@@ -350,6 +345,36 @@ public sealed class NativeWildCookingTests : IDisposable
         Assert.Equal(NativeWildCookingCatalog.TypeBenefit(_catalog, type), selected.CreatureType);
         Assert.Equal(type == "creature-type.beast" ? new NativeWildCookingBeastBenefit(2, 10, 3) : null,
             selected.BeastTemporaryHitPoints);
+    }
+
+    [Fact]
+    public void PrimeMealPreservesActualNativeResistancePercentage()
+    {
+        var chosen = new NativeHarvestedCharacteristic(NativeHarvestedCharacteristicKind.Resistance, "acid", 25);
+        _evidence.Choices = new(["creature-type.plant"], "acid", chosen);
+        var meal = Assert.Single(Run().Products);
+        var property = Assert.Single(meal.Properties.Where(p => p.PropertyId == "wild-cooking-benefits"));
+        Assert.True(NativeCraftingRecipeDefinitionCodec.TryRead<NativeWildCookingMealBenefits>(
+            property.Value!.Value, out var benefits));
+        Assert.Equal(chosen, benefits!.PrimeBenefit!.Characteristic);
+        _evidence.Choices = new(["creature-type.plant"], "acid", chosen with { Value = 50 });
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved, Run().Status);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void ResistanceSnapshotCannotDiscardOrInventMagnitude(int? magnitude)
+    {
+        var context = _cutAuthority.Context;
+        _cutAuthority.Context = context with { Source = context.Source with {
+            Facts = context.Source.Facts! with { Characteristics = [
+                new(NativeHarvestedCharacteristicKind.Resistance, "acid", magnitude)
+            ] }
+        } };
+        Assert.Equal(NativeCraftingPlanStatus.Unresolved,
+            NativeHarvestingCuts.Resolve(_catalog, _cutRequest, _cutAuthority).Status);
     }
 
     [Fact]
@@ -636,6 +661,92 @@ public sealed class NativeWildCookingTests : IDisposable
     }
 
     [Fact]
+    public void CheckEvidenceMustMatchTheExactCutAndWorkContext()
+    {
+        var inputs = Inputs();
+        inputs[2] = inputs[2] with { Context = new(MechanicalContext: JsonSerializer.SerializeToElement(
+            new { procedure = NativeWildCookingProcedure.ProcedureId, cutOccurrenceId = "other" })) };
+        _authority.Context = _authority.Context with { Inputs = inputs };
+        var plan = Run();
+        Assert.NotEqual(NativeCraftingPlanStatus.Resolved, plan.Status);
+        Assert.Empty(plan.Products);
+        Assert.Empty(plan.Resources);
+    }
+
+    [Fact]
+    public void SharedCheckArithmeticPreservesCallerQualificationAndSelectedDie()
+    {
+        var actor = _authority.Context.Participants["cook"];
+        var recipe = NativeRecipeCookingChecks.Total(_catalog, actor, "strength",
+            new(NativeRollMode.Advantage, 4, 8));
+        var common = NativeCraftingCheckArithmetic.Competency(_catalog, actor, "competency.cooking",
+            "strength", NativeRollMode.Advantage, 4, 8);
+        Assert.NotNull(common);
+        Assert.Equal(8, common.Value.SelectedDie);
+        Assert.Equal(12, common.Value.Total);
+        Assert.Equal(recipe, common.Value.Total);
+        var untrained = NativeCraftingCheckArithmetic.Skill(_catalog, actor, "skill.athletics",
+            "wisdom", NativeRollMode.Normal, 11);
+        Assert.Equal(12, untrained!.Value.Total);
+        Assert.Null(NativeEnchantingChecks.Total(_catalog, actor, "skill.athletics",
+            "wisdom", NativeRollMode.Normal, 11));
+    }
+
+    [Fact]
+    public void OrdinaryProductionHistoryDoesNotRequireQualityDisposition()
+    {
+        var meal = Assert.Single(Run().Products);
+        Assert.NotEmpty(meal.ProductionReceipts!);
+        Assert.Empty(meal.Quirks);
+        var plan = new NativeCraftingMaterialPlan(NativeCraftingPlanStatus.Resolved,
+            [new("use", "holding", 1, 0)], [],
+            [new(new("ingredient", "use", "holding", 1), meal.Definition, false, meal, null)]);
+        Assert.True(NativeCraftingMaterialDisposition.AuthorizeConsumption(plan,
+            _ => throw new InvalidOperationException("Ordinary history is not live quality."),
+            _ => throw new InvalidOperationException("Ordinary history does not need a disposition.")));
+    }
+
+    [Fact]
+    public void IndividualPortionMetadataNeverQualifiesTheSharedBatch()
+    {
+        _evidence.RequireScopedDestinations = true;
+        var item = Assert.Single(_authority.Context.ExistingItems!);
+        _authority.Context = _authority.Context with { ExistingItems = [item with {
+            Product = item.Product with { Properties = [.. item.Product.Properties,
+                new("source-portion", Ref("property.source-portion"), item.Product.ProductId,
+                    JsonSerializer.SerializeToElement(new Dictionary<string, object> {
+                        ["$mealPortionIndex"] = 0, ["value"] = new { fixture = true }
+                    }))] }
+        }] };
+        var plan = Run();
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, plan.Status);
+        var meal = Assert.Single(plan.Products);
+        Assert.NotEmpty(NativeMealPortions.PropertiesFor(meal, 0)!.Individual);
+        Assert.Empty(NativeMealPortions.PropertiesFor(meal, 1)!.Individual);
+        Assert.DoesNotContain(NativeCookingProduction.SharedProjection(meal).Properties,
+            p => p.PropertyId == "portion-first");
+    }
+
+    [Fact]
+    public void IndividualSourcePropertyCannotBecomeBatchWideDerivedProperty()
+    {
+        var item = Assert.Single(_authority.Context.ExistingItems!);
+        var source = item.Product;
+        var property = Assert.Single(source.Properties);
+        _authority.Context = _authority.Context with { ExistingItems = [item with {
+            Product = source with { Properties = [property with {
+                Value = JsonSerializer.SerializeToElement(new Dictionary<string, object> {
+                    ["$mealPortionIndex"] = 0, ["value"] = new { fixture = true }
+                })
+            }] }
+        }] };
+        var plan = Run();
+        Assert.NotEqual(NativeCraftingPlanStatus.Resolved, plan.Status);
+        Assert.Empty(plan.Products);
+        Assert.Empty(plan.Resources);
+    }
+
+    [Fact]
     public void CommittedOperationCannotPublishAnotherBatch()
     {
         Assert.Equal(NativeCraftingPlanStatus.Resolved, Run().Status);
@@ -660,7 +771,12 @@ public sealed class NativeWildCookingTests : IDisposable
         Check("check-3", "cook", new("skill.survival", "intelligence", NativeRollMode.Normal, lastDie, null, 12))];
     private static NativeCraftingVerifiedInput Check(string key, string actor, NativeWildCookingRoll roll) =>
         new("root", "wild-check", "proof-" + key, NativeCraftingInputOrigin.VerifiedEvent,
-            NativeCraftingRecipeDefinitionCodec.Encode(roll), "cook", actor, key, key, "event-" + key);
+            NativeCraftingRecipeDefinitionCodec.Encode(roll), "cook", actor, key, key, "event-" + key,
+            new(MechanicalContext: JsonSerializer.SerializeToElement(new {
+                procedure = NativeWildCookingProcedure.ProcedureId, cutHoldingId = "cut",
+                cutOccurrenceId = "harvest-occurrence", baseDc = 12, check = key,
+                windowEventId = "window", windowStart = Start, windowEnd = Start.AddHours(1)
+            })));
     private static NativeCraftingContributionAssignment[] Contributions(string secondActor = "cook") =>
         [new("root", "check-1", "cook", "cook", "contribution-1"),
             new("root", "check-2", "cook", secondActor, "contribution-2"),
@@ -690,6 +806,7 @@ public sealed class NativeWildCookingTests : IDisposable
         public bool AssistanceAuthorized { get; set; } = true;
         public NativeWildCookingBenefitChoices? Choices { get; set; }
         public bool DuplicateBenefit { get; set; }
+        public bool RequireScopedDestinations { get; set; }
         public string? InvalidDefinition { get; set; }
         public int WindowParticipants { get; private set; }
         public List<string> ObservedAssistants { get; } = [];
@@ -734,11 +851,16 @@ public sealed class NativeWildCookingTests : IDisposable
         public bool? MetadataApplicable(NativeCraftingScope scope, NativeWildCookingCut cut,
             NativeWildCookingOutcome outcome, NativeCraftingProperty property) => true;
         public bool? DestinationEligible(NativeCraftingScope scope, NativeCraftingProperty property,
-            NativeCraftingProduct destination) => Destination;
+            NativeCraftingProduct destination) => Destination &&
+                (!RequireScopedDestinations || !destination.Properties.Any(p => p.PropertyId == "portion-first"));
         public bool? SourceApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property) => true;
+            NativeCraftingProperty property) => !RequireScopedDestinations ||
+                source.Product?.Properties.Any(p => p.PropertyId == "source-portion") != true;
         public bool? DerivationAuthorized(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property, NativeCraftingProduct destination) => Derivation;
+            NativeCraftingProperty property, NativeCraftingProduct destination) => Derivation &&
+                (!RequireScopedDestinations ||
+                    (!destination.Properties.Any(p => p.PropertyId == "portion-first") &&
+                        source.Product?.Properties.Any(p => p.PropertyId == "source-portion") != true));
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
