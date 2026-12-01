@@ -1955,6 +1955,9 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     [InlineData("resume-transfer", NativeCraftingPlanStatus.Resolved)]
     [InlineData("failure-transfer", NativeCraftingPlanStatus.Resolved)]
     [InlineData("partial-batch", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("partial-quirk-batch", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("partial-allowance-batch", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("mixed-quirk-batch", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("consume", NativeCraftingPlanStatus.Resolved)]
     [InlineData("mixed", NativeCraftingPlanStatus.Resolved)]
     [InlineData("terminal-stranded", NativeCraftingPlanStatus.Unresolved)]
@@ -1970,17 +1973,33 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     {
         var immediate = scenario.StartsWith("immediate", StringComparison.Ordinal);
         var resume = scenario is "resume-transfer" or "failure-transfer";
-        var transfer = scenario is "immediate-transfer" or "resume-transfer" or "failure-transfer" or "partial-batch" or "mixed" or "duplicate-transfer" or "overdraw";
-        var batch = scenario == "partial-batch";
+        var transfer = scenario is "immediate-transfer" or "resume-transfer" or "failure-transfer" or "partial-batch" or "partial-quirk-batch" or "partial-allowance-batch" or "mixed" or "mixed-quirk-batch" or "duplicate-transfer" or "overdraw";
+        var batch = scenario is "partial-batch" or "partial-quirk-batch" or "partial-allowance-batch";
         Recipe("root-recipe", "forging", scenario == "failure-transfer" ?
             [new("finish-check", new("technique", "default", "crafter"), Phase: NativeCraftingRequirementPhase.Completion)] : []);
         Recipe("child-recipe", "enchanting");
         var blank = Product("blank", NativeCraftingProductKind.Intermediate) with { Quantity = 3,
             Properties = [new("quality", Ref("effect"), "child")],
-            Quirks = [new("quirk-occurrence", Ref("quirk"), "check", "child", [])] };
-        var child = Procedure("enchanting", NativeCraftingSubsystem.Enchanting, _ =>
-            Done([new("child-cost", "ore", 1)], [blank]) with {
-                IntermediateTransfers = scenario == "child-transfer" ? [new("child-release", "child", "blank", 3, "award")] : null });
+            Quirks = scenario is "partial-batch" or "mixed" or "partial-allowance-batch" ? [] :
+                [new("quirk-occurrence", Ref("quirk"), "check", "child", [])] };
+        var child = Procedure("enchanting", NativeCraftingSubsystem.Enchanting, scope =>
+        {
+            var output = blank;
+            if (scenario == "partial-allowance-batch")
+            {
+                var potency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "ore", 1),
+                    1, [new(0, 0), new(1, 1)])!;
+                var recorded = NativeCraftingQuirks.Resolve(scope, blank, NativeCraftingOutcomes.Checkless(),
+                    new("fixture-policy", "enchanting", "pool", 1, 1), [],
+                    "attempt", "unused-roll", "unused-secondary", potency: potency);
+                Assert.Equal(NativeCraftingPlanStatus.Resolved, recorded.Status);
+                output = Assert.IsType<NativeCraftingProduct>(recorded.Product);
+                Assert.Empty(output.Quirks);
+                Assert.Single(output.ApplicableAllowanceReceiptIds!);
+            }
+            return Done([new("child-cost", "ore", 1)], [output]) with {
+                IntermediateTransfers = scenario == "child-transfer" ? [new("child-release", "child", "blank", 3, "award")] : null };
+        });
         var root = Procedure("forging", NativeCraftingSubsystem.Manufacturing, scope =>
         {
             if (scope.Context.Activity is null)
@@ -1995,13 +2014,13 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
             if (scenario == "failure-transfer")
                 Assert.False(scope.EvaluateRequirement("finish-check", NativeCraftingRequirementPhase.Completion, "failure").Satisfied);
             var retaining = scenario == "retain" || batch || scenario == "copy";
-            var quantity = scenario is "partial-batch" or "mixed" ? 1 : scenario == "overdraw" ? 4 : 3;
+            var quantity = batch || scenario is "mixed" or "mixed-quirk-batch" ? 1 : scenario == "overdraw" ? 4 : 3;
             var move = new NativeCraftingIntermediateTransfer("move", "child", "blank", quantity, "award");
             return Done([], scenario is "copy" or "copy-after-consume" ? [blank with { Kind = NativeCraftingProductKind.Final }] : []) with
             {
                 Outcome = scenario == "failure-transfer" ? "failed-production" : "completed",
                 IntermediateUses = scenario is "consume" or "copy-after-consume" ? [new("destroy", "child", "blank", 3)] :
-                    scenario == "mixed" ? [new("destroy-part", "child", "blank", 2)] : null,
+                    scenario is "mixed" or "mixed-quirk-batch" ? [new("destroy-part", "child", "blank", 2)] : null,
                 IntermediateTransfers = transfer ? scenario == "duplicate-transfer" ? [move, move with { OutputProductId = "award-2" }] : [move] : null,
                 Completion = immediate ? NativeCraftingCompletionKind.Invocation :
                     retaining ? batch || scenario == "copy" ? NativeCraftingCompletionKind.Batch : NativeCraftingCompletionKind.Operation :

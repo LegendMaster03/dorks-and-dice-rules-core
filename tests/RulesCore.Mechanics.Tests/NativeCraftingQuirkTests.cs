@@ -432,6 +432,55 @@ public sealed class NativeCraftingQuirkTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LaterGeneratedQuirkMustNotInvalidateEarlierPropertyEligibility(bool conflicts)
+    {
+        var first = Rule("a") with {
+            ForbiddenProperties = new HashSet<NativeCraftingReference> {
+                Ref(conflicts ? "effect-b" : "unrelated-effect")
+            }
+        };
+        var second = Rule("b");
+        var plan = Supply(ResolveProduct(Product(), new(9, 2, 0, false), Policy(), [first, second]),
+            (NativeCraftingInputOrigin.VerifiedEvent, 1), (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        Assert.Equal(conflicts ? NativeCraftingPlanStatus.Unresolved : NativeCraftingPlanStatus.Resolved, plan.Status);
+        if (conflicts)
+        {
+            Assert.Equal("generated-quirk-final-property-ineligible", plan.Outcome);
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.ConsumedInputs ?? []);
+        }
+        else Assert.Equal(2, Assert.Single(plan.Products).Quirks.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void QuirkOnlyReplacementCannotInvalidatePreviouslyEligibleRetainedOccurrence(bool dependsOnRemoved)
+    {
+        var removed = Rule("physical");
+        var retained = Rule("magic") with {
+            RequiredProperties = new HashSet<NativeCraftingReference> {
+                Ref(dependsOnRemoved ? "effect-physical" : "inherent-property")
+            }
+        };
+        SaveItem(Product() with { Properties = [Material()],
+            Quirks = [Occurrence(removed, "manufacturing", "removed"), Occurrence(retained, "enchanting", "retained")] });
+        var plan = Run(Rework("manufacturing", [removed, retained], new HashSet<string> { "removed" },
+            new(0, 0, 0, false)));
+        Assert.Equal(dependsOnRemoved ? NativeCraftingPlanStatus.Unresolved : NativeCraftingPlanStatus.Resolved, plan.Status);
+        if (dependsOnRemoved)
+        {
+            Assert.Equal("transformation-destination-quirk-ineligible", plan.Outcome);
+            Assert.Empty(plan.ItemChanges ?? []);
+            Assert.Empty(plan.Resources);
+        }
+        else Assert.Equal("retained", Assert.Single(Assert.Single(plan.ItemChanges!).Result.Quirks).OccurrenceId);
+    }
+
     [Fact]
     public void DuplicateEventInOneResolutionIsRejected()
     {
@@ -692,6 +741,104 @@ public sealed class NativeCraftingQuirkTests : IDisposable
             Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
             Assert.Single(Assert.Single(plan.ItemChanges!).Result.Quirks);
         }
+    }
+
+    [Fact]
+    public void ZeroQuirkAllowanceSurvivesSerializationAndReworking()
+    {
+        var potency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "original", 1),
+            1, [new(0, 0), new(1, 1)])!;
+        var policy = Policy("enchanting") with { RequiresPotencyEvidence = true };
+        var production = Run(ResolveProduct(Product(), NativeCraftingOutcomes.Checkless(), policy, [], potency: potency));
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, production.Status);
+        var product = Assert.Single(production.Products);
+        Assert.Empty(product.Quirks);
+        var receipt = Assert.Single(product.ProductionReceipts!);
+        Assert.Equal(_request.OperationId, receipt.OperationId);
+        Assert.Equal("root", receipt.InvocationId);
+        Assert.Null(receipt.Recipe);
+        Assert.Equal(1, receipt.EffectiveBoonAllowance);
+        Assert.Empty(receipt.GeneratedOccurrenceIds);
+        var restored = JsonSerializer.Deserialize<NativeCraftingProduct>(JsonSerializer.Serialize(product))!;
+        Assert.True(NativeCraftingProvenance.Valid(restored));
+        Assert.NotNull(NativeCraftingProvenance.ApplicableAllowance(restored, receipt.ReceiptId, "enchanting"));
+        SaveItem(restored);
+        var rule = Rule("new");
+        var fresh = NativeCraftingPotency.Evaluate(new(Ref("essence"), "fresh", 1),
+            1, [new(0, 0), new(1, 8)])!;
+        var proc = Procedure("enchanting", scope =>
+        {
+            var result = NativeCraftingQuirkReworking.Resolve(scope, "item", 7, "rework",
+                NativeCraftingQuirkTransformation.Replace, new HashSet<string>(), new(13, 3, 0, false),
+                policy, [rule], "rework-attempt", "quirk-roll", "secondary",
+                potency: fresh, priorAllowanceReceiptId: receipt.ReceiptId);
+            return new(result.Status, result.Reason, [], [], result.RequiredInputs,
+                ItemChanges: result.ItemChange is null ? [] : [result.ItemChange],
+                Completion: result.Status == NativeCraftingPlanStatus.Resolved ? NativeCraftingCompletionKind.Invocation : null);
+        });
+        var plan = Supply(proc, (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        Assert.True(plan.Status == NativeCraftingPlanStatus.Resolved, plan.Outcome);
+        var result = Assert.Single(plan.ItemChanges!).Result;
+        var quirk = Assert.Single(result.Quirks);
+        Assert.Equal(receipt.ReceiptId, NativeCraftingProvenance.OriginalAllowanceFor(result, quirk));
+        Assert.Equal(receipt.ReceiptId, Assert.Single(result.ApplicableAllowanceReceiptIds!));
+        Assert.Equal(2, result.ProductionReceipts!.Count);
+        Assert.True(NativeCraftingProvenance.Valid(result));
+    }
+
+    [Fact]
+    public void HistoricalReceiptsCannotEstablishTwoApplicableAllowancesForOneProcedure()
+    {
+        var potency = NativeCraftingPotency.Evaluate(new(Ref("essence"), "original", 1),
+            1, [new(0, 0), new(1, 1)])!;
+        var proc = ResolveProduct(Product(), NativeCraftingOutcomes.Checkless(),
+            Policy("enchanting") with { RequiresPotencyEvidence = true }, [], potency: potency);
+        var first = Run(proc);
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        var original = Assert.Single(first.Products);
+        var a = Assert.Single(original.ProductionReceipts!);
+        var second = new NativeCraftingFramework(_catalog, _authority, [proc]).Resolve(_request with {
+            OperationId = Guid.NewGuid(), Selection = new("enchanting") });
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, second.Status);
+        var b = Assert.Single(Assert.Single(second.Products).ProductionReceipts!);
+        Assert.NotEqual(a.ReceiptId, b.ReceiptId);
+        var history = original with { ProductionReceipts = [a, b] };
+        Assert.True(NativeCraftingProvenance.Valid(history));
+        Assert.NotNull(NativeCraftingProvenance.ApplicableAllowance(history, a.ReceiptId, "enchanting"));
+        Assert.Null(NativeCraftingProvenance.ApplicableAllowance(history, b.ReceiptId, "enchanting"));
+        var invalid = history with { ApplicableAllowanceReceiptIds = [a.ReceiptId, b.ReceiptId] };
+        Assert.False(NativeCraftingProvenance.Valid(invalid));
+        Assert.Null(NativeCraftingProvenance.ApplicableAllowance(invalid, a.ReceiptId, "enchanting"));
+    }
+
+    [Fact]
+    public void RootInvocationsFromDifferentOperationsRemainDistinctAfterTransfer()
+    {
+        var rule = Rule("boon");
+        var proc = ResolveProduct(Product(), new(5, 1, 0, false), Policy(), [rule]);
+        var first = Supply(proc, (NativeCraftingInputOrigin.VerifiedEvent, 1));
+        Assert.Equal(NativeCraftingPlanStatus.Resolved, first.Status);
+        var p1 = Assert.Single(first.Products);
+        var request2 = _request with { OperationId = Guid.NewGuid() };
+        _authority.Context = _authority.Context with { Inputs = [] };
+        var framework = new NativeCraftingFramework(_catalog, _authority, [proc]);
+        var pending = framework.Resolve(request2);
+        Assert.Equal(NativeCraftingPlanStatus.NeedsInput, pending.Status);
+        Add(Assert.Single(pending.RequiredInputs), NativeCraftingInputOrigin.VerifiedEvent, 1);
+        var second = framework.Resolve(request2);
+        Assert.True(second.Status == NativeCraftingPlanStatus.Resolved, second.Outcome);
+        var p2 = Assert.Single(second.Products);
+        var q1 = Assert.Single(p1.Quirks);
+        var q2 = Assert.Single(p2.Quirks);
+        Assert.NotEqual(q1.OccurrenceId, q2.OccurrenceId);
+        Assert.NotEqual(q1.ProducerReceiptId, q2.ProducerReceiptId);
+        var destination = NativeCraftingProvenance.TransferOccurrence(p2, q2,
+            p1 with { Quirks = [q1, q2] });
+        Assert.NotNull(destination);
+        Assert.True(NativeCraftingProvenance.Valid(destination));
+        Assert.Equal(2, destination.ProductionReceipts!.Count);
+        Assert.Contains(destination.ProductionReceipts, r => r.OperationId == request2.OperationId);
+        Assert.Contains(destination.ProductionReceipts, r => r.OperationId == _request.OperationId);
     }
 
     private void SaveItem(NativeCraftingProduct product) =>

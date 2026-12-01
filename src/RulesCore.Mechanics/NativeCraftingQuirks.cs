@@ -146,11 +146,35 @@ public static class NativeCraftingQuirks
         IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
         IReadOnlySet<NativeCraftingReference>? excluded = null,
         IReadOnlyDictionary<string, bool>? conditions = null,
-        NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null)
+        NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null,
+        string? originalAllowanceReceiptId = null, bool establishAllowance = true) =>
+        ResolveCore(scope, product, outcome, policy, rules, attemptId, selectionInputKey, secondaryInputKey,
+            recipeEligible, excluded, conditions, performer, potency, originalAllowanceReceiptId, establishAllowance);
+
+    /// <summary>Validate the existing projection using the same exact rules and
+    /// scoped limits as production. No selection, new receipt, or allowance.</summary>
+    internal static NativeCraftingQuirkResult ValidateExisting(NativeCraftingScope scope,
+        NativeCraftingProduct product, NativeCraftingQuirkPolicy policy, IReadOnlyList<NativeCraftingQuirkRule> rules,
+        IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
+        IReadOnlySet<NativeCraftingReference>? excluded = null,
+        IReadOnlyDictionary<string, bool>? conditions = null, NativeCraftingPotencyResult? potency = null) =>
+        ResolveCore(scope, product, NativeCraftingOutcomes.Checkless(), policy, rules,
+            "destination-eligibility", "destination-unused-selection", "destination-unused-secondary",
+            recipeEligible, excluded, conditions, potency: potency, establishAllowance: false, validationOnly: true);
+
+    private static NativeCraftingQuirkResult ResolveCore(NativeCraftingScope scope,
+        NativeCraftingProduct product, NativeCraftingOutcome outcome,
+        NativeCraftingQuirkPolicy policy, IReadOnlyList<NativeCraftingQuirkRule> rules,
+        string attemptId, string selectionInputKey, string secondaryInputKey,
+        IReadOnlySet<NativeCraftingReference>? recipeEligible = null,
+        IReadOnlySet<NativeCraftingReference>? excluded = null,
+        IReadOnlyDictionary<string, bool>? conditions = null,
+        NativeCraftingInputBinding? performer = null, NativeCraftingPotencyResult? potency = null,
+        string? originalAllowanceReceiptId = null, bool establishAllowance = true, bool validationOnly = false)
     {
         NativeCraftingQuirkResult Fail(string reason) => new(NativeCraftingPlanStatus.Unresolved, reason, null, []);
         if (scope is null || product is null || policy is null || outcome is null ||
-            !ValidProduct(product) ||
+            !ValidProduct(product) || !NativeCraftingProvenance.Valid(product) ||
             !Id(policy.Id) || !Id(policy.ProcedureId) || !Id(policy.Pool) ||
             !Id(attemptId) || !Id(selectionInputKey) || !Id(secondaryInputKey) ||
             (scope.Recipe?.ProcedureId ?? scope.Invocation.Selection.ProcedureId) != policy.ProcedureId ||
@@ -173,7 +197,8 @@ public static class NativeCraftingQuirks
         var boonLimit = Math.Min(policy.TotalBoonAllowance, potency?.TotalBoonAllowance ?? policy.TotalBoonAllowance);
         var productState = Hash(new { product.ProductId, product.Definition, product.Quantity, product.Kind,
             product.RecoverySourceId, Properties = product.Properties.OrderBy(p => p.PropertyId, StringComparer.Ordinal).ToArray(),
-            Quirks = product.Quirks.OrderBy(q => q.OccurrenceId, StringComparer.Ordinal).ToArray() });
+            Quirks = product.Quirks.OrderBy(q => q.OccurrenceId, StringComparer.Ordinal).ToArray(),
+            product.ProductionReceipts, product.ApplicableAllowanceReceiptIds });
         var byReference = rules.ToDictionary(r => r.Definition.Reference);
         // Only a single, exact authored substitution is supported. A fallback
         // must stay within the source classification and every source pool.
@@ -205,6 +230,8 @@ public static class NativeCraftingQuirks
         var scopedCount = scoped.Length;
         if (boonCount > boonLimit || scopedCount > policy.AbsoluteQuirkLimit)
             return Fail("existing-quirk-limit-exceeded");
+        if (validationOnly)
+            return new(NativeCraftingPlanStatus.Resolved, "validated", product, []);
         if (outcome.Catastrophic)
             return new(NativeCraftingPlanStatus.Resolved, "catastrophic", null, [], true);
 
@@ -301,7 +328,7 @@ public static class NativeCraftingQuirks
                 return Fail("quirk-pool-exhausted");
             }
 
-            var selectionOccurrence = "quirk-" + Hash(new { product.ProductId, scope.Invocation.Id, attemptId, step });
+            var selectionOccurrence = "quirk-" + Hash(new { product.ProductId, scope.OperationId, scope.Invocation.Id, attemptId, step });
             var options = Ordered(eligibleTargets).Select(r => r.Definition.Reference).ToArray();
             var tickets = candidates.Sum(r => r.Weight);
             var binding = Bind(new { policy.Id, policy.ProcedureId, policy.Pool, boonLimit, policy.AbsoluteQuirkLimit, product.ProductId,
@@ -330,7 +357,7 @@ public static class NativeCraftingQuirks
             var selectedIdentity = StableId(selected.Definition.Reference);
             if (next.Ancestors.Contains(selectedIdentity)) return Fail("circular-quirk-expansion");
 
-            var occurrenceId = "quirk-" + Hash(new { product.ProductId, scope.Invocation.Id,
+            var occurrenceId = "quirk-" + Hash(new { product.ProductId, scope.OperationId, scope.Invocation.Id,
                 attemptId, step, Event = input.EventId ?? input.EvidenceId });
             if (!occupied.Add(occurrenceId)) return Fail("duplicate-quirk-occurrence");
             JsonElement? secondary = null;
@@ -374,9 +401,22 @@ public static class NativeCraftingQuirks
             Enqueue(NativeCraftingQuirkKind.Boon, selected.AdditionalBoons, ancestry);
             Enqueue(NativeCraftingQuirkKind.Flaw, selected.AdditionalFlaws, ancestry);
         }
+        // Selection eligibility must still hold on the completed generated
+        // projection. Later choices cannot invalidate an earlier newly
+        // generated occurrence. Do not reapply historical selection gates to
+        // unrelated existing effects, and never reroll an invalid projection.
+        var finalProjection = product with { Quirks = existing.ToArray() };
+        var originalIds = product.Quirks.Select(occurrence => occurrence.OccurrenceId).ToHashSet(StringComparer.Ordinal);
+        if (existing.Any(occurrence => !originalIds.Contains(occurrence.OccurrenceId) &&
+            !NativeCraftingDestinationEligibility.QuirkPropertiesEligible(
+                byReference[occurrence.Definition], occurrence, finalProjection)))
+            return Fail("generated-quirk-final-property-ineligible");
+        var projected = NativeCraftingProvenance.Record(scope, product, existing, policy, attemptId,
+            potency, boonLimit, originalAllowanceReceiptId, establishAllowance);
+        if (projected is null) return Fail("production-provenance-unresolved");
         return new(NativeCraftingPlanStatus.Resolved,
             skipped ? "explicit-pool-exhaustion-skip" : capped ? "boon-allowance-reached" : "resolved",
-            product with { Quirks = existing.ToArray() }, []);
+            projected, []);
 
         NativeCraftingInputBinding Bind<T>(T mechanical) =>
             new(performer?.ParticipantRole, performer?.CharacterId, performer?.ContributionKey,
