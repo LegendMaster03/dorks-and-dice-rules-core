@@ -54,6 +54,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
     private const string PriorAllowance = "prior-allowance";
     private const string SaveDc = "creator-spell-save-dc";
     private const string AttackModifier = "creator-spell-attack-modifier";
+    private const string MaterialProperty = "material-property";
+    private const string MaterialDerivation = "enchanting-material-derivation";
     private readonly IReadOnlyList<NativeCraftingQuirkRule> _rules;
     public NativeEnchantingProcedure(IReadOnlyList<NativeCraftingQuirkRule> rules) =>
         _rules = Array.AsReadOnly(rules.ToArray());
@@ -63,7 +65,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate, NativeCraftingExecutionKind.Persistent },
         new HashSet<string> { Capability, ForgingCapability, Knowledge, "skill-proficiency", "verified-capability" },
         new HashSet<string> { "profile", "selection", "work" },
-        new HashSet<string> { Role, WorkerRole }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance, WorkerQualification, MaterialFacts, MaterialApplicability, QuirkConditions, Abandonment },
+        new HashSet<string> { Role, WorkerRole }, new HashSet<string> { Fact, Check, Creator, TargetAuthorization, PriorAllowance, "quirk-roll", "secondary", Window, Attendance, WorkerQualification, MaterialFacts, MaterialApplicability, MaterialDerivation, QuirkConditions, Abandonment },
         new HashSet<string> { Capability }, new HashSet<string>(),
         [new(null, "working"), new("working", "working"), new("working", "closed"), new("working", "abandoned")],
         RequiredParticipantRoles: new HashSet<string> { Role },
@@ -85,7 +87,9 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         "intelligence" or "wisdom" or "charisma";
     private NativeCraftingRecipeDefinitionPolicy ProductPolicy() => new(Descriptor,
         propertyMechanics: new Dictionary<string, IReadOnlyList<NativeCraftingParameterRule>> {
-            [SaveDc] = [], [AttackModifier] = []
+            [SaveDc] = [], [AttackModifier] = [],
+            [MaterialProperty] = [new("useId", JsonValueKind.String, Required: true, Validate: v => Id(v.GetString())),
+                new("propertyId", JsonValueKind.String, Required: true, Validate: v => Id(v.GetString()))]
         });
 
     private static bool ValidCheck(NativeEnchantingCheckProfile? check) =>
@@ -105,9 +109,9 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         return p.Product is not null && policy.ValidateProducts([p.Product]) &&
             p.Product.Kind is NativeCraftingProductKind.Final or NativeCraftingProductKind.Intermediate &&
             p.Product.Quantity == 1 &&
-            (p.CreatorSpell is null ? (p.Product.Properties ?? []).Count == 0 :
+            (p.CreatorSpell is null ? !(p.Product.Properties ?? []).Any(prop => prop.Derivation.Key != MaterialProperty) :
                 NativeCraftingQuirks.ValidReference(p.CreatorSpell) &&
-                (p.Product.Properties ?? []).Count > 0) &&
+                (p.Product.Properties ?? []).Any(prop => prop.Derivation.Key != MaterialProperty)) &&
             Enum.IsDefined(p.QuirkSelectionMode) &&
             (p.Transformation is null ||
                 Enum.IsDefined(p.Transformation.Kind) &&
@@ -299,11 +303,10 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         var pools = NativeCraftingRecipePools.Plan(scope, p.Pools, selection.Pools);
         if (pools.Status != NativeCraftingPlanStatus.Resolved)
             return Fail(pools.Issue ?? "enchanting-pools-unresolved", pools.Status);
-        // Until destination eligibility is integrated, do not discard a
-        // consumed existing or intermediate item's inherent properties/quirks.
+        // Ordinary attribute derivation is explicit. Intact quirk and
+        // receipt-bearing source disposition is not implied by that operation.
         if (materials.Materials.Any(m => !m.Reusable && m.Product is not null &&
-            (m.Product.Properties.Count > 0 || m.Product.Quirks.Count > 0 ||
-             m.Product.ProductionReceipts is { Count: > 0 })))
+            (m.Product.Quirks.Count > 0 || m.Product.ProductionReceipts is { Count: > 0 })))
             return Fail("enchanting-property-propagation-unresolved");
         var essence = materials.Materials.Where(m => m.Allocation.RequirementId == p.EssenceRequirementId).ToArray();
         if (p.EssenceRequirementId is not null &&
@@ -350,6 +353,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             if (total is null) return Fail("enchanting-skill-check-unresolved");
             outcome = NativeCraftingOutcomes.Resolve(total.Value, check.Dc, NativeCraftingOutcomes.ProvisionalManufacturing)!;
         }
+        if (outcome.Catastrophic && materials.Materials.Any(m => !m.Reusable && m.Product?.Properties.Count > 0))
+            return Fail("enchanting-catastrophic-property-disposition-unresolved");
         if (outcome.Catastrophic && target is null)
             return p.CatastrophicConsumesInputs
                 ? new(NativeCraftingPlanStatus.Resolved, "catastrophic", materials.Resources, [], [],
@@ -381,7 +386,10 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         }
         // A catastrophic rework validates history and explicit destruction;
         // it never derives or awards a replacement property.
-        var product = ProductPolicy().BuildProduct(outcome.Catastrophic ? p.Product with { Properties = [] } : p.Product,
+        var product = ProductPolicy().BuildProduct(p.Product with {
+            Properties = outcome.Catastrophic ? [] : (p.Product.Properties ?? [])
+                .Where(prop => prop.Derivation.Key != MaterialProperty).ToArray()
+        },
             scope.OperationId.ToString("N") + ":" + scope.Invocation.Id + ":" + p.Product.Id,
             (authored, parameters) => NativeCraftingRecipeCreatorProperties.Create(scope, authored, Role,
                 actor.CharacterId, creator => creatorValues is null ? null : authored.Derivation.Key switch {
@@ -390,6 +398,23 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                     _ => null
                 }));
         if (product is null) return Fail("enchanting-product-unresolved");
+        // Evaluate derivation against the actual retained target plus authored
+        // additions, not a detached recipe-only product.
+        var replaceOccurrences = selection.Target?.ReplaceOccurrences.ToHashSet(StringComparer.Ordinal) ??
+            new HashSet<string>(StringComparer.Ordinal);
+        var projectedDestination = target is null ? product : target.Product with {
+            Properties = [.. target.Product.Properties.Where(prop => !replacedProperties.Contains(prop.PropertyId) &&
+                !replaceOccurrences.Contains(prop.SourceOccurrenceId)), .. product.Properties],
+            Quirks = target.Product.Quirks.Where(quirk => !replaceOccurrences.Contains(quirk.OccurrenceId)).ToArray()
+        };
+        var derived = Array.Empty<NativeCraftingProperty>();
+        if (!outcome.Catastrophic)
+        {
+            var derivationInteraction = ResolveMaterialDerivations(scope, actor, p.Product, materials,
+                projectedDestination, out derived);
+            if (derivationInteraction is not null) return derivationInteraction;
+            product = product with { Properties = [.. product.Properties, .. derived] };
+        }
         var quirkPolicy = new NativeCraftingQuirkPolicy(NativeEnchantingEssence.ProvisionalPolicyId,
             ProcedureId, p.QuirkPool, 128, potency.TotalBoonAllowance,
             SelectionMode: p.QuirkSelectionMode, RequiresPotencyEvidence: true);
@@ -452,6 +477,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
                 return new(result.Status == NativeCraftingPlanStatus.Resolved ? NativeCraftingPlanStatus.Unresolved :
                     result.Status, result.Reason, [], [], result.RequiredInputs);
             var changed = result.ItemChange.Result;
+            var destinationInteraction = ValidateDerivedDestinations(scope, actor, changed, derived);
+            if (destinationInteraction is not null) return destinationInteraction;
             if (!NativeCraftingQuirks.ValidProduct(changed) || !NativeCraftingProvenance.Valid(changed))
                 return Fail("enchanting-target-result-unresolved");
             return new(NativeCraftingPlanStatus.Resolved, result.Reason, materials.Resources, [], [],
@@ -463,6 +490,8 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
             "enchanting", "quirk-roll", "secondary", p.EligibleQuirks.ToHashSet(), conditions: conditions, performer: new(Role, actor.CharacterId), potency: potency);
         if (quirks.Status != NativeCraftingPlanStatus.Resolved || quirks.Product is null)
             return new(quirks.Status, quirks.Reason, [], [], quirks.RequiredInputs);
+        var finalDestinationInteraction = ValidateDerivedDestinations(scope, actor, quirks.Product, derived);
+        if (finalDestinationInteraction is not null) return finalDestinationInteraction;
         return new(NativeCraftingPlanStatus.Resolved, quirks.Reason, materials.Resources, [quirks.Product], [],
             PoolSpends: pools.Spends, IntermediateUses: materials.IntermediateUses,
             Completion: NativeCraftingCompletionKind.Invocation);

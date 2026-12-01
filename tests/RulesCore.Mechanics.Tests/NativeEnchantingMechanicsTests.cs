@@ -1092,6 +1092,12 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
     [InlineData("low-potency", NativeCraftingPlanStatus.Ineligible)]
     [InlineData("high-potency", NativeCraftingPlanStatus.Ineligible)]
     [InlineData("fake-essence", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("derive", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("derive-denied", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("derive-source-denied", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("derive-destination-denied", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("derive-final-denied", NativeCraftingPlanStatus.Unresolved)]
+    [InlineData("derive-reusable", NativeCraftingPlanStatus.Unresolved)]
     public void ExactMaterialQualificationAndEssenceRestrictions(string scenario, NativeCraftingPlanStatus expected)
     {
         var reference = Ref("material-qualification");
@@ -1100,12 +1106,17 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             scenario == "low-potency" ? "item.crafting-essence.frail" : "item.crafting-essence.robust");
         var tool = Ref("tool");
         var property = Ref("tool-capability");
+        var derive = scenario.StartsWith("derive", StringComparison.Ordinal);
         var profile = new NativeEnchantingRecipeProfile(
-            new("product", Ref("item"), 1, NativeCraftingProductKind.Final),
+            new("product", Ref("item"), 1, NativeCraftingProductKind.Final,
+                derive ? [new("derived", property, new("material-property", new Dictionary<string, System.Text.Json.JsonElement> {
+                    ["useId"] = System.Text.Json.JsonSerializer.SerializeToElement("use-tool"),
+                    ["propertyId"] = System.Text.Json.JsonSerializer.SerializeToElement("capability")
+                }))] : null),
             [new("essence", 2, new(Definitions: [essence])),
              new("tool", 1, new(Definitions: [tool], Categories: ["laboratory"],
                 PropertyRequirements: [new(property, NativeCraftingMaterialPropertyOrigin.Ordinary,
-                    NativeCraftingMaterialPropertyQualification.Applicable)]), Reusable: true)],
+                    NativeCraftingMaterialPropertyQualification.Applicable)]), Reusable: !derive || scenario == "derive-reusable")],
             [], "essence", 2, 3, [essence], null, true, "pool", []);
         var recipe = new NativeCraftingRecipe(reference, "enchanting", [], new Dictionary<string, System.Text.Json.JsonElement> {
             ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(profile),
@@ -1127,7 +1138,7 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
             Guid.NewGuid(), new("enchanting", reference));
         var framework = new NativeCraftingFramework(_catalog, authority, [new NativeEnchantingProcedure([])]);
         var plan = framework.Resolve(request);
-        for (var i = 0; i < 8 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
+        for (var i = 0; i < 16 && plan.Status == NativeCraftingPlanStatus.NeedsInput; i++)
         {
             Assert.Empty(plan.Products);
             Assert.Empty(plan.Resources);
@@ -1144,6 +1155,12 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
                     "verified-material-property-applicability" when scenario == "unknown-applicability" =>
                         System.Text.Json.JsonSerializer.SerializeToElement<object?>(null),
                     "verified-material-property-applicability" => System.Text.Json.JsonSerializer.SerializeToElement(scenario != "inapplicable-tool"),
+                    "verified-material-derivation" => System.Text.Json.JsonSerializer.SerializeToElement(
+                        (scenario, binding!.Context!.MechanicalContext!.Value.GetProperty("phase").GetString()) is not
+                            ("derive-denied", "derivation-authorized") and not
+                            ("derive-source-denied", "source-applicable") and not
+                            ("derive-destination-denied", "destination-eligible") and not
+                            ("derive-final-denied", "final-destination-eligible")),
                     _ => System.Text.Json.JsonSerializer.SerializeToElement(true)
                 };
                 authority.Context = authority.Context with { Inputs = (authority.Context.Inputs ?? [])
@@ -1157,10 +1174,20 @@ public sealed class NativeEnchantingMechanicsTests : IDisposable
         Assert.True(plan.Status == expected, plan.Outcome);
         if (expected == NativeCraftingPlanStatus.Resolved)
         {
-            var consumed = Assert.Single(plan.Resources);
-            Assert.Equal("essence", consumed.HoldingId);
+            var consumed = Assert.Single(plan.Resources.Where(r => r.HoldingId == "essence"));
             Assert.Equal(2L, consumed.ConsumedQuantity);
-            Assert.Empty(Assert.Single(plan.Products).Properties);
+            var result = Assert.Single(plan.Products);
+            if (derive)
+            {
+                Assert.Equal(2, plan.Resources.Count);
+                Assert.Equal("original", Assert.Single(result.Properties).SourceOccurrenceId);
+                Assert.Equal(property, Assert.Single(result.Properties).Definition);
+            }
+            else
+            {
+                Assert.Single(plan.Resources);
+                Assert.Empty(result.Properties);
+            }
         }
         else
         {

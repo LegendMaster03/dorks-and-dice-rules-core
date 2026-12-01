@@ -96,6 +96,91 @@ public sealed partial class NativeEnchantingProcedure
         return plan;
     }
 
+    // Distinct verified events establish source applicability, explicit
+    // quantity-specific attribute derivation and destination eligibility.
+    // No client bool or generic material qualification grants copying.
+    private sealed class DerivationEvidence(NativeCraftingScope scope, NativeCraftingParticipant actor)
+    {
+        private readonly Dictionary<string, NativeCraftingInput> _requests = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, bool?> _decisions = new(StringComparer.Ordinal);
+        private bool _invalid;
+        public bool? Read(string phase, NativeCraftingMaterialBinding? source,
+            NativeCraftingProperty property, NativeCraftingProduct? destination)
+        {
+            var revision = source?.Allocation.ProducerInvocationId is null && source is not null
+                ? scope.Context.ExistingItems.SingleOrDefault(i => i.HoldingId == source.Allocation.MaterialId)?.Revision : null;
+            var context = new { recipe = scope.Recipe!.Reference, operation = scope.OperationId,
+                actor.StateRevision, phase, source, revision, property, destination };
+            var occurrence = FactOccurrence("derive", context);
+            if (_decisions.TryGetValue(occurrence, out var decision)) return decision;
+            var binding = new NativeCraftingInputBinding(Role, actor.CharacterId, Context: new(
+                MechanicalContext: JsonSerializer.SerializeToElement(context)));
+            var input = scope.GetInput(MaterialDerivation, occurrence, binding);
+            if (input is null)
+            {
+                if (scope.InputOccurrences(MaterialDerivation).Any(i => i.OccurrenceId == occurrence) ||
+                    scope.IsInputOccurrenceCommitted(MaterialDerivation, occurrence)) _invalid = true;
+                else _requests.TryAdd(occurrence, new(MaterialDerivation, "verified-material-derivation",
+                    OccurrenceId: occurrence, Binding: binding));
+                return _decisions[occurrence] = null;
+            }
+            if (input.Origin != NativeCraftingInputOrigin.VerifiedEvent ||
+                input.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                _invalid = true;
+                return _decisions[occurrence] = null;
+            }
+            return _decisions[occurrence] = input.Value.GetBoolean();
+        }
+        public NativeCraftingStep? Interaction() => _invalid ? Stop("enchanting-derivation-evidence-invalid") :
+            _requests.Count != 0 ? new(NativeCraftingPlanStatus.NeedsInput, "enchanting-derivation-evidence-required",
+                [], [], _requests.Values.ToArray()) : null;
+    }
+
+    private NativeCraftingStep? ResolveMaterialDerivations(NativeCraftingScope scope,
+        NativeCraftingParticipant actor, NativeCraftingRecipeProductDefinition authored,
+        NativeCraftingMaterialPlan plan, NativeCraftingProduct destination, out NativeCraftingProperty[] derived)
+    {
+        derived = [];
+        var selections = (authored.Properties ?? []).Where(p => p.Derivation.Key == MaterialProperty)
+            .Select(p => new NativeCraftingOrdinaryPropertyDerivation(
+                p.Derivation.Parameters!["useId"].GetString()!, p.Derivation.Parameters["propertyId"].GetString()!,
+                authored.Id, p.Id, p.Definition)).ToArray();
+        // Every ordinary attribute on consumed material must have an exact
+        // authored disposition. No unspecified property loss is authorized.
+        if (plan.Materials.Any(m => !m.Reusable && m.Product is { } product &&
+            product.Properties.Any(p => !selections.Any(s => s.UseId == m.Allocation.UseId &&
+                s.SourcePropertyId == p.PropertyId && s.Definition == p.Definition))))
+            return Stop("enchanting-property-propagation-unresolved");
+        if (selections.Length == 0) return null;
+        var evidence = new DerivationEvidence(scope, actor);
+        var result = NativeCraftingDestinationEligibility.DeriveOrdinaryProperties(plan, selections,
+            new Dictionary<string, NativeCraftingProduct> { [authored.Id] = destination },
+            (source, property) => evidence.Read("source-applicable", source, property, null),
+            (source, property, product) => evidence.Read("derivation-authorized", source, property, product),
+            (property, product) => evidence.Read("destination-eligible", null, property, product));
+        if (evidence.Interaction() is { } pending) return pending;
+        if (result is null) return Stop("enchanting-derivation-unresolved");
+        derived = selections.Select(s => result[authored.Id].Properties.Single(p =>
+            p.PropertyId == s.DestinationPropertyId)).ToArray();
+        return null;
+    }
+
+    private NativeCraftingStep? ValidateDerivedDestinations(NativeCraftingScope scope,
+        NativeCraftingParticipant actor, NativeCraftingProduct destination, NativeCraftingProperty[] derived)
+    {
+        if (derived.Length == 0) return null;
+        var evidence = new DerivationEvidence(scope, actor);
+        var allowed = true;
+        foreach (var property in derived)
+        {
+            if (evidence.Read("final-destination-eligible", null, property, destination with {
+                Properties = destination.Properties.Where(p => p.PropertyId != property.PropertyId).ToArray()
+            }) != true) allowed = false;
+        }
+        return evidence.Interaction() ?? (allowed ? null : Stop("enchanting-final-derivation-ineligible"));
+    }
+
     private NativeCraftingStep? ResolveQuirkConditions(NativeCraftingScope scope,
         NativeEnchantingRecipeProfile profile, NativeEnchantingSelection selection,
         NativeCraftingExistingItem? target, NativeCraftingProduct product, NativeCraftingOutcome outcome,
