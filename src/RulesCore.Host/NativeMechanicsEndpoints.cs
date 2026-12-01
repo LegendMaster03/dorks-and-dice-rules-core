@@ -503,7 +503,7 @@ public static class NativeMechanicsEndpoints
 
     private sealed record SpellOptionSummary(int? Level, string? School, string? CastingTime,
         string? Range, string? Components, string? Duration, string? SourceRelease,
-        bool? Ritual, bool? Concentration);
+        bool? Ritual, bool? Concentration, string? SourceUrl, string? SourceAttribution, string? SourceLicense);
 
     // Reference facts only. A catalog match is neither a learned spell nor
     // an executable cast; no attack, DC, cost, upcast or eligibility is inferred.
@@ -526,13 +526,29 @@ public static class NativeMechanicsEndpoints
         definition.TryGetProperty("header", out var header);
         definition.TryGetProperty("source", out var source);
         definition.TryGetProperty("meta", out var meta);
-        return new(level, Text(definition, "school", 80),
+        var release = Text(source, "release", 80);
+        var school = Text(definition, "school", 80);
+        // The imported SRD records encode school names as one-letter source
+        // abbreviations. Expand only in that known reference format.
+        if (release is "srd-5.1" or "srd-5.2.1")
+            school = school switch
+            {
+                "A" => "Abjuration", "C" => "Conjuration", "D" => "Divination",
+                "E" => "Enchantment", "V" => "Evocation", "I" => "Illusion",
+                "N" => "Necromancy", "T" => "Transmutation", _ => school
+            };
+        var url = Text(source, "url", 1000);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var sourceUri) ||
+            sourceUri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(sourceUri.UserInfo))
+            url = null;
+        return new(level, school,
             Text(header, "Casting Time") ?? Text(definition, "castingTime"),
             Text(header, "Range") ?? Text(definition, "range"),
             Text(header, "Components") ?? Text(definition, "components"),
             Text(header, "Duration") ?? Text(definition, "duration"),
-            Text(source, "release", 80), Flag(meta, "ritual") ?? Flag(definition, "ritual"),
-            Flag(definition, "concentration"));
+            release, Flag(meta, "ritual") ?? Flag(definition, "ritual"),
+            Flag(definition, "concentration"), url, Text(source, "attribution", 1000),
+            Text(source, "license", 80));
     }
 
     private sealed record LifeExperienceOptionSummary(string? ParentId, bool Selectable, string? Description);

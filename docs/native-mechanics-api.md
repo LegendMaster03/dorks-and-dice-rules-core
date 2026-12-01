@@ -201,3 +201,5 @@ The consolidated native procedure and shared-contract acceptance report is [Manu
 ### Spell option presentation
 
 The authenticated native `/catalog/options?category=spell` response includes an optional `spellPresentation` facet for spell identities in the active snapshot. It contains bounded, explicitly authored reference facts: level, school, casting time, range, components, duration, source release, and authored ritual/concentration flags when available. Missing fields remain null. The facet is not a character spell grant, eligibility determination, casting cost, attack/save calculation, or execution contract. Source bodies and foreign-ruleset fallback remain excluded. SRD packages remain separate from first-party native content; synthetic fixture content is isolated to tests.
+
+Spell presentation includes bounded HTTPS source URL, attribution, and license when present; imported SRD school abbreviations are expanded for display. These remain reference facts, not mechanics.

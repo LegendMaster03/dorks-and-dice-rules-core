@@ -179,7 +179,8 @@ public sealed class NativeMechanicsApiTests
                        "level":0,"spellListIds":["wizard"],"school":"Evocation",
                        "header":{"Casting Time":"1 action","Range":"60 feet","Components":"V, S","Duration":"Instantaneous"},
                        "meta":{"ritual":false},"concentration":false,
-                       "entries":["Do not expose the source body."],"source":{"release":"fixture"}},
+                       "entries":["Do not expose the source body."],"source":{"release":"fixture",
+                       "url":"https://example.org/spell","attribution":"Fixture attribution","license":"fixture-license"}},
                       {"id":"spell.fixture-cantrip-b","kind":"spell","name":"Fixture Cantrip B",
                        "level":0,"spellListIds":["wizard"]},
                       {"id":"spell.fixture-off-list","kind":"spell","name":"Fixture Off List",
@@ -4113,6 +4114,9 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("60 feet", facts.GetProperty("range").GetString());
         Assert.Equal("1 action", facts.GetProperty("castingTime").GetString());
         Assert.Equal("fixture", facts.GetProperty("sourceRelease").GetString());
+        Assert.Equal("https://example.org/spell", facts.GetProperty("sourceUrl").GetString());
+        Assert.Equal("Fixture attribution", facts.GetProperty("sourceAttribution").GetString());
+        Assert.Equal("fixture-license", facts.GetProperty("sourceLicense").GetString());
         Assert.False(option.TryGetProperty("definition", out _));
         Assert.False(facts.TryGetProperty("entries", out _));
         Assert.False(facts.TryGetProperty("castCost", out _));
