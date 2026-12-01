@@ -1,0 +1,191 @@
+using System.Text.Json;
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+// Integration fixture only: the synthetic parent is not the Forging handler.
+public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "crafting-deg-" + Guid.NewGuid().ToString("N"));
+    private readonly NativeCatalogSnapshot _catalog;
+    private static NativeCraftingReference Ref(string id) => new(id, "fixture", "1");
+
+    public NativeCraftingCrossWorkstreamTests()
+    {
+        var folder = Path.Combine(_directory, "first-party-001");
+        Directory.CreateDirectory(Path.Combine(folder, "native"));
+        File.WriteAllText(Path.Combine(folder, "manifest.json"),
+            """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+        File.WriteAllText(Path.Combine(folder, "native", "rules.json"),
+            """[{"id":"competency.smithing","name":"Smithing","kind":"competency","associatedAbilities":["strength"]},{"id":"skill.demo","name":"Demo","kind":"skill","defaultAbility":"wisdom"},{"id":"item.crafting-essence.frail","name":"Frail","kind":"item","inventoryCategory":"essence","essenceGrade":"frail"}]""");
+        _catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_directory, "first-party-001"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ActualEnchantingIntermediateTransfersReceiptWithoutTransferringAllowanceIntoManufacturing(bool historyAuthorized)
+    {
+        var essence = Ref("item.crafting-essence.frail");
+        var medium = Ref("enchanted-medium");
+        var final = Ref("finished");
+        var boon = new NativeCraftingQuirkRule(new(Ref("magic-boon"), [Ref("magic-effect")]),
+            NativeCraftingQuirkKind.Boon, 1, new HashSet<string> { "magical", "physical" });
+        var flaw = new NativeCraftingQuirkRule(new(Ref("physical-flaw"), [Ref("physical-effect")]),
+            NativeCraftingQuirkKind.Flaw, 1, new HashSet<string> { "physical" });
+        var physicalCheck = new NativeCraftingRecipeCheckDefinition("physical", "manufacturing-check", "crafter",
+            new("competency-check", new Dictionary<string, JsonElement> {
+                ["competency"] = JsonSerializer.SerializeToElement("competency.smithing"),
+                ["dc"] = JsonSerializer.SerializeToElement(20)
+            }));
+        var ability = NativeManufacturingProcedure.ResolveAssociatedAbility(_catalog, physicalCheck);
+        Assert.Equal("strength", ability);
+        var enchantProfile = new NativeEnchantingRecipeProfile(
+            new("medium", medium, 1, NativeCraftingProductKind.Intermediate),
+            [new("essence", 1, new(Definitions: [essence]))], [], "essence", 1, 1, [essence],
+            new("skill.demo", 19, [ability!]), false, "magical", [boon.Definition.Reference]);
+        var enchantSelection = new NativeEnchantingSelection([new("essence", "essence-use", "essence", 1)], [],
+            ability!, "forge-context");
+        var enchanted = new NativeCraftingRecipe(Ref("enchanted"), "enchanting", [],
+            new Dictionary<string, JsonElement> {
+                ["profile"] = NativeCraftingRecipeDefinitionCodec.Encode(enchantProfile),
+                ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(enchantSelection)
+            });
+        var manufacturing = new NativeCraftingRecipe(Ref("manufactured"), "manufacturing", [],
+            new Dictionary<string, JsonElement> {
+                ["materials"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialRequirement[] {
+                    new("medium", 1, new(Definitions: [medium]))
+                }),
+                ["products"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeProductDefinition[] {
+                    new("finished", final, 1, NativeCraftingProductKind.Intermediate)
+                }),
+                ["checks"] = NativeCraftingRecipeDefinitionCodec.Encode(new[] { physicalCheck }),
+                ["quirk-propagation"] = NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingRecipeQuirkPropagationRule[] {
+                    new("inherit", "medium", boon.Definition.Reference, "finished")
+                })
+            });
+        var parentRecipe = new NativeCraftingRecipe(Ref("parent"), "forging", [], new Dictionary<string, JsonElement>());
+        var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
+            new Dictionary<string,int> { ["strength"] = 14, ["dexterity"] = 10, ["constitution"] = 10,
+                ["intelligence"] = 10, ["wisdom"] = 6, ["charisma"] = 10 }, [],
+            Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) }),
+            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }, "actor-proof");
+        var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
+            new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
+            new Dictionary<string, NativeCraftingHolding> { ["essence"] = new("essence", essence, 1) },
+            new HashSet<Guid>(), [new("crafter", "actor")]), [parentRecipe, enchanted, manufacturing]);
+        var parent = new CompositionFixture();
+        var configuration = new NativeManufacturingQuirkConfiguration(new("manufacturing-quality", "manufacturing", "physical", 3, 3),
+            [boon, flaw]);
+        var adapter = new NativeManufacturingMaterialAuthority(ValidateQuirkProjection: m =>
+                m.Product is not null && NativeCraftingProvenance.Valid(m.Product),
+            QuirkApplicable: (_, _) => true, AuthorizeQuirkTransfer: (_, _, _) => true,
+            HistoricalAllowancesValid: product => historyAuthorized && NativeCraftingProvenance.Valid(product) &&
+                (product.ApplicableAllowanceReceiptIds ?? []).Count == 0 &&
+                product.Quirks.Where(q => q.OriginKind == "enchanting").All(q =>
+                    q.ProducerReceiptId is not null && NativeCraftingProvenance.OriginalAllowanceFor(product, q) is not null));
+        var framework = new NativeCraftingFramework(_catalog, authority,
+            [parent, new NativeEnchantingProcedure([boon, flaw]),
+                new NativeManufacturingProcedure(_ => configuration, verifiedMaterialAuthority: _ => adapter)]);
+        var request = new NativeCraftingRequest(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, Guid.NewGuid(),
+            new("forging", parentRecipe.Reference));
+        var plan = framework.Resolve(request);
+        for (int attempt = 0; attempt < 20 && plan.Status == NativeCraftingPlanStatus.NeedsInput; attempt++)
+        {
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.InputEventUses!);
+            foreach (var input in plan.RequiredInputs)
+            {
+                var binding = input.Binding;
+                var key = input.Key.Split('/').Last();
+                var value = key switch {
+                    "enchanting-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeEnchantingRoll(NativeRollMode.Normal, 20)),
+                    "manufacturing-check" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeManufacturingDice(15)),
+                    "manufacturing-materials" => NativeCraftingRecipeDefinitionCodec.Encode(new NativeCraftingMaterialAllocation[] {
+                        new("medium", "medium-use", parent.Source!.ProductId, 1, ProducerInvocationId: "magic")
+                    }),
+                    "quirk-roll" or "manufacturing-quirk" => JsonSerializer.SerializeToElement(1),
+                    _ => JsonSerializer.SerializeToElement(true)
+                };
+                var count = authority.Context.Inputs?.Count ?? 0;
+                authority.Context = authority.Context with { Inputs = [
+                    .. authority.Context.Inputs ?? [],
+                    new(input.InvocationId ?? input.Key.Split('/')[0], key, "proof-" + count,
+                        key == "manufacturing-materials" ? NativeCraftingInputOrigin.VerifiedChoice : NativeCraftingInputOrigin.VerifiedEvent,
+                        value, binding?.ParticipantRole, binding?.CharacterId, binding?.ContributionKey,
+                        input.OccurrenceId, "event-" + count, binding?.Context)
+                ] };
+            }
+            plan = framework.Resolve(request);
+        }
+        Assert.True(plan.Status == (historyAuthorized ? NativeCraftingPlanStatus.Resolved : NativeCraftingPlanStatus.Unresolved), plan.Outcome);
+        if (!historyAuthorized)
+        {
+            Assert.Empty(plan.Resources);
+            Assert.Empty(plan.Products);
+            Assert.Empty(plan.InputEventUses!);
+            return;
+        }
+        Assert.Equal("essence", Assert.Single(plan.Resources).HoldingId);
+        var source = Assert.IsType<NativeCraftingProduct>(parent.Source);
+        var original = Assert.Single(source.ProductionReceipts!);
+        Assert.Equal("enchanting", original.ProcedureId);
+        Assert.Equal(original.ReceiptId, Assert.Single(source.ApplicableAllowanceReceiptIds!));
+        var output = Assert.Single(plan.Products);
+        Assert.Equal(final, output.Definition);
+        Assert.True(NativeCraftingProvenance.Valid(output));
+        Assert.Empty(output.ApplicableAllowanceReceiptIds!);
+        var transferred = output.Quirks.Single(q => q.OriginKind == "enchanting");
+        Assert.Equal(Assert.Single(source.Quirks), transferred);
+        Assert.Equal(original.ReceiptId, transferred.ProducerReceiptId);
+        Assert.Equal(original, output.ProductionReceipts!.Single(r => r.ReceiptId == original.ReceiptId));
+        Assert.Null(NativeCraftingProvenance.ApplicableAllowance(output, original.ReceiptId, "enchanting"));
+        var physical = output.Quirks.Single(q => q.OriginKind == "manufacturing");
+        Assert.Equal(flaw.Definition.Reference, physical.Definition);
+        var physicalReceipt = output.ProductionReceipts!.Single(r => r.ReceiptId == physical.ProducerReceiptId);
+        Assert.Equal(request.OperationId, physicalReceipt.OperationId);
+        Assert.Equal("physical", physicalReceipt.InvocationId);
+        Assert.Null(physicalReceipt.Potency);
+        Assert.Contains(plan.IntermediateUses!, u => u.InvocationId == "magic" && u.ProductId == source.ProductId);
+        Assert.Single(plan.PublishedIntermediates!);
+    }
+
+    private sealed class CompositionFixture : INativeCraftingProcedure
+    {
+        internal NativeCraftingProduct? Source { get; private set; }
+        public NativeCraftingProcedureDescriptor Descriptor { get; } = new("forging", NativeCraftingSubsystem.Manufacturing,
+            new HashSet<NativeCraftingExecutionKind> { NativeCraftingExecutionKind.Immediate },
+            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "crafter" },
+            new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "enchanting", "manufacturing" }, []);
+        public NativeCraftingExecutionKind? DetermineExecution(NativeCraftingScope scope) => NativeCraftingExecutionKind.Immediate;
+        public IReadOnlyList<NativeCraftingRequirementCheckpoint>? PlanRequirements(NativeCraftingScope scope) => [];
+        public NativeCraftingRequirementDecision EvaluateRequirement(NativeCraftingScope scope,
+            NativeCraftingRequirementOption requirement, IReadOnlyList<NativeCraftingParticipant> participants,
+            NativeCraftingRequirementOccurrenceContext occurrence) => new(null);
+        public NativeCraftingStep Resolve(NativeCraftingScope scope)
+        {
+            var magic = scope.Invoke(new("magic", new("enchanting", Ref("enchanted")),
+                new Dictionary<string,string> { ["spellcasting-capability"] = "forging" }));
+            if (magic.Status != NativeCraftingPlanStatus.Resolved) return magic;
+            Source = Assert.Single(magic.Products);
+            var physical = scope.Invoke(new("physical", new("manufacturing", Ref("manufactured"))));
+            if (physical.Status != NativeCraftingPlanStatus.Resolved) return physical;
+            var product = Assert.Single(physical.Products);
+            return new(NativeCraftingPlanStatus.Resolved, "composed-fixture-completed", [], [], [],
+                Completion: NativeCraftingCompletionKind.Invocation,
+                IntermediateTransfers: [new("publish", "physical", product.ProductId, 1, "award")]);
+        }
+    }
+
+    private sealed class Authority(NativeCraftingVerifiedContext context, IReadOnlyList<NativeCraftingRecipe> recipes) : INativeCraftingAuthority
+    {
+        public NativeCraftingVerifiedContext Context { get; set; } = context;
+        public NativeCraftingVerifiedContext? Load(NativeCraftingRequest request) => Context;
+        public NativeCraftingRecipe? GetRecipe(NativeCraftingVerifiedContext context, NativeCraftingReference reference) =>
+            recipes.SingleOrDefault(r => r.Reference == reference);
+    }
+    public void Dispose() => Directory.Delete(_directory, true);
+}
