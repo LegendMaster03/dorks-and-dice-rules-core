@@ -58,6 +58,59 @@ public sealed class NativeCraftingDestinationEligibilityTests
 
     [Theory]
     [InlineData("allowed", true)]
+    [InlineData("partial", true)]
+    [InlineData("source-unknown", false)]
+    [InlineData("derivation-denied", false)]
+    [InlineData("destination-denied", false)]
+    [InlineData("duplicate", false)]
+    [InlineData("reusable", false)]
+    [InlineData("retained", false)]
+    [InlineData("missing-spend", false)]
+    [InlineData("quirk-mirror", false)]
+    [InlineData("wrong-definition", false)]
+    public void BatchDerivationIsDistinctFromSingularTransfer(string mode, bool expected)
+    {
+        var property = Property("inherent", "material-effect", "material-occurrence") with {
+            Value = JsonSerializer.SerializeToElement(new { quality = "verified" }) };
+        var source = Product("material", properties: [property]) with { Quantity = 4 };
+        if (mode == "quirk-mirror")
+            source = source with { Quirks = [new("material-occurrence", Ref("quirk"), "manufacturing", "previous", [property])] };
+        var retained = mode == "retained" ? 2 : 0;
+        var quantity = mode == "partial" || mode == "retained" ? 2 : 4;
+        var allocation = new NativeCraftingMaterialAllocation("material", "use", "holding", quantity, retained);
+        var plan = new NativeCraftingMaterialPlan(NativeCraftingPlanStatus.Resolved,
+            mode == "missing-spend" ? [] : [new("use", "holding", quantity, retained)], [],
+            [new(allocation, source.Definition, mode == "reusable", source, null)]);
+        var outputs = new Dictionary<string, NativeCraftingProduct> {
+            ["first"] = Product("output") with { Quantity = 4 }, ["second"] = Product("second")
+        };
+        NativeCraftingOrdinaryPropertyDerivation[] derivations = mode == "duplicate" ?
+            [new("use", "inherent", "first", "derived", property.Definition),
+             new("use", "inherent", "second", "derived-again", property.Definition)] :
+            [new("use", "inherent", "first", "derived", mode == "wrong-definition" ? Ref("wrong") : property.Definition)];
+        var result = NativeCraftingDestinationEligibility.DeriveOrdinaryProperties(plan, derivations, outputs,
+            (_, _) => mode == "source-unknown" ? (bool?)null : true,
+            (_, _, _) => mode != "derivation-denied",
+            (incoming, target) => mode != "destination-denied" &&
+                target.Properties.All(p => p.PropertyId != incoming.PropertyId));
+        Assert.Equal(expected, result is not null);
+        Assert.Empty(outputs["first"].Properties);
+        if (result is not null)
+        {
+            var derived = Assert.Single(result["first"].Properties);
+            Assert.Equal(4L, result["first"].Quantity);
+            Assert.Equal(property.SourceOccurrenceId, derived.SourceOccurrenceId);
+            Assert.Equal(property.Definition, derived.Definition);
+            Assert.Equal("verified", derived.Value!.Value.GetProperty("quality").GetString());
+            Assert.Empty(result["first"].Quirks);
+        }
+        Assert.Null(NativeCraftingDestinationEligibility.TransferOrdinaryProperties(plan,
+            [new("use", "inherent", "first", "copied")], outputs,
+            (_, _) => true, (_, _, _) => true, (_, _) => true));
+    }
+
+    [Theory]
+    [InlineData("allowed", true)]
     [InlineData("source-unknown", false)]
     [InlineData("transfer-denied", false)]
     [InlineData("history-unknown", false)]

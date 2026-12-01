@@ -5,6 +5,9 @@ namespace RulesCore.Mechanics;
 public sealed record NativeCraftingOrdinaryPropertyTransfer(string UseId, string SourcePropertyId,
     string OutputId, string DestinationPropertyId);
 
+public sealed record NativeCraftingOrdinaryPropertyDerivation(string UseId, string SourcePropertyId,
+    string OutputId, string DestinationPropertyId, NativeCraftingReference Definition);
+
 /// <summary>
 /// Additive destination eligibility boundary shared by compiled crafting
 /// procedures. Source qualification, transfer permission, and destination
@@ -110,6 +113,82 @@ public static class NativeCraftingDestinationEligibility
             return null;
         var result = destination with { Properties = [.. destination.Properties, selected] };
         return NativeCraftingQuirks.ValidProduct(result) ? result : null;
+    }
+
+    /// <summary>
+    /// Derive an ordinary batch attribute from an explicitly authorized
+    /// consumed material allocation. This is not transfer of a unique
+    /// occurrence. The authorization must establish that this exact property
+    /// and consumed quantity may derive an attribute on the destination batch.
+    /// No detached effect, implied copying, or quirk/allowance transfer occurs.
+    /// </summary>
+    public static IReadOnlyDictionary<string, NativeCraftingProduct>? DeriveOrdinaryProperties(
+        NativeCraftingMaterialPlan plan,
+        IReadOnlyList<NativeCraftingOrdinaryPropertyDerivation> derivations,
+        IReadOnlyDictionary<string, NativeCraftingProduct> outputs,
+        Func<NativeCraftingMaterialBinding, NativeCraftingProperty, bool?> sourceApplicable,
+        Func<NativeCraftingMaterialBinding, NativeCraftingProperty, NativeCraftingProduct, bool?> derivationAuthorized,
+        Func<NativeCraftingProperty, NativeCraftingProduct, bool?> destinationEligible)
+    {
+        if (plan.Status != NativeCraftingPlanStatus.Resolved || derivations.Count > 128 ||
+            outputs.Count > 128 ||
+            outputs.Any(p => !NativeCraftingQuirks.Id(p.Key) || !NativeCraftingQuirks.ValidProduct(p.Value)) ||
+            outputs.Values.Select(p => p.ProductId).Distinct(StringComparer.Ordinal).Count() != outputs.Count)
+            return null;
+        var result = outputs.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        var used = new HashSet<(string, NativeCraftingReference)>();
+        var added = new List<(string OutputId, NativeCraftingProperty Property)>();
+        foreach (var derivation in derivations)
+        {
+            if (derivation is null || !NativeCraftingQuirks.Id(derivation.UseId) ||
+                !NativeCraftingQuirks.Id(derivation.SourcePropertyId) ||
+                !NativeCraftingQuirks.Id(derivation.DestinationPropertyId) ||
+                !NativeCraftingQuirks.Id(derivation.OutputId) ||
+                !NativeCraftingQuirks.ValidReference(derivation.Definition) ||
+                !outputs.TryGetValue(derivation.OutputId, out var original))
+                return null;
+            var matching = plan.Materials.Where(m => m.Allocation.UseId == derivation.UseId).ToArray();
+            if (matching.Length != 1) return null;
+            var source = matching[0];
+            var allocation = source.Allocation;
+            if (source.Reusable || allocation.Quantity <= 0 || allocation.RetainedQuantity < 0 ||
+                allocation.RetainedQuantity >= allocation.Quantity ||
+                source.Product is not { } product || product.Quantity < allocation.Quantity ||
+                product.Definition != source.Definition || !NativeCraftingQuirks.ValidProduct(product))
+                return null;
+            var consumed = allocation.ProducerInvocationId is { } producer
+                ? allocation.RetainedQuantity == 0 && plan.IntermediateUses.Count(u =>
+                    u.UseId == allocation.UseId && u.InvocationId == producer &&
+                    u.ProductId == allocation.MaterialId && u.Quantity == allocation.Quantity) == 1
+                : plan.Resources.Count(u => u.UseId == allocation.UseId &&
+                    u.HoldingId == allocation.MaterialId && u.ConsumedQuantity == allocation.Quantity &&
+                    u.RetainedQuantity == allocation.RetainedQuantity) == 1;
+            if (!consumed) return null;
+            var selected = NativeCraftingRecipeMaterials.SelectProperty(plan, allocation.UseId,
+                derivation.SourcePropertyId, derivation.DestinationPropertyId);
+            if (selected is null || selected.Definition != derivation.Definition ||
+                product.Properties.SingleOrDefault(p => p.PropertyId == derivation.SourcePropertyId) is not { } sourceProperty ||
+                sourceApplicable(source, sourceProperty) != true ||
+                derivationAuthorized(source, sourceProperty, original) != true ||
+                destinationEligible(selected, original) != true ||
+                !used.Add((selected.SourceOccurrenceId, selected.Definition)) ||
+                outputs.Values.SelectMany(p => p.Properties.Concat(p.Quirks.SelectMany(q => q.Properties)))
+                    .Any(p => p.SourceOccurrenceId == selected.SourceOccurrenceId && p.Definition == selected.Definition))
+                return null;
+            var current = result[derivation.OutputId];
+            var next = current with { Properties = [.. current.Properties, selected] };
+            if (!NativeCraftingQuirks.ValidProduct(next)) return null;
+            result[derivation.OutputId] = next;
+            added.Add((derivation.OutputId, selected));
+        }
+        foreach (var (outputId, property) in added)
+        {
+            var target = result[outputId];
+            if (destinationEligible(property, target with {
+                Properties = target.Properties.Where(p => p.PropertyId != property.PropertyId).ToArray()
+            }) != true) return null;
+        }
+        return result;
     }
 
     /// <summary>

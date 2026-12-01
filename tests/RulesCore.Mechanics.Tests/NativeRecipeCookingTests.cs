@@ -562,6 +562,11 @@ public sealed class NativeRecipeCookingTests : IDisposable
         public bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => true;
         public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
             NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario == "material-valid";
+        public bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
+            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => Scenario == "material-valid";
+        public bool? MealDerivedPropertyApplicable(NativeCraftingScope scope, NativeCraftingProperty property,
+            NativeCraftingProduct destination) => Scenario == "material-valid" &&
+                destination.Properties.All(p => p.PropertyId != property.PropertyId);
         public bool? MealMetadataApplicable(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition destination,
             NativeCraftingProperty property) => Scenario is "material-valid" or "portion-only-eligibility";
         public NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope,

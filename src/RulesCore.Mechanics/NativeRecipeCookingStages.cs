@@ -245,13 +245,14 @@ public sealed partial class NativeRecipeCookingProcedure
                 Completion: NativeCraftingCompletionKind.Operation);
         }
         var products = new List<NativeCraftingProduct>();
-        var usedProperties = new HashSet<(string, NativeCraftingReference)>();
-        foreach (var product in stage.Products ?? [])
+        var definitions = stage.Products ?? [];
+        if (definitions.Any(p => _evidence.IsPreparationProduct(scope, p) != true))
+            return Stop("preparation-product-unverified");
+        var projections = BuildCookingProducts(scope, materials, definitions,
+            id => "prep-" + Key(progress.BatchId, stage.Id, id));
+        if (projections is null) return Stop("preparation-product-unresolved");
+        foreach (var built in projections.Values)
         {
-            if (_evidence.IsPreparationProduct(scope, product) != true) return Stop("preparation-product-unverified");
-            var built = BuildCookingProduct(scope, materials, product,
-                "prep-" + Key(progress.BatchId, stage.Id, product.Id), usedProperties);
-            if (built is null) return Stop("preparation-product-unresolved");
             var prepared = NativeCraftingQuirks.Resolve(scope, built, NativeCraftingOutcomes.Checkless(),
                 new("cooking.preparation.v1", ProcedureId, "preparation", 0, 0), [],
                 built.ProductId, "quirk-selection", "quirk-secondary", establishAllowance: false);
