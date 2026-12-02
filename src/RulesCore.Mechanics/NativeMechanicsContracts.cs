@@ -42,7 +42,8 @@ public sealed record NativeCharacterRequest(
     IReadOnlyList<string>? SuppressedCompetencyProficiencies = null,
     IReadOnlyList<NativeCharacterSkillModifierGrant>? EarnedSkillModifiers = null,
     NativeOriginHitPointContribution? OriginHitPointContribution = null,
-    IReadOnlyList<NativeInventoryOccurrenceInput>? InventoryOccurrences = null);
+    IReadOnlyList<NativeInventoryOccurrenceInput>? InventoryOccurrences = null,
+    IReadOnlyList<NativeLearnedSpellSelection>? LearnedSpellSelections = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null,

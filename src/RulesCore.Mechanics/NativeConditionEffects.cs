@@ -28,7 +28,7 @@ public sealed record NativeEffectContext(
 public sealed record NativeConditionRollMode(string Status, NativeRollMode? Mode,
     IReadOnlyList<NativeIssue> Issues);
 
-public static class NativeConditionEffects
+public static partial class NativeConditionEffects
 {
     public static NativeConditionRollMode RollMode(NativeCatalogSnapshot catalog,
         IReadOnlyList<string> conditionIds, NativeRollContext context,

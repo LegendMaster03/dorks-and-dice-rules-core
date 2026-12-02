@@ -16,8 +16,12 @@ public sealed record NativeRestHealthPolicy(string RuleId, int MinimumDieHealing
     bool RestoreFullHitPoints, IReadOnlyList<NativeHitDieRecovery> RecoverHitDice,
     string? ExpireTemporaryGrantId = null);
 
+/// <summary>Exact canonical ordinary projection, supplied by the verified
+/// owner authority from current saved profile, progression and usage history.
+/// No caller-authored caster level or public mutation is authorized.</summary>
 public sealed record NativeRestContext(string RestEventId, NativeRecoveryEvent Rest,
-    NativeHealthState Health, NativeCharacterProjection Character);
+    NativeHealthState Health, NativeCharacterProjection Character,
+    NativeOrdinaryCastingResources? OrdinaryCasting = null);
 public sealed record NativeRestCommand(long ExpectedRevision, NativeRestHealthPolicy Policy,
     IReadOnlyList<NativeRestHitDieSpend> HitDieSpends,
     IReadOnlyList<NativeRestHealingContribution> HealingContributions);
@@ -37,7 +41,8 @@ public sealed record NativeRestResult(string Status, NativeHealthState? Health =
     IReadOnlyList<NativeResourceChange>? Resources = null,
     int? HitDiceSpent = null, int? HitPointsRegained = null,
     IReadOnlyList<string>? UnresolvedResourceIds = null, string? Reason = null,
-    bool RecoveredFromZero = false);
+    bool RecoveredFromZero = false,
+    NativeOrdinaryCastingResourcePlan? OrdinaryCasting = null);
 
 public static class NativeRestResolution
 {
@@ -148,10 +153,39 @@ public static class NativeRestResolution
             if (result.Status != "resolved") return Fail(result.Status, result.Reason ?? "Temporary HP expiration failed.");
         }
 
+        NativeOrdinaryCastingResourcePlan? ordinaryPlan = null;
+        bool IsOrdinary(string id) => id == NativeOrdinaryCastingResourceProjection.PointsId ||
+            id.StartsWith("resource.spell-slot.", StringComparison.Ordinal);
+        if (context.OrdinaryCasting is { } ordinary)
+        {
+            if (ordinary.Status != "resolved" || ordinary.EffectiveLevel <= 0 ||
+                ordinary.Resources is null || ordinary.Resources.Count is < 1 or > 9 ||
+                ordinary.Resources.Any(r => r is null || !Id(r.Id) || !IsOrdinary(r.Id) ||
+                    r.Current is null) ||
+                ordinary.Resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != ordinary.Resources.Count)
+                return Fail("ordinary-casting-unresolved", "Verified ordinary casting state is incomplete.");
+            var saved = ordinary.Resources.ToDictionary(r => r.Id, r => r.Current!.Value,
+                StringComparer.Ordinal);
+            var canonical = NativeOrdinaryCastingResourceProjection.Project(
+                ordinary.EffectiveLevel, ordinary.Profile, saved, ordinary.HighTierMask);
+            if (canonical.Status != "resolved" || canonical.MaximumTier != ordinary.MaximumTier ||
+                !canonical.Resources.SequenceEqual(ordinary.Resources))
+                return Fail("ordinary-casting-unresolved", "Ordinary casting projection does not match the saved profile.");
+            ordinaryPlan = NativeOrdinaryCastingResourceProjection.Recover(
+                ordinary.EffectiveLevel, ordinary.Profile, saved, ordinary.HighTierMask, context.Rest);
+            if (ordinaryPlan.Status != "resolved")
+                return Fail("ordinary-casting-unresolved", ordinaryPlan.Reason ?? "Ordinary recovery failed.");
+        }
+        else if (character.Resources.Any(r => IsOrdinary(r.Id)))
+            return Fail("ordinary-casting-unresolved", "Ordinary recovery requires a verified profile and usage history.");
+
         var changes = new List<NativeResourceChange>();
         var unresolved = new List<string>();
         foreach (var resource in character.Resources)
         {
+            // The verified ordinary projection supersedes old generic slot
+            // projections. Never recover the same ordinary pool twice.
+            if (IsOrdinary(resource.Id)) continue;
             if (resource.Current is not int current)
             {
                 unresolved.Add(resource.Id);
@@ -174,7 +208,8 @@ public static class NativeRestResolution
         return new("resolved", staged with { Revision = initial.Revision + 1 },
             changes.AsReadOnly(), command.HitDieSpends.Count,
             staged.CurrentHitPoints - initial.CurrentHitPoints, [],
-            RecoveredFromZero: initial.CurrentHitPoints == 0 && staged.CurrentHitPoints > 0);
+            RecoveredFromZero: initial.CurrentHitPoints == 0 && staged.CurrentHitPoints > 0,
+            OrdinaryCasting: ordinaryPlan);
     }
 
     // Private, exact, nonreusable authorization for an internally constructed

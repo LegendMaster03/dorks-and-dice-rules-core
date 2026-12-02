@@ -19,10 +19,10 @@
     "noAutomaticMetamagic": true
   },
   "resourceSeparation": {
-    "casting": "Spell slots and optional spell points are alternative spell expenditure profiles, not additive resources.",
+    "casting": "Spell points are the default ordinary expenditure profile; spell slots remain the alternative player-selectable profile. They are mutually exclusive, not additive resources. Independent class and innate resources remain separate.",
     "classResources": "Sorcery Points and other class-specific feature resources remain separately tracked."
   },
   "unresolved": [
-    "Shared spell-point runtime integration and class-specific source conversion exceptions."
+    "Shared spell-point runtime integration, verified profile initialization/migration, and class-specific source conversion exceptions."
   ]
 }

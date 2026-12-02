@@ -111,6 +111,11 @@ public static class NativeCharacterTrainingEndpoints
             // spending, HP mutation or resource initialization is implied.
             var progression = verified.VerifiedOrigin is { } origin && result.Projection is { } character
                 ? ProjectOriginProgression(catalog, origin, character) : null;
+            // Compose the source-scoped access view from the same verified
+            // advancement and Origin as training; no new entitlement input.
+            var spellAccess = result.Projection is { } spellCharacter
+                ? NativeCharacterSpellAccess.FromProjection(catalog, verified.Primary,
+                    spellCharacter, verified.VerifiedOrigin) : null;
 
             // A requested advancement is a detached transaction plan, never
             // an implicit reset. Use the same resolved character progression
@@ -131,7 +136,7 @@ public static class NativeCharacterTrainingEndpoints
                 characterId = request.CharacterId, originRevision = request.OriginRevision,
                 characterRevision = request.CharacterRevision, committed = false,
                 supportedScope = "verified-primary-training", effectiveMechanicsReady = false,
-                result, equipment, originProgression = progression,
+                result, equipment, originProgression = progression, spellAccess,
                 advancementEventId = request.AdvancementEventId, innateAdvancement = advancement,
                 // Source-only entitlements/intents, not a second combined
                 // training set and not committed inventory or languages.
