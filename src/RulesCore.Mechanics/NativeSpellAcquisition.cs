@@ -27,7 +27,8 @@ public sealed record NativeVerifiedSpellState(IReadOnlyList<NativeAcquiredSpell>
     bool OpenSpellAccess = false,
     IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? AdditionalGrants = null);
 public sealed record NativeSpellAcquisitionContext(string OwnerId, long Revision,
-    NativeCharacterRequest Character, NativeVerifiedSpellState State);
+    NativeCharacterRequest Character, NativeVerifiedSpellState State,
+    string? CharacterId = null);
 public sealed record NativeSpellAcquisitionCommand(string EventId, long ExpectedRevision,
     string OpportunityId, string OccurrenceId, NativeSpellAcquisitionOperation Operation,
     string? SpellId = null, string? PriorAcquisitionEventId = null);
@@ -42,18 +43,23 @@ public interface INativeSpellAcquisitionAuthority
         NativeSpellAcquisitionCommand command);
 }
 public sealed record NativeVerifiedSpellEntitlement(NativeSpellAccessResult Access,
-    string? AcquisitionEventId, string PaymentRoute);
+    string? AcquisitionEventId, string PaymentRoute,
+    NativeSpellGrantScope? Grant = null,
+    NativeSpellAcquisitionOpportunity? AcquisitionOpportunity = null);
 public sealed record NativeVerifiedSpellAccessResult(string Status,
     IReadOnlyList<NativeVerifiedSpellEntitlement> Entitlements,
     IReadOnlyList<NativeSpellAcquisitionOpportunity> Opportunities,
-    string? Reason = null, bool Committed = false);
+    string? Reason = null, bool Committed = false,
+    string? OwnerId = null, string? CharacterId = null, long? ExpectedRevision = null,
+    string? RulesetId = null, string? Fingerprint = null);
 public sealed record NativeSpellAcquisitionResult(string Status,
     string? Reason = null, string? EventId = null, long? ExpectedRevision = null,
     string? OwnerId = null, string? RulesetId = null, string? Fingerprint = null,
     NativeVerifiedSpellState? Previous = null, NativeVerifiedSpellState? Next = null,
     IReadOnlyList<NativeLearnedSpellSelection>? PreviousDecisions = null,
     IReadOnlyList<NativeLearnedSpellSelection>? NextDecisions = null,
-    NativeSpellAcquisitionOpportunity? Opportunity = null, bool Committed = false);
+    NativeSpellAcquisitionOpportunity? Opportunity = null, bool Committed = false,
+    string? CharacterId = null);
 
 /// <summary>Authoritative in-process plans only; never authenticate a browser
 /// request, persist decisions, or execute a spell.</summary>
@@ -77,7 +83,7 @@ public static class NativeSpellAcquisition
 
     private static bool Valid(NativeCatalogSnapshot catalog, NativeSpellAcquisitionContext c)
     {
-        if (!Id(c.OwnerId) || c.Revision is < 0 or long.MaxValue || c.Character is null ||
+        if (!Id(c.OwnerId) || !Id(c.CharacterId) || c.Revision is < 0 or long.MaxValue || c.Character is null ||
             c.Character.RulesetId != catalog.RulesetId || c.Character.Fingerprint != catalog.Fingerprint ||
             c.State is not { Acquired: not null, ConsumedOpportunityIds: not null, AcceptedEventIds: not null } s ||
             s.Acquired.Count > 4096 || s.ConsumedOpportunityIds.Count > 16384 || s.AcceptedEventIds.Count > 16384 ||
@@ -159,8 +165,16 @@ public static class NativeSpellAcquisition
             foreach (var grant in unlimited ? repertoire.EligibleCandidates : repertoire.GrantedSpells)
             {
                 var receipt = scoped.SingleOrDefault(a => a.SpellId == grant.SpellId);
-                if (unlimited || receipt is not null)
-                    entitlements.Add(new(grant, receipt?.AcquisitionEventId, route));
+                if (!unlimited && receipt is null) continue;
+                // Bind the single actual eligible spell to its verified source.
+                // B reuses NativeSpellAccess against this exact scoped grant.
+                var scope = new NativeSpellGrantScope(catalog.RulesetId, catalog.Fingerprint,
+                    grant.GrantId!, grant.SourceId!, grant.OccurrenceId!,
+                    repertoire.MaximumAccessLevel!.Value, grant.CastingAbility!,
+                    [grant.SpellId], grant.CompatibleMethods);
+                var opportunity = receipt is null ? null : authored.Single(o => o.Id == receipt.OpportunityId);
+                entitlements.Add(new(grant, receipt?.AcquisitionEventId,
+                    grant.Facts!.Level == 0 ? "at-will" : route, scope, opportunity));
             }
             // Open/full-list access is derived and does not consume or create
             // learned decisions. Existing finite selections remain intact.
@@ -174,7 +188,9 @@ public static class NativeSpellAcquisition
             return AccessFail("additional-grant-target-unavailable");
         // Fixed and innate routes stay independent and are not converted into
         // ordinary payment by this resolver. Their existing evaluators remain.
-        return new("resolved", entitlements.ToArray(), opportunities.ToArray());
+        return new("resolved", entitlements.ToArray(), opportunities.ToArray(),
+            OwnerId: context.OwnerId, CharacterId: context.CharacterId, ExpectedRevision: context.Revision,
+            RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint);
     }
 
     // Explicit row grants; a capacity is not an acquisition/replacement event.
@@ -290,7 +306,10 @@ public static class NativeSpellAcquisition
         NativeSpellAcquisitionContext context, NativeSpellAcquisitionCommand command,
         INativeSpellAcquisitionAuthority authority)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(authority);
         NativeSpellAcquisitionResult Fail(string status, string reason) => new(status, reason);
         if (!Valid(catalog, context) || !Id(command.EventId) || !Id(command.OpportunityId) ||
             !Id(command.OccurrenceId) || !Enum.IsDefined(command.Operation))
@@ -366,7 +385,7 @@ public static class NativeSpellAcquisition
         return new("resolved", EventId: command.EventId, ExpectedRevision: context.Revision,
             OwnerId: context.OwnerId, RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint,
             Previous: state, Next: next, PreviousDecisions: beforeDecisions,
-            NextDecisions: decisions.ToArray(), Opportunity: opportunity);
+            NextDecisions: decisions.ToArray(), Opportunity: opportunity, CharacterId: context.CharacterId);
     }
 
     private static string? Text(JsonElement d, string key) =>
