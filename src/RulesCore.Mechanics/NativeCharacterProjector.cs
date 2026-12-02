@@ -31,6 +31,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var granted = new SortedSet<string>(StringComparer.Ordinal);
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
+        var classOptionGroups = new List<NativeClassOptionGroup>();
         IReadOnlyList<NativeAbilityImprovementChoice>? improvementChoices = null;
         IReadOnlyList<NativeClassSkillChoice>? classSkillChoices = null;
         IReadOnlyList<NativeSkillDuplicateSelection>? skillDuplicateChoices = null;
@@ -766,6 +767,27 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("invocation-budget-exceeded", "class.warlock",
                     "Selected invocations exceed the current native class level's elective budget.");
         }
+        // Publish the existing option groups from the same evaluated state.
+        // Keep legacy required-choice strings for compatibility; consumers
+        // need not interpret them as class-specific UI instructions.
+        if (!advancementUnresolved)
+        {
+            foreach (var track in request.Advancements)
+            {
+                if (subclassMilestones.ContainsKey(track.ClassId))
+                    AddOptionGroup(track, "subclass", "Subclass", "subclass", "single",
+                        required.Contains($"advancement.{track.ClassId}.subclass") ? 1 : 0);
+                if (track.ClassId != "class.warlock") continue;
+                AddOptionGroup(track, "patron", "Patron", "patron", "single",
+                    required.Contains("advancement.class.warlock.patron") ? 1 : 0);
+                AddOptionGroup(track, "pact", "Pact", "pact", "single",
+                    required.Contains("advancement.class.warlock.pact") ? 1 : 0);
+                AddOptionGroup(track, "invocation", "Invocation", "invocation", "numbered",
+                    Math.Max(0, warlockInvocationBudget - invocationExpenditure),
+                    warlockInvocationBudget, invocationExpenditure);
+            }
+        }
+
         // The current native ASI feature defines an entitlement/choice, not
         // an applied allocation. Do not silently treat creation scores as
         // fully composed after a class grants this unresolved improvement.
@@ -859,6 +881,27 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 "Creation scores do not establish the applied ASI or feat choice. Class level, proficiency, movement and independent resources remain available; opted-in provisional values exclude the outstanding allocation.");
         }
         return Finish(issues.Count == 0 ? "resolved" : "partial");
+
+        void AddOptionGroup(NativeAdvancement track, string groupKey, string label, string kind,
+            string mode, int openSlots, int? budget = null, int? spent = null)
+        {
+            var options = new List<NativeClassOptionCandidate>();
+            for (var offset = 0; ; offset += 100)
+            {
+                ct.ThrowIfCancellationRequested();
+                var page = catalog.Search(category: kind, offset: offset, limit: 100);
+                foreach (var item in page.Items)
+                    if (String(item.Definition, "parentClass") == track.ClassId)
+                        options.Add(new(item.Id, item.Name,
+                            budget.HasValue ? Number(item.Definition, "cost") : null));
+                if (offset + page.Items.Length >= page.Total || page.Items.Length == 0) break;
+            }
+            var allowed = options.Select(option => option.Value).ToHashSet(StringComparer.Ordinal);
+            classOptionGroups.Add(new(track.ClassId, track.OccurrenceId, track.Level,
+                groupKey, label, kind, mode, openSlots,
+                (request.SelectedOptions ?? []).Where(allowed.Contains).ToArray(), options,
+                budget, spent));
+        }
 
         NativeResource Resource(string id, int maximum, string recovery, int? spellLevel = null)
         {
@@ -1001,7 +1044,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : skillDuplicateChoices,
             status == "invalid" ? null : effectiveSkillGrants,
             inventory, actions, status == "invalid" ? null : expertiseChoices,
-            status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request));
+            status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
+            status == "invalid" ? null : classOptionGroups.ToArray());
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(

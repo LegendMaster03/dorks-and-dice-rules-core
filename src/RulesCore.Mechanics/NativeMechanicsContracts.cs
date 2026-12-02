@@ -77,7 +77,21 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseChoices = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeHitDieEntitlementResult? HitDieEntitlements = null);
+    NativeHitDieEntitlementResult? HitDieEntitlements = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeClassOptionGroup>? ClassOptionGroups = null);
+
+/// <summary>Read-only description of an existing native option group. ClassLevel
+/// is the proposed or attained level, not evidence of historical acquisition.
+/// The owning service must evaluate the exact selection and commit it separately.
+/// SlotMode preserves existing single and numbered option storage conventions.
+/// OpenSlots is a presentation bound; a point budget is not a selection count.</summary>
+public sealed record NativeClassOptionGroup(string ClassId, string OccurrenceId, int ClassLevel,
+    string GroupKey, string DisplayName, string OptionKind, string SlotMode, int OpenSlots,
+    IReadOnlyList<string> SelectedValues, IReadOnlyList<NativeClassOptionCandidate> Options,
+    int? Budget = null, int? Spent = null);
+
+public sealed record NativeClassOptionCandidate(string Value, string DisplayName, int? Cost = null);
 
 /// <summary>Occurrence-scoped choices; options reflect current effective individual Skill proficiency.</summary>
 public sealed record NativeSkillExpertiseChoice(string Key, string ClassId, int ClassLevel,
