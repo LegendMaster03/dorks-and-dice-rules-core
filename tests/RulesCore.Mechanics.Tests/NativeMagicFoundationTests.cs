@@ -127,6 +127,100 @@ public sealed class NativeMagicFoundationTests
         Assert.Equal("invalid", SpendPoints(5, 27, 1, 1).Status);
     }
 
+    [Fact]
+    public void OrdinaryProfileProjectionDoesNotInitializeOrDuplicateResources()
+    {
+        const string points = NativeOrdinaryCastingResourceProjection.PointsId;
+        var missing = NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellPoints, null);
+        Assert.Equal("unresolved", missing.Status);
+        Assert.Equal(27, Assert.Single(missing.Resources).Maximum);
+        Assert.Null(Assert.Single(missing.Resources).Current);
+        Assert.Null(missing.HighTierMask);
+        var saved = new Dictionary<string, int> { [points] = 14, ["resource.pact-magic"] = 1 };
+        var view = NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0);
+        Assert.Equal("resolved", view.Status);
+        Assert.Equal(14, Assert.Single(view.Resources).Current);
+        Assert.Equal("invalid", NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved).Status);
+        Assert.Equal("invalid", NativeOrdinaryCastingResourceProjection.Project(0,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0).Status);
+        Assert.Equal("resolved", NativeOrdinaryCastingResourceProjection.Project(0,
+            NativeOrdinaryCastingProfile.SpellPoints, null).Status);
+        var conflict = new Dictionary<string, int>(saved) { ["resource.spell-slot.1"] = 1 };
+        Assert.Equal("ordinary-resource-profile-conflict",
+            NativeOrdinaryCastingResourceProjection.Project(5,
+                NativeOrdinaryCastingProfile.SpellPoints, conflict, 0).Reason);
+    }
+
+    [Fact]
+    public void OrdinaryPointPlansRetainTierHistoryAndRequireCompleteState()
+    {
+        const string points = NativeOrdinaryCastingResourceProjection.PointsId;
+        var saved = new Dictionary<string, int> { [points] = 30, ["resource.pact-magic"] = 0 };
+        var plan = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0, 6);
+        Assert.True(plan.PreviewOnly);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(new NativeCastingResourceMutation(points, 30, 21), Assert.Single(plan.Mutations));
+        Assert.Equal(new NativeCastingTierUsageMutation(0, 1), plan.TierUsage);
+        Assert.Equal(30, saved[points]);
+        var repeated = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 1, 6);
+        Assert.Equal("high-tier-limit", repeated.Reason);
+        Assert.Empty(repeated.Mutations);
+        Assert.Null(repeated.TierUsage);
+        var incomplete = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, null, 3);
+        Assert.Equal("unresolved", incomplete.Status);
+        Assert.Empty(incomplete.Mutations);
+        var cantrip = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0, 0);
+        Assert.Equal("ineligible", cantrip.Status);
+        var shortRest = NativeOrdinaryCastingResourceProjection.Recover(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 1, NativeRecoveryEvent.ShortRest);
+        Assert.Empty(shortRest.Mutations);
+        Assert.Null(shortRest.TierUsage);
+        var longRest = NativeOrdinaryCastingResourceProjection.Recover(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 1, NativeRecoveryEvent.LongRest);
+        Assert.Equal(new NativeCastingResourceMutation(points, 30, 133), Assert.Single(longRest.Mutations));
+        Assert.Equal(new NativeCastingTierUsageMutation(1, 0), longRest.TierUsage);
+        Assert.Equal(0, saved["resource.pact-magic"]);
+    }
+
+    [Fact]
+    public void OrdinarySlotPlanUsesActualTierAndDoesNotRestorePactMagic()
+    {
+        var saved = new Dictionary<string, int>
+        {
+            ["resource.spell-slot.1"] = 2,
+            ["resource.spell-slot.2"] = 1,
+            ["resource.spell-slot.3"] = 0,
+            ["resource.pact-magic"] = 0
+        };
+        var view = NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved);
+        Assert.Equal("resolved", view.Status);
+        Assert.Equal(3, view.Resources.Count);
+        var plan = NativeOrdinaryCastingResourceProjection.Spend(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, 2);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(new NativeCastingResourceMutation("resource.spell-slot.2", 1, 0),
+            Assert.Single(plan.Mutations));
+        Assert.Null(plan.TierUsage);
+        Assert.Equal("insufficient-resource", NativeOrdinaryCastingResourceProjection.Spend(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, 3).Status);
+        var rest = NativeOrdinaryCastingResourceProjection.Recover(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, NativeRecoveryEvent.LongRest);
+        Assert.Equal("resolved", rest.Status);
+        Assert.Equal(3, rest.Mutations.Count);
+        Assert.DoesNotContain(rest.Mutations, change => change.ResourceId == "resource.pact-magic");
+        Assert.Equal(0, saved["resource.pact-magic"]);
+        Assert.Empty(NativeOrdinaryCastingResourceProjection.Recover(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, NativeRecoveryEvent.ShortRest).Mutations);
+    }
+
     private static bool Compatible(NativeSpellFacts facts, NativeCastingMethod method) =>
         NativeSpellCompatibility.Evaluate(facts, method).Status == "compatible";
 }
