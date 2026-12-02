@@ -72,7 +72,13 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeInventoryProjection? Inventory = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeCharacterActionProjection? ActionProjection = null);
+    NativeCharacterActionProjection? ActionProjection = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseChoices = null);
+
+/// <summary>Occurrence-scoped choices; options reflect current effective individual Skill proficiency.</summary>
+public sealed record NativeSkillExpertiseChoice(string Key, string ClassId, int ClassLevel,
+    string Status, IReadOnlyList<NativeClassSkillOption> Options, string? SelectedValue);
 
 public sealed record NativeSkillDuplicateSelection(string Key, string SourceId,
     string OriginalSkillId, string Status, IReadOnlyList<NativeClassSkillOption> Options,

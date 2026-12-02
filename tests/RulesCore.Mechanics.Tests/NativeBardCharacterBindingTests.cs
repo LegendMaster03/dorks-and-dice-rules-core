@@ -17,6 +17,9 @@ public sealed class NativeBardCharacterBindingTests
     {
         public bool Authorizes(string characterId, NativeCharacterRequest primary,
             NativeBardArtisticAdvancementState artistic) => allowed && characterId == "character";
+        public bool AuthorizesExpertise(string characterId, NativeCharacterRequest primary,
+            NativeBardArtisticAdvancementState artistic,
+            IReadOnlyDictionary<string, string> selections) => allowed && characterId == "character";
     }
 
     private static string NativeRoot()
@@ -98,6 +101,71 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal(1, character.Values["competency.cooking.level"].Value);
             if (singing)
                 Assert.Equal(1, character.Values["skill.perform-sing.proficient"].Value);
+        });
+
+    [Theory]
+    [InlineData(1, false, false, true, 0)]
+    [InlineData(3, false, false, true, 1)]
+    [InlineData(3, true, false, true, 3)]
+    [InlineData(3, true, true, true, 6)]
+    [InlineData(3, false, false, false, 0)]
+    public void ProficiencyContributionIsExclusive(int bonus, bool proficient, bool expertise,
+        bool half, int expected) =>
+        Assert.Equal(expected, NativeSkillProficiencyContribution.Evaluate(bonus, proficient, expertise, half));
+
+    [Fact]
+    public void ExpertiseAndJackOfAllTradesUseOneProficiencyContribution() =>
+        WithCatalog(true, catalog =>
+        {
+            var history = History(catalog, false);
+            var request = Request(catalog, 3) with
+            {
+                Skills = new Dictionary<string, NativeSkillTraining>
+                {
+                    ["skill.arcana"] = new(Proficient: true),
+                    ["skill.appraise"] = new(Proficient: true),
+                    ["skill.animal-handling"] = new(),
+                    ["skill.balance"] = new(),
+                    ["skill.tumble"] = new(),
+                    ["skill.acrobatics"] = new()
+                },
+                Competencies = new Dictionary<string, NativeSkillTraining>
+                {
+                    ["competency.cooking"] = new(Ranks: 1, Ability: "wisdom")
+                }
+            };
+            var selections = new Dictionary<string, string>
+            {
+                ["bard:expertise:2:1"] = "skill.arcana",
+                ["bard:expertise:2:2"] = "skill.appraise"
+            };
+            var ordinary = new NativeCharacterProjector(catalog).Project(request);
+            Assert.Equal(2, ordinary.ExpertiseChoices!.Count);
+            Assert.All(ordinary.ExpertiseChoices, c => Assert.Equal("incomplete", c.Status));
+            Assert.Equal(2, ordinary.Values["skill.arcana.total"].Value);
+            var result = NativeBardCharacterBinding.Project(catalog, "character", request, history,
+                new Authority(true), expertiseSelections: selections);
+            var character = Assert.IsType<NativeCharacterProjection>(result.Character);
+            Assert.All(character.ExpertiseChoices!, c => Assert.Equal("resolved", c.Status));
+            Assert.Equal(4, character.Values["skill.arcana.total"].Value);
+            Assert.Equal(4, character.Values["skill.arcana.proficiency-contribution"].Value);
+            Assert.Equal(2, character.Values["skill.animal-handling.total"].Value);
+            Assert.Equal(0, character.Values["skill.animal-handling.proficient"].Value);
+            Assert.Equal(2, character.Values["skill.acrobatics.total"].Value);
+            Assert.False(character.Values.ContainsKey("skill.acrobatics.proficiency-contribution"));
+            Assert.Equal(2, character.Values["competency.cooking.total"].Value);
+
+            selections["bard:expertise:2:2"] = "skill.arcana";
+            var duplicate = NativeBardCharacterBinding.Project(catalog, "character", request, history,
+                new Authority(true), expertiseSelections: selections).Character!;
+            Assert.Contains(duplicate.ExpertiseChoices!, c => c.Status == "invalid");
+            Assert.Equal(4, duplicate.Values["skill.arcana.total"].Value);
+
+            selections["bard:expertise:2:2"] = "skill.animal-handling";
+            var untrained = NativeBardCharacterBinding.Project(catalog, "character", request, history,
+                new Authority(true), expertiseSelections: selections).Character!;
+            Assert.Contains(untrained.ExpertiseChoices!, c => c.Status == "invalid");
+            Assert.Equal(2, untrained.Values["skill.animal-handling.total"].Value);
         });
 
     [Fact]

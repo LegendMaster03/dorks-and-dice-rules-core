@@ -13,6 +13,13 @@ public interface INativeBardCharacterAuthority
 {
     bool Authorizes(string characterId, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic);
+
+    // The host must verify each selection was earned at its actual milestone
+    // with qualifying proficiency at that time. A current total cannot prove
+    // historical eligibility. Existing authorities deny selections by default.
+    bool AuthorizesExpertise(string characterId, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic,
+        IReadOnlyDictionary<string, string> selections) => false;
 }
 
 /// <summary>
@@ -39,7 +46,8 @@ public static class NativeBardCharacterBinding
     public static NativeBardCharacterProjection Project(NativeCatalogSnapshot catalog,
         string characterId, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(authority);
@@ -78,6 +86,18 @@ public static class NativeBardCharacterBinding
         if (!authority.Authorizes(characterId, primary, artistic))
             return Invalid("bard-history-unauthorized", "The host did not authorize the character and occurrence history.");
 
+        if (expertiseSelections is not null &&
+            (expertiseSelections.Count > 4 || expertiseSelections.Any(p =>
+                string.IsNullOrWhiteSpace(p.Key) || p.Key.Length > 200 ||
+                string.IsNullOrWhiteSpace(p.Value) || p.Value.Length > 160)))
+            return Invalid("bard-expertise-input-invalid", "Bounded distinct Expertise selections are required.");
+        // Detach the verified selections before projection; do not allow a
+        // caller to mutate the dictionary between authority and calculation.
+        var verifiedExpertise = expertiseSelections?.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        if (verifiedExpertise is { Count: > 0 } &&
+            !authority.AuthorizesExpertise(characterId, primary, artistic, verifiedExpertise))
+            return Invalid("bard-expertise-unauthorized", "The host did not authorize the earned Expertise selections.");
+
         var training = NativeBardArtisticAdvancement.ProjectTraining(catalog, artistic);
         if (training.Status != "resolved")
             return Invalid("bard-history-invalid", training.Reason ?? "Saved artistic training is invalid.");
@@ -93,7 +113,7 @@ public static class NativeBardCharacterBinding
                 ? primary.EarnedSkillProficiencies
                 : (primary.EarnedSkillProficiencies ?? []).Concat(training.SkillGrants).ToArray()
         };
-        var projection = new NativeCharacterProjector(catalog).Project(composed, ct);
+        var projection = new NativeCharacterProjector(catalog).ProjectWithVerifiedExpertise(composed, verifiedExpertise, ct);
         if (projection.Status == "invalid" ||
             !projection.RequiredChoices.Contains(ExpressionChoice, StringComparer.Ordinal))
             return Invalid("bard-progression-unresolved", "The native projector did not accept the Bard progression.");
