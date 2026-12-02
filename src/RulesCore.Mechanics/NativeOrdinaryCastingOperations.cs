@@ -17,7 +17,8 @@ public sealed record NativeOrdinaryCastingContext(string OwnerId, long Revision,
     NativeCharacterRequest? NextCharacter = null,
     NativeVerifiedSpellState? SpellState = null,
     NativeCharacterRequest? PriorCharacter = null,
-    IReadOnlyList<string>? AcceptedEventIds = null);
+    IReadOnlyList<string>? AcceptedEventIds = null,
+    string? CharacterId = null);
 
 /// <summary>One exact verified operation. No amount, maximum, caster level,
 /// effective-tier override or source grant supplied by this command.</summary>
@@ -48,7 +49,9 @@ public sealed record NativeOrdinaryCastingOperationResult(string Status,
     string? OwnerId = null, string? RulesetId = null, string? Fingerprint = null,
     NativeOrdinaryCastingOperation? Operation = null,
     string? AcquisitionEventId = null,
-    IReadOnlyList<NativeSpellAcquisitionOpportunity>? NextAcquisitionOpportunities = null);
+    IReadOnlyList<NativeSpellAcquisitionOpportunity>? NextAcquisitionOpportunities = null,
+    string? CharacterId = null,
+    NativeSpellAcquisitionOpportunity? AcquisitionOpportunity = null);
 
 public static class NativeOrdinaryCastingOperations
 {
@@ -69,7 +72,7 @@ public static class NativeOrdinaryCastingOperations
         NativeOrdinaryCastingOperationResult Fail(string status, string reason) =>
             new(status, Reason: reason);
 
-        if (!Id(context.OwnerId) || !Id(command.EventId) ||
+        if (!Id(context.OwnerId) || !Id(context.CharacterId) || !Id(command.EventId) ||
             context.Revision is < 0 or long.MaxValue ||
             !Enum.IsDefined(command.Operation) || context.Character is null ||
             context.Character.RulesetId != catalog.RulesetId ||
@@ -135,7 +138,7 @@ public static class NativeOrdinaryCastingOperations
             if (context.SpellState is { } spellState)
             {
                 var initialAccess = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
-                    new(context.OwnerId, context.Revision, input, spellState));
+                    new(context.OwnerId, context.Revision, input, spellState, context.CharacterId));
                 if (initialAccess.Status != "resolved")
                     return Fail("initialization-unresolved", initialAccess.Reason ?? "Initial acquisition state unresolved.");
                 opportunities = initialAccess.Opportunities;
@@ -143,7 +146,7 @@ public static class NativeOrdinaryCastingOperations
             return new("resolved", command.EventId, context.Revision, Next: next,
                 OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
                 Fingerprint: catalog.Fingerprint, Operation: command.Operation,
-                NextAcquisitionOpportunities: opportunities);
+                NextAcquisitionOpportunities: opportunities, CharacterId: context.CharacterId);
         }
 
         if (!context.HasManagedState || context.Profile is null ||
@@ -158,7 +161,7 @@ public static class NativeOrdinaryCastingOperations
         if (context.SpellState is null)
             return Fail("source-unresolved", "Verified spell entitlement evidence is required.");
         var access = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
-            new(context.OwnerId, context.Revision, input, context.SpellState));
+            new(context.OwnerId, context.Revision, input, context.SpellState, context.CharacterId));
         if (access.Status != "resolved")
             return Fail("source-unresolved", access.Reason ?? "Verified repertoire unresolved.");
         var grants = access.Entitlements.Where(e => e.Access.OccurrenceId == command.OccurrenceId &&
@@ -192,7 +195,8 @@ public static class NativeOrdinaryCastingOperations
         return new("resolved", command.EventId, context.Revision, before, after, spend,
             grants[0].Access.GrantId, OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
             Fingerprint: catalog.Fingerprint, Operation: command.Operation,
-            AcquisitionEventId: grants[0].AcquisitionEventId);
+            AcquisitionEventId: grants[0].AcquisitionEventId,
+            CharacterId: context.CharacterId, AcquisitionOpportunity: grants[0].AcquisitionOpportunity);
     }
     private static NativeOrdinaryCastingOperationResult Advance(NativeCatalogSnapshot catalog,
         NativeOrdinaryCastingContext context, NativeOrdinaryCastingCommand command,
@@ -238,7 +242,7 @@ public static class NativeOrdinaryCastingOperations
         if (context.SpellState is { } spellState)
         {
             var nextAccess = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
-                new(context.OwnerId, context.Revision, nextInput, spellState));
+                new(context.OwnerId, context.Revision, nextInput, spellState, context.CharacterId));
             if (nextAccess.Status != "resolved")
                 return Fail("advancement-unresolved", nextAccess.Reason ?? "Next acquired repertoire is unresolved.");
             nextOpportunities = nextAccess.Opportunities;
@@ -246,7 +250,7 @@ public static class NativeOrdinaryCastingOperations
         return new("resolved", command.EventId, context.Revision, before, transition,
             OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
             Fingerprint: catalog.Fingerprint, Operation: command.Operation,
-            NextAcquisitionOpportunities: nextOpportunities);
+            NextAcquisitionOpportunities: nextOpportunities, CharacterId: context.CharacterId);
     }
 
     private static bool SameBalances(IReadOnlyDictionary<string, int>? a,
