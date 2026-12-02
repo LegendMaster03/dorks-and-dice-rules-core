@@ -140,7 +140,8 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
         foreach (var choice in result.ExpertiseOptions ?? [])
             choices.Add(new(choice.Key, "Expertise", choice.Options.Select(o =>
                 new NativeAcquisitionChoiceOption(o.Value, o.DisplayName, "eligible")).ToArray(), choice.SelectedValue));
-        return new(result.Status, result.Plan, choices);
+        return new(result.Status, result.Plan, choices,
+            result.Status == "resolved" ? result.Binding?.Character : null);
     }
 
     private sealed class ExactProjection(NativeClassDecisionEvidence evidence,
