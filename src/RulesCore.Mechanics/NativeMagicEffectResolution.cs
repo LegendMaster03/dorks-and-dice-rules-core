@@ -341,7 +341,7 @@ public static class NativeMagicEffectResolution
             Targets: results.AsReadOnly(), Persistent: persistent.AsReadOnly());
     }
 
-    private static bool MatchesSource(NativeCatalogSnapshot catalog, NativeMagicDefinition definition)
+    internal static bool MatchesSource(NativeCatalogSnapshot catalog, NativeMagicDefinition definition)
     {
         var facts = NativeSpellCompatibility.Read(catalog, definition.SpellId).Facts;
         if (facts is null || facts.Level != definition.BaseTier ||

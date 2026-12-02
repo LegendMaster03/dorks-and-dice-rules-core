@@ -15,7 +15,8 @@ public sealed record NativeMagicEvidencePayload(string Purpose, Guid ActorId, Gu
     NativeSpellAcquisitionContext? Acquisition = null, NativeSpellAcquisitionCommand? AcquisitionCommand = null,
     NativeOrdinaryCastingContext? Ordinary = null, NativeOrdinaryCastingCommand? OrdinaryCommand = null,
     NativeCastingEvidence? Casting = null, NativeLocalMagicEffectEvidence? Effect = null,
-    NativeMagicLifecycleSnapshot? Lifecycle = null, NativeMagicLifecycleEvent? LifecycleCommand = null);
+    NativeMagicLifecycleSnapshot? Lifecycle = null, NativeMagicLifecycleEvent? LifecycleCommand = null,
+    string? ReviewedDefinitionId = null);
 
 /// <summary>Server-to-server attestation verifier, not an issuer or a
 /// player-facing adjudicator. The separate key holder verifies all source,
@@ -76,7 +77,7 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
         bool AcquisitionMatches() => p.Acquisition is { } a && a.OwnerId == owner &&
             a.CharacterId == character && a.Revision == p.CharacterRevision && CharacterMatches(a.Character);
         bool noOrdinary = p.Ordinary is null && p.OrdinaryCommand is null;
-        bool noCast = p.Casting is null && p.Effect is null;
+        bool noCast = p.Casting is null && p.Effect is null && p.ReviewedDefinitionId is null;
         bool noLifecycle = p.Lifecycle is null && p.LifecycleCommand is null;
         bool noAcquisition = p.Acquisition is null && p.AcquisitionCommand is null;
         return p.Operation switch
@@ -100,7 +101,8 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
                 (cr.Phase == NativeCastingPhase.Complete
                     ? p.Effect is { Target: { } target } && target.TargetId == character &&
                         target.Health is { } health && health.OwnerId == character && health.Revision == p.CharacterRevision
-                    : p.Effect is null) => p,
+                    : p.Effect is null) && (p.ReviewedDefinitionId is null || Id(p.ReviewedDefinitionId)) &&
+                (p.Effect is null || p.ReviewedDefinitionId is null || p.Effect.DefinitionId == p.ReviewedDefinitionId) => p,
             "lifecycle" when noAcquisition && noOrdinary && noCast && p.Lifecycle is { } s &&
                 s.ScopeId == character && s.RulesetId == ruleset && s.Fingerprint == fingerprint &&
                 p.LifecycleCommand is { } lc && lc.EventId == p.EventId &&
@@ -122,11 +124,24 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
             "access" => NativeSpellAcquisition.ResolveAccess(catalog, verified.Acquisition!, authority),
             "acquisition" => NativeSpellAcquisition.Resolve(catalog, verified.Acquisition!, verified.AcquisitionCommand!, authority),
             "ordinary" => NativeOrdinaryCastingOperations.Resolve(catalog, verified.Ordinary!, verified.OrdinaryCommand!, authority),
-            "casting" => NativeLocalMagicCastingComposition.Resolve(catalog, verified.Acquisition!,
-                verified.Casting!.Request, authority, authority, verified.Effect, authority, authority),
+            "casting" => ResolveCasting(catalog, verified, authority),
             "lifecycle" => NativeMagicalPersistence.Plan(verified.Lifecycle!, verified.LifecycleCommand!, authority),
             _ => throw new InvalidOperationException("Unsupported verified magic operation.")
         };
+    }
+
+    private static NativeLocalMagicCastPlan ResolveCasting(NativeCatalogSnapshot catalog,
+        NativeMagicEvidencePayload verified, ExactAuthority authority)
+    {
+        var plan = NativeLocalMagicCastingComposition.Resolve(catalog, verified.Acquisition!,
+            verified.Casting!.Request, authority, authority, verified.Effect, authority, authority);
+        if (plan.Status != "resolved" || verified.ReviewedDefinitionId is not { } definitionId ||
+            verified.Casting.Request.Phase == NativeCastingPhase.Interrupt) return plan;
+        var preview = plan.Casting?.Context is { } context
+            ? NativeLocalMagicCastingComposition.PreviewLocalImmediateRoll(catalog, verified.Acquisition!, context, definitionId)
+            : null;
+        return preview is null ? new("unresolved", Reason: "reviewed-local-effect-unavailable")
+            : plan with { RollPreview = preview };
     }
 
     private sealed class ExactAuthority(NativeMagicEvidencePayload p) : INativeSpellAcquisitionAuthority,

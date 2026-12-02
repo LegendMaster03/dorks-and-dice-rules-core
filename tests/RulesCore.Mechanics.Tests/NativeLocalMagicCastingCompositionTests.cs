@@ -74,6 +74,16 @@ public sealed class NativeLocalMagicCastingCompositionTests
             Assert.Equal("resolved", begun.Status);
             Assert.Null(begun.Casting!.CompletionPayment);
             Assert.Null(begun.Effect);
+            var preview = NativeLocalMagicCastingComposition.PreviewLocalImmediateRoll(catalog, current,
+                begun.Casting.Context!, "effect.false-life.srd52.v1");
+            Assert.NotNull(preview);
+            Assert.Equal(2, preview.DiceCount);
+            Assert.Equal(4, preview.Faces);
+            Assert.True(preview.TemporaryHitPoints);
+            Assert.Null(NativeLocalMagicCastingComposition.PreviewLocalImmediateRoll(catalog, current,
+                begun.Casting.Context!, "effect.bless.srd52.v1"));
+            Assert.Null(NativeLocalMagicCastingComposition.PreviewLocalImmediateRoll(catalog, current,
+                begun.Casting.Context!, "effect.cure-wounds.srd52.v1"));
             var complete = new NativeCastingRequest(identity, 9, NativeCastingPhase.Complete);
             current = current with { Revision = 9 };
             var b = new CastingAuthority(Evidence(complete, begun.Casting.NextEvent));

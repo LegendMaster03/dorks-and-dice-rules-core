@@ -13,7 +13,8 @@ public sealed record NativeLocalMagicEffectEvidence(string DefinitionId,
 /// unsupported damage/conditions/modifiers require their own state authority.</summary>
 public sealed record NativeLocalMagicCastPlan(string Status,
     NativeCastingTransition? Casting = null, NativeMagicEffectResult? Effect = null,
-    string? AcquisitionEventId = null, string? Reason = null, bool Committed = false);
+    string? AcquisitionEventId = null, string? Reason = null, bool Committed = false,
+    NativeLocalMagicRollPreview? RollPreview = null);
 
 /// <summary>Initial class-derived, same-character integration seam. Uses A's
 /// actual verified entitlement and canonical ordinary progression, B's exact
@@ -119,9 +120,49 @@ public static class NativeLocalMagicCastingComposition
         return new("resolved", transition, resolved, entitlement.AcquisitionEventId);
     }
 
+    // This narrow owner path supports one automatic immediate health effect.
+    // Looking up a definition is not granting access or approving its use.
+    public static NativeMagicDefinition? LocalImmediateDefinition(NativeCatalogSnapshot catalog, string definitionId)
+    {
+        var d = NativeMagicEffectCandidates.Find(definitionId);
+        return d is { Delivery: NativeMagicDelivery.Automatic, Duration: null,
+            TargetKind: NativeMagicTargetKind.Self or NativeMagicTargetKind.Creature,
+            Components.Count: 1 } && d.Components[0] is { Timing: NativeMagicTiming.Immediate,
+                Kind: NativeMagicOutcomeKind.Heal or NativeMagicOutcomeKind.TemporaryHitPoints, Magnitude: not null } &&
+            NativeMagicEffectResolution.MatchesSource(catalog, d) ? d : null;
+    }
+
+    public static NativeLocalMagicRollPreview? PreviewLocalImmediateRoll(NativeCatalogSnapshot catalog,
+        NativeSpellAcquisitionContext acquisition, NativeCastingContext context, string definitionId)
+    {
+        var d = LocalImmediateDefinition(catalog, definitionId);
+        var id = context.Identity;
+        if (d is null || d.SpellId != id.SpellId || id.CasterId != acquisition.CharacterId ||
+            id.TargetRef != id.CasterId || id.EncounterId is not null || context.ModificationId is not null ||
+            id.ActualTier < d.MinimumActualTier || id.ActualTier > d.MaximumActualTier ||
+            d.BaseTier != context.MinimumAccessTier) return null;
+        var projected = new NativeCharacterProjector(catalog).Project(acquisition.Character);
+        if (projected.Status == "invalid" ||
+            projected.Values.GetValueOrDefault("advancement.total-level") is not { Status: "resolved", Value: int level } ||
+            projected.Values.GetValueOrDefault("ability." + context.CastingAbility + ".modifier")
+                is not { Status: "resolved", Value: int ability }) return null;
+        var cast = new NativeCompletedMagicCast(id.RulesetId, id.Fingerprint, id.EventId, id.CasterId,
+            id.GrantId, id.OccurrenceId, id.SpellId, definitionId, id.ActualTier, context.EffectiveTier,
+            level, null, ability, 0, 0);
+        var component = d.Components[0];
+        var magnitude = component.Magnitude!;
+        var count = NativeMagicEffectResolution.Scale(magnitude.Dice, cast, d.MinimumActualTier);
+        if (count is not (>= 0 and <= 100) || magnitude.Faces is < 1 or > 1000) return null;
+        return new(d.DefinitionId, d.SourceRelease, d.SourcePage, component.Id, count.Value,
+            magnitude.Faces, component.Kind == NativeMagicOutcomeKind.TemporaryHitPoints);
+    }
+
     private sealed class ExactEvidence(NativeCastingEvidence evidence) : INativeCastingAuthority
     {
         public NativeCastingEvidence? Load(NativeCastingRequest request) =>
             request == evidence.Request ? evidence : null;
     }
 }
+
+public sealed record NativeLocalMagicRollPreview(string DefinitionId, string SourceRelease, int SourcePage,
+    string ComponentId, int DiceCount, int Faces, bool TemporaryHitPoints);
