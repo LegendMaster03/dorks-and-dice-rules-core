@@ -134,11 +134,11 @@ public static class NativeOrdinaryCastingOperations
             IReadOnlyList<NativeSpellAcquisitionOpportunity>? opportunities = null;
             if (context.SpellState is { } spellState)
             {
-                var access = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
+                var initialAccess = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
                     new(context.OwnerId, context.Revision, input, spellState));
-                if (access.Status != "resolved")
-                    return Fail("initialization-unresolved", access.Reason ?? "Initial acquisition state unresolved.");
-                opportunities = access.Opportunities;
+                if (initialAccess.Status != "resolved")
+                    return Fail("initialization-unresolved", initialAccess.Reason ?? "Initial acquisition state unresolved.");
+                opportunities = initialAccess.Opportunities;
             }
             return new("resolved", command.EventId, context.Revision, Next: next,
                 OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
