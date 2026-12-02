@@ -8,7 +8,7 @@ public enum NativeMagicMaintenanceKind { Concentration, Activity, ActionSustain,
 public enum NativeMagicLifecycleEventKind
 {
     Establish, AdvanceTime, AdvanceTurn, Rest, Damage, Condition, ActivityLost,
-    AnchorLost, Sustain, VoluntaryEnd, Expire, Dispel, Suppress, Resume, Oppose, Trigger
+    AnchorLost, Sustain, VoluntaryEnd, Expire, Dispel, Suppress, Resume, Oppose, Trigger, InterferenceNoEffect
 }
 public enum NativeMagicDisposition { Preserve, Terminate, Suppress, Unsupported }
 public enum NativeMagicCoexistence { Independent, ReplaceExactSource, RejectExactSource }
@@ -223,6 +223,10 @@ public static class NativeMagicalPersistence
             var effect = effects[index];
             switch (command.Kind)
             {
+                case NativeMagicLifecycleEventKind.InterferenceNoEffect:
+                    if (command.Disposition != NativeMagicDisposition.Preserve)
+                        return Fail("unsupported-policy", "A no-effect interference event cannot change an occurrence.");
+                    break;
                 case NativeMagicLifecycleEventKind.VoluntaryEnd:
                     effect = End(effect, "voluntary"); break;
                 case NativeMagicLifecycleEventKind.Expire:

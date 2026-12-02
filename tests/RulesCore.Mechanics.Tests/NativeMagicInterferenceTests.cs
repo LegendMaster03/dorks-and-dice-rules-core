@@ -69,6 +69,17 @@ public sealed class NativeMagicInterferenceTests
     }
 
     [Fact]
+    public void FailedEstablishedInterferenceReturnsAnIdempotentNoEffectEvent()
+    {
+        var s = Snapshot();
+        var e = Evidence(NativeMagicInterferenceKind.Dispel, NativeMagicInterferenceOutcome.NoEffect);
+        var result = NativeMagicInterference.Plan(s, e, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(NativeMagicLifecycleEventKind.InterferenceNoEffect, result.OccurrenceEvent!.Kind);
+        Assert.Equal(NativeMagicDisposition.Preserve, result.OccurrenceEvent.Disposition);
+    }
+
+    [Fact]
     public void SuppressionCannotBeConvertedIntoTermination()
     {
         var s = Snapshot();

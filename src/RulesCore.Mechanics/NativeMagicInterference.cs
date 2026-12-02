@@ -77,7 +77,10 @@ public static class NativeMagicInterference
         if (evidence.Outcome == NativeMagicInterferenceOutcome.Unsupported)
             return Fail("unsupported-policy", "No resolved comparison or interruption policy.");
         if (evidence.Outcome == NativeMagicInterferenceOutcome.NoEffect)
-            return new("resolved");
+            return cast ? new("resolved") : new("resolved", OccurrenceEvent: new(evidence.EventId,
+                snapshot.Revision, NativeMagicLifecycleEventKind.InterferenceNoEffect, snapshot.Tick,
+                evidence.ActorId, evidence.PolicyId, TargetId: target.Id, Disposition: NativeMagicDisposition.Preserve,
+                OpposingEffectiveLevel: evidence.OpposingEffectiveMagicalLevel, EvidenceId: evidence.EvidenceId));
         if (cast)
         {
             if (evidence.Outcome != NativeMagicInterferenceOutcome.InterruptCast)
