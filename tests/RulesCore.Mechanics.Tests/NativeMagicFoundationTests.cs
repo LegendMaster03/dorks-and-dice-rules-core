@@ -239,13 +239,20 @@ public sealed class NativeMagicFoundationTests
             File.WriteAllText(Path.Combine(native, "class-fixtures.json"), """
                 [
                   {"id":"class.full-fixture","name":"Full fixture","kind":"class",
-                   "definition":{"standardCastingContribution":"full","progression":[
-                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]},
+                   "definition":{"standardCastingContribution":"full",
+                     "spellcasting":{"ability":"charisma","knowledge":"known","repertoire":"method-compatible","methods":["vocal"]},
+                     "progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2],
+                      "maximumSpellAccessLevel":1,"ordinaryCantripsKnown":1,"ordinarySpellsKnown":1},
                      {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3]},
                      {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[4,2]}]}},
                   {"id":"class.half-fixture","name":"Half fixture","kind":"class",
-                   "definition":{"standardCastingContribution":"half-down","progression":[
-                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[]},
+                   "definition":{"standardCastingContribution":"half-down",
+                     "spellcasting":{"ability":"wisdom","knowledge":"full-list","repertoire":"explicit",
+                       "methods":["component"],"spellIds":["spell.fixture-a","spell.fixture-material"]},
+                     "progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[],
+                      "maximumSpellAccessLevel":1},
                      {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]},
                      {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3],
                       "standardCastingEffectiveLevel":2}]}},
@@ -256,7 +263,15 @@ public sealed class NativeMagicFoundationTests
                    "definition":{"progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[]}]}},
                   {"id":"class.gated-fixture","name":"Gated fixture","kind":"class",
                    "definition":{"rulesStatus":"implementation-gated","standardCastingContribution":"full",
-                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]}]}}
+                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]}]}},
+                  {"id":"spell.fixture-a","name":"Fixture A","kind":"spell","level":1,
+                   "components":{"v":true},"time":[{"number":1,"unit":"action"}]},
+                  {"id":"spell.fixture-b","name":"Fixture B","kind":"spell","level":1,
+                   "components":{"v":true,"s":true},"time":[{"number":1,"unit":"action"}]},
+                  {"id":"spell.fixture-material","name":"Fixture Material","kind":"spell","level":1,
+                   "components":{"v":true,"m":"chalk"},"time":[{"number":1,"unit":"action"}]},
+                  {"id":"spell.fixture-high","name":"Fixture High","kind":"spell","level":3,
+                   "components":{"v":true},"time":[{"number":1,"unit":"action"}]}
                 ]
                 """);
             var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -268,6 +283,28 @@ public sealed class NativeMagicFoundationTests
                 }, tracks, CurrentResources: new Dictionary<string, int>
                 { [NativeOrdinaryCastingResourceProjection.PointsId] = 4 });
 
+            var learned = Request(new NativeAdvancement("class.full-fixture", 1, "full"),
+                new NativeAdvancement("class.half-fixture", 1, "half")) with
+            {
+                LearnedSpellSelections = [new("full", "spell.fixture-a"), new("full", "spell.fixture-material")]
+            };
+            var access = NativeCharacterSpellAccess.Project(catalog, learned);
+            var full = Assert.Single(access.ClassRepertoires!, x => x.OccurrenceId == "full");
+            Assert.Equal("partial", full.Status);
+            Assert.Equal(2, full.EligibleCandidates.Count);
+            Assert.Equal("spell.fixture-a", Assert.Single(full.GrantedSpells).SpellId);
+            Assert.False(Assert.Single(full.GrantedSpells).Executable);
+            Assert.Equal("ineligible", Assert.Single(full.RecordedSelections,
+                x => x.SpellId == "spell.fixture-material").Status);
+            var half = Assert.Single(access.ClassRepertoires!, x => x.OccurrenceId == "half");
+            Assert.Equal(2, half.GrantedSpells.Count);
+            Assert.Equal("wisdom", Assert.Single(half.GrantedSpells,
+                x => x.SpellId == "spell.fixture-a").CastingAbility);
+            var over = NativeCharacterSpellAccess.Project(catalog, learned with
+            {
+                LearnedSpellSelections = [new("full", "spell.fixture-a"), new("full", "spell.fixture-b")]
+            });
+            Assert.Empty(Assert.Single(over.ClassRepertoires!, x => x.OccurrenceId == "full").GrantedSpells);
             var single = NativeCharacterOrdinaryCasting.Project(catalog,
                 Request(new NativeAdvancement("class.half-fixture", 3, "half"), new("class.other-fixture", 1, "other")),
                 NativeOrdinaryCastingProfile.SpellPoints, 0);
