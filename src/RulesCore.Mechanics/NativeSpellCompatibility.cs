@@ -7,7 +7,8 @@ namespace RulesCore.Mechanics;
 /// Intrinsic reference facts only. These do not establish a native casting
 /// grant, material substitution, target validity, or executable spell effect.
 /// </summary>
-public sealed record NativeSpellFacts(string SpellId, string SourcePath, int Level,
+public sealed record NativeSpellFacts(string SpellId,
+    [property: System.Text.Json.Serialization.JsonIgnore] string SourcePath, int Level,
     bool Verbal, bool Somatic, bool Material, bool Ritual,
     bool HasInscriptionCompatibleTime);
 
