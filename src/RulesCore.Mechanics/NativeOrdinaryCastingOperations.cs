@@ -34,7 +34,9 @@ public sealed record NativeOrdinaryCastingOperationResult(string Status,
     NativeOrdinaryCastingResources? Previous = null,
     NativeOrdinaryCastingResources? Next = null,
     NativeOrdinaryCastingResourcePlan? Expenditure = null,
-    string? GrantId = null, string? Reason = null, bool Committed = false);
+    string? GrantId = null, string? Reason = null, bool Committed = false,
+    string? OwnerId = null, string? RulesetId = null, string? Fingerprint = null,
+    NativeOrdinaryCastingOperation? Operation = null);
 
 public static class NativeOrdinaryCastingOperations
 {
@@ -93,7 +95,9 @@ public static class NativeOrdinaryCastingOperations
             var next = NativeOrdinaryCastingResourceProjection.Project(ordinary.EffectiveLevel,
                 profile, full, profile == NativeOrdinaryCastingProfile.SpellPoints ? 0 : null);
             return next.Status == "resolved"
-                ? new("resolved", command.EventId, context.Revision, Next: next)
+                ? new("resolved", command.EventId, context.Revision, Next: next,
+                    OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
+                    Fingerprint: catalog.Fingerprint, Operation: command.Operation)
                 : Fail("initialization-unresolved", next.Reason ?? "Initial profile is invalid.");
         }
 
@@ -141,6 +145,7 @@ public static class NativeOrdinaryCastingOperations
         if (after.Status != "resolved")
             return Fail("expenditure-unresolved", after.Reason ?? "Resulting ordinary state is invalid.");
         return new("resolved", command.EventId, context.Revision, before, after, spend,
-            grants[0].GrantId);
+            grants[0].GrantId, OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
+            Fingerprint: catalog.Fingerprint, Operation: command.Operation);
     }
 }
