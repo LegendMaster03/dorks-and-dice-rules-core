@@ -6,7 +6,8 @@ namespace RulesCore.Mechanics;
 /// entitlement issuer. Its producer must verify ownership and canonical scope.
 /// SpellIds is the resolved repertoire (including any applicable learned choices).
 /// </summary>
-public sealed record NativeSpellGrantScope(string GrantId, string SourceId,
+public sealed record NativeSpellGrantScope(string RulesetId, string Fingerprint,
+    string GrantId, string SourceId,
     string OccurrenceId, int MaximumAccessLevel, string CastingAbility,
     IReadOnlyList<string> SpellIds, IReadOnlyList<NativeCastingMethod> Methods);
 
@@ -31,6 +32,8 @@ public static class NativeSpellAccess
             new(status, spellId, grant.GrantId, grant.SourceId, grant.OccurrenceId,
                 grant.CastingAbility, facts, methods ?? [], reason);
 
+        if (grant.RulesetId != catalog.RulesetId || grant.Fingerprint != catalog.Fingerprint)
+            return Result("unresolved", reason: "ruleset-version-mismatch");
         if (!Id(grant.GrantId) || !Id(grant.SourceId) || !Id(grant.OccurrenceId) ||
             grant.MaximumAccessLevel is < 0 or > 9 ||
             grant.CastingAbility is not ("strength" or "dexterity" or "constitution"
@@ -43,6 +46,8 @@ public static class NativeSpellAccess
             grant.Methods.All(x => x == NativeCastingMethod.Ritual))
             return Result("unresolved", reason: "spell-grant-invalid");
 
+        if (!catalog.TryGetById(grant.SourceId, out var source) || source is null)
+            return Result("unresolved", reason: "spell-grant-source-unavailable");
         var read = NativeSpellCompatibility.Read(catalog, spellId);
         if (read.Facts is not { } facts)
             return Result("unresolved", reason: read.Reason);
