@@ -132,10 +132,10 @@ public static class NativeBardAcquisition
                     return new("expression-unavailable");
                 var options = new List<NativeBardAcquisitionChoice>();
                 foreach (var id in ids.EnumerateArray())
-                    if (id.ValueKind == JsonValueKind.String && id.GetString() is string value &&
-                        NativeBardArtisticAdvancement.TryTraining(catalog, value, out _, out _) &&
-                        catalog.TryGetById(value, out var expression) && expression is not null)
-                        options.Add(new(value, expression.Name, "eligible"));
+                    if (id.ValueKind == JsonValueKind.String && id.GetString() is string expressionId &&
+                        NativeBardArtisticAdvancement.TryTraining(catalog, expressionId, out _, out _) &&
+                        catalog.TryGetById(expressionId, out var expression) && expression is not null)
+                        options.Add(new(expressionId, expression.Name, "eligible"));
                 return new("choice-required", ExpressionOptions: options);
             }
             state = NativeBardArtisticAdvancement.Initialize(catalog, context.ProposedOccurrenceId, selection.ExpressionId);
