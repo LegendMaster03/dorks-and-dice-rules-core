@@ -72,7 +72,7 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
         var owner = actor.ToString("D");
         var character = p.CharacterId.ToString("D");
         bool CharacterMatches(NativeCharacterRequest? input) => input is not null &&
-            input.ContractVersion == 1 && input.RulesetId == ruleset && input.Fingerprint == fingerprint;
+            input.RulesetId == ruleset && input.Fingerprint == fingerprint;
         bool AcquisitionMatches() => p.Acquisition is { } a && a.OwnerId == owner &&
             a.CharacterId == character && a.Revision == p.CharacterRevision && CharacterMatches(a.Character);
         bool noOrdinary = p.Ordinary is null && p.OrdinaryCommand is null;
