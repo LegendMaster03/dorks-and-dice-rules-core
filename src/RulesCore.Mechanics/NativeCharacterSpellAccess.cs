@@ -5,7 +5,8 @@ namespace RulesCore.Mechanics;
 
 public sealed record NativeClassSpellAccessPreview(string ClassId, string OccurrenceId,
     string CastingAbility, int MaximumOrdinaryAccessLevel, int OrdinaryCantripsKnown,
-    int OrdinarySpellsKnown, string RepertoireStatus, string? ResourceId);
+    int OrdinarySpellsKnown, string RepertoireStatus, string? ResourceId,
+    NativeResource? IndependentCastingResource = null);
 
 public sealed record NativeInnateSpellAccessPreview(
     NativeOriginInnateSpellProgressionProjector.Spell Entitlement,
@@ -93,7 +94,9 @@ public static class NativeCharacterSpellAccess
                 continue;
             }
             classes.Add(new(track.ClassId, track.OccurrenceId, "charisma", tier,
-                cantrips, spells, "host-repertoire-unresolved", pact[0].Id));
+                cantrips, spells, "host-repertoire-unresolved", pact[0].Id, pact[0]));
+            if (pact[0].Current is null)
+                reasons.Add("pact-magic-saved-balance-unresolved");
             reasons.Add("warlock-host-repertoire-unresolved");
 
             // The selected native feature explicitly grants this one cantrip
