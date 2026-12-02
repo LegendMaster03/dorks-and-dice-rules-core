@@ -167,11 +167,13 @@ public sealed class NativeMagicalPersistenceTests
     public void DeferredConsumableIsOneUseAndRetainsOriginalParameters()
     {
         var pending = Effect() with { Phase = NativeMagicEffectPhase.Pending,
-            CarrierId = "consumable-occurrence", Trigger = new("consume", "consumer", "payload") };
+            CarrierId = "consumable-occurrence", Trigger = new("consume", "consumer", "payload", "action") };
         var s = Established(pending);
         var trigger = Event(s, "consume-1", Trigger) with { ObservableKind = "consume" };
         Assert.Equal("ineligible", Plan(s, trigger).Status);
         trigger = trigger with { ActorId = "consumer" };
+        Assert.Equal("ineligible", Plan(s, trigger).Status);
+        trigger = trigger with { ActionType = "action", ActionReceiptId = "consumption-action" };
         Assert.Equal("ineligible", Plan(s, trigger with { ObservableKind = "poll" }).Status);
         var result = Plan(s, trigger);
         Assert.Equal("resolved", result.Status);
@@ -204,7 +206,10 @@ public sealed class NativeMagicalPersistenceTests
     public void ActivityAndAnchorLossUseExplicitPolicy(NativeMagicMaintenanceKind kind, NativeMagicLifecycleEventKind eventKind)
     {
         var s = Established(Effect(maintenance: [new("maintain", kind, "caster", "fixture-maintain")]));
-        s = Apply(s, Event(s, "lost", eventKind) with { Disposition = NativeMagicDisposition.Terminate });
+        Assert.Equal("ineligible", Plan(s, Event(s, "lost", eventKind) with
+        { Disposition = NativeMagicDisposition.Terminate }).Status);
+        s = Apply(s, Event(s, "lost", eventKind) with
+        { MaintenanceId = "maintain", Disposition = NativeMagicDisposition.Terminate });
         Assert.Equal(NativeMagicEffectPhase.Terminated, Find(s).Phase);
     }
 }

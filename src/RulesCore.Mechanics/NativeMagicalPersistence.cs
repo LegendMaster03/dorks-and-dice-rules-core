@@ -19,7 +19,8 @@ public sealed record NativeMagicMaintenance(string Id, NativeMagicMaintenanceKin
 public sealed record NativeMagicCapacity(string PoolId, int Amount);
 public sealed record NativeMagicCapacityBudget(string PoolId, int Maximum);
 public sealed record NativeMagicSuppression(string Id, long? ExpiresAt);
-public sealed record NativeMagicTrigger(string ObservableKind, string EligibleActorId, string PayloadId);
+public sealed record NativeMagicTrigger(string ObservableKind, string EligibleActorId, string PayloadId,
+    string? RequiredActionType = null);
 public sealed record NativeMagicEffectOccurrence(string Id, string EffectId, string SourceId,
     string SourceOccurrenceId, string CreationEventId, string CasterId,
     IReadOnlyList<string> RecipientIds, int? PaidTier, int EffectiveMagicalLevel,
@@ -106,7 +107,7 @@ public static class NativeMagicalPersistence
             !Unique(x.Suppressions.Select(s => s.Id)) ||
             (x.Phase == NativeMagicEffectPhase.Suppressed) != (x.Suppressions.Count > 0) ||
             (x.Phase == NativeMagicEffectPhase.Terminated) != Id(x.EndReason) ||
-            x.Trigger is { } t && (!Id(t.ObservableKind) || !Id(t.EligibleActorId) || !Id(t.PayloadId)) ||
+            x.Trigger is { } t && (!Id(t.ObservableKind) || !Id(t.EligibleActorId) || !Id(t.PayloadId) || !OptionalId(t.RequiredActionType)) ||
             x.Phase == NativeMagicEffectPhase.Pending && (x.Trigger is null || !Id(x.CarrierId)) ||
             x.Phase is NativeMagicEffectPhase.Active or NativeMagicEffectPhase.Suppressed && x.Trigger is not null)
             return false;
@@ -169,8 +170,9 @@ public static class NativeMagicalPersistence
         if (command.Tick < snapshot.Tick) return Fail("invalid-input", "Game time moved backward.");
         bool clock = command.Kind is NativeMagicLifecycleEventKind.AdvanceTime or NativeMagicLifecycleEventKind.AdvanceTurn or NativeMagicLifecycleEventKind.Rest;
         if (!clock && command.Tick != snapshot.Tick) return Fail("invalid-input", "Advance the authorized clock first.");
-        if (command.Kind != NativeMagicLifecycleEventKind.Sustain && command.ActionReceiptId is not null)
-            return Fail("invalid-input", "Action sustain receipt used outside sustain.");
+        if (command.Kind is not (NativeMagicLifecycleEventKind.Sustain or NativeMagicLifecycleEventKind.Trigger) &&
+            (command.ActionReceiptId is not null || command.ActionType is not null))
+            return Fail("invalid-input", "Action receipt used outside sustain or triggered activation.");
         if (command.Kind != NativeMagicLifecycleEventKind.Establish &&
             (command.Establishment is not null || command.Coexistence is not null || command.ReplaceOccurrenceIds is not null))
             return Fail("invalid-input", "Establishment data used outside establishment.");
@@ -233,6 +235,11 @@ public static class NativeMagicalPersistence
                 case NativeMagicLifecycleEventKind.ActivityLost:
                 case NativeMagicLifecycleEventKind.AnchorLost:
                 case NativeMagicLifecycleEventKind.Rest:
+                    if (command.Kind == NativeMagicLifecycleEventKind.ActivityLost &&
+                        !effect.Maintenance.Any(m => m.Kind == NativeMagicMaintenanceKind.Activity && m.Id == command.MaintenanceId) ||
+                        command.Kind == NativeMagicLifecycleEventKind.AnchorLost &&
+                        !effect.Maintenance.Any(m => m.Kind == NativeMagicMaintenanceKind.Anchor && m.Id == command.MaintenanceId))
+                        return Fail("ineligible", "Exact activity or anchor commitment required.");
                     if (command.Disposition == NativeMagicDisposition.Preserve) break;
                     if (command.Disposition == NativeMagicDisposition.Terminate)
                         effect = End(effect, command.Kind.ToString());
@@ -265,7 +272,11 @@ public static class NativeMagicalPersistence
                     break;
                 case NativeMagicLifecycleEventKind.Trigger:
                     if (effect.Phase != NativeMagicEffectPhase.Pending || effect.Trigger is not { } trigger ||
-                        trigger.ObservableKind != command.ObservableKind || trigger.EligibleActorId != command.ActorId)
+                        trigger.ObservableKind != command.ObservableKind || trigger.EligibleActorId != command.ActorId ||
+                        (trigger.RequiredActionType is null
+                            ? command.ActionReceiptId is not null || command.ActionType is not null
+                            : command.ActionType != trigger.RequiredActionType || !Id(command.ActionReceiptId) ||
+                              snapshot.Receipts.Any(r => r.ConsumedActionId == command.ActionReceiptId)))
                         return Fail("ineligible", "No eligible pending payload for this observable event.");
                     activation = new(effect.Id, trigger.PayloadId, effect.CasterId, command.ActorId,
                         effect.PaidTier, effect.EffectiveMagicalLevel, command.EventId);
