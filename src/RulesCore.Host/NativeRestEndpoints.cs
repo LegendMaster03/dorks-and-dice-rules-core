@@ -73,7 +73,7 @@ public static class NativeRestEndpoints
                     context.OrdinaryCasting is null ||
                     (r.Id != NativeOrdinaryCastingResourceProjection.PointsId &&
                      !r.Id.StartsWith("resource.spell-slot.", StringComparison.Ordinal))).ToArray(),
-                previousOrdinaryCasting = context.OrdinaryCasting, result
+                previousOrdinaryCasting = context.OrdinaryCasting, rest = context.Rest, result
             });
         });
     }
