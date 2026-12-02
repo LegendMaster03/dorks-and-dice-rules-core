@@ -13,6 +13,10 @@ public enum NativeMagicSave { Strength, Dexterity, Constitution, Intelligence, W
 public enum NativeMagicSuccessEffect { None, Half, Full }
 public enum NativeMagicTrigger { Full, Partial, AnyDelivered }
 public enum NativeMagicModifierOperation { Add, Set }
+public enum NativeMagicTargetAdjustment { None, ExpandedTargeting, Twin }
+// One expressly authorized initial result; never an attack, save, or recurring roll.
+public sealed record NativeMagicInitialAdjustment(string TargetId, string ComponentId,
+    bool Amplified, bool Maximized);
 
 // Bounded additive formulas and absolute step increments, not executable expressions.
 // Threshold increments are cumulative. Caster-level dependencies require an authored rationale.
@@ -41,7 +45,9 @@ public sealed record NativeCompletedMagicCast(string RulesetId, string Fingerpri
     string CastId, string CasterId, string GrantId, string SourceOccurrenceId,
     string SpellId, string DefinitionId, int ActualTier, int EffectiveTier,
     int CharacterLevel, int? CasterLevel, int CastingAbilityModifier,
-    int AttackBonus, int BaseSaveDc, int AscendantLevels = 0);
+    int AttackBonus, int BaseSaveDc, int AscendantLevels = 0,
+    NativeMagicTargetAdjustment TargetAdjustment = NativeMagicTargetAdjustment.None,
+    NativeMagicInitialAdjustment? InitialAdjustment = null);
 public sealed record NativeMagicRoll(NativeRollMode Mode, int First, int? Second = null);
 public sealed record NativeMagicTarget(string TargetId, NativeMagicTargetKind Kind,
     NativeHealthState? Health, bool FlatFooted,
@@ -52,7 +58,8 @@ public sealed record NativeMagicTarget(string TargetId, NativeMagicTargetKind Ki
     IReadOnlyDictionary<string, IReadOnlyList<int>> ComponentRolls,
     NativeTemporaryHitPointChoice? TemporaryChoice = null,
     bool? Penetrated = null, bool? ExtremeAttackHit = null,
-    int? CriticalExtraDice = null);
+    IReadOnlyDictionary<string, int>? CriticalExtraDice = null,
+    NativeRollMode? SaveModeBeforeResistance = null);
 
 // Trusted integration boundary. Must verify completed cast, exact effect definition,
 // target eligibility/range/geometry, rolls, effective statistics, resistance mode,

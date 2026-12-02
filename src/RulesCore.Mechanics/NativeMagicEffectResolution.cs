@@ -81,6 +81,7 @@ public static class NativeMagicEffectResolution
             cast.AscendantLevels is < 0 or > 2 || cast.EffectiveTier != cast.ActualTier + cast.AscendantLevels ||
             cast.EffectiveTier > 9 || !Enum.IsDefined(definition.Delivery) ||
             !Enum.IsDefined(definition.TargetKind) || !Enum.IsDefined(definition.SaveSuccess) ||
+            !Enum.IsDefined(cast.TargetAdjustment) ||
             definition.Components is null || definition.Components.Count is < 1 or > 32 ||
             (definition.Delivery == NativeMagicDelivery.Attack) != (definition.AttackProfile is not null) ||
             (definition.Delivery == NativeMagicDelivery.Save) != (definition.Save is not null) ||
@@ -90,6 +91,23 @@ public static class NativeMagicEffectResolution
             return Fail("cast-or-definition-invalid");
 
         var maxTargets = Scale(definition.MaximumTargets, cast, definition.MinimumActualTier);
+        if (cast.TargetAdjustment == NativeMagicTargetAdjustment.ExpandedTargeting)
+        {
+            if (cast.ActualTier >= definition.MaximumActualTier || maxTargets is null)
+                return Fail("expanded-targeting-unavailable");
+            var next = Scale(definition.MaximumTargets, cast with { ActualTier = cast.ActualTier + 1 },
+                definition.MinimumActualTier);
+            if (next != maxTargets + 1) return Fail("expanded-targeting-unavailable");
+            maxTargets = next;
+        }
+        else if (cast.TargetAdjustment == NativeMagicTargetAdjustment.Twin)
+        {
+            // Authority verifies the original single-creature eligibility,
+            // including Self-range and non-target collateral restrictions.
+            if (maxTargets != 1 || definition.TargetKind != NativeMagicTargetKind.Creature)
+                return Fail("twin-targeting-unavailable");
+            maxTargets = 2;
+        }
         if (maxTargets is null or < 1 or > 100 || targets is null ||
             targets.Count < 1 || targets.Count > maxTargets.Value ||
             targets.Any(t => t is null || !Id(t.TargetId) || t.Conditions is null ||
@@ -121,10 +139,21 @@ public static class NativeMagicEffectResolution
         var seconds = definition.Duration is null ? 0 : Scale(definition.Duration.Seconds, cast, definition.MinimumActualTier);
         if (seconds is null or < 0 || (definition.Duration is not null && seconds == 0))
             return Fail("duration-invalid");
+        if (cast.InitialAdjustment is { } adjustment &&
+            (!Id(adjustment.TargetId) || !Id(adjustment.ComponentId) ||
+             (!adjustment.Amplified && !adjustment.Maximized) ||
+             (adjustment.Amplified && cast.ActualTier > 7) ||
+             (adjustment.Maximized && cast.ActualTier > 6) ||
+             !targets.Any(t => t.TargetId == adjustment.TargetId) ||
+             !definition.Components.Any(c => c.Id == adjustment.ComponentId &&
+                 c.Timing == NativeMagicTiming.Immediate &&
+                 c.Kind is NativeMagicOutcomeKind.Damage or NativeMagicOutcomeKind.Heal)))
+            return Fail("initial-adjustment-ineligible");
         if (!authority.Authorizes(catalog, cast, definition, targets))
             return Fail("completed-cast-or-rule-review-not-authorized", "unauthorized");
 
         var results = new List<NativeMagicTargetResult>();
+        bool initialAdjustmentApplied = false;
         var persistent = new List<NativeMagicPersistentPlan>();
         foreach (var target in targets)
         {
@@ -143,10 +172,18 @@ public static class NativeMagicEffectResolution
                 if (target.DefenseRoll is not { } roll) return Fail("defense-roll-required");
                 // The authority independently verifies the final roll mode, including
                 // applicable condition, cover and resistance modifiers/cancellations.
-                if (definition.Delivery == NativeMagicDelivery.Save &&
-                    resistance == NativeMagicResistance.SaveAdvantage &&
-                    roll.Mode is not (NativeRollMode.Advantage or NativeRollMode.Normal))
-                    return Fail("save-resistance-mode-unresolved");
+                if (definition.Delivery == NativeMagicDelivery.Save && resistance == NativeMagicResistance.SaveAdvantage)
+                {
+                    var expected = target.SaveModeBeforeResistance switch
+                    {
+                        NativeRollMode.Normal or NativeRollMode.Advantage => NativeRollMode.Advantage,
+                        NativeRollMode.Disadvantage => NativeRollMode.Normal,
+                        _ => (NativeRollMode?)null
+                    };
+                    if (expected is null || roll.Mode != expected) return Fail("save-resistance-mode-unresolved");
+                }
+                else if (target.SaveModeBeforeResistance is not null)
+                    return Fail("unexpected-save-resistance-mode");
                 var resolved = NativeRolls.Resolve(roll.Mode, roll.First, roll.Second);
                 if (resolved.Status != "resolved" || resolved.Selected is not int die)
                     return Fail("defense-roll-" + resolved.Status);
@@ -193,9 +230,11 @@ public static class NativeMagicEffectResolution
             }
             else if (target.DefenseRoll is not null) return Fail("unexpected-defense-roll");
 
-            if (target.CriticalExtraDice is < 0 or > 100 ||
-                (target.CriticalExtraDice.GetValueOrDefault() > 0 &&
-                    (definition.Delivery != NativeMagicDelivery.Attack || outcome != "full")))
+            if (target.CriticalExtraDice is { } critical &&
+                (definition.Delivery != NativeMagicDelivery.Attack || outcome != "full" ||
+                 critical.Count > definition.Components.Count || critical.Any(p => p.Value is < 1 or > 100 ||
+                     !definition.Components.Any(c => c.Id == p.Key && c.Kind == NativeMagicOutcomeKind.Damage &&
+                         c.Timing == NativeMagicTiming.Immediate))))
                 return Fail("invalid-critical-dice");
 
             var outputs = new List<NativeMagicOutcome>();
@@ -223,15 +262,31 @@ public static class NativeMagicEffectResolution
                     }
                     int dice = count.Value;
                     if (component.Kind == NativeMagicOutcomeKind.Damage)
-                        dice += target.CriticalExtraDice.GetValueOrDefault();
+                        dice += target.CriticalExtraDice?.GetValueOrDefault(component.Id) ?? 0;
                     if (dice > 100) return Fail("dice-count-invalid");
                     target.ComponentRolls.TryGetValue(component.Id, out var rolls);
-                    if (dice == 0 && rolls is null) rolls = [];
-                    if (rolls is null || rolls.Count != dice ||
+                    var initial = cast.InitialAdjustment is { } choice && choice.TargetId == target.TargetId &&
+                        choice.ComponentId == component.Id ? choice : null;
+                    if (initial is not null && (dice == 0 || flat.Value != 0 || outcome != "full" ||
+                        (target.CriticalExtraDice?.GetValueOrDefault(component.Id) ?? 0) != 0))
+                        return Fail("initial-adjustment-composition-unresolved");
+                    // A combined adjustment consumes one independently rolled result;
+                    // maximization alone consumes no rolled dice.
+                    int expectedDice = initial is { Maximized: true, Amplified: false } ? 0 : dice;
+                    if (expectedDice == 0 && rolls is null) rolls = [];
+                    if (rolls is null || rolls.Count != expectedDice ||
                         rolls.Any(d => NativeRolls.Resolve(NativeRollMode.Normal, d, sides: magnitude.Faces).Status != "resolved"))
                         return Fail("effect-rolls-invalid");
                     if (target.ComponentRolls.ContainsKey(component.Id)) consumedRolls.Add(component.Id);
                     long sum = (long)rolls.Sum() + flat.Value;
+                    if (initial is not null)
+                    {
+                        long rolled = rolls.Sum();
+                        long maximum = (long)dice * magnitude.Faces;
+                        sum = initial.Maximized ? maximum + (initial.Amplified ? rolled / 2 : 0) :
+                            rolled + rolled / 2;
+                        initialAdjustmentApplied = true;
+                    }
                     if (sum is < -Bound or > Bound ||
                         (component.Kind != NativeMagicOutcomeKind.Modifier && sum < 0))
                         return Fail("effect-amount-invalid");
@@ -279,6 +334,8 @@ public static class NativeMagicEffectResolution
                     definition.Duration!.Concentration, ongoing.AsReadOnly()));
             results.Add(new(target.TargetId, outcome, selected, total, defense, outputs.AsReadOnly()));
         }
+        if (cast.InitialAdjustment is not null && !initialAdjustmentApplied)
+            return Fail("initial-adjustment-target-not-resolved");
         return new("resolved", CastId: cast.CastId, DefinitionId: definition.DefinitionId,
             SourceRelease: definition.SourceRelease, SourcePage: definition.SourcePage,
             Targets: results.AsReadOnly(), Persistent: persistent.AsReadOnly());
