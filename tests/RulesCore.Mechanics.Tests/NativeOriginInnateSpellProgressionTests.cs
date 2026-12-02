@@ -63,6 +63,45 @@ public sealed class NativeOriginInnateSpellProgressionTests
                 ["intelligence"] = 8, ["wisdom"] = 15, ["charisma"] = 11
             }, [new("class.warlock", level, "warlock")]));
 
+    [Theory]
+    [InlineData(1, 1, "locked")]
+    [InlineData(5, 3, "available")]
+    public void SharedSpellAccessRetainsOriginCourseAndFixedClassGrant(
+        int level, int pactTier, string darknessAvailability)
+    {
+        var catalog = Catalog();
+        var origin = Direct(catalog, "ancestry.elf.drow", "intelligence");
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var request = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int>
+            {
+                ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 14,
+                ["intelligence"] = 15, ["wisdom"] = 10, ["charisma"] = 11
+            }, [new("class.warlock", level, "warlock")]);
+        var result = NativeCharacterSpellAccess.Project(catalog, request, origin);
+        Assert.True(result.PreviewOnly);
+        Assert.Equal("partial", result.Status);
+        var profile = Assert.Single(result.ClassProfiles);
+        Assert.Equal(pactTier, profile.MaximumOrdinaryAccessLevel);
+        Assert.Equal("host-repertoire-unresolved", profile.RepertoireStatus);
+        var blast = Assert.Single(result.FixedClassSpells);
+        Assert.Equal("spell.eldritch-blast", blast.SpellId);
+        Assert.Equal("eligible", blast.Status);
+        Assert.False(blast.Executable);
+        var darkness = Assert.Single(result.InnateSpells, spell =>
+            spell.CanonicalSpellId == "spell.darkness");
+        Assert.Equal(darknessAvailability, darkness.Entitlement.Availability);
+        Assert.Equal("intelligence", darkness.Entitlement.SpellcastingAbility);
+        Assert.Equal("resolved", darkness.Reference.Status);
+        Assert.True(darkness.Entitlement.SlotCasting);
+        Assert.Equal(3, result.InnateSpells.Count);
+        var invalid = NativeCharacterSpellAccess.Project(catalog,
+            request with { Fingerprint = "stale" }, origin);
+        Assert.Equal("unresolved", invalid.Status);
+        Assert.Empty(invalid.FixedClassSpells);
+        Assert.Empty(invalid.InnateSpells);
+    }
+
     [Fact]
     public void InfernalOriginDoesNotInvalidateIndependentWarlockNumbers()
     {
