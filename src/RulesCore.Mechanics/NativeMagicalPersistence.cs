@@ -128,7 +128,7 @@ public static class NativeMagicalPersistence
         return true;
     }
 
-    private static bool Valid(NativeMagicLifecycleSnapshot s) =>
+    internal static bool Valid(NativeMagicLifecycleSnapshot s) =>
         Id(s.RulesetId) && Id(s.Fingerprint) && Id(s.ScopeId) &&
         s.Revision >= 0 && s.Revision < long.MaxValue && s.Tick >= 0 &&
         s.Occurrences is not null && s.Occurrences.Count <= Limit &&

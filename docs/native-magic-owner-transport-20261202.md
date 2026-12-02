@@ -7,3 +7,7 @@ The signer is a trusted owner-service boundary, not evidence of a gameplay event
 ## Reviewed local immediate effects
 
 The delegated definitions endpoint exposes only exact source-matched automatic single immediate heal/temporary-HP candidates explicitly listed in server configuration CharacterAuthority:ReviewedLocalMagicEffectDefinitions (empty by default). No candidate is promoted here. Signed casting evidence binds ReviewedDefinitionId; the production endpoint requires an approved exact definition for all non-interruption phases. Core computes die count/faces through C's existing scaling evaluator from the actual B context. The result is a detached roll request, not an applied outcome or payment. Persistent, damage, external target and modified effects are not enabled by this bounded transport.
+
+## Ongoing additive roll integration
+
+NativeOngoingMagicModifiers evaluates exact frozen C payloads against the current D scope. Only active, exact recipient occurrences contribute; suppressed or terminated occurrences do not. A reviewed persistent additive component yields canonical dice/flat requirements, and Core validates actual dice and calculates the contribution. Missing or unsupported active payloads fail closed, as does overlapping same-property stacking without a reviewed stacking policy. The authority must independently verify the actual saved scope, the complete payloads, roll context and review, including the exact applicable save system. No automatic candidate promotion, implicit time progression or global stacking rule.

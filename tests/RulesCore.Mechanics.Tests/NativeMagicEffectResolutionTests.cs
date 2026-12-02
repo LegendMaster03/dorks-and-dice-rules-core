@@ -199,6 +199,54 @@ public sealed class NativeMagicEffectResolutionTests
     }
 
     [Fact]
+    public void FrozenPersistentModifiersApplyOnlyWhileActiveAndDoNotInferStacking()
+    {
+        var catalog = Snapshot.Value;
+        var cast = Cast("bless", "effect.bless.srd52.v1", 1);
+        var target = Target("caster");
+        var persistent = Assert.Single(Resolve(cast, target).Persistent!);
+        var occurrence = new NativeMagicEffectOccurrence("blessing", persistent.DefinitionId, "class.fixture",
+            persistent.SourceOccurrenceId, "establish", "caster", ["caster"], 1, 1,
+            NativeMagicEffectPhase.Active, 0, 60,
+            [new("concentration", NativeMagicMaintenanceKind.Concentration, "caster", "fixture-policy")],
+            null, null, []);
+        var scope = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "caster", 1, 1,
+            [occurrence], [], [new("establish", new string('a', 64), null)]);
+        var binding = new NativeMagicPersistentBinding(occurrence.Id, "grant", occurrence.SourceId,
+            "srd-5.2.1", 113, "base", persistent);
+        var command = new NativeMagicModifierCommand("roll", 1, "caster", "saving-throw");
+        NativeMagicModifierResult Evaluate(NativeMagicLifecycleSnapshot state,
+            IReadOnlyList<NativeMagicPersistentBinding> payloads, NativeMagicModifierCommand input,
+            bool approved = true) => NativeOngoingMagicModifiers.Evaluate(catalog, state, payloads, input,
+                new ModifierAuthority(approved));
+        var quote = Evaluate(scope, [binding], command);
+        Assert.Equal("resolved", quote.Status);
+        Assert.Equal(1, quote.Quote!.DiceCount);
+        Assert.Equal(4, quote.Quote.Faces);
+        Assert.Null(quote.Addition);
+        Assert.Equal(3, Evaluate(scope, [binding], command with { Rolls = [3] }).Addition);
+        Assert.Equal("invalid-input", Evaluate(scope, [binding], command with { Rolls = [5] }).Status);
+        Assert.Equal(0, Evaluate(scope, [binding], command with { PropertyId = "ability-check" }).Addition);
+        Assert.Equal("active-effect-payload-unavailable", Evaluate(scope, [], command).Reason);
+        Assert.Equal("active-effect-review-unavailable", Evaluate(scope, [binding], command, false).Reason);
+        var suppressed = occurrence with { Phase = NativeMagicEffectPhase.Suppressed, Suppressions = [new("suppression", null)] };
+        Assert.Equal(0, Evaluate(scope with { Occurrences = [suppressed] }, [binding], command).Addition);
+        var ended = occurrence with { Phase = NativeMagicEffectPhase.Terminated, EndReason = "expired" };
+        Assert.Equal(0, Evaluate(scope with { Occurrences = [ended] }, [binding], command).Addition);
+        var second = occurrence with { Id = "second", CreationEventId = "establish-2" };
+        Assert.Equal("modifier-stacking-policy-unresolved", Evaluate(scope with {
+            Occurrences = [occurrence, second], Receipts = [scope.Receipts[0], new("establish-2", new string('b', 64), null)] },
+            [binding, binding with { OccurrenceId = second.Id }], command).Reason);
+    }
+
+    private sealed class ModifierAuthority(bool approved) : INativeOngoingMagicModifierAuthority
+    {
+        public bool Authorizes(NativeMagicLifecycleSnapshot snapshot, IReadOnlyList<NativeMagicPersistentBinding> bindings,
+            NativeMagicModifierCommand command) => true;
+        public bool ApprovesDefinition(NativeMagicDefinition definition, string propertyId) => approved;
+    }
+
+    [Fact]
     public void InitialAdjustmentUsesIndependentRollAndNotEffectiveTier()
     {
         var cast = Cast("fire-bolt", "effect.fire-bolt.srd52.creature.v1") with
