@@ -11,8 +11,8 @@ public static class NativeOrdinaryCastingAdvancement
         ArgumentNullException.ThrowIfNull(prior);
         NativeOrdinaryCastingResources Fail(string status, string reason) =>
             new(status, prior.Profile, nextEffectiveLevel, null, [], null, reason);
-        if (policy is null || !Enum.IsDefined(policy.Value))
-            return Fail("policy-unresolved", "ordinary-advancement-balance-policy-unselected");
+        if (policy is not null && !Enum.IsDefined(policy.Value))
+            return Fail("invalid", "ordinary-advancement-balance-policy-invalid");
         if (prior.Status != "resolved" || prior.EffectiveLevel <= 0 ||
             nextEffectiveLevel < prior.EffectiveLevel || prior.Resources is null ||
             prior.Resources.Any(x => x is null || x.Current is null) ||
@@ -28,6 +28,12 @@ public static class NativeOrdinaryCastingAdvancement
             prior.Profile, null);
         if (next.Status != "unresolved" || next.Reason != "ordinary-resource-state-incomplete")
             return Fail("invalid", "ordinary-next-progression-invalid");
+        if (verified.Resources.Any(old => !next.Resources.Any(r => r.Id == old.Id)))
+            return Fail("unresolved", "ordinary-capacity-reduction-policy-required");
+        if (next.Resources.Any(r => r.Maximum !=
+                (verified.Resources.SingleOrDefault(old => old.Id == r.Id)?.Maximum ?? 0)) &&
+            policy is null)
+            return Fail("policy-unresolved", "ordinary-advancement-balance-policy-unselected");
         var balances = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var resource in next.Resources)
         {
