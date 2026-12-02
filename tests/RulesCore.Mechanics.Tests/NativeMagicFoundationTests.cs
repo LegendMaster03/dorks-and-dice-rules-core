@@ -243,9 +243,14 @@ public sealed class NativeMagicFoundationTests
                      "spellcasting":{"ability":"charisma","knowledge":"known","repertoire":"method-compatible","methods":["vocal"]},
                      "progression":[
                      {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2],
-                      "maximumSpellAccessLevel":1,"ordinaryCantripsKnown":1,"ordinarySpellsKnown":1},
-                     {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3]},
-                     {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[4,2]}]}},
+                      "maximumSpellAccessLevel":1,"ordinaryCantripsKnown":1,"ordinarySpellsKnown":1,
+                      "spellAcquisition":{"acquireCantrips":1,"acquireSpells":1}},
+                     {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3],
+                      "maximumSpellAccessLevel":1,"ordinaryCantripsKnown":1,"ordinarySpellsKnown":1,
+                      "spellAcquisition":{"replaceSpells":1,"removeSpells":1}},
+                     {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[4,2],
+                      "maximumSpellAccessLevel":2,"ordinaryCantripsKnown":1,"ordinarySpellsKnown":2,
+                      "spellAcquisition":{"acquireSpells":1}}]}},
                   {"id":"class.half-fixture","name":"Half fixture","kind":"class",
                    "definition":{"standardCastingContribution":"half-down",
                      "spellcasting":{"ability":"wisdom","knowledge":"full-list","repertoire":"explicit",
@@ -264,6 +269,10 @@ public sealed class NativeMagicFoundationTests
                   {"id":"class.gated-fixture","name":"Gated fixture","kind":"class",
                    "definition":{"rulesStatus":"implementation-gated","standardCastingContribution":"full",
                      "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]}]}},
+                  {"id":"spell.fixture-cantrip","name":"Fixture Cantrip","kind":"spell","level":0,
+                   "components":{"v":true},"time":[{"number":1,"unit":"action"}]},
+                  {"id":"spell.fixture-tier-two","name":"Fixture Tier Two","kind":"spell","level":2,
+                   "components":{"v":true},"time":[{"number":1,"unit":"action"}]},
                   {"id":"spell.fixture-a","name":"Fixture A","kind":"spell","level":1,
                    "components":{"v":true},"time":[{"number":1,"unit":"action"}]},
                   {"id":"spell.fixture-b","name":"Fixture B","kind":"spell","level":1,
@@ -291,7 +300,7 @@ public sealed class NativeMagicFoundationTests
             var access = NativeCharacterSpellAccess.Project(catalog, learned);
             var full = Assert.Single(access.ClassRepertoires!, x => x.OccurrenceId == "full");
             Assert.Equal("partial", full.Status);
-            Assert.Equal(2, full.EligibleCandidates.Count);
+            Assert.Equal(3, full.EligibleCandidates.Count);
             Assert.Equal("spell.fixture-a", Assert.Single(full.GrantedSpells).SpellId);
             Assert.False(Assert.Single(full.GrantedSpells).Executable);
             Assert.Equal("ineligible", Assert.Single(full.RecordedSelections,
@@ -339,18 +348,98 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal("stale-revision", NativeOrdinaryCastingOperations.Resolve(catalog,
                 context, init with { ExpectedRevision = 6 }, authority).Status);
 
+            var emptyState = new NativeVerifiedSpellState([], [], []);
+            var acquisitionAuthority = new AcquisitionAuthority();
+            var acquisitionContext = new NativeSpellAcquisitionContext("owner", 7,
+                acquired, emptyState);
+            var initialAccess = NativeSpellAcquisition.ResolveAccess(catalog, acquisitionContext, acquisitionAuthority);
+            Assert.Equal("resolved", initialAccess.Status);
+            Assert.Empty(initialAccess.Entitlements); // recorded choice is not an acquired spell
+            var opportunity = Assert.Single(initialAccess.Opportunities, o =>
+                o.Category == NativeSpellAcquisitionCategory.Leveled);
+            var learn = new NativeSpellAcquisitionCommand("learn-a", 7, opportunity.Id, "full",
+                NativeSpellAcquisitionOperation.Acquire, "spell.fixture-a");
+            var learnedPlan = NativeSpellAcquisition.Resolve(catalog, acquisitionContext, learn, acquisitionAuthority);
+            Assert.Equal("resolved", learnedPlan.Status);
+            Assert.False(learnedPlan.Committed);
+            Assert.Single(learnedPlan.Next!.Acquired);
+            Assert.Equal("learn-a", learnedPlan.Next.Acquired[0].AcquisitionEventId);
+            Assert.Single(learnedPlan.NextDecisions!); // existing matching decision reused, not duplicated
+            Assert.Equal("stale-revision", NativeSpellAcquisition.Resolve(catalog, acquisitionContext,
+                learn with { ExpectedRevision = 6 }, acquisitionAuthority).Status);
+            Assert.Equal("opportunity-unavailable", NativeSpellAcquisition.Resolve(catalog, acquisitionContext,
+                learn with { OccurrenceId = "wrong" }, acquisitionAuthority).Status);
+            Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, acquisitionContext,
+                learn with { SpellId = "spell.fixture-tier-two" }, acquisitionAuthority).Status);
+            Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, acquisitionContext,
+                learn with { SpellId = "spell.fixture-cantrip" }, acquisitionAuthority).Status);
+            Assert.Equal("unauthorized", NativeSpellAcquisition.Resolve(catalog, acquisitionContext, learn,
+                new AcquisitionAuthority(operations: false)).Status);
+            Assert.Equal("source-unresolved", NativeSpellAcquisition.Resolve(catalog,
+                acquisitionContext with { State = emptyState with { OpenSpellAccess = true } }, learn,
+                new AcquisitionAuthority(states: false)).Status);
+            var learnedContext = acquisitionContext with { State = learnedPlan.Next };
+            Assert.Equal("duplicate-event", NativeSpellAcquisition.Resolve(catalog, learnedContext, learn,
+                acquisitionAuthority).Status);
+            Assert.Equal("duplicate-event", NativeSpellAcquisition.Resolve(catalog, learnedContext,
+                learn with { EventId = "new-event" }, acquisitionAuthority).Status);
+            var open = NativeSpellAcquisition.ResolveAccess(catalog,
+                learnedContext with { State = learnedPlan.Next with { OpenSpellAccess = true } }, acquisitionAuthority);
+            Assert.Equal(3, open.Entitlements.Count);
+            Assert.Empty(open.Opportunities);
+            var both = NativeSpellAcquisition.ResolveAccess(catalog,
+                learnedContext with { Character = acquired with
+                {
+                    Advancements = [new("class.full-fixture", 1, "full"), new("class.half-fixture", 1, "half")]
+                } }, acquisitionAuthority);
+            Assert.Equal(2, both.Entitlements.Count(e => e.Access.SpellId == "spell.fixture-a"));
+            Assert.Equal(2, both.Entitlements.Where(e => e.Access.SpellId == "spell.fixture-a")
+                .Select(e => e.Access.GrantId).Distinct().Count());
+
+            var advancedContext = learnedContext with { Character = acquired with
+            {
+                Advancements = [new("class.full-fixture", 2, "full")]
+            } };
+            var advancementAccess = NativeSpellAcquisition.ResolveAccess(catalog, advancedContext, acquisitionAuthority);
+            var replacement = Assert.Single(advancementAccess.Opportunities, o => o.Operation == NativeSpellAcquisitionOperation.Replace);
+            var replace = new NativeSpellAcquisitionCommand("replace-a", 7, replacement.Id, "full",
+                NativeSpellAcquisitionOperation.Replace, "spell.fixture-b", "learn-a");
+            Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, advancedContext,
+                replace with { PriorAcquisitionEventId = "other-event" }, acquisitionAuthority).Status);
+            Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, advancedContext,
+                replace with { SpellId = "spell.fixture-cantrip" }, acquisitionAuthority).Status);
+            var replaced = NativeSpellAcquisition.Resolve(catalog, advancedContext, replace, acquisitionAuthority);
+            Assert.Equal("resolved", replaced.Status);
+            Assert.Equal("spell.fixture-b", Assert.Single(replaced.Next!.Acquired).SpellId);
+            var removeOpportunity = Assert.Single(advancementAccess.Opportunities, o => o.Operation == NativeSpellAcquisitionOperation.Remove);
+            var removed = NativeSpellAcquisition.Resolve(catalog,
+                advancedContext with { State = replaced.Next, Character = advancedContext.Character with
+                { LearnedSpellSelections = replaced.NextDecisions } },
+                new("remove-b", 7, removeOpportunity.Id, "full", NativeSpellAcquisitionOperation.Remove,
+                    PriorAcquisitionEventId: "replace-a"), acquisitionAuthority);
+            Assert.Equal("resolved", removed.Status);
+            Assert.Empty(removed.Next!.Acquired);
+            Assert.Empty(removed.NextDecisions!);
+            Assert.Equal(3, removed.Next.ConsumedOpportunityIds.Count);
+
             var paid = context with { HasManagedState = true,
+                SpellState = learnedPlan.Next,
                 Profile = NativeOrdinaryCastingProfile.SpellPoints, HighTierMask = 0,
                 Character = acquired with { CurrentResources = new Dictionary<string, int>
                     { ["resource.spell-points"] = 4 } }};
             var cast = new NativeOrdinaryCastingCommand("cast", 7,
                 NativeOrdinaryCastingOperation.ExpendCompletedSpell, "full",
                 "spell.fixture-a", NativeCastingMethod.Vocal, 1);
+            Assert.Equal("source-unresolved", NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid with { SpellState = null }, cast, authority).Status);
+            Assert.Equal("spell-ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid with { SpellState = emptyState }, cast, authority).Status);
             var spend = NativeOrdinaryCastingOperations.Resolve(catalog, paid, cast, authority);
             Assert.Equal("resolved", spend.Status);
             Assert.Equal(4, Assert.Single(spend.Previous!.Resources).Current);
             Assert.Equal(2, Assert.Single(spend.Next!.Resources).Current);
             Assert.Equal("full:ordinary-spellcasting", spend.GrantId);
+            Assert.Equal("learn-a", spend.AcquisitionEventId);
             Assert.False(spend.Committed);
             Assert.Equal(4, paid.Character.CurrentResources!["resource.spell-points"]);
             Assert.Equal("spell-ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
@@ -364,6 +453,36 @@ public sealed class NativeMagicFoundationTests
             Assert.Null(NativeOrdinaryCastingOperations.Resolve(catalog,
                 paid, cast, new CastingAuthority(false)).Next);
 
+            var advance = new NativeOrdinaryCastingCommand("level-up", 7, NativeOrdinaryCastingOperation.Advance,
+                OccurrenceId: "full");
+            var advancing = paid with
+            {
+                Character = paid.Character with { CurrentResources = new Dictionary<string, int>
+                    { ["resource.spell-points"] = 2, ["resource.pact-magic"] = 0 } },
+                NextCharacter = paid.Character with
+                {
+                    Advancements = [new("class.full-fixture", 2, "full")],
+                    CurrentResources = new Dictionary<string, int>
+                        { ["resource.spell-points"] = 2, ["resource.pact-magic"] = 0 }
+                }
+            };
+            Assert.Equal("policy-unresolved", NativeOrdinaryCastingOperations.Resolve(catalog, advancing,
+                advance, authority).Status);
+            var balance = NativeOrdinaryCastingOperations.Resolve(catalog, advancing, advance with
+                { AdvancementBalancePolicy = NativeOrdinaryAdvancementBalancePolicy.PreserveExpenditure }, authority);
+            Assert.Equal("resolved", balance.Status);
+            Assert.Equal(4, Assert.Single(balance.Next!.Resources).Current);
+            Assert.Equal(6, Assert.Single(balance.Next.Resources).Maximum);
+            Assert.Equal(0, advancing.Character.CurrentResources!["resource.pact-magic"]);
+            Assert.Contains(balance.NextAcquisitionOpportunities!, o => o.Operation == NativeSpellAcquisitionOperation.Replace);
+            var noRefill = NativeOrdinaryCastingOperations.Resolve(catalog, advancing, advance with
+                { AdvancementBalancePolicy = NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining }, authority);
+            Assert.Equal(2, Assert.Single(noRefill.Next!.Resources).Current);
+            Assert.Equal("advancement-invalid", NativeOrdinaryCastingOperations.Resolve(catalog, advancing,
+                advance with { OccurrenceId = "fake", AdvancementBalancePolicy =
+                    NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining }, authority).Status);
+            Assert.Equal("unauthorized", NativeOrdinaryCastingOperations.Resolve(catalog, advancing,
+                advance, new CastingAuthority(false)).Status);
             var single = NativeCharacterOrdinaryCasting.Project(catalog,
                 Request(new NativeAdvancement("class.half-fixture", 3, "half"), new("class.other-fixture", 1, "other")),
                 NativeOrdinaryCastingProfile.SpellPoints, 0);
@@ -391,6 +510,40 @@ public sealed class NativeMagicFoundationTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public void AdvancementPreservesPointHistoryAndSeparatesSlotTiers()
+    {
+        var points = NativeOrdinaryCastingResourceProjection.Project(11, NativeOrdinaryCastingProfile.SpellPoints,
+            new Dictionary<string, int> { ["resource.spell-points"] = 40 }, 1);
+        var next = NativeOrdinaryCastingAdvancement.Project(points, 13,
+            NativeOrdinaryAdvancementBalancePolicy.PreserveExpenditure);
+        Assert.Equal("resolved", next.Status);
+        Assert.Equal(50, Assert.Single(next.Resources).Current);
+        Assert.Equal(83, Assert.Single(next.Resources).Maximum);
+        Assert.Equal(1, next.HighTierMask);
+        Assert.Equal(7, next.MaximumTier);
+        Assert.Equal("policy-unresolved", NativeOrdinaryCastingAdvancement.Project(points, 13, null).Status);
+        var slots = NativeOrdinaryCastingResourceProjection.Project(2, NativeOrdinaryCastingProfile.SpellSlots,
+            new Dictionary<string, int> { ["resource.spell-slot.1"] = 1 });
+        var increased = NativeOrdinaryCastingAdvancement.Project(slots, 3,
+            NativeOrdinaryAdvancementBalancePolicy.PreserveExpenditure);
+        Assert.Equal("resolved", increased.Status);
+        Assert.Equal(2, increased.Resources[0].Current);
+        Assert.Equal(2, increased.Resources[1].Current);
+        Assert.Null(increased.HighTierMask);
+        var remaining = NativeOrdinaryCastingAdvancement.Project(slots, 3,
+            NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining);
+        Assert.Equal(1, remaining.Resources[0].Current);
+        Assert.Equal(0, remaining.Resources[1].Current);
+    }
+
+    private sealed class AcquisitionAuthority(bool states = true, bool operations = true) : INativeSpellAcquisitionAuthority
+    {
+        public bool AuthorizesState(NativeSpellAcquisitionContext context) => states;
+        public bool AuthorizesOperation(NativeSpellAcquisitionContext context, NativeSpellAcquisitionCommand command)
+            => operations;
     }
 
     private sealed class CastingAuthority(bool allowed = true) : INativeOrdinaryCastingAuthority
