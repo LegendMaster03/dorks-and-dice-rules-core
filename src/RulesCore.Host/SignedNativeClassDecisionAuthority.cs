@@ -11,18 +11,21 @@ namespace RulesCore.Host;
 public sealed record NativeClassDecisionRequest(Guid CharacterId, long CharacterRevision,
     long OriginRevision, string RulesetId, string Fingerprint, string ClassId,
     Guid? ExistingOccurrenceId, Guid ProposedOccurrenceId, int TargetLevel,
-    IReadOnlyDictionary<string, string> Selections, NativeMagicSignedEvidence? AuthorityEvidence);
+    IReadOnlyDictionary<string, string> Selections, NativeMagicSignedEvidence? AuthorityEvidence,
+    string Operation = "advance");
 public sealed record NativeClassDecisionEvidence(string Purpose, Guid ActorId, Guid CharacterId,
     long CharacterRevision, long OriginRevision, string RulesetId, string Fingerprint, string ClassId,
     Guid? ExistingOccurrenceId, Guid ProposedOccurrenceId, int TargetLevel,
     IReadOnlyDictionary<string, string> Selections, NativeCharacterRequest Primary,
-    IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt);
+    IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt,
+    string Operation = "advance");
 public sealed record NativeEarnedDecisionHistory(int ClassLevel, IReadOnlyList<NativeBardAcquisitionDecision> Decisions);
 public sealed record NativeAcquisitionChoiceOption(string Value, string DisplayName, string Status);
 public sealed record NativeAcquisitionChoiceGroup(string Key, string DisplayName,
     IReadOnlyList<NativeAcquisitionChoiceOption> Options, string? SelectedValue = null);
 public sealed record NativeClassDecisionResult(string Status, NativeBardAcquisitionPlan? Plan = null,
-    IReadOnlyList<NativeAcquisitionChoiceGroup>? Choices = null);
+    IReadOnlyList<NativeAcquisitionChoiceGroup>? Choices = null,
+    NativeCharacterProjection? Projection = null);
 
 public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider clock)
 {
@@ -42,6 +45,9 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             request.CharacterRevision is < 0 or long.MaxValue || request.OriginRevision < 0 ||
             request.RulesetId != ruleset || request.Fingerprint != fingerprint || !Id(request.ClassId) ||
             request.ProposedOccurrenceId == Guid.Empty || request.TargetLevel is < 1 or > 20 ||
+            request.Operation is not ("advance" or "project") ||
+            request.Operation == "project" && (request.ExistingOccurrenceId != request.ProposedOccurrenceId ||
+                request.Selections is not { Count: 0 }) ||
             (request.ExistingOccurrenceId is Guid existing ? existing != request.ProposedOccurrenceId : request.TargetLevel != 1) ||
             request.Selections is not { Count: <= 64 } ||
             request.Selections.Any(p => !Id(p.Key) || !Id(p.Value)) ||
@@ -63,7 +69,8 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             p.CharacterRevision != request.CharacterRevision || p.OriginRevision != request.OriginRevision ||
             p.RulesetId != ruleset || p.Fingerprint != fingerprint || p.ClassId != request.ClassId ||
             p.ExistingOccurrenceId != request.ExistingOccurrenceId || p.ProposedOccurrenceId != request.ProposedOccurrenceId ||
-            p.TargetLevel != request.TargetLevel || p.Selections is null || p.Selections.Count != request.Selections.Count ||
+            p.TargetLevel != request.TargetLevel || p.Operation != request.Operation ||
+            p.Selections is null || p.Selections.Count != request.Selections.Count ||
             !p.Selections.All(s => request.Selections.TryGetValue(s.Key, out var v) && v == s.Value) ||
             p.IssuedAt < now - 120 || p.IssuedAt > now + 5 || p.ExpiresAt < now ||
             p.ExpiresAt <= p.IssuedAt || p.ExpiresAt > p.IssuedAt + 120 ||
@@ -71,11 +78,12 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             p.Primary.Advancements is null || p.Primary.Advancements.Count(a => a is not null &&
                 a.ClassId == p.ClassId && a.OccurrenceId == p.ProposedOccurrenceId.ToString("D") &&
                 a.Level == p.TargetLevel) != 1 ||
-            p.History is null || p.History.Count != p.TargetLevel - 1 ||
+            p.History is null || p.History.Count != p.TargetLevel - (p.Operation == "advance" ? 1 : 0) ||
             p.History.Any(h => h is null || h.Decisions is not { Count: > 0 and <= 64 } ||
                 h.Decisions.Any(d => d is null || !Id(d.DecisionId) || d.Outcome.ValueKind != JsonValueKind.Object) ||
                 h.Decisions.Select(d => d.DecisionId).Distinct(StringComparer.Ordinal).Count() != h.Decisions.Count) ||
-            !p.History.Select(h => h.ClassLevel).SequenceEqual(Enumerable.Range(1, p.TargetLevel - 1))) return null;
+            !p.History.Select(h => h.ClassLevel).SequenceEqual(Enumerable.Range(1,
+                p.TargetLevel - (p.Operation == "advance" ? 1 : 0)))) return null;
         return p;
     }
 
@@ -106,6 +114,16 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
         { return new("history-invalid"); }
+        if (verified.Operation == "project")
+        {
+            var restored = NativeBardAcquisition.Restore(catalog, occurrence, prior);
+            if (restored.Status != "resolved" || restored.Artistic is null || restored.ExpertiseSelections is null)
+                return new(restored.Status);
+            var binding = NativeBardCharacterBinding.Project(catalog, verified.CharacterId.ToString("D"),
+                verified.Primary, restored.Artistic, new ExactProjection(verified, restored.Artistic,
+                    restored.ExpertiseSelections), token, restored.ExpertiseSelections);
+            return new(binding.Status, Projection: binding.Character);
+        }
         var context = new NativeBardAcquisitionContext(verified.CharacterId, verified.CharacterRevision,
             verified.OriginRevision, verified.ExistingOccurrenceId, occurrence, verified.TargetLevel, verified.Primary, prior);
         var selection = new NativeBardAcquisitionSelection(verified.Selections.GetValueOrDefault(expression),
@@ -123,6 +141,19 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             choices.Add(new(choice.Key, "Expertise", choice.Options.Select(o =>
                 new NativeAcquisitionChoiceOption(o.Value, o.DisplayName, "eligible")).ToArray(), choice.SelectedValue));
         return new(result.Status, result.Plan, choices);
+    }
+
+    private sealed class ExactProjection(NativeClassDecisionEvidence evidence,
+        NativeBardArtisticAdvancementState history, IReadOnlyDictionary<string, string> expertise)
+        : INativeBardCharacterAuthority
+    {
+        public bool Authorizes(string characterId, NativeCharacterRequest primary,
+            NativeBardArtisticAdvancementState artistic) => characterId == evidence.CharacterId.ToString("D") &&
+            ReferenceEquals(primary, evidence.Primary) && ReferenceEquals(artistic, history);
+        public bool AuthorizesExpertise(string characterId, NativeCharacterRequest primary,
+            NativeBardArtisticAdvancementState artistic, IReadOnlyDictionary<string, string> selections) =>
+            Authorizes(characterId, primary, artistic) && selections.Count == expertise.Count &&
+            selections.All(s => expertise.TryGetValue(s.Key, out var value) && value == s.Value);
     }
 
     private sealed class Exact(NativeBardAcquisitionContext context, NativeBardAcquisitionSelection selection)

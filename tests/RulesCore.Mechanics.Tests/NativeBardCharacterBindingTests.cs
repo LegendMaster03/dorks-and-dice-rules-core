@@ -235,6 +235,11 @@ public sealed class NativeBardCharacterBindingTests
             };
             var unbound = new NativeCharacterProjector(catalog).Project(request);
             Assert.Contains(Choice, unbound.RequiredChoices);
+            var decisionTrack = Assert.Single(unbound.ClassDecisionTracks!);
+            Assert.Equal("class.bard", decisionTrack.ClassId);
+            Assert.Equal("bard", decisionTrack.OccurrenceId);
+            Assert.Equal(3, decisionTrack.ClassLevel);
+            Assert.Equal(Choice, Assert.Single(decisionTrack.RequiredChoiceKeys));
             var result = NativeBardCharacterBinding.Project(catalog, "character", request, history, new Authority(true));
             Assert.Equal("resolved", result.Status);
             Assert.Equal(singing ? Singing : Cooking, result.ExpressionId);

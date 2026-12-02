@@ -79,7 +79,15 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeHitDieEntitlementResult? HitDieEntitlements = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeClassOptionGroup>? ClassOptionGroups = null);
+    IReadOnlyList<NativeClassOptionGroup>? ClassOptionGroups = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeClassDecisionTrack>? ClassDecisionTracks = null);
+
+/// <summary>Core-owned scope of a class requiring immutable earned decisions.
+/// RequiredChoiceKeys identify ordinary projection placeholders superseded
+/// only by a verified decision plan or authoritative restored projection.</summary>
+public sealed record NativeClassDecisionTrack(string ClassId, string OccurrenceId, int ClassLevel,
+    IReadOnlyList<string> RequiredChoiceKeys);
 
 /// <summary>Read-only description of an existing native option group. ClassLevel
 /// is the proposed or attained level, not evidence of historical acquisition.

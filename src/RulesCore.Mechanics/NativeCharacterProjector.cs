@@ -32,6 +32,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
         var classOptionGroups = new List<NativeClassOptionGroup>();
+        var classDecisionTracks = new List<NativeClassDecisionTrack>();
         IReadOnlyList<NativeAbilityImprovementChoice>? improvementChoices = null;
         IReadOnlyList<NativeClassSkillChoice>? classSkillChoices = null;
         IReadOnlyList<NativeSkillDuplicateSelection>? skillDuplicateChoices = null;
@@ -289,6 +290,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (advancement.ClassId == "class.bard" && advancement.Level is >= 1 and <= 20)
             {
                 required.Add("advancement.class.bard.artistic-expression");
+                classDecisionTracks.Add(new(advancement.ClassId, advancement.OccurrenceId,
+                    advancement.Level, ["advancement.class.bard.artistic-expression"]));
                 if (abilityMods.TryGetValue("charisma", out var charisma))
                     resources.Add(Resource("resource.bardic-inspiration",
                         NativeBardIndependentMechanics.InspirationMaximum(charisma),
@@ -1045,7 +1048,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : effectiveSkillGrants,
             inventory, actions, status == "invalid" ? null : expertiseChoices,
             status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
-            status == "invalid" ? null : classOptionGroups.ToArray());
+            status == "invalid" ? null : classOptionGroups.ToArray(),
+            status == "invalid" ? null : classDecisionTracks.ToArray());
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
