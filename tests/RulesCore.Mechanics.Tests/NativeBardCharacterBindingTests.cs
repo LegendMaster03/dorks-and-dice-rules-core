@@ -104,7 +104,7 @@ public sealed class NativeBardCharacterBindingTests
                         ["skill.arcana"] = new(Proficient: true),
                         ["skill.appraise"] = new(Proficient: true),
                         ["skill.history"] = new(Proficient: true),
-                        ["skill.perception"] = new(Proficient: true)
+                        ["skill.listen"] = new(Proficient: true)
                     }
                 };
                 var context = new NativeBardAcquisitionContext(character, level, 1, occurrence, id, level,
@@ -116,7 +116,7 @@ public sealed class NativeBardCharacterBindingTests
                 } : level == 9 ? new Dictionary<string, string>
                 {
                     [id + ":expertise:9:1"] = "skill.history",
-                    [id + ":expertise:9:2"] = "skill.perception"
+                    [id + ":expertise:9:2"] = "skill.listen"
                 } : null;
                 string? technique = level == 3 ? first : level == 6 ? second : null;
                 if (level is 10 or 14 or 18)
@@ -142,7 +142,7 @@ public sealed class NativeBardCharacterBindingTests
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
                 var result = NativeBardAcquisition.Plan(catalog, context, selection, new AcquisitionAuthority());
-                Assert.Equal("resolved", result.Status);
+                Assert.True(result.Status == "resolved", $"Bard {expression}, level {level}: {result.Status}; Expertise: {string.Join(", ", (result.ExpertiseOptions ?? []).Select(x => x.Key + ":" + x.Status))}");
                 Assert.Equal(level, result.Plan!.TargetLevel);
                 Assert.Equal((long)level, result.Plan.ExpectedCharacterRevision);
                 var decision = Assert.Single(result.Plan.Decisions);
