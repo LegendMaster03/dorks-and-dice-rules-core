@@ -14,7 +14,8 @@ public enum NativeOrdinaryAdvancementBalancePolicy { PreserveRemaining, Preserve
 public sealed record NativeOrdinaryCastingContext(string OwnerId, long Revision,
     NativeCharacterRequest Character, bool HasManagedState,
     NativeOrdinaryCastingProfile? Profile, int? HighTierMask,
-    NativeCharacterRequest? NextCharacter = null);
+    NativeCharacterRequest? NextCharacter = null,
+    NativeVerifiedSpellState? SpellState = null);
 
 /// <summary>One exact verified operation. No amount, maximum, caster level,
 /// effective-tier override or source grant supplied by this command.</summary>
@@ -42,7 +43,9 @@ public sealed record NativeOrdinaryCastingOperationResult(string Status,
     NativeOrdinaryCastingResourcePlan? Expenditure = null,
     string? GrantId = null, string? Reason = null, bool Committed = false,
     string? OwnerId = null, string? RulesetId = null, string? Fingerprint = null,
-    NativeOrdinaryCastingOperation? Operation = null);
+    NativeOrdinaryCastingOperation? Operation = null,
+    string? AcquisitionEventId = null,
+    IReadOnlyList<NativeSpellAcquisitionOpportunity>? NextAcquisitionOpportunities = null);
 
 public static class NativeOrdinaryCastingOperations
 {
@@ -118,26 +121,26 @@ public static class NativeOrdinaryCastingOperations
             method == NativeCastingMethod.Ritual || command.ActualTier is not (>= 1 and <= 9))
             return Fail("expenditure-unresolved", "An actual paid direct spell and initialized ordinary profile are required.");
 
-        var access = NativeCharacterSpellAccess.FromProjection(catalog, input, character, null);
-        var repertoires = (access.ClassRepertoires ?? [])
-            .Where(r => r.OccurrenceId == command.OccurrenceId && r.Status == "resolved").Take(2).ToArray();
-        if (repertoires.Length != 1)
-            return Fail("source-unresolved", "The exact class repertoire is not resolved.");
-        var grants = repertoires[0].GrantedSpells
-            .Where(s => s.SpellId == command.SpellId && s.Status == "eligible").Take(2).ToArray();
-        if (grants.Length != 1 || grants[0].Facts is not { Level: >= 1 } facts ||
-            facts.Level > command.ActualTier || !grants[0].CompatibleMethods.Contains(method))
-            return Fail("spell-ineligible", "The source, spell, method or actual expenditure tier is not eligible.");
-
-        // This bounded operation uses the ordinary class's own payment route.
-        // Cross-payment, innate uses, item charges, temporary credits, metamagic
-        // exchanges and below-base forms need their own authorized adapters.
-        if (!catalog.TryGetById(repertoires[0].ClassId, out var source) || source is null ||
-            !source.Definition.TryGetProperty("definition", out var definition) ||
-            definition.ValueKind != System.Text.Json.JsonValueKind.Object ||
-            !definition.TryGetProperty("standardCastingContribution", out var contribution) ||
-            contribution.ValueKind != System.Text.Json.JsonValueKind.String ||
-            contribution.GetString() is not ("full" or "half-up" or "half-down" or "third-down"))
+        // The operation authority verifies the exact persisted acquisition
+        // history and campaign policy, as well as the actual completed cast.
+        // A provisional source-scoped decision alone is no longer enough.
+        if (context.SpellState is null)
+            return Fail("source-unresolved", "Verified spell entitlement evidence is required.");
+        var access = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
+            new(context.OwnerId, context.Revision, input, context.SpellState));
+        if (access.Status != "resolved")
+            return Fail("source-unresolved", access.Reason ?? "Verified repertoire unresolved.");
+        var grants = access.Entitlements.Where(e => e.Access.OccurrenceId == command.OccurrenceId &&
+            e.Access.SpellId == command.SpellId).Take(2).ToArray();
+        if (grants.Length != 1 || grants[0].Access is not { Status: "eligible", Facts: { Level: >= 1 } } ||
+            grants[0].Access.Facts!.Level > command.ActualTier ||
+            !grants[0].Access.CompatibleMethods.Contains(method))
+        {
+            var knownSource = input.Advancements.Any(a => a.OccurrenceId == command.OccurrenceId);
+            return Fail(knownSource ? "spell-ineligible" : "source-unresolved",
+                "The exact source, acquired spell, method or actual expenditure tier is not eligible.");
+        }
+        if (grants[0].PaymentRoute != "ordinary")
             return Fail("payment-route-unresolved", "The source does not authorize ordinary class payment.");
 
         var current = NativeCharacterOrdinaryCasting.FromProjection(catalog, input, character,
@@ -156,8 +159,9 @@ public static class NativeOrdinaryCastingOperations
         if (after.Status != "resolved")
             return Fail("expenditure-unresolved", after.Reason ?? "Resulting ordinary state is invalid.");
         return new("resolved", command.EventId, context.Revision, before, after, spend,
-            grants[0].GrantId, OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
-            Fingerprint: catalog.Fingerprint, Operation: command.Operation);
+            grants[0].Access.GrantId, OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
+            Fingerprint: catalog.Fingerprint, Operation: command.Operation,
+            AcquisitionEventId: grants[0].AcquisitionEventId);
     }
     private static NativeOrdinaryCastingOperationResult Advance(NativeCatalogSnapshot catalog,
         NativeOrdinaryCastingContext context, NativeOrdinaryCastingCommand command,
@@ -197,9 +201,21 @@ public static class NativeOrdinaryCastingOperations
         var transition = NativeOrdinaryCastingAdvancement.Project(before, schedule.EffectiveLevel, policy);
         if (transition.Status != "resolved")
             return Fail(transition.Status, transition.Reason ?? "Advancement balance transition failed.");
+        // A separate verified spell state is required to advertise acquisition
+        // opportunities; resource progression alone does not issue them.
+        IReadOnlyList<NativeSpellAcquisitionOpportunity>? nextOpportunities = null;
+        if (context.SpellState is { } spellState)
+        {
+            var nextAccess = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
+                new(context.OwnerId, context.Revision, nextInput, spellState));
+            if (nextAccess.Status != "resolved")
+                return Fail("advancement-unresolved", nextAccess.Reason ?? "Next acquired repertoire is unresolved.");
+            nextOpportunities = nextAccess.Opportunities;
+        }
         return new("resolved", command.EventId, context.Revision, before, transition,
             OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
-            Fingerprint: catalog.Fingerprint, Operation: command.Operation);
+            Fingerprint: catalog.Fingerprint, Operation: command.Operation,
+            NextAcquisitionOpportunities: nextOpportunities);
     }
 
     private static bool SameBalances(IReadOnlyDictionary<string, int>? a,
