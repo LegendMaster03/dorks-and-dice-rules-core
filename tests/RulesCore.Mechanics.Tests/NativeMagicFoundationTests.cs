@@ -269,26 +269,26 @@ public sealed class NativeMagicFoundationTests
                 { [NativeOrdinaryCastingResourceProjection.PointsId] = 4 });
 
             var single = NativeCharacterOrdinaryCasting.Project(catalog,
-                Request(new("class.half-fixture", 3, "half"), new("class.other-fixture", 1, "other")),
+                Request(new NativeAdvancement("class.half-fixture", 3, "half"), new("class.other-fixture", 1, "other")),
                 NativeOrdinaryCastingProfile.SpellPoints, 0);
             Assert.Equal("resolved", single.Status);
             Assert.Equal(2, single.EffectiveLevel);
             Assert.Equal(6, Assert.Single(single.Ordinary!.Resources).Maximum);
             var multi = NativeCharacterOrdinaryCasting.Project(catalog,
-                Request(new("class.full-fixture", 3, "full"), new("class.half-fixture", 3, "half")),
+                Request(new NativeAdvancement("class.full-fixture", 3, "full"), new("class.half-fixture", 3, "half")),
                 NativeOrdinaryCastingProfile.SpellPoints, 0);
             Assert.Equal("resolved", multi.Status);
             Assert.Equal(4, multi.EffectiveLevel);
             Assert.Equal(17, Assert.Single(multi.Ordinary!.Resources).Maximum);
             Assert.Equal("ordinary-casting-profile-unselected", NativeCharacterOrdinaryCasting.Project(catalog,
-                Request(new("class.full-fixture", 3, "full")), null).Reason);
+                Request(new NativeAdvancement("class.full-fixture", 3, "full")), null).Reason);
             Assert.Equal("standard-casting-contribution-unresolved:class.unknown-fixture",
                 NativeCharacterOrdinaryCasting.Project(catalog,
-                    Request(new("class.unknown-fixture", 1, "unknown")),
+                    Request(new NativeAdvancement("class.unknown-fixture", 1, "unknown")),
                     NativeOrdinaryCastingProfile.SpellPoints, 0).Reason);
             Assert.Equal("casting-class-not-active:class.gated-fixture",
                 NativeCharacterOrdinaryCasting.Project(catalog,
-                    Request(new("class.gated-fixture", 1, "gated")),
+                    Request(new NativeAdvancement("class.gated-fixture", 1, "gated")),
                     NativeOrdinaryCastingProfile.SpellPoints, 0).Reason);
         }
         finally
