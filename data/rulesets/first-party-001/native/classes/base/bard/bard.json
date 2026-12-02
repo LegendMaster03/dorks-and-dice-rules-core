@@ -9,8 +9,8 @@
       1,
       20
     ],
-    "rulesStatus": "selected-for-independent-playtest; integration incomplete",
-    "description": "Produce magic through artistic expression. This independent progression is not yet selectable.",
+    "rulesStatus": "selected-for-playtest; consumer integration incomplete",
+    "description": "Produce magic through artistic expression and learned spells compatible with the methods granted by the earned Expression. Selection remains gated until consumer integration is verified.",
     "hitDie": {
       "number": 1,
       "faces": 8
@@ -117,8 +117,19 @@
         "featureGrants": [
           "class-feature.bard.artistic-expression",
           "class-feature.bard.bardic-inspiration-level-1",
-          "class-feature.bard.bardic-knowledge"
-        ]
+          "class-feature.bard.bardic-knowledge",
+          "class-feature.bard.spellcasting"
+        ],
+        "spellSlotsBySpellLevel": [
+          2
+        ],
+        "maximumSpellAccessLevel": 1,
+        "ordinaryCantripsKnown": 2,
+        "ordinarySpellsKnown": 2,
+        "spellAcquisition": {
+          "acquireCantrips": 2,
+          "acquireSpells": 2
+        }
       },
       {
         "level": 2,
@@ -133,7 +144,17 @@
           "class-feature.bard.expertise-level-2",
           "class-feature.bard.jack-of-all-trades-level-2",
           "class-feature.bard.restorative-expression"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          2
+        ],
+        "maximumSpellAccessLevel": 1,
+        "ordinaryCantripsKnown": 2,
+        "ordinarySpellsKnown": 3,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 3,
@@ -146,7 +167,17 @@
         },
         "featureGrants": [
           "class-feature.bard.artistic-techniques"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          3
+        ],
+        "maximumSpellAccessLevel": 1,
+        "ordinaryCantripsKnown": 2,
+        "ordinarySpellsKnown": 4,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 4,
@@ -159,7 +190,17 @@
         },
         "featureGrants": [
           "class-feature.bard.ability-score-improvement-level-4"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          3
+        ],
+        "maximumSpellAccessLevel": 1,
+        "ordinaryCantripsKnown": 3,
+        "ordinarySpellsKnown": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 1,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 5,
@@ -172,7 +213,18 @@
         },
         "featureGrants": [
           "class-feature.bard.font-of-inspiration-level-5"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          2
+        ],
+        "maximumSpellAccessLevel": 2,
+        "ordinaryCantripsKnown": 3,
+        "ordinarySpellsKnown": 6,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 6,
@@ -185,7 +237,18 @@
         },
         "featureGrants": [
           "class-feature.bard.countercharm-level-6"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          2
+        ],
+        "maximumSpellAccessLevel": 2,
+        "ordinaryCantripsKnown": 3,
+        "ordinarySpellsKnown": 7,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 7,
@@ -196,7 +259,18 @@
           "reflex": 5,
           "will": 5
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3
+        ],
+        "maximumSpellAccessLevel": 2,
+        "ordinaryCantripsKnown": 3,
+        "ordinarySpellsKnown": 8,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 8,
@@ -209,7 +283,18 @@
         },
         "featureGrants": [
           "class-feature.bard.ability-score-improvement-level-8"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          3
+        ],
+        "maximumSpellAccessLevel": 2,
+        "ordinaryCantripsKnown": 3,
+        "ordinarySpellsKnown": 9,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 9,
@@ -222,7 +307,19 @@
         },
         "featureGrants": [
           "class-feature.bard.expertise-level-9"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          2
+        ],
+        "maximumSpellAccessLevel": 3,
+        "ordinaryCantripsKnown": 3,
+        "ordinarySpellsKnown": 10,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 10,
@@ -233,7 +330,19 @@
           "reflex": 7,
           "will": 7
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          2
+        ],
+        "maximumSpellAccessLevel": 3,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 11,
+        "spellAcquisition": {
+          "acquireCantrips": 1,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 11,
@@ -244,7 +353,19 @@
           "reflex": 7,
           "will": 7
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3
+        ],
+        "maximumSpellAccessLevel": 3,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 12,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 12,
@@ -257,7 +378,19 @@
         },
         "featureGrants": [
           "class-feature.bard.ability-score-improvement-level-12"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3
+        ],
+        "maximumSpellAccessLevel": 3,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 13,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 13,
@@ -268,7 +401,20 @@
           "reflex": 8,
           "will": 8
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          1
+        ],
+        "maximumSpellAccessLevel": 4,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 14,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 14,
@@ -279,7 +425,20 @@
           "reflex": 9,
           "will": 9
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          1
+        ],
+        "maximumSpellAccessLevel": 4,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 15,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 15,
@@ -290,7 +449,20 @@
           "reflex": 9,
           "will": 9
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          2
+        ],
+        "maximumSpellAccessLevel": 4,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 16,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 16,
@@ -303,7 +475,20 @@
         },
         "featureGrants": [
           "class-feature.bard.ability-score-improvement-level-16"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          2
+        ],
+        "maximumSpellAccessLevel": 4,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 17,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 17,
@@ -314,7 +499,21 @@
           "reflex": 10,
           "will": 10
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          3,
+          1
+        ],
+        "maximumSpellAccessLevel": 5,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 18,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 18,
@@ -327,7 +526,21 @@
         },
         "featureGrants": [
           "class-feature.bard.superior-inspiration-level-18"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          3,
+          1
+        ],
+        "maximumSpellAccessLevel": 5,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 19,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 19,
@@ -340,7 +553,21 @@
         },
         "featureGrants": [
           "class-feature.bard.ability-score-improvement-level-19"
-        ]
+        ],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          3,
+          2
+        ],
+        "maximumSpellAccessLevel": 5,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 20,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       },
       {
         "level": 20,
@@ -351,7 +578,21 @@
           "reflex": 12,
           "will": 12
         },
-        "featureGrants": []
+        "featureGrants": [],
+        "spellSlotsBySpellLevel": [
+          4,
+          3,
+          3,
+          3,
+          2
+        ],
+        "maximumSpellAccessLevel": 5,
+        "ordinaryCantripsKnown": 4,
+        "ordinarySpellsKnown": 21,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1
+        }
       }
     ],
     "baseFeatureIds": [
@@ -370,12 +611,26 @@
       "class-feature.bard.ability-score-improvement-level-12",
       "class-feature.bard.ability-score-improvement-level-16",
       "class-feature.bard.superior-inspiration-level-18",
-      "class-feature.bard.ability-score-improvement-level-19"
+      "class-feature.bard.ability-score-improvement-level-19",
+      "class-feature.bard.spellcasting"
     ],
     "artisticExpressionRuleId": "rule.bard-artistic-expressions",
     "limitations": [
-      "Conventional spellcasting is not defined.",
-      "Advanced techniques, capstone, starting equipment and authoritative execution remain incomplete."
-    ]
+      "Conventional casting uses the shared half-up progression and the earned Expression's source-scoped method. Actual spell acquisition requires verified advancement evidence.",
+      "The current Technique catalog is finite; an exhausted repertoire records no new choice at later milestones.",
+      "Starting equipment, spell-dependent optional features, capstone and authoritative consumer execution remain incomplete."
+    ],
+    "standardCastingContribution": "half-up",
+    "spellcasting": {
+      "ability": "charisma",
+      "knowledge": "known",
+      "repertoire": "method-compatible",
+      "methods": [],
+      "methodGrantSources": [
+        "artistic-expression.bard.cooking",
+        "artistic-expression.bard.painting",
+        "artistic-expression.bard.singing"
+      ]
+    }
   }
 }

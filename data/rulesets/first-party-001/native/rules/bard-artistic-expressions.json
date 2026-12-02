@@ -4,7 +4,7 @@
     "kind": "rule",
     "name": "Bard Artistic Expressions",
     "rulesStatus": "selected-for-playtest; independent implementation",
-    "description": "One Expression at Bard level 1; elective Artistic Techniques at 3, 6, 10, 14 and 18. The initial catalog covers the approved early playtest scope only. No conventional spellcasting entitlement is implied.",
+    "description": "One Expression at Bard level 1; elective Artistic Techniques at 3, 6, 10, 14 and 18. Where all currently authored Techniques are already acquired, record the exhausted milestone without a new grant; no duplicate or cross-Expression selection. Conventional casting uses the earned Expression's source-scoped Casting Method.",
     "classId": "class.bard",
     "expressionIds": [
       "artistic-expression.bard.cooking",
@@ -19,7 +19,8 @@
       14,
       18
     ],
-    "advancedTechniqueCatalogComplete": false
+    "advancedTechniqueCatalogComplete": false,
+    "exhaustedTechniquePolicy": "record-no-new-grant"
   },
   {
     "id": "artistic-expression.bard.cooking",
@@ -66,7 +67,15 @@
         "description": "Spend one Bardic Inspiration use to deliver available refreshments to eligible listeners within 60 feet.",
         "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
       }
-    ]
+    ],
+    "castingMethodGrant": {
+      "targetClassId": "class.bard",
+      "minimumClassLevel": 1,
+      "exclusiveGroup": "bard-artistic-expression",
+      "methods": [
+        "material"
+      ]
+    }
   },
   {
     "id": "artistic-expression.bard.painting",
@@ -113,7 +122,15 @@
         "description": "End an ordinary sustained representation and release its reservation.",
         "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
       }
-    ]
+    ],
+    "castingMethodGrant": {
+      "targetClassId": "class.bard",
+      "minimumClassLevel": 1,
+      "exclusiveGroup": "bard-artistic-expression",
+      "methods": [
+        "inscribed"
+      ]
+    }
   },
   {
     "id": "artistic-expression.bard.singing",
@@ -178,7 +195,15 @@
         "description": "End the currently maintained song without refund.",
         "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
       }
-    ]
+    ],
+    "castingMethodGrant": {
+      "targetClassId": "class.bard",
+      "minimumClassLevel": 1,
+      "exclusiveGroup": "bard-artistic-expression",
+      "methods": [
+        "vocal"
+      ]
+    }
   },
   {
     "id": "artistic-technique.bard.fusion-cuisine",

@@ -65,7 +65,13 @@ public sealed class NativeBardClassProgressionTests
             {
                 CurrentResources = new Dictionary<string, int> { ["resource.bardic-inspiration"] = 1 }
             });
-            var resource = Assert.Single(projection.Resources);
+            var resource = Assert.Single(projection.Resources.Where(r => r.Id == "resource.bardic-inspiration"));
+            var ordinary = NativeCharacterOrdinaryCasting.Project(catalog, Request(catalog, level) with
+            {
+                CurrentResources = new Dictionary<string, int> { ["resource.spell-points"] = 1 }
+            }, NativeOrdinaryCastingProfile.SpellPoints, 0);
+            Assert.Equal("resolved", ordinary.Status);
+            Assert.Equal((level + 1) / 2, ordinary.EffectiveLevel);
             Assert.Equal("resource.bardic-inspiration", resource.Id);
             Assert.Equal(3, resource.Maximum);
             Assert.Equal(1, resource.Current);

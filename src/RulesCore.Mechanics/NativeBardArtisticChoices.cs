@@ -75,12 +75,9 @@ public static class NativeBardArtisticChoices
                 return Invalid("Prior technique occurrences are duplicated, mistimed or outside the owned Expression.");
         }
 
-        // The host must supply the complete history. A missing earlier choice
-        // is not a new banked grant or permission to rewrite that occurrence.
-        if (priorChoices.Count != NativeBardIndependentMechanics.TechniqueSelections(
-            advancementBardLevel - 1))
-            return Unresolved("Earlier technique selection occurrences are incomplete.");
-
+        // The finite playtest repertoire may be exhausted before level 20.
+        // Replay validates each original occurrence separately.
+        var priorAvailable = 0;
         var options = new List<NativeBardTechniqueOption>();
         for (var offset = 0; ; offset += 100)
         {
@@ -88,12 +85,12 @@ public static class NativeBardArtisticChoices
             foreach (var entry in page.Items)
             {
                 var d = entry.Definition;
-                if (Text(d, "parentExpression") != expressionId || priorIds.Contains(entry.Id))
-                    continue;
+                if (Text(d, "parentExpression") != expressionId) continue;
                 if (Number(d, "minimumBardLevel") is not int minimum || minimum < 1 ||
                     !d.TryGetProperty("prerequisite", out var requirement))
                     return Unresolved("A technique definition has incomplete prerequisites.");
-                if (minimum > advancementBardLevel) continue;
+                if (minimum < advancementBardLevel) priorAvailable++;
+                if (minimum > advancementBardLevel || priorIds.Contains(entry.Id)) continue;
                 var targetId = Text(requirement, "id");
                 if (targetId is null || !catalog.TryGetById(targetId, out var training) ||
                     training is null || !expression.Definition.TryGetProperty("training", out var source) ||
@@ -113,6 +110,13 @@ public static class NativeBardArtisticChoices
             }
             if (offset + page.Items.Length >= page.Total) break;
         }
+        var expectedPrior = Math.Min(priorAvailable,
+            NativeBardIndependentMechanics.TechniqueSelections(advancementBardLevel - 1));
+        if (priorChoices.Count != expectedPrior)
+            return Unresolved("Earlier technique selection occurrences are incomplete.");
+        if (options.Count == 0 && priorChoices.Count > 0 &&
+            Text(rule.Definition, "exhaustedTechniquePolicy") == "record-no-new-grant")
+            return new("repertoire-exhausted", [], "No new authored Technique is available at this milestone.");
         return new(options.Any(o => o.Status == "eligible") ? "choices-available" :
             options.Any(o => o.Status == "unresolved") ? "unresolved" : "no-eligible-choice", options,
             advancementBardLevel > 6 ? "Advanced technique repertoire is not complete." : null);

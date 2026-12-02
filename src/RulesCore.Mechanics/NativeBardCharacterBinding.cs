@@ -30,7 +30,8 @@ public interface INativeBardCharacterAuthority
 public sealed record NativeBardCharacterProjection(
     string Status, NativeCharacterProjection? Character,
     string? ExpressionId, IReadOnlyList<string> TechniqueIds,
-    IReadOnlyList<NativeIssue> Issues);
+    IReadOnlyList<NativeIssue> Issues,
+    NativeCastingMethodGrantOccurrence? MethodGrant = null);
 
 public static class NativeBardCharacterBinding
 {
@@ -158,6 +159,10 @@ public static class NativeBardCharacterBinding
             projection = projection with { Resources = projection.Resources.Append(
                 new NativeResource(NativeBardSinging.ResourceId, maximum, current, "long-rest")).ToArray() };
         }
-        return new("resolved", projection, artistic.ExpressionId, training.TechniqueIds, []);
+        // Only this verified, acquisition-bound history produces the method
+        // grant. The shared magic resolver reads the canonical method identity.
+        var methodGrant = new NativeCastingMethodGrantOccurrence(artistic.ExpressionId,
+            artistic.ClassOccurrenceId + ":artistic-expression:1", Bard, artistic.ClassOccurrenceId, 1);
+        return new("resolved", projection, artistic.ExpressionId, training.TechniqueIds, [], methodGrant);
     }
 }

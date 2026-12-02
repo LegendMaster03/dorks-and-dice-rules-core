@@ -15,6 +15,20 @@
       }
     },
     {
+      "id": "class-feature.bard.spellcasting",
+      "name": "Spellcasting",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 1,
+      "definition": {
+        "description": "Use Charisma to cast learned spells compatible with the Casting Method granted by your Artistic Expression. Use the ordinary spell resource profile and its shared recovery and casting rules.",
+        "mechanics": {
+          "kind": "ordinary-spellcasting",
+          "ability": "charisma"
+        }
+      }
+    },
+    {
       "id": "class-feature.bard.bardic-inspiration-level-1",
       "name": "Bardic Inspiration",
       "kind": "classFeature",

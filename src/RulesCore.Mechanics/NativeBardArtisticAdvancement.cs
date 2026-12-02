@@ -97,7 +97,7 @@ public static class NativeBardArtisticAdvancement
         var choices = NativeBardArtisticChoices.Evaluate(catalog, actualNextBardLevel,
             state.ExpressionId, PriorChoices(state.Levels), competencyLevelBefore,
             kind == "skill" && actualNextBardLevel == 1 ? true : skillProficientBefore);
-        if (choices.Status == "not-a-selection-milestone")
+        if (choices.Status is "not-a-selection-milestone" or "repertoire-exhausted")
         {
             if (selectedTechniqueId is not null)
                 return new("invalid-technique", Reason: "This level grants no technique selection.");
@@ -157,7 +157,7 @@ public static class NativeBardArtisticAdvancement
                 return Invalid("Recorded Competency decision does not match the approved milestone.");
             var choices = NativeBardArtisticChoices.Evaluate(catalog, row.BardLevel,
                 state.ExpressionId, prior, row.CompetencyLevelBefore, row.SkillProficientBefore);
-            if (choices.Status == "not-a-selection-milestone")
+            if (choices.Status is "not-a-selection-milestone" or "repertoire-exhausted")
             {
                 if (row.TechniqueId is not null) return Invalid("Technique recorded outside its milestone.");
             }
