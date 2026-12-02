@@ -82,6 +82,49 @@ public sealed class NativeRestResolutionTests
         { Health = c.Health with { MaximumHitPoints = 40 } }, cmd, new Authority()).Status);
     }
 
+    [Theory]
+    [InlineData(NativeRecoveryEvent.ShortRest)]
+    [InlineData(NativeRecoveryEvent.LongRest)]
+    public void VerifiedOrdinaryRecoverySharesRestAndDoesNotRecoverLegacySlotsTwice(NativeRecoveryEvent rest)
+    {
+        var c = Context(rest);
+        var ordinary = NativeOrdinaryCastingResourceProjection.Project(20,
+            NativeOrdinaryCastingProfile.SpellPoints,
+            new Dictionary<string, int> { ["resource.spell-points"] = 30 }, 1);
+        c = c with { OrdinaryCasting = ordinary, Character = c.Character with
+        {
+            Resources = c.Character.Resources.Concat(new NativeResource[]
+                { new("resource.spell-slot.1", 4, null, "unsupported") }).ToArray()
+        }};
+        var command = rest == NativeRecoveryEvent.ShortRest ? Short() :
+            new NativeRestCommand(5, new("test-long-policy", 0, true, []), [], []);
+        var result = NativeRestResolution.Resolve(c, command, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.DoesNotContain(result.Resources!, r => r.ResourceId == "resource.spell-slot.1");
+        Assert.Equal(2, result.Resources!.Single(r => r.ResourceId == "resource.pact-magic").Current);
+        var plan = Assert.IsType<NativeOrdinaryCastingResourcePlan>(result.OrdinaryCasting);
+        if (rest == NativeRecoveryEvent.LongRest)
+        {
+            Assert.Equal(new NativeCastingResourceMutation("resource.spell-points", 30, 133),
+                Assert.Single(plan.Mutations));
+            Assert.Equal(new NativeCastingTierUsageMutation(1, 0), plan.TierUsage);
+        }
+        else
+        {
+            Assert.Empty(plan.Mutations);
+            Assert.Null(plan.TierUsage);
+        }
+        var missing = NativeRestResolution.Resolve(c with { OrdinaryCasting = null }, command, new Authority());
+        Assert.Equal("ordinary-casting-unresolved", missing.Status);
+        Assert.Null(missing.Health);
+        var bad = NativeRestResolution.Resolve(c with
+            { OrdinaryCasting = ordinary with { HighTierMask = null } }, command, new Authority());
+        Assert.Equal("ordinary-casting-unresolved", bad.Status);
+        Assert.Null(bad.Resources);
+        Assert.Null(bad.OrdinaryCasting);
+        Assert.Equal("unauthorized", NativeRestResolution.Resolve(c, command, new Authority(false)).Status);
+    }
+
     [Fact]
     public void BardRestorationUsesSharedHealingAndActualDieCount()
     {
