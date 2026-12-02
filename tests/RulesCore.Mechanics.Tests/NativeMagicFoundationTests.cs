@@ -562,6 +562,22 @@ public sealed class NativeMagicFoundationTests
             var noRefill = NativeOrdinaryCastingOperations.Resolve(catalog, advancing, advance with
                 { AdvancementBalancePolicy = NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining }, authority);
             Assert.Equal(2, Assert.Single(noRefill.Next!.Resources).Current);
+            var additionalDuringAdvance = NativeOrdinaryCastingOperations.Resolve(catalog,
+                advancing with { NextSpellState = learnedPlan.Next! with { AdditionalGrants = [external] } },
+                advance with { AdvancementBalancePolicy = NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining },
+                authority);
+            Assert.Equal("resolved", additionalDuringAdvance.Status);
+            Assert.Contains(additionalDuringAdvance.NextAcquisitionOpportunities!,
+                o => o.GrantOccurrenceId == external.GrantOccurrenceId);
+            var invalidPrior = NativeOrdinaryCastingOperations.Resolve(catalog,
+                advancing with { SpellState = learnedPlan.Next! with { AdditionalGrants = [external] } },
+                advance with { AdvancementBalancePolicy = NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining },
+                authority);
+            Assert.Equal("advancement-unresolved", invalidPrior.Status);
+            Assert.Equal("advancement-invalid", NativeOrdinaryCastingOperations.Resolve(catalog,
+                advancing with { NextSpellState = emptyState },
+                advance with { AdvancementBalancePolicy = NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining },
+                authority).Status);
             Assert.Equal("advancement-invalid", NativeOrdinaryCastingOperations.Resolve(catalog, advancing,
                 advance with { OccurrenceId = "fake", AdvancementBalancePolicy =
                     NativeOrdinaryAdvancementBalancePolicy.PreserveRemaining }, authority).Status);
