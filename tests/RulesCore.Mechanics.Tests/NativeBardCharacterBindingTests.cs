@@ -145,6 +145,8 @@ public sealed class NativeBardCharacterBindingTests
                 Assert.True(result.Status == "resolved", $"Bard {expression}, level {level}: {result.Status}; Expertise: {string.Join(", ", (result.ExpertiseOptions ?? []).Select(x => x.Key + ":" + x.Status))}");
                 Assert.Equal(level, result.Plan!.TargetLevel);
                 Assert.Equal((long)level, result.Plan.ExpectedCharacterRevision);
+                Assert.Equal(occurrence, result.Plan.ProposedOccurrenceId);
+                Assert.Equal(occurrence, result.Plan.AdvancementOccurrenceId);
                 Assert.Equal(level == 1 ? 2 : 1, result.Plan.Decisions.Count);
                 var decision = Assert.Single(result.Plan.Decisions.Where(d => d.DecisionId == NativeBardAcquisition.DecisionId));
                 if (level == 1)

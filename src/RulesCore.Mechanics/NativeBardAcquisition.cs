@@ -42,7 +42,7 @@ public interface INativeBardAcquisitionAuthority
 public sealed record NativeBardAcquisitionPlan(long ExpectedCharacterRevision,
     long? ExpectedOriginRevision, string RulesetId, string Fingerprint, string ClassConceptKey,
     Guid? AdvancementOccurrenceId, int TargetLevel,
-    IReadOnlyList<NativeBardAcquisitionDecision> Decisions);
+    IReadOnlyList<NativeBardAcquisitionDecision> Decisions, Guid ProposedOccurrenceId);
 public sealed record NativeBardAcquisitionResult(string Status,
     NativeBardAcquisitionPlan? Plan = null, NativeBardCharacterProjection? Binding = null,
     IReadOnlyList<NativeBardAcquisitionChoice>? ExpressionOptions = null,
@@ -230,7 +230,7 @@ public static class NativeBardAcquisition
         }
         return new("resolved", new(context.CharacterRevision, context.OriginRevision,
             catalog.RulesetId, catalog.Fingerprint, Bard, context.ExistingOccurrenceId,
-            level, decisions), binding);
+            level, decisions, occurrence), binding);
     }
 
     // This private adapter is reachable only after the independent context
