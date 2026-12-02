@@ -197,6 +197,27 @@
       ]
     },
     {
+      "id": "competency.painting",
+      "name": "Painting",
+      "kind": "competency",
+      "profile": {
+        "level": "progressive",
+        "levelScale": "0-6",
+        "abilityResolution": "per-activity"
+      },
+      "associatedTools": [
+        "Painter's Supplies"
+      ],
+      "associatedAbilities": [
+        "dexterity",
+        "intelligence",
+        "wisdom"
+      ],
+      "description": [
+        "Create painted visual representations. Painting is ordinary learned artistic capability, not an inherent magical grant."
+      ]
+    },
+    {
       "id": "competency.poisoning",
       "name": "Poison Making",
       "kind": "competency",
@@ -359,6 +380,7 @@
         "competency.herbalism",
         "competency.inscription",
         "competency.leatherworking",
+        "competency.painting",
         "competency.pottery",
         "competency.smithing",
         "competency.stonemasonry",

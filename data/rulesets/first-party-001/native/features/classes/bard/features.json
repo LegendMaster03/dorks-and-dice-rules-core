@@ -1,0 +1,295 @@
+{
+  "classFeatures": [
+    {
+      "id": "class-feature.bard.artistic-expression",
+      "name": "Artistic Expression",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 1,
+      "definition": {
+        "description": "Choose one Expression and acquire its foundational capabilities and occurrence-time training.",
+        "mechanics": {
+          "kind": "artistic-expression-choice",
+          "ruleId": "rule.bard-artistic-expressions"
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.bardic-inspiration-level-1",
+      "name": "Bardic Inspiration",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 1,
+      "definition": {
+        "description": "Spend one use and a minor action to grant another eligible creature within 60 feet that perceives your expression one Inspiration die for up to one hour. Roll it after failing an eligible d20 test. One held die per creature.",
+        "mechanics": {
+          "kind": "inspiration-resource",
+          "rangeFeet": 60,
+          "durationMinutes": 60,
+          "resourceId": "resource.bardic-inspiration",
+          "trigger": "failed-eligible-d20-test",
+          "maximumHeldPerCreature": 1
+        },
+        "actionPresentation": {
+          "kind": "activity",
+          "actionType": "bonus",
+          "limitedUse": true,
+          "unresolvedReason": "Target, event and effect execution require authoritative integration."
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.bardic-knowledge",
+      "name": "Bardic Knowledge",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 1,
+      "definition": {
+        "description": "Gain advantage on appropriate Skill checks to recall obscure lore, legends, cultural traditions or artistic knowledge.",
+        "mechanics": {
+          "kind": "conditional-skill-advantage"
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.expertise-level-2",
+      "name": "Expertise",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 2,
+      "definition": {
+        "description": "Choose two eligible proficient Skills for Expertise. No duplicate Expertise or Competency advancement.",
+        "mechanics": {
+          "kind": "skill-expertise",
+          "choices": 2
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.jack-of-all-trades-level-2",
+      "name": "Jack of All Trades",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 2,
+      "definition": {
+        "description": "Add half the applicable proficiency bonus, rounded down, to eligible otherwise unproficient Skill checks. Does not apply to Competencies.",
+        "mechanics": {
+          "kind": "untrained-skill-check-bonus"
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.restorative-expression",
+      "name": "Restorative Expression",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 2,
+      "definition": {
+        "description": "Each eligible participant who spends a Hit Die and experiences your art during a Short Rest receives additional healing once, including the Bard if eligible. The die scales with Bard level.",
+        "mechanics": {
+          "kind": "restorative-expression",
+          "recoveryEvent": "short-rest",
+          "requiresHitDie": true,
+          "oncePerRecipientPerRest": true
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.artistic-techniques",
+      "name": "Artistic Techniques",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 3,
+      "definition": {
+        "description": "Select a qualifying technique at Bard levels 3, 6, 10, 14 and 18 using occurrence-time training and the owned Expression.",
+        "mechanics": {
+          "kind": "artistic-technique-choice",
+          "ruleId": "rule.bard-artistic-expressions"
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.ability-score-improvement-level-4",
+      "name": "Ability Score Improvement",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 4,
+      "definition": {
+        "description": "Choose an eligible ability improvement or feat under native advancement rules. Epic Boons require total character level 21 or higher.",
+        "mechanics": {
+          "kind": "asi-or-eligible-feat",
+          "abilityIncreaseOptions": [
+            [
+              2
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "permanentMaximum": null,
+          "epicBoonMinimumTotalCharacterLevel": 21
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.font-of-inspiration-level-5",
+      "name": "Font of Inspiration",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 5,
+      "definition": {
+        "description": "Recover Inspiration uses on a Short or Long Rest. Spell-resource conversion remains unresolved.",
+        "mechanics": {
+          "kind": "inspiration-recovery",
+          "recovery": "short-or-long-rest"
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.countercharm-level-6",
+      "name": "Countercharm",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 6,
+      "definition": {
+        "description": "When an eligible creature within 30 feet fails a fear or charm save, use a reaction and appropriate perceptible expression to permit a reroll with advantage. No repeated reactions to the same save.",
+        "mechanics": {
+          "kind": "conditional-save-reroll",
+          "rangeFeet": 30,
+          "mode": "advantage"
+        },
+        "actionPresentation": {
+          "kind": "activity",
+          "actionType": "reaction",
+          "limitedUse": false,
+          "unresolvedReason": "Target, event and effect execution require authoritative integration."
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.ability-score-improvement-level-8",
+      "name": "Ability Score Improvement",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 8,
+      "definition": {
+        "description": "Choose an eligible ability improvement or feat under native advancement rules. Epic Boons require total character level 21 or higher.",
+        "mechanics": {
+          "kind": "asi-or-eligible-feat",
+          "abilityIncreaseOptions": [
+            [
+              2
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "permanentMaximum": null,
+          "epicBoonMinimumTotalCharacterLevel": 21
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.expertise-level-9",
+      "name": "Expertise — Additional Choices",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 9,
+      "definition": {
+        "description": "Choose two additional eligible proficient Skills distinct from existing Expertise selections.",
+        "mechanics": {
+          "kind": "skill-expertise",
+          "choices": 2
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.ability-score-improvement-level-12",
+      "name": "Ability Score Improvement",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 12,
+      "definition": {
+        "description": "Choose an eligible ability improvement or feat under native advancement rules. Epic Boons require total character level 21 or higher.",
+        "mechanics": {
+          "kind": "asi-or-eligible-feat",
+          "abilityIncreaseOptions": [
+            [
+              2
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "permanentMaximum": null,
+          "epicBoonMinimumTotalCharacterLevel": 21
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.ability-score-improvement-level-16",
+      "name": "Ability Score Improvement",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 16,
+      "definition": {
+        "description": "Choose an eligible ability improvement or feat under native advancement rules. Epic Boons require total character level 21 or higher.",
+        "mechanics": {
+          "kind": "asi-or-eligible-feat",
+          "abilityIncreaseOptions": [
+            [
+              2
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "permanentMaximum": null,
+          "epicBoonMinimumTotalCharacterLevel": 21
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.superior-inspiration-level-18",
+      "name": "Superior Inspiration",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 18,
+      "definition": {
+        "description": "When rolling initiative for a genuine encounter, restore uses to two if below two, not exceeding the maximum. Requires a unique authorized encounter event.",
+        "mechanics": {
+          "kind": "initiative-resource-recovery",
+          "minimumUses": 2
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.ability-score-improvement-level-19",
+      "name": "Ability Score Improvement",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 19,
+      "definition": {
+        "description": "Choose an eligible ability improvement or feat under native advancement rules. Epic Boons require total character level 21 or higher.",
+        "mechanics": {
+          "kind": "asi-or-eligible-feat",
+          "abilityIncreaseOptions": [
+            [
+              2
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "permanentMaximum": null,
+          "epicBoonMinimumTotalCharacterLevel": 21
+        }
+      }
+    }
+  ]
+}

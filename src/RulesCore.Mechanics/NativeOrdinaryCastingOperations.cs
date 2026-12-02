@@ -275,7 +275,8 @@ public static class NativeOrdinaryCastingOperations
             !before.ConsumedOpportunityIds.SequenceEqual(after.ConsumedOpportunityIds) ||
             !before.AcceptedEventIds.SequenceEqual(after.AcceptedEventIds))
             return false;
-        return (before.AdditionalGrants ?? []).All(g => (after.AdditionalGrants ?? []).Contains(g));
+        return (before.AdditionalGrants ?? []).All(g => (after.AdditionalGrants ?? []).Contains(g)) &&
+            (before.MethodGrants ?? []).All(g => (after.MethodGrants ?? []).Contains(g));
     }
 
     private static bool SameBalances(IReadOnlyDictionary<string, int>? a,

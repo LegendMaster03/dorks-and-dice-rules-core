@@ -251,6 +251,20 @@ public sealed class NativeMagicFoundationTests
                      {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[4,2],
                       "maximumSpellAccessLevel":2,"ordinaryCantripsKnown":1,"ordinarySpellsKnown":2,
                       "spellAcquisition":{"acquireSpells":1}}]}},
+                  {"id":"class.scoped-fixture","name":"Scoped fixture","kind":"class",
+                   "definition":{"standardCastingContribution":"full",
+                     "spellcasting":{"ability":"charisma","knowledge":"known","repertoire":"method-compatible",
+                       "methods":[],"methodGrantSources":["artistic-expression.fixture.vocal","artistic-expression.fixture.material"]},
+                     "progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2],
+                       "maximumSpellAccessLevel":1,"ordinaryCantripsKnown":0,"ordinarySpellsKnown":1,
+                       "spellAcquisition":{"acquireSpells":1}}]}},
+                  {"id":"artistic-expression.fixture.vocal","name":"Vocal fixture","kind":"artistic-expression",
+                   "castingMethodGrant":{"targetClassId":"class.scoped-fixture","minimumClassLevel":1,
+                       "exclusiveGroup":"fixture-expression","methods":["vocal"]}},
+                  {"id":"artistic-expression.fixture.material","name":"Material fixture","kind":"artistic-expression",
+                   "castingMethodGrant":{"targetClassId":"class.scoped-fixture","minimumClassLevel":1,
+                       "exclusiveGroup":"fixture-expression","methods":["material"]}},
                   {"id":"class.half-fixture","name":"Half fixture","kind":"class",
                    "definition":{"standardCastingContribution":"half-down",
                      "spellcasting":{"ability":"wisdom","knowledge":"full-list","repertoire":"explicit",
@@ -357,6 +371,50 @@ public sealed class NativeMagicFoundationTests
                 context with { PriorCharacter = null }, init, authority).Status);
             Assert.Equal("duplicate-event", NativeOrdinaryCastingOperations.Resolve(catalog,
                 context with { AcceptedEventIds = ["first-entitlement"] }, init, authority).Status);
+
+            // Same class definition, distinct verified source choices.
+            // A choice in SelectedOptions does not itself grant a method.
+            var sourceInput = Request(new NativeAdvancement("class.scoped-fixture", 1, "scoped"));
+            var unverified = NativeCharacterSpellAccess.Project(catalog, sourceInput);
+            Assert.Equal("unresolved", Assert.Single(unverified.ClassRepertoires!).Status);
+            var vocalGrant = new NativeCastingMethodGrantOccurrence("artistic-expression.fixture.vocal",
+                "vocal-earned", "class.scoped-fixture", "scoped", 1);
+            var materialGrant = vocalGrant with { SourceId = "artistic-expression.fixture.material",
+                GrantOccurrenceId = "material-earned" };
+            var scopedContext = new NativeSpellAcquisitionContext("owner", 7, sourceInput,
+                new([], [], [], MethodGrants: [vocalGrant]), "character");
+            var scopedAuthority = new AcquisitionAuthority();
+            var scopedAccess = NativeSpellAcquisition.ResolveAccess(catalog, scopedContext, scopedAuthority);
+            Assert.Equal("resolved", scopedAccess.Status);
+            var scopedOpportunity = Assert.Single(scopedAccess.Opportunities);
+            var scopedLearn = new NativeSpellAcquisitionCommand("scoped-learn", 7, scopedOpportunity.Id,
+                "scoped", NativeSpellAcquisitionOperation.Acquire, "spell.fixture-a");
+            var vocalLearn = NativeSpellAcquisition.Resolve(catalog, scopedContext, scopedLearn, scopedAuthority);
+            Assert.Equal("resolved", vocalLearn.Status);
+            Assert.Equal(vocalGrant, Assert.Single(vocalLearn.Next!.MethodGrants!));
+            Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, scopedContext,
+                scopedLearn with { SpellId = "spell.fixture-material" }, scopedAuthority).Status);
+            var materialContext = scopedContext with { State = scopedContext.State with { MethodGrants = [materialGrant] } };
+            Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, materialContext,
+                scopedLearn, scopedAuthority).Status);
+            var materialLearn = NativeSpellAcquisition.Resolve(catalog, materialContext,
+                scopedLearn with { SpellId = "spell.fixture-material" }, scopedAuthority);
+            Assert.Equal("resolved", materialLearn.Status);
+            var materialEntitlement = NativeSpellAcquisition.ResolveAccess(catalog,
+                materialContext with { State = materialLearn.Next!, Character = sourceInput with
+                    { LearnedSpellSelections = materialLearn.NextDecisions } }, scopedAuthority);
+            Assert.Equal(NativeCastingMethod.Material,
+                Assert.Single(Assert.Single(materialEntitlement.Entitlements).Grant!.Methods));
+            Assert.Equal("class-method-source-conflict", NativeSpellAcquisition.ResolveAccess(catalog,
+                scopedContext with { State = scopedContext.State with { MethodGrants = [vocalGrant, materialGrant] } },
+                scopedAuthority).Reason);
+            Assert.Equal("method-grant-target-mismatch", NativeSpellAcquisition.ResolveAccess(catalog,
+                scopedContext with { State = scopedContext.State with
+                    { MethodGrants = [vocalGrant with { TargetOccurrenceId = "other" }] } }, scopedAuthority).Reason);
+            Assert.Equal("spell-state-unauthorized", NativeSpellAcquisition.ResolveAccess(catalog,
+                scopedContext, new AcquisitionAuthority(states: false)).Reason);
+            Assert.Equal("unresolved", NativeSpellAcquisition.ResolveAccess(catalog,
+                scopedContext with { State = scopedContext.State with { MethodGrants = [] } }, scopedAuthority).Status);
 
             var emptyState = new NativeVerifiedSpellState([], [], []);
             var acquisitionAuthority = new AcquisitionAuthority();

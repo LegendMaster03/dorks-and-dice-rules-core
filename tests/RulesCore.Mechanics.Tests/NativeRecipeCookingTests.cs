@@ -48,6 +48,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
 
     [Theory]
     [InlineData("valid", NativeCraftingPlanStatus.Resolved)]
+    [InlineData("culinary-exploration", NativeCraftingPlanStatus.Resolved)]
     [InlineData("knowledge-missing", NativeCraftingPlanStatus.Ineligible)]
     [InlineData("knowledge-unresolved", NativeCraftingPlanStatus.Unresolved)]
     [InlineData("destination-denied", NativeCraftingPlanStatus.Ineligible)]
@@ -89,6 +90,16 @@ public sealed class NativeRecipeCookingTests : IDisposable
                 ["allocations"] = Encode(new NativeCraftingMaterialAllocation[] { new("grain", "consume-grain", "grain", 2) }),
                 ["batchId"] = Encode(batchId.ToString("D"))
             });
+        if (scenario == "culinary-exploration")
+        {
+            var spice = Ref("spice");
+            context = context with {
+                Holdings = new Dictionary<string, NativeCraftingHolding>(context.Holdings) {
+                    ["spice"] = new("spice", spice, 1) },
+                ExistingItems = [new("spice", 0, new("spice-product", spice, 1,
+                    NativeCraftingProductKind.Final, [new("nutrition", Ref("nutrition"), "spice-product")], []))]
+            };
+        }
         var handler = new NativeRecipeCookingProcedure(new Evidence(scenario));
         var result = new NativeCraftingFramework(catalog, new Authority(context, definition), [handler]).Resolve(request);
         Assert.Equal(expected, result.Status);
@@ -98,12 +109,20 @@ public sealed class NativeRecipeCookingTests : IDisposable
             Assert.Empty(result.Products);
             return;
         }
-        Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
+        if (scenario == "culinary-exploration")
+        {
+            Assert.Equal(2, result.Resources.Count);
+            Assert.Equal(1L, result.Resources.Single(x => x.HoldingId == "spice").ConsumedQuantity);
+        }
+        else Assert.Equal(2L, Assert.Single(result.Resources).ConsumedQuantity);
         var product = Assert.Single(result.Products);
         Assert.Equal("meal-" + batchId.ToString("D"), product.ProductId);
         Assert.Equal(4L, product.Quantity);
         Assert.Empty(product.Quirks);
-        Assert.Equal(0, Assert.Single(product.Properties).Value!.Value.GetInt32());
+        Assert.Equal(0, product.Properties.Single(p => p.PropertyId == "creator").Value!.Value.GetInt32());
+        if (scenario == "culinary-exploration")
+            Assert.Equal(Ref("nutrition"), product.Properties.Single(p => p.PropertyId == "extra-nutrition").Definition);
+        else Assert.Single(product.Properties);
         var receipt = Assert.Single(product.ProductionReceipts!);
         Assert.Equal(request.OperationId, receipt.OperationId);
         Assert.Equal(recipe, receipt.Recipe);
@@ -686,12 +705,20 @@ public sealed class NativeRecipeCookingTests : IDisposable
             ((Scenario == "quality-consume-authorized" && checkpoint == "production" && source.Allocation.Quantity == 2) ||
              (Scenario.StartsWith("authorize-", StringComparison.Ordinal) && checkpoint != "production" &&
               source.Allocation.Quantity == 1));
+        public NativeBardCulinaryRecipeExtension? CulinaryExploration(NativeCraftingScope scope) =>
+            Scenario != "culinary-exploration" ? null : new(
+                new("character", 1, new("resolved", new(1, scope.Catalog.RulesetId,
+                    scope.Catalog.Fingerprint, "partial", new Dictionary<string, NativeNumeric>(),
+                    ["class-feature.bard.bardic-inspiration-level-1"], [], [], []),
+                    NativeBardCulinary.ExpressionId, [], [])),
+                scope.Recipe!.Reference, Ref("spice"),
+                new("extra-spice", "consume-spice", "spice", 1), "nutrition", "extra-nutrition", Ref("nutrition"));
         public bool? MealPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario is "material-valid" or "derived-final-denied" or "derived-final-valid";
+            NativeCraftingProperty property, NativeCraftingRecipeProductDefinition destination) => Scenario is "material-valid" or "derived-final-denied" or "derived-final-valid" or "culinary-exploration";
         public bool? MaterialPropertyApplicable(NativeCraftingScope scope, NativeCraftingMaterialBinding source,
-            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => Scenario is "material-valid" or "derived-final-denied" or "derived-final-valid";
+            NativeCraftingProperty property, NativeCraftingQuirkOccurrence? quirk) => Scenario is "material-valid" or "derived-final-denied" or "derived-final-valid" or "culinary-exploration";
         public bool? MealDerivedPropertyApplicable(NativeCraftingScope scope, NativeCraftingProperty property,
-            NativeCraftingProduct destination) => (Scenario is "material-valid" or "derived-final-valid" ||
+            NativeCraftingProduct destination) => (Scenario is "material-valid" or "derived-final-valid" or "culinary-exploration" ||
                 (Scenario == "derived-final-denied" && destination.Quirks.Count == 0)) &&
                 destination.Properties.All(p => p.PropertyId != property.PropertyId);
         public bool? MealMetadataApplicable(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition destination,

@@ -1,0 +1,381 @@
+{
+  "id": "class.bard",
+  "name": "Bard",
+  "kind": "class",
+  "selectable": false,
+  "definition": {
+    "classType": "base",
+    "levelRange": [
+      1,
+      20
+    ],
+    "rulesStatus": "selected-for-independent-playtest; integration incomplete",
+    "description": "Produce magic through artistic expression. This independent progression is not yet selectable.",
+    "hitDie": {
+      "number": 1,
+      "faces": 8
+    },
+    "equipmentProficiencyGrants": {
+      "fixed": [
+        {
+          "id": "group-weapon-simple",
+          "targetId": "equipment.group.weapon.simple"
+        },
+        {
+          "id": "weapon-hand-crossbow",
+          "targetId": "equipment.weapon.hand-crossbow"
+        },
+        {
+          "id": "weapon-longsword",
+          "targetId": "equipment.weapon.longsword"
+        },
+        {
+          "id": "weapon-rapier",
+          "targetId": "equipment.weapon.rapier"
+        },
+        {
+          "id": "weapon-sap",
+          "targetId": "equipment.weapon.sap"
+        },
+        {
+          "id": "weapon-shortsword",
+          "targetId": "equipment.weapon.shortsword"
+        },
+        {
+          "id": "weapon-shortbow",
+          "targetId": "equipment.weapon.shortbow"
+        },
+        {
+          "id": "weapon-whip",
+          "targetId": "equipment.weapon.whip"
+        },
+        {
+          "id": "group-armor-light",
+          "targetId": "equipment.group.armor.light"
+        },
+        {
+          "id": "group-armor-medium",
+          "targetId": "equipment.group.armor.medium"
+        },
+        {
+          "id": "group-shield-all",
+          "targetId": "equipment.group.shield.all"
+        }
+      ],
+      "multiclassFixed": [
+        {
+          "id": "group-armor-light",
+          "targetId": "equipment.group.armor.light"
+        }
+      ],
+      "choices": [
+        {
+          "id": "one-martial-weapon",
+          "count": 1,
+          "fromCategory": "weapon",
+          "fromGroupIds": [
+            "equipment.group.weapon.martial"
+          ]
+        }
+      ]
+    },
+    "savingThrowProficiencies": [
+      "dexterity",
+      "charisma"
+    ],
+    "armorProficiencies": [
+      "light",
+      "medium",
+      "shields"
+    ],
+    "weaponProficiencies": [
+      "simple",
+      "hand-crossbow",
+      "longsword",
+      "rapier",
+      "sap",
+      "shortsword",
+      "shortbow",
+      "whip"
+    ],
+    "skillChoices": {
+      "count": 3,
+      "from": "any eligible native skill"
+    },
+    "attackProgression": "three-quarter-BAB",
+    "epicBoonMinimumTotalCharacterLevel": 21,
+    "progression": [
+      {
+        "level": 1,
+        "proficiencyBonus": 2,
+        "baseAttackBonus": 0,
+        "baseSaves": {
+          "fortitude": 0,
+          "reflex": 2,
+          "will": 2
+        },
+        "featureGrants": [
+          "class-feature.bard.artistic-expression",
+          "class-feature.bard.bardic-inspiration-level-1",
+          "class-feature.bard.bardic-knowledge"
+        ]
+      },
+      {
+        "level": 2,
+        "proficiencyBonus": 2,
+        "baseAttackBonus": 1,
+        "baseSaves": {
+          "fortitude": 0,
+          "reflex": 3,
+          "will": 3
+        },
+        "featureGrants": [
+          "class-feature.bard.expertise-level-2",
+          "class-feature.bard.jack-of-all-trades-level-2",
+          "class-feature.bard.restorative-expression"
+        ]
+      },
+      {
+        "level": 3,
+        "proficiencyBonus": 2,
+        "baseAttackBonus": 2,
+        "baseSaves": {
+          "fortitude": 1,
+          "reflex": 3,
+          "will": 3
+        },
+        "featureGrants": [
+          "class-feature.bard.artistic-techniques"
+        ]
+      },
+      {
+        "level": 4,
+        "proficiencyBonus": 2,
+        "baseAttackBonus": 3,
+        "baseSaves": {
+          "fortitude": 1,
+          "reflex": 4,
+          "will": 4
+        },
+        "featureGrants": [
+          "class-feature.bard.ability-score-improvement-level-4"
+        ]
+      },
+      {
+        "level": 5,
+        "proficiencyBonus": 3,
+        "baseAttackBonus": 3,
+        "baseSaves": {
+          "fortitude": 1,
+          "reflex": 4,
+          "will": 4
+        },
+        "featureGrants": [
+          "class-feature.bard.font-of-inspiration-level-5"
+        ]
+      },
+      {
+        "level": 6,
+        "proficiencyBonus": 3,
+        "baseAttackBonus": 4,
+        "baseSaves": {
+          "fortitude": 2,
+          "reflex": 5,
+          "will": 5
+        },
+        "featureGrants": [
+          "class-feature.bard.countercharm-level-6"
+        ]
+      },
+      {
+        "level": 7,
+        "proficiencyBonus": 3,
+        "baseAttackBonus": 5,
+        "baseSaves": {
+          "fortitude": 2,
+          "reflex": 5,
+          "will": 5
+        },
+        "featureGrants": []
+      },
+      {
+        "level": 8,
+        "proficiencyBonus": 3,
+        "baseAttackBonus": 6,
+        "baseSaves": {
+          "fortitude": 2,
+          "reflex": 6,
+          "will": 6
+        },
+        "featureGrants": [
+          "class-feature.bard.ability-score-improvement-level-8"
+        ]
+      },
+      {
+        "level": 9,
+        "proficiencyBonus": 4,
+        "baseAttackBonus": 6,
+        "baseSaves": {
+          "fortitude": 3,
+          "reflex": 6,
+          "will": 6
+        },
+        "featureGrants": [
+          "class-feature.bard.expertise-level-9"
+        ]
+      },
+      {
+        "level": 10,
+        "proficiencyBonus": 4,
+        "baseAttackBonus": 7,
+        "baseSaves": {
+          "fortitude": 3,
+          "reflex": 7,
+          "will": 7
+        },
+        "featureGrants": []
+      },
+      {
+        "level": 11,
+        "proficiencyBonus": 4,
+        "baseAttackBonus": 8,
+        "baseSaves": {
+          "fortitude": 3,
+          "reflex": 7,
+          "will": 7
+        },
+        "featureGrants": []
+      },
+      {
+        "level": 12,
+        "proficiencyBonus": 4,
+        "baseAttackBonus": 9,
+        "baseSaves": {
+          "fortitude": 4,
+          "reflex": 8,
+          "will": 8
+        },
+        "featureGrants": [
+          "class-feature.bard.ability-score-improvement-level-12"
+        ]
+      },
+      {
+        "level": 13,
+        "proficiencyBonus": 5,
+        "baseAttackBonus": 9,
+        "baseSaves": {
+          "fortitude": 4,
+          "reflex": 8,
+          "will": 8
+        },
+        "featureGrants": []
+      },
+      {
+        "level": 14,
+        "proficiencyBonus": 5,
+        "baseAttackBonus": 10,
+        "baseSaves": {
+          "fortitude": 4,
+          "reflex": 9,
+          "will": 9
+        },
+        "featureGrants": []
+      },
+      {
+        "level": 15,
+        "proficiencyBonus": 5,
+        "baseAttackBonus": 11,
+        "baseSaves": {
+          "fortitude": 5,
+          "reflex": 9,
+          "will": 9
+        },
+        "featureGrants": []
+      },
+      {
+        "level": 16,
+        "proficiencyBonus": 5,
+        "baseAttackBonus": 12,
+        "baseSaves": {
+          "fortitude": 5,
+          "reflex": 10,
+          "will": 10
+        },
+        "featureGrants": [
+          "class-feature.bard.ability-score-improvement-level-16"
+        ]
+      },
+      {
+        "level": 17,
+        "proficiencyBonus": 6,
+        "baseAttackBonus": 12,
+        "baseSaves": {
+          "fortitude": 5,
+          "reflex": 10,
+          "will": 10
+        },
+        "featureGrants": []
+      },
+      {
+        "level": 18,
+        "proficiencyBonus": 6,
+        "baseAttackBonus": 13,
+        "baseSaves": {
+          "fortitude": 6,
+          "reflex": 11,
+          "will": 11
+        },
+        "featureGrants": [
+          "class-feature.bard.superior-inspiration-level-18"
+        ]
+      },
+      {
+        "level": 19,
+        "proficiencyBonus": 6,
+        "baseAttackBonus": 14,
+        "baseSaves": {
+          "fortitude": 6,
+          "reflex": 11,
+          "will": 11
+        },
+        "featureGrants": [
+          "class-feature.bard.ability-score-improvement-level-19"
+        ]
+      },
+      {
+        "level": 20,
+        "proficiencyBonus": 6,
+        "baseAttackBonus": 15,
+        "baseSaves": {
+          "fortitude": 6,
+          "reflex": 12,
+          "will": 12
+        },
+        "featureGrants": []
+      }
+    ],
+    "baseFeatureIds": [
+      "class-feature.bard.artistic-expression",
+      "class-feature.bard.bardic-inspiration-level-1",
+      "class-feature.bard.bardic-knowledge",
+      "class-feature.bard.expertise-level-2",
+      "class-feature.bard.jack-of-all-trades-level-2",
+      "class-feature.bard.restorative-expression",
+      "class-feature.bard.artistic-techniques",
+      "class-feature.bard.ability-score-improvement-level-4",
+      "class-feature.bard.font-of-inspiration-level-5",
+      "class-feature.bard.countercharm-level-6",
+      "class-feature.bard.ability-score-improvement-level-8",
+      "class-feature.bard.expertise-level-9",
+      "class-feature.bard.ability-score-improvement-level-12",
+      "class-feature.bard.ability-score-improvement-level-16",
+      "class-feature.bard.superior-inspiration-level-18",
+      "class-feature.bard.ability-score-improvement-level-19"
+    ],
+    "artisticExpressionRuleId": "rule.bard-artistic-expressions",
+    "limitations": [
+      "Conventional spellcasting is not defined.",
+      "Advanced techniques, capstone, starting equipment and authoritative execution remain incomplete."
+    ]
+  }
+}

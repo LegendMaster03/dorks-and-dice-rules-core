@@ -34,27 +34,50 @@ internal static class NativeCharacterActions
         foreach (var id in earnedFeatures.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (!catalog.TryGetById(id, out var feature) || feature is null ||
-                feature.Category is not ("classFeature" or "subclassFeature") ||
-                !feature.Definition.TryGetProperty("definition", out var body) ||
-                body.ValueKind != JsonValueKind.Object ||
-                !body.TryGetProperty("actionPresentation", out var action))
+                feature.Category is not ("classFeature" or "subclassFeature" or "artistic-expression" or "artistic-technique"))
                 continue;
-            var kind = Text(action, "kind");
-            var reason = Text(action, "unresolvedReason");
-            var type = Text(action, "actionType");
-            if (action.ValueKind != JsonValueKind.Object || kind is not ("attack" or "activity") ||
-                string.IsNullOrWhiteSpace(reason) ||
-                (action.TryGetProperty("actionType", out _) && string.IsNullOrWhiteSpace(type)) ||
-                !action.TryGetProperty("limitedUse", out var limited) ||
-                limited.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            var body = feature.Definition.TryGetProperty("definition", out var nested) &&
+                nested.ValueKind == JsonValueKind.Object ? nested : feature.Definition;
+            if (body.TryGetProperty("actionPresentation", out var single))
+                Add(single, null);
+            if (body.TryGetProperty("actionPresentations", out var multiple))
             {
-                issues.Add(new("action-definition-unresolved", id, "Authored action presentation is incomplete."));
-                continue;
+                if (multiple.ValueKind != JsonValueKind.Array || multiple.GetArrayLength() > 32)
+                {
+                    issues.Add(new("action-definition-unresolved", id, "Authored action presentations are incomplete."));
+                    continue;
+                }
+                var entries = multiple.EnumerateArray().ToArray();
+                var keys = entries.Select(entry => Text(entry, "id")).ToArray();
+                if (keys.Any(key => string.IsNullOrWhiteSpace(key) || key.Length > 100 ||
+                    key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-' && c != '.')) ||
+                    keys.Distinct(StringComparer.Ordinal).Count() != keys.Length)
+                {
+                    issues.Add(new("action-definition-unresolved", id, "Authored action identities must be distinct."));
+                    continue;
+                }
+                foreach (var entry in entries) Add(entry, Text(entry, "id"));
             }
 
-            actions.Add(new("feature:" + id, feature.Name, kind, "partial", id,
-                ActionType: type, LimitedUse: limited.GetBoolean(),
-                Description: Text(body, "description"), UnresolvedReason: reason));
+            void Add(JsonElement action, string? suffix)
+            {
+                var kind = Text(action, "kind");
+                var reason = Text(action, "unresolvedReason");
+                var type = Text(action, "actionType");
+                var name = suffix is null ? feature.Name : Text(action, "name");
+                if (action.ValueKind != JsonValueKind.Object || kind is not ("attack" or "activity") ||
+                    string.IsNullOrWhiteSpace(reason) || string.IsNullOrWhiteSpace(name) ||
+                    (action.TryGetProperty("actionType", out _) && string.IsNullOrWhiteSpace(type)) ||
+                    !action.TryGetProperty("limitedUse", out var limited) ||
+                    limited.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    issues.Add(new("action-definition-unresolved", id, "Authored action presentation is incomplete."));
+                    return;
+                }
+                actions.Add(new("feature:" + id + (suffix is null ? "" : ":" + suffix),
+                    name, kind, "partial", id, ActionType: type, LimitedUse: limited.GetBoolean(),
+                    Description: Text(action, "description") ?? Text(body, "description"), UnresolvedReason: reason));
+            }
         }
 
         if (occurrences is null || inventory is null || inventory.Status == "invalid")

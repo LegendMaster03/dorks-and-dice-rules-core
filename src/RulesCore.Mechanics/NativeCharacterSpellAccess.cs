@@ -61,7 +61,16 @@ public static class NativeCharacterSpellAccess
     /// endpoint accepts an arbitrary projection as entitlement evidence.</summary>
     public static NativeCharacterSpellAccessPreview FromProjection(
         NativeCatalogSnapshot catalog, NativeCharacterRequest request,
-        NativeCharacterProjection character, NativeOriginConstructionResult? origin)
+        NativeCharacterProjection character, NativeOriginConstructionResult? origin) =>
+        FromVerifiedProjection(catalog, request, character, origin, []);
+
+    internal static NativeCharacterSpellAccessPreview ProjectWithVerifiedMethods(NativeCatalogSnapshot catalog,
+        NativeCharacterRequest request, IReadOnlyList<NativeCastingMethodGrantOccurrence> grants) =>
+        FromVerifiedProjection(catalog, request, new NativeCharacterProjector(catalog).Project(request), null, grants);
+
+    private static NativeCharacterSpellAccessPreview FromVerifiedProjection(NativeCatalogSnapshot catalog,
+        NativeCharacterRequest request, NativeCharacterProjection character, NativeOriginConstructionResult? origin,
+        IReadOnlyList<NativeCastingMethodGrantOccurrence> grants)
     {
         var classes = new List<NativeClassSpellAccessPreview>();
         var fixedSpells = new List<NativeSpellAccessResult>();
@@ -110,7 +119,8 @@ public static class NativeCharacterSpellAccess
             }
             if (definition.TryGetProperty("spellcasting", out _))
             {
-                var repertoire = NativeClassRepertoire.Project(catalog, request, character, track, selections);
+                var repertoire = NativeClassRepertoire.ProjectWithVerifiedMethods(catalog, request, character,
+                    track, selections, grants.Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray());
                 repertoires.Add(repertoire);
                 if (repertoire.Status != "resolved")
                     reasons.Add(repertoire.Reason ?? "class-repertoire-selections-unresolved:" + track.OccurrenceId);

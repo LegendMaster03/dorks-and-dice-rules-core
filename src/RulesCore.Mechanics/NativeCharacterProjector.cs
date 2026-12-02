@@ -17,7 +17,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         ["fortitude"] = "constitution", ["reflex"] = "dexterity", ["will"] = "wisdom"
     };
 
-    public NativeCharacterProjection Project(NativeCharacterRequest request, CancellationToken ct = default)
+    public NativeCharacterProjection Project(NativeCharacterRequest request, CancellationToken ct = default) =>
+        ProjectWithVerifiedExpertise(request, null, ct);
+
+    // Only the host-authorized binding supplies acquisition-time Expertise choices.
+    // Ordinary projection exposes outstanding choices but cannot acquire them.
+    internal NativeCharacterProjection ProjectWithVerifiedExpertise(NativeCharacterRequest request,
+        IReadOnlyDictionary<string, string>? expertiseSelections, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -29,6 +35,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         IReadOnlyList<NativeClassSkillChoice>? classSkillChoices = null;
         IReadOnlyList<NativeSkillDuplicateSelection>? skillDuplicateChoices = null;
         IReadOnlyList<NativeCharacterSkillProficiencyGrant>? effectiveSkillGrants = null;
+        IReadOnlyList<NativeSkillExpertiseChoice>? expertiseChoices = null;
+        var expertSkills = new HashSet<string>(StringComparer.Ordinal);
+        var jackOfAllTrades = false;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -147,6 +156,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             {
                 advancementUnresolved = true;
                 Issue("unsupported-advancement", "advancements", "The class or advancement is unavailable in native content.");
+                continue;
+            }
+            if (Boolean(entity.Definition, "selectable") == false)
+            {
+                advancementUnresolved = true;
+                Issue("class-not-selectable", advancement.ClassId, "This class is not available for character advancement.");
                 continue;
             }
             if (!Array(definition, "progression", out var progression))
@@ -270,6 +285,17 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Number(current, "invocationsElectiveTotal") is int count && count > 0)
                 warlockInvocationBudget = count;
 
+            if (advancement.ClassId == "class.bard" && advancement.Level is >= 1 and <= 20)
+            {
+                required.Add("advancement.class.bard.artistic-expression");
+                if (abilityMods.TryGetValue("charisma", out var charisma))
+                    resources.Add(Resource("resource.bardic-inspiration",
+                        NativeBardIndependentMechanics.InspirationMaximum(charisma),
+                        NativeBardIndependentMechanics.InspirationRecoversOnShortRest(advancement.Level)
+                            ? "short-or-long-rest" : "long-rest"));
+                else Issue("resource-ability-required", "resource.bardic-inspiration",
+                    "An applicable Charisma modifier is required.");
+            }
             var sorcery = Number(current, "sorceryPointMaximum");
             if (sorcery is > 0)
                 resources.Add(Resource("resource.sorcery-points", sorcery.Value, "long-rest"));
@@ -511,6 +537,55 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             // manual map was sparse, so the affected numeric value is explicit.
             foreach (var id in unresolvedSkillModifiers) withModifiers.TryAdd(id, new());
             effectiveSkills = withModifiers;
+        }
+        // Resolve after class and earned Skill proficiency composition, so
+        // the same effective training is used for choice eligibility and totals.
+        if (!advancementUnresolved && completedClasses.TryGetValue("class.bard", out var bardLevel))
+        {
+            var bard = request.Advancements.Single(a => a.ClassId == "class.bard");
+            bool HasFeature(string id) => granted.Contains(id) &&
+                catalog.TryGetById(id, out var feature) && feature?.Category == "classFeature";
+            jackOfAllTrades = HasFeature("class-feature.bard.jack-of-all-trades-level-2");
+            var milestones = new List<int>();
+            if (bardLevel >= 2 && HasFeature("class-feature.bard.expertise-level-2")) milestones.Add(2);
+            if (bardLevel >= 9 && HasFeature("class-feature.bard.expertise-level-9")) milestones.Add(9);
+            if (milestones.Count > 0)
+            {
+                var eligible = (effectiveSkills ?? new Dictionary<string, NativeSkillTraining>())
+                    .Where(p => p.Value.Proficient && !unresolvedSkillGrants.Contains(p.Key) &&
+                        NativeSkillProficiencyContribution.IsEligibleLeaf(catalog, p.Key))
+                    .Select(p => p.Key).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+                var choices = new List<NativeSkillExpertiseChoice>();
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var milestone in milestones)
+                    for (var slot = 1; slot <= 2; slot++)
+                    {
+                        var key = bard.OccurrenceId + ":expertise:" + milestone + ":" + slot;
+                        keys.Add(key);
+                        var selected = expertiseSelections?.GetValueOrDefault(key);
+                        var status = selected is null ? "incomplete" :
+                            eligible.Contains(selected, StringComparer.Ordinal) && expertSkills.Add(selected)
+                                ? "resolved" : "invalid";
+                        if (status != "resolved")
+                        {
+                            required.Add(key);
+                            if (status == "invalid")
+                                Issue("expertise-selection-invalid", key,
+                                    "Select a distinct currently proficient eligible individual Skill.");
+                        }
+                        choices.Add(new(key, bard.ClassId, milestone, status, [], selected));
+                    }
+                expertiseChoices = choices.Select(choice => choice with
+                {
+                    Options = eligible.Where(id => !expertSkills.Contains(id) ||
+                            choice.Status == "resolved" && choice.SelectedValue == id)
+                        .Select(id => new NativeClassSkillOption(id, catalog.TryGetById(id, out var skill)
+                            && skill is not null ? skill.Name : id)).ToArray()
+                }).ToArray();
+                foreach (var key in (expertiseSelections ?? new Dictionary<string, string>()).Keys
+                    .Where(key => !keys.Contains(key)))
+                    Issue("expertise-selection-stale", key, "No matching earned Expertise choice.");
+            }
         }
         ProjectSkillGroup("skill", effectiveSkills, proficiency);
         // An omitted map is unknown; a supplied map is ordinary persistent
@@ -857,14 +932,25 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     Issue("training-ability-unresolved", id, "An explicit ability/facet is required.");
                     continue;
                 }
-                if (prefix == "skill" && state.Proficient && prof is null)
+                var contribution = 0;
+                if (prefix == "skill")
                 {
-                    values[$"{id}.total"] = new("unsupported", null, "Proficiency bonus unresolved.");
-                    continue;
+                    var eligible = NativeSkillProficiencyContribution.IsEligibleLeaf(catalog, id);
+                    var expertise = expertSkills.Contains(id);
+                    var half = eligible && jackOfAllTrades && !state.Proficient;
+                    var resolved = NativeSkillProficiencyContribution.Evaluate(prof, state.Proficient, expertise, half);
+                    if (resolved is null)
+                    {
+                        values[$"{id}.total"] = new("unsupported", null, "Proficiency bonus unresolved.");
+                        continue;
+                    }
+                    contribution = resolved.Value;
+                    if (jackOfAllTrades || expertise)
+                        values[$"{id}.proficiency-contribution"] = new("resolved", contribution);
                 }
                 values[$"{id}.total"] = new("resolved", checked(abilityValue +
                     (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : 0) +
-                    (prefix == "skill" && state.Proficient ? prof!.Value : 0) + state.MiscModifier));
+                    contribution + state.MiscModifier));
             }
             // Composite children are calculated first, parent modifiers afterwards.
             if (prefix == "skill")
@@ -914,7 +1000,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : classSkillChoices,
             status == "invalid" ? null : skillDuplicateChoices,
             status == "invalid" ? null : effectiveSkillGrants,
-            inventory, actions, status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request));
+            inventory, actions, status == "invalid" ? null : expertiseChoices,
+            status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request));
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
@@ -1017,6 +1104,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (advancement is null || advancement.Level < 1 || advancement.Level > 1000 ||
                 string.IsNullOrWhiteSpace(advancement.OccurrenceId) || string.IsNullOrWhiteSpace(advancement.ClassId) ||
                 !catalog.TryGetById(advancement.ClassId, out var entity) || entity is null ||
+                Boolean(entity.Definition, "selectable") == false ||
                 !Object(entity.Definition, "definition", out var definition) ||
                 !Array(definition, "progression", out var rows)) continue;
             foreach (var row in rows.EnumerateArray().Where(r => Number(r, "level") is > 0)

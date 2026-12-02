@@ -22,10 +22,16 @@ public sealed record NativeSpellAcquisitionOpportunity(string Id, string ClassId
 public sealed record NativeSpellAcquisitionGrantOccurrence(string SourceId,
     string GrantOccurrenceId, string TargetClassId, string TargetOccurrenceId,
     int GrantedAtClassLevel);
+/// <summary>Independently verified actual grant of a reusable method to one
+/// repertoire. The catalog, not this receipt, supplies the method identities.
+/// No public character projection accepts this record as entitlement evidence.</summary>
+public sealed record NativeCastingMethodGrantOccurrence(string SourceId, string GrantOccurrenceId,
+    string TargetClassId, string TargetOccurrenceId, int GrantedAtClassLevel);
 public sealed record NativeVerifiedSpellState(IReadOnlyList<NativeAcquiredSpell> Acquired,
     IReadOnlyList<string> ConsumedOpportunityIds, IReadOnlyList<string> AcceptedEventIds,
     bool OpenSpellAccess = false,
-    IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? AdditionalGrants = null);
+    IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? AdditionalGrants = null,
+    IReadOnlyList<NativeCastingMethodGrantOccurrence>? MethodGrants = null);
 public sealed record NativeSpellAcquisitionContext(string OwnerId, long Revision,
     NativeCharacterRequest Character, NativeVerifiedSpellState State,
     string? CharacterId = null);
@@ -98,6 +104,13 @@ public static class NativeSpellAcquisition
                 g.GrantedAtClassLevel is < 1 or > 20) ||
             additional.Select(g => g.GrantOccurrenceId).Distinct(StringComparer.Ordinal).Count() != additional.Count)
             return false;
+        var methods = s.MethodGrants ?? [];
+        if (methods.Count > 128 ||
+            methods.Any(g => g is null || !Id(g.SourceId) || !Id(g.GrantOccurrenceId) ||
+                !Id(g.TargetClassId) || !Id(g.TargetOccurrenceId) || g.GrantedAtClassLevel is < 1 or > 20) ||
+            methods.Select(g => g.GrantOccurrenceId).Distinct(StringComparer.Ordinal).Count() != methods.Count ||
+            methods.Select(g => (g.SourceId, g.TargetOccurrenceId)).Distinct().Count() != methods.Count)
+            return false;
         return s.Acquired.All(a => a is not null && Id(a.AcquisitionEventId) && Id(a.ClassId) &&
             Id(a.OccurrenceId) && Id(a.SpellId) && Id(a.OpportunityId) &&
             s.AcceptedEventIds.Contains(a.AcquisitionEventId, StringComparer.Ordinal) &&
@@ -126,8 +139,21 @@ public static class NativeSpellAcquisition
         // or auto-promote records that are not represented by verified receipts.
         if (proven.Any(a => decisions.Count(d => d == a) != 1))
             return AccessFail("acquisition-decision-mismatch");
-        var access = NativeCharacterSpellAccess.Project(catalog,
-            input with { LearnedSpellSelections = proven });
+        var methodGrants = state.MethodGrants ?? [];
+        // Every grant must be consumed by exactly one actual authored casting
+        // track. An unrelated, nonexistent or future occurrence is not ignored.
+        foreach (var grant in methodGrants)
+        {
+            var matching = input.Advancements?.Where(a => a is not null &&
+                a.OccurrenceId == grant.TargetOccurrenceId && a.ClassId == grant.TargetClassId).ToArray();
+            if (matching is not { Length: 1 } || matching[0].Level < grant.GrantedAtClassLevel ||
+                !catalog.TryGetById(grant.TargetClassId, out var entity) || entity is null ||
+                !entity.Definition.TryGetProperty("definition", out var body) ||
+                body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("spellcasting", out _))
+                return AccessFail("method-grant-target-mismatch");
+        }
+        var access = NativeCharacterSpellAccess.ProjectWithVerifiedMethods(catalog,
+            input with { LearnedSpellSelections = proven }, methodGrants);
         if (access.Status == "unresolved") return AccessFail("character-advancement-unresolved");
         var entitlements = new List<NativeVerifiedSpellEntitlement>();
         var opportunities = new List<NativeSpellAcquisitionOpportunity>();
@@ -337,11 +363,11 @@ public static class NativeSpellAcquisition
         if (removing && previous is null)
             return Fail("spell-ineligible", "Replacement/removal requires exact acquired source.");
         var input = context.Character;
-        var projection = NativeCharacterSpellAccess.Project(catalog, input with
+        var projection = NativeCharacterSpellAccess.ProjectWithVerifiedMethods(catalog, input with
         {
             LearnedSpellSelections = state.Acquired.Select(a =>
                 new NativeLearnedSpellSelection(a.OccurrenceId, a.SpellId)).ToArray()
-        });
+        }, state.MethodGrants ?? []);
         var repertoire = projection.ClassRepertoires!.Single(r => r.OccurrenceId == command.OccurrenceId);
         bool Category(NativeSpellAccessResult e) => e.Facts is { } facts &&
             (facts.Level == 0) == (opportunity.Category == NativeSpellAcquisitionCategory.Cantrip);

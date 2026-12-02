@@ -40,7 +40,8 @@ public sealed record VerifiedCharacterTrainingAuthorization(
     NativeEquipmentQualificationRequest? OtherEquipmentSources = null,
     IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
     NativeOriginConstructionResult? VerifiedOrigin = null,
-    VerifiedOriginInnateAdvancement? InnateAdvancement = null);
+    VerifiedOriginInnateAdvancement? InnateAdvancement = null,
+    NativeVerifiedBardTraining? Bard = null);
 
 public sealed record VerifiedOriginInnateAdvancement(
     string EventId, NativeCharacterProjection PreviousCharacter,
@@ -95,9 +96,11 @@ public static class NativeCharacterTrainingEndpoints
                 return Results.Json(new { error = "character_training_life_experiences_unresolved", life },
                     statusCode: 422);
 
+            if (verified.Bard is not null && verified.Bard.CharacterId != request.CharacterId.ToString("D"))
+                return Error(422, "bard_training_authority_unverified");
             var result = NativeCharacterTrainingComposer.Compose(catalog, verified.Primary, earned,
                 verified.OtherSkills, verified.OtherCompetencies, verified.SkillAlternatives,
-                verified.CompetencyAlternatives, verified.DuplicatePolicy, context.RequestAborted);
+                verified.CompetencyAlternatives, verified.DuplicatePolicy, context.RequestAborted, verified.Bard);
             // Equipment aggregation is an independent supported subset.
             // An omitted source list is not evidence of zero equipment grants.
             var equipment = verified.OtherEquipmentSources is null ? null :
