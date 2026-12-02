@@ -108,7 +108,7 @@ public static class NativeHealthResolution
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
     private static NativeHealthResult Fail(string status, string reason) => new(status, Reason: reason);
 
-    private static bool Valid(NativeHealthState state) =>
+    internal static bool Valid(NativeHealthState state) =>
         Id(state.OwnerId) && state.Revision >= 0 && state.Revision < long.MaxValue &&
         state.MaximumHitPoints is >= 1 and <= Bound && state.CurrentHitPoints >= 0 &&
         state.CurrentHitPoints <= state.MaximumHitPoints &&

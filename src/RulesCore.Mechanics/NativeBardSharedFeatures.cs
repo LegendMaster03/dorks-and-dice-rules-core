@@ -102,6 +102,18 @@ public static class NativeBardSharedFeatures
         return new("resolved", amount, context.Revision + 1);
     }
 
+    /// <summary>Translate an authorized Restorative Expression into the
+    /// general rest contribution. The enclosing rest must independently
+    /// verify source evidence, exact recipient/rest and actual dice spent.</summary>
+    public static NativeRestHealingContribution? PlanRestHealing(NativeBardRestorationContext context,
+        NativeBardRestorationCommand command, INativeBardSharedFeatureAuthority authority)
+    {
+        var result = Restore(context, command, authority);
+        return result.Status == "resolved" && result.HealingContribution is int amount
+            ? new(command.EventId, Restoration, Restoration, amount, 1)
+            : null;
+    }
+
     public static NativeConditionRollMode ResolveKnowledge(NativeCatalogSnapshot catalog,
         NativeBardKnowledgeContext context, INativeBardSharedFeatureAuthority authority)
     {

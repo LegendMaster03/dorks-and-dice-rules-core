@@ -74,7 +74,9 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeCharacterActionProjection? ActionProjection = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseChoices = null);
+    IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseChoices = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeHitDieEntitlementResult? HitDieEntitlements = null);
 
 /// <summary>Occurrence-scoped choices; options reflect current effective individual Skill proficiency.</summary>
 public sealed record NativeSkillExpertiseChoice(string Key, string ClassId, int ClassLevel,

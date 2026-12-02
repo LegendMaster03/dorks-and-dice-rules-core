@@ -105,6 +105,7 @@ public static class NativeMechanicsEndpoints
                     nativeCharacterActionProjection = "partial-authored-and-equipped",
                     nativeSkillModifierComposition = true,
                     nativeOriginHitPointComposition = true,
+                    nativeHitDieEntitlements = "class-occurrence-pools",
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
                     originPreview = "stateless-first-party",
