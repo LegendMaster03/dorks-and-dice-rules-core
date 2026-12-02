@@ -1,0 +1,25 @@
+# Native magical persistence — workstream D integration contract
+
+Status: implementation contract, not new gameplay approval. Pinned implementation baseline cd9667c1fd1697b8b1249973bf2515ba2b9c0bc8; design reference 56b0220ede3a5ee02a188f279c68793c200bdd29. No Bard activation.
+
+## Ownership and authority
+
+Rules Core evaluates an independently verified lifecycle snapshot and event; returns an atomic replacement proposal, never a stored write. Use the existing authority-planner pattern (NativeRestResolution, NativeHealthResolution), not the public action candidate projection as execution authority. No public execution route is introduced by D. E must independently load actual occurrence state, source/grant, event, actor permission, ruleset fingerprint, scope/root revision, action and other receipts; verify the exact command and decisions, then commit with compare-and-swap and event receipt atomically. No browser-provided authority or unchecked evidence. Existing NativeConditionEffects is a numeric projection, not proof a condition occurred.
+
+## Expected shared shape
+
+Namespace RulesCore.Mechanics; NativeMagicalPersistence.Plan(snapshot, event, authority). Snapshot is scope-wide, not per recipient: ruleset ID/fingerprint, scope ID, revision, monotonic authoritative game-time tick, occurrences, capacity budgets and processed event receipts. Consumers must agree on tick unit within a scope; adapter converts actual time/turn/rest events, never wall-clock expiry. Occurrence: stable ID, canonical effect/source and source occurrence IDs, creation event, original caster, recipients, paid tier and effective magical level independently, explicit lifecycle (pending/active/suppressed/terminated), pending/active expiry, maintenance commitments, optional reserved capacity, exact source replacement key, optional trigger. Suppression is layered by suppression occurrence identity; expiry continues, capacity is retained, completed immediate outcomes never reversed. Terminated occurrences retained as tombstones.
+
+B supplies verified completion/initiation references and handles pending-cast interruption/countering, payment and refund policy. D does not create an in-progress cast or change its payment. C supplies exact persistent establishment plan and eventual payload reference; immediate effects remain C's responsibility. E persists the entire result and applies only ongoing projections from active occurrences; immediate HP changes are not projected again. E must atomically commit any action/resource receipt, trigger consumption and C payload establishment alongside D's state; if any part fails commit none. No auto activation on reading state.
+
+Event envelope includes identity, expected revision, actual time, actor, exact target/establishment, and authorized source policy/evidence. D returns resolved replacement, duplicate (no new write), stale-revision, invalid-input, unauthorized, ineligible or unsupported-policy. Duplicate identity with different semantic event is rejected; retries do not replay effects. All event-derived outcomes are explicit, no caller-selected gameplay result without authority verification. Multi-effect events must be adapted atomically by E (one scoped snapshot, independent stable child IDs if necessary).
+
+Maintenance: concentration (no recurring action by implication), continued activity, action sustain (actual authorized action receipt and deadline), reserved capacity, anchor; explicit combination. Damage/condition/rest events require resolved applicable disposition; no universal concentration formula, one-concentration rule, interruption refund, or automatic rest reset. Unsupported policy yields no mutation. Source-scoped coexistence/replacement must be explicitly resolved. Capacity is separate from spendable magic and remains reserved during suppression. No arbitrary eviction.
+
+Interference: explicit target and operation, actor, eligible effect/source, independently resolved opposition result, effective magical level distinct from paid tier. Active termination is separate from B's pending cast interruption. Suppression source identity and removal are exact; no automatic healing reversal or duration pause. Counterspell comparison and refund remain owner decisions.
+
+Deferred activation: bounded explicit observable event identity/kind, eligible actor and payload, expiry and remaining uses; no scripting or storage entitlement. Initial bounded one-use carrier only where source authorizes; consumable extension is an adapter, not a Bard grant. Trigger activation is a payload proposal, not a second payment or new cast by implication. No full rune, cooperative ritual, or advanced item engine.
+
+## Open integration decisions
+
+B/C/E exact DTO adapters, source-approved spell policies, clock unit, trigger ordering and multi-effect transaction composition, receipt retention/compaction and durable storage remain to be reconciled. No gameplay policy is selected by this contract. Tests use isolated authority fixtures.
