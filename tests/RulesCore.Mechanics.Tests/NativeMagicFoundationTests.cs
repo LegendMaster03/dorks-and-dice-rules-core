@@ -272,6 +272,9 @@ public sealed class NativeMagicFoundationTests
                   {"id":"class-feature.fixture-acquisition","name":"Fixture Acquisition","kind":"class-feature",
                    "parentClass":"class.full-fixture","definition":{"mechanics":{"spellAcquisition":{
                    "target":"granting-class-repertoire","opportunities":{"acquireSpells":1}}}}},
+                  {"id":"feat.fixture-acquisition","name":"External Acquisition","kind":"feat",
+                   "definition":{"mechanics":{"spellAcquisition":{
+                   "target":"selected-class-repertoire","opportunities":{"acquireSpells":1}}}}},
                   {"id":"spell.fixture-cantrip","name":"Fixture Cantrip","kind":"spell","level":0,
                    "components":{"v":true},"time":[{"number":1,"unit":"action"}]},
                   {"id":"spell.fixture-tier-two","name":"Fixture Tier Two","kind":"spell","level":2,
@@ -415,6 +418,56 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal("acquisition-limit-or-state-conflict", NativeSpellAcquisition.Resolve(catalog,
                 advancedContext, new("over-capacity", 7, featureOpportunity.Id, "full",
                     NativeSpellAcquisitionOperation.Acquire, "spell.fixture-b"), acquisitionAuthority).Status);
+            var external = new NativeSpellAcquisitionGrantOccurrence("feat.fixture-acquisition",
+                "feat-actual-occurrence", "class.full-fixture", "full", 2);
+            var withExternal = advancedContext with { State = advancedContext.State with
+                { AdditionalGrants = [external] } };
+            var externalAccess = NativeSpellAcquisition.ResolveAccess(catalog, withExternal, acquisitionAuthority);
+            Assert.Equal("resolved", externalAccess.Status);
+            var externalOpportunity = Assert.Single(externalAccess.Opportunities,
+                o => o.GrantOccurrenceId == "feat-actual-occurrence");
+            Assert.Equal("feat.fixture-acquisition", externalOpportunity.GrantSourceId);
+            Assert.Equal(1, externalOpportunity.MaximumAccessLevel);
+            Assert.Equal("unresolved", NativeSpellAcquisition.ResolveAccess(catalog,
+                withExternal, new AcquisitionAuthority(states: false)).Status);
+            Assert.Equal("additional-grant-target-mismatch", NativeSpellAcquisition.ResolveAccess(catalog,
+                withExternal with { State = withExternal.State with
+                    { AdditionalGrants = [external with { GrantedAtClassLevel = 3 }] } },
+                acquisitionAuthority).Reason);
+            Assert.Equal("additional-grant-target-unavailable", NativeSpellAcquisition.ResolveAccess(catalog,
+                withExternal with { State = withExternal.State with
+                    { AdditionalGrants = [external with { TargetOccurrenceId = "missing" }] } },
+                acquisitionAuthority).Reason);
+            Assert.Equal("acquisition-opportunity-definition-invalid", NativeSpellAcquisition.ResolveAccess(catalog,
+                withExternal with { State = withExternal.State with
+                    { AdditionalGrants = [external with { SourceId = "feat.missing" }] } },
+                acquisitionAuthority).Reason);
+            Assert.Equal("spell-state-invalid", NativeSpellAcquisition.ResolveAccess(catalog,
+                withExternal with { State = withExternal.State with { AdditionalGrants = [external, external] } },
+                acquisitionAuthority).Reason);
+            // The same source definition can be independently granted twice;
+            // its occurrence identity, not merely its canonical ID, binds use.
+            var twice = NativeSpellAcquisition.ResolveAccess(catalog, withExternal with
+            { State = withExternal.State with
+                { AdditionalGrants = [external, external with { GrantOccurrenceId = "second-grant" }] } },
+                acquisitionAuthority);
+            Assert.Equal(2, twice.Opportunities.Where(o => o.GrantSourceId == external.SourceId)
+                .Select(o => o.Id).Distinct().Count());
+            var externalAtThree = withExternal with { Character = withExternal.Character with
+                { Advancements = [new("class.full-fixture", 3, "full")] } };
+            var acquireExternal = new NativeSpellAcquisitionCommand("external-acquire", 7,
+                externalOpportunity.Id, "full", NativeSpellAcquisitionOperation.Acquire, "spell.fixture-b");
+            Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, externalAtThree,
+                acquireExternal with { SpellId = "spell.fixture-tier-two" }, acquisitionAuthority).Status);
+            var externalPlan = NativeSpellAcquisition.Resolve(catalog, externalAtThree, acquireExternal,
+                acquisitionAuthority);
+            Assert.Equal("resolved", externalPlan.Status);
+            Assert.Equal(2, externalPlan.Next!.Acquired.Count);
+            Assert.Equal("feat-actual-occurrence", externalPlan.Opportunity!.GrantOccurrenceId);
+            Assert.Equal("duplicate-event", NativeSpellAcquisition.Resolve(catalog,
+                externalAtThree with { State = externalPlan.Next!, Character = externalAtThree.Character with
+                    { LearnedSpellSelections = externalPlan.NextDecisions } }, acquireExternal with
+                    { EventId = "different-event" }, acquisitionAuthority).Status);
             var replacement = Assert.Single(advancementAccess.Opportunities, o => o.Operation == NativeSpellAcquisitionOperation.Replace);
             var replace = new NativeSpellAcquisitionCommand("replace-a", 7, replacement.Id, "full",
                 NativeSpellAcquisitionOperation.Replace, "spell.fixture-b", "learn-a");
