@@ -15,7 +15,9 @@ public sealed record NativeOrdinaryCastingContext(string OwnerId, long Revision,
     NativeCharacterRequest Character, bool HasManagedState,
     NativeOrdinaryCastingProfile? Profile, int? HighTierMask,
     NativeCharacterRequest? NextCharacter = null,
-    NativeVerifiedSpellState? SpellState = null);
+    NativeVerifiedSpellState? SpellState = null,
+    NativeCharacterRequest? PriorCharacter = null,
+    IReadOnlyList<string>? AcceptedEventIds = null);
 
 /// <summary>One exact verified operation. No amount, maximum, caster level,
 /// effective-tier override or source grant supplied by this command.</summary>
@@ -25,8 +27,9 @@ public sealed record NativeOrdinaryCastingCommand(string EventId, long ExpectedR
     NativeOrdinaryAdvancementBalancePolicy? AdvancementBalancePolicy = null);
 
 /// <summary>The producer must verify ownership, revision, non-replay, current
-/// progression and selected policy. Initialization requires an actual approved
-/// first-entitlement event with no prior managed or legacy casting balance.
+/// progression, receipt history, and selected policy. Initialization requires an actual approved
+/// first-entitlement event with no prior managed or legacy casting balance,
+/// and the exact zero-entitlement prior character and earned advancement.
 /// Expenditure requires an independently completed, valid spellcasting event,
 /// verified acquired spell where appropriate, exact source, actual tier,
 /// direct method, components, action, target and all applicable costs/effects.
@@ -76,8 +79,16 @@ public static class NativeOrdinaryCastingOperations
         if (command.Operation != NativeOrdinaryCastingOperation.Advance &&
             (context.NextCharacter is not null || command.AdvancementBalancePolicy is not null))
             return Fail("invalid-input", "Advancement evidence belongs only to advancement.");
+        if (command.Operation != NativeOrdinaryCastingOperation.Initialize && context.PriorCharacter is not null)
+            return Fail("invalid-input", "PriorCharacter belongs only to first-entitlement initialization.");
         if (command.ExpectedRevision != context.Revision)
             return Fail("stale-revision", "Character revision changed.");
+        if (context.AcceptedEventIds is { } events &&
+            (events.Any(x => !Id(x)) || events.Distinct(StringComparer.Ordinal).Count() != events.Count))
+            return Fail("invalid-input", "Invalid accepted event history.");
+        if (context.AcceptedEventIds?.Contains(command.EventId, StringComparer.Ordinal) == true ||
+            context.SpellState?.AcceptedEventIds?.Contains(command.EventId, StringComparer.Ordinal) == true)
+            return Fail("duplicate-event", "Operation event already accepted.");
 
         // Source entitlements and all operation evidence must be independently
         // verified even when this arithmetic would otherwise succeed.
@@ -92,11 +103,21 @@ public static class NativeOrdinaryCastingOperations
         {
             if (context.HasManagedState || context.HighTierMask is not null ||
                 input.CurrentResources?.Keys.Any(Ordinary) == true ||
-                command.OccurrenceId is not null || command.SpellId is not null ||
+                command.SpellId is not null ||
                 command.Method is not null || command.ActualTier is not null)
                 return Fail("initialization-conflict", "Existing balances or operation fields require separate migration.");
 
             var profile = context.Profile ?? NativeOrdinaryCastingResourceProjection.DefaultForNewProfile;
+            if (context.PriorCharacter is not { } priorInput || !Id(command.OccurrenceId) ||
+                priorInput.RulesetId != catalog.RulesetId || priorInput.Fingerprint != catalog.Fingerprint ||
+                !IsOneAdvancement(priorInput.Advancements, input.Advancements, command.OccurrenceId!) ||
+                priorInput.CurrentResources?.Keys.Any(Ordinary) == true ||
+                !SameBalances(priorInput.CurrentResources, input.CurrentResources) ||
+                !(priorInput.LearnedSpellSelections ?? []).SequenceEqual(input.LearnedSpellSelections ?? []))
+                return Fail("initialization-unresolved", "Exact first-entitlement advancement and prior state required.");
+            var prior = NativeCharacterOrdinaryCasting.Project(catalog, priorInput, profile);
+            if (prior is not { Status: "resolved", EffectiveLevel: 0 })
+                return Fail("initialization-conflict", "Previous ordinary entitlement exists or is unresolved.");
             var projection = NativeCharacterOrdinaryCasting.FromProjection(
                 catalog, input, character, profile, null);
             // Missing balances are expected only on verified initial entitlement.
@@ -108,11 +129,21 @@ public static class NativeOrdinaryCastingOperations
             var full = ordinary.Resources.ToDictionary(r => r.Id, r => r.Maximum, StringComparer.Ordinal);
             var next = NativeOrdinaryCastingResourceProjection.Project(ordinary.EffectiveLevel,
                 profile, full, profile == NativeOrdinaryCastingProfile.SpellPoints ? 0 : null);
-            return next.Status == "resolved"
-                ? new("resolved", command.EventId, context.Revision, Next: next,
-                    OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
-                    Fingerprint: catalog.Fingerprint, Operation: command.Operation)
-                : Fail("initialization-unresolved", next.Reason ?? "Initial profile is invalid.");
+            if (next.Status != "resolved")
+                return Fail("initialization-unresolved", next.Reason ?? "Initial profile is invalid.");
+            IReadOnlyList<NativeSpellAcquisitionOpportunity>? opportunities = null;
+            if (context.SpellState is { } spellState)
+            {
+                var access = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
+                    new(context.OwnerId, context.Revision, input, spellState));
+                if (access.Status != "resolved")
+                    return Fail("initialization-unresolved", access.Reason ?? "Initial acquisition state unresolved.");
+                opportunities = access.Opportunities;
+            }
+            return new("resolved", command.EventId, context.Revision, Next: next,
+                OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
+                Fingerprint: catalog.Fingerprint, Operation: command.Operation,
+                NextAcquisitionOpportunities: opportunities);
         }
 
         if (!context.HasManagedState || context.Profile is null ||
