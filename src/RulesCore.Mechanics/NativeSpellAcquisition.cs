@@ -85,12 +85,20 @@ public static class NativeSpellAcquisition
             s.Acquired.Select(a => a.OpportunityId).Distinct(StringComparer.Ordinal).Count() == s.Acquired.Count;
     }
 
+    // Called only after the ordinary operation authority has verified this exact state.
+    internal static NativeVerifiedSpellAccessResult EvaluateVerifiedState(NativeCatalogSnapshot catalog,
+        NativeSpellAcquisitionContext context) => Valid(catalog, context)
+            ? Evaluate(catalog, context) : AccessFail("spell-state-invalid");
+
     private static NativeVerifiedSpellAccessResult Evaluate(NativeCatalogSnapshot catalog,
         NativeSpellAcquisitionContext context)
     {
         var input = context.Character;
         var state = context.State;
         var decisions = input.LearnedSpellSelections ?? [];
+        if (decisions.Count > 4096 || decisions.Any(d => d is null ||
+                !Id(d.OccurrenceId) || !Id(d.SpellId)))
+            return AccessFail("recorded-spell-decisions-invalid");
         var proven = state.Acquired.Select(a => new NativeLearnedSpellSelection(a.OccurrenceId, a.SpellId)).ToArray();
         // A recorded selection alone is not entitlement evidence. Do not erase
         // or auto-promote records that are not represented by verified receipts.
@@ -111,14 +119,15 @@ public static class NativeSpellAcquisition
                 return AccessFail("class-source-unavailable");
             var track = input.Advancements.Single(x => x.OccurrenceId == repertoire.OccurrenceId);
             var scoped = state.Acquired.Where(a => a.OccurrenceId == repertoire.OccurrenceId).ToArray();
-            if (scoped.Any(a => a.ClassId != repertoire.ClassId))
+            if (scoped.Any(a => a.ClassId != repertoire.ClassId) ||
+                (repertoire.KnowledgePolicy == "full-list" && scoped.Length != 0))
                 return AccessFail("acquisition-source-mismatch");
             var route = Text(definition, "standardCastingContribution") is
                 "full" or "half-up" or "half-down" or "third-down" ? "ordinary" : "unresolved";
             var authored = Opportunities(definition, track);
             if (authored is null) return AccessFail("acquisition-opportunity-definition-invalid");
             if (scoped.Any(a => !authored.Any(o => o.Id == a.OpportunityId &&
-                    o.Operation is NativeSpellAcquisitionOperation.Acquire or NativeSpellAcquisitionOperation.Replace &&
+                    (o.Operation is NativeSpellAcquisitionOperation.Acquire or NativeSpellAcquisitionOperation.Replace) &&
                     repertoire.EligibleCandidates.Any(e => e.SpellId == a.SpellId &&
                         e.Facts is { } facts && facts.Level <= o.MaximumAccessLevel &&
                         (facts.Level == 0) == (o.Category == NativeSpellAcquisitionCategory.Cantrip)))))
