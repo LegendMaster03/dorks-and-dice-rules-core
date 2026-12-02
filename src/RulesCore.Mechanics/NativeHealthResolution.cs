@@ -1,0 +1,224 @@
+using System.Text.Json;
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+/// <summary>Distinct earned pool, not an additional HP gain. The class occurrence
+/// preserves mixed die sizes and the owner chooses the actual pool to spend.</summary>
+public sealed record NativeHitDieEntitlement(string OccurrenceId, string SourceId, int Faces, int Maximum);
+public sealed record NativeHitDieEntitlementResult(string Status,
+    IReadOnlyList<NativeHitDieEntitlement> Pools, string? Reason = null);
+
+public static class NativeHitDieEntitlements
+{
+    /// <summary>Read class-granted dice from verified native advancement inputs.
+    /// Nonclass dice (creature/forms) require their own authorized source.</summary>
+    public static NativeHitDieEntitlementResult Project(NativeCatalogSnapshot catalog,
+        NativeCharacterRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        NativeHitDieEntitlementResult Fail(string reason) => new("unresolved", [], reason);
+        if (request is null || request.Advancements is null ||
+            request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
+            request.Advancements.Count > 100)
+            return Fail("Invalid advancement input or catalog.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var classes = new HashSet<string>(StringComparer.Ordinal);
+        var pools = new List<NativeHitDieEntitlement>();
+        foreach (var a in request.Advancements)
+        {
+            if (a is null || string.IsNullOrWhiteSpace(a.OccurrenceId) || a.OccurrenceId.Length > 128 ||
+                string.IsNullOrWhiteSpace(a.ClassId) || a.Level is < 1 or > 1000 ||
+                !ids.Add(a.OccurrenceId) || !classes.Add(a.ClassId) ||
+                !catalog.TryGetById(a.ClassId, out var entity) || entity?.Category != "class" ||
+                entity.Definition.TryGetProperty("selectable", out var flag) && flag.ValueKind == JsonValueKind.False ||
+                !Object(entity.Definition, "definition", out var body) ||
+                !Object(body, "hitDie", out var die) || Number(die, "number") != 1 ||
+                Number(die, "faces") is not int faces || faces is < 1 or > 1000 ||
+                !body.TryGetProperty("progression", out var rows) || rows.ValueKind != JsonValueKind.Array)
+                return Fail("Class occurrence or Hit Die profile is unavailable.");
+            var levels = rows.EnumerateArray().Select(row => Number(row, "level")).ToArray();
+            if (levels.Any(level => level is null or < 1) ||
+                levels.Distinct().Count() != levels.Length ||
+                Enumerable.Range(1, a.Level).Any(level => !levels.Contains(level)))
+                return Fail("Class progression is incomplete or ambiguous.");
+            pools.Add(new(a.OccurrenceId, a.ClassId, faces, a.Level));
+        }
+        return new("resolved", pools.AsReadOnly());
+    }
+
+    private static bool Object(JsonElement parent, string key, out JsonElement value)
+    {
+        value = default;
+        return parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(key, out value) &&
+            value.ValueKind == JsonValueKind.Object;
+    }
+
+    private static int? Number(JsonElement parent, string key) =>
+        parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(key, out var value) &&
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
+}
+
+/// <summary>One exact HP owner (primary creature or authorized separate form).
+/// Maxima and die entitlements are supplied by the verified owning host,
+/// not derived from current HP. A snapshot is never a new character record.</summary>
+public sealed record NativeHealthState(string OwnerId, long Revision, int MaximumHitPoints,
+    int CurrentHitPoints, NativeTemporaryHitPoints? TemporaryHitPoints,
+    bool Dead, bool StableAtZero, IReadOnlyList<NativeHitDiePool> HitDice);
+public sealed record NativeTemporaryHitPoints(string GrantId, int Remaining);
+public sealed record NativeHitDiePool(NativeHitDieEntitlement Entitlement, int Remaining);
+
+public enum NativeHealthOperation
+{
+    Heal, SpendHitDie, GrantTemporaryHitPoints, ExpireTemporaryHitPoints,
+    Stabilize, RecoverHitDice
+}
+public enum NativeTemporaryHitPointChoice { KeepExisting, AcceptNew }
+public sealed record NativeHitDieRecovery(string OccurrenceId, int Amount);
+
+/// <summary>Values are exact resolved event inputs. The authority verifies
+/// healing source, applicability, roll, ability modifier and spend trigger;
+/// for recovery it verifies the applicable rest policy and allocation.
+/// No unrestricted generic heal or resource reset is exposed to clients.</summary>
+public sealed record NativeHealthCommand(string EventId, long ExpectedRevision,
+    NativeHealthOperation Operation, int Amount = 0,
+    string? HitDieOccurrenceId = null, int? DieRoll = null,
+    int? ConstitutionModifier = null, int? MinimumDieHealing = null,
+    string? TemporaryGrantId = null, NativeTemporaryHitPointChoice? TemporaryChoice = null,
+    IReadOnlyList<NativeHitDieRecovery>? HitDieRecovery = null);
+
+public interface INativeHealthAuthority
+{
+    /// <summary>Verify current owner, revision, entitlements and canonical
+    /// event evidence, including non-replay. Commit state and all associated
+    /// rest/action/resource/effect changes atomically at the owning host.</summary>
+    bool Authorizes(NativeHealthState state, NativeHealthCommand command);
+}
+
+/// <summary>Candidate for one atomic commit; the host owns storage and
+/// conditions/death saves. RecoveredFromZero explicitly hands off that
+/// transition to the ordinary condition/death-save authority.</summary>
+public sealed record NativeHealthResult(string Status, NativeHealthState? State = null,
+    int? HitPointsRegained = null, bool RecoveredFromZero = false,
+    string? Reason = null);
+
+public static class NativeHealthResolution
+{
+    private const int Bound = 1_000_000;
+    private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
+    private static NativeHealthResult Fail(string status, string reason) => new(status, Reason: reason);
+
+    internal static bool Valid(NativeHealthState state) =>
+        Id(state.OwnerId) && state.Revision >= 0 && state.Revision < long.MaxValue &&
+        state.MaximumHitPoints is >= 1 and <= Bound && state.CurrentHitPoints >= 0 &&
+        state.CurrentHitPoints <= state.MaximumHitPoints &&
+        (!state.Dead || state.CurrentHitPoints == 0 && !state.StableAtZero) &&
+        (!state.StableAtZero || state.CurrentHitPoints == 0) &&
+        (state.TemporaryHitPoints is null || Id(state.TemporaryHitPoints.GrantId) &&
+            state.TemporaryHitPoints.Remaining is >= 1 and <= Bound) &&
+        state.HitDice is not null && state.HitDice.Count <= 100 &&
+        state.HitDice.All(p => p is not null && p.Entitlement is not null &&
+            Id(p.Entitlement.OccurrenceId) && Id(p.Entitlement.SourceId) &&
+            p.Entitlement.Faces is >= 1 and <= 1000 &&
+            p.Entitlement.Maximum is >= 1 and <= Bound && p.Remaining >= 0 &&
+            p.Remaining <= p.Entitlement.Maximum) &&
+        state.HitDice.Select(p => p.Entitlement.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == state.HitDice.Count;
+
+    public static NativeHealthResult Apply(NativeHealthState state, NativeHealthCommand command,
+        INativeHealthAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(authority);
+        if (!Valid(state) || !Id(command.EventId) || !Enum.IsDefined(command.Operation) ||
+            command.Amount is < 0 or > Bound)
+            return Fail("invalid-input", "Invalid health snapshot or event.");
+        if (state.Revision != command.ExpectedRevision)
+            return Fail("stale-revision", "The current health state changed.");
+        if (!authority.Authorizes(state, command))
+            return Fail("unauthorized", "The host did not verify the event and current health snapshot.");
+        if (state.Dead && command.Operation != NativeHealthOperation.ExpireTemporaryHitPoints)
+            return Fail("dead", "Ordinary healing, stabilization and recovery do not revive a dead creature.");
+
+        NativeHealthResult Commit(NativeHealthState next, int? healed = null) =>
+            new("resolved", next with { Revision = state.Revision + 1,
+                HitDice = Array.AsReadOnly(next.HitDice.ToArray()) }, healed,
+                state.CurrentHitPoints == 0 && next.CurrentHitPoints > 0);
+        NativeHealthResult Heal(NativeHealthState next, int amount)
+        {
+            var regained = Math.Min(amount, next.MaximumHitPoints - next.CurrentHitPoints);
+            var current = next.CurrentHitPoints + regained;
+            return Commit(next with { CurrentHitPoints = current,
+                StableAtZero = current == 0 && next.StableAtZero }, regained);
+        }
+
+        switch (command.Operation)
+        {
+            case NativeHealthOperation.Heal:
+                return Heal(state, command.Amount);
+            case NativeHealthOperation.SpendHitDie:
+            {
+                var pool = state.HitDice.SingleOrDefault(p => p.Entitlement.OccurrenceId == command.HitDieOccurrenceId);
+                if (pool is null) return Fail("hit-die-unavailable", "Select an earned Hit Die pool.");
+                if (command.DieRoll is not int die || command.ConstitutionModifier is not int modifier ||
+                    modifier is < -Bound or > Bound || command.MinimumDieHealing is not int minimum ||
+                    minimum is < 0 or > 1 || command.Amount != 0)
+                    return Fail("invalid-hit-die", "The verified roll, Constitution modifier and minimum healing policy are required.");
+                var roll = NativeRolls.Resolve(NativeRollMode.Normal, die, sides: pool.Entitlement.Faces);
+                if (roll.Status != "resolved")
+                    return Fail("invalid-roll", "Roll the selected earned die.");
+                var change = NativeResourceResolution.Spend(
+                    new NativeResource(pool.Entitlement.OccurrenceId, pool.Entitlement.Maximum,
+                        pool.Remaining, "unsupported"), pool.Remaining, 1);
+                if (change.Status != "resolved" || change.Current is null)
+                    return Fail(change.Status, "Hit Die expenditure failed.");
+                var next = state with { HitDice = state.HitDice.Select(p =>
+                    p == pool ? p with { Remaining = change.Current.Value } : p).ToArray() };
+                return Heal(next, Math.Max(minimum, die + modifier));
+            }
+            case NativeHealthOperation.GrantTemporaryHitPoints:
+            {
+                if (!Id(command.TemporaryGrantId) || command.TemporaryChoice is { } choice && !Enum.IsDefined(choice))
+                    return Fail("invalid-temporary-grant", "An exact temporary HP source and valid replacement choice are required.");
+                if (command.Amount == 0) return Commit(state);
+                if (state.TemporaryHitPoints is not null)
+                {
+                    if (command.TemporaryChoice is null)
+                        return Fail("choice-required", "Keep existing temporary HP or accept the new grant; never add them.");
+                    if (command.TemporaryChoice == NativeTemporaryHitPointChoice.KeepExisting)
+                        return Commit(state);
+                }
+                return Commit(state with { TemporaryHitPoints = new(command.TemporaryGrantId!, command.Amount) });
+            }
+            case NativeHealthOperation.ExpireTemporaryHitPoints:
+                if (!Id(command.TemporaryGrantId) ||
+                    state.TemporaryHitPoints?.GrantId != command.TemporaryGrantId)
+                    return Fail("temporary-grant-mismatch", "Only the exact active grant may expire.");
+                return Commit(state with { TemporaryHitPoints = null });
+            case NativeHealthOperation.Stabilize:
+                if (state.CurrentHitPoints != 0)
+                    return Fail("ineligible-stabilization", "Stabilization applies at zero HP only.");
+                return Commit(state with { StableAtZero = true });
+            case NativeHealthOperation.RecoverHitDice:
+            {
+                // No universal rest-policy assumption: the authorized recovery
+                // event supplies exact approved per-pool allocations.
+                if (command.HitDieRecovery is null || command.HitDieRecovery.Count > state.HitDice.Count ||
+                    command.HitDieRecovery.Any(p => p is null || !Id(p.OccurrenceId) || p.Amount <= 0) ||
+                    command.HitDieRecovery.Select(p => p.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != command.HitDieRecovery.Count)
+                    return Fail("invalid-recovery", "Distinct approved recovery allocations are required.");
+                var next = state.HitDice.ToDictionary(p => p.Entitlement.OccurrenceId, StringComparer.Ordinal);
+                foreach (var allocation in command.HitDieRecovery)
+                {
+                    if (!next.TryGetValue(allocation.OccurrenceId, out var p) ||
+                        allocation.Amount > p.Entitlement.Maximum - p.Remaining)
+                        return Fail("invalid-recovery", "Recovery exceeds an earned pool or references an unknown pool.");
+                    next[allocation.OccurrenceId] = p with { Remaining = p.Remaining + allocation.Amount };
+                }
+                return Commit(state with { HitDice = state.HitDice.Select(p => next[p.Entitlement.OccurrenceId]).ToArray() });
+            }
+            default:
+                return Fail("unsupported", "Unsupported health operation.");
+        }
+    }
+}

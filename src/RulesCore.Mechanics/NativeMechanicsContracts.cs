@@ -73,7 +73,9 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeInventoryProjection? Inventory = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeCharacterActionProjection? ActionProjection = null);
+    NativeCharacterActionProjection? ActionProjection = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeHitDieEntitlementResult? HitDieEntitlements = null);
 
 public sealed record NativeSkillDuplicateSelection(string Key, string SourceId,
     string OriginalSkillId, string Status, IReadOnlyList<NativeClassSkillOption> Options,

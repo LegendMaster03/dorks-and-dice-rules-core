@@ -77,6 +77,7 @@ public static class NativeMechanicsEndpoints
             group.MapVerifiedConstructModificationPlan();
             group.MapVerifiedLifeExperiencePlan();
             group.MapVerifiedCharacterTraining();
+            group.MapVerifiedRestPlanning();
             group.MapVerifiedScopedSkillCheck();
             group.MapVerifiedOriginDirectChoices();
             group.MapVerifiedOriginCantripRest();
@@ -110,6 +111,8 @@ public static class NativeMechanicsEndpoints
                     nativeCharacterActionProjection = "partial-authored-and-equipped",
                     nativeSkillModifierComposition = true,
                     nativeOriginHitPointComposition = true,
+                    nativeHitDieEntitlements = "class-occurrence-pools",
+                    verifiedRestPlanning = privateTunnel ? "unavailable" : "host-authority-required",
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
                     originPreview = "stateless-first-party",
