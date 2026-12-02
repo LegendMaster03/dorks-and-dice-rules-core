@@ -172,7 +172,7 @@ public static class NativeBardArtisticAdvancement
             var occurrenceId = state.ClassOccurrenceId + ":artistic-training:" + row.BardLevel;
             if (expected == 1)
                 competencies.Add(new(state.ExpressionId, occurrenceId, id!, Ranks: 1));
-            if (kind == "skill" && row.BardLevel == 1)
+            if (kind == "skill" && row.BardLevel == 1 && row.SkillProficientBefore == false)
                 skills.Add(new(state.ExpressionId, occurrenceId, id!));
         }
         return new("resolved", competencies.AsReadOnly(), skills.AsReadOnly(), techniques.AsReadOnly());

@@ -76,6 +76,44 @@ public sealed class NativeBardCharacterBindingTests
         return state;
     }
 
+    [Fact]
+    public void VerifiedTrainingComposerCombinesBardWithExistingSourcesWithoutReprojectableFalseBaseline() =>
+        WithCatalog(true, catalog =>
+        {
+            var state = NativeBardArtisticAdvancement.Initialize(catalog, "bard", Cooking)!;
+            state = NativeBardArtisticAdvancement.Advance(catalog, state, 0, 1, 0, null).State!;
+            var request = Request(catalog, 1);
+            // Equipment is not used by the training reducer.
+            var life = new NativeLifeExperienceEarnedProjection([], [], null!, [], [], []);
+            var verified = new NativeVerifiedBardTraining("character", state, new Authority(true));
+            var result = NativeCharacterTrainingComposer.Compose(catalog, request, life,
+                [new("fixture.background", "background:skill", "skill.arcana")], [],
+                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                NativeCompetencyDuplicateProficiencyPolicy.AddRank, bard: verified);
+            Assert.Equal("resolved", result.Status);
+            Assert.Equal(Cooking, result.Bard!.ExpressionId);
+            Assert.Equal(1, result.Projection!.Values["competency.cooking.level"].Value);
+            Assert.Equal(1, result.Projection.Values["skill.arcana.proficient"].Value);
+            Assert.DoesNotContain(Choice, result.Projection.RequiredChoices);
+            Assert.Null(result.ComposedPrimary);
+            var rejected = NativeCharacterTrainingComposer.Compose(catalog, request, life,
+                [], [new(Cooking, "fake", "competency.cooking", Ranks: 1)],
+                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                NativeCompetencyDuplicateProficiencyPolicy.AddRank, bard: verified);
+            Assert.Equal("invalid", rejected.Status);
+        });
+
+    [Fact]
+    public void AlreadyProficientSingingAcquisitionDoesNotCreateADuplicateGrant() =>
+        WithCatalog(true, catalog =>
+        {
+            var state = NativeBardArtisticAdvancement.Initialize(catalog, "bard", Singing)!;
+            state = NativeBardArtisticAdvancement.Advance(catalog, state, 0, 1, null, true).State!;
+            var training = NativeBardArtisticAdvancement.ProjectTraining(catalog, state);
+            Assert.Equal("resolved", training.Status);
+            Assert.Empty(training.SkillGrants);
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
