@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using RulesCore.Content;
 
@@ -14,10 +16,16 @@ public sealed record NativeAcquiredSpell(string AcquisitionEventId, string Class
 public sealed record NativeSpellAcquisitionOpportunity(string Id, string ClassId,
     string OccurrenceId, int ClassLevel, NativeSpellAcquisitionOperation Operation,
     NativeSpellAcquisitionCategory Category, int MaximumAccessLevel,
-    string? GrantSourceId = null);
+    string? GrantSourceId = null, string? GrantOccurrenceId = null);
+/// <summary>Actual earned source occurrence, reconstructed from verified
+/// decisions and receipts. The canonical definition supplies opportunities.</summary>
+public sealed record NativeSpellAcquisitionGrantOccurrence(string SourceId,
+    string GrantOccurrenceId, string TargetClassId, string TargetOccurrenceId,
+    int GrantedAtClassLevel);
 public sealed record NativeVerifiedSpellState(IReadOnlyList<NativeAcquiredSpell> Acquired,
     IReadOnlyList<string> ConsumedOpportunityIds, IReadOnlyList<string> AcceptedEventIds,
-    bool OpenSpellAccess = false);
+    bool OpenSpellAccess = false,
+    IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? AdditionalGrants = null);
 public sealed record NativeSpellAcquisitionContext(string OwnerId, long Revision,
     NativeCharacterRequest Character, NativeVerifiedSpellState State);
 public sealed record NativeSpellAcquisitionCommand(string EventId, long ExpectedRevision,
@@ -77,6 +85,13 @@ public static class NativeSpellAcquisition
             s.ConsumedOpportunityIds.Distinct(StringComparer.Ordinal).Count() != s.ConsumedOpportunityIds.Count ||
             s.AcceptedEventIds.Distinct(StringComparer.Ordinal).Count() != s.AcceptedEventIds.Count)
             return false;
+        var additional = s.AdditionalGrants ?? [];
+        if (additional.Count > 4096 ||
+            additional.Any(g => g is null || !Id(g.SourceId) || !Id(g.GrantOccurrenceId) ||
+                !Id(g.TargetClassId) || !Id(g.TargetOccurrenceId) ||
+                g.GrantedAtClassLevel is < 1 or > 20) ||
+            additional.Select(g => g.GrantOccurrenceId).Distinct(StringComparer.Ordinal).Count() != additional.Count)
+            return false;
         return s.Acquired.All(a => a is not null && Id(a.AcquisitionEventId) && Id(a.ClassId) &&
             Id(a.OccurrenceId) && Id(a.SpellId) && Id(a.OpportunityId) &&
             s.AcceptedEventIds.Contains(a.AcquisitionEventId, StringComparer.Ordinal) &&
@@ -111,6 +126,7 @@ public static class NativeSpellAcquisition
         var entitlements = new List<NativeVerifiedSpellEntitlement>();
         var opportunities = new List<NativeSpellAcquisitionOpportunity>();
         var resolvedAcquired = new HashSet<string>(StringComparer.Ordinal);
+        var resolvedAdditional = new HashSet<string>(StringComparer.Ordinal);
         foreach (var repertoire in access.ClassRepertoires ?? [])
         {
             if (repertoire.Status != "resolved")
@@ -125,7 +141,12 @@ public static class NativeSpellAcquisition
                 return AccessFail("acquisition-source-mismatch");
             var route = Text(definition, "standardCastingContribution") is
                 "full" or "half-up" or "half-down" or "third-down" ? "ordinary" : "unresolved";
-            var authored = Opportunities(catalog, definition, track);
+            var additional = (state.AdditionalGrants ?? [])
+                .Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray();
+            if (additional.Any(g => g.TargetClassId != track.ClassId || g.GrantedAtClassLevel > track.Level))
+                return AccessFail("additional-grant-target-mismatch");
+            var authored = Opportunities(catalog, definition, track, additional);
+            foreach (var grant in additional) resolvedAdditional.Add(grant.GrantOccurrenceId);
             if (authored is null) return AccessFail("acquisition-opportunity-definition-invalid");
             if (scoped.Any(a => !authored.Any(o => o.Id == a.OpportunityId &&
                     (o.Operation is NativeSpellAcquisitionOperation.Acquire or NativeSpellAcquisitionOperation.Replace) &&
@@ -149,6 +170,8 @@ public static class NativeSpellAcquisition
         }
         if (resolvedAcquired.Count != state.Acquired.Count)
             return AccessFail("acquisition-source-unavailable");
+        if (resolvedAdditional.Count != (state.AdditionalGrants?.Count ?? 0))
+            return AccessFail("additional-grant-target-unavailable");
         // Fixed and innate routes stay independent and are not converted into
         // ordinary payment by this resolver. Their existing evaluators remain.
         return new("resolved", entitlements.ToArray(), opportunities.ToArray());
@@ -157,7 +180,8 @@ public static class NativeSpellAcquisition
     // Explicit row grants; a capacity is not an acquisition/replacement event.
     // Missing acquisition fields mean no authored opportunities, not unlimited.
     private static IReadOnlyList<NativeSpellAcquisitionOpportunity>? Opportunities(
-        NativeCatalogSnapshot catalog, JsonElement definition, NativeAdvancement track)
+        NativeCatalogSnapshot catalog, JsonElement definition, NativeAdvancement track,
+        IReadOnlyList<NativeSpellAcquisitionGrantOccurrence> additional)
     {
         if (!definition.TryGetProperty("progression", out var progression) ||
             progression.ValueKind != JsonValueKind.Array) return null;
@@ -197,9 +221,32 @@ public static class NativeSpellAcquisition
                     return null;
             }
         }
+        foreach (var occurrence in additional)
+        {
+            if (!catalog.TryGetById(occurrence.SourceId, out var source) || source is null ||
+                !source.Definition.TryGetProperty("definition", out var sourceDefinition) ||
+                sourceDefinition.ValueKind != JsonValueKind.Object ||
+                !sourceDefinition.TryGetProperty("mechanics", out var mechanics) ||
+                mechanics.ValueKind != JsonValueKind.Object ||
+                !mechanics.TryGetProperty("spellAcquisition", out var grant) ||
+                grant.ValueKind != JsonValueKind.Object ||
+                Text(grant, "target") != "selected-class-repertoire" ||
+                !grant.TryGetProperty("opportunities", out var counts))
+                return null;
+            var status = Text(sourceDefinition, "rulesStatus") ?? Text(source.Definition, "rulesStatus");
+            if (status is not null && (status.Contains("gated", StringComparison.OrdinalIgnoreCase) ||
+                status.Contains("legacy", StringComparison.OrdinalIgnoreCase))) return null;
+            var row = progression.EnumerateArray().Where(r =>
+                Number(r, "level") == occurrence.GrantedAtClassLevel).Take(2).ToArray();
+            if (row.Length != 1 ||
+                !Add(counts, occurrence.SourceId, occurrence.GrantedAtClassLevel,
+                    Number(row[0], "maximumSpellAccessLevel"), null, occurrence.GrantOccurrenceId))
+                return null;
+        }
         return results;
 
-        bool Add(JsonElement grants, string grantSource, int level, int? tier, string? feature)
+        bool Add(JsonElement grants, string grantSource, int level, int? tier, string? feature,
+            string? externalOccurrence = null)
         {
             if (grants.ValueKind != JsonValueKind.Object || tier is not (>= 0 and <= 9))
                 return false;
@@ -222,11 +269,17 @@ public static class NativeSpellAcquisition
                     results.Count + count > 4096) return false;
                 for (int i = 0; i < count; i++)
                 {
-                    string id = feature is null
-                        ? $"{track.OccurrenceId.Length}:{track.OccurrenceId}:{level}:{property.Name}:{i}"
-                        : $"{track.OccurrenceId.Length}:{track.OccurrenceId}:{level}:feature:{feature.Length}:{feature}:{property.Name}:{i}";
+                    string id = externalOccurrence is not null
+                        ? "external:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                            JsonSerializer.Serialize(new[] { track.ClassId, track.OccurrenceId,
+                                grantSource, externalOccurrence, level.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                property.Name, i.ToString(System.Globalization.CultureInfo.InvariantCulture) })))).ToLowerInvariant()
+                        : feature is null
+                            ? $"{track.OccurrenceId.Length}:{track.OccurrenceId}:{level}:{property.Name}:{i}"
+                            : $"{track.OccurrenceId.Length}:{track.OccurrenceId}:{level}:feature:{feature.Length}:{feature}:{property.Name}:{i}";
                     if (!Id(id)) return false;
-                    results.Add(new(id, track.ClassId, track.OccurrenceId, level, kind.Item1, kind.Item2, tier.Value, grantSource));
+                    results.Add(new(id, track.ClassId, track.OccurrenceId, level, kind.Item1, kind.Item2,
+                        tier.Value, grantSource, externalOccurrence));
                 }
             }
             return true;
