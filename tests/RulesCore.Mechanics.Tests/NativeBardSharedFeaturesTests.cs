@@ -68,6 +68,64 @@ public sealed class NativeBardSharedFeaturesTests
             c with { Source = Source(1) }, cmd, new Authority()).Status);
     }
 
+    private sealed class RestAuthority : INativeRestAuthority
+    {
+        public bool Authorizes(NativeRestContext context, NativeRestCommand command) => true;
+    }
+
+    [Theory]
+    [InlineData(4, NativeRecoveryEvent.ShortRest, 1, 1)]
+    [InlineData(5, NativeRecoveryEvent.ShortRest, 3, 1)]
+    [InlineData(5, NativeRecoveryEvent.LongRest, 3, 5)]
+    public void BardContributionsAndResourcesComposeWithMergedRestAndOrdinaryCasting(
+        int level, NativeRecoveryEvent rest, int inspiration, int initiations)
+    {
+        var die = new NativeHitDieEntitlement("bard-track", "class.bard", 8, level);
+        var health = new NativeHealthState("bard", 5, 40, 10, null, false, false,
+            [new(die, level)]);
+        var character = Source(level).Character with
+        {
+            Values = new Dictionary<string, NativeNumeric>
+            {
+                ["hit-points.maximum"] = new("resolved", 40),
+                ["ability.constitution.modifier"] = new("resolved", 2)
+            },
+            Resources = [
+                new(NativeBardInspiration.ResourceId, 3, 1,
+                    NativeBardIndependentMechanics.InspirationRecoversOnShortRest(level)
+                        ? "short-or-long-rest" : "long-rest"),
+                new(NativeBardSinging.ResourceId, level, 1, "long-rest")
+            ],
+            HitDieEntitlements = new("resolved", [die])
+        };
+        // Independent fixture ordinary pool, not a grant of Bard spellcasting.
+        var ordinary = NativeOrdinaryCastingResourceProjection.Project(3,
+            NativeOrdinaryCastingProfile.SpellPoints,
+            new Dictionary<string, int> { ["resource.spell-points"] = 2 }, 0);
+        var context = new NativeRestContext("rest", rest, health, character, ordinary);
+        var benefit = NativeBardSharedFeatures.PlanRestHealing(
+            new(Source(level), "bard", "rest", 5, rest,
+                rest == NativeRecoveryEvent.ShortRest ? 1 : 0, true, true, false),
+            new("benefit", 5, 4), new Authority());
+        var command = rest == NativeRecoveryEvent.ShortRest
+            ? new NativeRestCommand(5, new("fixture", 0, false, []),
+                [new("die", "bard-track", 3)], [benefit!])
+            : new NativeRestCommand(5, new("fixture", 0, true, []), [], []);
+        if (rest == NativeRecoveryEvent.ShortRest) Assert.NotNull(benefit);
+        else Assert.Null(benefit);
+        var result = NativeRestResolution.Resolve(context, command, new RestAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(rest == NativeRecoveryEvent.ShortRest ? 19 : 40, result.Health!.CurrentHitPoints);
+        Assert.Equal(inspiration, result.Resources!.Single(r => r.ResourceId == NativeBardInspiration.ResourceId).Current);
+        Assert.Equal(initiations, result.Resources!.Single(r => r.ResourceId == NativeBardSinging.ResourceId).Current);
+        Assert.NotNull(result.OrdinaryCasting);
+        if (rest == NativeRecoveryEvent.ShortRest)
+            Assert.Empty(result.OrdinaryCasting!.Mutations);
+        else
+            Assert.Equal(new NativeCastingResourceMutation("resource.spell-points", 2, 14),
+                Assert.Single(result.OrdinaryCasting!.Mutations));
+    }
+
     [Fact]
     public void KnowledgeAppliesOnlyToAuthorizedRecallCheckAndUsesSharedCancellation()
     {
