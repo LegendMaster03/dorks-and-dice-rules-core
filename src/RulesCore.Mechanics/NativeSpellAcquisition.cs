@@ -57,7 +57,8 @@ public sealed record NativeVerifiedSpellAccessResult(string Status,
     IReadOnlyList<NativeSpellAcquisitionOpportunity> Opportunities,
     string? Reason = null, bool Committed = false,
     string? OwnerId = null, string? CharacterId = null, long? ExpectedRevision = null,
-    string? RulesetId = null, string? Fingerprint = null);
+    string? RulesetId = null, string? Fingerprint = null,
+    IReadOnlyList<NativeClassRepertoirePreview>? ClassRepertoires = null);
 public sealed record NativeSpellAcquisitionResult(string Status,
     string? Reason = null, string? EventId = null, long? ExpectedRevision = null,
     string? OwnerId = null, string? RulesetId = null, string? Fingerprint = null,
@@ -216,7 +217,8 @@ public static class NativeSpellAcquisition
         // ordinary payment by this resolver. Their existing evaluators remain.
         return new("resolved", entitlements.ToArray(), opportunities.ToArray(),
             OwnerId: context.OwnerId, CharacterId: context.CharacterId, ExpectedRevision: context.Revision,
-            RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint);
+            RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint,
+            ClassRepertoires: access.ClassRepertoires);
     }
 
     // Explicit row grants; a capacity is not an acquisition/replacement event.

@@ -386,6 +386,10 @@ public sealed class NativeMagicFoundationTests
             var scopedAuthority = new AcquisitionAuthority();
             var scopedAccess = NativeSpellAcquisition.ResolveAccess(catalog, scopedContext, scopedAuthority);
             Assert.Equal("resolved", scopedAccess.Status);
+            var vocalRepertoire = Assert.Single(scopedAccess.ClassRepertoires!);
+            Assert.Equal("scoped", vocalRepertoire.OccurrenceId);
+            Assert.Contains(vocalRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-a");
+            Assert.DoesNotContain(vocalRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-material");
             var scopedOpportunity = Assert.Single(scopedAccess.Opportunities);
             var scopedLearn = new NativeSpellAcquisitionCommand("scoped-learn", 7, scopedOpportunity.Id,
                 "scoped", NativeSpellAcquisitionOperation.Acquire, "spell.fixture-a");
@@ -395,6 +399,10 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, scopedContext,
                 scopedLearn with { SpellId = "spell.fixture-material" }, scopedAuthority).Status);
             var materialContext = scopedContext with { State = scopedContext.State with { MethodGrants = [materialGrant] } };
+            var materialAccess = NativeSpellAcquisition.ResolveAccess(catalog, materialContext, scopedAuthority);
+            var materialRepertoire = Assert.Single(materialAccess.ClassRepertoires!);
+            Assert.Contains(materialRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-material");
+            Assert.DoesNotContain(materialRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-a");
             Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, materialContext,
                 scopedLearn, scopedAuthority).Status);
             var materialLearn = NativeSpellAcquisition.Resolve(catalog, materialContext,
