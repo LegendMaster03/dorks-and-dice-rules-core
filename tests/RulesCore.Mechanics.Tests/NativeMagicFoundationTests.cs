@@ -1,0 +1,404 @@
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+using static RulesCore.Mechanics.NativeStandardSpellResources;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeMagicFoundationTests
+{
+    private static NativeCatalogSnapshot Catalog()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var root = Path.Combine(directory.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native",
+                "rules", "creature-origination.json")))
+                return NativeCatalogLoader.Load(
+                    NativeRulesetLayout.Resolve(root, "first-party-001"));
+            directory = directory.Parent;
+        }
+        throw new InvalidOperationException("Native catalog unavailable.");
+    }
+
+    [Fact]
+    public void PublishedStructuredFactsSupportDerivedMethodCompatibility()
+    {
+        var catalog = Catalog();
+        var facts = new List<NativeSpellFacts>();
+        for (int offset = 0; ; offset += 100)
+        {
+            var page = catalog.Search(category: "spell", offset: offset, limit: 100);
+            foreach (var item in page.Items)
+            {
+                var result = NativeSpellCompatibility.Read(catalog, item.Id);
+                Assert.True(result.Status == "resolved", item.Id + ": " + result.Reason);
+                facts.Add(Assert.IsType<NativeSpellFacts>(result.Facts));
+            }
+            if (offset + page.Items.Length >= page.Total) break;
+        }
+        Assert.NotEmpty(facts);
+        // Check the predicate on actual canonical structured data, without
+        // pinning the growing corpus size or treating compatibility as access.
+        foreach (var spell in facts)
+        {
+            Assert.Equal(spell.Verbal && !spell.Material, Compatible(spell, NativeCastingMethod.Vocal));
+            Assert.Equal(spell.Somatic && spell.HasInscriptionCompatibleTime, Compatible(spell, NativeCastingMethod.Inscribed));
+            Assert.Equal(spell.Material, Compatible(spell, NativeCastingMethod.Material));
+        }
+        var fireball = Assert.Single(facts.Where(x => x.SpellId == "spell.fireball"));
+        Assert.False(Compatible(fireball, NativeCastingMethod.Vocal));
+        Assert.True(Compatible(fireball, NativeCastingMethod.Material));
+        var shield = Assert.Single(facts.Where(x => x.SpellId == "spell.shield"));
+        Assert.False(Compatible(shield, NativeCastingMethod.Inscribed));
+        var identify = Assert.Single(facts.Where(x => x.SpellId == "spell.identify"));
+        Assert.Equal("compatible", NativeSpellCompatibility.Evaluate(identify,
+            NativeCastingMethod.Ritual, NativeCastingMethod.Inscribed).Status);
+        Assert.Equal("incompatible", NativeSpellCompatibility.Evaluate(identify,
+            NativeCastingMethod.Ritual, NativeCastingMethod.Vocal).Status);
+    }
+
+    [Fact]
+    public void SourceScopedAccessDoesNotAuthorizeExecutionOrHigherAccess()
+    {
+        var catalog = Catalog();
+        // Hypothetical already-scoped repertoire for the evaluator; not a
+        // new Warlock feature or a claim of ownership.
+        var grant = new NativeSpellGrantScope(catalog.RulesetId, catalog.Fingerprint,
+            "fixture-grant", "class.warlock", "fixture-source", 1, "charisma",
+            ["spell.shield", "spell.fireball"], [NativeCastingMethod.Component]);
+        var access = NativeSpellAccess.Evaluate(catalog, grant, "spell.shield");
+        Assert.Equal("eligible", access.Status);
+        Assert.False(access.Executable);
+        Assert.Equal("fixture-grant", access.GrantId);
+        Assert.Equal("spell-access-level", NativeSpellAccess.Evaluate(catalog, grant,
+            "spell.fireball").Reason);
+        Assert.Equal("spell-outside-grant", NativeSpellAccess.Evaluate(catalog, grant,
+            "spell.identify").Reason);
+        Assert.Equal("ruleset-version-mismatch", NativeSpellAccess.Evaluate(catalog,
+            grant with { Fingerprint = "stale" }, "spell.shield").Reason);
+        var second = NativeSpellAccess.Evaluate(catalog,
+            grant with { GrantId = "another", OccurrenceId = "other" }, "spell.shield");
+        Assert.NotEqual(access.GrantId, second.GrantId);
+        Assert.Equal(access.SpellId, second.SpellId);
+    }
+
+    [Theory]
+    [InlineData(5, 27, 3)]
+    [InlineData(11, 73, 6)]
+    [InlineData(20, 133, 9)]
+    public void StandardProgressionRetainsHistoricalBudget(int level, int points, int tier)
+    {
+        var projection = Assert.IsType<StandardProgression>(Progression(level));
+        Assert.Equal(points, projection.PointMaximum);
+        Assert.Equal(tier, projection.MaximumTier);
+        Assert.Equal(points, projection.SlotsByTier.Select((count, i) =>
+            count * Cost(i + 1)!.Value).Sum());
+    }
+
+    [Fact]
+    public void MulticlassUsesExplicitContributionAndRejectsDuplicateTracks()
+    {
+        Assert.Equal(4, Combine([new("full", 3, Contribution.Full),
+            new("half", 3, Contribution.HalfDown)])!.EffectiveLevel);
+        Assert.Equal(5, Combine([new("full", 3, Contribution.Full),
+            new("half", 3, Contribution.HalfUp)])!.EffectiveLevel);
+        Assert.Null(Combine([new("same", 3, Contribution.Full),
+            new("same", 3, Contribution.Full)]));
+        Assert.Null(Progression(21));
+    }
+
+    [Fact]
+    public void PointSpendCombinesBalanceAndHighTierUseInOnePreview()
+    {
+        var first = SpendPoints(20, 133, 0, 6);
+        Assert.Equal("resolved", first.Status);
+        Assert.Equal(124, first.Remaining);
+        Assert.Equal(1, first.HighTierMask);
+        var repeated = SpendPoints(20, first.Remaining!.Value, first.HighTierMask!.Value, 6);
+        Assert.Equal("high-tier-limit", repeated.Reason);
+        Assert.Equal(first.Remaining, repeated.Remaining);
+        var second = SpendPoints(20, first.Remaining.Value, first.HighTierMask.Value, 7);
+        Assert.Equal(114, second.Remaining);
+        Assert.Equal(3, second.HighTierMask);
+        Assert.Equal("unavailable-tier", SpendPoints(5, 27, 0, 4).Reason);
+        Assert.Equal("insufficient-points", SpendPoints(5, 1, 0, 1).Reason);
+        Assert.Equal("invalid", SpendPoints(5, 27, 1, 1).Status);
+    }
+
+    [Fact]
+    public void OrdinaryProfileProjectionDoesNotInitializeOrDuplicateResources()
+    {
+        const string points = NativeOrdinaryCastingResourceProjection.PointsId;
+        var missing = NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellPoints, null);
+        Assert.Equal("unresolved", missing.Status);
+        Assert.Equal(27, Assert.Single(missing.Resources).Maximum);
+        Assert.Null(Assert.Single(missing.Resources).Current);
+        Assert.Null(missing.HighTierMask);
+        var saved = new Dictionary<string, int> { [points] = 14, ["resource.pact-magic"] = 1 };
+        var view = NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0);
+        Assert.Equal("resolved", view.Status);
+        Assert.Equal(14, Assert.Single(view.Resources).Current);
+        Assert.Equal("invalid", NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved).Status);
+        Assert.Equal("invalid", NativeOrdinaryCastingResourceProjection.Project(0,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0).Status);
+        Assert.Equal("resolved", NativeOrdinaryCastingResourceProjection.Project(0,
+            NativeOrdinaryCastingProfile.SpellPoints, null).Status);
+        var conflict = new Dictionary<string, int>(saved) { ["resource.spell-slot.1"] = 1 };
+        Assert.Equal("ordinary-resource-profile-conflict",
+            NativeOrdinaryCastingResourceProjection.Project(5,
+                NativeOrdinaryCastingProfile.SpellPoints, conflict, 0).Reason);
+    }
+
+    [Fact]
+    public void OrdinaryPointPlansRetainTierHistoryAndRequireCompleteState()
+    {
+        const string points = NativeOrdinaryCastingResourceProjection.PointsId;
+        var saved = new Dictionary<string, int> { [points] = 30, ["resource.pact-magic"] = 0 };
+        var plan = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0, 6);
+        Assert.True(plan.PreviewOnly);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(new NativeCastingResourceMutation(points, 30, 21), Assert.Single(plan.Mutations));
+        Assert.Equal(new NativeCastingTierUsageMutation(0, 1), plan.TierUsage);
+        Assert.Equal(30, saved[points]);
+        var repeated = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 1, 6);
+        Assert.Equal("high-tier-limit", repeated.Reason);
+        Assert.Empty(repeated.Mutations);
+        Assert.Null(repeated.TierUsage);
+        var incomplete = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, null, 3);
+        Assert.Equal("unresolved", incomplete.Status);
+        Assert.Empty(incomplete.Mutations);
+        var cantrip = NativeOrdinaryCastingResourceProjection.Spend(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 0, 0);
+        Assert.Equal("ineligible", cantrip.Status);
+        var shortRest = NativeOrdinaryCastingResourceProjection.Recover(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 1, NativeRecoveryEvent.ShortRest);
+        Assert.Empty(shortRest.Mutations);
+        Assert.Null(shortRest.TierUsage);
+        var longRest = NativeOrdinaryCastingResourceProjection.Recover(20,
+            NativeOrdinaryCastingProfile.SpellPoints, saved, 1, NativeRecoveryEvent.LongRest);
+        Assert.Equal(new NativeCastingResourceMutation(points, 30, 133), Assert.Single(longRest.Mutations));
+        Assert.Equal(new NativeCastingTierUsageMutation(1, 0), longRest.TierUsage);
+        Assert.Equal(0, saved["resource.pact-magic"]);
+    }
+
+    [Fact]
+    public void OrdinarySlotPlanUsesActualTierAndDoesNotRestorePactMagic()
+    {
+        var saved = new Dictionary<string, int>
+        {
+            ["resource.spell-slot.1"] = 2,
+            ["resource.spell-slot.2"] = 1,
+            ["resource.spell-slot.3"] = 0,
+            ["resource.pact-magic"] = 0
+        };
+        var view = NativeOrdinaryCastingResourceProjection.Project(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved);
+        Assert.Equal("resolved", view.Status);
+        Assert.Equal(3, view.Resources.Count);
+        var plan = NativeOrdinaryCastingResourceProjection.Spend(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, 2);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(new NativeCastingResourceMutation("resource.spell-slot.2", 1, 0),
+            Assert.Single(plan.Mutations));
+        Assert.Null(plan.TierUsage);
+        Assert.Equal("insufficient-resource", NativeOrdinaryCastingResourceProjection.Spend(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, 3).Status);
+        var rest = NativeOrdinaryCastingResourceProjection.Recover(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, NativeRecoveryEvent.LongRest);
+        Assert.Equal("resolved", rest.Status);
+        Assert.Equal(3, rest.Mutations.Count);
+        Assert.DoesNotContain(rest.Mutations, change => change.ResourceId == "resource.pact-magic");
+        Assert.Equal(0, saved["resource.pact-magic"]);
+        Assert.Empty(NativeOrdinaryCastingResourceProjection.Recover(5,
+            NativeOrdinaryCastingProfile.SpellSlots, saved, null, NativeRecoveryEvent.ShortRest).Mutations);
+    }
+
+    [Fact]
+    public void CharacterOrdinaryProgressionReadsCanonicalContributionAndSingleClassSchedule()
+    {
+        // An isolated catalog fixture, not a playable class or a caller-defined
+        // contribution. The production catalog currently has no standard caster.
+        var root = Path.Combine(Path.GetTempPath(), "native-magic-fixture-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var package = Path.Combine(root, "first-party-001");
+            var native = Path.Combine(package, "native");
+            Directory.CreateDirectory(native);
+            File.WriteAllText(Path.Combine(package, "manifest.json"), """
+                {"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,
+                 "nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}
+                """);
+            File.WriteAllText(Path.Combine(native, "class-fixtures.json"), """
+                [
+                  {"id":"class.full-fixture","name":"Full fixture","kind":"class",
+                   "definition":{"standardCastingContribution":"full",
+                     "spellcasting":{"ability":"charisma","knowledge":"known","repertoire":"method-compatible","methods":["vocal"]},
+                     "progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2],
+                      "maximumSpellAccessLevel":1,"ordinaryCantripsKnown":1,"ordinarySpellsKnown":1},
+                     {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3]},
+                     {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[4,2]}]}},
+                  {"id":"class.half-fixture","name":"Half fixture","kind":"class",
+                   "definition":{"standardCastingContribution":"half-down",
+                     "spellcasting":{"ability":"wisdom","knowledge":"full-list","repertoire":"explicit",
+                       "methods":["component"],"spellIds":["spell.fixture-a","spell.fixture-material"]},
+                     "progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[],
+                      "maximumSpellAccessLevel":1},
+                     {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]},
+                     {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3],
+                      "standardCastingEffectiveLevel":2}]}},
+                  {"id":"class.other-fixture","name":"Other fixture","kind":"class",
+                   "definition":{"standardCastingContribution":"none","progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[]}]}},
+                  {"id":"class.unknown-fixture","name":"Unknown fixture","kind":"class",
+                   "definition":{"progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[]}]}},
+                  {"id":"class.gated-fixture","name":"Gated fixture","kind":"class",
+                   "definition":{"rulesStatus":"implementation-gated","standardCastingContribution":"full",
+                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]}]}},
+                  {"id":"spell.fixture-a","name":"Fixture A","kind":"spell","level":1,
+                   "components":{"v":true},"time":[{"number":1,"unit":"action"}]},
+                  {"id":"spell.fixture-b","name":"Fixture B","kind":"spell","level":1,
+                   "components":{"v":true,"s":true},"time":[{"number":1,"unit":"action"}]},
+                  {"id":"spell.fixture-material","name":"Fixture Material","kind":"spell","level":1,
+                   "components":{"v":true,"m":"chalk"},"time":[{"number":1,"unit":"action"}]},
+                  {"id":"spell.fixture-high","name":"Fixture High","kind":"spell","level":3,
+                   "components":{"v":true},"time":[{"number":1,"unit":"action"}]}
+                ]
+                """);
+            var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            NativeCharacterRequest Request(params NativeAdvancement[] tracks) => new(
+                catalog.RulesetId, catalog.Fingerprint, new Dictionary<string, int>
+                {
+                    ["strength"] = 10, ["dexterity"] = 10, ["constitution"] = 10,
+                    ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10
+                }, tracks, CurrentResources: new Dictionary<string, int>
+                { [NativeOrdinaryCastingResourceProjection.PointsId] = 4 });
+
+            var learned = Request(new NativeAdvancement("class.full-fixture", 1, "full"),
+                new NativeAdvancement("class.half-fixture", 1, "half")) with
+            {
+                LearnedSpellSelections = [new("full", "spell.fixture-a"), new("full", "spell.fixture-material")]
+            };
+            var access = NativeCharacterSpellAccess.Project(catalog, learned);
+            var full = Assert.Single(access.ClassRepertoires!, x => x.OccurrenceId == "full");
+            Assert.Equal("partial", full.Status);
+            Assert.Equal(2, full.EligibleCandidates.Count);
+            Assert.Equal("spell.fixture-a", Assert.Single(full.GrantedSpells).SpellId);
+            Assert.False(Assert.Single(full.GrantedSpells).Executable);
+            Assert.Equal("ineligible", Assert.Single(full.RecordedSelections,
+                x => x.SpellId == "spell.fixture-material").Status);
+            var half = Assert.Single(access.ClassRepertoires!, x => x.OccurrenceId == "half");
+            Assert.Equal(2, half.GrantedSpells.Count);
+            Assert.Equal("wisdom", Assert.Single(half.GrantedSpells,
+                x => x.SpellId == "spell.fixture-a").CastingAbility);
+            var over = NativeCharacterSpellAccess.Project(catalog, learned with
+            {
+                LearnedSpellSelections = [new("full", "spell.fixture-a"), new("full", "spell.fixture-b")]
+            });
+            Assert.Empty(Assert.Single(over.ClassRepertoires!, x => x.OccurrenceId == "full").GrantedSpells);
+            // Exact authority fixture represents a trusted completed event,
+            // not a production issuer or a client assertion of execution.
+            var authority = new CastingAuthority();
+            var acquired = Request(new NativeAdvancement("class.full-fixture", 1, "full")) with
+            {
+                CurrentResources = null,
+                LearnedSpellSelections = [new("full", "spell.fixture-a")]
+            };
+            var context = new NativeOrdinaryCastingContext("owner", 7, acquired,
+                false, null, null);
+            var init = new NativeOrdinaryCastingCommand("first-entitlement", 7,
+                NativeOrdinaryCastingOperation.Initialize);
+            Assert.Equal("unauthorized", NativeOrdinaryCastingOperations.Resolve(
+                catalog, context, init, new CastingAuthority(false)).Status);
+            var initialized = NativeOrdinaryCastingOperations.Resolve(catalog, context, init, authority);
+            Assert.Equal("resolved", initialized.Status);
+            Assert.Null(initialized.Previous);
+            Assert.Equal("owner", initialized.OwnerId);
+            Assert.Equal("first-entitlement", initialized.EventId);
+            Assert.Equal(4, Assert.Single(initialized.Next!.Resources).Current);
+            Assert.Equal(0, initialized.Next.HighTierMask);
+            Assert.False(initialized.Committed);
+            var slots = NativeOrdinaryCastingOperations.Resolve(catalog,
+                context with { Profile = NativeOrdinaryCastingProfile.SpellSlots }, init, authority);
+            Assert.Equal(2, Assert.Single(slots.Next!.Resources).Current);
+            Assert.Null(slots.Next.HighTierMask);
+            Assert.Equal("initialization-conflict", NativeOrdinaryCastingOperations.Resolve(catalog,
+                context with { HasManagedState = true }, init, authority).Status);
+            Assert.Equal("initialization-conflict", NativeOrdinaryCastingOperations.Resolve(catalog,
+                context with { Character = acquired with { CurrentResources = new Dictionary<string, int>
+                    { ["resource.spell-slot.1"] = 0 } } }, init, authority).Status);
+            Assert.Equal("stale-revision", NativeOrdinaryCastingOperations.Resolve(catalog,
+                context, init with { ExpectedRevision = 6 }, authority).Status);
+
+            var paid = context with { HasManagedState = true,
+                Profile = NativeOrdinaryCastingProfile.SpellPoints, HighTierMask = 0,
+                Character = acquired with { CurrentResources = new Dictionary<string, int>
+                    { ["resource.spell-points"] = 4 } }};
+            var cast = new NativeOrdinaryCastingCommand("cast", 7,
+                NativeOrdinaryCastingOperation.ExpendCompletedSpell, "full",
+                "spell.fixture-a", NativeCastingMethod.Vocal, 1);
+            var spend = NativeOrdinaryCastingOperations.Resolve(catalog, paid, cast, authority);
+            Assert.Equal("resolved", spend.Status);
+            Assert.Equal(4, Assert.Single(spend.Previous!.Resources).Current);
+            Assert.Equal(2, Assert.Single(spend.Next!.Resources).Current);
+            Assert.Equal("full:ordinary-spellcasting", spend.GrantId);
+            Assert.False(spend.Committed);
+            Assert.Equal(4, paid.Character.CurrentResources!["resource.spell-points"]);
+            Assert.Equal("spell-ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid, cast with { SpellId = "spell.fixture-b" }, authority).Status);
+            Assert.Equal("spell-ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid, cast with { Method = NativeCastingMethod.Material }, authority).Status);
+            Assert.Equal("source-unresolved", NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid, cast with { OccurrenceId = "other" }, authority).Status);
+            Assert.Equal("ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid, cast with { ActualTier = 2 }, authority).Status);
+            Assert.Null(NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid, cast, new CastingAuthority(false)).Next);
+
+            var single = NativeCharacterOrdinaryCasting.Project(catalog,
+                Request(new NativeAdvancement("class.half-fixture", 3, "half"), new("class.other-fixture", 1, "other")),
+                NativeOrdinaryCastingProfile.SpellPoints, 0);
+            Assert.Equal("resolved", single.Status);
+            Assert.Equal(2, single.EffectiveLevel);
+            Assert.Equal(6, Assert.Single(single.Ordinary!.Resources).Maximum);
+            var multi = NativeCharacterOrdinaryCasting.Project(catalog,
+                Request(new NativeAdvancement("class.full-fixture", 3, "full"), new("class.half-fixture", 3, "half")),
+                NativeOrdinaryCastingProfile.SpellPoints, 0);
+            Assert.Equal("resolved", multi.Status);
+            Assert.Equal(4, multi.EffectiveLevel);
+            Assert.Equal(17, Assert.Single(multi.Ordinary!.Resources).Maximum);
+            Assert.Equal("ordinary-casting-profile-unselected", NativeCharacterOrdinaryCasting.Project(catalog,
+                Request(new NativeAdvancement("class.full-fixture", 3, "full")), null).Reason);
+            Assert.Equal("standard-casting-contribution-unresolved:class.unknown-fixture",
+                NativeCharacterOrdinaryCasting.Project(catalog,
+                    Request(new NativeAdvancement("class.unknown-fixture", 1, "unknown")),
+                    NativeOrdinaryCastingProfile.SpellPoints, 0).Reason);
+            Assert.Equal("casting-class-not-active:class.gated-fixture",
+                NativeCharacterOrdinaryCasting.Project(catalog,
+                    Request(new NativeAdvancement("class.gated-fixture", 1, "gated")),
+                    NativeOrdinaryCastingProfile.SpellPoints, 0).Reason);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class CastingAuthority(bool allowed = true) : INativeOrdinaryCastingAuthority
+    {
+        public bool Authorizes(NativeOrdinaryCastingContext context, NativeOrdinaryCastingCommand command)
+            => allowed;
+    }
+
+    private static bool Compatible(NativeSpellFacts facts, NativeCastingMethod method) =>
+        NativeSpellCompatibility.Evaluate(facts, method).Status == "compatible";
+}

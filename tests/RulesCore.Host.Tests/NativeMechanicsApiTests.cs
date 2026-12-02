@@ -4102,6 +4102,55 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task SpellcastingPreviewUsesCanonicalAdvancementAndDoesNotGrantOrdinaryResources()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int>
+            {
+                ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 14,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 16
+            }, [new("class.warlock", 5, "warlock")],
+            CurrentResources: new Dictionary<string, int> { ["resource.pact-magic"] = 1 });
+        const string endpoint = "/api/mechanics/v1/characters/spells/preview";
+        async Task<HttpResponseMessage> Send(NativeCharacterRequest input, string? profile = null)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Post, endpoint,
+                JsonContent.Create(new NativeSpellcastingPreviewRequest(input, profile)));
+            return await fixture.Client.SendAsync(request);
+        }
+        using var response = await Send(character);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(body.GetProperty("committed").GetBoolean());
+        Assert.False(body.GetProperty("effectiveMechanicsReady").GetBoolean());
+        var result = body.GetProperty("result");
+        Assert.True(result.GetProperty("previewOnly").GetBoolean());
+        Assert.False(result.GetProperty("originIncluded").GetBoolean());
+        var access = result.GetProperty("access");
+        var pact = Assert.Single(access.GetProperty("classProfiles").EnumerateArray())
+            .GetProperty("independentCastingResource");
+        Assert.Equal(3, pact.GetProperty("spellLevel").GetInt32());
+        Assert.Equal(1, pact.GetProperty("current").GetInt32());
+        var blast = Assert.Single(access.GetProperty("fixedClassSpells").EnumerateArray());
+        Assert.Equal("spell.eldritch-blast", blast.GetProperty("spellId").GetString());
+        Assert.False(blast.GetProperty("executable").GetBoolean());
+        Assert.False(blast.GetProperty("facts").TryGetProperty("sourcePath", out _));
+        Assert.Equal(0, result.GetProperty("ordinary").GetProperty("effectiveLevel").GetInt32());
+        Assert.Empty(result.GetProperty("ordinary").GetProperty("ordinary")
+            .GetProperty("resources").EnumerateArray());
+        using var stale = await Send(character with { Fingerprint = "stale" });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var invalid = await Send(character, "both");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var unauthenticated = await fixture.Client.PostAsJsonAsync(endpoint,
+            new NativeSpellcastingPreviewRequest(character));
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
+    [Fact]
     public async Task SpellOptionFactsAreBoundedReferenceMetadataNotExecutionOrSourceBodies()
     {
         await using var fixture = new Fixture();

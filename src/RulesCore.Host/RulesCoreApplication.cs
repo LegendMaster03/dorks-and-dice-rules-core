@@ -80,6 +80,17 @@ public static class RulesCoreApplication
                     services.GetRequiredService<NativeCatalogStore>(), authorityKey, TimeProvider.System));
         }
 
+        // Rest evidence uses a distinct owner-service key and purpose. The
+        // existing Life Experiences key is not accepted for health transitions.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["CharacterAuthority:RestSigningKey"]))
+        {
+            var restKey = SignedRestAuthorityProvider.DecodeKey(
+                builder.Configuration["CharacterAuthority:RestSigningKey"]!);
+            builder.Services.AddSingleton<INativeRestHostAuthorityProvider>(services =>
+                new SignedRestAuthorityProvider(services.GetRequiredService<NativeCatalogStore>(),
+                    restKey, TimeProvider.System));
+        }
+
         // Integration tests may replace HTTP transport after host service registration.
         configureServices?.Invoke(builder.Services);
         var app = builder.Build();
