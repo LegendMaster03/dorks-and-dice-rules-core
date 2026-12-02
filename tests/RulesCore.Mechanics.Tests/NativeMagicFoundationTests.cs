@@ -329,7 +329,7 @@ public sealed class NativeMagicFoundationTests
                 LearnedSpellSelections = [new("full", "spell.fixture-a")]
             };
             var context = new NativeOrdinaryCastingContext("owner", 7, acquired,
-                false, null, null, PriorCharacter: acquired with { Advancements = [] });
+                false, null, null, PriorCharacter: acquired with { Advancements = [] }, CharacterId: "character");
             var init = new NativeOrdinaryCastingCommand("first-entitlement", 7,
                 NativeOrdinaryCastingOperation.Initialize, OccurrenceId: "full");
             Assert.Equal("unauthorized", NativeOrdinaryCastingOperations.Resolve(
@@ -361,9 +361,13 @@ public sealed class NativeMagicFoundationTests
             var emptyState = new NativeVerifiedSpellState([], [], []);
             var acquisitionAuthority = new AcquisitionAuthority();
             var acquisitionContext = new NativeSpellAcquisitionContext("owner", 7,
-                acquired, emptyState);
+                acquired, emptyState, "character");
             var initialAccess = NativeSpellAcquisition.ResolveAccess(catalog, acquisitionContext, acquisitionAuthority);
             Assert.Equal("resolved", initialAccess.Status);
+            Assert.Equal("character", initialAccess.CharacterId);
+            Assert.Equal(7, initialAccess.ExpectedRevision);
+            Assert.Equal("spell-state-invalid", NativeSpellAcquisition.ResolveAccess(catalog,
+                acquisitionContext with { CharacterId = null }, acquisitionAuthority).Reason);
             Assert.Empty(initialAccess.Entitlements); // recorded choice is not an acquired spell
             var opportunity = Assert.Single(initialAccess.Opportunities, o =>
                 o.Category == NativeSpellAcquisitionCategory.Leveled);
@@ -374,6 +378,7 @@ public sealed class NativeMagicFoundationTests
             Assert.False(learnedPlan.Committed);
             Assert.Single(learnedPlan.Next!.Acquired);
             Assert.Equal("learn-a", learnedPlan.Next.Acquired[0].AcquisitionEventId);
+            Assert.Equal("character", learnedPlan.CharacterId);
             Assert.Single(learnedPlan.NextDecisions!); // existing matching decision reused, not duplicated
             Assert.Equal("stale-revision", NativeSpellAcquisition.Resolve(catalog, acquisitionContext,
                 learn with { ExpectedRevision = 6 }, acquisitionAuthority).Status);
@@ -393,9 +398,19 @@ public sealed class NativeMagicFoundationTests
                 acquisitionAuthority).Status);
             Assert.Equal("duplicate-event", NativeSpellAcquisition.Resolve(catalog, learnedContext,
                 learn with { EventId = "new-event" }, acquisitionAuthority).Status);
+            var actual = NativeSpellAcquisition.ResolveAccess(catalog, learnedContext, acquisitionAuthority);
+            var actualGrant = Assert.Single(actual.Entitlements);
+            Assert.Equal("ordinary", actualGrant.PaymentRoute);
+            Assert.Equal(opportunity.Id, actualGrant.AcquisitionOpportunity!.Id);
+            Assert.Equal("eligible", NativeSpellAccess.Evaluate(catalog,
+                actualGrant.Grant!, "spell.fixture-a").Status);
+            Assert.Equal("ineligible", NativeSpellAccess.Evaluate(catalog,
+                actualGrant.Grant!, "spell.fixture-b").Status);
             var open = NativeSpellAcquisition.ResolveAccess(catalog,
                 learnedContext with { State = learnedPlan.Next! with { OpenSpellAccess = true } }, acquisitionAuthority);
             Assert.Equal(3, open.Entitlements.Count);
+            Assert.Equal("at-will", Assert.Single(open.Entitlements,
+                e => e.Access.SpellId == "spell.fixture-cantrip").PaymentRoute);
             Assert.Empty(open.Opportunities);
             var both = NativeSpellAcquisition.ResolveAccess(catalog,
                 learnedContext with { Character = acquired with
@@ -507,6 +522,8 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal(2, Assert.Single(spend.Next!.Resources).Current);
             Assert.Equal("full:ordinary-spellcasting", spend.GrantId);
             Assert.Equal("learn-a", spend.AcquisitionEventId);
+            Assert.Equal("character", spend.CharacterId);
+            Assert.Equal(opportunity.Id, spend.AcquisitionOpportunity!.Id);
             Assert.False(spend.Committed);
             Assert.Equal(4, paid.Character.CurrentResources!["resource.spell-points"]);
             Assert.Equal("spell-ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
