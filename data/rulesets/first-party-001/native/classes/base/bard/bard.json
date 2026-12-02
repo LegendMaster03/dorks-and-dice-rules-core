@@ -2,15 +2,15 @@
   "id": "class.bard",
   "name": "Bard",
   "kind": "class",
-  "selectable": false,
+  "selectable": true,
   "definition": {
     "classType": "base",
     "levelRange": [
       1,
       20
     ],
-    "rulesStatus": "selected-for-playtest; consumer integration incomplete",
-    "description": "Produce magic through artistic expression and learned spells compatible with the methods granted by the earned Expression. Selection remains gated until consumer integration is verified.",
+    "rulesStatus": "selected-for-playtest",
+    "description": "Produce magic through artistic expression and learned spells compatible with the methods granted by the earned Expression.",
     "hitDie": {
       "number": 1,
       "faces": 8

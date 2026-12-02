@@ -54,6 +54,10 @@ public sealed class NativeBardCharacterBindingTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    private static void WithPublishedCatalog(Action<NativeCatalogSnapshot> test) =>
+        test(NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Directory.GetParent(Directory.GetParent(NativeRoot())!.FullName)!.FullName, "first-party-001")));
+
     private static NativeCharacterRequest Request(NativeCatalogSnapshot catalog, int level) => new(
         catalog.RulesetId, catalog.Fingerprint,
         new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12,
@@ -86,7 +90,7 @@ public sealed class NativeBardCharacterBindingTests
     [InlineData("artistic-expression.bard.painting", "artistic-technique.bard.quadratura", "artistic-technique.bard.futurism")]
     [InlineData(Singing, Suggestion, "artistic-technique.bard.song-of-freedom")]
     public void AllExpressionsPlanAndRestoreTwentyActualAcquisitions(string expression, string first, string second) =>
-        WithCatalog(true, catalog =>
+        WithPublishedCatalog(catalog =>
         {
             var occurrence = Guid.NewGuid();
             var character = Guid.NewGuid();
@@ -107,7 +111,7 @@ public sealed class NativeBardCharacterBindingTests
                         ["skill.listen"] = new(Proficient: true)
                     }
                 };
-                var context = new NativeBardAcquisitionContext(character, level, 1, occurrence, id, level,
+                var context = new NativeBardAcquisitionContext(character, level, 1, level == 1 ? null : occurrence, id, level,
                     primary, receipts.ToArray());
                 var expertise = level == 2 ? new Dictionary<string, string>
                 {
@@ -146,7 +150,7 @@ public sealed class NativeBardCharacterBindingTests
                 Assert.Equal(level, result.Plan!.TargetLevel);
                 Assert.Equal((long)level, result.Plan.ExpectedCharacterRevision);
                 Assert.Equal(occurrence, result.Plan.ProposedOccurrenceId);
-                Assert.Equal(occurrence, result.Plan.AdvancementOccurrenceId);
+                Assert.Equal(level == 1 ? (Guid?)null : occurrence, result.Plan.AdvancementOccurrenceId);
                 Assert.Equal(level == 1 ? 2 : 1, result.Plan.Decisions.Count);
                 var decision = Assert.Single(result.Plan.Decisions.Where(d => d.DecisionId == NativeBardAcquisition.DecisionId));
                 if (level == 1)

@@ -25,20 +25,22 @@ public sealed class NativeBardClassProgressionTests
         level == 0 ? [] : [new("class.bard", level, "bard")]);
 
     [Fact]
-    public void PublishedIncompleteClassCannotBeSelectedOrProjected()
+    public void PublishedBardIsSelectableButArtisticAcquisitionRemainsMandatory()
     {
         var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
             Directory.GetParent(Directory.GetParent(NativeRoot())!.FullName)!.FullName, "first-party-001"));
         var eligibility = new NativeAdvancementEligibility(catalog).Evaluate(new(
             catalog.RulesetId, catalog.Fingerprint, "class.bard", Request(catalog, 0)));
-        Assert.Equal("ineligible", eligibility.Status);
+        Assert.Equal("eligible", eligibility.Status);
         var input = Request(catalog, 5) with { AbilityScoresAreBaseInputs = true,
             AbilityImprovements = new Dictionary<string, string> { ["bard:4"] = "charisma,charisma" } };
         var projection = new NativeCharacterProjector(catalog).Project(input);
-        Assert.Empty(projection.FeatureIds);
-        Assert.Empty(projection.Resources);
-        Assert.Equal(16, projection.Values["ability.charisma.score"].Value);
-        Assert.Contains(projection.Issues, i => i.Code == "class-not-selectable");
+        Assert.Contains("class-feature.bard.bardic-inspiration-level-1", projection.FeatureIds);
+        Assert.Contains(projection.Resources, r => r.Id == "resource.bardic-inspiration");
+        Assert.Equal(18, projection.Values["ability.charisma.score"].Value);
+        Assert.Contains("advancement.class.bard.artistic-expression", projection.RequiredChoices);
+        Assert.DoesNotContain(projection.Issues, i => i.Code == "class-not-selectable");
+        Assert.Equal("class.bard", Assert.Single(projection.ClassDecisionTracks!).ClassId);
     }
 
     [Theory]
@@ -53,7 +55,7 @@ public sealed class NativeBardClassProgressionTests
             Directory.CreateDirectory(native);
             File.WriteAllText(Path.Combine(root, "first-party-001", "manifest.json"),
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
-            // Enable only in an isolated test catalog. The shipped definition stays gated.
+            // Isolate the progression calculation from unrelated catalog content.
             var profile = JsonNode.Parse(File.ReadAllText(Path.Combine(NativeRoot(),
                 "classes", "base", "bard", "bard.json")))!.AsObject();
             profile["selectable"] = true;
