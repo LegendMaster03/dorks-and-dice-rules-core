@@ -12,6 +12,9 @@ public sealed class NativeBardSingingTests
         public bool AuthorizesEnd(NativeBardSingingSource source, NativeSingingState state, NativeSongEnd command) => allowed;
         public bool AuthorizesCourage(NativeBardSingingSource source, NativeSingingState state, NativeSongListener listener, long time) => allowed;
         public bool AuthorizesCountersong(NativeBardSingingSource source, NativeSingingState state, NativeCountersongSave save, long turn) => allowed;
+        public bool AuthorizesCompetence(NativeBardSingingSource source, NativeSingingState state, NativeCompetenceCheck check) => allowed;
+        public bool AuthorizesSuggestion(NativeBardSingingSource source, NativeSingingState state, NativeSuggestionCommand command) => allowed;
+        public bool AuthorizesFreedomCompletion(NativeBardSingingSource source, NativeSingingState state, NativeFreedomCompletion command) => allowed;
     }
     private static NativeBardSingingSource Source(int level = 4, int current = 3) =>
         new("bard", level, new("resolved", new(1, "first-party-001", "fixture", "partial",
@@ -23,6 +26,97 @@ public sealed class NativeBardSingingTests
     private static NativeSongListener Listener(string id = "ally") => new(id, 30, true, true, true);
     private static NativeSongStart Start(NativeBardSong song) =>
         new("start", 2, song, 100, 1, true, true, []);
+
+    private static NativeBardSingingSource WithTechnique(string id, int level = 4)
+    {
+        var source = Source(level);
+        return source with { Binding = source.Binding with { TechniqueIds = [id] } };
+    }
+
+    [Fact]
+    public void CompetenceSupportsOnlyOneExactOtherListenerAndTask()
+    {
+        var source = WithTechnique(NativeBardSingingTechniques.InspireCompetenceId);
+        var cmd = Start(NativeBardSong.InspireCompetence) with
+        { Focus = new("ally", "repair"), FocusEligible = true, Listeners = [Listener()] };
+        var started = NativeBardSinging.Start(source, State(), cmd, new Authority());
+        Assert.Equal("resolved", started.Status);
+        Assert.Equal(2, started.InitiationsCurrent);
+        Assert.Equal(220L, started.State!.Active!.ExpiresAtSeconds);
+        var check = new NativeCompetenceCheck("ally", "repair", "check", 110, 1, true, true, 30, true);
+        Assert.Equal(2, NativeBardSingingTechniques.Competence(source, started.State, check, new Authority())!.Bonus);
+        Assert.Null(NativeBardSingingTechniques.Competence(source, started.State, check with { TaskId = "other" }, new Authority()));
+        Assert.Null(NativeBardSingingTechniques.Competence(source, started.State, check with { GameTimeSeconds = 220 }, new Authority()));
+        Assert.Equal("song-ineligible", NativeBardSinging.Start(Source(), State(), cmd, new Authority()).Status);
+        Assert.Equal("song-ineligible", NativeBardSinging.Start(source, State(), cmd with
+        { Focus = new("bard", "repair"), Listeners = [Listener("bard")] }, new Authority()).Status);
+        var maintenance = new NativeSongMaintenance("maintain", 3, 106, 2, true, true, true, [Listener()],
+            FocusStillEligible: true);
+        Assert.NotNull(NativeBardSinging.Maintain(source, started.State, maintenance, new Authority()).State!.Active);
+        Assert.Null(NativeBardSinging.Maintain(source, started.State, maintenance with
+            { ActionAvailable = false }, new Authority()).State!.Active);
+    }
+
+    [Fact]
+    public void SuggestionExtendsActualFascinationWithoutSpendingAgain()
+    {
+        var source = WithTechnique(NativeBardSingingTechniques.SuggestionId);
+        var listener = Listener() with { SaveEventId = "fascinate-save" };
+        var started = NativeBardSinging.Start(source, State(), Start(NativeBardSong.Fascinate) with
+            { Listeners = [listener, Listener("other") with { SaveEventId = "other-save" }] }, new Authority());
+        var cmd = new NativeSuggestionCommand("suggest", 3, 106, 2,
+            listener with { SaveEventId = "suggest-save" }, "eligible-request", true, true, true, true);
+        var result = NativeBardSingingTechniques.Suggest(source, started.State!, cmd, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Null(result.InitiationsCurrent);
+        Assert.Equal(NativeBardSong.Fascinate, result.EndedSong!.Song);
+        Assert.Equal(2, result.EndedSong.FascinatedRecipients.Count);
+        Assert.Equal(NativeBardSong.Suggestion, result.State!.Active!.Song);
+        Assert.Equal("ally", result.State.Active.Focus!.RecipientId);
+        Assert.Equal(166L, result.State.Active.ExpiresAtSeconds);
+        Assert.Equal("suggestion-ineligible", NativeBardSingingTechniques.Suggest(source, started.State!, cmd with
+            { Listener = listener with { RecipientId = "unfascinated" } }, new Authority()).Status);
+        var resisted = NativeBardSingingTechniques.Suggest(source, started.State!, cmd with
+            { Listener = cmd.Listener with { WillSaveSucceeded = true } }, new Authority());
+        Assert.Null(resisted.State!.Active);
+        Assert.Null(resisted.InitiationsCurrent);
+        var fulfilled = NativeBardSinging.Maintain(source, result.State!, new("fulfilled", 4, 112, 3,
+            true, true, false, [listener], FocusStillEligible: true, SuggestionFulfilled: true), new Authority());
+        Assert.Null(fulfilled.State!.Active);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FreedomRequiresOneMinuteAndRecordsExactEffectAttemptRegardlessOfSave(bool succeeds)
+    {
+        var source = WithTechnique(NativeBardSingingTechniques.SongOfFreedomId, 6);
+        var cmd = Start(NativeBardSong.SongOfFreedom) with
+        { Focus = new("ally", "fear-effect", "rest"), FocusEligible = true, Listeners = [Listener()] };
+        var started = NativeBardSinging.Start(source, State(), cmd, new Authority());
+        Assert.Equal("resolved", started.Status);
+        Assert.Equal(2, started.InitiationsCurrent);
+        Assert.Equal("song-ineligible", NativeBardSinging.Start(source, State(), cmd with
+            { FreedomAlreadyAttemptedThisLongRest = true }, new Authority()).Status);
+        Assert.Equal("song-ineligible", NativeBardSinging.Start(WithTechnique(NativeBardSingingTechniques.SongOfFreedomId, 5),
+            State(), cmd, new Authority()).Status);
+        var completion = new NativeFreedomCompletion("complete", 3, 160, 11,
+            Listener() with { SaveEventId = "freedom-save", WillSaveSucceeded = succeeds }, "fear-effect",
+            "rest", true, true, true, false, NativeRollMode.Advantage, succeeds);
+        Assert.Equal("performance-incomplete", NativeBardSingingTechniques.CompleteFreedom(source, started.State!,
+            completion with { GameTimeSeconds = 159 }, new Authority()).Status);
+        Assert.Equal("freedom-ineligible", NativeBardSingingTechniques.CompleteFreedom(source, started.State!,
+            completion with { EffectOccurrenceId = "another-effect" }, new Authority()).Status);
+        Assert.Equal("freedom-ineligible", NativeBardSingingTechniques.CompleteFreedom(source, started.State!,
+            completion with { SaveMode = NativeRollMode.Normal }, new Authority()).Status);
+        var result = NativeBardSingingTechniques.CompleteFreedom(source, started.State!, completion, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Null(result.State!.Active);
+        Assert.Null(result.InitiationsCurrent);
+        Assert.Equal("fear-effect", result.FreedomAttempt!.EffectOccurrenceId);
+        Assert.Equal("rest", result.FreedomAttempt.LongRestEventId);
+        Assert.Equal(succeeds, result.FreedomAttempt.EndEffect);
+    }
 
     [Fact]
     public void CourageCostsOneUseMaintainsWithoutActionAndEndsOnInterruption()

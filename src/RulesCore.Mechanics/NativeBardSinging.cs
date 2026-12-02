@@ -15,20 +15,23 @@ public sealed record NativeSongListener(string RecipientId, decimal DistanceFeet
 public sealed record NativeMaintainedSong(string InitiationEventId, NativeBardSong Song,
     long StartedAtSeconds, long? ExpiresAtSeconds, int? MaximumRounds, int RoundsPerformed,
     int? PerformanceTotal, IReadOnlyList<string> FascinatedRecipients,
-    long LastMaintainedTurn);
+    long LastMaintainedTurn, NativeSongFocus? Focus = null);
 
 public sealed record NativeSingingState(string BardId, long Revision, NativeMaintainedSong? Active);
 public sealed record NativeSongStart(string EventId, long ExpectedRevision, NativeBardSong Song,
     long GameTimeSeconds, long BardTurn, bool ActionAvailable, bool CanSing,
-    IReadOnlyList<NativeSongListener> Listeners, NativeSingingCheck? Check = null);
+    IReadOnlyList<NativeSongListener> Listeners, NativeSingingCheck? Check = null,
+    NativeSongFocus? Focus = null, bool FocusEligible = false, bool FreedomAlreadyAttemptedThisLongRest = false);
 public sealed record NativeSongMaintenance(string EventId, long ExpectedRevision,
     long GameTimeSeconds, long BardTurn, bool CanSing, bool ContinuousVocalActivity,
-    bool ActionAvailable, IReadOnlyList<NativeSongListener> Listeners, NativeSingingCheck? Check = null);
+    bool ActionAvailable, IReadOnlyList<NativeSongListener> Listeners, NativeSingingCheck? Check = null,
+    bool FocusStillEligible = false, bool SuggestionFulfilled = false);
 public sealed record NativeSongEnd(string EventId, long ExpectedRevision);
 public sealed record NativeFascinateReattempt(string RecipientId, long BlockedUntilSeconds);
 public sealed record NativeSongResult(string Status, NativeSingingState? State = null,
     int? InitiationsCurrent = null, NativeMaintainedSong? EndedSong = null,
-    IReadOnlyList<NativeFascinateReattempt>? ReattemptRestrictions = null);
+    IReadOnlyList<NativeFascinateReattempt>? ReattemptRestrictions = null,
+    NativeFreedomAttempt? FreedomAttempt = null);
 
 /// <summary>Effect owner applies the ordinary stacking rules. Loss of this
 /// song's support gives the recipient the approved next-turn residual;
@@ -55,6 +58,9 @@ public interface INativeBardSingingAuthority
     bool AuthorizesEnd(NativeBardSingingSource source, NativeSingingState state, NativeSongEnd command);
     bool AuthorizesCourage(NativeBardSingingSource source, NativeSingingState state, NativeSongListener listener, long gameTimeSeconds);
     bool AuthorizesCountersong(NativeBardSingingSource source, NativeSingingState state, NativeCountersongSave save, long bardTurn);
+    bool AuthorizesCompetence(NativeBardSingingSource source, NativeSingingState state, NativeCompetenceCheck check) => false;
+    bool AuthorizesSuggestion(NativeBardSingingSource source, NativeSingingState state, NativeSuggestionCommand command) => false;
+    bool AuthorizesFreedomCompletion(NativeBardSingingSource source, NativeSingingState state, NativeFreedomCompletion command) => false;
 }
 
 public static class NativeBardSinging
@@ -91,7 +97,8 @@ public static class NativeBardSinging
         (song.ExpiresAtSeconds is null || song.ExpiresAtSeconds > song.StartedAtSeconds) &&
         song.FascinatedRecipients is { Count: <= 20 } &&
         song.FascinatedRecipients.All(Id) &&
-        song.FascinatedRecipients.Distinct(StringComparer.Ordinal).Count() == song.FascinatedRecipients.Count;
+        song.FascinatedRecipients.Distinct(StringComparer.Ordinal).Count() == song.FascinatedRecipients.Count &&
+        NativeBardSingingTechniques.ValidFocus(song.Song, song.Focus);
 
     private static bool Listeners(IReadOnlyList<NativeSongListener>? listeners) =>
         listeners is { Count: <= 200 } && listeners.All(l => l is not null && Id(l.RecipientId) &&
@@ -128,7 +135,12 @@ public static class NativeBardSinging
             state.Active is { } prior && (command.GameTimeSeconds < prior.StartedAtSeconds ||
                 command.BardTurn < prior.LastMaintainedTurn || command.EventId == prior.InitiationEventId))
             return new("initiation-ineligible");
-        if (command.Song is not (NativeBardSong.InspireCourage or NativeBardSong.Countersong or NativeBardSong.Fascinate))
+        if (command.Song is NativeBardSong.InspireCompetence or NativeBardSong.SongOfFreedom)
+        {
+            if (!NativeBardSingingTechniques.EligibleStart(source, command)) return new("song-ineligible");
+        }
+        else if (command.Song is not (NativeBardSong.InspireCourage or NativeBardSong.Countersong or NativeBardSong.Fascinate) ||
+            command.Focus is not null || command.FocusEligible || command.FreedomAlreadyAttemptedThisLongRest)
             return new("song-unavailable");
         int? performance = null;
         if (command.Song == NativeBardSong.Countersong)
@@ -159,10 +171,15 @@ public static class NativeBardSinging
         if (spent.Status != "resolved") return new(spent.Status);
         var active = command.Song == NativeBardSong.Fascinate && recipients.Count == 0 ? null :
             new NativeMaintainedSong(command.EventId, command.Song, command.GameTimeSeconds,
-                command.Song == NativeBardSong.InspireCourage ? command.GameTimeSeconds + 60 : null,
+                command.Song switch
+                {
+                    NativeBardSong.InspireCourage or NativeBardSong.SongOfFreedom => command.GameTimeSeconds + 60,
+                    NativeBardSong.InspireCompetence => command.GameTimeSeconds + 120,
+                    _ => null
+                },
                 command.Song == NativeBardSong.Countersong ? 10 :
                     command.Song == NativeBardSong.Fascinate ? source.BardLevel : null,
-                1, performance, recipients.AsReadOnly(), command.BardTurn);
+                1, performance, recipients.AsReadOnly(), command.BardTurn, command.Focus);
         return new("resolved", state with { Revision = state.Revision + 1, Active = active },
             spent.Current, state.Active, restrictions.AsReadOnly());
     }
@@ -178,14 +195,16 @@ public static class NativeBardSinging
             command.GameTimeSeconds < active.StartedAtSeconds || command.BardTurn <= active.LastMaintainedTurn ||
             !Listeners(command.Listeners)) return new("maintenance-ineligible");
         if (!authority.AuthorizesMaintenance(source, state, command)) return new("unauthorized");
+        var requiresAction = active.Song is NativeBardSong.Countersong or NativeBardSong.Fascinate or NativeBardSong.InspireCompetence;
         if (!Source(source) || !command.CanSing || !command.ContinuousVocalActivity ||
-            active.ExpiresAtSeconds is long expiry && command.GameTimeSeconds >= expiry ||
             active.MaximumRounds is int maximum && active.RoundsPerformed >= maximum ||
-            active.Song != NativeBardSong.InspireCourage &&
-                (!command.ActionAvailable || command.BardTurn != active.LastMaintainedTurn + 1))
+            requiresAction && (!command.ActionAvailable || command.BardTurn != active.LastMaintainedTurn + 1))
             return Terminate(state);
-        if (active.Song is not (NativeBardSong.InspireCourage or NativeBardSong.Countersong or NativeBardSong.Fascinate))
-            return new("song-unavailable");
+        if (active.Focus is not null && !NativeBardSingingTechniques.EligibleMaintenance(source, active, command))
+            return Terminate(state);
+        if (active.ExpiresAtSeconds is long expiry && command.GameTimeSeconds >= expiry)
+            return active.Song == NativeBardSong.SongOfFreedom
+                ? new("freedom-completion-required") : Terminate(state);
         int? performance = null;
         if (active.Song == NativeBardSong.Countersong)
         {
@@ -217,7 +236,7 @@ public static class NativeBardSinging
         return authority.AuthorizesEnd(source, state, command) ? Terminate(state) : new("unauthorized");
     }
 
-    private static NativeSongResult Terminate(NativeSingingState state) =>
+    internal static NativeSongResult Terminate(NativeSingingState state) =>
         new("resolved", state with { Revision = state.Revision + 1, Active = null }, EndedSong: state.Active);
 
     public static NativeCourageBenefit? Courage(NativeBardSingingSource source, NativeSingingState state,
