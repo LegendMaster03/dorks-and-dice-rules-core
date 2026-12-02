@@ -21,7 +21,8 @@ public sealed record VerifiedNativeRestAuthorization(Guid CharacterId,
 public static class NativeRestEndpoints
 {
     public sealed record Request(Guid CharacterId, long CharacterRevision,
-        string RulesetId, string Fingerprint, string RestEventId);
+        string RulesetId, string Fingerprint, string RestEventId,
+        NativeRestSignedEvidence? AuthorityEvidence = null);
 
     public static void MapVerifiedRestPlanning(this RouteGroupBuilder group)
     {
