@@ -78,6 +78,7 @@ public static class NativeMechanicsEndpoints
             group.MapVerifiedLifeExperiencePlan();
             group.MapVerifiedCharacterTraining();
             group.MapVerifiedRestPlanning();
+            group.MapVerifiedMagicPlanning();
             group.MapVerifiedScopedSkillCheck();
             group.MapVerifiedOriginDirectChoices();
             group.MapVerifiedOriginCantripRest();
@@ -95,7 +96,7 @@ public static class NativeMechanicsEndpoints
             group.MapNativeDirectInnateSpellLedgerBootstrap();
         }
 
-        group.MapGet("/ruleset", (NativeCatalogStore store) =>
+        group.MapGet("/ruleset", (NativeCatalogStore store, IServiceProvider services) =>
         {
             var catalog = store.Snapshot;
             return catalog is null ? Error(503, "native_catalog_unavailable") : Results.Ok(new {
@@ -113,6 +114,8 @@ public static class NativeMechanicsEndpoints
                     nativeOriginHitPointComposition = true,
                     nativeHitDieEntitlements = "class-occurrence-pools",
                     verifiedRestPlanning = privateTunnel ? "unavailable" : "host-authority-required",
+                    verifiedMagicPlanning = !privateTunnel && services.GetService<SignedNativeMagicAuthority>() is not null
+                        ? "signed-owner-evidence-v1" : "unavailable",
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
                     originPreview = "stateless-first-party",

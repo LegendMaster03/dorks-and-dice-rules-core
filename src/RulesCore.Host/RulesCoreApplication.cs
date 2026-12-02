@@ -91,6 +91,15 @@ public static class RulesCoreApplication
                     restKey, TimeProvider.System));
         }
 
+        // Magic authority is separately provisioned from rest, Origin and life
+        // experience authority. No generic or permissive authority is registered.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["CharacterAuthority:MagicSigningKey"]))
+        {
+            var magicKey = SignedNativeMagicAuthority.DecodeKey(
+                builder.Configuration["CharacterAuthority:MagicSigningKey"]!);
+            builder.Services.AddSingleton(new SignedNativeMagicAuthority(magicKey, TimeProvider.System));
+        }
+
         // Integration tests may replace HTTP transport after host service registration.
         configureServices?.Invoke(builder.Services);
         var app = builder.Build();
