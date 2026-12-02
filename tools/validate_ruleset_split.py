@@ -6,6 +6,7 @@ promotions will legitimately change content while preserving stable IDs.
 """
 import argparse
 from collections import defaultdict
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -226,6 +227,25 @@ def check_migration_shas():
     return errors, len(files)
 
 
+@lru_cache(maxsize=1)
+def selected_srd_spell_references():
+    """Exactly one published reference per spell ID; newer SRD wins."""
+    selected = {}
+    for package, release in (("dnd-5e", "srd-5.1"), ("dnd-5-5e", "srd-5.2.1")):
+        edition = {}
+        for path in sorted((REPO / "data/rulesets" / package / "native/spells").glob("spells-*.json")):
+            for row in read_json(path):
+                if (row.get("kind") != "spell" or row["id"] in edition or
+                        row.get("source", {}).get("release") != release or
+                        row["source"].get("license") != "CC-BY-4.0"):
+                    raise ValueError(f"Invalid SRD spell reference: {path}: {row.get('id')}")
+                # Page catalog IDs belong to the source package; retain
+                # source URL, license, attribution and page numbers.
+                edition[row["id"]] = {k: v for k, v in row.items() if k != "catalogReferences"}
+        selected.update(edition)
+    return selected
+
+
 def matches_preserved_working_evidence(native_record, working_record, working_path):
     """Accept only a documented source mirror, never an effective working rule.
 
@@ -242,6 +262,15 @@ def matches_preserved_working_evidence(native_record, working_record, working_pa
             "id": working_record.get("id"), "name": working_record.get("name"),
             "kind": "monsterFamily", "memberIds": working_record.get("memberIds"),
         }
+
+    # Owner-authorized playtest publication is a narrowly scoped, exact
+    # source-copy exception. It does not approve arbitrary reconciled rules
+    # or allow a working candidate to become an operative definition.
+    if (native_record.get("kind") == "spell" and
+            working_path.is_relative_to(WORKING / "spells") and
+            (REPO / "docs/rewrite/srd-spell-playtest-publication-20261201.md").is_file() and
+            native_record == selected_srd_spell_references().get(native_record["id"])):
+        return True
 
     source_status = working_record.get("baselineStatus")
     has_source_candidates = ("candidateDefinitions" in working_record or

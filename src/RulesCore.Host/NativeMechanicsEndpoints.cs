@@ -142,8 +142,8 @@ public static class NativeMechanicsEndpoints
             });
         });
 
-        // Native-only option identities for Character Sheet's builder. Titles only:
-        // no raw rule definitions, source bodies, or user-private homebrew.
+        // Native-only option identities and bounded presentation facets for
+        // Character Sheet. No raw definitions, source bodies or private homebrew.
         group.MapGet("/catalog/options", (HttpRequest request, NativeCatalogStore store) =>
         {
             var snapshot = store.Snapshot;
@@ -177,6 +177,7 @@ public static class NativeMechanicsEndpoints
                 options = page.Items.Select(item => new {
                     id = item.Id, name = item.Name, kind = item.Category,
                     lifeExperience = LifeExperienceOption(item),
+                    spellPresentation = SpellOption(item),
                     hitDieFaces = ClassHitDieFaces(item.Category, item.Definition),
                     parentClass = item.Category == "subclass" &&
                         item.Definition.TryGetProperty("parentClass", out var parentClass) &&
@@ -498,6 +499,87 @@ public static class NativeMechanicsEndpoints
             return result.Status is "resolved" ? Results.Ok(result)
                 : Results.Json(result, statusCode: 422);
         });
+    }
+
+    private sealed record SpellOptionSummary(int? Level, string? School, string? CastingTime,
+        string? Range, string? Components, string? Duration, string? SourceRelease,
+        bool? Ritual, bool? Concentration, string? SourceUrl, string? SourceAttribution, string? SourceLicense,
+        string[]? AttackKinds, string[]? SavingThrowAbilities, string[]? DamageTypes);
+
+    // Reference facts only. A catalog match is neither a learned spell nor
+    // an executable cast; no attack, DC, cost, upcast or eligibility is inferred.
+    private static SpellOptionSummary? SpellOption(NativeRuleEntity entity)
+    {
+        if (entity.Category != "spell") return null;
+        var definition = entity.Definition;
+        static string? Text(JsonElement value, string key, int limit = 240) =>
+            value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var field) &&
+            field.ValueKind == JsonValueKind.String &&
+            field.GetString() is { Length: > 0 } text && text.Length <= limit &&
+            !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
+        static bool? Flag(JsonElement value, string key) =>
+            value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var field) &&
+            field.ValueKind is JsonValueKind.True or JsonValueKind.False ? field.GetBoolean() : null;
+
+        // These arrays are explicitly authored classification tags, never
+        // parsed from prose or promoted to a character-specific calculation.
+        // Reject malformed collections instead of emitting partial meaning.
+        static string[]? Tags(JsonElement value, string key, Func<string, string?> normalize)
+        {
+            if (!value.TryGetProperty(key, out var field) || field.ValueKind != JsonValueKind.Array ||
+                field.GetArrayLength() is < 1 or > 12) return null;
+            var result = new List<string>();
+            foreach (var entry in field.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.String ||
+                    entry.GetString() is not { Length: > 0 and <= 64 } raw ||
+                    normalize(raw) is not { } tag) return null;
+                if (!result.Contains(tag, StringComparer.Ordinal)) result.Add(tag);
+            }
+            return result.ToArray();
+        }
+
+        int? level = definition.TryGetProperty("level", out var rawLevel) &&
+            rawLevel.ValueKind == JsonValueKind.Number && rawLevel.TryGetInt32(out var n) &&
+            n is >= 0 and <= 100 ? n : null;
+        definition.TryGetProperty("header", out var header);
+        definition.TryGetProperty("source", out var source);
+        definition.TryGetProperty("meta", out var meta);
+        var release = Text(source, "release", 80);
+        var school = Text(definition, "school", 80);
+        // The imported SRD records encode school names as one-letter source
+        // abbreviations. Expand only in that known reference format.
+        if (release is "srd-5.1" or "srd-5.2.1")
+            school = school switch
+            {
+                "A" => "Abjuration", "C" => "Conjuration", "D" => "Divination",
+                "E" => "Enchantment", "V" => "Evocation", "I" => "Illusion",
+                "N" => "Necromancy", "T" => "Transmutation", _ => school
+            };
+        var url = Text(source, "url", 1000);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var sourceUri) ||
+            sourceUri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(sourceUri.UserInfo))
+            url = null;
+        return new(level, school,
+            Text(header, "Casting Time") ?? Text(definition, "castingTime"),
+            Text(header, "Range") ?? Text(definition, "range"),
+            Text(header, "Components") ?? Text(definition, "components"),
+            Text(header, "Duration") ?? Text(definition, "duration"),
+            release, Flag(meta, "ritual") ?? Flag(definition, "ritual"),
+            Flag(definition, "concentration"), url, Text(source, "attribution", 1000),
+            Text(source, "license", 80),
+            Tags(definition, "spellAttack", value => value switch
+            {
+                "M" or "melee" => "melee",
+                "R" or "ranged" => "ranged",
+                _ => null
+            }),
+            Tags(definition, "savingThrow", value => value is "strength" or "dexterity" or
+                "constitution" or "intelligence" or "wisdom" or "charisma" ? value : null),
+            Tags(definition, "damageInflict", value =>
+                value.Any(char.IsAsciiLetterLower) &&
+                value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or ' ') &&
+                value.Trim() == value ? value : null));
     }
 
     private sealed record LifeExperienceOptionSummary(string? ParentId, bool Selectable, string? Description);

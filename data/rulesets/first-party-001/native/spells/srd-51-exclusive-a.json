@@ -1,0 +1,133 @@
+[
+  {
+    "id": "spell.branding-smite",
+    "kind": "spell",
+    "name": "Branding Smite",
+    "level": 2,
+    "school": "V",
+    "officialTextLayout": "Branding Smite\n2nd---level evocation\nCasting Time: 1 bonus action\nRange: Self\nComponents: V\nDuration: Concentration, up to 1 minute\nThe next time you hit a creature with a weapon\nattack before this spell ends, the weapon gleams\nwith astral radiance as you strike. The attack deals\nan extra 2d6 radiant damage to the target, which\nbecomes visible if it's invisible, and the target sheds\ndim light in a 5---foot radius and can't become\ninvisible until the spell ends.\n  At Higher Levels. When you cast this spell using a\nspell slot of 3rd level or higher, the extra damage\nincreases by 1d6 for each slot level above 2nd.",
+    "header": {
+      "Casting Time": "1 bonus action",
+      "Range": "Self",
+      "Components": "V",
+      "Duration": "Concentration, up to 1 minute"
+    },
+    "source": {
+      "release": "srd-5.1",
+      "url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf",
+      "pages": [
+        123
+      ],
+      "license": "CC-BY-4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode."
+    },
+    "time": [
+      {
+        "number": 1,
+        "unit": "bonus"
+      }
+    ],
+    "range": {
+      "type": "point",
+      "distance": {
+        "type": "self"
+      }
+    },
+    "components": {
+      "v": true
+    },
+    "duration": [
+      {
+        "type": "timed",
+        "duration": {
+          "type": "minute",
+          "amount": 1
+        },
+        "concentration": true
+      }
+    ],
+    "entries": [
+      "The next time you hit a creature with a weapon attack before this spell ends, the weapon gleams with astral radiance as you strike. The attack deals an extra {@damage 2d6} radiant damage to the target, which becomes visible if it's {@condition invisible}, and the target sheds dim light in a 5-foot radius and can't become {@condition invisible} until the spell ends."
+    ],
+    "entriesHigherLevel": [
+      {
+        "type": "entries",
+        "name": "At Higher Levels",
+        "entries": [
+          "When you cast this spell using a spell slot of 3rd level or higher, the extra damage increases by {@scaledamage 2d6|2-9|1d6} for each slot level above 2nd."
+        ]
+      }
+    ],
+    "damageInflict": [
+      "radiant"
+    ],
+    "miscTags": [
+      "AAD",
+      "LGT"
+    ]
+  },
+  {
+    "id": "spell.feeblemind",
+    "kind": "spell",
+    "name": "Feeblemind",
+    "level": 8,
+    "school": "E",
+    "officialTextLayout": "Feeblemind\n8th---level enchantment\nCasting Time: 1 action\nRange: 150 feet\nComponents: V, S, M (a handful of clay, crystal, glass,\n  or mineral spheres)\nDuration: Instantaneous\nYou blast the mind of a creature that you can see\nwithin range, attempting to shatter its intellect and\npersonality. The target takes 4d6 psychic damage\nand must make an Intelligence saving throw.\n  On a failed save, the creature’s Intelligence and\nCharisma scores become 1. The creature can’t cast\nspells, activate magic items, understand language, or\ncommunicate in any intelligible way. The creature\ncan, however, identify its friends, follow them, and\neven protect them.\n  At the end of every 30 days, the creature can\nrepeat its saving throw against this spell. If it\nsucceeds on its saving throw, the spell ends.\n  The spell can also be ended by greater restoration,\nheal, or wish.",
+    "header": {
+      "Casting Time": "1 action",
+      "Range": "150 feet",
+      "Components": "V, S, M (a handful of clay, crystal, glass,",
+      "Duration": "Instantaneous"
+    },
+    "source": {
+      "release": "srd-5.1",
+      "url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf",
+      "pages": [
+        142
+      ],
+      "license": "CC-BY-4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode."
+    },
+    "time": [
+      {
+        "number": 1,
+        "unit": "action"
+      }
+    ],
+    "range": {
+      "type": "point",
+      "distance": {
+        "type": "feet",
+        "amount": 150
+      }
+    },
+    "components": {
+      "v": true,
+      "s": true,
+      "m": "a handful of clay, crystal, glass, or mineral spheres"
+    },
+    "duration": [
+      {
+        "type": "instant"
+      }
+    ],
+    "entries": [
+      "You blast the mind of a creature that you can see within range, attempting to shatter its intellect and personality. The target takes {@damage 4d6} psychic damage and must make an Intelligence saving throw.",
+      "On a failed save, the creature's Intelligence and Charisma scores become 1. The creature can't cast spells, activate magic items, understand language, or communicate in any intelligible way. The creature can, however, identify its friends, follow them, and even protect them.",
+      "At the end of every 30 days, the creature can repeat its saving throw against this spell. If it succeeds on its saving throw, the spell ends.",
+      "The spell can also be ended by {@spell greater restoration}, {@spell heal}, or {@spell wish}."
+    ],
+    "damageInflict": [
+      "psychic"
+    ],
+    "savingThrow": [
+      "intelligence"
+    ],
+    "miscTags": [
+      "SGT"
+    ],
+    "areaTags": [
+      "ST"
+    ]
+  }
+]
