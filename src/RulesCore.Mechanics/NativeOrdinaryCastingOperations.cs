@@ -18,7 +18,8 @@ public sealed record NativeOrdinaryCastingContext(string OwnerId, long Revision,
     NativeVerifiedSpellState? SpellState = null,
     NativeCharacterRequest? PriorCharacter = null,
     IReadOnlyList<string>? AcceptedEventIds = null,
-    string? CharacterId = null);
+    string? CharacterId = null,
+    NativeVerifiedSpellState? NextSpellState = null);
 
 /// <summary>One exact verified operation. No amount, maximum, caster level,
 /// effective-tier override or source grant supplied by this command.</summary>
@@ -80,7 +81,7 @@ public static class NativeOrdinaryCastingOperations
             (context.Profile is { } selected && !Enum.IsDefined(selected)))
             return Fail("invalid-input", "Invalid casting owner, operation or content identity.");
         if (command.Operation != NativeOrdinaryCastingOperation.Advance &&
-            (context.NextCharacter is not null || command.AdvancementBalancePolicy is not null))
+            (context.NextCharacter is not null || context.NextSpellState is not null || command.AdvancementBalancePolicy is not null))
             return Fail("invalid-input", "Advancement evidence belongs only to advancement.");
         if (command.Operation != NativeOrdinaryCastingOperation.Initialize && context.PriorCharacter is not null)
             return Fail("invalid-input", "PriorCharacter belongs only to first-entitlement initialization.");
@@ -236,13 +237,22 @@ public static class NativeOrdinaryCastingOperations
         var transition = NativeOrdinaryCastingAdvancement.Project(before, schedule.EffectiveLevel, policy);
         if (transition.Status != "resolved")
             return Fail(transition.Status, transition.Reason ?? "Advancement balance transition failed.");
-        // A separate verified spell state is required to advertise acquisition
-        // opportunities; resource progression alone does not issue them.
+        // Verify both snapshots: a stale acquisition must not become valid
+        // merely because a later level happens to authorize the spell.
         IReadOnlyList<NativeSpellAcquisitionOpportunity>? nextOpportunities = null;
+        if (context.NextSpellState is not null && context.SpellState is null)
+            return Fail("advancement-unresolved", "Next spell state requires exact prior verified state.");
         if (context.SpellState is { } spellState)
         {
+            var priorAccess = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
+                new(context.OwnerId, context.Revision, input, spellState, context.CharacterId));
+            if (priorAccess.Status != "resolved")
+                return Fail("advancement-unresolved", priorAccess.Reason ?? "Prior acquired repertoire is unresolved.");
+            var nextState = context.NextSpellState ?? spellState;
+            if (!PreservesSpellState(spellState, nextState))
+                return Fail("advancement-invalid", "Advancement cannot replace spell decisions or receipt history.");
             var nextAccess = NativeSpellAcquisition.EvaluateVerifiedState(catalog,
-                new(context.OwnerId, context.Revision, nextInput, spellState, context.CharacterId));
+                new(context.OwnerId, context.Revision, nextInput, nextState, context.CharacterId));
             if (nextAccess.Status != "resolved")
                 return Fail("advancement-unresolved", nextAccess.Reason ?? "Next acquired repertoire is unresolved.");
             nextOpportunities = nextAccess.Opportunities;
@@ -251,6 +261,20 @@ public static class NativeOrdinaryCastingOperations
             OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
             Fingerprint: catalog.Fingerprint, Operation: command.Operation,
             NextAcquisitionOpportunities: nextOpportunities, CharacterId: context.CharacterId);
+    }
+
+    // New independently verified source occurrences may be earned as part of
+    // advancement. This operation never acquires/removes spells, consumes
+    // opportunities, switches campaign policy or discards event evidence.
+    private static bool PreservesSpellState(NativeVerifiedSpellState before, NativeVerifiedSpellState after)
+    {
+        if (after.Acquired is null || after.ConsumedOpportunityIds is null || after.AcceptedEventIds is null ||
+            before.OpenSpellAccess != after.OpenSpellAccess ||
+            !before.Acquired.SequenceEqual(after.Acquired) ||
+            !before.ConsumedOpportunityIds.SequenceEqual(after.ConsumedOpportunityIds) ||
+            !before.AcceptedEventIds.SequenceEqual(after.AcceptedEventIds))
+            return false;
+        return (before.AdditionalGrants ?? []).All(g => (after.AdditionalGrants ?? []).Contains(g));
     }
 
     private static bool SameBalances(IReadOnlyDictionary<string, int>? a,
