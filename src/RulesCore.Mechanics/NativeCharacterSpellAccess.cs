@@ -32,7 +32,14 @@ public static class NativeCharacterSpellAccess
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(request);
-        var character = new NativeCharacterProjector(catalog).Project(request);
+        return FromProjection(catalog, request,
+            new NativeCharacterProjector(catalog).Project(request), origin);
+    }
+
+    internal static NativeCharacterSpellAccessPreview FromProjection(
+        NativeCatalogSnapshot catalog, NativeCharacterRequest request,
+        NativeCharacterProjection character, NativeOriginConstructionResult? origin)
+    {
         var classes = new List<NativeClassSpellAccessPreview>();
         var fixedSpells = new List<NativeSpellAccessResult>();
         var innate = new List<NativeInnateSpellAccessPreview>();
@@ -42,10 +49,11 @@ public static class NativeCharacterSpellAccess
                 classes.ToArray(), fixedSpells.ToArray(), innate.ToArray(),
                 reasons.Distinct(StringComparer.Ordinal).ToArray());
 
-        if (character.Status == "invalid" ||
+        if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
+            character.Status == "invalid" ||
             character.RulesetId != catalog.RulesetId || character.Fingerprint != catalog.Fingerprint ||
             !character.Values.TryGetValue("advancement.total-level", out var level) ||
-            level.Status != "resolved" || level.Value is not > 0)
+            level.Status != "resolved" || level.Value is not >= 0)
         {
             reasons.Add("character-advancement-unresolved");
             return Finish("unresolved");
