@@ -221,6 +221,82 @@ public sealed class NativeMagicFoundationTests
             NativeOrdinaryCastingProfile.SpellSlots, saved, null, NativeRecoveryEvent.ShortRest).Mutations);
     }
 
+    [Fact]
+    public void CharacterOrdinaryProgressionReadsCanonicalContributionAndSingleClassSchedule()
+    {
+        // An isolated catalog fixture, not a playable class or a caller-defined
+        // contribution. The production catalog currently has no standard caster.
+        var root = Path.Combine(Path.GetTempPath(), "native-magic-fixture-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var package = Path.Combine(root, "first-party-001");
+            var native = Path.Combine(package, "native");
+            Directory.CreateDirectory(native);
+            File.WriteAllText(Path.Combine(package, "manifest.json"), """
+                {"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,
+                 "nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}
+                """);
+            File.WriteAllText(Path.Combine(native, "class-fixtures.json"), """
+                [
+                  {"id":"class.full-fixture","name":"Full fixture","kind":"class",
+                   "definition":{"standardCastingContribution":"full","progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]},
+                     {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3]},
+                     {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[4,2]}]}},
+                  {"id":"class.half-fixture","name":"Half fixture","kind":"class",
+                   "definition":{"standardCastingContribution":"half-down","progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[]},
+                     {"level":2,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]},
+                     {"level":3,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[3],
+                      "standardCastingEffectiveLevel":2}]}},
+                  {"id":"class.other-fixture","name":"Other fixture","kind":"class",
+                   "definition":{"standardCastingContribution":"none","progression":[
+                     {"level":1,"proficiencyBonus":2,"featureGrants":[]}]}},
+                  {"id":"class.unknown-fixture","name":"Unknown fixture","kind":"class",
+                   "definition":{"progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[]}]}},
+                  {"id":"class.gated-fixture","name":"Gated fixture","kind":"class",
+                   "definition":{"rulesStatus":"implementation-gated","standardCastingContribution":"full",
+                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[],"spellSlotsBySpellLevel":[2]}]}}
+                ]
+                """);
+            var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            NativeCharacterRequest Request(params NativeAdvancement[] tracks) => new(
+                catalog.RulesetId, catalog.Fingerprint, new Dictionary<string, int>
+                {
+                    ["strength"] = 10, ["dexterity"] = 10, ["constitution"] = 10,
+                    ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10
+                }, tracks, CurrentResources: new Dictionary<string, int>
+                { [NativeOrdinaryCastingResourceProjection.PointsId] = 4 });
+
+            var single = NativeCharacterOrdinaryCasting.Project(catalog,
+                Request(new("class.half-fixture", 3, "half"), new("class.other-fixture", 1, "other")),
+                NativeOrdinaryCastingProfile.SpellPoints, 0);
+            Assert.Equal("resolved", single.Status);
+            Assert.Equal(2, single.EffectiveLevel);
+            Assert.Equal(6, Assert.Single(single.Ordinary!.Resources).Maximum);
+            var multi = NativeCharacterOrdinaryCasting.Project(catalog,
+                Request(new("class.full-fixture", 3, "full"), new("class.half-fixture", 3, "half")),
+                NativeOrdinaryCastingProfile.SpellPoints, 0);
+            Assert.Equal("resolved", multi.Status);
+            Assert.Equal(4, multi.EffectiveLevel);
+            Assert.Equal(17, Assert.Single(multi.Ordinary!.Resources).Maximum);
+            Assert.Equal("ordinary-casting-profile-unselected", NativeCharacterOrdinaryCasting.Project(catalog,
+                Request(new("class.full-fixture", 3, "full")), null).Reason);
+            Assert.Equal("standard-casting-contribution-unresolved:class.unknown-fixture",
+                NativeCharacterOrdinaryCasting.Project(catalog,
+                    Request(new("class.unknown-fixture", 1, "unknown")),
+                    NativeOrdinaryCastingProfile.SpellPoints, 0).Reason);
+            Assert.Equal("casting-class-not-active:class.gated-fixture",
+                NativeCharacterOrdinaryCasting.Project(catalog,
+                    Request(new("class.gated-fixture", 1, "gated")),
+                    NativeOrdinaryCastingProfile.SpellPoints, 0).Reason);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static bool Compatible(NativeSpellFacts facts, NativeCastingMethod method) =>
         NativeSpellCompatibility.Evaluate(facts, method).Status == "compatible";
 }
