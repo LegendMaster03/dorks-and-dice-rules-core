@@ -2,20 +2,26 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-public enum NativeOrdinaryCastingOperation { Initialize, ExpendCompletedSpell }
+public enum NativeOrdinaryCastingOperation { Initialize, ExpendCompletedSpell, Advance }
+
+// Neither policy is implied by a level change. The owning authority must
+// establish the selected rule; null means unresolved.
+public enum NativeOrdinaryAdvancementBalancePolicy { PreserveRemaining, PreserveExpenditure }
 
 /// <summary>The owning authority reconstructs this context from the owned
 /// character, current catalog and exact persisted revision. HasManagedState is
 /// verified independently, not inferred from absence of a projected balance.</summary>
 public sealed record NativeOrdinaryCastingContext(string OwnerId, long Revision,
     NativeCharacterRequest Character, bool HasManagedState,
-    NativeOrdinaryCastingProfile? Profile, int? HighTierMask);
+    NativeOrdinaryCastingProfile? Profile, int? HighTierMask,
+    NativeCharacterRequest? NextCharacter = null);
 
 /// <summary>One exact verified operation. No amount, maximum, caster level,
 /// effective-tier override or source grant supplied by this command.</summary>
 public sealed record NativeOrdinaryCastingCommand(string EventId, long ExpectedRevision,
     NativeOrdinaryCastingOperation Operation, string? OccurrenceId = null,
-    string? SpellId = null, NativeCastingMethod? Method = null, int? ActualTier = null);
+    string? SpellId = null, NativeCastingMethod? Method = null, int? ActualTier = null,
+    NativeOrdinaryAdvancementBalancePolicy? AdvancementBalancePolicy = null);
 
 /// <summary>The producer must verify ownership, revision, non-replay, current
 /// progression and selected policy. Initialization requires an actual approved
@@ -64,6 +70,9 @@ public static class NativeOrdinaryCastingOperations
             context.Character.Fingerprint != catalog.Fingerprint ||
             (context.Profile is { } selected && !Enum.IsDefined(selected)))
             return Fail("invalid-input", "Invalid casting owner, operation or content identity.");
+        if (command.Operation != NativeOrdinaryCastingOperation.Advance &&
+            (context.NextCharacter is not null || command.AdvancementBalancePolicy is not null))
+            return Fail("invalid-input", "Advancement evidence belongs only to advancement.");
         if (command.ExpectedRevision != context.Revision)
             return Fail("stale-revision", "Character revision changed.");
 
@@ -74,6 +83,8 @@ public static class NativeOrdinaryCastingOperations
 
         var input = context.Character;
         var character = new NativeCharacterProjector(catalog).Project(input);
+        if (command.Operation == NativeOrdinaryCastingOperation.Advance)
+            return Advance(catalog, context, command, character);
         if (command.Operation == NativeOrdinaryCastingOperation.Initialize)
         {
             if (context.HasManagedState || context.HighTierMask is not null ||
@@ -147,5 +158,73 @@ public static class NativeOrdinaryCastingOperations
         return new("resolved", command.EventId, context.Revision, before, after, spend,
             grants[0].GrantId, OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
             Fingerprint: catalog.Fingerprint, Operation: command.Operation);
+    }
+    private static NativeOrdinaryCastingOperationResult Advance(NativeCatalogSnapshot catalog,
+        NativeOrdinaryCastingContext context, NativeOrdinaryCastingCommand command,
+        NativeCharacterProjection character)
+    {
+        NativeOrdinaryCastingOperationResult Fail(string status, string reason) =>
+            new(status, Reason: reason);
+        if (!context.HasManagedState || context.Profile is not { } profile ||
+            context.NextCharacter is not { } nextInput ||
+            !Id(command.OccurrenceId) || command.SpellId is not null ||
+            command.Method is not null || command.ActualTier is not null ||
+            nextInput.RulesetId != catalog.RulesetId || nextInput.Fingerprint != catalog.Fingerprint)
+            return Fail("advancement-unresolved", "Exact prior and next advancement evidence is required.");
+        if (command.AdvancementBalancePolicy is not { } policy || !Enum.IsDefined(policy))
+            return Fail("policy-unresolved", "No authorized advancement balance policy.");
+        var input = context.Character;
+        if (!IsOneAdvancement(input.Advancements, nextInput.Advancements, command.OccurrenceId!))
+            return Fail("advancement-invalid", "Only one earned class level or new level-one occurrence is supported.");
+        // Advancement is not a resource mutation supplied by the caller. The
+        // next input must preserve prior saved resources and selections; other
+        // character transitions are independently verified by the host.
+        if (!SameBalances(input.CurrentResources, nextInput.CurrentResources) ||
+            !(input.LearnedSpellSelections ?? []).SequenceEqual(nextInput.LearnedSpellSelections ?? []))
+            return Fail("advancement-invalid", "Prior resources and spell decisions must be preserved.");
+        var previous = NativeCharacterOrdinaryCasting.FromProjection(catalog, input, character,
+            profile, context.HighTierMask);
+        if (previous is not { Status: "resolved", EffectiveLevel: > 0, Ordinary: { } before })
+            return Fail("advancement-unresolved", previous.Reason ?? "Prior ordinary state is unresolved.");
+        var independent = (input.CurrentResources ?? new Dictionary<string, int>())
+            .Where(x => !Ordinary(x.Key)).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+        var nextProjection = NativeCharacterOrdinaryCasting.Project(catalog,
+            nextInput with { CurrentResources = independent }, profile, null);
+        if (nextProjection is not { Ordinary: { Status: "unresolved",
+                Reason: "ordinary-resource-state-incomplete" } schedule } ||
+            schedule.EffectiveLevel < before.EffectiveLevel)
+            return Fail("advancement-unresolved", nextProjection.Reason ?? "Next schedule is unsupported.");
+        var transition = NativeOrdinaryCastingAdvancement.Project(before, schedule.EffectiveLevel, policy);
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Advancement balance transition failed.");
+        return new("resolved", command.EventId, context.Revision, before, transition,
+            OwnerId: context.OwnerId, RulesetId: catalog.RulesetId,
+            Fingerprint: catalog.Fingerprint, Operation: command.Operation);
+    }
+
+    private static bool SameBalances(IReadOnlyDictionary<string, int>? a,
+        IReadOnlyDictionary<string, int>? b)
+    {
+        if (a is null || b is null) return a is null && b is null;
+        return a.Count == b.Count && a.All(x => b.TryGetValue(x.Key, out int value) && value == x.Value);
+    }
+
+    private static bool IsOneAdvancement(IReadOnlyList<NativeAdvancement> before,
+        IReadOnlyList<NativeAdvancement> after, string occurrence)
+    {
+        if (before is null || after is null ||
+            before.Any(x => x is null || !Id(x.OccurrenceId) || x.Level is < 1 or > 20) ||
+            after.Any(x => x is null || !Id(x.OccurrenceId) || x.Level is < 1 or > 20) ||
+            before.Select(x => x.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != before.Count ||
+            after.Select(x => x.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != after.Count)
+            return false;
+        var old = before.SingleOrDefault(x => x.OccurrenceId == occurrence);
+        var next = after.SingleOrDefault(x => x.OccurrenceId == occurrence);
+        if (next is null || (old is null
+                ? next.Level != 1 || after.Count != before.Count + 1
+                : next.ClassId != old.ClassId || next.Level != old.Level + 1 || after.Count != before.Count))
+            return false;
+        return before.Where(x => x.OccurrenceId != occurrence)
+            .SequenceEqual(after.Where(x => x.OccurrenceId != occurrence));
     }
 }
