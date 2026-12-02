@@ -78,8 +78,10 @@ public interface INativeCastingAuthority
     NativeCastingEvidence? Load(NativeCastingRequest request);
 }
 
-/// <summary>Delivery input only. Owner must commit the enclosing transaction
-/// before handing this to effect resolution. It asserts no attack/save outcome.</summary>
+/// <summary>Staged delivery input only. Resolve applicable effects and
+/// maintenance before the enclosing atomic commit. The owner must independently
+/// verify the completed procedure; this detached handoff asserts neither a
+/// committed event nor an attack/save outcome. No post-payment delivery default.</summary>
 public sealed record NativeCompletedCast(NativeCastingContext Context, long ExpectedRevision);
 public sealed record NativeCastingTransition(string Status, string? Reason = null,
     NativeCastingContext? Context = null, NativeCastingEvent? NextEvent = null,
