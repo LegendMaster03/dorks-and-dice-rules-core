@@ -73,6 +73,11 @@ public interface INativeRecipeCookingEvidence
         string checkpoint) => null;
     bool? IsPreparationProduct(NativeCraftingScope scope, NativeCraftingRecipeProductDefinition product) => null;
     NativeCraftingMaterialFacts? MaterialFacts(NativeCraftingScope scope, NativeCraftingMaterialAllocation allocation);
+
+    // Optional trusted feature extension, selected before preparation and
+    // independently bound to the exact qualified cook, recipe and holding.
+    // For staged recipes the host must retain that selection across stages.
+    NativeBardCulinaryRecipeExtension? CulinaryExploration(NativeCraftingScope scope) => null;
 }
 
 /// <summary>Ordinary and magical meal production. One shared
@@ -230,6 +235,18 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
 
         var qualification = QualifyMeal(scope, authored, products[0], out var magic);
         if (qualification is not null) return qualification;
+        var extension = _evidence.CulinaryExploration(scope);
+        if (extension is not null)
+        {
+            var cooks = scope.ParticipantsForRole("cook");
+            if (cooks.Count != 1 || !NativeBardCulinaryExploration.Valid(extension,
+                cooks[0].CharacterId, scope.Recipe!.Reference, scope.Catalog.Fingerprint) ||
+                requirements!.Any(r => r.Id == extension.Requirement.Id) ||
+                allocations!.Any(a => a.UseId == extension.Allocation.UseId))
+                return Stop("culinary-exploration-unresolved");
+            requirements = [.. requirements!, extension.Requirement];
+            allocations = [.. allocations!, extension.Allocation];
+        }
         var materials = NativeCraftingRecipeMaterials.Plan(scope, requirements!, allocations,
             allocation => _evidence.MaterialFacts(scope, allocation),
             binding => _evidence.ValidateMaterialQuirks(scope, binding),
@@ -284,6 +301,25 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
         var projected = BuildCookingProducts(scope, materials, products, _ => batchId);
         if (projected is null) return Stop("cooking-property-unresolved");
         var product = projected[products[0].Id];
+        // Validate the additional ordinary property against the original
+        // product before resolving quirks. It cannot qualify its own boon
+        // or alter the ordinary recipe's generated allowance.
+        NativeCraftingProduct? extended = null;
+        if (extension is not null)
+        {
+            var source = materials.Materials.SingleOrDefault(m => m.Allocation.UseId == extension.Allocation.UseId);
+            if (source is null || source.Definition != extension.Ingredient ||
+                source.Definition.DefinitionId.StartsWith("item.crafting-essence.", StringComparison.Ordinal))
+                return Stop("culinary-exploration-ingredient-unresolved");
+            var derived = NativeCookingProduction.DeriveProperties(materials,
+                [new(extension.Allocation.UseId, extension.SourcePropertyId, products[0].Id,
+                    extension.DestinationPropertyId, extension.PropertyDefinition)], projected,
+                (binding, property) => _evidence.MaterialPropertyApplicable(scope, binding, property, null),
+                (binding, property, target) => _evidence.MealPropertyApplicable(scope, binding, property, products[0]),
+                (property, target) => _evidence.MealDerivedPropertyApplicable(scope, property, target));
+            if (derived is null) return Stop("culinary-exploration-property-unresolved");
+            extended = derived[products[0].Id];
+        }
         NativeRecipeCookingQuirkConfiguration configuration;
         if (authored.Values.TryGetValue("quirkPool", out var poolValue))
         {
@@ -327,6 +363,20 @@ public sealed partial class NativeRecipeCookingProcedure(INativeRecipeCookingEvi
                 return Stop("cooking-final-derived-property-unresolved");
         }
         product = resolved.Product with { Properties = [.. resolved.Product.Properties, .. individual] };
+        if (extension is not null && extended is not null &&
+            NativeBardCulinaryExploration.Successful(outcome))
+        {
+            var property = extended.Properties.Single(p => p.PropertyId == extension.DestinationPropertyId);
+            var candidate = product with { Properties = [.. product.Properties, property] };
+            // A failed bonus does not undo the ordinary outcome or ingredient
+            // consumption. Post-quirk applicability remains authoritative.
+            if (NativeCookingProduction.ValidFinalMeal(candidate) &&
+                !product.Properties.Concat(product.Quirks.SelectMany(q => q.Properties))
+                    .Any(p => p.SourceOccurrenceId == property.SourceOccurrenceId && p.Definition == property.Definition) &&
+                NativeCookingProduction.DerivedPropertyApplicable(candidate, property.PropertyId,
+                    (p, destination) => _evidence.MealDerivedPropertyApplicable(scope, p, destination)))
+                product = candidate;
+        }
         if (!NativeCookingProduction.ValidFinalMeal(product))
             return Stop("cooking-batch-projection-unresolved");
         return new(NativeCraftingPlanStatus.Resolved, "meal-produced", materials.Resources,

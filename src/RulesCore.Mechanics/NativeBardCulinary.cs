@@ -79,11 +79,11 @@ public static class NativeBardCulinary
     private const string FlavorPropertyPrefix = "bard-refreshment-flavor:";
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
     private static bool Revision(long current, long expected) => current >= 0 && current < long.MaxValue && current == expected;
-    private static bool Source(NativeBardCulinarySource source) => source is not null &&
+    internal static bool Source(NativeBardCulinarySource source) => source is not null &&
         Id(source.BardId) && source.BardLevel is >= 1 and <= 20 &&
         source.Binding is { Status: "resolved", ExpressionId: ExpressionId, Character: { } character } &&
         character.Status != "invalid" && character.FeatureIds.Contains("class-feature.bard.bardic-inspiration-level-1");
-    private static bool Technique(NativeBardCulinarySource source, string id, int level) =>
+    internal static bool Technique(NativeBardCulinarySource source, string id, int level) =>
         Source(source) && source.BardLevel >= level && source.Binding.TechniqueIds.Contains(id, StringComparer.Ordinal);
 
     private static NativeCraftingReference FlavorReference(string fingerprint) =>

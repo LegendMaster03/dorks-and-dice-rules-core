@@ -12,6 +12,12 @@ public sealed class NativeBardCulinaryTests
         public bool AuthorizesConsumption(NativeBardRefreshmentConsumption context, NativeBardRefreshmentConsumeCommand command) => allowed;
     }
 
+    private sealed class TechniqueAuthority(bool allowed = true) : INativeBardCulinaryTechniqueAuthority
+    {
+        public bool AuthorizesAssessment(NativeBardDegustationContext context) => allowed;
+        public bool AuthorizesDirection(NativeBardChefContext context, NativeBardChefCommand command) => allowed;
+    }
+
     private static NativeBardCulinarySource Source(bool fusion = false, int charisma = 3) =>
         new("bard", 5, new("resolved", new(1, "first-party-001", "fixture", "partial",
             new Dictionary<string, NativeNumeric> { ["ability.charisma.modifier"] = new("resolved", charisma) },
@@ -23,6 +29,51 @@ public sealed class NativeBardCulinaryTests
         new(Source(true), "rest-1", NativeRecoveryEvent.ShortRest,
             new("batch", new("meal", "fixture", "v1"), flavors.Length, NativeCraftingProductKind.Final, [], []),
             true, true, false, flavors);
+
+    [Theory]
+    [InlineData(-1L, false)]
+    [InlineData(0L, true)]
+    [InlineData(5L, true)]
+    [InlineData(null, true)]
+    public void RecipeExtensionUsesExistingOutcomeWithoutAnotherCheck(long? margin, bool successful) =>
+        Assert.Equal(successful, NativeBardCulinaryExploration.Successful(new(margin, 0, 0, false)));
+
+    [Fact]
+    public void DegustationDisclosesOnlyAuthorizedPropertiesWithoutConsuming()
+    {
+        var source = Source() with { Binding = Source().Binding with { TechniqueIds = [NativeBardCulinary.DegustationId] } };
+        var product = new NativeCraftingProduct("meal", new("meal", "fixture", "v1"), 2,
+            NativeCraftingProductKind.Final,
+            [new("nutrition", new("nutrition", "fixture", "v1"), "meal"),
+             new("unrelated", new("curse", "fixture", "v1"), "meal")], []);
+        var context = new NativeBardDegustationContext(source, product, 0, true, true, 60,
+            new HashSet<string> { "nutrition" }, new HashSet<string>(), new HashSet<NativeMealEffectDisclosure>());
+        var result = NativeBardCulinaryTechniques.Assess(context, new TechniqueAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("nutrition", Assert.Single(result.View!.Shared).Id);
+        Assert.Equal(2L, product.Quantity);
+        Assert.Equal("examination-incomplete", NativeBardCulinaryTechniques.Assess(context with { ExaminationSeconds = 59 }, new TechniqueAuthority()).Status);
+        Assert.Equal("assessment-unresolved", NativeBardCulinaryTechniques.Assess(context, new TechniqueAuthority(false)).Status);
+    }
+
+    [Fact]
+    public void ChefDirectsOneEligibleAllyAttackOrHalfSpeedWithoutRecursiveTriggers()
+    {
+        var source = Source() with { BardLevel = 6, Binding = Source().Binding with { TechniqueIds = [NativeBardCulinary.ChefId] } };
+        var context = new NativeBardChefContext(source, "trigger", NativeBardChefTrigger.RefreshmentConsumed,
+            "bard", "ally", 60, true, true, true, true, false, false, 5);
+        var attack = new NativeBardChefCommand("direct", 5, NativeBardChefAction.WeaponAttack, true);
+        var result = NativeBardCulinaryTechniques.Direct(context, attack, new TechniqueAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.OneWeaponAttack);
+        var move = NativeBardCulinaryTechniques.Direct(context with { Trigger = NativeBardChefTrigger.InspirationDieExpended },
+            attack with { Action = NativeBardChefAction.Movement, ApplicableSpeedFeet = 35 }, new TechniqueAuthority());
+        Assert.Equal(17.5m, move.MaximumMovementFeet);
+        Assert.True(move.SuppressApplicableOpportunityAttacks);
+        Assert.Equal("ineligible-direction", NativeBardCulinaryTechniques.Direct(context with { RecursiveTrigger = true }, attack, new TechniqueAuthority()).Status);
+        Assert.Equal("ineligible-direction", NativeBardCulinaryTechniques.Direct(context with { ReactionAvailable = false }, attack, new TechniqueAuthority()).Status);
+        Assert.Equal("ineligible-direction", NativeBardCulinaryTechniques.Direct(context with { TriggerSourceBardId = "other-bard" }, attack, new TechniqueAuthority()).Status);
+    }
 
     [Fact]
     public void PreparationUsesExistingPortionPropertiesAndOneRestGeneration()
