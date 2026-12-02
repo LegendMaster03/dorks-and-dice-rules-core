@@ -84,6 +84,14 @@ public sealed class NativeOriginInnateSpellProgressionTests
         var profile = Assert.Single(result.ClassProfiles);
         Assert.Equal(pactTier, profile.MaximumOrdinaryAccessLevel);
         Assert.Equal("host-repertoire-unresolved", profile.RepertoireStatus);
+        var pact = Assert.IsType<NativeResource>(profile.IndependentCastingResource);
+        Assert.Equal(pactTier, pact.SpellLevel);
+        Assert.Null(pact.Current);
+        Assert.Equal("short-or-long-rest", pact.Recovery);
+        var withBalance = NativeCharacterSpellAccess.Project(catalog,
+            request with { CurrentResources = new Dictionary<string, int>
+                { ["resource.pact-magic"] = 0 } }, origin);
+        Assert.Equal(0, Assert.Single(withBalance.ClassProfiles).IndependentCastingResource!.Current);
         var blast = Assert.Single(result.FixedClassSpells);
         Assert.Equal("spell.eldritch-blast", blast.SpellId);
         Assert.Equal("eligible", blast.Status);
