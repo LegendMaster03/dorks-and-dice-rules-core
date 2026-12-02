@@ -8,7 +8,7 @@ namespace RulesCore.Mechanics;
 public sealed record NativeMagicPersistentBinding(string OccurrenceId, string GrantId,
     string SourceId, string SourceRelease, int SourcePage, string FormId, NativeMagicPersistentPlan Plan);
 public sealed record NativeMagicModifierCommand(string EventId, long ScopeRevision, string TargetId,
-    string PropertyId, IReadOnlyList<int>? Rolls = null);
+    string PropertyId, IReadOnlyList<int>? Rolls = null, string? RollTargetId = null);
 public sealed record NativeMagicModifierQuote(string OccurrenceId, string DefinitionId,
     string ComponentId, int DiceCount, int Faces, int Flat);
 public sealed record NativeMagicModifierResult(string Status, NativeMagicModifierQuote? Quote = null,
@@ -74,6 +74,7 @@ public static class NativeOngoingMagicModifiers
                 !NativeMagicEffectResolution.MatchesSource(catalog, definition) ||
                 !authority.ApprovesDefinition(definition, command.PropertyId) ||
                 plan.Components is not { Count: >= 1 and <= 100 } ||
+                plan.Components.Any(c => c is null) ||
                 plan.Components.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() != plan.Components.Count)
                 return Fail("active-effect-review-unavailable");
             var authored = definition.Components.Where(c => c.Timing == NativeMagicTiming.Persistent)

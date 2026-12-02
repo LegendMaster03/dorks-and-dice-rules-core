@@ -16,7 +16,9 @@ public sealed record NativeMagicEvidencePayload(string Purpose, Guid ActorId, Gu
     NativeOrdinaryCastingContext? Ordinary = null, NativeOrdinaryCastingCommand? OrdinaryCommand = null,
     NativeCastingEvidence? Casting = null, NativeLocalMagicEffectEvidence? Effect = null,
     NativeMagicLifecycleSnapshot? Lifecycle = null, NativeMagicLifecycleEvent? LifecycleCommand = null,
-    string? ReviewedDefinitionId = null);
+    string? ReviewedDefinitionId = null,
+    IReadOnlyList<NativeMagicPersistentBinding>? ModifierBindings = null,
+    NativeMagicModifierCommand? ModifierCommand = null);
 
 /// <summary>Server-to-server attestation verifier, not an issuer or a
 /// player-facing adjudicator. The separate key holder verifies all source,
@@ -49,7 +51,7 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
         if (request is null || actor == Guid.Empty || request.CharacterId == Guid.Empty ||
             request.CharacterRevision is < 0 or long.MaxValue || request.RulesetId != ruleset ||
             request.Fingerprint != fingerprint || !Id(request.EventId) ||
-            request.Operation is not ("access" or "acquisition" or "ordinary" or "casting" or "lifecycle") ||
+            request.Operation is not ("access" or "acquisition" or "ordinary" or "casting" or "lifecycle" or "modifier") ||
             key.Length != 32 || request.AuthorityEvidence is not { } evidence ||
             evidence.Payload is not { Length: > 0 and <= 1_398_104 } ||
             evidence.Signature is not { Length: 64 }) return null;
@@ -80,6 +82,8 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
         bool noCast = p.Casting is null && p.Effect is null && p.ReviewedDefinitionId is null;
         bool noLifecycle = p.Lifecycle is null && p.LifecycleCommand is null;
         bool noAcquisition = p.Acquisition is null && p.AcquisitionCommand is null;
+        bool noModifier = p.ModifierBindings is null && p.ModifierCommand is null;
+        if (p.Operation != "modifier" && !noModifier) return null;
         return p.Operation switch
         {
             "access" when AcquisitionMatches() && p.AcquisitionCommand is null && noOrdinary && noCast && noLifecycle => p,
@@ -109,6 +113,15 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
                 lc.ExpectedRevision == s.Revision && lc.ActorId == character &&
                 lc.Kind is not (NativeMagicLifecycleEventKind.Trigger or NativeMagicLifecycleEventKind.Sustain) &&
                 lc.ActionReceiptId is null && lc.ActionType is null => p,
+            "modifier" when noAcquisition && noOrdinary && noCast &&
+                p.LifecycleCommand is null && p.Lifecycle is { } scope &&
+                scope.ScopeId == character && scope.RulesetId == ruleset && scope.Fingerprint == fingerprint &&
+                p.ModifierBindings is not null && p.ModifierCommand is { } mc &&
+                mc.EventId == p.EventId && mc.ScopeRevision == scope.Revision && mc.TargetId == character &&
+                Id(mc.RollTargetId) && (mc.PropertyId == "saving-throw" && mc.RollTargetId!.StartsWith("save:", StringComparison.Ordinal) ||
+                    mc.PropertyId == "ability-check" && (mc.RollTargetId!.StartsWith("ability:", StringComparison.Ordinal) ||
+                        mc.RollTargetId.StartsWith("training:", StringComparison.Ordinal) || mc.RollTargetId == "initiative") ||
+                    mc.PropertyId == "attack-roll" && mc.RollTargetId!.StartsWith("attack:", StringComparison.Ordinal)) => p,
             _ => null
         };
     }
@@ -116,9 +129,10 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
     // Only called after verification; no separate arbitrary health/damage/
     // effect endpoint. C constructs the exact health command from the signed
     // target, approved definition and component dice in the staged procedure.
-    public static object Resolve(NativeCatalogSnapshot catalog, NativeMagicEvidencePayload verified)
+    public static object Resolve(NativeCatalogSnapshot catalog, NativeMagicEvidencePayload verified,
+        IReadOnlySet<string>? reviewedModifierTargets = null)
     {
-        var authority = new ExactAuthority(verified);
+        var authority = new ExactAuthority(verified, reviewedModifierTargets);
         return verified.Operation switch
         {
             "access" => NativeSpellAcquisition.ResolveAccess(catalog, verified.Acquisition!, authority),
@@ -126,6 +140,8 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
             "ordinary" => NativeOrdinaryCastingOperations.Resolve(catalog, verified.Ordinary!, verified.OrdinaryCommand!, authority),
             "casting" => ResolveCasting(catalog, verified, authority),
             "lifecycle" => NativeMagicalPersistence.Plan(verified.Lifecycle!, verified.LifecycleCommand!, authority),
+            "modifier" => NativeOngoingMagicModifiers.Evaluate(catalog, verified.Lifecycle!,
+                verified.ModifierBindings!, verified.ModifierCommand!, authority),
             _ => throw new InvalidOperationException("Unsupported verified magic operation.")
         };
     }
@@ -144,10 +160,16 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
             : plan with { RollPreview = preview };
     }
 
-    private sealed class ExactAuthority(NativeMagicEvidencePayload p) : INativeSpellAcquisitionAuthority,
+    private sealed class ExactAuthority(NativeMagicEvidencePayload p, IReadOnlySet<string>? reviewedModifierTargets = null) : INativeSpellAcquisitionAuthority,
         INativeOrdinaryCastingAuthority, INativeCastingAuthority, INativeMagicEffectAuthority,
-        INativeHealthAuthority, INativeMagicalLifecycleAuthority
+        INativeHealthAuthority, INativeMagicalLifecycleAuthority, INativeOngoingMagicModifierAuthority
     {
+        public bool Authorizes(NativeMagicLifecycleSnapshot snapshot, IReadOnlyList<NativeMagicPersistentBinding> bindings,
+            NativeMagicModifierCommand command) => ReferenceEquals(snapshot, p.Lifecycle) &&
+            ReferenceEquals(bindings, p.ModifierBindings) && ReferenceEquals(command, p.ModifierCommand);
+        public bool ApprovesDefinition(NativeMagicDefinition definition, string propertyId) =>
+            p.ModifierCommand is { RollTargetId: { } target } command && command.PropertyId == propertyId &&
+            reviewedModifierTargets?.Contains(definition.DefinitionId + "|" + target) == true;
         public bool AuthorizesState(NativeSpellAcquisitionContext context) => ReferenceEquals(context, p.Acquisition);
         public bool AuthorizesOperation(NativeSpellAcquisitionContext context, NativeSpellAcquisitionCommand command) =>
             AuthorizesState(context) && ReferenceEquals(command, p.AcquisitionCommand);

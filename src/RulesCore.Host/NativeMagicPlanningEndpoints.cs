@@ -48,7 +48,9 @@ public static class NativeMagicPlanningEndpoints
                     d.SpellId == verified.Casting.Request.Identity.SpellId) ||
                  verified.Effect is { } effect && effect.DefinitionId != id))
                 return Error(422, "magic_effect_review_unavailable");
-            var result = SignedNativeMagicAuthority.Resolve(catalog, verified);
+            var reviewedModifierTargets = config.GetSection("CharacterAuthority:ReviewedOngoingMagicRollTargets")
+                .GetChildren().Select(c => c.Value).OfType<string>().Take(1000).ToHashSet(StringComparer.Ordinal);
+            var result = SignedNativeMagicAuthority.Resolve(catalog, verified, reviewedModifierTargets);
             return Results.Ok(new { contractVersion = 1, rulesetId = catalog.RulesetId,
                 fingerprint = catalog.Fingerprint, characterId = request.CharacterId,
                 characterRevision = request.CharacterRevision, eventId = request.EventId,
