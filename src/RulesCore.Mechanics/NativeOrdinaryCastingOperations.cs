@@ -211,8 +211,9 @@ public static class NativeOrdinaryCastingOperations
             command.Method is not null || command.ActualTier is not null ||
             nextInput.RulesetId != catalog.RulesetId || nextInput.Fingerprint != catalog.Fingerprint)
             return Fail("advancement-unresolved", "Exact prior and next advancement evidence is required.");
-        if (command.AdvancementBalancePolicy is not { } policy || !Enum.IsDefined(policy))
-            return Fail("policy-unresolved", "No authorized advancement balance policy.");
+        var policy = command.AdvancementBalancePolicy;
+        if (policy is not null && !Enum.IsDefined(policy.Value))
+            return Fail("invalid-input", "Invalid advancement balance policy.");
         var input = context.Character;
         if (!IsOneAdvancement(input.Advancements, nextInput.Advancements, command.OccurrenceId!))
             return Fail("advancement-invalid", "Only one earned class level or new level-one occurrence is supported.");
