@@ -604,6 +604,17 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal("resolved", multiAdvance.Status);
             Assert.Equal(4, multiAdvance.Next!.EffectiveLevel);
             Assert.Equal(11, Assert.Single(multiAdvance.Next.Resources).Current);
+            var unchangedAdvance = NativeOrdinaryCastingOperations.Resolve(catalog,
+                multiPrior with
+                {
+                    Character = multiPrior.Character with
+                    { Advancements = [new("class.full-fixture", 3, "full")] },
+                    NextCharacter = multiPrior.Character
+                },
+                new("multi-first-level", 7, NativeOrdinaryCastingOperation.Advance, "half"), authority);
+            Assert.Equal("resolved", unchangedAdvance.Status);
+            Assert.Equal(8, Assert.Single(unchangedAdvance.Next!.Resources).Current);
+            Assert.Equal(14, Assert.Single(unchangedAdvance.Next.Resources).Maximum);
             var single = NativeCharacterOrdinaryCasting.Project(catalog,
                 Request(new NativeAdvancement("class.half-fixture", 3, "half"), new("class.other-fixture", 1, "other")),
                 NativeOrdinaryCastingProfile.SpellPoints, 0);
@@ -646,6 +657,12 @@ public sealed class NativeMagicFoundationTests
         Assert.Equal(1, next.HighTierMask);
         Assert.Equal(7, next.MaximumTier);
         Assert.Equal("policy-unresolved", NativeOrdinaryCastingAdvancement.Project(points, 13, null).Status);
+        var unchanged = NativeOrdinaryCastingAdvancement.Project(points, 12, null);
+        Assert.Equal("resolved", unchanged.Status);
+        Assert.Equal(12, unchanged.EffectiveLevel);
+        Assert.Equal(40, Assert.Single(unchanged.Resources).Current);
+        Assert.Equal(73, Assert.Single(unchanged.Resources).Maximum);
+        Assert.Equal(1, unchanged.HighTierMask);
         var slots = NativeOrdinaryCastingResourceProjection.Project(2, NativeOrdinaryCastingProfile.SpellSlots,
             new Dictionary<string, int> { ["resource.spell-slot.1"] = 1 });
         var increased = NativeOrdinaryCastingAdvancement.Project(slots, 3,
