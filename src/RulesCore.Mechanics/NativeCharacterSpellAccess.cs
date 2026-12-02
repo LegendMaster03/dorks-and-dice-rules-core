@@ -1,0 +1,144 @@
+using System.Text.Json;
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+public sealed record NativeClassSpellAccessPreview(string ClassId, string OccurrenceId,
+    string CastingAbility, int MaximumOrdinaryAccessLevel, int OrdinaryCantripsKnown,
+    int OrdinarySpellsKnown, string RepertoireStatus, string? ResourceId);
+
+public sealed record NativeInnateSpellAccessPreview(
+    NativeOriginInnateSpellProgressionProjector.Spell Entitlement,
+    string CanonicalSpellId, NativeSpellFactResult Reference);
+
+public sealed record NativeCharacterSpellAccessPreview(string RulesetId, string Fingerprint,
+    string Status, IReadOnlyList<NativeClassSpellAccessPreview> ClassProfiles,
+    IReadOnlyList<NativeSpellAccessResult> FixedClassSpells,
+    IReadOnlyList<NativeInnateSpellAccessPreview> InnateSpells,
+    IReadOnlyList<string> UnresolvedReasons,
+    bool PreviewOnly = true);
+
+/// <summary>
+/// Bounded read-only projection from existing native advancement and Origin
+/// evaluators. The host must supply the actual owned character and authorized
+/// Origin; neither this calculation nor a catalog match authenticates ownership.
+/// No learned spell acquisition, current balance initialization, or casting.
+/// </summary>
+public static class NativeCharacterSpellAccess
+{
+    public static NativeCharacterSpellAccessPreview Project(NativeCatalogSnapshot catalog,
+        NativeCharacterRequest request, NativeOriginConstructionResult? origin = null)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(request);
+        var character = new NativeCharacterProjector(catalog).Project(request);
+        var classes = new List<NativeClassSpellAccessPreview>();
+        var fixedSpells = new List<NativeSpellAccessResult>();
+        var innate = new List<NativeInnateSpellAccessPreview>();
+        var reasons = new List<string>();
+        NativeCharacterSpellAccessPreview Finish(string status) =>
+            new(catalog.RulesetId, catalog.Fingerprint, status,
+                classes.ToArray(), fixedSpells.ToArray(), innate.ToArray(),
+                reasons.Distinct(StringComparer.Ordinal).ToArray());
+
+        if (character.Status == "invalid" ||
+            character.RulesetId != catalog.RulesetId || character.Fingerprint != catalog.Fingerprint ||
+            !character.Values.TryGetValue("advancement.total-level", out var level) ||
+            level.Status != "resolved" || level.Value is not > 0)
+        {
+            reasons.Add("character-advancement-unresolved");
+            return Finish("unresolved");
+        }
+
+        // Only Warlock currently has a selected native base-class casting
+        // profile. Do not promote the legacy classes or infer a repertoire
+        // from SRD list membership. Other class adapters require authored data.
+        foreach (var track in request.Advancements)
+        {
+            if (!catalog.TryGetById(track.ClassId, out var entity) || entity is null ||
+                entity.Category != "class" ||
+                !entity.Definition.TryGetProperty("definition", out var definition) ||
+                definition.ValueKind != JsonValueKind.Object)
+            {
+                reasons.Add("spell-class-source-unavailable:" + track.ClassId);
+                continue;
+            }
+            if (track.ClassId != "class.warlock")
+            {
+                if (definition.TryGetProperty("spellcastingAbility", out _))
+                    reasons.Add("spell-class-profile-unsupported:" + track.ClassId);
+                continue;
+            }
+
+            if (!character.FeatureIds.Contains("class-feature.warlock.pact-magic", StringComparer.Ordinal) ||
+                !definition.TryGetProperty("spellcastingAbility", out var ability) ||
+                ability.ValueKind != JsonValueKind.String || ability.GetString() != "charisma" ||
+                !definition.TryGetProperty("progression", out var rows) ||
+                rows.ValueKind != JsonValueKind.Array)
+            {
+                reasons.Add("pact-magic-profile-unresolved");
+                continue;
+            }
+            var current = rows.EnumerateArray().Where(row => Number(row, "level") == track.Level)
+                .Take(2).ToArray();
+            var pact = character.Resources.Where(resource => resource.Id == "resource.pact-magic")
+                .Take(2).ToArray();
+            if (current.Length != 1 || pact.Length != 1 ||
+                Number(current[0], "ordinaryCantripsKnown") is not int cantrips || cantrips < 0 ||
+                Number(current[0], "ordinarySpellsKnown") is not int spells || spells < 0 ||
+                Number(current[0], "pactSlotLevel") is not int tier || tier is < 1 or > 5 ||
+                pact[0].SpellLevel != tier || pact[0].Maximum <= 0)
+            {
+                reasons.Add("pact-magic-progression-unresolved");
+                continue;
+            }
+            classes.Add(new(track.ClassId, track.OccurrenceId, "charisma", tier,
+                cantrips, spells, "host-repertoire-unresolved", pact[0].Id));
+            reasons.Add("warlock-host-repertoire-unresolved");
+
+            // The selected native feature explicitly grants this one cantrip
+            // independently of learned cantrip choices. The fixed grant is
+            // read-only; host edition and beam resolution are still external.
+            const string blastFeature = "class-feature.warlock.eldritch-blast";
+            if (character.FeatureIds.Contains(blastFeature, StringComparer.Ordinal))
+            {
+                var grant = new NativeSpellGrantScope(catalog.RulesetId, catalog.Fingerprint,
+                    track.OccurrenceId + ":" + blastFeature, blastFeature, track.OccurrenceId,
+                    0, "charisma", ["spell.eldritch-blast"], [NativeCastingMethod.Component]);
+                var access = NativeSpellAccess.Evaluate(catalog, grant, "spell.eldritch-blast");
+                fixedSpells.Add(access);
+                if (access.Status != "eligible")
+                    reasons.Add("warlock-eldritch-blast-reference-unresolved");
+            }
+            if (character.FeatureIds.Any(id => id.StartsWith(
+                "class-feature.warlock.mystic-arcanum-", StringComparison.Ordinal)))
+                reasons.Add("warlock-arcanum-selection-unresolved");
+        }
+
+        if (origin is not null)
+        {
+            var course = NativeOriginInnateSpellProgressionProjector.ForCharacter(catalog, origin, character);
+            if (course.Status is not ("resolved" or "none"))
+                reasons.AddRange(course.UnresolvedReasons);
+            else
+                foreach (var spell in course.Spells)
+                {
+                    // Match the established Origin convention (unprefixed
+                    // native spell suffix). Never resolve by display name.
+                    var id = spell.SpellId.StartsWith("spell.", StringComparison.Ordinal)
+                        ? spell.SpellId : "spell." + spell.SpellId;
+                    var reference = NativeSpellCompatibility.Read(catalog, id);
+                    innate.Add(new(spell, id, reference));
+                    if (reference.Status != "resolved")
+                        reasons.Add("origin-spell-reference-unavailable:" + spell.GrantId);
+                }
+        }
+        // Origin grants retain actual locked/free/at-will/slot/habitat facts.
+        // They are not flattened into ordinary Component Casting permissions.
+        return Finish(reasons.Count > 0 ? "partial" : "resolved");
+    }
+
+    private static int? Number(JsonElement value, string key) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var field) &&
+        field.ValueKind == JsonValueKind.Number && field.TryGetInt32(out var number) ? number : null;
+}
