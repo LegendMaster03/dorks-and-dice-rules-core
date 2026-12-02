@@ -145,8 +145,16 @@ public sealed class NativeBardCharacterBindingTests
                 Assert.True(result.Status == "resolved", $"Bard {expression}, level {level}: {result.Status}; Expertise: {string.Join(", ", (result.ExpertiseOptions ?? []).Select(x => x.Key + ":" + x.Status))}");
                 Assert.Equal(level, result.Plan!.TargetLevel);
                 Assert.Equal((long)level, result.Plan.ExpectedCharacterRevision);
-                var decision = Assert.Single(result.Plan.Decisions);
-                Assert.Equal(NativeBardAcquisition.DecisionId, decision.DecisionId);
+                Assert.Equal(level == 1 ? 2 : 1, result.Plan.Decisions.Count);
+                var decision = Assert.Single(result.Plan.Decisions.Where(d => d.DecisionId == NativeBardAcquisition.DecisionId));
+                if (level == 1)
+                {
+                    var method = Assert.Single(result.Plan.Decisions.Where(d =>
+                        d.DecisionId == NativeCastingMethodGrantOccurrence.DecisionId));
+                    Assert.Equal(result.Binding!.MethodGrant,
+                        System.Text.Json.JsonSerializer.Deserialize<NativeCastingMethodGrantOccurrence>(
+                            method.Outcome.GetRawText(), json));
+                }
                 receipts.Add(System.Text.Json.JsonSerializer.Deserialize<NativeBardAcquisitionOutcome>(
                     decision.Outcome.GetRawText(), json)!);
                 Assert.Equal(expression, result.Binding!.ExpressionId);

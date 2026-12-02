@@ -68,7 +68,9 @@ public static class NativeCharacterSpellAccess
         NativeCharacterRequest request, IReadOnlyList<NativeCastingMethodGrantOccurrence> grants) =>
         FromVerifiedProjection(catalog, request, new NativeCharacterProjector(catalog).Project(request), null, grants);
 
-    private static NativeCharacterSpellAccessPreview FromVerifiedProjection(NativeCatalogSnapshot catalog,
+    /// <summary>Trusted in-process adapter for independently verified earned
+    /// method sources; not a public character input or acquisition authority.</summary>
+    public static NativeCharacterSpellAccessPreview FromVerifiedProjection(NativeCatalogSnapshot catalog,
         NativeCharacterRequest request, NativeCharacterProjection character, NativeOriginConstructionResult? origin,
         IReadOnlyList<NativeCastingMethodGrantOccurrence> grants)
     {

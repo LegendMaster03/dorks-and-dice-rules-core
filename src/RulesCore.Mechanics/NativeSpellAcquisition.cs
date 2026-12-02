@@ -26,7 +26,10 @@ public sealed record NativeSpellAcquisitionGrantOccurrence(string SourceId,
 /// repertoire. The catalog, not this receipt, supplies the method identities.
 /// No public character projection accepts this record as entitlement evidence.</summary>
 public sealed record NativeCastingMethodGrantOccurrence(string SourceId, string GrantOccurrenceId,
-    string TargetClassId, string TargetOccurrenceId, int GrantedAtClassLevel);
+    string TargetClassId, string TargetOccurrenceId, int GrantedAtClassLevel)
+{
+    public const string DecisionId = "casting-method-grant";
+}
 public sealed record NativeVerifiedSpellState(IReadOnlyList<NativeAcquiredSpell> Acquired,
     IReadOnlyList<string> ConsumedOpportunityIds, IReadOnlyList<string> AcceptedEventIds,
     bool OpenSpellAccess = false,
