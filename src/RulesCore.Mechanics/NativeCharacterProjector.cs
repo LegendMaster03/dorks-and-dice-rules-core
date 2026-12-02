@@ -149,6 +149,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("unsupported-advancement", "advancements", "The class or advancement is unavailable in native content.");
                 continue;
             }
+            if (Boolean(entity.Definition, "selectable") == false)
+            {
+                advancementUnresolved = true;
+                Issue("class-not-selectable", advancement.ClassId, "This class is not available for character advancement.");
+                continue;
+            }
             if (!Array(definition, "progression", out var progression))
             {
                 advancementUnresolved = true;
@@ -270,6 +276,17 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Number(current, "invocationsElectiveTotal") is int count && count > 0)
                 warlockInvocationBudget = count;
 
+            if (advancement.ClassId == "class.bard" && advancement.Level is >= 1 and <= 20)
+            {
+                required.Add("advancement.class.bard.artistic-expression");
+                if (abilityMods.TryGetValue("charisma", out var charisma))
+                    resources.Add(Resource("resource.bardic-inspiration",
+                        NativeBardIndependentMechanics.InspirationMaximum(charisma),
+                        NativeBardIndependentMechanics.InspirationRecoversOnShortRest(advancement.Level)
+                            ? "short-or-long-rest" : "long-rest"));
+                else Issue("resource-ability-required", "resource.bardic-inspiration",
+                    "An applicable Charisma modifier is required.");
+            }
             var sorcery = Number(current, "sorceryPointMaximum");
             if (sorcery is > 0)
                 resources.Add(Resource("resource.sorcery-points", sorcery.Value, "long-rest"));
@@ -1017,6 +1034,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (advancement is null || advancement.Level < 1 || advancement.Level > 1000 ||
                 string.IsNullOrWhiteSpace(advancement.OccurrenceId) || string.IsNullOrWhiteSpace(advancement.ClassId) ||
                 !catalog.TryGetById(advancement.ClassId, out var entity) || entity is null ||
+                Boolean(entity.Definition, "selectable") == false ||
                 !Object(entity.Definition, "definition", out var definition) ||
                 !Array(definition, "progression", out var rows)) continue;
             foreach (var row in rows.EnumerateArray().Where(r => Number(r, "level") is > 0)

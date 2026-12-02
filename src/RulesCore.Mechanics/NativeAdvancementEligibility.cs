@@ -124,6 +124,11 @@ public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
                 Add("advancements", "unresolved", "Existing class advancements contain missing, repeated, or nonnative entries.");
                 return Finish();
             }
+            if (ReadBool(heldClass!.Definition, "selectable") == false)
+            {
+                Add("class-availability", "failed", "An existing class is not available for character advancement.");
+                return Finish();
+            }
             if (!ReadDefinition(heldClass!, out var heldDefinition) ||
                 !heldDefinition.TryGetProperty("progression", out var heldRows) ||
                 heldRows.ValueKind != JsonValueKind.Array)
@@ -154,6 +159,11 @@ public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
         // Candidate identity is never inferred from the name or from a source edition.
         if (kind == "class")
         {
+            if (ReadBool(candidate.Definition, "selectable") == false)
+            {
+                Add("class-availability", "failed", "This class is not available for character advancement.");
+                return Finish();
+            }
             if (!ReadDefinition(candidate, out var definition) ||
                 !definition.TryGetProperty("progression", out var progression) ||
                 progression.ValueKind != JsonValueKind.Array)
