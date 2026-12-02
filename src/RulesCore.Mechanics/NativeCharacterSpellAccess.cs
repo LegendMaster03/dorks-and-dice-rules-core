@@ -21,7 +21,8 @@ public sealed record NativeCharacterSpellAccessPreview(string RulesetId, string 
     IReadOnlyList<NativeSpellAccessResult> FixedClassSpells,
     IReadOnlyList<NativeInnateSpellAccessPreview> InnateSpells,
     IReadOnlyList<string> UnresolvedReasons,
-    bool PreviewOnly = true);
+    bool PreviewOnly = true,
+    IReadOnlyList<NativeClassRepertoirePreview>? ClassRepertoires = null);
 
 /// <summary>
 /// Bounded read-only projection from existing native advancement and Origin
@@ -66,10 +67,11 @@ public static class NativeCharacterSpellAccess
         var fixedSpells = new List<NativeSpellAccessResult>();
         var innate = new List<NativeInnateSpellAccessPreview>();
         var reasons = new List<string>();
+        var repertoires = new List<NativeClassRepertoirePreview>();
         NativeCharacterSpellAccessPreview Finish(string status) =>
             new(catalog.RulesetId, catalog.Fingerprint, status,
                 classes.ToArray(), fixedSpells.ToArray(), innate.ToArray(),
-                reasons.Distinct(StringComparer.Ordinal).ToArray());
+                reasons.Distinct(StringComparer.Ordinal).ToArray(), ClassRepertoires: repertoires.ToArray());
 
         if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             character.Status == "invalid" ||
@@ -80,6 +82,18 @@ public static class NativeCharacterSpellAccess
             reasons.Add("character-advancement-unresolved");
             return Finish("unresolved");
         }
+
+        var selections = request.LearnedSpellSelections ?? [];
+        if (selections.Count > 4096 || selections.Any(s => s is null ||
+            string.IsNullOrWhiteSpace(s.OccurrenceId) || s.OccurrenceId.Length > 160 ||
+            string.IsNullOrWhiteSpace(s.SpellId) || s.SpellId.Length > 160 ||
+            !s.SpellId.StartsWith("spell.", StringComparison.Ordinal)))
+        {
+            reasons.Add("learned-spell-selections-invalid");
+            return Finish("unresolved");
+        }
+        if (selections.Any(s => !request.Advancements.Any(a => a.OccurrenceId == s.OccurrenceId)))
+            reasons.Add("learned-spell-source-unavailable");
 
         // Only Warlock currently has a selected native base-class casting
         // profile. Do not promote the legacy classes or infer a repertoire
@@ -94,9 +108,19 @@ public static class NativeCharacterSpellAccess
                 reasons.Add("spell-class-source-unavailable:" + track.ClassId);
                 continue;
             }
+            if (definition.TryGetProperty("spellcasting", out _))
+            {
+                var repertoire = NativeClassRepertoire.Project(catalog, request, character, track, selections);
+                repertoires.Add(repertoire);
+                if (repertoire.Status != "resolved")
+                    reasons.Add(repertoire.Reason ?? "class-repertoire-selections-unresolved:" + track.OccurrenceId);
+            }
+            else if (selections.Any(s => s.OccurrenceId == track.OccurrenceId))
+                reasons.Add("learned-spell-repertoire-unavailable:" + track.OccurrenceId);
             if (track.ClassId != "class.warlock")
             {
-                if (definition.TryGetProperty("spellcastingAbility", out _))
+                if (!definition.TryGetProperty("spellcasting", out _) &&
+                    definition.TryGetProperty("spellcastingAbility", out _))
                     reasons.Add("spell-class-profile-unsupported:" + track.ClassId);
                 continue;
             }
