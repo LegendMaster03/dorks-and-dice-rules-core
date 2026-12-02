@@ -118,11 +118,29 @@ public static class NativeBardCharacterBinding
             !projection.RequiredChoices.Contains(ExpressionChoice, StringComparer.Ordinal))
             return Invalid("bard-progression-unresolved", "The native projector did not accept the Bard progression.");
 
-        // Do not pass artistic IDs through the ordinary class feature/action
-        // catalog: their effects are not yet executable. Only resolve the
-        // acquisition choice and return separately bound identities.
+        // The verified binding alone may add earned artistic identities.
+        // Ordinary feature/action presentation consumes the same grant list;
+        // no separate Bard UI or client-asserted choice becomes a grant.
+        var artisticIds = new[] { artistic.ExpressionId }.Concat(training.TechniqueIds).ToArray();
+        var presentations = new List<NativeGrantedFeaturePresentation>();
+        foreach (var id in artisticIds)
+        {
+            if (!catalog.TryGetById(id, out var entity) || entity is null ||
+                entity.Category is not ("artistic-expression" or "artistic-technique"))
+                return Invalid("bard-grant-unavailable", "An earned artistic definition is unavailable.");
+            var level = id == artistic.ExpressionId ? 1 :
+                artistic.Levels.Single(row => row.TechniqueId == id).BardLevel;
+            var description = entity.Definition.TryGetProperty("description", out var desc) &&
+                desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
+            presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description));
+        }
+        var featureIds = projection.FeatureIds.Concat(artisticIds).Distinct(StringComparer.Ordinal).ToArray();
         projection = projection with
         {
+            FeatureIds = featureIds,
+            GrantedFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray(),
+            ActionProjection = NativeCharacterActions.Project(catalog, featureIds,
+                composed.InventoryOccurrences, projection.Inventory),
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
         };
         // Initiations belong to the earned Singing Expression, not every

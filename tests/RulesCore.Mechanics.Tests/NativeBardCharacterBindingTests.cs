@@ -134,7 +134,13 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal(singing ? Suggestion : Fusion, Assert.Single(result.TechniqueIds));
             var character = Assert.IsType<NativeCharacterProjection>(result.Character);
             Assert.DoesNotContain(Choice, character.RequiredChoices);
-            Assert.DoesNotContain(result.TechniqueIds[0], character.FeatureIds);
+            Assert.Contains(result.TechniqueIds[0], character.FeatureIds);
+            Assert.Contains(result.ExpressionId!, character.FeatureIds);
+            Assert.Contains(character.GrantedFeatures!, f => f.Id == result.TechniqueIds[0] && f.AcquisitionLevel == 3);
+            Assert.Contains(character.ActionProjection!.Actions, a => a.SourceConceptKey == result.ExpressionId);
+            Assert.DoesNotContain(character.ActionProjection.Actions, a =>
+                a.SourceConceptKey == (singing ? Cooking : Singing));
+            Assert.All(character.ActionProjection.Actions, a => Assert.Equal("partial", a.State));
             // Cooking already met the cap at acquisition; the skipped grant stays skipped.
             Assert.Equal(1, character.Values["competency.cooking.level"].Value);
             if (singing)

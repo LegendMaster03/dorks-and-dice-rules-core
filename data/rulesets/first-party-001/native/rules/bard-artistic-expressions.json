@@ -37,7 +37,36 @@
       "Culinary Service"
     ],
     "description": "Produce magic through culinary expression. Extend eligible recipes, prepare magical refreshments, and serve them through Bardic Inspiration.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "recipe-extension",
+        "name": "Culinary Exploration",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": false,
+        "description": "Extend eligible Recipe Cooking preparation with one additional ingredient and its verified applicable property.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "prepare-refreshments",
+        "name": "Magical Refreshments",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": true,
+        "description": "Prepare the class-level limited refreshment batch during an eligible completed rest.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "culinary-service",
+        "name": "Culinary Service",
+        "kind": "activity",
+        "actionType": "bonus",
+        "limitedUse": true,
+        "description": "Spend one Bardic Inspiration use to deliver available refreshments to eligible listeners within 60 feet.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-expression.bard.painting",
@@ -55,7 +84,36 @@
       "Sustained Canvas"
     ],
     "description": "Produce and sustain tangible painted representations, subject to geometry, preparation, knowledge and training requirements.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "prepare",
+        "name": "Prepared Artwork",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": false,
+        "description": "Prepare an eligible depiction using supplies and the required time.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "manifest",
+        "name": "Painted Manifestation",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Manifest the exact prepared artwork, spending sustained capacity.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "dismiss",
+        "name": "Dismiss Manifestation",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "End an ordinary sustained representation and release its reservation.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-expression.bard.singing",
@@ -73,7 +131,54 @@
       "Fascinate"
     ],
     "description": "Initiate and sustain magical vocal performances through Perform (Sing).",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "inspire-courage",
+        "name": "Inspire Courage",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Initiate continuous singing supporting willing hearing allies within 30 feet.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "countersong",
+        "name": "Countersong",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Initiate a performance supporting comparable eligible sonic or language-dependent saves.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "fascinate",
+        "name": "Fascinate",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Initiate a performance against eligible attending listeners with a Will save.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "maintain",
+        "name": "Maintain Song",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Maintain an active song when that song requires an action. Continuous vocal requirements still apply.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "end-song",
+        "name": "End Song",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": false,
+        "description": "End the currently maintained song without refund.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.fusion-cuisine",
@@ -101,7 +206,18 @@
       "minimumLevel": 1
     },
     "description": "Examine an accessible prepared meal for one minute to reveal verified eligible culinary properties, without consuming or activating it.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "assess",
+        "name": "Degustation",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": false,
+        "description": "Examine an eligible prepared meal for one minute.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.chef-de-cuisine",
@@ -115,7 +231,18 @@
       "minimumLevel": 2
     },
     "description": "Use a reaction to direct a willing eligible ally within 60 feet after an eligible refreshment consumption or expenditure of this Bard's Inspiration die: one permitted weapon attack or movement up to half speed without applicable opportunity attacks.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "direct",
+        "name": "Chef de Cuisine",
+        "kind": "activity",
+        "actionType": "reaction",
+        "limitedUse": false,
+        "description": "Direct one eligible ally after a qualifying refreshment or Inspiration event.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.quadratura",
@@ -129,7 +256,36 @@
       "minimumLevel": 1
     },
     "description": "Temporarily alter an eligible inanimate non-load-bearing architectural surface, subject to area reservation and restoration rules.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "prepare",
+        "name": "Prepare Architectural Alteration",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": false,
+        "description": "Prepare a suitable architectural depiction.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "activate",
+        "name": "Quadratura",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Activate a prepared reversible architectural alteration.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "restore",
+        "name": "Restore Architecture",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Restore the original geometry only when authorized.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.cubism",
@@ -143,7 +299,36 @@
       "minimumLevel": 1
     },
     "description": "Temporarily recompose a genuine ordinary nonmagical inanimate object while preserving identity and material; reserve the greater original or resulting geometry cost.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "prepare",
+        "name": "Prepare Recomposition",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": false,
+        "description": "Prepare a suitable depiction of the genuine object.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "activate",
+        "name": "Cubism",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Activate a prepared temporary recomposition.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "restore",
+        "name": "Restore Object",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Restore the original form without duplicating or repairing material.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.futurism",
@@ -157,7 +342,27 @@
       "minimumLevel": 1
     },
     "description": "Direct eligible animated painted subjects; one active physical subject, 30-foot command range and movement up to 30 feet with an action, plus one simple nonoffensive interaction.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "switch",
+        "name": "Switch Animation",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Switch the active physical animation to an eligible sustained subject.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      },
+      {
+        "id": "command",
+        "name": "Command Animation",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Direct the active subject within 30 feet.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.alla-prima",
@@ -171,7 +376,18 @@
       "minimumLevel": 1
     },
     "description": "Prepare and manifest an eligible simple subject of up to five square feet in one action; ordinary capacity and knowledge still apply.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "rapid",
+        "name": "Alla Prima",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Prepare and manifest one eligible simple subject within normal sustained capacity.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.muralism",
@@ -198,7 +414,18 @@
       "id": "skill.perform-sing"
     },
     "description": "Begin and maintain a song supporting one other willing listener's specified eligible task check by +2, for up to two minutes within 30 feet.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "start",
+        "name": "Inspire Competence",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Initiate a song supporting an eligible specified task.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.suggestion",
@@ -211,7 +438,18 @@
       "id": "skill.perform-sing"
     },
     "description": "Extend active Fascinate against one target with an action, applicable Will save, and limited sustained suggestion; no additional initiation or ordinary spell grant.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "extend",
+        "name": "Suggestion",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Extend an actual fascination into an eligible suggestion without an additional initiation.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   },
   {
     "id": "artistic-technique.bard.song-of-freedom",
@@ -224,6 +462,17 @@
       "id": "skill.perform-sing"
     },
     "description": "Spend one performance use and one minute of singing to allow one eligible other listener within 30 feet a new applicable save with advantage against an authorized removable fear or charm effect.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "start",
+        "name": "Song of Freedom",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Begin one minute of eligible singing to permit a new save with advantage.",
+        "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ]
   }
 ]
