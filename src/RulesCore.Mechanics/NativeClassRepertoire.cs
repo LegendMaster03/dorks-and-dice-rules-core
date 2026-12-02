@@ -28,7 +28,15 @@ public static class NativeClassRepertoire
 {
     public static NativeClassRepertoirePreview Project(NativeCatalogSnapshot catalog,
         NativeCharacterRequest request, NativeCharacterProjection character,
-        NativeAdvancement track, IReadOnlyList<NativeLearnedSpellSelection> selections)
+        NativeAdvancement track, IReadOnlyList<NativeLearnedSpellSelection> selections) =>
+        ProjectWithVerifiedMethods(catalog, request, character, track, selections, []);
+
+    // Only the independently authorized spell-state path may supply source
+    // grant occurrences. The ordinary preview does not infer them from choices.
+    internal static NativeClassRepertoirePreview ProjectWithVerifiedMethods(NativeCatalogSnapshot catalog,
+        NativeCharacterRequest request, NativeCharacterProjection character,
+        NativeAdvancement track, IReadOnlyList<NativeLearnedSpellSelection> selections,
+        IReadOnlyList<NativeCastingMethodGrantOccurrence> grants)
     {
         NativeClassRepertoirePreview Fail(string reason) =>
             new(track.ClassId, track.OccurrenceId, "unresolved", null, null, null, null,
@@ -61,27 +69,52 @@ public static class NativeClassRepertoire
             progression.ValueKind != JsonValueKind.Array ||
             !casting.TryGetProperty("methods", out var methodArray) ||
             methodArray.ValueKind != JsonValueKind.Array ||
-            methodArray.GetArrayLength() is < 1 or > 5)
+            methodArray.GetArrayLength() > 5)
             return Fail("class-repertoire-definition-invalid");
 
         var methods = new List<NativeCastingMethod>();
-        foreach (var method in methodArray.EnumerateArray())
+        if (!ReadMethods(methodArray, methods))
+            return Fail("class-repertoire-method-invalid");
+        var allowedSources = new HashSet<string>(StringComparer.Ordinal);
+        if (casting.TryGetProperty("methodGrantSources", out var allowed))
         {
-            NativeCastingMethod? parsed = method.ValueKind == JsonValueKind.String
-                ? method.GetString() switch
-                {
-                    "component" => NativeCastingMethod.Component,
-                    "vocal" => NativeCastingMethod.Vocal,
-                    "inscribed" => NativeCastingMethod.Inscribed,
-                    "material" => NativeCastingMethod.Material,
-                    "ritual" => NativeCastingMethod.Ritual,
-                    _ => null
-                } : null;
-            if (parsed is null || methods.Contains(parsed.Value))
-                return Fail("class-repertoire-method-invalid");
-            methods.Add(parsed.Value);
+            if (allowed.ValueKind != JsonValueKind.Array || allowed.GetArrayLength() is < 1 or > 128)
+                return Fail("class-method-source-definition-invalid");
+            foreach (var source in allowed.EnumerateArray())
+                if (source.ValueKind != JsonValueKind.String ||
+                    source.GetString() is not { Length: > 0 and <= 160 } id ||
+                    !allowedSources.Add(id))
+                    return Fail("class-method-source-definition-invalid");
         }
-        if (methods.All(m => m == NativeCastingMethod.Ritual))
+        var groups = new HashSet<string>(StringComparer.Ordinal);
+        var sources = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var grant in grants)
+        {
+            if (grant.TargetClassId != track.ClassId || grant.TargetOccurrenceId != track.OccurrenceId ||
+                grant.GrantedAtClassLevel < 1 || grant.GrantedAtClassLevel > track.Level ||
+                !allowedSources.Contains(grant.SourceId) || !sources.Add(grant.SourceId) ||
+                !catalog.TryGetById(grant.SourceId, out var source) || source is null ||
+                !source.Definition.TryGetProperty("castingMethodGrant", out var authored) ||
+                authored.ValueKind != JsonValueKind.Object ||
+                Text(authored, "targetClassId") != track.ClassId ||
+                Number(authored, "minimumClassLevel") is not int minimum ||
+                minimum < 1 || minimum > grant.GrantedAtClassLevel ||
+                !authored.TryGetProperty("methods", out var additions) ||
+                additions.ValueKind != JsonValueKind.Array ||
+                additions.GetArrayLength() is < 1 or > 5)
+                return Fail("class-method-source-unresolved");
+            if (authored.TryGetProperty("exclusiveGroup", out var group))
+            {
+                if (group.ValueKind != JsonValueKind.String ||
+                    group.GetString() is not { Length: > 0 and <= 160 } key || !groups.Add(key))
+                    return Fail("class-method-source-conflict");
+            }
+            var extra = new List<NativeCastingMethod>();
+            if (!ReadMethods(additions, extra)) return Fail("class-repertoire-method-invalid");
+            foreach (var method in extra)
+                if (!methods.Contains(method)) methods.Add(method);
+        }
+        if (methods.Count == 0 || methods.All(m => m == NativeCastingMethod.Ritual))
             return Fail("class-repertoire-primary-method-required");
         var row = progression.EnumerateArray()
             .Where(r => Number(r, "level") == track.Level).Take(2).ToArray();
@@ -166,6 +199,26 @@ public static class NativeClassRepertoire
         return new(track.ClassId, track.OccurrenceId,
             recorded.Any(s => s.Status is "unresolved" or "ineligible") ? "partial" : "resolved",
             knowledge, tier, cantrips, spells, eligible, chosen.ToArray(), recorded.ToArray());
+    }
+
+    private static bool ReadMethods(JsonElement array, List<NativeCastingMethod> methods)
+    {
+        foreach (var method in array.EnumerateArray())
+        {
+            NativeCastingMethod? parsed = method.ValueKind == JsonValueKind.String
+                ? method.GetString() switch
+                {
+                    "component" => NativeCastingMethod.Component,
+                    "vocal" => NativeCastingMethod.Vocal,
+                    "inscribed" => NativeCastingMethod.Inscribed,
+                    "material" => NativeCastingMethod.Material,
+                    "ritual" => NativeCastingMethod.Ritual,
+                    _ => null
+                } : null;
+            if (parsed is null || methods.Contains(parsed.Value)) return false;
+            methods.Add(parsed.Value);
+        }
+        return true;
     }
 
     private static string? Text(JsonElement d, string key) =>
