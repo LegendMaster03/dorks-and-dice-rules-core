@@ -1,0 +1,110 @@
+using System.Text.Json;
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+/// <summary>
+/// The owning host must verify the authenticated character, current character
+/// revision, raw (not previously composed) training inputs, and saved artistic
+/// advancement history, including its acquisition-time catalog and training.
+/// No permissive default authority is provided. This is not a client DTO.
+/// </summary>
+public interface INativeBardCharacterAuthority
+{
+    bool Authorizes(string characterId, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic);
+}
+
+/// <summary>
+/// Resolved denotes the artistic binding, not completion of all numeric
+/// projection or effect execution. The ordinary projection may be partial.
+/// Expression and Technique identities are separate from class feature IDs.
+/// </summary>
+public sealed record NativeBardCharacterProjection(
+    string Status, NativeCharacterProjection? Character,
+    string? ExpressionId, IReadOnlyList<string> TechniqueIds,
+    IReadOnlyList<NativeIssue> Issues);
+
+public static class NativeBardCharacterBinding
+{
+    private const string Bard = "class.bard";
+    private const string ExpressionChoice = "advancement.class.bard.artistic-expression";
+
+    /// <summary>
+    /// Bind a verified, saved artistic history to exactly one actual class
+    /// occurrence before passing distinct earned training to the native
+    /// projector. This does not save or advance the character. The ordinary
+    /// public projector has no parameter that accepts the artistic history.
+    /// </summary>
+    public static NativeBardCharacterProjection Project(NativeCatalogSnapshot catalog,
+        string characterId, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(authority);
+        NativeBardCharacterProjection Invalid(string code, string detail) =>
+            new("invalid", null, null, [], [new(code, "advancement.class.bard", detail)]);
+
+        ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(characterId) || primary is null ||
+            artistic is null || primary.Advancements is null || artistic.Levels is null ||
+            primary.RulesetId != catalog.RulesetId || primary.Fingerprint != catalog.Fingerprint)
+            return Invalid("bard-binding-invalid", "A character, current catalog, and saved artistic history are required.");
+
+        if (!catalog.TryGetById(Bard, out var definition) || definition is null ||
+            definition.Definition.TryGetProperty("selectable", out var flag) &&
+            flag.ValueKind == JsonValueKind.False)
+            return Invalid("class-not-selectable", "Bard is not available for character advancement.");
+
+        var advancements = primary.Advancements.Where(a => a is not null && a.ClassId == Bard).ToArray();
+        if (advancements.Length != 1 || advancements[0].OccurrenceId != artistic.ClassOccurrenceId ||
+            advancements[0].Level != artistic.Levels.Count || advancements[0].Level is < 1 or > 20)
+            return Invalid("bard-occurrence-mismatch", "Saved artistic history must match the attained Bard occurrence and level.");
+
+        bool IsArtisticId(string? id) => id is not null &&
+            (id.StartsWith("artistic-expression.bard.", StringComparison.Ordinal) ||
+             id.StartsWith("artistic-technique.bard.", StringComparison.Ordinal));
+        bool IsArtisticOccurrence(string? id) => id is not null &&
+            id.StartsWith(artistic.ClassOccurrenceId + ":artistic-training:", StringComparison.Ordinal);
+        if (primary.SelectedOptions?.Any(IsArtisticId) == true ||
+            primary.EarnedCompetencyTraining?.Any(g => g is null ||
+                IsArtisticId(g.SourceId) || IsArtisticOccurrence(g.OccurrenceId)) == true ||
+            primary.EarnedSkillProficiencies?.Any(g => g is null ||
+                IsArtisticId(g.SourceId) || IsArtisticOccurrence(g.OccurrenceId)) == true)
+            return Invalid("bard-training-already-composed",
+                "Artistic choices and grants must come from the saved artistic history only.");
+
+        if (!authority.Authorizes(characterId, primary, artistic))
+            return Invalid("bard-history-unauthorized", "The host did not authorize the character and occurrence history.");
+
+        var training = NativeBardArtisticAdvancement.ProjectTraining(catalog, artistic);
+        if (training.Status != "resolved")
+            return Invalid("bard-history-invalid", training.Reason ?? "Saved artistic training is invalid.");
+        if (training.CompetencyGrants.Count > 0 && primary.Competencies is null)
+            return Invalid("bard-training-input-required", "Supply the ordinary allocated Competency map.");
+
+        var composed = primary with
+        {
+            EarnedCompetencyTraining = training.CompetencyGrants.Count == 0
+                ? primary.EarnedCompetencyTraining
+                : (primary.EarnedCompetencyTraining ?? []).Concat(training.CompetencyGrants).ToArray(),
+            EarnedSkillProficiencies = training.SkillGrants.Count == 0
+                ? primary.EarnedSkillProficiencies
+                : (primary.EarnedSkillProficiencies ?? []).Concat(training.SkillGrants).ToArray()
+        };
+        var projection = new NativeCharacterProjector(catalog).Project(composed, ct);
+        if (projection.Status == "invalid" ||
+            !projection.RequiredChoices.Contains(ExpressionChoice, StringComparer.Ordinal))
+            return Invalid("bard-progression-unresolved", "The native projector did not accept the Bard progression.");
+
+        // Do not pass artistic IDs through the ordinary class feature/action
+        // catalog: their effects are not yet executable. Only resolve the
+        // acquisition choice and return separately bound identities.
+        projection = projection with
+        {
+            RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
+        };
+        return new("resolved", projection, artistic.ExpressionId, training.TechniqueIds, []);
+    }
+}
