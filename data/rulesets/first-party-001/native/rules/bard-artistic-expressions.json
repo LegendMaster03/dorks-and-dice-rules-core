@@ -1,0 +1,229 @@
+[
+  {
+    "id": "rule.bard-artistic-expressions",
+    "kind": "rule",
+    "name": "Bard Artistic Expressions",
+    "rulesStatus": "selected-for-playtest; independent implementation",
+    "description": "One Expression at Bard level 1; elective Artistic Techniques at 3, 6, 10, 14 and 18. The initial catalog covers the approved early playtest scope only. No conventional spellcasting entitlement is implied.",
+    "classId": "class.bard",
+    "expressionIds": [
+      "artistic-expression.bard.cooking",
+      "artistic-expression.bard.painting",
+      "artistic-expression.bard.singing"
+    ],
+    "selectionMode": "single-expression",
+    "techniqueSelectionLevels": [
+      3,
+      6,
+      10,
+      14,
+      18
+    ],
+    "advancedTechniqueCatalogComplete": false
+  },
+  {
+    "id": "artistic-expression.bard.cooking",
+    "kind": "artistic-expression",
+    "name": "Cooking",
+    "parentClass": "class.bard",
+    "minimumBardLevel": 1,
+    "training": {
+      "kind": "competency",
+      "id": "competency.cooking"
+    },
+    "foundationalCapabilities": [
+      "Recipe extension",
+      "Magical Refreshments",
+      "Culinary Service"
+    ],
+    "description": "Produce magic through culinary expression. Extend eligible recipes, prepare magical refreshments, and serve them through Bardic Inspiration.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-expression.bard.painting",
+    "kind": "artistic-expression",
+    "name": "Painting",
+    "parentClass": "class.bard",
+    "minimumBardLevel": 1,
+    "training": {
+      "kind": "competency",
+      "id": "competency.painting"
+    },
+    "foundationalCapabilities": [
+      "Prepared Artwork",
+      "Painted Manifestation",
+      "Sustained Canvas"
+    ],
+    "description": "Produce and sustain tangible painted representations, subject to geometry, preparation, knowledge and training requirements.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-expression.bard.singing",
+    "kind": "artistic-expression",
+    "name": "Singing",
+    "parentClass": "class.bard",
+    "minimumBardLevel": 1,
+    "training": {
+      "kind": "skill",
+      "id": "skill.perform-sing"
+    },
+    "foundationalCapabilities": [
+      "Inspire Courage",
+      "Countersong",
+      "Fascinate"
+    ],
+    "description": "Initiate and sustain magical vocal performances through Perform (Sing).",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.fusion-cuisine",
+    "kind": "artistic-technique",
+    "name": "Fusion Cuisine",
+    "parentExpression": "artistic-expression.bard.cooking",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.cooking",
+      "minimumLevel": 1
+    },
+    "description": "Choose known flavors individually within the existing refreshment batch; no additional portions or second effect per portion.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.degustation",
+    "kind": "artistic-technique",
+    "name": "Degustation",
+    "parentExpression": "artistic-expression.bard.cooking",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.cooking",
+      "minimumLevel": 1
+    },
+    "description": "Examine an accessible prepared meal for one minute to reveal verified eligible culinary properties, without consuming or activating it.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.chef-de-cuisine",
+    "kind": "artistic-technique",
+    "name": "Chef de Cuisine",
+    "parentExpression": "artistic-expression.bard.cooking",
+    "minimumBardLevel": 6,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.cooking",
+      "minimumLevel": 2
+    },
+    "description": "Use a reaction to direct a willing eligible ally within 60 feet after an eligible refreshment consumption or expenditure of this Bard's Inspiration die: one permitted weapon attack or movement up to half speed without applicable opportunity attacks.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.quadratura",
+    "kind": "artistic-technique",
+    "name": "Quadratura",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Temporarily alter an eligible inanimate non-load-bearing architectural surface, subject to area reservation and restoration rules.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.cubism",
+    "kind": "artistic-technique",
+    "name": "Cubism",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Temporarily recompose a genuine ordinary nonmagical inanimate object while preserving identity and material; reserve the greater original or resulting geometry cost.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.futurism",
+    "kind": "artistic-technique",
+    "name": "Futurism",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Direct eligible animated painted subjects; one active physical subject, 30-foot command range and movement up to 30 feet with an action, plus one simple nonoffensive interaction.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.alla-prima",
+    "kind": "artistic-technique",
+    "name": "Alla Prima",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Prepare and manifest an eligible simple subject of up to five square feet in one action; ordinary capacity and knowledge still apply.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.muralism",
+    "kind": "artistic-technique",
+    "name": "Muralism",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Increase the existing Painting capacity by 50 percent, rounded down; no additional pool.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.inspire-competence",
+    "kind": "artistic-technique",
+    "name": "Inspire Competence",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Begin and maintain a song supporting one other willing listener's specified eligible task check by +2, for up to two minutes within 30 feet.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.suggestion",
+    "kind": "artistic-technique",
+    "name": "Suggestion",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Extend active Fascinate against one target with an action, applicable Will save, and limited sustained suggestion; no additional initiation or ordinary spell grant.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-technique.bard.song-of-freedom",
+    "kind": "artistic-technique",
+    "name": "Song of Freedom",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 6,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Spend one performance use and one minute of singing to allow one eligible other listener within 30 feet a new applicable save with advantage against an authorized removable fear or charm effect.",
+    "rulesStatus": "selected-for-playtest"
+  }
+]
