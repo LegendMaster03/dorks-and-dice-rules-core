@@ -73,6 +73,7 @@ public static class NativeMechanicsEndpoints
             group.MapVerifiedConstructModificationPlan();
             group.MapVerifiedLifeExperiencePlan();
             group.MapVerifiedCharacterTraining();
+            group.MapVerifiedBardAcquisition();
             group.MapVerifiedRestPlanning();
             group.MapVerifiedScopedSkillCheck();
             group.MapVerifiedOriginDirectChoices();

@@ -35,7 +35,7 @@ public sealed record NativeBardArtisticTrainingProjection(string Status,
 /// </summary>
 public static class NativeBardArtisticAdvancement
 {
-    private static bool TryTraining(NativeCatalogSnapshot catalog, string expressionId,
+    internal static bool TryTraining(NativeCatalogSnapshot catalog, string expressionId,
         out string? kind, out string? id)
     {
         kind = id = null;
