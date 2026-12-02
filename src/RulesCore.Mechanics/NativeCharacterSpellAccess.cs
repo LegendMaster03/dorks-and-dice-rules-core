@@ -12,6 +12,10 @@ public sealed record NativeInnateSpellAccessPreview(
     NativeOriginInnateSpellProgressionProjector.Spell Entitlement,
     string CanonicalSpellId, NativeSpellFactResult Reference);
 
+public sealed record NativeSpellcastingPreview(
+    NativeCharacterSpellAccessPreview Access, NativeCharacterOrdinaryCastingPreview Ordinary,
+    bool OriginIncluded, bool PreviewOnly = true);
+
 public sealed record NativeCharacterSpellAccessPreview(string RulesetId, string Fingerprint,
     string Status, IReadOnlyList<NativeClassSpellAccessPreview> ClassProfiles,
     IReadOnlyList<NativeSpellAccessResult> FixedClassSpells,
@@ -36,7 +40,25 @@ public static class NativeCharacterSpellAccess
             new NativeCharacterProjector(catalog).Project(request), origin);
     }
 
-    internal static NativeCharacterSpellAccessPreview FromProjection(
+    /// <summary>Combined read-only calculation; input is a hypothetical
+    /// character unless the owning host separately verifies it.</summary>
+    public static NativeSpellcastingPreview ProjectCasting(NativeCatalogSnapshot catalog,
+        NativeCharacterRequest request, NativeOrdinaryCastingProfile? profile,
+        int? highTierMask = null, NativeOriginConstructionResult? origin = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(request);
+        var character = new NativeCharacterProjector(catalog).Project(request, cancellationToken);
+        return new(FromProjection(catalog, request, character, origin),
+            NativeCharacterOrdinaryCasting.FromProjection(catalog, request, character,
+                profile, highTierMask), origin is not null);
+    }
+
+    /// <summary>In-process adapter for an already evaluated, matching character.
+    /// The host owns validation of the request/projection pairing. No client
+    /// endpoint accepts an arbitrary projection as entitlement evidence.</summary>
+    public static NativeCharacterSpellAccessPreview FromProjection(
         NativeCatalogSnapshot catalog, NativeCharacterRequest request,
         NativeCharacterProjection character, NativeOriginConstructionResult? origin)
     {
