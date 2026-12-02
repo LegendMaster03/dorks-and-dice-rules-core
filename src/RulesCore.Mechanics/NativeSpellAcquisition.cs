@@ -13,7 +13,8 @@ public sealed record NativeAcquiredSpell(string AcquisitionEventId, string Class
     string OccurrenceId, string SpellId, string OpportunityId);
 public sealed record NativeSpellAcquisitionOpportunity(string Id, string ClassId,
     string OccurrenceId, int ClassLevel, NativeSpellAcquisitionOperation Operation,
-    NativeSpellAcquisitionCategory Category, int MaximumAccessLevel);
+    NativeSpellAcquisitionCategory Category, int MaximumAccessLevel,
+    string? GrantSourceId = null);
 public sealed record NativeVerifiedSpellState(IReadOnlyList<NativeAcquiredSpell> Acquired,
     IReadOnlyList<string> ConsumedOpportunityIds, IReadOnlyList<string> AcceptedEventIds,
     bool OpenSpellAccess = false);
@@ -124,7 +125,7 @@ public static class NativeSpellAcquisition
                 return AccessFail("acquisition-source-mismatch");
             var route = Text(definition, "standardCastingContribution") is
                 "full" or "half-up" or "half-down" or "third-down" ? "ordinary" : "unresolved";
-            var authored = Opportunities(definition, track);
+            var authored = Opportunities(catalog, definition, track);
             if (authored is null) return AccessFail("acquisition-opportunity-definition-invalid");
             if (scoped.Any(a => !authored.Any(o => o.Id == a.OpportunityId &&
                     (o.Operation is NativeSpellAcquisitionOperation.Acquire or NativeSpellAcquisitionOperation.Replace) &&
@@ -156,7 +157,7 @@ public static class NativeSpellAcquisition
     // Explicit row grants; a capacity is not an acquisition/replacement event.
     // Missing acquisition fields mean no authored opportunities, not unlimited.
     private static IReadOnlyList<NativeSpellAcquisitionOpportunity>? Opportunities(
-        JsonElement definition, NativeAdvancement track)
+        NativeCatalogSnapshot catalog, JsonElement definition, NativeAdvancement track)
     {
         if (!definition.TryGetProperty("progression", out var progression) ||
             progression.ValueKind != JsonValueKind.Array) return null;
@@ -165,10 +166,43 @@ public static class NativeSpellAcquisition
         {
             var rows = progression.EnumerateArray().Where(r => Number(r, "level") == level).Take(2).ToArray();
             if (rows.Length > 1) return null;
-            if (rows.Length == 0 || !rows[0].TryGetProperty("spellAcquisition", out var grants)) continue;
-            if (grants.ValueKind != JsonValueKind.Object ||
-                Number(rows[0], "maximumSpellAccessLevel") is not int tier || tier is < 0 or > 9)
+            if (rows.Length == 0) continue;
+            var row = rows[0];
+            int? tier = Number(row, "maximumSpellAccessLevel");
+            if (row.TryGetProperty("spellAcquisition", out var grants) &&
+                !Add(grants, track.ClassId, level, tier, null))
                 return null;
+            // An earned canonical class feature can explicitly grant an
+            // opportunity against its granting class repertoire. Mere presence
+            // in SelectedOptions or the catalog does not establish ownership.
+            if (!row.TryGetProperty("featureGrants", out var features)) continue;
+            if (features.ValueKind != JsonValueKind.Array) return null;
+            var seenFeatures = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var featureId in features.EnumerateArray())
+            {
+                if (featureId.ValueKind != JsonValueKind.String || featureId.GetString() is not { } source ||
+                    !Id(source) || !seenFeatures.Add(source))
+                    return null;
+                if (!catalog.TryGetById(source, out var feature) || feature is null ||
+                    !feature.Definition.TryGetProperty("definition", out var featureDefinition) ||
+                    featureDefinition.ValueKind != JsonValueKind.Object ||
+                    !featureDefinition.TryGetProperty("mechanics", out var mechanics) ||
+                    mechanics.ValueKind != JsonValueKind.Object ||
+                    !mechanics.TryGetProperty("spellAcquisition", out var featureGrant))
+                    continue;
+                if (featureGrant.ValueKind != JsonValueKind.Object ||
+                    Text(featureGrant, "target") != "granting-class-repertoire" ||
+                    !featureGrant.TryGetProperty("opportunities", out var counts) ||
+                    !Add(counts, source, level, tier, source))
+                    return null;
+            }
+        }
+        return results;
+
+        bool Add(JsonElement grants, string grantSource, int level, int? tier, string? feature)
+        {
+            if (grants.ValueKind != JsonValueKind.Object || tier is not (>= 0 and <= 9))
+                return false;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in grants.EnumerateObject())
             {
@@ -185,16 +219,18 @@ public static class NativeSpellAcquisition
                 if (!seen.Add(property.Name) || !Enum.IsDefined(kind.Item1) ||
                     property.Value.ValueKind != JsonValueKind.Number ||
                     !property.Value.TryGetInt32(out int count) || count is < 0 or > 4096 ||
-                    results.Count + count > 4096) return null;
+                    results.Count + count > 4096) return false;
                 for (int i = 0; i < count; i++)
                 {
-                    string id = $"{track.OccurrenceId.Length}:{track.OccurrenceId}:{level}:{property.Name}:{i}";
-                    if (!Id(id)) return null;
-                    results.Add(new(id, track.ClassId, track.OccurrenceId, level, kind.Item1, kind.Item2, tier));
+                    string id = feature is null
+                        ? $"{track.OccurrenceId.Length}:{track.OccurrenceId}:{level}:{property.Name}:{i}"
+                        : $"{track.OccurrenceId.Length}:{track.OccurrenceId}:{level}:feature:{feature.Length}:{feature}:{property.Name}:{i}";
+                    if (!Id(id)) return false;
+                    results.Add(new(id, track.ClassId, track.OccurrenceId, level, kind.Item1, kind.Item2, tier.Value, grantSource));
                 }
             }
+            return true;
         }
-        return results;
     }
 
     public static NativeSpellAcquisitionResult Resolve(NativeCatalogSnapshot catalog,
