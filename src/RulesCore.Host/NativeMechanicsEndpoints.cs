@@ -10,6 +10,10 @@ public sealed record NativeResourceActionRequest(
     NativeCharacterRequest Character, string ResourceId, int Current,
     int? Spend = null, NativeRecoveryEvent? Rest = null);
 
+// Stateless projection, not ownership or a resource mutation request.
+public sealed record NativeSpellcastingPreviewRequest(NativeCharacterRequest Character,
+    string? OrdinaryProfile = null, int? HighTierMask = null);
+
 public sealed record NativeEquipmentQualificationCoverageRequest(
     NativeEquipmentQualificationRequest Qualifications, string EquipmentId);
 
@@ -100,6 +104,7 @@ public static class NativeMechanicsEndpoints
                 schemaVersion = catalog.SchemaVersion,
                 fingerprint = catalog.Fingerprint,
                 capabilities = new { characterProjection = true, resourceResolution = true,
+                    spellcastingPreview = "read-only-source-scoped-subset",
                     conditionValueIsolation = true,
                     nativeSkillSourceComposition = true,
                     nativeCompetencySourceComposition = true,
@@ -437,6 +442,39 @@ public static class NativeMechanicsEndpoints
                 ? Results.Json(result, statusCode: result.Issues.Any(
                     issue => issue.Code == "ruleset-version-mismatch") ? 409 : 400)
                 : Results.Ok(result);
+        });
+
+        // Uses the existing native advancement evaluator and canonical
+        // spell facts. Never accepts arbitrary grant scopes, origin state,
+        // costs, or a requested effective caster level from a client.
+        group.MapPost("/characters/spells/preview", (NativeSpellcastingPreviewRequest request,
+            NativeCatalogStore store, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (request?.Character is null ||
+                request.OrdinaryProfile is not (null or "spell-points" or "spell-slots") ||
+                request.HighTierMask is < 0 or > 15)
+                return Error(400, "invalid_spellcasting_preview");
+            if (request.Character.RulesetId != catalog.RulesetId ||
+                request.Character.Fingerprint != catalog.Fingerprint)
+                return Error(409, "ruleset_version_mismatch");
+            NativeOrdinaryCastingProfile? profile = request.OrdinaryProfile switch
+            {
+                "spell-points" => NativeOrdinaryCastingProfile.SpellPoints,
+                "spell-slots" => NativeOrdinaryCastingProfile.SpellSlots,
+                _ => null
+            };
+            var result = NativeCharacterSpellAccess.ProjectCasting(catalog,
+                request.Character, profile, request.HighTierMask,
+                cancellationToken: context.RequestAborted);
+            return Results.Ok(new
+            {
+                contractVersion = 1, rulesetId = catalog.RulesetId,
+                fingerprint = catalog.Fingerprint, committed = false,
+                effectiveMechanicsReady = false, result
+            });
         });
 
         group.MapPost("/conditions/roll-mode", (NativeConditionRollRequest request,
