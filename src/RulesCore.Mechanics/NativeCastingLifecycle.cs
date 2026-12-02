@@ -21,7 +21,7 @@ public sealed record NativeCastingRequest(NativeCastingIdentity Identity, long E
 public sealed record NativeCastingTiming(string Unit, int Count, int Index);
 public sealed record NativeCastingContext(NativeCastingIdentity Identity, string SourceId,
     string CastingAbility, int MinimumAccessTier, int EffectiveTier, NativeCastingTiming Timing,
-    string? ModificationId = null);
+    string? ModificationId = null, NativeCastingAdjustment? Adjustment = null);
 public sealed record NativeCastingEvent(NativeCastingContext Context, NativeCastingEventState State,
     long InitiatedRevision, string ActionClaimId, string? PaymentClaimId,
     bool SettlementPending = false);
@@ -30,12 +30,18 @@ public sealed record NativeCastingMaterialDebit(string InventoryOccurrenceId, in
 public sealed record NativeCastingMaterialEvidence(NativeCastingMaterialMode Mode,
     NativeCastingMaterialClass Classification, NativeCastingGate Accessible,
     NativeCastingGate SatisfiesRequirement, NativeCastingGate SubstitutionAuthorized = NativeCastingGate.Unknown,
-    IReadOnlyList<NativeCastingMaterialDebit>? Debits = null);
+    IReadOnlyList<NativeCastingMaterialDebit>? Debits = null,
+    IReadOnlyList<string>? InventoryOccurrenceIds = null);
 /// <summary>Only an independently approved modification may be supplied. Its
 /// costs (including explicitly cost-free modifications) are checked by the owner.</summary>
 public sealed record NativeCastingAdjustment(string AuthorizationId,
     bool WaiveVerbal = false, bool WaiveSomatic = false, bool WaiveMaterial = false,
     int? EffectiveTier = null);
+public sealed record NativeCastingActionBudget(string ClaimId, string CasterId, string EventId,
+    string? EncounterId, long Revision, string TimingUnit, int AuthorizedUnits);
+public sealed record NativeCastingPhysicalEvidence(string? GestureManipulatorId = null,
+    string? InscriptionManipulatorId = null, string? InscriptionImplementRef = null,
+    string? InscriptionSurfaceRef = null, string? MediumRef = null);
 public sealed record NativeCastingQualification(
     NativeCastingGate Action = NativeCastingGate.Unknown,
     NativeCastingGate ConditionsAndOtherRequirements = NativeCastingGate.Unknown,
@@ -58,7 +64,10 @@ public sealed record NativeCastingQualification(
 public sealed record NativeCastingEvidence(NativeCastingRequest Request, long CurrentRevision,
     NativeSpellGrantScope? Grant, NativeCastingQualification Qualification,
     NativeCastingEvent? PriorEvent, string? ActionClaimId, string? PaymentClaimId,
-    NativeOrdinaryCastingResources? Ordinary = null, NativeCastingAdjustment? Adjustment = null);
+    NativeOrdinaryCastingResources? Ordinary = null, NativeCastingAdjustment? Adjustment = null,
+    NativeCastingActionBudget? ActionBudget = null, NativeCastingPhysicalEvidence? Physical = null,
+    IReadOnlyList<string>? ConditionIds = null,
+    IReadOnlyList<NativeInventoryOccurrenceInput>? Inventory = null);
 
 /// <summary>In-process owner boundary. Authenticate actor/encounter; independently
 /// load event and revisions; verify grant, context, timing/trigger, components,
@@ -167,7 +176,7 @@ public static class NativeCastingLifecycle
         }
         var effectiveTier = adj?.EffectiveTier ?? id.ActualTier;
         var context = new NativeCastingContext(id, grant.SourceId, grant.CastingAbility,
-            facts.Level, effectiveTier, timing, adj?.AuthorizationId);
+            facts.Level, effectiveTier, timing, adj?.AuthorizationId, adj);
         if (prior is not null && prior.Context != context)
             return Fail("conflict", "casting-context-changed");
         if (prior is not null && (prior.ActionClaimId != evidence.ActionClaimId ||
@@ -184,7 +193,20 @@ public static class NativeCastingLifecycle
             (id.PaymentRoute == NativeCastingPaymentRoute.AtWill && evidence.PaymentClaimId is not null))
             return Fail("unresolved", "casting-claims-unavailable");
 
-        if ((facts.Verbal && adj?.WaiveVerbal != true) || id.Method == NativeCastingMethod.Vocal)
+        if (evidence.ActionBudget is not { } budget || budget.ClaimId != evidence.ActionClaimId ||
+            budget.CasterId != id.CasterId || budget.EventId != id.EventId ||
+            budget.EncounterId != id.EncounterId || budget.Revision < 0 ||
+            budget.TimingUnit != timing.Unit || budget.AuthorizedUnits < timing.Count)
+            return Fail("unresolved", "action-budget-evidence-unavailable");
+
+        bool verbal = (facts.Verbal && adj?.WaiveVerbal != true) || id.Method == NativeCastingMethod.Vocal;
+        bool gesture = facts.Somatic && adj?.WaiveSomatic != true && id.Method != NativeCastingMethod.Inscribed;
+        if (evidence.ConditionIds is null) return Fail("unresolved", "condition-state-unavailable");
+        var restriction = NativeConditionEffects.CastingRestrictions(catalog, evidence.ConditionIds,
+            timing.Unit, verbal, gesture || id.Method == NativeCastingMethod.Inscribed ||
+                id.Method == NativeCastingMethod.Material || (facts.Material && adj?.WaiveMaterial != true));
+        if (restriction is not null) return restriction;
+        if (verbal)
             if (Gate(q.VocalCapability, "vocal-capability") is { } error) return error;
         if (id.Method == NativeCastingMethod.Vocal)
             if (Gate(q.VocalPerformance, "vocal-performance") is { } error) return error;
@@ -193,13 +215,21 @@ public static class NativeCastingLifecycle
             // Inscription evidence verifies appropriate manipulator, implement
             // and surface together; no ordinary somatic gesture is additionally required.
             if (Gate(q.Inscription, "inscription") is { } error) return error;
+            if (evidence.Physical is not { } inscription || !Id(inscription.InscriptionManipulatorId) ||
+                !Id(inscription.InscriptionImplementRef) || !Id(inscription.InscriptionSurfaceRef))
+                return Fail("unresolved", "inscription-evidence-unavailable");
         }
-        else if (facts.Somatic && adj?.WaiveSomatic != true)
+        else if (gesture)
         {
             if (Gate(q.GestureCapability, "gesture-capability") is { } error) return error;
+            if (!Id(evidence.Physical?.GestureManipulatorId))
+                return Fail("unresolved", "gesture-manipulator-unavailable");
         }
         if (id.Method == NativeCastingMethod.Material)
+        {
             if (Gate(q.MediumParticipation, "material-medium") is { } error) return error;
+            if (!Id(evidence.Physical?.MediumRef)) return Fail("unresolved", "material-medium-evidence-unavailable");
+        }
 
         IReadOnlyList<NativeCastingMaterialDebit> debits = [];
         if (facts.Material)
@@ -246,10 +276,21 @@ public static class NativeCastingLifecycle
                         return Fail("ineligible", "material-medium-method-required");
                     if (Gate(m.SubstitutionAuthorized, "material-substitution") is { } substitute) return substitute;
                 }
+                if (evidence.Inventory is null || m.InventoryOccurrenceIds is not { Count: > 0 and <= 64 } selected ||
+                    selected.Any(x => !Id(x)) || selected.Distinct(StringComparer.Ordinal).Count() != selected.Count)
+                    return Fail("unresolved", "material-inventory-evidence-unavailable");
+                var inventory = NativeInventoryResolver.Project(catalog, evidence.Inventory);
+                if (inventory.Status == "invalid") return Fail("unresolved", "material-inventory-invalid");
+                var occurrences = evidence.Inventory.ToDictionary(i => i.OccurrenceId, StringComparer.Ordinal);
+                if (selected.Any(x => !occurrences.ContainsKey(x)))
+                    return Fail("ineligible", "material-occurrence-unavailable");
                 debits = m.Debits?.ToArray() ?? [];
                 if (consumed != (debits.Count > 0) ||
                     debits.Any(d => d is null || !Id(d.InventoryOccurrenceId) ||
-                        d.NextQuantity < 0 || d.ExpectedQuantity <= d.NextQuantity) ||
+                        d.NextQuantity < 0 || d.ExpectedQuantity <= d.NextQuantity ||
+                        !selected.Contains(d.InventoryOccurrenceId, StringComparer.Ordinal) ||
+                        !occurrences.TryGetValue(d.InventoryOccurrenceId, out var item) ||
+                        item.Quantity != d.ExpectedQuantity) ||
                     debits.Select(d => d.InventoryOccurrenceId).Distinct(StringComparer.Ordinal).Count() != debits.Count)
                     return Fail("unresolved", "material-consumption-plan-invalid");
             }

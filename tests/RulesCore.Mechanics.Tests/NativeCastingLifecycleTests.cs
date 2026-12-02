@@ -33,7 +33,11 @@ public sealed class NativeCastingLifecycleTests : IDisposable
               {"id":"spell.long","name":"Long","kind":"spell","level":1,
                "components":{"v":true},"time":[{"number":1,"unit":"minute"}]},
               {"id":"spell.cantrip","name":"Cantrip","kind":"spell","level":0,
-               "components":{"s":true},"time":[{"number":1,"unit":"action"}]}
+               "components":{"s":true},"time":[{"number":1,"unit":"action"}]},
+              {"id":"condition.fixture-deaf","name":"Deaf","kind":"condition","effects":[{"type":"sense","sense":"hearing","availability":"none"}]},
+              {"id":"condition.fixture-dazed","name":"Dazed","kind":"condition","effects":[{"type":"action-restriction","cannotTake":["action","bonus-action","reaction"]}]},
+              {"id":"condition.fixture-held","name":"Held","kind":"condition","effects":[{"type":"speech","availability":"none"},{"type":"action-restriction","prohibited":["physical-action"]}]},
+              {"id":"condition.fixture-pinned","name":"Pinned","kind":"condition","effects":[{"type":"spellcasting-restriction","runtimeMapping":"pending"}]}
             ]
             """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -67,9 +71,13 @@ public sealed class NativeCastingLifecycleTests : IDisposable
                 TierAndPaymentRoute: Allowed, VocalCapability: Allowed, GestureCapability: Allowed,
                 VocalPerformance: Allowed, Inscription: Allowed, MediumParticipation: Allowed,
                 Material: new(NativeCastingMaterialMode.Direct, NativeCastingMaterialClass.Replaceable,
-                    Allowed, Allowed), Completion: Allowed, Interruption: Allowed,
+                    Allowed, Allowed, InventoryOccurrenceIds: ["diamond"]), Completion: Allowed, Interruption: Allowed,
                 EffectHandoff: Allowed, AdjustmentAndCosts: Allowed),
-            null, "action-claim", request.Identity.ActualTier == 0 ? null : "payment-claim", ordinary);
+            null, "action-claim", request.Identity.ActualTier == 0 ? null : "payment-claim", ordinary,
+            ActionBudget: new("action-claim", "caster", "event", "encounter", 1,
+                request.Identity.SpellId == "spell.reaction" && request.Identity.TimingIndex == 0 ? "reaction" : "action", 1),
+            Physical: new("hand", "hand", "pen", "surface", "medium"),
+            ConditionIds: [], Inventory: [new("diamond", null, 2, true, false, false)]);
     }
 
     private NativeCastingTransition Resolve(NativeCastingRequest request, NativeCastingEvidence? evidence)
@@ -149,6 +157,23 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         e = Evidence(request);
         Assert.Equal("material-medium-denied", Resolve(request,
             e with { Qualification = e.Qualification with { MediumParticipation = Denied } }).Reason);
+    }
+
+    [Fact]
+    public void ConcreteConditionActionAndInventoryEvidenceIsRequired()
+    {
+        var request = Request();
+        var e = Evidence(request);
+        Assert.Equal("resolved", Resolve(request, e with { ConditionIds = ["condition.fixture-deaf"] }).Status);
+        Assert.Equal("condition-action-prohibited", Resolve(request, e with { ConditionIds = ["condition.fixture-dazed"] }).Reason);
+        Assert.Equal("condition-casting-restriction-unresolved", Resolve(request, e with { ConditionIds = ["condition.fixture-pinned"] }).Reason);
+        Assert.Equal("action-budget-evidence-unavailable", Resolve(request, e with { ActionBudget = e.ActionBudget! with { AuthorizedUnits = 0 } }).Reason);
+        Assert.Equal("gesture-manipulator-unavailable", Resolve(request, e with { Physical = null }).Reason);
+        request = Request("spell.costly");
+        e = Evidence(request);
+        var material = e.Qualification.Material! with { Debits = [new("diamond", 3, 2)] };
+        Assert.Equal("material-consumption-plan-invalid", Resolve(request, e with { Qualification = e.Qualification with { Material = material } }).Reason);
+        Assert.Equal("material-occurrence-unavailable", Resolve(request, e with { Inventory = [] }).Reason);
     }
 
     [Fact]
