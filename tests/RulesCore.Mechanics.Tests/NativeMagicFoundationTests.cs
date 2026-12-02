@@ -427,14 +427,16 @@ public sealed class NativeMagicFoundationTests
             var emptyState = new NativeVerifiedSpellState([], [], []);
             var acquisitionAuthority = new AcquisitionAuthority();
             var acquisitionContext = new NativeSpellAcquisitionContext("owner", 7,
-                acquired, emptyState, "character");
+                acquired with { LearnedSpellSelections = [] }, emptyState, "character");
+            Assert.Equal("acquisition-decision-mismatch", NativeSpellAcquisition.ResolveAccess(catalog,
+                acquisitionContext with { Character = acquired }, acquisitionAuthority).Reason);
             var initialAccess = NativeSpellAcquisition.ResolveAccess(catalog, acquisitionContext, acquisitionAuthority);
             Assert.Equal("resolved", initialAccess.Status);
             Assert.Equal("character", initialAccess.CharacterId);
             Assert.Equal(7, initialAccess.ExpectedRevision);
             Assert.Equal("spell-state-invalid", NativeSpellAcquisition.ResolveAccess(catalog,
                 acquisitionContext with { CharacterId = null }, acquisitionAuthority).Reason);
-            Assert.Empty(initialAccess.Entitlements); // recorded choice is not an acquired spell
+            Assert.Empty(initialAccess.Entitlements);
             var opportunity = Assert.Single(initialAccess.Opportunities, o =>
                 o.Category == NativeSpellAcquisitionCategory.Leveled);
             var learn = new NativeSpellAcquisitionCommand("learn-a", 7, opportunity.Id, "full",
@@ -445,7 +447,10 @@ public sealed class NativeMagicFoundationTests
             Assert.Single(learnedPlan.Next!.Acquired);
             Assert.Equal("learn-a", learnedPlan.Next.Acquired[0].AcquisitionEventId);
             Assert.Equal("character", learnedPlan.CharacterId);
-            Assert.Single(learnedPlan.NextDecisions!); // existing matching decision reused, not duplicated
+            Assert.Empty(learnedPlan.PreviousDecisions!);
+            Assert.Single(learnedPlan.NextDecisions!);
+            Assert.Equal("source-unresolved", NativeSpellAcquisition.Resolve(catalog,
+                acquisitionContext with { Character = acquired }, learn, acquisitionAuthority).Status);
             Assert.Equal("stale-revision", NativeSpellAcquisition.Resolve(catalog, acquisitionContext,
                 learn with { ExpectedRevision = 6 }, acquisitionAuthority).Status);
             Assert.Equal("opportunity-unavailable", NativeSpellAcquisition.Resolve(catalog, acquisitionContext,
@@ -459,7 +464,14 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal("source-unresolved", NativeSpellAcquisition.Resolve(catalog,
                 acquisitionContext with { State = emptyState with { OpenSpellAccess = true } }, learn,
                 new AcquisitionAuthority(states: false)).Status);
-            var learnedContext = acquisitionContext with { State = learnedPlan.Next! };
+            var learnedContext = acquisitionContext with { State = learnedPlan.Next!,
+                Character = acquired with { LearnedSpellSelections = learnedPlan.NextDecisions } };
+            Assert.Equal("acquisition-decision-mismatch", NativeSpellAcquisition.ResolveAccess(catalog,
+                learnedContext with { Character = acquisitionContext.Character }, acquisitionAuthority).Reason);
+            Assert.Equal("acquisition-decision-mismatch", NativeSpellAcquisition.ResolveAccess(catalog,
+                learnedContext with { Character = acquired with
+                    { LearnedSpellSelections = [new("full", "spell.fixture-a"), new("full", "spell.fixture-b")] } },
+                acquisitionAuthority).Reason);
             Assert.Equal("duplicate-event", NativeSpellAcquisition.Resolve(catalog, learnedContext, learn,
                 acquisitionAuthority).Status);
             Assert.Equal("duplicate-event", NativeSpellAcquisition.Resolve(catalog, learnedContext,
@@ -580,8 +592,11 @@ public sealed class NativeMagicFoundationTests
                 "spell.fixture-a", NativeCastingMethod.Vocal, 1);
             Assert.Equal("source-unresolved", NativeOrdinaryCastingOperations.Resolve(catalog,
                 paid with { SpellState = null }, cast, authority).Status);
-            Assert.Equal("spell-ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
+            Assert.Equal("source-unresolved", NativeOrdinaryCastingOperations.Resolve(catalog,
                 paid with { SpellState = emptyState }, cast, authority).Status);
+            Assert.Equal("spell-ineligible", NativeOrdinaryCastingOperations.Resolve(catalog,
+                paid with { SpellState = emptyState, Character = paid.Character with { LearnedSpellSelections = [] } },
+                cast, authority).Status);
             var spend = NativeOrdinaryCastingOperations.Resolve(catalog, paid, cast, authority);
             Assert.Equal("resolved", spend.Status);
             Assert.Equal(4, Assert.Single(spend.Previous!.Resources).Current);

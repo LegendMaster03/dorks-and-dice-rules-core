@@ -139,9 +139,10 @@ public static class NativeSpellAcquisition
                 !Id(d.OccurrenceId) || !Id(d.SpellId)))
             return AccessFail("recorded-spell-decisions-invalid");
         var proven = state.Acquired.Select(a => new NativeLearnedSpellSelection(a.OccurrenceId, a.SpellId)).ToArray();
-        // A recorded selection alone is not entitlement evidence. Do not erase
-        // or auto-promote records that are not represented by verified receipts.
-        if (proven.Any(a => decisions.Count(d => d == a) != 1))
+        // Native persisted decisions and active acquisition receipts must agree
+        // exactly. Historical provisional choices are not a migration source.
+        if (decisions.Count != proven.Length ||
+            proven.Any(a => decisions.Count(d => d == a) != 1))
             return AccessFail("acquisition-decision-mismatch");
         var methodGrants = state.MethodGrants ?? [];
         // Every grant must be consumed by exactly one actual authored casting
@@ -394,9 +395,9 @@ public static class NativeSpellAcquisition
         if (adding)
         {
             var decision = new NativeLearnedSpellSelection(command.OccurrenceId, command.SpellId!);
-            if (decisions.Count(d => d == decision) > 1)
-                return Fail("decision-conflict", "Duplicate recorded spell decisions require reconciliation.");
-            if (!decisions.Contains(decision)) decisions.Add(decision);
+            if (decisions.Contains(decision))
+                return Fail("decision-conflict", "An acquired decision already exists.");
+            decisions.Add(decision);
             acquired.Add(new(command.EventId, opportunity.ClassId, opportunity.OccurrenceId,
                 command.SpellId!, opportunity.Id));
         }
