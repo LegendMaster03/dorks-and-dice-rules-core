@@ -100,7 +100,14 @@ public sealed class NativeBardCharacterBindingTests
             // Cooking already met the cap at acquisition; the skipped grant stays skipped.
             Assert.Equal(1, character.Values["competency.cooking.level"].Value);
             if (singing)
+            {
                 Assert.Equal(1, character.Values["skill.perform-sing.proficient"].Value);
+                var pool = Assert.Single(character.Resources.Where(r => r.Id == NativeBardSinging.ResourceId));
+                Assert.Equal(3, pool.Maximum);
+                Assert.Equal("long-rest", pool.Recovery);
+                Assert.Null(pool.Current);
+            }
+            else Assert.DoesNotContain(character.Resources, r => r.Id == NativeBardSinging.ResourceId);
         });
 
     [Theory]

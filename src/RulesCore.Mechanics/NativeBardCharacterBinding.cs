@@ -125,6 +125,21 @@ public static class NativeBardCharacterBinding
         {
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
         };
+        // Initiations belong to the earned Singing Expression, not every
+        // Bard. Use the ordinary current-resource input/recovery contract.
+        if (artistic.ExpressionId == NativeBardSinging.ExpressionId)
+        {
+            var maximum = NativeBardIndependentMechanics.SingingInitiationMaximum(advancements[0].Level);
+            int? current = null;
+            if (primary.CurrentResources?.TryGetValue(NativeBardSinging.ResourceId, out var saved) == true)
+            {
+                if (saved < 0 || saved > maximum)
+                    return Invalid("resource-out-of-range", "Singing initiations are outside the earned maximum.");
+                current = saved;
+            }
+            projection = projection with { Resources = projection.Resources.Append(
+                new NativeResource(NativeBardSinging.ResourceId, maximum, current, "long-rest")).ToArray() };
+        }
         return new("resolved", projection, artistic.ExpressionId, training.TechniqueIds, []);
     }
 }
