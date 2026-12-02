@@ -69,7 +69,11 @@ public static class NativeRestEndpoints
                 characterRevision = request.CharacterRevision, restEventId = request.RestEventId,
                 committed = false, supportedScope = "verified-class-health-rest",
                 eventIds = events, previousHealth = context.Health,
-                previousResources = context.Character.Resources, result
+                previousResources = context.Character.Resources.Where(r =>
+                    context.OrdinaryCasting is null ||
+                    (r.Id != NativeOrdinaryCastingResourceProjection.PointsId &&
+                     !r.Id.StartsWith("resource.spell-slot.", StringComparison.Ordinal))).ToArray(),
+                previousOrdinaryCasting = context.OrdinaryCasting, result
             });
         });
     }
