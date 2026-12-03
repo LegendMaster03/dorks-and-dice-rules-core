@@ -168,9 +168,10 @@ public static class NativeBardCharacterBinding
         if (equipment.Status != "resolved")
             return Invalid("class-equipment-grant-unresolved", "Earned class equipment qualification is unavailable.");
         projection = projection with { EarnedClassEquipment = equipment };
-        if (training.SpecializationId == NativeBardCookingSpecializations.PatisserieId)
-            projection = projection with { EarnedSpellAcquisitionGrants = [new(training.SpecializationId,
-                artistic.ClassOccurrenceId + ":artistic-specialization:3", Bard, artistic.ClassOccurrenceId, 3)] };
+        var spellGrants = NativeEarnedSpellAcquisitionGrants.Project(catalog, presentations);
+        if (spellGrants is null)
+            return Invalid("class-spell-acquisition-grant-unresolved", "Earned class spell acquisition grant is unavailable.");
+        projection = projection with { EarnedSpellAcquisitionGrants = spellGrants };
         // Initiations belong to the earned Singing Expression, not every
         // Bard. Use the ordinary current-resource input/recovery contract.
         if (artistic.ExpressionId == NativeBardSinging.ExpressionId)

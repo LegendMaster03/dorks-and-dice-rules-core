@@ -659,6 +659,9 @@
       "mechanics": {
         "spellAcquisition": {
           "target": "selected-class-repertoire",
+          "targetClassId": "class.bard",
+          "acquisitionClassLevel": 3,
+          "grantOccurrenceKey": "artistic-specialization",
           "opportunities": {
             "acquireSpells": 2
           }

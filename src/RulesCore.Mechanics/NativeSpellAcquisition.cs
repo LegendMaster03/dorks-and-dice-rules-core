@@ -236,8 +236,8 @@ public static class NativeSpellAcquisition
                 .Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray();
             if (additional.Any(g => g.TargetClassId != track.ClassId || g.GrantedAtClassLevel > track.Level))
                 return AccessFail("additional-grant-target-mismatch");
-            if (NativeBardCookingSpecializations.BonusSpellCapacity(track, additional) < 0)
-                return AccessFail("patisserie-grant-invalid");
+            if (NativeEarnedSpellAcquisitionGrants.BonusCapacity(catalog, track, additional) is null)
+                return AccessFail("additional-grant-invalid");
             var authored = Opportunities(catalog, definition, track, additional);
             foreach (var grant in additional) resolvedAdditional.Add(grant.GrantOccurrenceId);
             if (authored is null) return AccessFail("acquisition-opportunity-definition-invalid");
