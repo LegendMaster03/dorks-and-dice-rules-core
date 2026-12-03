@@ -165,6 +165,7 @@ public static class NativeBardSinging
             if (!Specialization(source, NativeBardSingingSpecializations.ACappellaId) ||
                 state.Active is not { RecipientScope: null } primary || state.Secondary is not null ||
                 primary.Song == command.Song || primary.InitiationEventId == command.EventId ||
+                command.GameTimeSeconds < primary.StartedAtSeconds || command.BardTurn < primary.LastMaintainedTurn ||
                 command.Song == NativeBardSong.Resonance ||
                 primary.ExpiresAtSeconds is long expiry && command.GameTimeSeconds >= expiry ||
                 RequiresAction(primary.Song) && primary.LastMaintainedTurn != command.BardTurn ||
@@ -173,19 +174,23 @@ public static class NativeBardSinging
                 command.Listeners.Any(l => !l.Hears || l.DistanceFeet > (command.Song == NativeBardSong.Fascinate ? 90 : 30)))
                 return new("layer-ineligible");
             if (!authority.AuthorizesLayer(source, state, command)) return new("unauthorized");
-            var next = StartSingle(source, state with { Active = null }, command with { Layer = false }, authority);
+            var next = StartSingle(source, state with { Active = null }, command with { Layer = false }, authority, state, command);
             if (next.Status != "resolved") return next;
             return next with { State = state with { Revision = next.State!.Revision,
                 Secondary = next.State.Active is { } added ? added with
                 { RecipientScope = Array.AsReadOnly(command.Listeners.Select(l => l.RecipientId).ToArray()) } : null } };
         }
-        var result = StartSingle(source, state with { Secondary = null }, command, authority);
+        if (state.Secondary is { } existing && (command.EventId == existing.InitiationEventId ||
+            command.BardTurn < existing.LastMaintainedTurn || command.GameTimeSeconds < existing.StartedAtSeconds))
+            return new("initiation-ineligible");
+        var result = StartSingle(source, state with { Secondary = null }, command, authority, state, command);
         return result.Status == "resolved" && state.Secondary is not null
             ? result with { AdditionalEndedSongs = [state.Secondary] } : result;
     }
 
     private static NativeSongResult StartSingle(NativeBardSingingSource source, NativeSingingState state,
-        NativeSongStart command, INativeBardSingingAuthority authority)
+        NativeSongStart command, INativeBardSingingAuthority authority,
+        NativeSingingState authorityState, NativeSongStart authorityCommand)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(authority);
@@ -237,7 +242,7 @@ public static class NativeBardSinging
         }
         var damage = NativeBardSingingSpecializations.ResolvePulse(source, command.Song, command.Resonance);
         if (damage is null) return new("resonance-unresolved");
-        if (!authority.AuthorizesStart(source, state, command)) return new("unauthorized");
+        if (!authority.AuthorizesStart(source, authorityState, authorityCommand)) return new("unauthorized");
         var spent = NativeResourceResolution.Spend(pool, pool.Current!.Value, 1);
         if (spent.Status != "resolved") return new(spent.Status);
         var active = command.Song == NativeBardSong.Fascinate && recipients.Count == 0 ? null :
@@ -268,15 +273,16 @@ public static class NativeBardSinging
         }
         if (state.Active is not { } primary || command.SecondaryMaintenance is not { } second ||
             second.SecondaryMaintenance is not null || second.ExpectedRevision != command.ExpectedRevision ||
-            second.EventId == command.EventId || second.BardTurn != command.BardTurn ||
+            second.EventId == command.EventId || second.EventId == primary.InitiationEventId ||
+            command.EventId == state.Secondary.InitiationEventId || second.BardTurn != command.BardTurn ||
             second.GameTimeSeconds != command.GameTimeSeconds || second.ActionAvailable != command.ActionAvailable ||
             second.CanSing != command.CanSing || second.ContinuousVocalActivity != command.ContinuousVocalActivity)
             return new("layer-maintenance-ineligible");
         if (!authority.AuthorizesLayerMaintenance(source, state, command)) return new("unauthorized");
         if (!LayerEntitled(source, state)) return Terminate(state);
-        var a = MaintainSingle(source, state with { Secondary = null }, command with { SecondaryMaintenance = null }, authority);
+        var a = MaintainSingle(source, state with { Secondary = null }, command with { SecondaryMaintenance = null }, authority, state, command);
         if (a.Status != "resolved") return a;
-        var b = MaintainSingle(source, state with { Active = state.Secondary, Secondary = null }, second, authority);
+        var b = MaintainSingle(source, state with { Active = state.Secondary, Secondary = null }, second, authority, state, second);
         if (b.Status != "resolved") return b;
         return new("resolved", state with { Revision = state.Revision + 1,
             Active = a.State!.Active ?? b.State!.Active, Secondary = a.State.Active is null ? null : b.State!.Active },
@@ -285,7 +291,8 @@ public static class NativeBardSinging
     }
 
     private static NativeSongResult MaintainSingle(NativeBardSingingSource source, NativeSingingState state,
-        NativeSongMaintenance command, INativeBardSingingAuthority authority)
+        NativeSongMaintenance command, INativeBardSingingAuthority authority,
+        NativeSingingState? authorityState = null, NativeSongMaintenance? authorityCommand = null)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(authority);
@@ -294,7 +301,7 @@ public static class NativeBardSinging
         if (!Id(command.EventId) || command.EventId == active.InitiationEventId ||
             command.GameTimeSeconds < active.StartedAtSeconds || command.BardTurn <= active.LastMaintainedTurn ||
             !Listeners(command.Listeners)) return new("maintenance-ineligible");
-        if (!authority.AuthorizesMaintenance(source, state, command)) return new("unauthorized");
+        if (!authority.AuthorizesMaintenance(source, authorityState ?? state, authorityCommand ?? command)) return new("unauthorized");
         var requiresAction = RequiresAction(active.Song);
         if (command.WaiveAction && (!requiresAction || command.ActionAvailable ||
             !Specialization(source, NativeBardSingingSpecializations.ChantingId) ||
@@ -343,7 +350,7 @@ public static class NativeBardSinging
         ArgumentNullException.ThrowIfNull(authority);
         if (!ValidState(source, state, command.ExpectedRevision)) return new("stale-or-invalid-state");
         if (state.Active is null) return new("no-active-song");
-        if (!Id(command.EventId) || command.EventId == state.Active.InitiationEventId) return new("invalid-event");
+        if (!Id(command.EventId) || command.EventId == state.Active.InitiationEventId || command.EventId == state.Secondary?.InitiationEventId) return new("invalid-event");
         if (command.InitiationEventId is not null && state.Active.InitiationEventId != command.InitiationEventId &&
             state.Secondary?.InitiationEventId != command.InitiationEventId) return new("song-unavailable");
         if (!authority.AuthorizesEnd(source, state, command)) return new("unauthorized");
