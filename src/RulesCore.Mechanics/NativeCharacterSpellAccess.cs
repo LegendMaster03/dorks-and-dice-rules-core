@@ -106,9 +106,8 @@ public static class NativeCharacterSpellAccess
         if (selections.Any(s => !request.Advancements.Any(a => a.OccurrenceId == s.OccurrenceId)))
             reasons.Add("learned-spell-source-unavailable");
 
-        // Only Warlock currently has a selected native base-class casting
-        // profile. Do not promote the legacy classes or infer a repertoire
-        // from SRD list membership. Other class adapters require authored data.
+        // Only explicitly authored native repertoires are evaluated.
+        // The separate Pact Magic profile retains its independent resource.
         foreach (var track in request.Advancements)
         {
             if (!catalog.TryGetById(track.ClassId, out var entity) || entity is null ||
@@ -160,10 +159,12 @@ public static class NativeCharacterSpellAccess
                 continue;
             }
             classes.Add(new(track.ClassId, track.OccurrenceId, "charisma", tier,
-                cantrips, spells, "host-repertoire-unresolved", pact[0].Id, pact[0]));
+                cantrips, spells, repertoires.SingleOrDefault(r => r.OccurrenceId == track.OccurrenceId)?.Status
+                    ?? "host-repertoire-unresolved", pact[0].Id, pact[0]));
             if (pact[0].Current is null)
                 reasons.Add("pact-magic-saved-balance-unresolved");
-            reasons.Add("warlock-host-repertoire-unresolved");
+            if (!repertoires.Any(r => r.OccurrenceId == track.OccurrenceId && r.Status == "resolved"))
+                reasons.Add("warlock-host-repertoire-unresolved");
 
             // The selected native feature explicitly grants this one cantrip
             // independently of learned cantrip choices. The fixed grant is

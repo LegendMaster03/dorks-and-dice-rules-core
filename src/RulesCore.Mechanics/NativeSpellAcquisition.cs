@@ -177,7 +177,12 @@ public static class NativeSpellAcquisition
                 (repertoire.KnowledgePolicy == "full-list" && scoped.Length != 0))
                 return AccessFail("acquisition-source-mismatch");
             var route = Text(definition, "standardCastingContribution") is
-                "full" or "half-up" or "half-down" or "third-down" ? "ordinary" : "unresolved";
+                "full" or "half-up" or "half-down" or "third-down" ? "ordinary" :
+                definition.TryGetProperty("spellcasting", out var casting) &&
+                Text(casting, "paymentRoute") == "pact-magic" &&
+                access.ClassProfiles.Any(p => p.ClassId == track.ClassId &&
+                    p.OccurrenceId == track.OccurrenceId && p.IndependentCastingResource?.Id == "resource.pact-magic")
+                    ? "pact-magic" : "unresolved";
             var additional = (state.AdditionalGrants ?? [])
                 .Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray();
             if (additional.Any(g => g.TargetClassId != track.ClassId || g.GrantedAtClassLevel > track.Level))

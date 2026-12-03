@@ -83,7 +83,12 @@ public sealed class NativeOriginInnateSpellProgressionTests
         Assert.Equal("partial", result.Status);
         var profile = Assert.Single(result.ClassProfiles);
         Assert.Equal(pactTier, profile.MaximumOrdinaryAccessLevel);
-        Assert.Equal("host-repertoire-unresolved", profile.RepertoireStatus);
+        Assert.Equal("resolved", profile.RepertoireStatus);
+        var repertoire = Assert.Single(result.ClassRepertoires!);
+        Assert.Equal(pactTier, repertoire.MaximumAccessLevel);
+        Assert.Contains(repertoire.EligibleCandidates, s => s.SpellId == "spell.hex");
+        Assert.DoesNotContain(repertoire.EligibleCandidates, s => s.SpellId == "spell.eldritch-blast");
+        Assert.DoesNotContain(repertoire.EligibleCandidates, s => s.SpellId == "spell.fireball");
         var pact = Assert.IsType<NativeResource>(profile.IndependentCastingResource);
         Assert.Equal(pactTier, pact.SpellLevel);
         Assert.Null(pact.Current);
