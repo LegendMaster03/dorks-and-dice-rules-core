@@ -320,6 +320,7 @@ public sealed class NativePrivateReferenceApiTests
         Assert.Equal("9", singing.GetProperty("facts")[0].GetProperty("value").GetString());
         var songs = singing.GetProperty("groups")[0].GetProperty("cards").EnumerateArray().ToArray();
         var fascinate = songs.Single(card => card.GetProperty("title").GetString() == "Fascinate");
+        Assert.Equal("fascinate", fascinate.GetProperty("activityId").GetString());
         Assert.Contains(fascinate.GetProperty("facts").EnumerateArray(), fact =>
             fact.GetProperty("label").GetString() == "Maximum rounds" && fact.GetProperty("value").GetString() == "9");
         var painting = await Read("artistic-expression.bard.painting",
@@ -328,6 +329,7 @@ public sealed class NativePrivateReferenceApiTests
         Assert.Equal("125", painting.GetProperty("facts")[1].GetProperty("value").GetString());
         Assert.Equal(125, painting.GetProperty("meters")[0].GetProperty("value").GetInt32());
         Assert.Equal(150, painting.GetProperty("meters")[0].GetProperty("maximum").GetInt32());
+        Assert.True(painting.GetProperty("tables")[0].GetProperty("detailOnly").GetBoolean());
         var sizes = painting.GetProperty("sizeComparisons")[0].GetProperty("sizes").EnumerateArray().ToArray();
         Assert.Equal(Enum.GetValues<RulesCore.Mechanics.NativePaintingSizePreset>().Length, sizes.Length);
         Assert.Equal(2.5m, sizes[0].GetProperty("width").GetDecimal());
@@ -337,6 +339,9 @@ public sealed class NativePrivateReferenceApiTests
         Assert.Equal("10", early.GetProperty("facts")[0].GetProperty("value").GetString());
         Assert.Equal(JsonValueKind.Null, (await Read("class.warlock")).ValueKind);
         var earlyFiend = await Read("patron.warlock.fiend", """{"level":7}""");
+        Assert.Equal("Available at Warlock level 8.", earlyFiend.GetProperty("availabilityMessage").GetString());
+        var firstFiend = await Read("patron.warlock.fiend", """{"level":8}""");
+        Assert.False(firstFiend.TryGetProperty("availabilityMessage", out var firstMessage) && firstMessage.ValueKind != JsonValueKind.Null);
         Assert.Contains(earlyFiend.GetProperty("facts").EnumerateArray(), fact =>
             fact.GetProperty("label").GetString() == "Uses" &&
             fact.GetProperty("value").GetString() == "Not yet available");
