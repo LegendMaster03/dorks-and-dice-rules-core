@@ -698,7 +698,7 @@ A **Combat Group** identifies combatants participating together for initiative g
 
 Only blocks belonging to the same Combat Group qualify for automatic merging and ordinary Block Initiative Delay destinations. Distinct allied Combat Groups may cooperate without merging or allowing Delay between them. Changing Combat Group membership is a separate encounter-state change. Do not assume a binary player/enemy classification or limit encounters to two groups.
 
-The existing Block Initiative implementation uses `AllianceId` as its grouping and same-side merge identity; its current semantics correspond to Combat Group membership, not a separate diplomatic relationship. Reconcile terminology and API/persistence compatibility during combat integration rather than performing an isolated identifier rename. This decision does not implement alliance relationship state or a new grouping algorithm.
+The Block Initiative implementation renamed `AllianceId` to `GroupId` (JSON `groupId`) in place in PR #56, merged at `3059c66748fcf8582958c63e0b9886626787c374` after validation passed. The development/testing contract change intentionally does not migrate old saved initiative state. `TacticalGroupId` remains unchanged. The identifier represents Combat Group membership, not a diplomatic relationship. No alliance relationship state or new grouping algorithm is introduced; live deployment and wider combat integration remain unverified.
 
 ### Ready and Delay — owner approval (2026-12-03)
 

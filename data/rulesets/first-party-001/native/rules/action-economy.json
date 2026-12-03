@@ -193,7 +193,7 @@
       "initiativeBlock": "Contiguous combatants of one Combat Group in initiative order, including applicable circular merges.",
       "tacticalGroup": "Existing separate grouping mechanism for shared or averaged initiative calculations.",
       "membership": "Changing Combat Group membership is a distinct encounter-state change, not an automatic consequence of establishing or breaking an alliance.",
-      "implementationBoundary": "Existing Block Initiative AllianceId represents Combat Group membership in current grouping and merge logic. Reconcile terminology and API/persistence compatibility during integration; do not perform an isolated identifier rename or infer relationship state from that identifier."
+      "implementationBoundary": "Block Initiative PR #56 renamed AllianceId to GroupId (JSON groupId) in place and merged at 3059c66748fcf8582958c63e0b9886626787c374 after passing validation. No legacy saved-state migration was required for the development/testing contract. TacticalGroupId is unchanged. No alliance relationship state or new grouping logic was introduced; live deployment and wider combat integration remain unverified."
     }
   },
   "pendingDecisions": [
