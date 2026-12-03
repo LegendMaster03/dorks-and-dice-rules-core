@@ -145,7 +145,8 @@
     "specializationIds": [
       "artistic-specialization.bard.quadratura",
       "artistic-specialization.bard.cubism",
-      "artistic-specialization.bard.futurism"
+      "artistic-specialization.bard.futurism",
+      "artistic-specialization.bard.thinner"
     ],
     "specializationStatus": "selected-for-playtest"
   },
@@ -339,6 +340,12 @@
       {
         "bardLevel": 3,
         "description": "Temporarily alter an eligible inanimate non-load-bearing architectural surface, subject to area reservation and restoration rules."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.quadratura-level-6"
+        ]
       }
     ]
   },
@@ -388,6 +395,12 @@
       {
         "bardLevel": 3,
         "description": "Temporarily recompose a genuine ordinary nonmagical inanimate object while preserving identity and material; reserve the greater original or resulting geometry cost."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.cubism-level-6"
+        ]
       }
     ]
   },
@@ -428,6 +441,12 @@
       {
         "bardLevel": 3,
         "description": "Direct eligible animated painted subjects; one active physical subject, 30-foot command range and movement up to 30 feet with an action, plus one simple nonoffensive interaction."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.futurism-level-6"
+        ]
       }
     ]
   },
@@ -571,6 +590,124 @@
     "rulesStatus": "design-pending",
     "selectable": false,
     "progression": []
+  },
+  {
+    "id": "artistic-specialization-feature.bard.quadratura-level-6",
+    "name": "Expanded Perspective",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.quadratura",
+    "minimumBardLevel": 6,
+    "description": "Reshape eligible non-load-bearing architecture beyond its original dimensions; reserve the greater original or resulting geometry.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization-feature.bard.cubism-level-6",
+    "name": "Complex Recomposition",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.cubism",
+    "minimumBardLevel": 6,
+    "description": "Recompose ordinary objects into functional assemblies with moving parts. Material, knowledge, identity, geometry and safety requirements still apply.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization-feature.bard.futurism-level-6",
+    "name": "Sustained Animation",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.futurism",
+    "minimumBardLevel": 6,
+    "description": "Give the single animated subject a bounded, repeatable nonoffensive task. It may continue that task once per Bard turn without another action, within 30 feet.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "assign",
+        "name": "Assign Sustained Task",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Give the single animated subject a bounded, repeatable nonoffensive task. It may continue that task once per Bard turn without another action, within 30 feet.",
+        "unresolvedReason": "Native task continuation requires authoritative turn and environment evidence."
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization.bard.thinner",
+    "kind": "artistic-specialization",
+    "name": "Thinner",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Allocate up to 25% of total Painting capacity to Thinner Units (rounded down). Erase eligible portions of nonliving nonmagical unattended matter within 5 feet, reserving units according to ordinary Painting geometry until restored; alternatively expend one unit to attempt 1d6 acid damage. Corrosion expenditure recovers on a verified long rest.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "erase",
+        "name": "Erase Matter",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Erase eligible matter within 5 feet.",
+        "unresolvedReason": "Native plan requires authoritative object, action and effect execution."
+      },
+      {
+        "id": "restore",
+        "name": "Restore Matter",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Restore erased matter in its original unobstructed space.",
+        "unresolvedReason": "Native plan requires authoritative restoration evidence."
+      },
+      {
+        "id": "corrode",
+        "name": "Corrosion",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Spend one available Thinner Unit for a melee acid attack within 5 feet (1d6, increasing to 2d6 at Bard 6).",
+        "unresolvedReason": "Native plan requires authoritative attack, damage, action and capacity commitment."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Allocate up to 25% of total Painting capacity to Thinner Units (rounded down). Erase eligible portions of nonliving nonmagical unattended matter within 5 feet, reserving units according to ordinary Painting geometry until restored; alternatively expend one unit to attempt 1d6 acid damage. Corrosion expenditure recovers on a verified long rest."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.thinner-level-6"
+        ]
+      }
+    ],
+    "thinnerCapacityPercent": 25,
+    "corrosionDamage": {
+      "type": "acid",
+      "dice": 1,
+      "dieFaces": 6,
+      "unitCost": 1,
+      "recovery": "long-rest"
+    }
+  },
+  {
+    "id": "artistic-specialization-feature.bard.thinner-level-6",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.thinner",
+    "minimumBardLevel": 6,
+    "name": "Concentrated Thinner",
+    "description": "Increase maximum Thinner allocation to 50% of total Painting capacity and corrosion damage to 2d6 acid. No new pool or separate target-category unlock.",
+    "rulesStatus": "selected-for-playtest",
+    "thinnerCapacityPercent": 50,
+    "corrosionDamage": {
+      "type": "acid",
+      "dice": 2,
+      "dieFaces": 6,
+      "unitCost": 1,
+      "recovery": "long-rest"
+    }
   },
   {
     "id": "artistic-specialization.bard.chanting",

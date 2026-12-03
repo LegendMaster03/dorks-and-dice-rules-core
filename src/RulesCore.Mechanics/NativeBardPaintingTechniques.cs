@@ -8,7 +8,8 @@ public enum NativePaintingAlterationKind { Quadratura, Cubism }
 public sealed record NativePaintingAlteration(NativePaintingAlterationKind Kind,
     string TargetId, string OriginalStateEvidenceId, NativePaintingDimensions OriginalDimensions,
     NativePaintingDimensions ResultDimensions, bool EligibleOrdinaryNonmagicalInanimateTarget,
-    bool NonLoadBearingSurface, bool PreservesRealIdentityMaterialAndDamage);
+    bool NonLoadBearingSurface, bool PreservesRealIdentityMaterialAndDamage,
+    bool ExpandedGeometry = false, bool FunctionalMovingParts = false);
 
 public sealed record NativePaintingAlterationPreparation(NativePaintingPreparationCommand Preparation,
     NativePaintingAlteration Alteration);
@@ -29,6 +30,11 @@ public sealed record NativePaintingAnimationCommand(string EventId, long Expecte
     string ManifestationId, bool ActionAvailable, bool OnBardTurn, bool BardAbleToAct,
     decimal DistanceFeet, bool Perceivable, decimal MovementFeet,
     bool GroundPathAuthorized, string? SimpleInteractionId = null, bool NonoffensiveInteraction = false);
+public sealed record NativePaintingSustainedTask(string ManifestationId, string TaskId, long AssignedTurn);
+public sealed record NativePaintingTaskAssignment(NativePaintingAnimationCommand Command, string TaskId, long BardTurn);
+public sealed record NativePaintingTaskContinuation(string EventId, long ExpectedRevision, string TaskId,
+    long BardTurn, decimal DistanceFeet, bool Perceivable, decimal MovementFeet, bool GroundPathAuthorized,
+    string? SimpleInteractionId, bool NonoffensiveInteraction, bool TaskCompletedOrBlocked);
 public sealed record NativePaintingAnimationResult(string Status, NativePaintingCanvas? Canvas = null,
     string? ManifestationId = null, decimal? MaximumAuthorizedMovementFeet = null,
     string? AuthorizedInteractionId = null);
@@ -49,6 +55,8 @@ public interface INativeBardPaintingTechniqueAuthority
         NativePaintingAnimationSwitch command);
     bool AuthorizesAnimationCommand(NativeBardPaintingSource source, NativePaintingCanvas canvas,
         NativePaintingAnimationCommand command);
+    bool AuthorizesTaskAssignment(NativeBardPaintingSource source, NativePaintingCanvas canvas, NativePaintingTaskAssignment command) => false;
+    bool AuthorizesTaskContinuation(NativeBardPaintingSource source, NativePaintingCanvas canvas, NativePaintingTaskContinuation command) => false;
 }
 
 public static class NativeBardPaintingTechniques
@@ -56,18 +64,26 @@ public static class NativeBardPaintingTechniques
     public const string QuadraturaId = "artistic-specialization.bard.quadratura";
     public const string CubismId = "artistic-specialization.bard.cubism";
     public const string FuturismId = "artistic-specialization.bard.futurism";
+    public const string ExpandedPerspectiveId = "artistic-specialization-feature.bard.quadratura-level-6";
+    public const string ComplexRecompositionId = "artistic-specialization-feature.bard.cubism-level-6";
+    public const string SustainedAnimationId = "artistic-specialization-feature.bard.futurism-level-6";
+    internal static bool ValidTask(NativePaintingSustainedTask task) =>
+        Id(task.ManifestationId) && Id(task.TaskId) && task.AssignedTurn >= 0;
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
 
     internal static bool ValidAlteration(NativePaintingAlteration? a) =>
         a is not null && Enum.IsDefined(a.Kind) && Id(a.TargetId) && Id(a.OriginalStateEvidenceId) &&
         NativeBardPainting.Geometry(a.OriginalDimensions) && NativeBardPainting.Geometry(a.ResultDimensions) &&
         a.EligibleOrdinaryNonmagicalInanimateTarget && a.PreservesRealIdentityMaterialAndDamage &&
-        (a.Kind != NativePaintingAlterationKind.Quadratura ||
-            a.NonLoadBearingSurface && a.OriginalDimensions == a.ResultDimensions);
+        (a.Kind == NativePaintingAlterationKind.Quadratura
+            ? a.NonLoadBearingSurface && !a.FunctionalMovingParts && (a.ExpandedGeometry || a.OriginalDimensions == a.ResultDimensions)
+            : !a.ExpandedGeometry);
 
     private static bool Eligible(NativeBardPaintingSource source, NativePaintingAlteration? a) =>
         ValidAlteration(a) && NativeBardPainting.Specialization(source,
-            a!.Kind == NativePaintingAlterationKind.Quadratura ? QuadraturaId : CubismId);
+            a!.Kind == NativePaintingAlterationKind.Quadratura ? QuadraturaId : CubismId) &&
+        (!a.ExpandedGeometry || NativeBardPainting.SpecializationFeature(source, QuadraturaId, ExpandedPerspectiveId)) &&
+        (!a.FunctionalMovingParts || NativeBardPainting.SpecializationFeature(source, CubismId, ComplexRecompositionId));
 
     private static (string Status, int? Area, int? Total) Cost(NativeBardPaintingSource source,
         NativePaintingAlteration a, int reserved)
@@ -126,7 +142,7 @@ public static class NativeBardPaintingTechniques
             !command.OriginalStateStillCurrent || !command.NoIntersectingCreatureOrObject ||
             !command.NoDirectDamageOrDisplacement ||
             canvas.Active.Any(r => r.ManifestationId == c.ManifestationId || r.ArtworkId == art.ArtworkId ||
-                r.Alteration?.TargetId == a.TargetId))
+                r.Alteration?.TargetId == a.TargetId || r.Erasure?.TargetId == a.TargetId))
             return new("activation-ineligible");
         var cost = Cost(source, a, reserved);
         if (cost.Status != "capacity-eligible" || cost.Area is not int area || cost.Total is not int total)
@@ -181,7 +197,7 @@ public static class NativeBardPaintingTechniques
             return new("animation-ineligible");
         if (!authority.AuthorizesAnimationSwitch(source, canvas, command)) return new("unauthorized");
         return new("resolved", canvas with { Revision = canvas.Revision + 1,
-            AnimatedManifestationId = command.ManifestationId }, command.ManifestationId);
+            AnimatedManifestationId = command.ManifestationId, SustainedTask = null }, command.ManifestationId);
     }
 
     public static NativePaintingAnimationResult CommandAnimation(NativeBardPaintingSource source,
@@ -203,7 +219,46 @@ public static class NativeBardPaintingTechniques
             return new("command-ineligible");
         if (!authority.AuthorizesAnimationCommand(source, canvas, command)) return new("unauthorized");
         // Command permission only, no creature turn or independent combat stats.
-        return new("resolved", canvas with { Revision = canvas.Revision + 1 },
+        return new("resolved", canvas with { Revision = canvas.Revision + 1, SustainedTask = null },
             command.ManifestationId, command.MovementFeet, command.SimpleInteractionId);
+    }
+
+    public static NativePaintingAnimationResult AssignTask(NativeBardPaintingSource source, NativePaintingCanvas canvas,
+        NativePaintingTaskAssignment assignment, INativeBardPaintingTechniqueAuthority authority)
+    {
+        if (!NativeBardPainting.SpecializationFeature(source, FuturismId, SustainedAnimationId))
+            return new("specialization-unavailable");
+        if (assignment is null || assignment.Command is null || !Id(assignment.TaskId) ||
+            assignment.BardTurn < 0 || canvas?.LastAnimationCommandTurn is long last && assignment.BardTurn <= last)
+            return new("task-ineligible");
+        var command = assignment.Command;
+        var plan = CommandAnimation(source, canvas!, command, authority);
+        if (plan.Status != "resolved") return plan;
+        if (!authority.AuthorizesTaskAssignment(source, canvas!, assignment)) return new("unauthorized");
+        return plan with { Canvas = plan.Canvas! with
+        {
+            LastAnimationCommandTurn = assignment.BardTurn,
+            SustainedTask = new(command.ManifestationId, assignment.TaskId, assignment.BardTurn)
+        }};
+    }
+
+    public static NativePaintingAnimationResult ContinueTask(NativeBardPaintingSource source, NativePaintingCanvas canvas,
+        NativePaintingTaskContinuation command, INativeBardPaintingTechniqueAuthority authority)
+    {
+        if (!NativeBardPainting.SpecializationFeature(source, FuturismId, SustainedAnimationId))
+            return new("specialization-unavailable");
+        if (NativeBardPainting.Reserved(canvas, source.BardId) is null) return new("canvas-unresolved");
+        if (command is null || canvas.Revision != command.ExpectedRevision) return new("stale-revision");
+        if (canvas.SustainedTask is not { } task || task.TaskId != command.TaskId || !Id(command.EventId) ||
+            canvas.LastAnimationCommandTurn is not long last || command.BardTurn <= last ||
+            !command.TaskCompletedOrBlocked && (!command.Perceivable || command.DistanceFeet is < 0 or > 30 ||
+                command.MovementFeet is < 0 or > 30 || !command.GroundPathAuthorized ||
+                command.SimpleInteractionId is not null && (!Id(command.SimpleInteractionId) || !command.NonoffensiveInteraction)) ||
+            command.TaskCompletedOrBlocked && (command.MovementFeet != 0 || command.SimpleInteractionId is not null))
+            return new("task-ineligible");
+        if (!authority.AuthorizesTaskContinuation(source, canvas, command)) return new("unauthorized");
+        return new("resolved", canvas with { Revision = canvas.Revision + 1,
+            LastAnimationCommandTurn = command.BardTurn, SustainedTask = command.TaskCompletedOrBlocked ? null : task },
+            task.ManifestationId, command.MovementFeet, command.SimpleInteractionId);
     }
 }
