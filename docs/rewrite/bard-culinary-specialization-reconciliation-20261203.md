@@ -1,10 +1,10 @@
 # Culinary specialization reconciliation — candidate design
 
-Status: proposed, not approved or executable. Source: owner's copy of Heliana's Guide to Monster Hunting, College of Cuisine. Preserve the source's defensive, offensive, and caster identities without importing its text or imposing the same role taxonomy on Painting or Singing.
+Status: level 3/6 specialization progression approved; individual effect details remain subject to reconciliation and are not executable. Source: owner's copy of Heliana's Guide to Monster Hunting, College of Cuisine. Preserve the source's defensive, offensive, and caster identities without importing its text or imposing the same role taxonomy on Painting or Singing.
 
 ## Selection and power budget
 
-Cooking currently has no specialization acquisition milestone enabled. The original subclass grants its three alternative packages at level 6; Painting retains a provisional level 3 foundation. Recommend a common level 3 selection with smaller initial benefits and later level-6 defining upgrades only if the owner wants a shared milestone. Alternatively preserve level 6 for Cooking. Bard's existing half-up casting contribution and independent Techniques make the original 5e power budget non-transferable.
+Cooking currently has no specialization acquisition milestone enabled. Owner approved selection at level 3, automatic scaled benefits at level 6, and removal of both early Technique choices. The remaining Technique choices occur at 10, 14 and 18. Bard's existing half-up casting contribution and independent Techniques make the original 5e power budget non-transferable.
 
 ## Slow Cooking
 

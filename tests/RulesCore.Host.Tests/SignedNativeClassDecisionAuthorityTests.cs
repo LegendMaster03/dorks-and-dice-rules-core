@@ -50,7 +50,7 @@ public sealed class SignedNativeClassDecisionAuthorityTests
     }
 
     [Fact]
-    public void GenericDecisionAuthorityOffersAndRestoresIndependentPaintingChoices()
+    public void GenericDecisionAuthorityOffersAndRestoresPaintingSpecializationWithoutEarlyTechnique()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "data", "rulesets", "first-party-001", "native", "rules", "bard-artistic-expressions.json")))
@@ -92,18 +92,16 @@ public sealed class SignedNativeClassDecisionAuthorityTests
         var preview = Resolve(evidence);
         Assert.Equal("choice-required", preview.Status);
         var specs = Assert.Single(preview.Choices!.Where(c => c.Key == "specialization"));
-        var techniques = Assert.Single(preview.Choices!.Where(c => c.Key == "technique"));
+        Assert.DoesNotContain(preview.Choices!, c => c.Key == "technique");
         Assert.Equal(3, specs.Options.Count);
-        Assert.Equal(2, techniques.Options.Count);
         var selection = new Dictionary<string, string>
         {
-            ["specialization"] = NativeBardPaintingTechniques.CubismId,
-            ["technique"] = NativeBardPainting.AllaPrimaId
+            ["specialization"] = NativeBardPaintingTechniques.CubismId
         };
         var selected = Resolve(evidence with { Selections = selection });
         Assert.Equal("resolved", selected.Status);
         Assert.Contains(NativeBardPaintingTechniques.CubismId, selected.Projection!.FeatureIds);
-        Assert.Contains(NativeBardPainting.AllaPrimaId, selected.Projection.FeatureIds);
+        Assert.DoesNotContain(NativeBardPainting.AllaPrimaId, selected.Projection.FeatureIds);
         Assert.DoesNotContain(NativeBardPaintingTechniques.FuturismId, selected.Projection.FeatureIds);
         var receipt = Assert.Single(selected.Plan!.Decisions);
         history.Add(new(3, [receipt]));

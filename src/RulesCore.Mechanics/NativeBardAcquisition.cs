@@ -88,6 +88,9 @@ public static class NativeBardAcquisition
             Levels = Array.AsReadOnly(ordered.Select(o => o.Artistic).ToArray()) };
         if (NativeBardArtisticAdvancement.ProjectTraining(catalog, state).Status != "resolved")
         {
+            if (state.Levels.Any(row => row.BardLevel is 3 or 6 && row.TechniqueId is not null) &&
+                initial.ExpressionId != NativeBardPainting.ExpressionId)
+                return new("technique-history-review-required");
             // Earlier published Painting receipts did not contain a separate
             // specialization choice. Never infer one from a former Technique
             // or grant the character a replacement Technique automatically.

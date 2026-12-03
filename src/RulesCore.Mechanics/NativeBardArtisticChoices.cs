@@ -40,7 +40,7 @@ public static class NativeBardArtisticChoices
         NativeBardArtisticChoiceResult Unresolved(string reason) => new("unresolved", [], reason);
 
         if (advancementBardLevel is < 1 or > 20 || string.IsNullOrWhiteSpace(expressionId) ||
-            priorChoices.Count > 5 || competencyLevelAtOccurrence is < 0 or > 6)
+            priorChoices.Count > 3 || competencyLevelAtOccurrence is < 0 or > 6)
             return Invalid("Invalid advancement, Expression or training input.");
         if (!catalog.TryGetById(RuleId, out var rule) || rule?.Category != "rule" ||
             !rule.Definition.TryGetProperty("expressionIds", out var expressionIds) ||
@@ -119,6 +119,6 @@ public static class NativeBardArtisticChoices
             return new("repertoire-exhausted", [], "No new authored Technique is available at this milestone.");
         return new(options.Any(o => o.Status == "eligible") ? "choices-available" :
             options.Any(o => o.Status == "unresolved") ? "unresolved" : "no-eligible-choice", options,
-            advancementBardLevel > 6 ? "Advanced technique repertoire is not complete." : null);
+            Text(rule.Definition, "exhaustedTechniquePolicy") == "record-no-new-grant" ? "Technique repertoire is not complete." : null);
     }
 }

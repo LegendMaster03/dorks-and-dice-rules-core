@@ -113,9 +113,9 @@
       "name": "Artistic Techniques",
       "kind": "classFeature",
       "parentClass": "class.bard",
-      "classLevel": 3,
+      "classLevel": 10,
       "definition": {
-        "description": "Select a qualifying technique at Bard levels 3, 6, 10, 14 and 18 using occurrence-time training and the owned Expression.",
+        "description": "Select a qualifying technique at Bard levels 10, 14 and 18 using occurrence-time training and the owned Expression.",
         "mechanics": {
           "kind": "artistic-technique-choice",
           "ruleId": "rule.bard-artistic-expressions"
@@ -302,6 +302,34 @@
           ],
           "permanentMaximum": null,
           "epicBoonMinimumTotalCharacterLevel": 21
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.artistic-specialization",
+      "name": "Artistic Specialization",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 3,
+      "definition": {
+        "description": "Select one Specialization of your Expression where its native mechanics are available.",
+        "mechanics": {
+          "kind": "artistic-specialization-choice",
+          "ruleId": "rule.bard-artistic-expressions"
+        }
+      }
+    },
+    {
+      "id": "class-feature.bard.artistic-specialization-level-6",
+      "name": "Artistic Specialization Advancement",
+      "kind": "classFeature",
+      "parentClass": "class.bard",
+      "classLevel": 6,
+      "definition": {
+        "description": "Gain the authored level-6 feature of your selected Specialization where available.",
+        "mechanics": {
+          "kind": "artistic-specialization-progression",
+          "ruleId": "rule.bard-artistic-expressions"
         }
       }
     }

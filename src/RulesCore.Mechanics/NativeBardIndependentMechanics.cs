@@ -45,7 +45,7 @@ public static class NativeBardIndependentMechanics
     public static int TechniqueSelections(int bardLevel)
     {
         ValidateLevel(bardLevel);
-        return new[] { 3, 6, 10, 14, 18 }.Count(level => level <= bardLevel);
+        return new[] { 10, 14, 18 }.Count(level => level <= bardLevel);
     }
 
     /// <summary>

@@ -4,7 +4,7 @@
     "kind": "rule",
     "name": "Bard Artistic Expressions",
     "rulesStatus": "selected-for-playtest; independent implementation",
-    "description": "One Expression at Bard level 1; one Expression-scoped Artistic Specialization where enabled, separately from elective Artistic Techniques at 3, 6, 10, 14 and 18. Where all currently authored Techniques are already acquired, record the exhausted milestone without a new grant; no duplicate or cross-Expression selection. Conventional casting uses the earned Expression's source-scoped Casting Method.",
+    "description": "One Expression at Bard level 1; one Expression-scoped Artistic Specialization at level 3 where enabled, with automatic specialization advancement at level 6; elective Artistic Techniques at 10, 14 and 18. Where all currently authored Techniques are already acquired, record the exhausted milestone without a new grant; no duplicate or cross-Expression selection. Conventional casting uses the earned Expression's source-scoped Casting Method.",
     "classId": "class.bard",
     "expressionIds": [
       "artistic-expression.bard.cooking",
@@ -13,8 +13,6 @@
     ],
     "selectionMode": "single-expression",
     "techniqueSelectionLevels": [
-      3,
-      6,
       10,
       14,
       18
@@ -22,7 +20,11 @@
     "advancedTechniqueCatalogComplete": false,
     "exhaustedTechniquePolicy": "record-no-new-grant",
     "specializationSelectionMode": "single-per-expression",
-    "specializationCatalogComplete": false
+    "specializationCatalogComplete": false,
+    "specializationProgressionLevels": [
+      3,
+      6
+    ]
   },
   {
     "id": "artistic-expression.bard.cooking",
@@ -227,7 +229,7 @@
     "kind": "artistic-technique",
     "name": "Fusion Cuisine",
     "parentExpression": "artistic-expression.bard.cooking",
-    "minimumBardLevel": 3,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "competency-level",
       "id": "competency.cooking",
@@ -241,7 +243,7 @@
     "kind": "artistic-technique",
     "name": "Degustation",
     "parentExpression": "artistic-expression.bard.cooking",
-    "minimumBardLevel": 3,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "competency-level",
       "id": "competency.cooking",
@@ -266,7 +268,7 @@
     "kind": "artistic-technique",
     "name": "Chef de Cuisine",
     "parentExpression": "artistic-expression.bard.cooking",
-    "minimumBardLevel": 6,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "competency-level",
       "id": "competency.cooking",
@@ -429,7 +431,7 @@
     "kind": "artistic-technique",
     "name": "Alla Prima",
     "parentExpression": "artistic-expression.bard.painting",
-    "minimumBardLevel": 3,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "competency-level",
       "id": "competency.painting",
@@ -454,7 +456,7 @@
     "kind": "artistic-technique",
     "name": "Muralism",
     "parentExpression": "artistic-expression.bard.painting",
-    "minimumBardLevel": 3,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "competency-level",
       "id": "competency.painting",
@@ -468,7 +470,7 @@
     "kind": "artistic-technique",
     "name": "Inspire Competence",
     "parentExpression": "artistic-expression.bard.singing",
-    "minimumBardLevel": 3,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "skill-proficiency",
       "id": "skill.perform-sing"
@@ -492,7 +494,7 @@
     "kind": "artistic-technique",
     "name": "Suggestion",
     "parentExpression": "artistic-expression.bard.singing",
-    "minimumBardLevel": 3,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "skill-proficiency",
       "id": "skill.perform-sing"
@@ -516,7 +518,7 @@
     "kind": "artistic-technique",
     "name": "Song of Freedom",
     "parentExpression": "artistic-expression.bard.singing",
-    "minimumBardLevel": 6,
+    "minimumBardLevel": 10,
     "prerequisite": {
       "kind": "skill-proficiency",
       "id": "skill.perform-sing"

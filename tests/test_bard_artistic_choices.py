@@ -12,7 +12,7 @@ class BardArtisticChoicesTests(unittest.TestCase):
         indexed = {r["id"]: r for r in rows}
         self.assertEqual(len(rows), len(indexed))
         rule = indexed["rule.bard-artistic-expressions"]
-        self.assertEqual(rule["techniqueSelectionLevels"], [3, 6, 10, 14, 18])
+        self.assertEqual(rule["techniqueSelectionLevels"], [10, 14, 18])
         self.assertEqual(rule["selectionMode"], "single-expression")
         self.assertFalse(rule["advancedTechniqueCatalogComplete"])
         expressions = {r["id"]: r for r in rows if r["kind"] == "artistic-expression"}
@@ -27,7 +27,7 @@ class BardArtisticChoicesTests(unittest.TestCase):
         for technique in (r for r in rows if r["kind"] == "artistic-technique"):
             expression = expressions[technique["parentExpression"]]
             self.assertEqual(technique["prerequisite"]["id"], expression["training"]["id"])
-            self.assertIn(technique["minimumBardLevel"], (3, 6))
+            self.assertEqual(technique["minimumBardLevel"], 10)
             self.assertNotIn("spellGrants", technique)
 
 

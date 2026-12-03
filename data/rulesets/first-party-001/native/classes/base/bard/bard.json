@@ -166,7 +166,7 @@
           "will": 3
         },
         "featureGrants": [
-          "class-feature.bard.artistic-techniques"
+          "class-feature.bard.artistic-specialization"
         ],
         "spellSlotsBySpellLevel": [
           3
@@ -236,7 +236,8 @@
           "will": 5
         },
         "featureGrants": [
-          "class-feature.bard.countercharm-level-6"
+          "class-feature.bard.countercharm-level-6",
+          "class-feature.bard.artistic-specialization-level-6"
         ],
         "spellSlotsBySpellLevel": [
           4,
@@ -330,7 +331,9 @@
           "reflex": 7,
           "will": 7
         },
-        "featureGrants": [],
+        "featureGrants": [
+          "class-feature.bard.artistic-techniques"
+        ],
         "spellSlotsBySpellLevel": [
           4,
           3,
@@ -612,13 +615,16 @@
       "class-feature.bard.ability-score-improvement-level-16",
       "class-feature.bard.superior-inspiration-level-18",
       "class-feature.bard.ability-score-improvement-level-19",
-      "class-feature.bard.spellcasting"
+      "class-feature.bard.spellcasting",
+      "class-feature.bard.artistic-specialization",
+      "class-feature.bard.artistic-specialization-level-6"
     ],
     "artisticExpressionRuleId": "rule.bard-artistic-expressions",
     "limitations": [
       "Conventional casting uses the shared half-up progression and the earned Expression's source-scoped method. Actual spell acquisition requires verified advancement evidence.",
       "The current Technique catalog is finite; an exhausted repertoire records no new choice at later milestones.",
-      "Starting equipment, spell-dependent optional features, capstone and authoritative consumer execution remain incomplete."
+      "Starting equipment, spell-dependent optional features, capstone and authoritative consumer execution remain incomplete.",
+      "Specialization acquisition at level 3 and advancement at level 6 replace the former early Technique choices. Expression-specific feature content is incomplete."
     ],
     "standardCastingContribution": "half-up",
     "spellcasting": {
