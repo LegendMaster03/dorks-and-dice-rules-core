@@ -59,6 +59,41 @@ public sealed class NativeMagicFoundationTests
             NativeCastingMethod.Ritual, NativeCastingMethod.Vocal).Status);
     }
 
+    [Theory]
+    [InlineData(1, 2, 2, 1)]
+    [InlineData(20, 4, 15, 5)]
+    public void PublishedWarlockUsesSeparatePactRepertoireAndFixedCantrip(
+        int level, int cantrips, int spells, int tier)
+    {
+        var catalog = Catalog();
+        var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["charisma"] = 16 },
+            [new("class.warlock", level, "warlock")]);
+        var context = new NativeSpellAcquisitionContext("owner", 1, character,
+            new([], [], []), "character");
+        var access = NativeSpellAcquisition.ResolveAccess(catalog, context, new AcquisitionAuthority());
+        Assert.Equal("resolved", access.Status);
+        var blast = Assert.Single(access.Entitlements);
+        Assert.Equal("spell.eldritch-blast", blast.Access.SpellId);
+        Assert.Equal("at-will", blast.PaymentRoute);
+        Assert.Null(blast.AcquisitionEventId);
+        var repertoire = Assert.Single(access.ClassRepertoires!);
+        Assert.Equal(cantrips, repertoire.CantripLimit);
+        Assert.Equal(spells, repertoire.LeveledSpellLimit);
+        Assert.Equal(tier, repertoire.MaximumAccessLevel);
+        Assert.DoesNotContain(repertoire.EligibleCandidates, s => s.SpellId == "spell.eldritch-blast");
+        Assert.Equal(cantrips, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Acquire && o.Category == NativeSpellAcquisitionCategory.Cantrip));
+        Assert.Equal(spells, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Acquire && o.Category == NativeSpellAcquisitionCategory.Leveled));
+        Assert.Equal(level - 1, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Replace && o.Category == NativeSpellAcquisitionCategory.Cantrip));
+        Assert.Equal(level - 1, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Replace && o.Category == NativeSpellAcquisitionCategory.Leveled));
+        Assert.Empty(NativeSpellAcquisition.ResolveAccess(catalog, context,
+            new AcquisitionAuthority(states: false)).Entitlements);
+    }
+
     [Fact]
     public void SourceScopedAccessDoesNotAuthorizeExecutionOrHigherAccess()
     {

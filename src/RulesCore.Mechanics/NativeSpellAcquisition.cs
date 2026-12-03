@@ -222,8 +222,24 @@ public static class NativeSpellAcquisition
             return AccessFail("acquisition-source-unavailable");
         if (resolvedAdditional.Count != (state.AdditionalGrants?.Count ?? 0))
             return AccessFail("additional-grant-target-unavailable");
-        // Fixed and innate routes stay independent and are not converted into
-        // ordinary payment by this resolver. Their existing evaluators remain.
+        // The separately projected fixed cantrip grant has no learned
+        // receipt or capacity cost. Publish its exact source with the
+        // existing at-will payment route, never ordinary/Pact payment.
+        // Other fixed or innate payment routes retain their own evaluators.
+        foreach (var grant in access.FixedClassSpells)
+        {
+            if (grant.Status != "eligible" || grant.Facts?.Level != 0 ||
+                grant.GrantId is null || grant.SourceId is null ||
+                grant.OccurrenceId is null || grant.CastingAbility is null)
+                continue;
+            if (!input.Advancements.Any(track => track.OccurrenceId == grant.OccurrenceId) ||
+                entitlements.Any(e => e.Access.GrantId == grant.GrantId))
+                return AccessFail("fixed-class-grant-conflict");
+            var scope = new NativeSpellGrantScope(catalog.RulesetId, catalog.Fingerprint,
+                grant.GrantId, grant.SourceId, grant.OccurrenceId, 0, grant.CastingAbility,
+                [grant.SpellId], grant.CompatibleMethods);
+            entitlements.Add(new(grant, null, "at-will", scope));
+        }
         return new("resolved", entitlements.ToArray(), opportunities.ToArray(),
             OwnerId: context.OwnerId, CharacterId: context.CharacterId, ExpectedRevision: context.Revision,
             RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint,

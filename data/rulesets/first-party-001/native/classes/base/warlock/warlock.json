@@ -100,7 +100,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -126,7 +127,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -147,7 +149,8 @@
         "spellAcquisition": {
           "acquireCantrips": 1,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -173,7 +176,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -197,7 +201,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -224,7 +229,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -250,7 +256,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -276,7 +283,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -296,7 +304,8 @@
         "spellAcquisition": {
           "acquireCantrips": 1,
           "acquireSpells": 0,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -319,7 +328,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -340,7 +350,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 0,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -366,7 +377,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -390,7 +402,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 0,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -413,7 +426,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -433,7 +447,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 0,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -453,7 +468,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -477,7 +493,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 0,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -500,7 +517,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 1,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       },
       {
@@ -523,7 +541,8 @@
         "spellAcquisition": {
           "acquireCantrips": 0,
           "acquireSpells": 0,
-          "replaceSpells": 1
+          "replaceSpells": 1,
+          "replaceCantrips": 1
         }
       }
     ],
