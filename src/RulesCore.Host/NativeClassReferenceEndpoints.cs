@@ -1,0 +1,215 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using RulesCore.Content;
+using RulesCore.Mechanics;
+
+namespace RulesCore.Host;
+
+/// <summary>Read-only hypothetical class reference calculations, never character
+/// grants, resource spends, action authorization or execution. Core supplies the
+/// supported input controls, presentation data and evaluated results.</summary>
+internal static class NativeClassReferenceEndpoints
+{
+    private static readonly Regex SafeId = new(
+        @"\A[a-z0-9-]+(?:\.[a-z0-9-]+)+\z",
+        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    internal static void Map(RouteGroupBuilder group) =>
+        group.MapGet("/{rulesetId}/class-reference/{ruleId}",
+            (string rulesetId, string ruleId, HttpRequest request, NativeCatalogRegistry registry,
+                NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access) =>
+                Read(rulesetId, ruleId, request, registry, policy, access));
+
+    private sealed record Control(string Key, string Label, string Kind, object Value,
+        decimal? Min = null, decimal? Max = null, decimal? Step = null, bool Disabled = false);
+    private sealed record Fact(string Label, string Value);
+    private sealed record Table(string Title, string[] Columns, string[][] Rows);
+    private sealed record Preview(string Title, string Description, Control[] Controls, Fact[] Facts, Table[] Tables);
+
+    private static IResult Error(int status, string error) => Results.Json(new { error }, statusCode: status);
+    private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string Die(int faces) => faces > 0 ? "d" + faces.ToString(CultureInfo.InvariantCulture) : "—";
+    private static Control Slider(string key, string label, decimal value, decimal min, decimal max, decimal step = 1) =>
+        new(key, label, "number", value, min, max, step);
+
+    private static IResult Read(string rulesetId, string ruleId, HttpRequest request,
+        NativeCatalogRegistry registry, NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access)
+    {
+        request.HttpContext.Response.Headers.CacheControl = "no-store";
+        if (rulesetId != "first-party-001") return Error(404, "class_reference_unavailable");
+        var catalog = registry.TryGetStore(rulesetId, out var store) ? store!.Snapshot : null;
+        if (catalog is null) return Error(503, "native_catalog_unavailable");
+        if (!NativePublicEndpoints.MayRead(catalog, policy, access, true))
+            return Error(404, "ruleset_not_found");
+        if (ruleId.Length > 160 || !SafeId.IsMatch(ruleId) ||
+            request.Query.Keys.Any(key => key is not ("fingerprint" or "inputs")) ||
+            !request.Query.TryGetValue("fingerprint", out var fingerprint) || fingerprint.Count != 1 ||
+            string.IsNullOrWhiteSpace(fingerprint[0]) || fingerprint[0]!.Length > 160)
+            return Error(400, "invalid_query");
+        if (fingerprint[0] != catalog.Fingerprint) return Error(409, "ruleset_version_mismatch");
+        if (!catalog.TryGetById(ruleId, out var rule) || rule is null)
+            return Error(404, "rule_not_found");
+
+        var raw = request.Query.TryGetValue("inputs", out var values) ? values : default;
+        if (raw.Count > 1 || (raw.Count == 1 && (raw[0] is null || raw[0]!.Length > 1024)))
+            return Error(400, "invalid_preview_inputs");
+        try
+        {
+            using var json = JsonDocument.Parse(raw.Count == 1 ? raw[0]! : "{}");
+            if (json.RootElement.ValueKind != JsonValueKind.Object)
+                return Error(400, "invalid_preview_inputs");
+            var inputs = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var property in json.RootElement.EnumerateObject())
+                if (!inputs.TryAdd(property.Name, property.Value))
+                    return Error(400, "invalid_preview_inputs");
+
+            Preview? preview = (rule.Id, rule.Category) switch
+            {
+                ("class.bard", "class") => Bard(catalog, inputs),
+                (NativeBardCulinary.ExpressionId, "artistic-expression") => Cooking(catalog, inputs),
+                (NativeBardPainting.ExpressionId, "artistic-expression") => Painting(catalog, inputs),
+                (NativeBardSinging.ExpressionId, "artistic-expression") => Singing(catalog, inputs),
+                _ when inputs.Count == 0 => null,
+                _ => throw new ArgumentException("Unsupported preview input.")
+            };
+            return Results.Ok(new { contractVersion = 1, rulesetId = catalog.RulesetId,
+                fingerprint = catalog.Fingerprint, ruleId, preview });
+        }
+        catch (JsonException) { return Error(400, "invalid_preview_inputs"); }
+        catch (ArgumentException) { return Error(400, "invalid_preview_inputs"); }
+    }
+
+    // Numerical limits for hypothetical controls are intentionally bounded.
+    // The actual values are obtained from the same evaluators used by play.
+    private static int Int(Dictionary<string, JsonElement> inputs, string key, int fallback, int min, int max)
+    {
+        if (!inputs.Remove(key, out var value)) return fallback;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var n) || n < min || n > max)
+            throw new ArgumentException("Invalid integer input.");
+        return n;
+    }
+    private static decimal Decimal(Dictionary<string, JsonElement> inputs, string key, decimal fallback,
+        decimal min, decimal max)
+    {
+        if (!inputs.Remove(key, out var value)) return fallback;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetDecimal(out var n) || n < min || n > max)
+            throw new ArgumentException("Invalid decimal input.");
+        return n;
+    }
+    private static bool Bool(Dictionary<string, JsonElement> inputs, string key)
+    {
+        if (!inputs.Remove(key, out var value)) return false;
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ArgumentException("Invalid boolean input.");
+        return value.GetBoolean();
+    }
+    private static void Complete(Dictionary<string, JsonElement> inputs)
+    {
+        if (inputs.Count != 0) throw new ArgumentException("Unknown preview input.");
+    }
+    private static (int Min, int Max) BardRange(NativeCatalogSnapshot catalog)
+    {
+        if (!catalog.TryGetById("class.bard", out var bard) || bard is null)
+            throw new ArgumentException("Bard unavailable.");
+        var definition = bard.Definition.TryGetProperty("definition", out var inner) ? inner : bard.Definition;
+        if (!definition.TryGetProperty("levelRange", out var range) || range.ValueKind != JsonValueKind.Array ||
+            range.GetArrayLength() != 2 || !range[0].TryGetInt32(out var min) ||
+            !range[1].TryGetInt32(out var max) || min < 1 || max > 20 || max < min)
+            throw new ArgumentException("Unsupported class level range.");
+        return (min, max);
+    }
+    private static int DefaultLevel(int min, int max) => Math.Clamp(5, min, max);
+    private static Preview Bard(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
+    {
+        var (min, max) = BardRange(catalog);
+        var charisma = Int(inputs, "charismaModifier", 3, -5, 10);
+        Complete(inputs);
+        var rows = Enumerable.Range(min, max - min + 1).Select(level => new[]
+        {
+            Number(level),
+            Die(NativeBardIndependentMechanics.InspirationDieFaces(level)),
+            NativeBardIndependentMechanics.InspirationRecoversOnShortRest(level) ? "Short or Long Rest" : "Long Rest",
+            Die(NativeBardIndependentMechanics.RestorativeExpressionDieFaces(level)),
+            string.Join(", ", Enumerable.Range(0, 7).Where(current =>
+                NativeBardIndependentMechanics.ArtisticCompetencyIncrement(level, current) > 0))
+        }).ToArray();
+        return new("Shared artistic resource progression",
+            "Hypothetical single-class reference. Training grant results are conditional on an eligible Expression and occurrence-time training; they do not authorize advancement.",
+            [Slider("charismaModifier", "Charisma modifier", charisma, -5, 10)],
+            [new("Maximum Inspiration uses", Number(NativeBardIndependentMechanics.InspirationMaximum(charisma)))],
+            [new("Level-by-level resource reference",
+                ["Bard level", "Inspiration die", "Recovery", "Restorative Expression die", "Current Competency levels eligible for +1"], rows)]);
+    }
+    private static Preview Cooking(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
+    {
+        var (min, max) = BardRange(catalog);
+        var level = Int(inputs, "level", DefaultLevel(min, max), min, max);
+        var charisma = Int(inputs, "charismaModifier", 3, -5, 10);
+        Complete(inputs);
+        return new("Refreshment preparation reference",
+            "Hypothetical batch limits and Inspiration-size die, not authorization to prepare, consume or grant effects.",
+            [Slider("level", "Bard level", level, min, max), Slider("charismaModifier", "Charisma modifier", charisma, -5, 10)],
+            [new("Maximum portions", Number(NativeBardIndependentMechanics.RefreshmentBatchMaximum(charisma))),
+                new("Inspiration die", Die(NativeBardIndependentMechanics.InspirationDieFaces(level)))], []);
+    }
+    private static Preview Singing(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
+    {
+        var (min, max) = BardRange(catalog);
+        var level = Int(inputs, "level", DefaultLevel(min, max), min, max);
+        Complete(inputs);
+        return new("Magical performance resource reference",
+            "Hypothetical resource maximum. This does not initiate, maintain or authorize a performance.",
+            [Slider("level", "Bard level", level, min, max)],
+            [new("Maximum performance initiations", Number(NativeBardIndependentMechanics.SingingInitiationMaximum(level)))], []);
+    }
+    private static Preview Painting(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
+    {
+        var (min, max) = BardRange(catalog);
+        var level = Int(inputs, "level", DefaultLevel(min, max), min, max);
+        var reserved = Int(inputs, "reservedSquareFeet", 0, 0, 100000);
+        var width = Decimal(inputs, "widthFeet", 5, 0.01m, 1000);
+        var height = Decimal(inputs, "heightFeet", 5, 0.01m, 1000);
+        var depth = Decimal(inputs, "depthFeet", 5, 0.01m, 1000);
+        var requested = Bool(inputs, "muralism");
+        Complete(inputs);
+        var controls = new List<Control> { Slider("level", "Bard level", level, min, max) };
+        var muralismAvailable = false;
+        if (catalog.TryGetById(NativeBardPainting.MuralismId, out var technique) &&
+            technique?.Category == "artistic-technique" &&
+            technique.Definition.TryGetProperty("parentExpression", out var owner) &&
+            owner.ValueKind == JsonValueKind.String && owner.GetString() == NativeBardPainting.ExpressionId &&
+            technique.Definition.TryGetProperty("minimumBardLevel", out var required) &&
+            required.ValueKind == JsonValueKind.Number && required.TryGetInt32(out var requiredLevel) &&
+            !(technique.Definition.TryGetProperty("selectable", out var selectable) && selectable.ValueKind == JsonValueKind.False))
+        {
+            muralismAvailable = level >= requiredLevel;
+            controls.Add(new("muralism", "Hypothetically apply " + technique.Name, "boolean",
+                requested && muralismAvailable, Disabled: !muralismAvailable));
+        }
+        var muralism = requested && muralismAvailable;
+        var capacity = NativeBardIndependentMechanics.EvaluatePaintingCapacity(level, width, height, depth, reserved, muralism);
+        controls.Add(Slider("reservedSquareFeet", "Already reserved (ft²)", reserved, 0, Math.Max(capacity.TotalSquareFeet, reserved)));
+        controls.Add(Slider("widthFeet", "Width (ft)", width, 0.01m, 1000, 0.01m));
+        controls.Add(Slider("heightFeet", "Height (ft)", height, 0.01m, 1000, 0.01m));
+        controls.Add(Slider("depthFeet", "Depth (ft)", depth, 0.01m, 1000, 0.01m));
+        var presets = Enum.GetValues<NativePaintingSizePreset>().Select(preset =>
+        {
+            var dimensions = NativeBardPainting.Preset(preset)!;
+            var result = NativeBardIndependentMechanics.EvaluatePaintingCapacity(level,
+                dimensions.WidthFeet, dimensions.HeightFeet, dimensions.DepthFeet, reserved, muralism);
+            var envelope = NativeBardIndependentMechanics.EvaluatePaintingCapacity(max,
+                dimensions.WidthFeet, dimensions.HeightFeet, dimensions.DepthFeet, 0);
+            return new[] { preset.ToString(), Number(dimensions.WidthFeet), envelope.RequiredSquareFeet?.ToString(CultureInfo.InvariantCulture) ?? "—", result.Status };
+        }).ToArray();
+        return new("Manifestation capacity reference",
+            "Hypothetical geometry and capacity only. Actual training, knowledge, materials, placement, activity, technique ownership and reservation identity are not authorized by this reference.",
+            controls.ToArray(),
+            [new("Total capacity (ft²)", Number(capacity.TotalSquareFeet)),
+                new("Available capacity (ft²)", Number(capacity.AvailableSquareFeet)),
+                new("Maximum dimension (ft)", Number(NativeBardIndependentMechanics.PaintingMaximumDimension(level))),
+                new("Required capacity (ft²)", capacity.RequiredSquareFeet?.ToString(CultureInfo.InvariantCulture) ?? "—"),
+                new("Geometry result", capacity.Status)],
+            [new("Published size presets", ["Size", "Envelope side (ft)", "Required area (ft²)", "Geometry result"], presets)]);
+    }
+}

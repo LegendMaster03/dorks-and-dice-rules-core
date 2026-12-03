@@ -251,6 +251,64 @@ public sealed class NativePrivateReferenceApiTests
     }
 
     [Fact]
+    public async Task ClassReferenceCalculationsUseCurrentAuthorizedSnapshotWithoutCharacterAuthority()
+    {
+        await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()), foreign: true);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "RulesCore.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(root!.FullName, "data", "rulesets"), "first-party-001"));
+        host.App.Services.GetRequiredService<NativeCatalogRegistry>().GetStore("first-party-001").Publish(catalog);
+        const string prefix = "/api/private/rulesets/first-party-001/class-reference/";
+        string PathFor(string id, string inputs = "{}") => prefix + id + "?fingerprint=" +
+            Uri.EscapeDataString(catalog.Fingerprint) + "&inputs=" + Uri.EscapeDataString(inputs);
+        async Task<JsonElement> Read(string id, string inputs = "{}")
+        {
+            using var response = await host.Client.SendAsync(host.TicketRequest(PathFor(id, inputs)));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(catalog.Fingerprint, body.GetProperty("fingerprint").GetString());
+            Assert.Equal(id, body.GetProperty("ruleId").GetString());
+            Assert.Equal(1, body.GetProperty("contractVersion").GetInt32());
+            return body.GetProperty("preview");
+        }
+        var bard = await Read("class.bard", """{"charismaModifier":-2}""");
+        Assert.Equal("1", bard.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal(20, bard.GetProperty("tables")[0].GetProperty("rows").GetArrayLength());
+        var cooking = await Read("artistic-expression.bard.cooking", """{"level":10,"charismaModifier":4}""");
+        Assert.Equal("4", cooking.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal("d10", cooking.GetProperty("facts")[1].GetProperty("value").GetString());
+        var singing = await Read("artistic-expression.bard.singing", """{"level":9}""");
+        Assert.Equal("9", singing.GetProperty("facts")[0].GetProperty("value").GetString());
+        var painting = await Read("artistic-expression.bard.painting",
+            """{"level":10,"muralism":true,"reservedSquareFeet":25,"widthFeet":2,"heightFeet":3,"depthFeet":4}""");
+        Assert.Equal("150", painting.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal("125", painting.GetProperty("facts")[1].GetProperty("value").GetString());
+        Assert.Equal("12", painting.GetProperty("facts")[3].GetProperty("value").GetString());
+        var early = await Read("artistic-expression.bard.painting", """{"level":1,"muralism":true}""");
+        Assert.Equal("10", early.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal(JsonValueKind.Null, (await Read("class.warlock")).ValueKind);
+        foreach (var invalid in new[] { """{"level":21}""", """{"level":2,"level":3}""",
+                     """{"level":"2"}""", """{"characterId":"x"}""", """{"widthFeet":0}""" })
+        {
+            using var bad = await host.Client.SendAsync(host.TicketRequest(PathFor("artistic-expression.bard.painting", invalid)));
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        }
+        using var stale = await host.Client.SendAsync(host.TicketRequest(prefix + "class.bard?fingerprint=stale"));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var unknown = await host.Client.SendAsync(host.TicketRequest(PathFor("class.missing")));
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        using var foreign = await host.Client.SendAsync(host.TicketRequest(
+            "/api/private/rulesets/dnd-5e/class-reference/class.bard?fingerprint=" + catalog.Fingerprint));
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        using var unauthenticated = await host.Client.GetAsync(PathFor("class.bard"));
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
+    [Fact]
     public async Task OriginReferenceFamiliesFailRatherThanTruncate()
     {
         await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()));
