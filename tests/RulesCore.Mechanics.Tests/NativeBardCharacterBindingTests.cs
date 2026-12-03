@@ -32,7 +32,7 @@ public sealed class NativeBardCharacterBindingTests
         throw new InvalidOperationException("Bard profile unavailable.");
     }
 
-    private static void WithCatalog(bool enabled, Action<NativeCatalogSnapshot> test)
+    private static void WithCatalog(bool enabled, Action<NativeCatalogSnapshot> test, Action<JsonArray>? customize = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "bard-binding-" + Guid.NewGuid().ToString("N"));
         try
@@ -49,6 +49,13 @@ public sealed class NativeBardCharacterBindingTests
             foreach (var path in new[] { "features/classes/bard/features.json",
                 "rules/bard-artistic-expressions.json", "competencies.json", "skills.json" })
                 File.Copy(Path.Combine(source, path), Path.Combine(native, Path.GetFileName(path)));
+            if (customize is not null)
+            {
+                var path = Path.Combine(native, "bard-artistic-expressions.json");
+                var rows = JsonNode.Parse(File.ReadAllText(path))!.AsArray();
+                customize(rows);
+                File.WriteAllText(path, rows.ToJsonString());
+            }
             test(NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001")));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -73,7 +80,7 @@ public sealed class NativeBardCharacterBindingTests
         {
             var next = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, level,
                 singing ? null : 1, singing ? level > 1 : null,
-                level == 3 ? (singing ? Suggestion : Fusion) : null);
+                null);
             Assert.Equal("resolved", next.Status);
             state = Assert.IsType<NativeBardArtisticAdvancementState>(next.State);
         }
@@ -87,7 +94,7 @@ public sealed class NativeBardCharacterBindingTests
 
     [Theory]
     [InlineData(Cooking, Fusion, "artistic-technique.bard.chef-de-cuisine")]
-    [InlineData("artistic-expression.bard.painting", "artistic-technique.bard.quadratura", "artistic-technique.bard.futurism")]
+    [InlineData("artistic-expression.bard.painting", "artistic-technique.bard.alla-prima", "artistic-technique.bard.muralism")]
     [InlineData(Singing, Suggestion, "artistic-technique.bard.song-of-freedom")]
     public void AllExpressionsPlanAndRestoreTwentyActualAcquisitions(string expression, string first, string second) =>
         WithPublishedCatalog(catalog =>
@@ -122,8 +129,8 @@ public sealed class NativeBardCharacterBindingTests
                     [id + ":expertise:9:1"] = "skill.history",
                     [id + ":expertise:9:2"] = "skill.listen"
                 } : null;
-                string? technique = level == 3 ? first : level == 6 ? second : null;
-                if (level is 10 or 14 or 18)
+                string? technique = level == 10 ? first : level == 14 ? second : null;
+                if (level == 18)
                 {
                     var preview = NativeBardAcquisition.Plan(catalog, context, new(), new AcquisitionAuthority());
                     if (preview.Status == "choice-required")
@@ -132,7 +139,8 @@ public sealed class NativeBardCharacterBindingTests
                 }
                 if (technique is not null) expectedTechniques.Add(technique);
                 var selection = new NativeBardAcquisitionSelection(level == 1 ? expression : null,
-                    technique, expertise);
+                    technique, expertise, level == 3 && expression == "artistic-expression.bard.painting"
+                        ? NativeBardPaintingTechniques.QuadraturaId : null);
                 if (level == 1)
                 {
                     var preview = NativeBardAcquisition.Plan(catalog, context, new(), new AcquisitionAuthority());
@@ -142,7 +150,7 @@ public sealed class NativeBardCharacterBindingTests
                 if (level == 2)
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
-                if (level == 3)
+                if (level == 3 && expression == "artistic-expression.bard.painting")
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
                 var result = NativeBardAcquisition.Plan(catalog, context, selection, new AcquisitionAuthority());
@@ -177,7 +185,9 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal("resolved", restored.Status);
             Assert.Equal(20L, restored.Artistic!.Revision);
             Assert.Equal(4, restored.ExpertiseSelections!.Count);
-            Assert.Equal(expression is Cooking or Singing ? 3 : 5, expectedTechniques.Count);
+            Assert.Equal(expression is Cooking or Singing ? 3 : 2, expectedTechniques.Count);
+            if (expression == "artistic-expression.bard.painting")
+                Assert.Equal(NativeBardPaintingTechniques.QuadraturaId, restored.Artistic.Levels[2].SpecializationId);
             Assert.Equal(expectedTechniques.ToArray(), restored.Artistic.Levels.Where(x => x.TechniqueId is not null)
                 .Select(x => x.TechniqueId!).ToArray());
             Assert.Equal("history-invalid", NativeBardAcquisition.Restore(catalog, id,
@@ -248,12 +258,10 @@ public sealed class NativeBardCharacterBindingTests
             var result = NativeBardCharacterBinding.Project(catalog, "character", request, history, new Authority(true));
             Assert.Equal("resolved", result.Status);
             Assert.Equal(singing ? Singing : Cooking, result.ExpressionId);
-            Assert.Equal(singing ? Suggestion : Fusion, Assert.Single(result.TechniqueIds));
+            Assert.Empty(result.TechniqueIds);
             var character = Assert.IsType<NativeCharacterProjection>(result.Character);
             Assert.DoesNotContain(Choice, character.RequiredChoices);
-            Assert.Contains(result.TechniqueIds[0], character.FeatureIds);
             Assert.Contains(result.ExpressionId!, character.FeatureIds);
-            Assert.Contains(character.GrantedFeatures!, f => f.Id == result.TechniqueIds[0] && f.AcquisitionLevel == 3);
             Assert.Contains(character.ActionProjection!.Actions, a => a.SourceConceptKey == result.ExpressionId);
             Assert.DoesNotContain(character.ActionProjection.Actions, a =>
                 a.SourceConceptKey == (singing ? Cooking : Singing));
@@ -370,4 +378,48 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal("bard-history-invalid", Assert.Single(NativeBardCharacterBinding.Project(
                 catalog, "character", request, history with { Revision = 0 }, authority).Issues).Code);
         });
+
+    [Fact]
+    public void SpecializationProgressionGrantsOnlyAttainedFeaturesOfSelectedPath()
+    {
+        const string later = "artistic-specialization-feature.bard.fixture-cubism";
+        WithCatalog(true, catalog =>
+        {
+            var state = NativeBardArtisticAdvancement.Initialize(catalog, "bard", NativeBardPainting.ExpressionId)!;
+            for (var level = 1; level <= 7; level++)
+            {
+                var next = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, level,
+                    level < 4 ? 1 : 2, null,
+                    null,
+                    level == 3 ? NativeBardPaintingTechniques.CubismId : null);
+                Assert.Equal("resolved", next.Status);
+                state = next.State!;
+                var result = NativeBardCharacterBinding.Project(catalog, "character", Request(catalog, level),
+                    state, new Authority(true));
+                Assert.Equal("resolved", result.Status);
+                if (level < 7) Assert.DoesNotContain(later, result.Character!.FeatureIds);
+                else
+                {
+                    Assert.Contains(later, result.Character!.FeatureIds);
+                    Assert.Contains(result.Character.GrantedFeatures!, f => f.Id == later && f.AcquisitionLevel == 7);
+                    Assert.Contains(result.Character.ActionProjection!.Actions, a => a.SourceConceptKey == later);
+                }
+                Assert.DoesNotContain(NativeBardPaintingTechniques.FuturismId, result.Character!.FeatureIds);
+            }
+        }, rows =>
+        {
+            var parent = rows.Single(n => n!["id"]!.GetValue<string>() == NativeBardPaintingTechniques.CubismId)!;
+            parent["progression"]!.AsArray().Add(new JsonObject
+            {
+                ["bardLevel"] = 7, ["featureIds"] = new JsonArray(JsonValue.Create(later))
+            });
+            rows.Add(JsonNode.Parse("""
+                {"id":"artistic-specialization-feature.bard.fixture-cubism","kind":"artistic-specialization-feature",
+                 "name":"Fixture feature","parentSpecialization":"artistic-specialization.bard.cubism",
+                 "minimumBardLevel":7,"description":"Test-only automatic feature.",
+                 "actionPresentations":[{"id":"fixture","name":"Fixture action","kind":"activity","actionType":"action",
+                  "limitedUse":false,"unresolvedReason":"Test fixture."}]}
+                """));
+        });
+    }
 }

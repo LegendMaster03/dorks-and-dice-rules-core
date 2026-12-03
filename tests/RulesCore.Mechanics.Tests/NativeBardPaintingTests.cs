@@ -30,7 +30,8 @@ public sealed class NativeBardPaintingTests
     private static NativeBardPaintingSource Source(int level = 3, int training = 1, params string[] techniques) =>
         new("bard", level, new("resolved", new(1, "first-party-001", "fixture", "partial",
             new Dictionary<string, NativeNumeric> { ["competency.painting.level"] = new("resolved", training) },
-            [], [], [], []), NativeBardPainting.ExpressionId, techniques, []));
+            [], [], [], []), NativeBardPainting.ExpressionId, techniques.Where(t => t.StartsWith("artistic-technique.")).ToArray(), [],
+            SpecializationId: techniques.SingleOrDefault(t => t.StartsWith("artistic-specialization."))));
     private static NativePaintingSubject Chair() => new("chair", new(3, 2, 2), 1, true, true, true, false);
     private static NativePaintingPreparationCommand Preparation() => new("prepare", "art", Chair(), 360, true, false, null);
     private static NativePaintingCanvas Canvas() => new("bard", 2, []);

@@ -98,12 +98,13 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
         if (verified.ClassId != "class.bard") return new("unsupported-class-decisions");
         const string expression = "expression";
         const string technique = "technique";
+        const string specialization = "specialization";
         var occurrence = verified.ProposedOccurrenceId.ToString("D");
         var keys = verified.TargetLevel is 2 or 9
             ? new[] { occurrence + ":expertise:" + verified.TargetLevel + ":1",
                 occurrence + ":expertise:" + verified.TargetLevel + ":2" } : [];
         if (verified.Selections.Keys.Any(k => !(verified.TargetLevel == 1 && k == expression) &&
-            k != technique && !keys.Contains(k, StringComparer.Ordinal))) return new("invalid-choice");
+            k != technique && k != specialization && !keys.Contains(k, StringComparer.Ordinal))) return new("invalid-choice");
         var prior = new List<NativeBardAcquisitionOutcome>();
         try
         {
@@ -141,12 +142,16 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             verified.OriginRevision, verified.ExistingOccurrenceId, occurrence, verified.TargetLevel, verified.Primary, prior);
         var selection = new NativeBardAcquisitionSelection(verified.Selections.GetValueOrDefault(expression),
             verified.Selections.GetValueOrDefault(technique),
-            verified.Selections.Where(p => keys.Contains(p.Key, StringComparer.Ordinal)).ToDictionary(p => p.Key, p => p.Value));
+            verified.Selections.Where(p => keys.Contains(p.Key, StringComparer.Ordinal)).ToDictionary(p => p.Key, p => p.Value),
+            verified.Selections.GetValueOrDefault(specialization));
         var result = NativeBardAcquisition.Plan(catalog, context, selection, new Exact(context, selection), token);
         var choices = new List<NativeAcquisitionChoiceGroup>();
         if (result.ExpressionOptions is { Count: > 0 } expressions)
             choices.Add(new(expression, "Artistic Expression", expressions.Select(o =>
                 new NativeAcquisitionChoiceOption(o.Id, o.Name, o.Status)).ToArray(), selection.ExpressionId));
+        if (result.SpecializationOptions is { Count: > 0 } specializations)
+            choices.Add(new(specialization, "Artistic Specialization", specializations.Select(o =>
+                new NativeAcquisitionChoiceOption(o.Id, o.Name, o.Status)).ToArray(), selection.SpecializationId));
         if (result.TechniqueOptions is { Count: > 0 } techniques)
             choices.Add(new(technique, "Artistic Technique", techniques.Select(o =>
                 new NativeAcquisitionChoiceOption(o.Id, o.Name, o.Status)).ToArray(), selection.TechniqueId));

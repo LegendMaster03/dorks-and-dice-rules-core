@@ -12,15 +12,22 @@ class BardArtisticChoicesTests(unittest.TestCase):
         indexed = {r["id"]: r for r in rows}
         self.assertEqual(len(rows), len(indexed))
         rule = indexed["rule.bard-artistic-expressions"]
-        self.assertEqual(rule["techniqueSelectionLevels"], [3, 6, 10, 14, 18])
+        self.assertEqual(rule["techniqueSelectionLevels"], [10, 14, 18])
         self.assertEqual(rule["selectionMode"], "single-expression")
         self.assertFalse(rule["advancedTechniqueCatalogComplete"])
         expressions = {r["id"]: r for r in rows if r["kind"] == "artistic-expression"}
         self.assertEqual(set(rule["expressionIds"]), set(expressions))
+        painting = expressions["artistic-expression.bard.painting"]
+        self.assertEqual(painting["specializationSelectionLevel"], 3)
+        self.assertEqual(set(painting["specializationIds"]), {"artistic-specialization.bard." + s for s in ("quadratura", "cubism", "futurism")})
+        for spec in painting["specializationIds"]:
+            self.assertEqual(indexed[spec]["kind"], "artistic-specialization")
+            self.assertEqual(indexed[spec]["parentExpression"], painting["id"])
+        self.assertEqual({r["name"] for r in rows if r["kind"] == "artistic-technique" and r["parentExpression"] == painting["id"]}, {"Alla Prima", "Muralism"})
         for technique in (r for r in rows if r["kind"] == "artistic-technique"):
             expression = expressions[technique["parentExpression"]]
             self.assertEqual(technique["prerequisite"]["id"], expression["training"]["id"])
-            self.assertIn(technique["minimumBardLevel"], (3, 6))
+            self.assertEqual(technique["minimumBardLevel"], 10)
             self.assertNotIn("spellGrants", technique)
 
 

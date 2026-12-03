@@ -24,7 +24,8 @@ public sealed record NativeBardAcquisitionContext(Guid CharacterId, long Charact
     int TargetLevel, NativeCharacterRequest ProposedPrimary,
     IReadOnlyList<NativeBardAcquisitionOutcome> PriorOutcomes);
 public sealed record NativeBardAcquisitionSelection(string? ExpressionId = null,
-    string? TechniqueId = null, IReadOnlyDictionary<string, string>? ExpertiseSelections = null);
+    string? TechniqueId = null, IReadOnlyDictionary<string, string>? ExpertiseSelections = null,
+    string? SpecializationId = null);
 
 public interface INativeBardAcquisitionAuthority
 {
@@ -47,7 +48,8 @@ public sealed record NativeBardAcquisitionResult(string Status,
     NativeBardAcquisitionPlan? Plan = null, NativeBardCharacterProjection? Binding = null,
     IReadOnlyList<NativeBardAcquisitionChoice>? ExpressionOptions = null,
     IReadOnlyList<NativeBardTechniqueOption>? TechniqueOptions = null,
-    IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseOptions = null);
+    IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseOptions = null,
+    IReadOnlyList<NativeBardSpecializationOption>? SpecializationOptions = null);
 
 public static class NativeBardAcquisition
 {
@@ -85,7 +87,18 @@ public static class NativeBardAcquisition
         var state = initial with { Revision = ordered.Length,
             Levels = Array.AsReadOnly(ordered.Select(o => o.Artistic).ToArray()) };
         if (NativeBardArtisticAdvancement.ProjectTraining(catalog, state).Status != "resolved")
+        {
+            if (state.Levels.Any(row => row.BardLevel is 3 or 6 && row.TechniqueId is not null) &&
+                initial.ExpressionId != NativeBardPainting.ExpressionId)
+                return new("technique-history-review-required");
+            // Earlier published Painting receipts did not contain a separate
+            // specialization choice. Never infer one from a former Technique
+            // or grant the character a replacement Technique automatically.
+            if (initial.ExpressionId == NativeBardPainting.ExpressionId &&
+                state.Levels.Count >= 3 && state.Levels.All(row => row.SpecializationId is null))
+                return new("specialization-history-review-required");
             return new("history-invalid");
+        }
         return new("resolved", state, expertise);
     }
 
@@ -167,6 +180,8 @@ public static class NativeBardAcquisition
         bool Artistic(string sourceId, string occurrenceId) =>
             sourceId.StartsWith("artistic-expression.bard.", StringComparison.Ordinal) ||
             sourceId.StartsWith("artistic-technique.bard.", StringComparison.Ordinal) ||
+            sourceId.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal) ||
+            sourceId.StartsWith("artistic-specialization-feature.bard.", StringComparison.Ordinal) ||
             occurrenceId.StartsWith(context.ProposedOccurrenceId + ":artistic-training:", StringComparison.Ordinal);
 
         if (kind == "competency" && primary.Competencies is null || kind == "skill" && primary.Skills is null)
@@ -188,9 +203,9 @@ public static class NativeBardAcquisition
         if (numeric is not { Status: "resolved", Value: int value }) return new("training-unresolved");
         if (kind == "skill" && value is not (0 or 1)) return new("training-unresolved");
         var advanced = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, context.TargetLevel,
-            kind == "competency" ? value : null, kind == "skill" ? value == 1 : null, selection.TechniqueId);
+            kind == "competency" ? value : null, kind == "skill" ? value == 1 : null, selection.TechniqueId, selection.SpecializationId);
         if (advanced.Status != "resolved" || advanced.State is null)
-            return new(advanced.Status, TechniqueOptions: advanced.TechniqueOptions);
+            return new(advanced.Status, TechniqueOptions: advanced.TechniqueOptions, SpecializationOptions: advanced.SpecializationOptions);
 
         // Verify actual new Expertise against the ordinary proposed projection.
         // A milestone requires exactly its two new slots; earlier choices are

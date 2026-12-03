@@ -43,10 +43,13 @@ public sealed class NativeBardArtisticAdvancementTests
         state = Step(catalog, state, 1, 1); // Independent level already meets cap.
         Assert.Equal(0, state.Levels[0].CompetencyIncrement);
         state = Step(catalog, state, 2, 1);
-        state = Step(catalog, state, 3, 1, technique: Fusion);
+        state = Step(catalog, state, 3, 1);
         state = Step(catalog, state, 4, 1);
         state = Step(catalog, state, 5, 2);
-        state = Step(catalog, state, 6, 2, technique: Chef);
+        state = Step(catalog, state, 6, 2);
+        for (int level = 7; level <= 14; level++)
+            state = Step(catalog, state, level, level >= 8 ? 6 : 2,
+                technique: level == 10 ? Fusion : level == 14 ? Chef : null);
         var training = NativeBardArtisticAdvancement.ProjectTraining(catalog, state);
         Assert.Equal("resolved", training.Status);
         var grant = Assert.Single(training.CompetencyGrants);
@@ -59,7 +62,7 @@ public sealed class NativeBardArtisticAdvancementTests
         Assert.Equal(2, combined.Training["competency.cooking"].Ranks);
         Assert.Equal(new[] { Fusion, Chef }, training.TechniqueIds);
         Assert.Equal(0, state.Levels[0].CompetencyIncrement);
-        Assert.Equal(6L, state.Revision);
+        Assert.Equal(14L, state.Revision);
     }
 
     [Fact]
@@ -73,7 +76,7 @@ public sealed class NativeBardArtisticAdvancementTests
         Assert.Equal("invalid-level", NativeBardArtisticAdvancement.Advance(catalog, one, 1, 1, 1, null).Status);
         Assert.Equal("invalid-technique", NativeBardArtisticAdvancement.Advance(catalog, one, 1, 2, 1, null, Fusion).Status);
         var two = Step(catalog, one, 2, 1);
-        Assert.Equal("choice-required", NativeBardArtisticAdvancement.Advance(catalog, two, 2, 3, 1, null).Status);
+        Assert.Equal("resolved", NativeBardArtisticAdvancement.Advance(catalog, two, 2, 3, 1, null).Status);
         Assert.Equal("invalid-technique", NativeBardArtisticAdvancement.Advance(catalog, two, 2, 3, 1, null, Chef).Status);
         var forged = one with { Levels = [one.Levels[0] with { CompetencyIncrement = 0 }] };
         Assert.Equal("invalid", NativeBardArtisticAdvancement.ProjectTraining(catalog, forged).Status);
@@ -86,8 +89,8 @@ public sealed class NativeBardArtisticAdvancementTests
         var state = NativeBardArtisticAdvancement.Initialize(catalog, "bard", Singing)!;
         state = Step(catalog, state, 1, null, false);
         state = Step(catalog, state, 2, null, true);
-        state = Step(catalog, state, 3, null, true, Suggestion);
-        state = Step(catalog, state, 4, null, true);
+        for (int level = 3; level <= 10; level++)
+            state = Step(catalog, state, level, null, true, level == 10 ? Suggestion : null);
         var training = NativeBardArtisticAdvancement.ProjectTraining(catalog, state);
         Assert.Equal("resolved", training.Status);
         Assert.Empty(training.CompetencyGrants);

@@ -10,7 +10,7 @@ namespace RulesCore.Mechanics;
 /// </summary>
 public sealed record NativeBardArtisticLevelDecision(
     int BardLevel, int? CompetencyLevelBefore, bool? SkillProficientBefore,
-    int CompetencyIncrement, string? TechniqueId);
+    int CompetencyIncrement, string? TechniqueId, string? SpecializationId = null);
 
 public sealed record NativeBardArtisticAdvancementState(
     string ClassOccurrenceId, string ExpressionId, long Revision,
@@ -19,12 +19,12 @@ public sealed record NativeBardArtisticAdvancementState(
 public sealed record NativeBardArtisticAdvanceResult(string Status,
     NativeBardArtisticAdvancementState? State = null,
     IReadOnlyList<NativeBardTechniqueOption>? TechniqueOptions = null,
-    string? Reason = null);
+    string? Reason = null, IReadOnlyList<NativeBardSpecializationOption>? SpecializationOptions = null);
 
 public sealed record NativeBardArtisticTrainingProjection(string Status,
     IReadOnlyList<NativeCompetencyTrainingGrant> CompetencyGrants,
     IReadOnlyList<NativeCharacterSkillProficiencyGrant> SkillGrants,
-    IReadOnlyList<string> TechniqueIds, string? Reason = null);
+    IReadOnlyList<string> TechniqueIds, string? Reason = null, string? SpecializationId = null);
 
 /// <summary>
 /// Host-owned transition candidate for the independent Bard baseline.
@@ -76,7 +76,7 @@ public static class NativeBardArtisticAdvancement
     public static NativeBardArtisticAdvanceResult Advance(
         NativeCatalogSnapshot catalog, NativeBardArtisticAdvancementState state,
         long expectedRevision, int actualNextBardLevel, int? competencyLevelBefore,
-        bool? skillProficientBefore, string? selectedTechniqueId = null)
+        bool? skillProficientBefore, string? selectedTechniqueId = null, string? selectedSpecializationId = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(state);
@@ -92,6 +92,10 @@ public static class NativeBardArtisticAdvancement
         if (kind == "competency" && (competencyLevelBefore is null or < 0 or > 6 || skillProficientBefore is not null) ||
             kind == "skill" && (skillProficientBefore is null || competencyLevelBefore is not null))
             return new("training-required", Reason: "Supply the applicable verified pre-occurrence training.");
+        var specialization = NativeBardSpecializationChoices.Evaluate(catalog, state.ExpressionId,
+            actualNextBardLevel, competencyLevelBefore, skillProficientBefore, selectedSpecializationId);
+        if (specialization.Status is not ("resolved" or "choice-required"))
+            return new(specialization.Status, SpecializationOptions: specialization.Options);
         var increment = kind == "competency"
             ? NativeBardIndependentMechanics.ArtisticCompetencyIncrement(actualNextBardLevel, competencyLevelBefore!.Value) : 0;
         var choices = NativeBardArtisticChoices.Evaluate(catalog, actualNextBardLevel,
@@ -105,15 +109,18 @@ public static class NativeBardArtisticAdvancement
         else
         {
             if (choices.Status != "choices-available")
-                return new(choices.Status, TechniqueOptions: choices.Options, Reason: choices.Reason);
+                return new(choices.Status, TechniqueOptions: choices.Options, Reason: choices.Reason,
+                    SpecializationOptions: specialization.Options);
             if (selectedTechniqueId is null)
-                return new("choice-required", TechniqueOptions: choices.Options);
+                return new("choice-required", TechniqueOptions: choices.Options, SpecializationOptions: specialization.Options);
             if (!choices.Options.Any(o => o.Id == selectedTechniqueId && o.Status == "eligible"))
                 return new("invalid-technique", TechniqueOptions: choices.Options,
-                    Reason: "The selected technique is not eligible at this occurrence.");
+                    Reason: "The selected technique is not eligible at this occurrence.", SpecializationOptions: specialization.Options);
         }
+        if (specialization.Status == "choice-required")
+            return new("choice-required", TechniqueOptions: choices.Options, SpecializationOptions: specialization.Options);
         var decision = new NativeBardArtisticLevelDecision(actualNextBardLevel,
-            competencyLevelBefore, skillProficientBefore, increment, selectedTechniqueId);
+            competencyLevelBefore, skillProficientBefore, increment, selectedTechniqueId, selectedSpecializationId);
         return new("resolved", state with
         {
             Revision = state.Revision + 1,
@@ -142,6 +149,7 @@ public static class NativeBardArtisticAdvancement
         var competencies = new List<NativeCompetencyTrainingGrant>();
         var skills = new List<NativeCharacterSkillProficiencyGrant>();
         var techniques = new List<string>();
+        string? specializationId = null;
         var prior = new List<NativeBardTechniqueOccurrence>();
         for (var index = 0; index < state.Levels.Count; index++)
         {
@@ -151,6 +159,14 @@ public static class NativeBardArtisticAdvancement
                     row.SkillProficientBefore is not null)) ||
                 (kind == "skill" && (row.SkillProficientBefore is null || row.CompetencyLevelBefore is not null)))
                 return Invalid("Incomplete or invalid occurrence-time training.");
+            var specialization = NativeBardSpecializationChoices.Evaluate(catalog, state.ExpressionId,
+                row.BardLevel, row.CompetencyLevelBefore, row.SkillProficientBefore, row.SpecializationId);
+            if (specialization.Status != "resolved") return Invalid("Specialization history is missing or invalid at its recorded occurrence.");
+            if (row.SpecializationId is not null)
+            {
+                if (specializationId is not null) return Invalid("Multiple specialization selections.");
+                specializationId = row.SpecializationId;
+            }
             var expected = kind == "competency"
                 ? NativeBardIndependentMechanics.ArtisticCompetencyIncrement(row.BardLevel, row.CompetencyLevelBefore!.Value) : 0;
             if (row.CompetencyIncrement != expected)
@@ -175,7 +191,7 @@ public static class NativeBardArtisticAdvancement
             if (kind == "skill" && row.BardLevel == 1 && row.SkillProficientBefore == false)
                 skills.Add(new(state.ExpressionId, occurrenceId, id!));
         }
-        return new("resolved", competencies.AsReadOnly(), skills.AsReadOnly(), techniques.AsReadOnly());
+        return new("resolved", competencies.AsReadOnly(), skills.AsReadOnly(), techniques.AsReadOnly(), SpecializationId: specializationId);
     }
 
     private static NativeBardTechniqueOccurrence[] PriorChoices(

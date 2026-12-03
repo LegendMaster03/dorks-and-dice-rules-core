@@ -31,7 +31,7 @@ public sealed record NativeBardCharacterProjection(
     string Status, NativeCharacterProjection? Character,
     string? ExpressionId, IReadOnlyList<string> TechniqueIds,
     IReadOnlyList<NativeIssue> Issues,
-    NativeCastingMethodGrantOccurrence? MethodGrant = null);
+    NativeCastingMethodGrantOccurrence? MethodGrant = null, string? SpecializationId = null);
 
 public static class NativeBardCharacterBinding
 {
@@ -73,7 +73,9 @@ public static class NativeBardCharacterBinding
 
         bool IsArtisticId(string? id) => id is not null &&
             (id.StartsWith("artistic-expression.bard.", StringComparison.Ordinal) ||
-             id.StartsWith("artistic-technique.bard.", StringComparison.Ordinal));
+             id.StartsWith("artistic-technique.bard.", StringComparison.Ordinal) ||
+             id.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal) ||
+             id.StartsWith("artistic-specialization-feature.bard.", StringComparison.Ordinal));
         bool IsArtisticOccurrence(string? id) => id is not null &&
             id.StartsWith(artistic.ClassOccurrenceId + ":artistic-training:", StringComparison.Ordinal);
         if (primary.SelectedOptions?.Any(IsArtisticId) == true ||
@@ -122,20 +124,29 @@ public static class NativeBardCharacterBinding
         // The verified binding alone may add earned artistic identities.
         // Ordinary feature/action presentation consumes the same grant list;
         // no separate Bard UI or client-asserted choice becomes a grant.
-        var artisticIds = new[] { artistic.ExpressionId }.Concat(training.TechniqueIds).ToArray();
+        var artisticIds = new[] { artistic.ExpressionId }.Concat(training.TechniqueIds)
+            .Concat(training.SpecializationId is string specialization ? new[] { specialization } : Array.Empty<string>()).ToArray();
         var presentations = new List<NativeGrantedFeaturePresentation>();
         foreach (var id in artisticIds)
         {
             if (!catalog.TryGetById(id, out var entity) || entity is null ||
-                entity.Category is not ("artistic-expression" or "artistic-technique"))
+                entity.Category is not ("artistic-expression" or "artistic-technique" or "artistic-specialization"))
                 return Invalid("bard-grant-unavailable", "An earned artistic definition is unavailable.");
             var level = id == artistic.ExpressionId ? 1 :
-                artistic.Levels.Single(row => row.TechniqueId == id).BardLevel;
+                artistic.Levels.Single(row => row.TechniqueId == id || row.SpecializationId == id).BardLevel;
             var description = entity.Definition.TryGetProperty("description", out var desc) &&
                 desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
             presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description));
         }
-        var featureIds = projection.FeatureIds.Concat(artisticIds).Distinct(StringComparer.Ordinal).ToArray();
+        var specializationFeatures = NativeBardSpecializationProgression.Project(catalog,
+            artistic.ExpressionId, training.SpecializationId,
+            training.SpecializationId is string selected
+                ? artistic.Levels.Single(row => row.SpecializationId == selected).BardLevel : null,
+            advancements[0].Level);
+        if (specializationFeatures.Status != "resolved")
+            return Invalid("bard-specialization-progression-unresolved", "The selected specialization has an invalid progression.");
+        presentations.AddRange(specializationFeatures.Features);
+        var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
         projection = projection with
         {
             FeatureIds = featureIds,
@@ -163,6 +174,6 @@ public static class NativeBardCharacterBinding
         // grant. The shared magic resolver reads the canonical method identity.
         var methodGrant = new NativeCastingMethodGrantOccurrence(artistic.ExpressionId,
             artistic.ClassOccurrenceId + ":artistic-expression:1", Bard, artistic.ClassOccurrenceId, 1);
-        return new("resolved", projection, artistic.ExpressionId, training.TechniqueIds, [], methodGrant);
+        return new("resolved", projection, artistic.ExpressionId, training.TechniqueIds, [], methodGrant, training.SpecializationId);
     }
 }
