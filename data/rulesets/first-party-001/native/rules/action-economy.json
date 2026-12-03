@@ -122,14 +122,14 @@
         "otherActions": "prohibited unless expressly permitted",
         "bonusActions": "prohibited unless expressly permitted",
         "reactions": "prohibited during this turn unless expressly permitted",
-        "voluntaryMovement": "at most 5 feet total, drawn from existing movement allowance; activity-specific overrides permitted",
+        "voluntaryMovement": "prohibited, including other expenditure of movement allowance, unless expressly permitted by the activity",
         "objectInteractions": "ordinary allowance remains subject to activity-specific restrictions",
         "freeActivities": "ordinary reasonable activities remain subject to activity-specific restrictions"
       },
       "eligibility": "Earlier activity in the same turn counts toward the restrictions; a combatant cannot commit to a Full-Turn Action if an incompatible activity already occurred. No advance declaration phase is required.",
       "reactionBoundary": "The prohibition is a turn-local activity restriction, not automatic expenditure of the Reaction allowance or an additional restriction on Reactions after the turn ends. Apply the encounter's selected budget policy independently. Longer commitments may expressly extend restrictions.",
       "duration": "Activity-specific resolution timing is independent of action cost. A Full-Turn Action need not take a full round to complete.",
-      "exceptions": "Explicit activity rules may alter allowed movement or authorize otherwise prohibited Actions, Bonus Actions or Reactions. Forced displacement is not voluntary movement; its consequences follow the activity's interruption rules.",
+      "exceptions": "Explicit activity rules may authorize otherwise prohibited movement, movement expenditure, Actions, Bonus Actions or Reactions. No default five-foot step is granted. Forced displacement is not voluntary movement; its consequences follow the activity's interruption rules.",
       "implementationBoundary": "Design only; exact full-attack, charge, run, extended casting and other specific procedures remain separate. Neither experimental budget policy is selected."
     }
   },
