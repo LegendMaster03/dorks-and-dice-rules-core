@@ -95,6 +95,48 @@ public sealed class NativeMagicFoundationTests
     }
 
     [Fact]
+    public void PatisserieAddsTwoVerifiedMethodCompatibleSpellOpportunitiesAtLevelThree()
+    {
+        var catalog = Catalog();
+        var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["charisma"] = 16 }, [new("class.bard", 3, "bard")]);
+        var method = new NativeCastingMethodGrantOccurrence(NativeBardCulinary.ExpressionId,
+            "bard:artistic-expression:1", "class.bard", "bard", 1);
+        var grant = new NativeSpellAcquisitionGrantOccurrence(NativeBardCookingSpecializations.PatisserieId,
+            "bard:artistic-specialization:3", "class.bard", "bard", 3);
+        var context = new NativeSpellAcquisitionContext("owner", 1, character,
+            new([], [], [], MethodGrants: [method], AdditionalGrants: [grant]), "character");
+        var authority = new AcquisitionAuthority();
+        var access = NativeSpellAcquisition.ResolveAccess(catalog, context, authority);
+        Assert.True(access.Status == "resolved", access.Reason);
+        Assert.Equal(6, Assert.Single(access.ClassRepertoires!).LeveledSpellLimit);
+        var opportunities = access.Opportunities.Where(o => o.GrantSourceId == grant.SourceId).ToArray();
+        Assert.Equal(2, opportunities.Length);
+        Assert.All(opportunities, o =>
+        {
+            Assert.Equal(3, o.ClassLevel);
+            Assert.Equal(1, o.MaximumAccessLevel);
+            Assert.Equal(NativeSpellAcquisitionCategory.Leveled, o.Category);
+        });
+        var eligible = Assert.Single(access.ClassRepertoires!).EligibleCandidates.Where(x => x.Facts!.Level == 1).ToArray();
+        var current = context;
+        foreach (var (opportunity, index) in opportunities.Select((o, i) => (o, i)))
+        {
+            var plan = NativeSpellAcquisition.Resolve(catalog, current,
+                new("extra-" + index, current.Revision, opportunity.Id, "bard",
+                    NativeSpellAcquisitionOperation.Acquire, eligible[index].SpellId), authority);
+            Assert.True(plan.Status == "resolved", plan.Reason);
+            current = current with { State = plan.Next!, Revision = current.Revision + 1,
+                Character = current.Character with { LearnedSpellSelections = plan.NextDecisions } };
+        }
+        var resolved = NativeSpellAcquisition.ResolveAccess(catalog, current, authority);
+        Assert.Equal(2, resolved.Entitlements.Count);
+        Assert.DoesNotContain(resolved.Opportunities, o => o.GrantSourceId == grant.SourceId);
+        Assert.Equal("unresolved", NativeSpellAcquisition.ResolveAccess(catalog, context with
+            { State = context.State with { AdditionalGrants = [grant with { GrantedAtClassLevel = 2 }] } }, authority).Status);
+    }
+
+    [Fact]
     public void CompletedTableLongRestRestoresOnlyManagedOrdinarySpellResources()
     {
         var catalog = Catalog();
