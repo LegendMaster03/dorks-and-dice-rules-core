@@ -397,8 +397,8 @@ public sealed class NativeBardCharacterBindingTests
                 var result = NativeBardCharacterBinding.Project(catalog, "character", Request(catalog, level),
                     state, new Authority(true));
                 Assert.Equal("resolved", result.Status);
-                if (level >= 6) Assert.Contains(NativeBardPaintingTechniques.SuccessiveRecompositionId, result.Character!.FeatureIds);
-                else Assert.DoesNotContain(NativeBardPaintingTechniques.SuccessiveRecompositionId, result.Character!.FeatureIds);
+                if (level >= 6) Assert.Contains(NativeBardPaintingTechniques.ComplexRecompositionId, result.Character!.FeatureIds);
+                else Assert.DoesNotContain(NativeBardPaintingTechniques.ComplexRecompositionId, result.Character!.FeatureIds);
                 if (level < 7) Assert.DoesNotContain(later, result.Character!.FeatureIds);
                 else
                 {

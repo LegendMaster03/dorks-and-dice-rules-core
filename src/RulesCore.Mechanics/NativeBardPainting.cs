@@ -20,10 +20,10 @@ public sealed record NativePreparedArtwork(string ArtworkId, string CreatorId,
 /// pieces and derivatives. A transfer or partial damage never divides it.</summary>
 public sealed record NativePaintingReservation(string ManifestationId, string CreatorId,
     string ArtworkId, NativePaintingDimensions Dimensions, int ChargedSquareFeet,
-    NativePaintingAlteration? Alteration = null, bool PhysicalAnimationEligible = false);
+    NativePaintingAlteration? Alteration = null, bool PhysicalAnimationEligible = false, NativePaintingErasure? Erasure = null);
 public sealed record NativePaintingCanvas(string CreatorId, long Revision,
     IReadOnlyList<NativePaintingReservation> Active, string? AnimatedManifestationId = null,
-    long? LastAnimationCommandTurn = null);
+    long? LastAnimationCommandTurn = null, NativePaintingSustainedTask? SustainedTask = null);
 
 public sealed record NativePaintingPreparationCommand(string EventId, string ArtworkId,
     NativePaintingSubject Subject, long PreparationSeconds, bool SuppliesAndSurfaceAuthorized,
@@ -135,6 +135,8 @@ public static class NativeBardPainting
             return null;
         foreach (var r in canvas.Active)
         {
+            if (r.Erasure is { } erased && (!NativeBardThinner.Valid(erased) || erased.Dimensions != r.Dimensions ||
+                r.Alteration is not null || r.PhysicalAnimationEligible)) return null;
             // Level 20 gives the maximum supported dimension. The geometry
             // helper still returns the actual cost if it exceeds capacity.
             var cost = NativeBardIndependentMechanics.EvaluatePaintingCapacity(20,
@@ -153,8 +155,11 @@ public static class NativeBardPainting
             }
             if (area != r.ChargedSquareFeet) return null;
         }
-        if (canvas.Active.Where(r => r.Alteration is not null).Select(r => r.Alteration!.TargetId)
-                .Distinct(StringComparer.Ordinal).Count() != canvas.Active.Count(r => r.Alteration is not null) ||
+        var targets = canvas.Active.Select(r => r.Alteration?.TargetId ?? r.Erasure?.TargetId).Where(id => id is not null).ToArray();
+        if (targets.Distinct(StringComparer.Ordinal).Count() != targets.Length ||
+            canvas.SustainedTask is { } task && (!NativeBardPaintingTechniques.ValidTask(task) ||
+                task.ManifestationId != canvas.AnimatedManifestationId || canvas.LastAnimationCommandTurn is not long last ||
+                task.AssignedTurn > last) ||
             canvas.AnimatedManifestationId is not null &&
                 !canvas.Active.Any(r => r.ManifestationId == canvas.AnimatedManifestationId &&
                     r.PhysicalAnimationEligible && r.Alteration is null))
@@ -215,7 +220,7 @@ public static class NativeBardPainting
             capacity.TotalSquareFeet, artwork.ArtworkId);
         // Starting a new physical animation leaves the previous one static.
         return command.AnimateAtActivation
-            ? added with { Canvas = added.Canvas! with { AnimatedManifestationId = command.ManifestationId } }
+            ? added with { Canvas = added.Canvas! with { AnimatedManifestationId = command.ManifestationId, SustainedTask = null } }
             : added;
     }
 
@@ -267,7 +272,7 @@ public static class NativeBardPainting
         var target = canvas.Active.SingleOrDefault(r => r.ManifestationId == command.ManifestationId);
         if (target is null) return new("manifestation-unavailable");
         // Real material must be restored through the alteration ending path.
-        if (target.Alteration is not null) return new("restoration-required");
+        if (target.Alteration is not null || target.Erasure is not null) return new("restoration-required");
         if (!authority.AuthorizesEnding(source, canvas, command)) return new("unauthorized");
         return Release(source, canvas, target, reserved);
     }
@@ -278,7 +283,8 @@ public static class NativeBardPainting
         var next = canvas with { Revision = canvas.Revision + 1,
             Active = Array.AsReadOnly(canvas.Active.Where(r => r.ManifestationId != target.ManifestationId).ToArray()),
             AnimatedManifestationId = canvas.AnimatedManifestationId == target.ManifestationId
-                ? null : canvas.AnimatedManifestationId };
+                ? null : canvas.AnimatedManifestationId,
+            SustainedTask = canvas.SustainedTask?.ManifestationId == target.ManifestationId ? null : canvas.SustainedTask };
         int? available = Source(source) ? Math.Max(0,
             NativeBardIndependentMechanics.PaintingCapacity(source.BardLevel, Muralism(source)) -
             (reserved - target.ChargedSquareFeet)) : null;

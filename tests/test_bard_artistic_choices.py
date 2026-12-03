@@ -19,7 +19,7 @@ class BardArtisticChoicesTests(unittest.TestCase):
         self.assertEqual(set(rule["expressionIds"]), set(expressions))
         painting = expressions["artistic-expression.bard.painting"]
         self.assertEqual(painting["specializationSelectionLevel"], 3)
-        self.assertEqual(set(painting["specializationIds"]), {"artistic-specialization.bard." + s for s in ("quadratura", "cubism", "futurism")})
+        self.assertEqual(set(painting["specializationIds"]), {"artistic-specialization.bard." + s for s in ("quadratura", "cubism", "futurism", "thinner")})
         for spec in painting["specializationIds"]:
             self.assertEqual(indexed[spec]["kind"], "artistic-specialization")
             self.assertEqual(indexed[spec]["parentExpression"], painting["id"])

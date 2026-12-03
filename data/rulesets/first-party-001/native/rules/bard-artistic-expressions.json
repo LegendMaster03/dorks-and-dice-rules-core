@@ -145,7 +145,8 @@
     "specializationIds": [
       "artistic-specialization.bard.quadratura",
       "artistic-specialization.bard.cubism",
-      "artistic-specialization.bard.futurism"
+      "artistic-specialization.bard.futurism",
+      "artistic-specialization.bard.thinner"
     ],
     "specializationStatus": "selected-for-playtest"
   },
@@ -591,36 +592,91 @@
     "kind": "artistic-specialization-feature",
     "parentSpecialization": "artistic-specialization.bard.quadratura",
     "minimumBardLevel": 6,
-    "description": "Alter the dimensions of a non-load-bearing architectural surface, subject to verified placement, material preservation, and the greater original or resulting geometry cost.",
-    "rulesStatus": "playtest-candidate"
+    "description": "Reshape eligible non-load-bearing architecture beyond its original dimensions; reserve the greater original or resulting geometry.",
+    "rulesStatus": "selected-for-playtest"
   },
   {
     "id": "artistic-specialization-feature.bard.cubism-level-6",
-    "name": "Successive Recomposition",
+    "name": "Complex Recomposition",
     "kind": "artistic-specialization-feature",
     "parentSpecialization": "artistic-specialization.bard.cubism",
     "minimumBardLevel": 6,
-    "description": "Apply a newly prepared recomposition to an already altered object without first restoring it; preserve original restoration evidence and reserve the greater original or new geometry cost.",
-    "rulesStatus": "playtest-candidate"
+    "description": "Recompose ordinary objects into functional assemblies with moving parts. Material, knowledge, identity, geometry and safety requirements still apply.",
+    "rulesStatus": "selected-for-playtest"
   },
   {
     "id": "artistic-specialization-feature.bard.futurism-level-6",
-    "name": "Directed Motion",
+    "name": "Sustained Animation",
     "kind": "artistic-specialization-feature",
     "parentSpecialization": "artistic-specialization.bard.futurism",
     "minimumBardLevel": 6,
-    "description": "Command the single active physical animation within 60 feet using a minor action or an action, at most once per Bard turn. Movement and nonoffensive interaction limits are unchanged.",
-    "rulesStatus": "playtest-candidate",
+    "description": "Give the single animated subject a bounded, repeatable nonoffensive task. It may continue that task once per Bard turn without another action, within 30 feet.",
+    "rulesStatus": "selected-for-playtest",
     "actionPresentations": [
       {
-        "id": "direct",
-        "name": "Direct Animation",
+        "id": "assign",
+        "name": "Assign Sustained Task",
         "kind": "activity",
-        "actionType": "bonus",
+        "actionType": "action",
         "limitedUse": false,
-        "description": "Command the single active physical animation within 60 feet using a minor action or an action, at most once per Bard turn. Movement and nonoffensive interaction limits are unchanged.",
-        "unresolvedReason": "Native plan requires authoritative turn, action and effect execution."
+        "description": "Give the single animated subject a bounded, repeatable nonoffensive task. It may continue that task once per Bard turn without another action, within 30 feet.",
+        "unresolvedReason": "Native task continuation requires authoritative turn and environment evidence."
       }
     ]
+  },
+  {
+    "id": "artistic-specialization.bard.thinner",
+    "kind": "artistic-specialization",
+    "name": "Thinner",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Temporarily erase a whole unattended ordinary nonmagical inanimate object within 5 feet. Reserve its original geometry until restored. No destruction, repair or resource creation.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "erase",
+        "name": "Erase Object",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Erase eligible matter within 5 feet.",
+        "unresolvedReason": "Native plan requires authoritative object, action and effect execution."
+      },
+      {
+        "id": "restore",
+        "name": "Restore Matter",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Restore erased matter in its original unobstructed space.",
+        "unresolvedReason": "Native plan requires authoritative restoration evidence."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Erase a whole eligible unattended object."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.thinner-level-6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.thinner-level-6",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.thinner",
+    "minimumBardLevel": 6,
+    "name": "Expanded Erasure",
+    "description": "Temporarily erase a bounded section of eligible non-load-bearing architecture as well as a whole unattended ordinary object. Reserve capacity for original geometry until safe restoration.",
+    "rulesStatus": "selected-for-playtest"
   }
 ]

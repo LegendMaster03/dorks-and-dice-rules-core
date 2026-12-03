@@ -93,7 +93,7 @@ public sealed class SignedNativeClassDecisionAuthorityTests
         Assert.Equal("choice-required", preview.Status);
         var specs = Assert.Single(preview.Choices!.Where(c => c.Key == "specialization"));
         Assert.DoesNotContain(preview.Choices!, c => c.Key == "technique");
-        Assert.Equal(3, specs.Options.Count);
+        Assert.Equal(4, specs.Options.Count);
         var selection = new Dictionary<string, string>
         {
             ["specialization"] = NativeBardPaintingTechniques.CubismId
