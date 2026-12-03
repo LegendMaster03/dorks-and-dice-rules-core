@@ -177,6 +177,7 @@ public sealed class NativeAdvancementEligibilityTests
         Assert.Equal(2, invocation.Budget);
         Assert.Equal(1, invocation.Spent);
         Assert.Equal(1, invocation.OpenSlots);
+        Assert.Equal(1, invocation.ReplacementsPerLevel);
         Assert.Contains(invocation.Options, o => o.Value == "invocation.chain-gift" && o.Cost == 1);
         Assert.Contains(result.RequiredChoices, id => id == "advancement.class.warlock.invocations:1");
 

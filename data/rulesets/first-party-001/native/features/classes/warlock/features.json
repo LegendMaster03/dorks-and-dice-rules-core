@@ -174,6 +174,7 @@
       "classLevel": 11,
       "definition": {
         "description": "Choose one level-6 Warlock spell. Cast it once without a spell slot, recovering its use on a Long Rest. Each Arcanum has its own one-use-per-Long-Rest allowance at its own spell level. They are not Pact slots and do not upcast one another or consume ordinary known-spell selections.\n\nWhenever you gain a Warlock level, you may replace one Arcanum spell with another Warlock spell of the same level.",
+        "mysticArcanumSpellIds": ["spell.circle-of-death", "spell.create-undead", "spell.eyebite", "spell.true-seeing"],
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }
@@ -198,6 +199,7 @@
       "classLevel": 13,
       "definition": {
         "description": "Choose one level-7 Warlock spell. Cast it once without a spell slot, recovering its use on a Long Rest. Each Arcanum has its own one-use-per-Long-Rest allowance at its own spell level. They are not Pact slots and do not upcast one another or consume ordinary known-spell selections.\n\nWhenever you gain a Warlock level, you may replace one Arcanum spell with another Warlock spell of the same level.",
+        "mysticArcanumSpellIds": ["spell.etherealness", "spell.finger-of-death", "spell.forcecage", "spell.plane-shift"],
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }
@@ -210,6 +212,7 @@
       "classLevel": 15,
       "definition": {
         "description": "Choose one level-8 Warlock spell. Cast it once without a spell slot, recovering its use on a Long Rest. Each Arcanum has its own one-use-per-Long-Rest allowance at its own spell level. They are not Pact slots and do not upcast one another or consume ordinary known-spell selections.\n\nWhenever you gain a Warlock level, you may replace one Arcanum spell with another Warlock spell of the same level.",
+        "mysticArcanumSpellIds": ["spell.befuddlement", "spell.demiplane", "spell.dominate-monster", "spell.glibness", "spell.power-word-stun"],
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }
@@ -222,6 +225,7 @@
       "classLevel": 17,
       "definition": {
         "description": "Choose one level-9 Warlock spell. Cast it once without a spell slot, recovering its use on a Long Rest. Each Arcanum has its own one-use-per-Long-Rest allowance at its own spell level. They are not Pact slots and do not upcast one another or consume ordinary known-spell selections.\n\nWhenever you gain a Warlock level, you may replace one Arcanum spell with another Warlock spell of the same level.",
+        "mysticArcanumSpellIds": ["spell.astral-projection", "spell.foresight", "spell.gate", "spell.imprisonment", "spell.power-word-kill", "spell.true-polymorph", "spell.weird"],
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"
       }

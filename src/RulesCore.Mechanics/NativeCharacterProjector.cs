@@ -307,6 +307,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (pact is > 0)
                 resources.Add(Resource("resource.pact-magic", pact.Value, "short-or-long-rest",
                     Number(current, "pactSlotLevel")));
+            if (advancement.ClassId == "class.warlock")
+                foreach (var tier in Enumerable.Range(6, 4).Where(tier =>
+                    granted.Contains(NativeMysticArcanum.SourceId(tier))))
+                    resources.Add(Resource(NativeMysticArcanum.ResourceId(tier), 1, "long-rest", tier));
             if (Array(current, "spellSlotsBySpellLevel", out var slots))
             {
                 spellcasters++;
@@ -801,7 +805,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     required.Contains("advancement.class.warlock.pact") ? 1 : 0);
                 AddOptionGroup(track, "invocation", "Invocation", "invocation", "numbered",
                     Math.Max(0, warlockInvocationBudget - invocationExpenditure),
-                    warlockInvocationBudget, invocationExpenditure);
+                    warlockInvocationBudget, invocationExpenditure, replacementsPerLevel: 1);
             }
         }
 
@@ -900,7 +904,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         return Finish(issues.Count == 0 ? "resolved" : "partial");
 
         void AddOptionGroup(NativeAdvancement track, string groupKey, string label, string kind,
-            string mode, int openSlots, int? budget = null, int? spent = null)
+            string mode, int openSlots, int? budget = null, int? spent = null,
+            int? replacementsPerLevel = null)
         {
             var options = new List<NativeClassOptionCandidate>();
             for (var offset = 0; ; offset += 100)
@@ -917,7 +922,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             classOptionGroups.Add(new(track.ClassId, track.OccurrenceId, track.Level,
                 groupKey, label, kind, mode, openSlots,
                 (request.SelectedOptions ?? []).Where(allowed.Contains).ToArray(), options,
-                budget, spent));
+                budget, spent, replacementsPerLevel));
         }
 
         NativeResource Resource(string id, int maximum, string recovery, int? spellLevel = null)

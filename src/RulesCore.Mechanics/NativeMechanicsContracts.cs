@@ -97,7 +97,7 @@ public sealed record NativeClassDecisionTrack(string ClassId, string OccurrenceI
 public sealed record NativeClassOptionGroup(string ClassId, string OccurrenceId, int ClassLevel,
     string GroupKey, string DisplayName, string OptionKind, string SlotMode, int OpenSlots,
     IReadOnlyList<string> SelectedValues, IReadOnlyList<NativeClassOptionCandidate> Options,
-    int? Budget = null, int? Spent = null);
+    int? Budget = null, int? Spent = null, int? ReplacementsPerLevel = null);
 
 public sealed record NativeClassOptionCandidate(string Value, string DisplayName, int? Cost = null);
 

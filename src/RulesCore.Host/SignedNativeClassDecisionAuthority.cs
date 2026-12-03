@@ -12,20 +12,21 @@ public sealed record NativeClassDecisionRequest(Guid CharacterId, long Character
     long OriginRevision, string RulesetId, string Fingerprint, string ClassId,
     Guid? ExistingOccurrenceId, Guid ProposedOccurrenceId, int TargetLevel,
     IReadOnlyDictionary<string, string> Selections, NativeMagicSignedEvidence? AuthorityEvidence,
-    string Operation = "advance");
+    string Operation = "advance", NativeBoundResourceAction? ResourceAction = null);
 public sealed record NativeClassDecisionEvidence(string Purpose, Guid ActorId, Guid CharacterId,
     long CharacterRevision, long OriginRevision, string RulesetId, string Fingerprint, string ClassId,
     Guid? ExistingOccurrenceId, Guid ProposedOccurrenceId, int TargetLevel,
     IReadOnlyDictionary<string, string> Selections, NativeCharacterRequest Primary,
     IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt,
-    string Operation = "advance");
+    string Operation = "advance", NativeBoundResourceAction? ResourceAction = null);
+public sealed record NativeBoundResourceAction(string ResourceId, int? Spend, NativeRecoveryEvent? Rest);
 public sealed record NativeEarnedDecisionHistory(int ClassLevel, IReadOnlyList<NativeBardAcquisitionDecision> Decisions);
 public sealed record NativeAcquisitionChoiceOption(string Value, string DisplayName, string Status);
 public sealed record NativeAcquisitionChoiceGroup(string Key, string DisplayName,
     IReadOnlyList<NativeAcquisitionChoiceOption> Options, string? SelectedValue = null);
 public sealed record NativeClassDecisionResult(string Status, NativeBardAcquisitionPlan? Plan = null,
     IReadOnlyList<NativeAcquisitionChoiceGroup>? Choices = null,
-    NativeCharacterProjection? Projection = null);
+    NativeCharacterProjection? Projection = null, NativeResourceChange? ResourceChange = null);
 
 public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider clock)
 {
@@ -70,6 +71,8 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             p.RulesetId != ruleset || p.Fingerprint != fingerprint || p.ClassId != request.ClassId ||
             p.ExistingOccurrenceId != request.ExistingOccurrenceId || p.ProposedOccurrenceId != request.ProposedOccurrenceId ||
             p.TargetLevel != request.TargetLevel || p.Operation != request.Operation ||
+            p.ResourceAction != request.ResourceAction ||
+            p.ResourceAction is not null && p.Operation != "project" ||
             p.Selections is null || p.Selections.Count != request.Selections.Count ||
             !p.Selections.All(s => request.Selections.TryGetValue(s.Key, out var v) && v == s.Value) ||
             p.IssuedAt < now - 120 || p.IssuedAt > now + 5 || p.ExpiresAt < now ||
@@ -122,7 +125,17 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             var binding = NativeBardCharacterBinding.Project(catalog, verified.CharacterId.ToString("D"),
                 verified.Primary, restored.Artistic, new ExactProjection(verified, restored.Artistic,
                     restored.ExpertiseSelections), token, restored.ExpertiseSelections);
-            return new(binding.Status, Projection: binding.Character);
+            if (verified.ResourceAction is not { } action || binding.Character is not { } projected)
+                return new(binding.Status, Projection: binding.Character);
+            var matches = projected.Resources.Where(resource => resource.Id == action.ResourceId).Take(2).ToArray();
+            if (action.Spend.HasValue == action.Rest.HasValue ||
+                matches.Length != 1 || matches[0].Current is not int current)
+                return new("resource-unavailable");
+            var resource = matches[0];
+            var change = action.Spend is int spend
+                ? NativeResourceResolution.Spend(resource, current, spend)
+                : NativeResourceResolution.Recover(resource, current, action.Rest!.Value);
+            return new(binding.Status, Projection: projected, ResourceChange: change);
         }
         var context = new NativeBardAcquisitionContext(verified.CharacterId, verified.CharacterRevision,
             verified.OriginRevision, verified.ExistingOccurrenceId, occurrence, verified.TargetLevel, verified.Primary, prior);

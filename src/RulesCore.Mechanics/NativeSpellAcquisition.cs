@@ -6,7 +6,7 @@ using RulesCore.Content;
 namespace RulesCore.Mechanics;
 
 public enum NativeSpellAcquisitionOperation { Acquire, Replace, Remove }
-public enum NativeSpellAcquisitionCategory { Cantrip, Leveled }
+public enum NativeSpellAcquisitionCategory { Cantrip, Leveled, MysticArcanum }
 
 // These are logical projections of verified character decisions and event
 // receipts, not a second character persistence model. The host verifies their
@@ -16,7 +16,8 @@ public sealed record NativeAcquiredSpell(string AcquisitionEventId, string Class
 public sealed record NativeSpellAcquisitionOpportunity(string Id, string ClassId,
     string OccurrenceId, int ClassLevel, NativeSpellAcquisitionOperation Operation,
     NativeSpellAcquisitionCategory Category, int MaximumAccessLevel,
-    string? GrantSourceId = null, string? GrantOccurrenceId = null);
+    string? GrantSourceId = null, string? GrantOccurrenceId = null,
+    IReadOnlyList<NativeSpellAccessResult>? Candidates = null);
 /// <summary>Actual earned source occurrence, reconstructed from verified
 /// decisions and receipts. The canonical definition supplies opportunities.</summary>
 public sealed record NativeSpellAcquisitionGrantOccurrence(string SourceId,
@@ -157,8 +158,50 @@ public static class NativeSpellAcquisition
                 body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("spellcasting", out _))
                 return AccessFail("method-grant-target-mismatch");
         }
+        var arcanumOpportunities = new List<NativeSpellAcquisitionOpportunity>();
+        foreach (var track in input.Advancements.Where(track => track.ClassId == "class.warlock"))
+        {
+            if (!catalog.TryGetById(track.ClassId, out var entity) || entity is null ||
+                !entity.Definition.TryGetProperty("definition", out var body) ||
+                !body.TryGetProperty("progression", out var progression) ||
+                progression.ValueKind != JsonValueKind.Array) return AccessFail("arcanum-progression-unresolved");
+            var earnedScopes = new List<NativeSpellAccessResult>();
+            foreach (var row in progression.EnumerateArray().OrderBy(row => Number(row, "level")))
+            {
+                if (Number(row, "level") is not int level || level > track.Level ||
+                    !row.TryGetProperty("featureGrants", out var features) || features.ValueKind != JsonValueKind.Array)
+                    continue;
+                var couldReplace = earnedScopes.Count > 0;
+                foreach (var tier in Enumerable.Range(6, 4).Where(tier => features.EnumerateArray()
+                    .Any(feature => feature.ValueKind == JsonValueKind.String &&
+                        feature.GetString() == NativeMysticArcanum.SourceId(tier))))
+                {
+                    var scope = NativeMysticArcanum.Scope(catalog, track.OccurrenceId, tier);
+                    if (scope is null) return AccessFail("arcanum-spells-unresolved");
+                    var candidates = scope.SpellIds.Select(id => NativeSpellAccess.Evaluate(catalog, scope, id))
+                        .Where(result => result.Status == "eligible").ToArray();
+                    if (candidates.Length == 0) return AccessFail("arcanum-spells-unresolved");
+                    earnedScopes.AddRange(candidates);
+                    var id = track.OccurrenceId + ":arcanum:" + tier;
+                    if (!Id(id) || arcanumOpportunities.Any(opportunity => opportunity.Id == id))
+                        return AccessFail("arcanum-progression-unresolved");
+                    arcanumOpportunities.Add(new(id,
+                        track.ClassId, track.OccurrenceId, level, NativeSpellAcquisitionOperation.Acquire,
+                        NativeSpellAcquisitionCategory.MysticArcanum, tier, scope.SourceId,
+                        Candidates: candidates));
+                }
+                if (couldReplace)
+                    arcanumOpportunities.Add(new(track.OccurrenceId + ":arcanum-replace:" + level,
+                        track.ClassId, track.OccurrenceId, level, NativeSpellAcquisitionOperation.Replace,
+                        NativeSpellAcquisitionCategory.MysticArcanum, 9, Candidates: earnedScopes.ToArray()));
+            }
+        }
+        var arcanumReceipts = state.Acquired.Where(receipt =>
+            arcanumOpportunities.Any(opportunity => opportunity.Id == receipt.OpportunityId)).ToArray();
+        var ordinaryDecisions = proven.Where(selection => !arcanumReceipts.Any(receipt =>
+            receipt.OccurrenceId == selection.OccurrenceId && receipt.SpellId == selection.SpellId)).ToArray();
         var access = NativeCharacterSpellAccess.ProjectWithVerifiedMethods(catalog,
-            input with { LearnedSpellSelections = proven }, methodGrants);
+            input with { LearnedSpellSelections = ordinaryDecisions }, methodGrants);
         if (access.Status == "unresolved") return AccessFail("character-advancement-unresolved");
         var entitlements = new List<NativeVerifiedSpellEntitlement>();
         var opportunities = new List<NativeSpellAcquisitionOpportunity>();
@@ -172,7 +215,8 @@ public static class NativeSpellAcquisition
                 !entity.Definition.TryGetProperty("definition", out var definition))
                 return AccessFail("class-source-unavailable");
             var track = input.Advancements.Single(x => x.OccurrenceId == repertoire.OccurrenceId);
-            var scoped = state.Acquired.Where(a => a.OccurrenceId == repertoire.OccurrenceId).ToArray();
+            var scoped = state.Acquired.Where(a => a.OccurrenceId == repertoire.OccurrenceId &&
+                !arcanumReceipts.Contains(a)).ToArray();
             if (scoped.Any(a => a.ClassId != repertoire.ClassId) ||
                 (repertoire.KnowledgePolicy == "full-list" && scoped.Length != 0))
                 return AccessFail("acquisition-source-mismatch");
@@ -218,6 +262,24 @@ public static class NativeSpellAcquisition
                 opportunities.AddRange(authored.Where(o =>
                     !state.ConsumedOpportunityIds.Contains(o.Id, StringComparer.Ordinal)));
         }
+        var arcanumTiers = new HashSet<(string Occurrence, int Tier)>();
+        foreach (var receipt in arcanumReceipts)
+        {
+            var opportunity = arcanumOpportunities.Single(o => o.Id == receipt.OpportunityId);
+            var candidate = opportunity.Candidates!.SingleOrDefault(c => c.SpellId == receipt.SpellId);
+            if (candidate?.Facts is not { Level: int tier } || candidate.GrantId is null ||
+                receipt.ClassId != opportunity.ClassId || receipt.OccurrenceId != opportunity.OccurrenceId ||
+                !arcanumTiers.Add((receipt.OccurrenceId, tier)) ||
+                !state.ConsumedOpportunityIds.Contains(receipt.OccurrenceId + ":arcanum:" + tier, StringComparer.Ordinal))
+                return AccessFail("arcanum-opportunity-mismatch");
+            var scope = NativeMysticArcanum.Scope(catalog, receipt.OccurrenceId, tier)!;
+            entitlements.Add(new(candidate, receipt.AcquisitionEventId, "mystic-arcanum",
+                scope with { SpellIds = [receipt.SpellId] }, opportunity));
+            resolvedAcquired.Add(receipt.AcquisitionEventId);
+        }
+        opportunities.AddRange(arcanumOpportunities.Where(o => !state.ConsumedOpportunityIds.Contains(o.Id,
+            StringComparer.Ordinal) && (o.Operation == NativeSpellAcquisitionOperation.Acquire ||
+                arcanumTiers.Any(tier => tier.Occurrence == o.OccurrenceId))));
         if (resolvedAcquired.Count != state.Acquired.Count)
             return AccessFail("acquisition-source-unavailable");
         if (resolvedAdditional.Count != (state.AdditionalGrants?.Count ?? 0))
@@ -390,20 +452,34 @@ public static class NativeSpellAcquisition
         if (removing && previous is null)
             return Fail("spell-ineligible", "Replacement/removal requires exact acquired source.");
         var input = context.Character;
-        var projection = NativeCharacterSpellAccess.ProjectWithVerifiedMethods(catalog, input with
+        if (opportunity.Category == NativeSpellAcquisitionCategory.MysticArcanum)
         {
-            LearnedSpellSelections = state.Acquired.Select(a =>
-                new NativeLearnedSpellSelection(a.OccurrenceId, a.SpellId)).ToArray()
-        }, state.MethodGrants ?? []);
-        var repertoire = projection.ClassRepertoires!.Single(r => r.OccurrenceId == command.OccurrenceId);
-        bool Category(NativeSpellAccessResult e) => e.Facts is { } facts &&
-            (facts.Level == 0) == (opportunity.Category == NativeSpellAcquisitionCategory.Cantrip);
-        if (removing && !repertoire.EligibleCandidates.Any(e => e.SpellId == previous!.SpellId && Category(e)))
-            return Fail("spell-ineligible", "The prior acquisition has the wrong category.");
-        if (adding && (!repertoire.EligibleCandidates.Any(e => e.SpellId == command.SpellId &&
-                    Category(e) && e.Facts!.Level <= opportunity.MaximumAccessLevel) ||
-                state.Acquired.Any(a => a.OccurrenceId == command.OccurrenceId && a.SpellId == command.SpellId)))
-            return Fail("spell-ineligible", "Spell is outside the opportunity, already acquired or above its tier.");
+            var proposed = opportunity.Candidates!.SingleOrDefault(c => c.SpellId == command.SpellId);
+            var prior = access.Entitlements.SingleOrDefault(e => e.PaymentRoute == "mystic-arcanum" &&
+                previous is not null && e.AcquisitionEventId == previous.AcquisitionEventId);
+            if (proposed?.Facts is null || !adding ||
+                removing && prior?.Access.Facts?.Level != proposed.Facts.Level ||
+                state.Acquired.Any(a => a.OccurrenceId == opportunity.OccurrenceId && a.SpellId == command.SpellId))
+                return Fail("spell-ineligible", "Select an eligible Mystic Arcanum spell of the same tier.");
+        }
+        else
+        {
+            var projection = NativeCharacterSpellAccess.ProjectWithVerifiedMethods(catalog, input with
+            {
+                LearnedSpellSelections = state.Acquired.Where(a => !access.Entitlements.Any(e => e.AcquisitionEventId == a.AcquisitionEventId &&
+                    e.PaymentRoute == "mystic-arcanum")).Select(a =>
+                    new NativeLearnedSpellSelection(a.OccurrenceId, a.SpellId)).ToArray()
+            }, state.MethodGrants ?? []);
+            var repertoire = projection.ClassRepertoires!.Single(r => r.OccurrenceId == command.OccurrenceId);
+            bool Category(NativeSpellAccessResult e) => e.Facts is { } facts &&
+                (facts.Level == 0) == (opportunity.Category == NativeSpellAcquisitionCategory.Cantrip);
+            if (removing && !repertoire.EligibleCandidates.Any(e => e.SpellId == previous!.SpellId && Category(e)))
+                return Fail("spell-ineligible", "The prior acquisition has the wrong category.");
+            if (adding && (!repertoire.EligibleCandidates.Any(e => e.SpellId == command.SpellId &&
+                        Category(e) && e.Facts!.Level <= opportunity.MaximumAccessLevel) ||
+                    state.Acquired.Any(a => a.OccurrenceId == command.OccurrenceId && a.SpellId == command.SpellId)))
+                return Fail("spell-ineligible", "Spell is outside the opportunity, already acquired or above its tier.");
+        }
 
         var beforeDecisions = (input.LearnedSpellSelections ?? []).ToArray();
         var decisions = beforeDecisions.ToList();

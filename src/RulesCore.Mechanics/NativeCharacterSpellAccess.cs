@@ -180,9 +180,7 @@ public static class NativeCharacterSpellAccess
                 if (access.Status != "eligible")
                     reasons.Add("warlock-eldritch-blast-reference-unresolved");
             }
-            if (character.FeatureIds.Any(id => id.StartsWith(
-                "class-feature.warlock.mystic-arcanum-", StringComparison.Ordinal)))
-                reasons.Add("warlock-arcanum-selection-unresolved");
+
         }
 
         if (origin is not null)

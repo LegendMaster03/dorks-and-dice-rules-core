@@ -51,7 +51,7 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
         if (request is null || actor == Guid.Empty || request.CharacterId == Guid.Empty ||
             request.CharacterRevision is < 0 or long.MaxValue || request.RulesetId != ruleset ||
             request.Fingerprint != fingerprint || !Id(request.EventId) ||
-            request.Operation is not ("access" or "acquisition" or "ordinary" or "casting" or "lifecycle" or "modifier") ||
+            request.Operation is not ("access" or "acquisition" or "ordinary" or "table-payment" or "ordinary-rest" or "casting" or "lifecycle" or "modifier") ||
             key.Length != 32 || request.AuthorityEvidence is not { } evidence ||
             evidence.Payload is not { Length: > 0 and <= 1_398_104 } ||
             evidence.Signature is not { Length: 64 }) return null;
@@ -90,13 +90,18 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
             "acquisition" when AcquisitionMatches() && p.AcquisitionCommand is { } ac &&
                 ac.EventId == p.EventId && ac.ExpectedRevision == p.CharacterRevision &&
                 noOrdinary && noCast && noLifecycle => p,
-            "ordinary" when noAcquisition && noCast && noLifecycle && p.Ordinary is { } o &&
+            "ordinary" or "table-payment" or "ordinary-rest" when noAcquisition && noCast && noLifecycle && p.Ordinary is { } o &&
                 o.OwnerId == owner && o.CharacterId == character && o.Revision == p.CharacterRevision &&
                 CharacterMatches(o.Character) && (o.PriorCharacter is null || CharacterMatches(o.PriorCharacter)) &&
                 (o.NextCharacter is null || CharacterMatches(o.NextCharacter)) &&
                 p.OrdinaryCommand is { } oc && oc.EventId == p.EventId &&
                 oc.ExpectedRevision == p.CharacterRevision &&
-                oc.Operation is NativeOrdinaryCastingOperation.Initialize or NativeOrdinaryCastingOperation.Advance => p,
+                (p.Operation switch
+                {
+                    "table-payment" => oc.Operation == NativeOrdinaryCastingOperation.ExpendCompletedSpell && Id(oc.GrantId),
+                    "ordinary-rest" => oc.Operation == NativeOrdinaryCastingOperation.RecoverCompletedLongRest,
+                    _ => oc.Operation is NativeOrdinaryCastingOperation.Initialize or NativeOrdinaryCastingOperation.Advance
+                }) => p,
             "casting" when AcquisitionMatches() && p.AcquisitionCommand is null && noOrdinary && noLifecycle &&
                 p.Casting is { Request: { Identity: { } id } cr } c &&
                 id.CasterId == character && id.TargetRef == character && id.EncounterId is null &&
@@ -137,7 +142,7 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
         {
             "access" => NativeSpellAcquisition.ResolveAccess(catalog, verified.Acquisition!, authority),
             "acquisition" => NativeSpellAcquisition.Resolve(catalog, verified.Acquisition!, verified.AcquisitionCommand!, authority),
-            "ordinary" => NativeOrdinaryCastingOperations.Resolve(catalog, verified.Ordinary!, verified.OrdinaryCommand!, authority),
+            "ordinary" or "table-payment" or "ordinary-rest" => NativeOrdinaryCastingOperations.Resolve(catalog, verified.Ordinary!, verified.OrdinaryCommand!, authority),
             "casting" => ResolveCasting(catalog, verified, authority),
             "lifecycle" => NativeMagicalPersistence.Plan(verified.Lifecycle!, verified.LifecycleCommand!, authority),
             "modifier" => NativeOngoingMagicModifiers.Evaluate(catalog, verified.Lifecycle!,

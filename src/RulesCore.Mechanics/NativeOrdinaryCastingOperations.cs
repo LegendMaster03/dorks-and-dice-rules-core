@@ -2,7 +2,7 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-public enum NativeOrdinaryCastingOperation { Initialize, ExpendCompletedSpell, Advance }
+public enum NativeOrdinaryCastingOperation { Initialize, ExpendCompletedSpell, Advance, RecoverCompletedLongRest }
 
 // Neither policy is implied by a level change. The owning authority must
 // establish the selected rule; null means unresolved.
@@ -26,7 +26,7 @@ public sealed record NativeOrdinaryCastingContext(string OwnerId, long Revision,
 public sealed record NativeOrdinaryCastingCommand(string EventId, long ExpectedRevision,
     NativeOrdinaryCastingOperation Operation, string? OccurrenceId = null,
     string? SpellId = null, NativeCastingMethod? Method = null, int? ActualTier = null,
-    NativeOrdinaryAdvancementBalancePolicy? AdvancementBalancePolicy = null);
+    NativeOrdinaryAdvancementBalancePolicy? AdvancementBalancePolicy = null, string? GrantId = null);
 
 /// <summary>The producer must verify ownership, revision, non-replay, current
 /// progression, receipt history, and selected policy. Initialization requires an actual approved
@@ -52,7 +52,9 @@ public sealed record NativeOrdinaryCastingOperationResult(string Status,
     string? AcquisitionEventId = null,
     IReadOnlyList<NativeSpellAcquisitionOpportunity>? NextAcquisitionOpportunities = null,
     string? CharacterId = null,
-    NativeSpellAcquisitionOpportunity? AcquisitionOpportunity = null);
+    NativeSpellAcquisitionOpportunity? AcquisitionOpportunity = null,
+    NativeResourceChange? IndependentPayment = null, int? PreviousIndependentBalance = null,
+    NativeOrdinaryCastingResourcePlan? Recovery = null);
 
 public static class NativeOrdinaryCastingOperations
 {
@@ -150,8 +152,26 @@ public static class NativeOrdinaryCastingOperations
                 NextAcquisitionOpportunities: opportunities, CharacterId: context.CharacterId);
         }
 
-        if (!context.HasManagedState || context.Profile is null ||
-            !Id(command.OccurrenceId) || !Id(command.SpellId) ||
+        if (command.Operation == NativeOrdinaryCastingOperation.RecoverCompletedLongRest)
+        {
+            if (!context.HasManagedState || context.Profile is not { } recoveryProfile ||
+                command.OccurrenceId is not null || command.GrantId is not null || command.SpellId is not null ||
+                command.Method is not null || command.ActualTier is not null)
+                return Fail("recovery-unresolved", "An initialized ordinary profile and an exact completed Long Rest are required.");
+            var previous = NativeCharacterOrdinaryCasting.FromProjection(catalog, input, character,
+                recoveryProfile, context.HighTierMask);
+            if (previous is not { Status: "resolved", Ordinary: { } snapshot })
+                return Fail("recovery-unresolved", previous.Reason ?? "Saved ordinary state is unresolved.");
+            var recovery = NativeOrdinaryCastingResourceProjection.Recover(snapshot.EffectiveLevel,
+                snapshot.Profile, input.CurrentResources, snapshot.HighTierMask, NativeRecoveryEvent.LongRest);
+            return recovery.Status == "resolved"
+                ? new("resolved", command.EventId, context.Revision, Previous: snapshot, OwnerId: context.OwnerId,
+                    RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint, Operation: command.Operation,
+                    CharacterId: context.CharacterId, Recovery: recovery)
+                : Fail(recovery.Status, recovery.Reason ?? "Ordinary recovery failed.");
+        }
+
+        if (!Id(command.OccurrenceId) || !Id(command.SpellId) ||
             command.Method is not { } method || !Enum.IsDefined(method) ||
             method == NativeCastingMethod.Ritual || command.ActualTier is not (>= 1 and <= 9))
             return Fail("expenditure-unresolved", "An actual paid direct spell and initialized ordinary profile are required.");
@@ -166,7 +186,8 @@ public static class NativeOrdinaryCastingOperations
         if (access.Status != "resolved")
             return Fail("source-unresolved", access.Reason ?? "Verified repertoire unresolved.");
         var grants = access.Entitlements.Where(e => e.Access.OccurrenceId == command.OccurrenceId &&
-            e.Access.SpellId == command.SpellId).Take(2).ToArray();
+            e.Access.SpellId == command.SpellId &&
+            (command.GrantId is null || e.Access.GrantId == command.GrantId)).Take(2).ToArray();
         if (grants.Length != 1 || grants[0].Access is not { Status: "eligible", Facts: { Level: >= 1 } } ||
             grants[0].Access.Facts!.Level > command.ActualTier ||
             !grants[0].Access.CompatibleMethods.Contains(method))
@@ -175,7 +196,25 @@ public static class NativeOrdinaryCastingOperations
             return Fail(knownSource ? "spell-ineligible" : "source-unresolved",
                 "The exact source, acquired spell, method or actual expenditure tier is not eligible.");
         }
-        if (grants[0].PaymentRoute != "ordinary")
+        if (grants[0].PaymentRoute is "pact-magic" or "mystic-arcanum" && command.GrantId is not null)
+        {
+            var pact = grants[0].PaymentRoute == "pact-magic";
+            var tier = grants[0].Access.Facts!.Level;
+            var resourceId = pact ? "resource.pact-magic" : NativeMysticArcanum.ResourceId(tier);
+            var independent = character.Resources.Where(resource => resource.Id == resourceId).Take(2).ToArray();
+            if (independent.Length != 1 || independent[0].Current is not int balance ||
+                independent[0].SpellLevel != command.ActualTier ||
+                !input.Advancements.Any(track => track.ClassId == "class.warlock" &&
+                    track.OccurrenceId == command.OccurrenceId))
+                return Fail("payment-route-unresolved", "The spell requires its initialized independent pool and exact payment level.");
+            var payment = NativeResourceResolution.Spend(independent[0], balance, 1);
+            if (payment.Status != "resolved") return Fail(payment.Status, "Independent spell expenditure failed.");
+            return new("resolved", command.EventId, context.Revision, GrantId: grants[0].Access.GrantId,
+                OwnerId: context.OwnerId, RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint,
+                Operation: command.Operation, AcquisitionEventId: grants[0].AcquisitionEventId,
+                CharacterId: context.CharacterId, IndependentPayment: payment, PreviousIndependentBalance: balance);
+        }
+        if (!context.HasManagedState || context.Profile is null || grants[0].PaymentRoute != "ordinary")
             return Fail("payment-route-unresolved", "The source does not authorize ordinary class payment.");
 
         var current = NativeCharacterOrdinaryCasting.FromProjection(catalog, input, character,
