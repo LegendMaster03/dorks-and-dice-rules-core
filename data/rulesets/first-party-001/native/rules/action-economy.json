@@ -139,7 +139,7 @@
       "resourceOwnership": "Resources, allowances, restrictions and effect state remain per combatant. Apply the selected resource policy at the corresponding start or end boundary; do not pool resources or refresh upon spending the last resource.",
       "effects": "Resolve each combatant's applicable start-of-turn and end-of-turn effects at the corresponding boundary. The DM determines ordering when simultaneous effects require sequencing.",
       "tableDiscretion": "The DM may adjudicate individual turn boundaries instead. An ordinary combatant receives one start and one end event per round; avoid duplicate boundary processing when using individual adjudication. Explicit extra turns or initiative-specific exceptions retain their own rules.",
-      "boundary": "The default synchronization does not approve either experimental Bonus Action/Reaction policy, change initiative grouping/order, or define generic effect duration arithmetic. Reaction ordering uses the approved general framework."
+      "boundary": "Default synchronization does not select either experimental Bonus Action/Reaction policy or change initiative grouping/order. Apply approved shared duration and interruption rules."
     },
     "reactionsAndInterruptions": {
       "decisionDate": "2026-12-03",
@@ -180,7 +180,7 @@
         "blockInitiative": "Available only when another eligible block of the combatant's Combat Group exists. Relinquish participation in the current block and move to an existing later block of the same Combat Group; do not create an arbitrary independent block or join a different Combat Group's block, even when those groups are allied. A destination scheduled to merge with the current block when that block ends is ineligible, including first-round cyclic grouping and later roster-driven merges. If no distinct eligible later block remains, Delay is unavailable. No need to Delay merely to interleave activities within the current block.",
         "persistence": "The new initiative position persists in subsequent rounds, subject to initiative grouping rules. Destination determines the combatant's new turn boundaries.",
         "antiExploitation": "No duplicate refresh, postponement of an already-due harmful effect, extension of a beneficial effect's intended duration, or additional turn in the same round absent explicit authorization.",
-        "pending": "Exact effect timing and refresh treatment when delaying, especially across the round boundary; representation of the new position in initiative state and integration with existing block grouping. Handling a destination that becomes ineligible after a Delay was validly declared remains an integration edge case.",
+        "pending": "Implementation of approved duration and refresh rules, including cross-round Delay; representation of the new initiative position and integration with existing block grouping. Handling a destination that becomes ineligible after a Delay was validly declared remains an integration edge case.",
         "cyclicMergeBoundary": "Evaluate destination eligibility against the current circular initiative structure and all known pending merges, not just the first-round cyclic merge. Removing an intervening block may cause blocks of the same Combat Group to become adjacent and merge, including across the round boundary. Automatic merging is not voluntary Delay and does not independently grant or refresh resources or impose voluntary Delay penalties. This rule consumes the initiative system's grouping decisions; it does not define a new grouping algorithm.",
         "combatGroupBoundary": "Use actual Combat Group membership and circular block order. Encounters may contain more than two Combat Groups. An alliance is a relationship between groups and does not by itself authorize merging or Delay between them. Defeating an intervening block causes a merge only when the resulting grouping rules require it."
       },
@@ -223,6 +223,34 @@
         "boundary": "Does not universally suppress nonmovement-triggered Reactions or independent specific exceptions. A broader movement protection ability may be authored separately."
       },
       "pending": "Exact triggers, geometry, grants and effects for individual reactive maneuvers; unusual movement sequences and implementation of timing and position evidence. No separate five-foot step or additional Reaction allowance is universally granted."
+    },
+    "effectDurationAndExpiration": {
+      "decisionDate": "2026-12-03",
+      "scope": "Shared duration, expiration and termination semantics for combat, spellcasting, conditions, features, equipment and other persistent effects.",
+      "durationTypes": {
+        "instantaneous": "Immediate resolution; consequences may persist.",
+        "fixedTime": "Elapsed world time.",
+        "fixedRounds": "Six seconds per round measured from activation; expire at the equivalent point after the specified elapsed rounds, not simply when a round counter advances.",
+        "turnRelative": "Specified combatant's start or end of turn, including next or recurring boundaries as authored.",
+        "conditional": "Specified event or circumstance.",
+        "maintained": "Continued satisfaction of maintenance requirements; concentration is a maintenance requirement, not a time unit.",
+        "indefinite": "Continues until explicitly terminated."
+      },
+      "elapsedTime": "A round represents six seconds regardless of combatant count, initiative mode or block count. Fixed-time effects continue in and out of combat.",
+      "voluntaryDelay": {
+        "existingExpiration": "Retain original effect deadlines, including Ready expiration.",
+        "recurringEffects": "Resolve mandatory recurring turn-boundary effects at the original boundaries for the delayed turn; subsequent occurrences follow the new initiative schedule. Do not process the same boundary effect twice.",
+        "resourceRefresh": "Action and movement refresh at destination turn start. Bonus Action and Reaction refresh at the applicable destination boundary under the selected experimental policy. No independent refresh from delaying.",
+        "newEffects": "Newly applied turn-relative effects use the new initiative position.",
+        "crossRound": "Delaying into the next round forfeits the current round's ordinary turn; no accumulated extra turn."
+      },
+      "automaticRestructuring": "Automatic block merges and Combat Group membership changes do not impose voluntary Delay penalties. Fixed-time and fixed-round durations remain unchanged; turn-relative effects follow the resulting boundaries. No duplicate boundary effects or independent resource refresh from restructuring.",
+      "recurrence": "Each effect specifies its own recurring timing and frequency. Do not impose universal start/end timing, once-per-turn limits, or new recurrence grants.",
+      "termination": "An effect ends when any applicable termination criterion is met unless a specific rule requires a combination. Expiration, failed maintenance, removal, successful saves, voluntary termination and other events are effect-specific. Ending an effect does not inherently reverse completed consequences.",
+      "encounterTransitions": "Persistent effects continue through entry, exit and subsequent encounters where their requirements permit. Do not reset or refresh them. Combat Group changes or death of source or target do not universally terminate effects.",
+      "simultaneousOrdering": "DM determines order unless specific precedence applies.",
+      "tracking": "Retain effect identity, source, target, activation timing, duration, expiration criteria, and maintenance requirements. Preserve per-occurrence deadlines and boundary processing evidence.",
+      "pendingImplementation": "World-time and turn-relative scheduling, exact equivalent activation point representation, encounter transitions involving turn-relative effects, initiative restructuring and Delay state integration, persistent effect ownership and runtime enforcement. Specific exceptional timing cases remain subject to effect rules and DM adjudication."
     }
   },
   "pendingDecisions": [
@@ -232,7 +260,7 @@
     "Individual Immediate Action conversion, including specific additional resource costs and exceptions. Native Reaction category mapping is approved.",
     "Individual reactive activity triggers, response grants, avoidance exceptions and movement-resolution edge cases; ordinary opportunity attack and Disengage defaults are approved. Resource policy selection remains separate.",
     "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
-    "Specific interruption precedence and resource settlement, duration arithmetic (including Delay and round-boundary cases), boundary-effect interactions and condition/activity exceptions. General Reaction timing and DM ordering are approved."
+    "Specific interruption precedence and resource settlement, exceptional duration/boundary interactions, and condition/activity exceptions. General duration, Delay timing and Reaction ordering are approved."
   ],
   "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
   "openDesignInvestigation": {
