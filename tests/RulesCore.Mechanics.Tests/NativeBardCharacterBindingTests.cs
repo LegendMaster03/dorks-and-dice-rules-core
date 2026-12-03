@@ -243,7 +243,8 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal("class.bard", decisionTrack.ClassId);
             Assert.Equal("bard", decisionTrack.OccurrenceId);
             Assert.Equal(3, decisionTrack.ClassLevel);
-            Assert.Equal(Choice, Assert.Single(decisionTrack.RequiredChoiceKeys));
+            Assert.Equal(new[] { Choice, "bard:expertise:2:1", "bard:expertise:2:2" },
+                decisionTrack.RequiredChoiceKeys);
             var result = NativeBardCharacterBinding.Project(catalog, "character", request, history, new Authority(true));
             Assert.Equal("resolved", result.Status);
             Assert.Equal(singing ? Singing : Cooking, result.ExpressionId);
@@ -314,6 +315,10 @@ public sealed class NativeBardCharacterBindingTests
                 new Authority(true), expertiseSelections: selections);
             var character = Assert.IsType<NativeCharacterProjection>(result.Character);
             Assert.All(character.ExpertiseChoices!, c => Assert.Equal("resolved", c.Status));
+            Assert.All(Assert.Single(ordinary.ClassDecisionTracks!).RequiredChoiceKeys, key =>
+                Assert.Contains(key, ordinary.RequiredChoices));
+            Assert.All(Assert.Single(character.ClassDecisionTracks!).RequiredChoiceKeys, key =>
+                Assert.DoesNotContain(key, character.RequiredChoices));
             Assert.Equal(4, character.Values["skill.arcana.total"].Value);
             Assert.Equal(4, character.Values["skill.arcana.proficiency-contribution"].Value);
             Assert.Equal(2, character.Values["skill.animal-handling.total"].Value);

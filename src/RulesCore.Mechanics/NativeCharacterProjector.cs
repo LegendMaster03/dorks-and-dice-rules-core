@@ -579,6 +579,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         }
                         choices.Add(new(key, bard.ClassId, milestone, status, [], selected));
                     }
+                // The generic decision track owns every earned Expertise
+                // obligation, including historical milestones restored by
+                // signed acquisition history. The consumer reconciles only
+                // these exact keys against the verified projection.
+                var trackIndex = classDecisionTracks.FindIndex(track =>
+                    track.ClassId == bard.ClassId && track.OccurrenceId == bard.OccurrenceId);
+                if (trackIndex >= 0)
+                {
+                    var track = classDecisionTracks[trackIndex];
+                    classDecisionTracks[trackIndex] = track with
+                    {
+                        RequiredChoiceKeys = track.RequiredChoiceKeys.Concat(choices.Select(choice => choice.Key)).ToArray()
+                    };
+                }
                 expertiseChoices = choices.Select(choice => choice with
                 {
                     Options = eligible.Where(id => !expertSkills.Contains(id) ||
