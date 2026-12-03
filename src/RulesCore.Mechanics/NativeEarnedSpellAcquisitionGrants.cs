@@ -81,9 +81,17 @@ internal static class NativeEarnedSpellAcquisitionGrants
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var grant in grants.Where(g => g.TargetOccurrenceId == track.OccurrenceId))
         {
+            // Existing verified external opportunities need not enlarge a
+            // repertoire. Only explicit class-bound capacity grants do so;
+            // the existing acquisition resolver still checks all opportunities.
+            if (!catalog.TryGetById(grant.SourceId, out var entity) || entity is null ||
+                !TryGrant(entity.Definition, out var authored) || authored.ValueKind != JsonValueKind.Object)
+                continue;
+            if (!authored.TryGetProperty("targetClassId", out _) &&
+                !authored.TryGetProperty("acquisitionClassLevel", out _) &&
+                !authored.TryGetProperty("grantOccurrenceKey", out _))
+                continue;
             if (grant.TargetClassId != track.ClassId || grant.GrantedAtClassLevel > track.Level ||
-                !catalog.TryGetById(grant.SourceId, out var entity) || entity is null ||
-                !TryGrant(entity.Definition, out var authored) ||
                 !ValidDefinition(entity.Definition, authored, grant.SourceId, track.ClassId,
                     grant.GrantedAtClassLevel, out var key, out var c, out var s) ||
                 grant.GrantOccurrenceId != track.OccurrenceId + ":" + key + ":" + grant.GrantedAtClassLevel ||
