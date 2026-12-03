@@ -17,3 +17,7 @@ An owned specialization may have ordered Bard-level progression rows with canoni
 ## Revised advancement schedule
 
 The approved milestone change applies to all Expressions. Existing Techniques retain their training prerequisites and effects, but their earliest acquisition is now 10. No new Technique is awarded at 3 or 6. Historical Cooking or Singing receipts with early Techniques require explicit review (`technique-history-review-required`); no automatic reassignment. Existing Painting migration remains required. Incomplete Expression specialization packages remain gated, not silently granted.
+
+## Merge scope and remaining gates
+
+Owner requested completion and merge of Painting and Cooking, with Singing redesign deferred. The structural schedule is approved. The working branch still requires actual level-6 Painting benefits, the missing Painting Technique, reconciled Cooking specialization packages, and explicit treatment of saved early Technique receipts before representing those Expressions as complete. Singing's existing foundational mechanics are not redesigned by this work. Do not claim integration or completion merely because the catalog and tests compile.

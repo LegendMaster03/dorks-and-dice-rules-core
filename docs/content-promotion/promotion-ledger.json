@@ -609,8 +609,8 @@
       ]
     },
     "class.bard": {
-      "reconciliationDocument": "docs/rewrite/bard-independent-implementation-progress-20261202.md",
-      "reason": "Approved independent Bard advancement replaces historical source mechanics; native Bard is selectable for playtesting, including its approved multiclass entry grants.",
+      "reconciliationDocument": "docs/rewrite/bard-artistic-specializations-20261203.md",
+      "reason": "Approved independent Bard advancement replaces historical source mechanics; specialization selection at 3 and automatic progression at 6 replace early Technique acquisition; elective Techniques occur at 10, 14 and 18.",
       "changedPaths": [
         "/definition/alignmentRestriction",
         "/definition/artisticExpressionRuleId",
@@ -858,7 +858,7 @@
         "/definition/progression/5/bardicInspirationDie",
         "/definition/progression/5/bardicPerformanceUsesPerLongRest",
         "/definition/progression/5/cantripsKnown",
-        "/definition/progression/5/featureGrants",
+        "/definition/progression/5/featureGrants/1",
         "/definition/progression/5/improvements",
         "/definition/progression/5/inspireCourageAttackDamageBonus",
         "/definition/progression/5/inspireCourageCharmFearSaveBonus",
