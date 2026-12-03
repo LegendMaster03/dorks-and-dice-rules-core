@@ -131,6 +131,15 @@
       "duration": "Activity-specific resolution timing is independent of action cost. A Full-Turn Action need not take a full round to complete.",
       "exceptions": "Explicit activity rules may authorize otherwise prohibited movement, movement expenditure, Actions, Bonus Actions or Reactions. No default five-foot step is granted. Forced displacement is not voluntary movement; its consequences follow the activity's interruption rules.",
       "implementationBoundary": "Design only; exact full-attack, charge, run, extended casting and other specific procedures remain separate. Neither experimental budget policy is selected."
+    },
+    "turnBoundaries": {
+      "decisionDate": "2026-12-03",
+      "standardInitiative": "The combatant's turn begins and ends at its individual initiative turn boundaries.",
+      "blockInitiative": "By default, each combatant's turn begins when its block begins and ends when its block ends. Allies may interleave eligible activities without declaring separate internal turns.",
+      "resourceOwnership": "Resources, allowances, restrictions and effect state remain per combatant. Apply the selected resource policy at the corresponding start or end boundary; do not pool resources or refresh upon spending the last resource.",
+      "effects": "Resolve each combatant's applicable start-of-turn and end-of-turn effects at the corresponding boundary. The DM determines ordering when simultaneous effects require sequencing.",
+      "tableDiscretion": "The DM may adjudicate individual turn boundaries instead. An ordinary combatant receives one start and one end event per round; avoid duplicate boundary processing when using individual adjudication. Explicit extra turns or initiative-specific exceptions retain their own rules.",
+      "boundary": "The default synchronization does not approve either experimental Bonus Action/Reaction policy, change initiative grouping/order, or define generic effect duration arithmetic and interruption precedence."
     }
   },
   "pendingDecisions": [
@@ -140,7 +149,7 @@
     "Whether and how Immediate Actions interact with Reactions and the current or upcoming Bonus Action budget; this is a separate design decision.",
     "Native opportunity attack triggers, eligible reactive actions and reaction refresh.",
     "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
-    "Interruption ordering, durations and Block Initiative timing details; condition-specific and activity-specific exceptions to approved free activity and object interaction defaults."
+    "Interruption ordering, duration arithmetic, boundary-effect interactions and condition-specific and activity-specific exceptions to approved defaults. Default initiative turn boundaries are settled."
   ],
   "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
   "openDesignInvestigation": {

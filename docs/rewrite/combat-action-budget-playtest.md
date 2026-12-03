@@ -11,6 +11,7 @@ Test the effect of two encounter-wide **resource refresh policies** without chan
 - Both use the approved **Bonus Action** terminology; source Swift Actions map to eligible Bonus Actions.
 - A combatant needs a qualifying ability and legal trigger independently of an available resource. The kernel does not grant actions or resolve their effects.
 - Both use **per-combatant state**, even under optional Block Initiative. Standard and Complex Combatants can coexist; their statblock class does not determine their resource policy.
+- **Approved turn boundaries (2026-12-03):** Under Standard Initiative, issue each actor's start/end commands at their individual boundaries. Under Block Initiative, issue the corresponding commands for every member at the block's start/end by default. Activity interleaving or resource exhaustion does not refresh an allowance. The DM may adjudicate individual boundaries; avoid duplicate start/end processing. The experiment remains per combatant and neither budget policy is selected.
 - **One policy for the whole encounter.** Do not let individual players secretly use incompatible budgets in the same combat. A playtest organizer should explicitly select the policy, keep it fixed during that encounter, and persist each actor's returned state.
 
 ## Authenticated evaluation interface

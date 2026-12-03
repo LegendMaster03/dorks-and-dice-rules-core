@@ -673,7 +673,12 @@ A 5e-style Extra Attack and a 3.5-style full attack must be allowed to have diff
 
 ### Interaction with optional initiative procedures
 
-**Standard initiative and Block Initiative are alternative turn-order procedures**; neither is a hidden prerequisite for normal attacks, maneuvers, Weapon Mastery or optional combos. The table's selected procedure governs **whose turn or block is active**. The unified action model governs **what each actor can do** without imposing an initiative choice. Define start/end-of-turn durations, individual actions, reaction refresh, opportunity attacks, interrupts, and cooperative contributions under **both** turn-order options. Never assume one pooled party-wide action budget from Block Initiative.
+**Owner-approved default (2026-12-03):** Under Standard Initiative, a combatant's turn begins and ends at its individual initiative boundaries. Under Block Initiative, all members' turns begin when their block begins and end when their block ends. Allies may interleave eligible activities without declaring separate turns or losing participation merely because they have spent their ordinary Action. Full-Turn Action restrictions apply across that combatant's turn, which ordinarily spans the block under Block Initiative. Resources, restrictions and effects remain individual; no party-wide resource pool is created. Apply resource refresh and start/end-of-turn effects at the corresponding boundaries, with the DM determining sequence if simultaneous effects interact. Spending all resources does not itself end a turn or trigger a refresh. The DM may adjudicate individual boundaries instead; ordinarily each combatant receives one start and one end event per round, without duplicate processing. Explicit additional turns or initiative-specific exceptions retain their own rules.
+
+This sets boundary timing, not the selection of either experimental Bonus Action/Reaction policy, generic duration arithmetic, interruption precedence, or a change to Block Initiative's existing grouping rules.
+
+
+**Standard initiative and Block Initiative are alternative turn-order procedures**; neither is a hidden prerequisite for normal attacks, maneuvers, Weapon Mastery or optional combos. The table's selected procedure governs **whose turn or block is active**. The unified action model governs **what each actor can do** without imposing an initiative choice. Use the approved boundaries for start/end-of-turn effects and selected resource refresh; reconcile duration arithmetic, opportunity attacks, interrupts and cooperative contributions under **both** turn-order options. Never assume one pooled party-wide action budget from Block Initiative.
 
 ### Cases to verify before adopting final action-budget numbers
 
@@ -691,7 +696,7 @@ A 5e-style Extra Attack and a 3.5-style full attack must be allowed to have diff
 - **Full-turn operations:** The ordinary Full-Turn Action restrictions are established above; reconcile individual activity costs, movement exceptions, interruption and resolution timing. There is no default five-foot allowance or separate universal five-foot-step action; an activity may expressly permit limited movement.
 - **Quick/reaction relationship:** Are Swift and Bonus combined into one slot, and do Immediate Actions use an ordinary Reaction, an upcoming Quick Action, or both? How many opportunity attacks can be made?
 - **Action substitution:** The ordinary Action can pay for an eligible Bonus Action or provide extra movement via Dash; reverse substitution is not permitted. Determine individual activity restrictions and implementation edge cases without reopening this rule.
-- **Eligibility and refresh:** What is the default availability of Quick Action, Free Activities and Reaction, and how do they replenish under **standard and Block Initiative**?
+- **Eligibility and refresh:** The ordinary turn boundaries and object interaction allowance are approved; the experimental Bonus Action/Reaction policy selection, explicit exceptional grants, and interruption interactions remain open.
 
 These questions refine the unified action economy; **they do not reopen the owner's decisions to unify action economy, use 5.x-style splittable movement by default, or retain explicit full-turn restrictions where a rule requires them**.
 
