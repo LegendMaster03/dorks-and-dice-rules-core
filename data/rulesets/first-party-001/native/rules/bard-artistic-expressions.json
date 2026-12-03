@@ -221,8 +221,13 @@
         "vocal"
       ]
     },
-    "specializationStatus": "design-pending",
-    "specializationIds": []
+    "specializationStatus": "selected-for-playtest",
+    "specializationIds": [
+      "artistic-specialization.bard.chanting",
+      "artistic-specialization.bard.throat-singing",
+      "artistic-specialization.bard.a-cappella"
+    ],
+    "specializationSelectionLevel": 3
   },
   {
     "id": "artistic-technique.bard.fusion-cuisine",
@@ -566,5 +571,140 @@
     "rulesStatus": "design-pending",
     "selectable": false,
     "progression": []
+  },
+  {
+    "id": "artistic-specialization.bard.chanting",
+    "kind": "artistic-specialization",
+    "name": "Chanting",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Once per performance, waive a required maintenance action for one turn while continuing to sing.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "waive",
+        "name": "Maintain Chant",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": true,
+        "description": "Waive one required song maintenance action while continuing vocalization.",
+        "unresolvedReason": "Requires verified performance, turn and waiver use."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Once per performance, waive a required maintenance action for one turn while continuing to sing."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.chanting-level-6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.chanting-level-6",
+    "kind": "artistic-specialization-feature",
+    "name": "Sustained Chant",
+    "parentSpecialization": "artistic-specialization.bard.chanting",
+    "minimumBardLevel": 6,
+    "description": "Waive a required maintenance action twice per performance instead of once.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization.bard.throat-singing",
+    "kind": "artistic-specialization",
+    "name": "Throat Singing",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Initiate Resonance with one action and one performance use: 1d6 sonic damage in a 15-foot cone, Fortitude half; action each subsequent round, up to three total pulses.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "resonance",
+        "name": "Resonance",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Begin a sustained sonic performance, including all creatures in the 15-foot cone; Fortitude half.",
+        "unresolvedReason": "Requires verified cone, dice, saves and damage execution."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Initiate Resonance with one action and one performance use: 1d6 sonic damage in a 15-foot cone, Fortitude half; action each subsequent round, up to three total pulses."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.throat-singing-level-6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.throat-singing-level-6",
+    "kind": "artistic-specialization-feature",
+    "name": "Intensified Resonance",
+    "parentSpecialization": "artistic-specialization.bard.throat-singing",
+    "minimumBardLevel": 6,
+    "description": "Increase each Resonance pulse to 2d6 sonic damage.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization.bard.a-cappella",
+    "kind": "artistic-specialization",
+    "name": "A Cappella",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Maintain two distinct songs; the secondary song is limited to one designated eligible listener. Pay normal initiation costs for each; one shared action maintains both when required.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "layer",
+        "name": "Layer Song",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Start a distinct secondary song using its normal cost.",
+        "unresolvedReason": "Requires verified active songs, designated recipients, action and resource commitment."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Maintain two distinct songs; the secondary song is limited to one designated eligible listener. Pay normal initiation costs for each; one shared action maintains both when required."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.a-cappella-level-6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.a-cappella-level-6",
+    "kind": "artistic-specialization-feature",
+    "name": "Layered Harmony",
+    "parentSpecialization": "artistic-specialization.bard.a-cappella",
+    "minimumBardLevel": 6,
+    "description": "Increase the secondary performance's recipient limit to two, subject to its ordinary targeting limits.",
+    "rulesStatus": "selected-for-playtest"
   }
 ]

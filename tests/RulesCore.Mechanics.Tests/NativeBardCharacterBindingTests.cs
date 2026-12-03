@@ -80,7 +80,7 @@ public sealed class NativeBardCharacterBindingTests
         {
             var next = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, level,
                 singing ? null : 1, singing ? level > 1 : null,
-                null);
+                null, singing && level == 3 ? NativeBardSingingSpecializations.ChantingId : null);
             Assert.Equal("resolved", next.Status);
             state = Assert.IsType<NativeBardArtisticAdvancementState>(next.State);
         }
@@ -140,7 +140,7 @@ public sealed class NativeBardCharacterBindingTests
                 if (technique is not null) expectedTechniques.Add(technique);
                 var selection = new NativeBardAcquisitionSelection(level == 1 ? expression : null,
                     technique, expertise, level == 3 && expression == "artistic-expression.bard.painting"
-                        ? NativeBardPaintingTechniques.QuadraturaId : null);
+                        ? NativeBardPaintingTechniques.QuadraturaId : level == 3 && expression == Singing ? NativeBardSingingSpecializations.ChantingId : null);
                 if (level == 1)
                 {
                     var preview = NativeBardAcquisition.Plan(catalog, context, new(), new AcquisitionAuthority());
@@ -150,7 +150,7 @@ public sealed class NativeBardCharacterBindingTests
                 if (level == 2)
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
-                if (level == 3 && expression == "artistic-expression.bard.painting")
+                if (level == 3 && expression != Cooking)
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
                 var result = NativeBardAcquisition.Plan(catalog, context, selection, new AcquisitionAuthority());
