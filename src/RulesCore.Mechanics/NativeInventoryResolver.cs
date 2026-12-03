@@ -13,7 +13,14 @@ public sealed record NativeInventoryOccurrenceInput(
 public sealed record NativeInventoryItemProjection(
     string OccurrenceId, string? DefinitionId, string? EquipmentTypeId,
     string? EquipmentCategory, decimal? UnitWeightPounds, bool? RequiresAttunement,
-    bool? EffectiveCarried, string Status, string? InventoryCategory = null);
+    bool? EffectiveCarried, string Status, string? InventoryCategory = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeInventoryEquipmentCoverage? EquipmentCoverage = null);
+
+/// <summary>Binary proficiency coverage, not an attack/defense modifier or mastery.
+/// Partial source coverage never establishes a negative result.</summary>
+public sealed record NativeInventoryEquipmentCoverage(string Scope, string Status, bool? Proficient,
+    IReadOnlyList<NativeEquipmentQualificationProvenance> Provenance);
 
 public sealed record NativeInventoryProjection(
     string Status, IReadOnlyList<NativeInventoryItemProjection> Items,
@@ -23,6 +30,42 @@ public sealed record NativeInventoryProjection(
 /// permission check, crafting persistence adapter, or equipment effect engine.</summary>
 public static class NativeInventoryResolver
 {
+    // Only internal verified projection paths supply earned qualification sets.
+    internal static NativeInventoryProjection? WithEquipmentCoverage(NativeCatalogSnapshot catalog,
+        NativeInventoryProjection? inventory, NativeEquipmentQualificationProjection? qualifications,
+        bool complete)
+    {
+        if (inventory is null || inventory.Status == "invalid" || qualifications is null ||
+            qualifications.Status != "resolved" || qualifications.RulesetId != catalog.RulesetId ||
+            qualifications.Fingerprint != catalog.Fingerprint)
+            return inventory;
+        var resolver = new NativeEquipmentQualifications(catalog);
+        return inventory with
+        {
+            Items = inventory.Items.Select(item =>
+            {
+                if (item.EquipmentTypeId is not string type || item.EquipmentCategory is not
+                    ("weapon" or "armor" or "shield" or "tool")) return item;
+                var coverage = resolver.Covers(qualifications, type);
+                // Duplicate specific-tool alternatives may replace an earned
+                // source's target. Do not assert effective coverage until
+                // the whole-character composer resolves those alternatives.
+                var known = coverage.Status == "resolved" &&
+                    (complete || coverage.Proficient == true && item.EquipmentCategory != "tool");
+                return item with { EquipmentCoverage = new(
+                    complete ? "composed" : "earned-class-features",
+                    known ? "resolved" : "unresolved", known ? coverage.Proficient : null,
+                    known ? coverage.Provenance : []) };
+            }).ToArray()
+        };
+    }
+
+    /// <summary>Trusted in-process adapter for a complete independently
+    /// composed equipment result. Not a public request or authority check.</summary>
+    public static NativeInventoryProjection? WithVerifiedEquipmentCoverage(NativeCatalogSnapshot catalog,
+        NativeInventoryProjection? inventory, NativeEquipmentQualificationProjection qualifications) =>
+        WithEquipmentCoverage(catalog, inventory, qualifications, true);
+
     public static NativeInventoryProjection Project(NativeCatalogSnapshot catalog,
         IReadOnlyList<NativeInventoryOccurrenceInput> occurrences)
     {

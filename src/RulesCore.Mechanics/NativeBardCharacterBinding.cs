@@ -167,7 +167,11 @@ public static class NativeBardCharacterBinding
         var equipment = NativeEarnedClassEquipment.Project(catalog, presentations);
         if (equipment.Status != "resolved")
             return Invalid("class-equipment-grant-unresolved", "Earned class equipment qualification is unavailable.");
-        projection = projection with { EarnedClassEquipment = equipment };
+        projection = projection with
+        {
+            EarnedClassEquipment = equipment,
+            Inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, projection.Inventory, equipment, false)
+        };
         var spellGrants = NativeEarnedSpellAcquisitionGrants.Project(catalog, presentations);
         if (spellGrants is null)
             return Invalid("class-spell-acquisition-grant-unresolved", "Earned class spell acquisition grant is unavailable.");

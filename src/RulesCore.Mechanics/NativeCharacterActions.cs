@@ -33,8 +33,9 @@ internal static class NativeCharacterActions
 
         foreach (var id in earnedFeatures.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            if (!catalog.TryGetById(id, out var feature) || feature is null ||
-                feature.Category is not ("classFeature" or "subclassFeature" or "artistic-expression" or "artistic-technique" or "artistic-specialization" or "artistic-specialization-feature"))
+            // The supplied IDs are already earned by the projector/binding.
+            // An authored presentation is opt-in, independent of feature kind.
+            if (!catalog.TryGetById(id, out var feature) || feature is null)
                 continue;
             var body = feature.Definition.TryGetProperty("definition", out var nested) &&
                 nested.ValueKind == JsonValueKind.Object ? nested : feature.Definition;

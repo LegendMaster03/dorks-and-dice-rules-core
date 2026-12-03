@@ -44,6 +44,16 @@ public sealed class NativeCharacterActionsTests
     }
 
     [Fact]
+    public void FutureFeatureCategoryUsesTheSameAuthoredActionContract()
+    {
+        using var f = new Fixture();
+        var result = NativeCharacterActions.Project(f.Catalog, ["feature.future"], null, null);
+        Assert.Equal("feature:feature.future", Assert.Single(result.Actions).ActionKey);
+        Assert.Equal("partial", Assert.Single(result.Actions).State);
+        Assert.Empty(NativeCharacterActions.Project(f.Catalog, [], null, null).Actions);
+    }
+
+    [Fact]
     public void UnknownOrInvalidInventoryAndUnownedOrMalformedFeaturesDoNotAuthorizeActions()
     {
         using var f = new Fixture();
@@ -95,7 +105,8 @@ public sealed class NativeCharacterActionsTests
                   {"id":"feature.attack","name":"Attack","kind":"classFeature","definition":{"description":"Manual attack","actionPresentation":{"kind":"attack","limitedUse":false,"unresolvedReason":"Host attack"}}},
                   {"id":"feature.limited","name":"Rite","kind":"classFeature","definition":{"actionPresentation":{"kind":"activity","actionType":"other","limitedUse":true,"unresolvedReason":"Ledger unavailable"}}},
                   {"id":"feature.passive","name":"Passive","kind":"classFeature","definition":{"description":"Not an action"}},
-                  {"id":"feature.bad","name":"Bad","kind":"classFeature","definition":{"actionPresentation":{"kind":"attack"}}}
+                  {"id":"feature.bad","name":"Bad","kind":"classFeature","definition":{"actionPresentation":{"kind":"attack"}}},
+                  {"id":"feature.future","name":"Future","kind":"future-class-feature","actionPresentation":{"kind":"activity","limitedUse":false,"unresolvedReason":"Manual"}}
                 ]
                 """);
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(path, "first-party-001"));

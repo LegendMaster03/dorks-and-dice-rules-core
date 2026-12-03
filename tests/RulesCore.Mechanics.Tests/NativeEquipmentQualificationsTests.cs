@@ -45,6 +45,31 @@ public sealed class NativeEquipmentQualificationsTests
     }
 
     [Fact]
+    public void InventoryCoverageDistinguishesEarnedPositiveFromCompleteNegative()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var grant = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.sword", "earned")));
+        NativeInventoryProjection inventory = new("resolved", [
+            new("sword", "item.demo.plain-longsword", "equipment.weapon.longsword", "weapon", 3, false, true, "resolved"),
+            new("mace", null, "equipment.weapon.mace", "weapon", 1, false, true, "resolved"),
+            new("tool", null, "equipment.tool.thieves-tools", "tool", 1, false, true, "resolved"),
+            new("custom", null, null, null, null, null, true, "partial")
+        ], null, []);
+        var partial = NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, inventory, grant, false)!;
+        Assert.True(partial.Items[0].EquipmentCoverage!.Proficient);
+        Assert.Single(partial.Items[0].EquipmentCoverage!.Provenance);
+        Assert.Null(partial.Items[1].EquipmentCoverage!.Proficient);
+        Assert.Null(partial.Items[2].EquipmentCoverage!.Proficient);
+        Assert.Null(partial.Items[3].EquipmentCoverage);
+        var complete = NativeInventoryResolver.WithVerifiedEquipmentCoverage(f.Catalog, inventory, grant)!;
+        Assert.False(complete.Items[1].EquipmentCoverage!.Proficient);
+        Assert.Equal("composed", complete.Items[1].EquipmentCoverage!.Scope);
+        Assert.Null(NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, inventory,
+            grant with { Fingerprint = "stale" }, false)!.Items[0].EquipmentCoverage);
+    }
+
+    [Fact]
     public void EquipmentTrainingUsesOneTwoBitMaskAcrossOrdinaryAndMagicItems()
     {
         using var f = new Fixture();
