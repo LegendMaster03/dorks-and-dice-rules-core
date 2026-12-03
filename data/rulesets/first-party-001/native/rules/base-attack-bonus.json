@@ -1,0 +1,44 @@
+{
+  "id": "rule.base-attack-bonus",
+  "name": "Base Attack Bonus progression",
+  "kind": "rule",
+  "status": "approved-design; runtime-pending",
+  "decisionDate": "2026-12-03",
+  "scope": "Combined class-derived BAB progression; ordinary paper and digital advancement.",
+  "progression": {
+    "startingBAB": 0,
+    "startingRemainder": 0,
+    "pointsPerIncrease": 4,
+    "pointsPerClassLevel": {
+      "full": 4,
+      "three-quarter": 3,
+      "half": 2
+    },
+    "method": "Add the class level's progression points. For every four accumulated points, increase BAB by 1 and retain remaining points. Combine contributions across class boundaries before rounding.",
+    "reconstruction": "For F full, M three-quarter and H half progression levels, total points = 4F + 3M + 2H; BAB = floor(total points / 4); retained points = total points modulo 4.",
+    "example": {
+      "fullLevels": 8,
+      "threeQuarterLevels": 5,
+      "halfLevels": 3,
+      "totalPoints": 53,
+      "bab": 13,
+      "retainedPoints": 1
+    }
+  },
+  "paperProcedure": "Track one whole-number BAB and four progress boxes. Fill the number of boxes granted by the new class level; each completed set increases BAB by one. Clear completed boxes and retain excess marks. No website or calculator required.",
+  "constraints": [
+    "Progression points are bookkeeping, not a spendable resource.",
+    "Do not round class contributions separately.",
+    "Do not use source-class-specific BAB values as the ordinary model.",
+    "Do not automatically stack BAB and Proficiency Bonus."
+  ],
+  "pendingDecisions": [
+    "Class-specific progression assignments",
+    "Weapon proficiency and nonproficiency",
+    "Spell and other specialized attack progression",
+    "Iterative attacks, Extra Attack and Full Attack interaction",
+    "Exact combat maneuver formulas",
+    "NPC and monster numerical scaling"
+  ],
+  "implementationBoundary": "No runtime changes, class progression grants, attack entitlement, or numeric changes to existing combatants are introduced by this design record."
+}
