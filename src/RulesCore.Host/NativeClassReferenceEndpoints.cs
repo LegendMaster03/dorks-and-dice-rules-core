@@ -21,21 +21,27 @@ internal static class NativeClassReferenceEndpoints
                 NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access) =>
                 Read(rulesetId, ruleId, request, registry, policy, access));
 
+    private sealed record Choice(int Value, string Label);
     private sealed record Control(string Key, string Label, string Kind, object Value,
-        decimal? Min = null, decimal? Max = null, decimal? Step = null, bool Disabled = false);
+        decimal? Min = null, decimal? Max = null, decimal? Step = null, bool Disabled = false,
+        Choice[]? Options = null, string? Group = null);
     private sealed record Fact(string Label, string Value);
     private sealed record Table(string Title, string[] Columns, string[][] Rows);
     private sealed record Card(string Title, Fact[] Facts, string? Description = null);
     private sealed record CardGroup(string Title, Card[] Cards);
     private sealed record Meter(string Label, decimal Value, decimal Maximum, string Unit);
+    private sealed record EnvelopeSize(string Label, decimal Width, decimal Height, decimal Depth,
+        string Unit, string RequiredCapacity, bool GeometryEligible, string Status);
+    private sealed record EnvelopeGroup(string Title, EnvelopeSize[] Sizes);
     private sealed record Preview(string Title, string Description, Control[] Controls, Fact[] Facts, Table[] Tables,
-        CardGroup[]? Groups = null, Meter[]? Meters = null);
+        CardGroup[]? Groups = null, Meter[]? Meters = null, EnvelopeGroup[]? SizeComparisons = null);
 
     private static IResult Error(int status, string error) => Results.Json(new { error }, statusCode: status);
     private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
     private static string Die(int faces) => faces > 0 ? "d" + faces.ToString(CultureInfo.InvariantCulture) : "—";
-    private static Control Slider(string key, string label, decimal value, decimal min, decimal max, decimal step = 1) =>
-        new(key, label, "number", value, min, max, step);
+    private static Control Slider(string key, string label, decimal value, decimal min, decimal max,
+        decimal step = 1, string? group = null) =>
+        new(key, label, "number", value, min, max, step, Group: group);
 
     private static IResult Read(string rulesetId, string ruleId, HttpRequest request,
         NativeCatalogRegistry registry, NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access)
@@ -145,15 +151,61 @@ internal static class NativeClassReferenceEndpoints
             [new("Level-by-level resource reference",
                 ["Bard level", "Inspiration die", "Recovery", "Restorative Expression die", "Current Competency levels eligible for +1"], rows)]);
     }
+    // A hypothetical option must be a current, correctly owned selectable
+    // Technique. This is not a grant or prerequisite evaluation.
+    private static NativeRuleEntity? TechniqueAtLevel(NativeCatalogSnapshot catalog, string id, string expressionId, int level)
+    {
+        if (!catalog.TryGetById(id, out var technique) || technique?.Category != "artistic-technique" ||
+            !technique.Definition.TryGetProperty("parentExpression", out var parent) ||
+            parent.ValueKind != JsonValueKind.String || parent.GetString() != expressionId ||
+            !technique.Definition.TryGetProperty("minimumBardLevel", out var required) ||
+            required.ValueKind != JsonValueKind.Number || !required.TryGetInt32(out var requiredLevel) ||
+            requiredLevel > level ||
+            (technique.Definition.TryGetProperty("selectable", out var selectable) && selectable.ValueKind == JsonValueKind.False))
+            return null;
+        return technique;
+    }
+    private static NativeBardFlavor ReadFlavor(Dictionary<string, JsonElement> inputs, string key, NativeBardFlavor fallback)
+    {
+        var value = Int(inputs, key, (int)fallback, int.MinValue, int.MaxValue);
+        if (!Enum.IsDefined((NativeBardFlavor)value)) throw new ArgumentException("Invalid flavor.");
+        return (NativeBardFlavor)value;
+    }
     private static string Humanize(string value) => string.Join(" ", value.Split('-'));
     private static Preview Cooking(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
     {
         var (min, max) = BardRange(catalog);
         var level = Int(inputs, "level", DefaultLevel(min, max), min, max);
         var charisma = Int(inputs, "charismaModifier", 3, -5, 10);
-        Complete(inputs);
         var die = NativeBardIndependentMechanics.InspirationDieFaces(level);
         var batch = NativeBardIndependentMechanics.RefreshmentBatchMaximum(charisma);
+        var batchFlavor = ReadFlavor(inputs, "batchFlavor", NativeBardFlavor.Sweet);
+        var requestedMixed = Bool(inputs, "fusion");
+        var fusion = TechniqueAtLevel(catalog, NativeBardCulinary.FusionId, NativeBardCulinary.ExpressionId, level);
+        var mixed = requestedMixed && fusion is not null;
+        var options = Enum.GetValues<NativeBardFlavor>().Select(flavor => new Choice((int)flavor, flavor.ToString())).ToArray();
+        var controls = new List<Control> { Slider("level", "Bard level", level, min, max),
+            Slider("charismaModifier", "Charisma modifier", charisma, -5, 10) };
+        // Return the toggle if the current catalog publishes the option, even
+        // before its eligible level. Its bounds and identity remain Core-owned.
+        var available = TechniqueAtLevel(catalog, NativeBardCulinary.FusionId, NativeBardCulinary.ExpressionId, max);
+        if (available is not null) controls.Add(new("fusion", "Hypothetically apply " + available.Name,
+            "boolean", mixed, Disabled: fusion is null));
+        if (!mixed) controls.Add(new("batchFlavor", "Batch flavor", "choice", (int)batchFlavor, Options: options));
+        var portions = new List<Card>();
+        // The hypothetical Charisma control bounds the batch at ten. Accept
+        // previously displayed portion inputs even after a smaller batch is selected.
+        for (var i = 0; i < NativeBardIndependentMechanics.RefreshmentBatchMaximum(10); i++)
+        {
+            var key = "portion" + i.ToString(CultureInfo.InvariantCulture);
+            var flavor = ReadFlavor(inputs, key, batchFlavor);
+            if (i >= batch) continue;
+            if (!mixed) flavor = batchFlavor;
+            var label = "Portion " + (i + 1).ToString(CultureInfo.InvariantCulture);
+            if (mixed) controls.Add(new(key, label, "choice", (int)flavor, Options: options, Group: "Individual portion flavors"));
+            portions.Add(new(label, [new("Flavor", flavor.ToString())]));
+        }
+        Complete(inputs);
         var cards = Enum.GetValues<NativeBardFlavor>().Select(flavor =>
         {
             var sweet = flavor == NativeBardFlavor.Sweet;
@@ -175,9 +227,9 @@ internal static class NativeClassReferenceEndpoints
         }).ToArray();
         return new("Refreshment preparation reference",
             "Hypothetical batch limits and Inspiration-size die, not authorization to prepare, consume or grant effects.",
-            [Slider("level", "Bard level", level, min, max), Slider("charismaModifier", "Charisma modifier", charisma, -5, 10)],
+            controls.ToArray(),
             [new("Maximum portions", Number(batch)), new("Inspiration die", Die(die))], [],
-            [new("Magical flavors", cards)]);
+            [new("Magical flavors", cards), new("Hypothetical prepared batch", portions.ToArray())]);
     }
     private static Preview Singing(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
     {
@@ -251,9 +303,10 @@ internal static class NativeClassReferenceEndpoints
         var muralism = requested && muralismAvailable;
         var capacity = NativeBardIndependentMechanics.EvaluatePaintingCapacity(level, width, height, depth, reserved, muralism);
         controls.Add(Slider("reservedSquareFeet", "Already reserved (ft²)", reserved, 0, Math.Max(capacity.TotalSquareFeet, reserved)));
-        controls.Add(Slider("widthFeet", "Width (ft)", width, 0.01m, 1000, 0.01m));
-        controls.Add(Slider("heightFeet", "Height (ft)", height, 0.01m, 1000, 0.01m));
-        controls.Add(Slider("depthFeet", "Depth (ft)", depth, 0.01m, 1000, 0.01m));
+        controls.Add(Slider("widthFeet", "Width (ft)", width, 0.01m, 1000, 0.01m, "Advanced geometry"));
+        controls.Add(Slider("heightFeet", "Height (ft)", height, 0.01m, 1000, 0.01m, "Advanced geometry"));
+        controls.Add(Slider("depthFeet", "Depth (ft)", depth, 0.01m, 1000, 0.01m, "Advanced geometry"));
+        var sizes = new List<EnvelopeSize>();
         var presets = Enum.GetValues<NativePaintingSizePreset>().Select(preset =>
         {
             var dimensions = NativeBardPainting.Preset(preset)!;
@@ -261,7 +314,10 @@ internal static class NativeClassReferenceEndpoints
                 dimensions.WidthFeet, dimensions.HeightFeet, dimensions.DepthFeet, reserved, muralism);
             var envelope = NativeBardIndependentMechanics.EvaluatePaintingCapacity(max,
                 dimensions.WidthFeet, dimensions.HeightFeet, dimensions.DepthFeet, 0);
-            return new[] { preset.ToString(), Number(dimensions.WidthFeet), envelope.RequiredSquareFeet?.ToString(CultureInfo.InvariantCulture) ?? "—", result.Status };
+            var requiredArea = envelope.RequiredSquareFeet?.ToString(CultureInfo.InvariantCulture) ?? "—";
+            sizes.Add(new(preset.ToString(), dimensions.WidthFeet, dimensions.HeightFeet, dimensions.DepthFeet,
+                "ft", requiredArea + " ft²", result.Status == "capacity-eligible", result.Status));
+            return new[] { preset.ToString(), Number(dimensions.WidthFeet), requiredArea, result.Status };
         }).ToArray();
         return new("Manifestation capacity reference",
             "Hypothetical geometry and capacity only. Actual training, knowledge, materials, placement, activity, technique ownership and reservation identity are not authorized by this reference.",
@@ -272,6 +328,7 @@ internal static class NativeClassReferenceEndpoints
                 new("Required capacity (ft²)", capacity.RequiredSquareFeet?.ToString(CultureInfo.InvariantCulture) ?? "—"),
                 new("Geometry result", capacity.Status)],
             [new("Published size presets", ["Size", "Envelope side (ft)", "Required area (ft²)", "Geometry result"], presets)],
-            Meters: [new("Available canvas capacity", capacity.AvailableSquareFeet, capacity.TotalSquareFeet, "ft²")]);
+            Meters: [new("Available canvas capacity", capacity.AvailableSquareFeet, capacity.TotalSquareFeet, "ft²")],
+            SizeComparisons: [new("Relative manifestation envelopes", sizes.ToArray())]);
     }
 }

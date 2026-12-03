@@ -289,6 +289,16 @@ public sealed class NativePrivateReferenceApiTests
             fact.GetProperty("value").GetString() == "5–14");
         var sour = flavors.Single(card => card.GetProperty("title").GetString() == "Sour");
         Assert.Contains(sour.GetProperty("facts").EnumerateArray(), fact => fact.GetProperty("value").GetString() == "d10");
+        var mixed = await Read("artistic-expression.bard.cooking",
+            """{"level":10,"charismaModifier":3,"fusion":true,"portion0":0,"portion1":1,"portion2":4}""");
+        var mixedCards = mixed.GetProperty("groups")[1].GetProperty("cards").EnumerateArray().ToArray();
+        Assert.Equal(3, mixedCards.Length);
+        Assert.Equal(new[] { "Bitter", "Salty", "Umami" }, mixedCards.Select(card =>
+            card.GetProperty("facts")[0].GetProperty("value").GetString()).ToArray());
+        var uniform = await Read("artistic-expression.bard.cooking",
+            """{"level":1,"charismaModifier":2,"fusion":true,"batchFlavor":3,"portion0":0}""");
+        Assert.All(uniform.GetProperty("groups")[1].GetProperty("cards").EnumerateArray(), card =>
+            Assert.Equal("Sweet", card.GetProperty("facts")[0].GetProperty("value").GetString()));
         var singing = await Read("artistic-expression.bard.singing", """{"level":9}""");
         Assert.Equal("9", singing.GetProperty("facts")[0].GetProperty("value").GetString());
         var songs = singing.GetProperty("groups")[0].GetProperty("cards").EnumerateArray().ToArray();
@@ -301,6 +311,10 @@ public sealed class NativePrivateReferenceApiTests
         Assert.Equal("125", painting.GetProperty("facts")[1].GetProperty("value").GetString());
         Assert.Equal(125, painting.GetProperty("meters")[0].GetProperty("value").GetInt32());
         Assert.Equal(150, painting.GetProperty("meters")[0].GetProperty("maximum").GetInt32());
+        var sizes = painting.GetProperty("sizeComparisons")[0].GetProperty("sizes").EnumerateArray().ToArray();
+        Assert.Equal(Enum.GetValues<RulesCore.Mechanics.NativePaintingSizePreset>().Length, sizes.Length);
+        Assert.Equal(2.5m, sizes[0].GetProperty("width").GetDecimal());
+        Assert.True(sizes[0].GetProperty("geometryEligible").GetBoolean());
         Assert.Equal("12", painting.GetProperty("facts")[3].GetProperty("value").GetString());
         var early = await Read("artistic-expression.bard.painting", """{"level":1,"muralism":true}""");
         Assert.Equal("10", early.GetProperty("facts")[0].GetProperty("value").GetString());
