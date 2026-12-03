@@ -25,7 +25,11 @@ internal static class NativeClassReferenceEndpoints
         decimal? Min = null, decimal? Max = null, decimal? Step = null, bool Disabled = false);
     private sealed record Fact(string Label, string Value);
     private sealed record Table(string Title, string[] Columns, string[][] Rows);
-    private sealed record Preview(string Title, string Description, Control[] Controls, Fact[] Facts, Table[] Tables);
+    private sealed record Card(string Title, Fact[] Facts, string? Description = null);
+    private sealed record CardGroup(string Title, Card[] Cards);
+    private sealed record Meter(string Label, decimal Value, decimal Maximum, string Unit);
+    private sealed record Preview(string Title, string Description, Control[] Controls, Fact[] Facts, Table[] Tables,
+        CardGroup[]? Groups = null, Meter[]? Meters = null);
 
     private static IResult Error(int status, string error) => Results.Json(new { error }, statusCode: status);
     private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
@@ -141,27 +145,84 @@ internal static class NativeClassReferenceEndpoints
             [new("Level-by-level resource reference",
                 ["Bard level", "Inspiration die", "Recovery", "Restorative Expression die", "Current Competency levels eligible for +1"], rows)]);
     }
+    private static string Humanize(string value) => string.Join(" ", value.Split('-'));
     private static Preview Cooking(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
     {
         var (min, max) = BardRange(catalog);
         var level = Int(inputs, "level", DefaultLevel(min, max), min, max);
         var charisma = Int(inputs, "charismaModifier", 3, -5, 10);
         Complete(inputs);
+        var die = NativeBardIndependentMechanics.InspirationDieFaces(level);
+        var batch = NativeBardIndependentMechanics.RefreshmentBatchMaximum(charisma);
+        var cards = Enum.GetValues<NativeBardFlavor>().Select(flavor =>
+        {
+            var sweet = flavor == NativeBardFlavor.Sweet;
+            var effect = NativeBardCulinary.EvaluateFlavor(flavor, die, charisma, sweet ? 1 : null)!;
+            var facts = new List<Fact>();
+            if (effect.PoisonResistancePercent is int resistance) facts.Add(new("Poison resistance", Number(resistance) + "%"));
+            if (effect.AdvantageAgainstPoisoned) facts.Add(new("Poisoned condition", "Advantage"));
+            if (effect.AdvantageOnWisdomSaves) facts.Add(new("Wisdom saves", "Advantage"));
+            if (effect.CharmImmunity) facts.Add(new("Charm", "Immunity"));
+            if (effect.AcidDieFaces is int acid) facts.Add(new("Additional acid damage per qualifying weapon hit", Die(acid)));
+            if (effect.ArmorClassBonus is int ac) facts.Add(new("Armor Class bonus", Number(ac)));
+            if (effect.TemporaryHitPoints is int temporary)
+            {
+                var upper = NativeBardCulinary.EvaluateFlavor(flavor, die, charisma, die)!.TemporaryHitPoints!.Value;
+                facts.Add(new("Temporary hit points", Number(temporary) + "–" + Number(upper)));
+            }
+            facts.Add(new("Duration", Humanize(effect.Duration)));
+            return new Card(flavor.ToString(), facts.ToArray());
+        }).ToArray();
         return new("Refreshment preparation reference",
             "Hypothetical batch limits and Inspiration-size die, not authorization to prepare, consume or grant effects.",
             [Slider("level", "Bard level", level, min, max), Slider("charismaModifier", "Charisma modifier", charisma, -5, 10)],
-            [new("Maximum portions", Number(NativeBardIndependentMechanics.RefreshmentBatchMaximum(charisma))),
-                new("Inspiration die", Die(NativeBardIndependentMechanics.InspirationDieFaces(level)))], []);
+            [new("Maximum portions", Number(batch)), new("Inspiration die", Die(die))], [],
+            [new("Magical flavors", cards)]);
     }
     private static Preview Singing(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
     {
         var (min, max) = BardRange(catalog);
         var level = Int(inputs, "level", DefaultLevel(min, max), min, max);
         Complete(inputs);
+        // The catalog owns the activity names and prose. A mechanical profile
+        // is emitted only for an actual published foundational activity.
+        catalog.TryGetById(NativeBardSinging.ExpressionId, out var singing);
+        var cards = new List<Card>();
+        if (singing is not null && singing.Definition.TryGetProperty("actionPresentations", out var activities) &&
+            activities.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var activity in activities.EnumerateArray())
+            {
+                if (!activity.TryGetProperty("id", out var identity) || identity.ValueKind != JsonValueKind.String) continue;
+                var song = identity.GetString() switch
+                {
+                    "inspire-courage" => NativeBardSong.InspireCourage,
+                    "countersong" => NativeBardSong.Countersong,
+                    "fascinate" => NativeBardSong.Fascinate,
+                    _ => (NativeBardSong?)null
+                };
+                if (song is null || NativeBardSinging.FoundationalProfile(song.Value, level) is not { } profile) continue;
+                var title = activity.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+                    ? name.GetString()! : identity.GetString()!;
+                var description = activity.TryGetProperty("description", out var prose) && prose.ValueKind == JsonValueKind.String
+                    ? prose.GetString() : null;
+                var facts = new List<Fact> { new("Range", Number(profile.RangeFeet) + " ft"),
+                    new("Maintenance action required", profile.RequiresMaintenanceAction ? "Yes" : "No"),
+                    new("Performance check required", profile.RequiresPerformanceCheck ? "Yes" : "No") };
+                if (profile.MaximumSeconds is int seconds) facts.Add(new("Maximum duration", Number(seconds) + " seconds"));
+                if (profile.MaximumRounds is int rounds) facts.Add(new("Maximum rounds", Number(rounds)));
+                if (profile.MaximumTargets is int targets) facts.Add(new("Maximum targets", Number(targets)));
+                if (profile.AttackBonus is int attack) facts.Add(new("Attack bonus", Number(attack)));
+                if (profile.WeaponDamageBonus is int damage) facts.Add(new("Weapon damage bonus", Number(damage)));
+                if (profile.FearCharmSaveBonus is int saves) facts.Add(new("Fear/charm save bonus", Number(saves)));
+                cards.Add(new(title, facts.ToArray(), description));
+            }
+        }
         return new("Magical performance resource reference",
-            "Hypothetical resource maximum. This does not initiate, maintain or authorize a performance.",
+            "Hypothetical resource maximum and foundational performance parameters. This does not initiate, maintain or authorize a performance.",
             [Slider("level", "Bard level", level, min, max)],
-            [new("Maximum performance initiations", Number(NativeBardIndependentMechanics.SingingInitiationMaximum(level)))], []);
+            [new("Maximum performance initiations", Number(NativeBardIndependentMechanics.SingingInitiationMaximum(level)))], [],
+            [new("Foundational performances", cards.ToArray())]);
     }
     private static Preview Painting(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
     {
@@ -210,6 +271,7 @@ internal static class NativeClassReferenceEndpoints
                 new("Maximum dimension (ft)", Number(NativeBardIndependentMechanics.PaintingMaximumDimension(level))),
                 new("Required capacity (ft²)", capacity.RequiredSquareFeet?.ToString(CultureInfo.InvariantCulture) ?? "—"),
                 new("Geometry result", capacity.Status)],
-            [new("Published size presets", ["Size", "Envelope side (ft)", "Required area (ft²)", "Geometry result"], presets)]);
+            [new("Published size presets", ["Size", "Envelope side (ft)", "Required area (ft²)", "Geometry result"], presets)],
+            Meters: [new("Available canvas capacity", capacity.AvailableSquareFeet, capacity.TotalSquareFeet, "ft²")]);
     }
 }
