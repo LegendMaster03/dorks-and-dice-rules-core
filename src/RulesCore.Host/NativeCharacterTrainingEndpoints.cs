@@ -105,7 +105,8 @@ public static class NativeCharacterTrainingEndpoints
             // An omitted source list is not evidence of zero equipment grants.
             var equipment = verified.OtherEquipmentSources is null ? null :
                 NativeCharacterEquipmentComposer.Compose(catalog, earned.Equipment,
-                    verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements);
+                    verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements,
+                    result.Projection?.EarnedClassEquipment);
             // Derive all supported progression views from the same native
             // character projection. No client-supplied level, separate rank
             // spending, HP mutation or resource initialization is implied.
@@ -116,7 +117,8 @@ public static class NativeCharacterTrainingEndpoints
             var spellAccess = result.Projection is { } spellCharacter
                 ? NativeCharacterSpellAccess.FromVerifiedProjection(catalog, verified.Primary,
                     spellCharacter, verified.VerifiedOrigin,
-                    result.Bard?.MethodGrant is { } grant ? [grant] : []) : null;
+                    result.Bard?.MethodGrant is { } grant ? [grant] : [],
+                    spellCharacter.EarnedSpellAcquisitionGrants) : null;
 
             // A requested advancement is a detached transaction plan, never
             // an implicit reset. Use the same resolved character progression

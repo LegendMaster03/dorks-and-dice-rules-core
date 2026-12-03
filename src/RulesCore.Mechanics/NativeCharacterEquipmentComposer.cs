@@ -23,7 +23,8 @@ public static class NativeCharacterEquipmentComposer
         NativeCatalogSnapshot catalog, NativeEquipmentQualificationProjection life,
         NativeEquipmentQualificationRequest otherSources,
         IReadOnlyList<NativeLifeExperienceEquipmentReplacement> alternatives,
-        IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? lifeReplacements = null)
+        IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? lifeReplacements = null,
+        NativeEquipmentQualificationProjection? verifiedClassEquipment = null)
     {
         NativeCharacterEquipmentComposition Reject(string code, string detail) =>
             new("invalid", null, [], [], [new(code, "equipment", detail)]);
@@ -44,11 +45,19 @@ public static class NativeCharacterEquipmentComposer
             .SelectMany(q => q.Provenance.Select(p => (Qualification: q, Provenance: p))).ToArray();
         var otherEntries = other.Qualifications
             .SelectMany(q => q.Provenance.Select(p => (Qualification: q, Provenance: p))).ToArray();
-        var entries = lifeEntries.Concat(otherEntries).ToArray();
+        if (verifiedClassEquipment is not null &&
+            (verifiedClassEquipment.Status != "resolved" || verifiedClassEquipment.RulesetId != catalog.RulesetId ||
+             verifiedClassEquipment.Fingerprint != catalog.Fingerprint))
+            return Reject("class-equipment-input-invalid", "Earned class qualifications must match the verified catalog.");
+        var classEntries = (verifiedClassEquipment?.Qualifications ?? [])
+            .SelectMany(q => q.Provenance.Select(p => (Qualification: q, Provenance: p))).ToArray();
+        var entries = lifeEntries.Concat(otherEntries).Concat(classEntries).ToArray();
         var lifeOccurrences = lifeEntries.Select(x => x.Provenance.SourceOccurrenceId)
             .ToHashSet(StringComparer.Ordinal);
         if (entries.Length > 1500 ||
             otherSources.Sources.Any(source => lifeOccurrences.Contains(source.OccurrenceId)) ||
+            classEntries.Any(x => lifeOccurrences.Contains(x.Provenance.SourceOccurrenceId) ||
+                otherSources.Sources.Any(s => s.OccurrenceId == x.Provenance.SourceOccurrenceId)) ||
             entries.GroupBy(x => x.Provenance.SourceOccurrenceId, StringComparer.Ordinal)
                 .Any(g => g.Select(x => x.Provenance.SourceId).Distinct(StringComparer.Ordinal).Count() != 1) ||
             entries.Select(x => (x.Provenance.SourceOccurrenceId, x.Provenance.GrantId,
