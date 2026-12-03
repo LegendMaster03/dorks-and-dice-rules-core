@@ -282,6 +282,19 @@ public sealed class NativePrivateReferenceApiTests
         Assert.Equal(20, dieChart.GetProperty("series")[0].GetProperty("points").GetArrayLength());
         Assert.Equal(6, dieChart.GetProperty("series")[0].GetProperty("points")[0].GetProperty("y").GetInt32());
         Assert.Equal(2, dieChart.GetProperty("series")[1].GetProperty("points")[0].GetProperty("x").GetInt32());
+        foreach (var (expression, controlKey) in new[] { ("cooking", "fusion"), ("painting", "muralism") })
+        {
+            var ruleId = "artistic-expression.bard." + expression;
+            var below = await Read(ruleId, """{"level":9}""");
+            var before = below.GetProperty("controls").EnumerateArray().Single(c => c.GetProperty("key").GetString() == controlKey);
+            Assert.True(before.GetProperty("disabled").GetBoolean());
+            Assert.Contains("Bard level 10", before.GetProperty("help").GetString()!);
+            Assert.Contains("Competency 1", before.GetProperty("help").GetString()!);
+            var at = await Read(ruleId, """{"level":10}""");
+            var enabled = at.GetProperty("controls").EnumerateArray().Single(c => c.GetProperty("key").GetString() == controlKey);
+            Assert.False(enabled.GetProperty("disabled").GetBoolean());
+            Assert.Equal(before.GetProperty("help").GetString(), enabled.GetProperty("help").GetString());
+        }
         var cooking = await Read("artistic-expression.bard.cooking", """{"level":10,"charismaModifier":4}""");
         Assert.Equal("4", cooking.GetProperty("facts")[0].GetProperty("value").GetString());
         Assert.Equal("d10", cooking.GetProperty("facts")[1].GetProperty("value").GetString());
