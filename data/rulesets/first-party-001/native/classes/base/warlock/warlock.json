@@ -14,6 +14,12 @@
           "id": "group-armor-light",
           "targetId": "equipment.group.armor.light"
         }
+      ],
+      "multiclassFixed": [
+        {
+          "id": "group-armor-light",
+          "targetId": "equipment.group.armor.light"
+        }
       ]
     },
     "band": 1,
@@ -76,7 +82,18 @@
             "name": "Dark One's Blessing (Fiend)",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 1,
+        "spellAcquisition": {
+          "acquireCantrips": 2,
+          "acquireSpells": 2
+        },
+        "baseAttackBonus": 0,
+        "baseSaves": {
+          "fortitude": 0,
+          "reflex": 0,
+          "will": 2
+        }
       },
       {
         "level": 2,
@@ -90,7 +107,20 @@
         "pactSlots": 2,
         "pactSlotLevel": 1,
         "damageReduction": 0,
-        "energyResistance": 0
+        "energyResistance": 0,
+        "maximumSpellAccessLevel": 1,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 1,
+        "baseSaves": {
+          "fortitude": 0,
+          "reflex": 0,
+          "will": 3
+        }
       },
       {
         "level": 3,
@@ -110,7 +140,20 @@
             "name": "Fiend spell grants",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 2,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 2,
+        "baseSaves": {
+          "fortitude": 1,
+          "reflex": 1,
+          "will": 3
+        }
       },
       {
         "level": 4,
@@ -125,7 +168,20 @@
         "pactSlots": 2,
         "pactSlotLevel": 2,
         "damageReduction": 1,
-        "energyResistance": 0
+        "energyResistance": 0,
+        "maximumSpellAccessLevel": 2,
+        "spellAcquisition": {
+          "acquireCantrips": 1,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 3,
+        "baseSaves": {
+          "fortitude": 1,
+          "reflex": 1,
+          "will": 4
+        }
       },
       {
         "level": 5,
@@ -145,7 +201,20 @@
             "name": "Fiend spell grants",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 3,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 3,
+        "baseSaves": {
+          "fortitude": 1,
+          "reflex": 1,
+          "will": 4
+        }
       },
       {
         "level": 6,
@@ -163,7 +232,20 @@
             "name": "Dark One's Own Luck (Fiend)",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 3,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 4,
+        "baseSaves": {
+          "fortitude": 2,
+          "reflex": 2,
+          "will": 5
+        }
       },
       {
         "level": 7,
@@ -184,7 +266,20 @@
             "name": "Fiend spell grants",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 4,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 5,
+        "baseSaves": {
+          "fortitude": 2,
+          "reflex": 2,
+          "will": 5
+        }
       },
       {
         "level": 8,
@@ -204,7 +299,20 @@
             "name": "Infernal Retaliation (Fiend)",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 4,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 6,
+        "baseSaves": {
+          "fortitude": 2,
+          "reflex": 2,
+          "will": 6
+        }
       },
       {
         "level": 9,
@@ -224,7 +332,20 @@
             "name": "Fiend spell grants",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 6,
+        "baseSaves": {
+          "fortitude": 3,
+          "reflex": 3,
+          "will": 6
+        }
       },
       {
         "level": 10,
@@ -238,7 +359,20 @@
         "pactSlots": 2,
         "pactSlotLevel": 5,
         "damageReduction": 2,
-        "energyResistance": 5
+        "energyResistance": 5,
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 1,
+          "acquireSpells": 0,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 7,
+        "baseSaves": {
+          "fortitude": 3,
+          "reflex": 3,
+          "will": 7
+        }
       },
       {
         "level": 11,
@@ -255,7 +389,20 @@
         "energyResistance": 5,
         "improvements": [
           "Damage Reduction increases to 3."
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 8,
+        "baseSaves": {
+          "fortitude": 3,
+          "reflex": 3,
+          "will": 7
+        }
       },
       {
         "level": 12,
@@ -270,7 +417,20 @@
         "pactSlots": 3,
         "pactSlotLevel": 5,
         "damageReduction": 3,
-        "energyResistance": 5
+        "energyResistance": 5,
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 0,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 9,
+        "baseSaves": {
+          "fortitude": 4,
+          "reflex": 4,
+          "will": 8
+        }
       },
       {
         "level": 13,
@@ -290,7 +450,20 @@
             "name": "Infernal Retaliation Improvement (Fiend)",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 9,
+        "baseSaves": {
+          "fortitude": 4,
+          "reflex": 4,
+          "will": 8
+        }
       },
       {
         "level": 14,
@@ -308,7 +481,20 @@
             "name": "Hurl Through Hell (Fiend)",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 0,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 10,
+        "baseSaves": {
+          "fortitude": 4,
+          "reflex": 4,
+          "will": 9
+        }
       },
       {
         "level": 15,
@@ -325,7 +511,20 @@
         "energyResistance": 5,
         "improvements": [
           "Damage Reduction increases to 4."
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 11,
+        "baseSaves": {
+          "fortitude": 5,
+          "reflex": 5,
+          "will": 9
+        }
       },
       {
         "level": 16,
@@ -339,7 +538,20 @@
         "pactSlots": 3,
         "pactSlotLevel": 5,
         "damageReduction": 4,
-        "energyResistance": 5
+        "energyResistance": 5,
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 0,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 12,
+        "baseSaves": {
+          "fortitude": 5,
+          "reflex": 5,
+          "will": 10
+        }
       },
       {
         "level": 17,
@@ -353,7 +565,20 @@
         "pactSlots": 4,
         "pactSlotLevel": 5,
         "damageReduction": 4,
-        "energyResistance": 5
+        "energyResistance": 5,
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 12,
+        "baseSaves": {
+          "fortitude": 5,
+          "reflex": 5,
+          "will": 10
+        }
       },
       {
         "level": 18,
@@ -371,7 +596,20 @@
             "name": "Infernal Retaliation Improvement (Fiend)",
             "ruleId": "patron.warlock.fiend"
           }
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 0,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 13,
+        "baseSaves": {
+          "fortitude": 6,
+          "reflex": 6,
+          "will": 11
+        }
       },
       {
         "level": 19,
@@ -388,7 +626,20 @@
         "energyResistance": 5,
         "improvements": [
           "Damage Reduction increases to 5."
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 1,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 14,
+        "baseSaves": {
+          "fortitude": 6,
+          "reflex": 6,
+          "will": 11
+        }
       },
       {
         "level": 20,
@@ -405,7 +656,20 @@
         "energyResistance": 10,
         "improvements": [
           "Energy Resistance increases to 10 for each of your two chosen damage types."
-        ]
+        ],
+        "maximumSpellAccessLevel": 5,
+        "spellAcquisition": {
+          "acquireCantrips": 0,
+          "acquireSpells": 0,
+          "replaceSpells": 1,
+          "replaceCantrips": 1
+        },
+        "baseAttackBonus": 15,
+        "baseSaves": {
+          "fortitude": 6,
+          "reflex": 6,
+          "will": 12
+        }
       }
     ],
     "selectionRules": {
@@ -464,7 +728,75 @@
     "referenceNotes": [
       "Use the host 5e or 5.5e origin, ability-score, starting equipment, feat, and leveling rules with these class traits. A Magic action uses your Action when playing in 5e.",
       "Invocation totals exclude the free Pact. Cantrip totals exclude automatic Eldritch Blast and Pact grants. Spells known exclude automatic Patron, Pact, and Mystic Arcanum grants.",
-      "Related Fiend milestones below describe the current playtest Patron. They are not additional base-class grants and do not award those features twice."
-    ]
+      "Related Fiend milestones below describe the current playtest Patron. They are not additional base-class grants and do not award those features twice.",
+      "Interim native learned repertoire follows published SRD 5.2.1 Warlock spell headers through level 5. Automatic Eldritch Blast is excluded from ordinary cantrip selections. Higher-tier Mystic Arcanum and automatic Patron/Pact spells remain separate; the spell list does not authorize their payment or acquisition."
+    ],
+    "spellcasting": {
+      "ability": "charisma",
+      "knowledge": "known",
+      "repertoire": "explicit",
+      "methods": [
+        "component"
+      ],
+      "paymentRoute": "pact-magic",
+      "spellIds": [
+        "spell.bane",
+        "spell.banishment",
+        "spell.blight",
+        "spell.charm-monster",
+        "spell.charm-person",
+        "spell.chill-touch",
+        "spell.comprehend-languages",
+        "spell.contact-other-plane",
+        "spell.counterspell",
+        "spell.darkness",
+        "spell.detect-magic",
+        "spell.dimension-door",
+        "spell.dispel-magic",
+        "spell.dream",
+        "spell.enthrall",
+        "spell.expeditious-retreat",
+        "spell.fear",
+        "spell.fly",
+        "spell.gaseous-form",
+        "spell.hallucinatory-terrain",
+        "spell.hellish-rebuke",
+        "spell.hex",
+        "spell.hideous-laughter",
+        "spell.hold-monster",
+        "spell.hold-person",
+        "spell.hypnotic-pattern",
+        "spell.illusory-script",
+        "spell.invisibility",
+        "spell.mage-hand",
+        "spell.magic-circle",
+        "spell.major-image",
+        "spell.mind-spike",
+        "spell.minor-illusion",
+        "spell.mirror-image",
+        "spell.mislead",
+        "spell.misty-step",
+        "spell.planar-binding",
+        "spell.poison-spray",
+        "spell.prestidigitation",
+        "spell.protection-from-evil-and-good",
+        "spell.ray-of-enfeeblement",
+        "spell.remove-curse",
+        "spell.scrying",
+        "spell.speak-with-animals",
+        "spell.spider-climb",
+        "spell.suggestion",
+        "spell.teleportation-circle",
+        "spell.tongues",
+        "spell.true-strike",
+        "spell.unseen-servant",
+        "spell.vampiric-touch"
+      ]
+    },
+    "multiclassSkillChoices": {
+      "count": 0
+    },
+    "attackProgression": "three-quarter-BAB",
+    "standardCastingContribution": "none"
   }
 }

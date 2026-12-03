@@ -31,6 +31,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var granted = new SortedSet<string>(StringComparer.Ordinal);
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
+        var classOptionGroups = new List<NativeClassOptionGroup>();
+        var classDecisionTracks = new List<NativeClassDecisionTrack>();
         IReadOnlyList<NativeAbilityImprovementChoice>? improvementChoices = null;
         IReadOnlyList<NativeClassSkillChoice>? classSkillChoices = null;
         IReadOnlyList<NativeSkillDuplicateSelection>? skillDuplicateChoices = null;
@@ -137,6 +139,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         int? proficiency = null;
         var savingThrowProficiencies = new HashSet<string>(StringComparer.Ordinal);
         var baseSaves = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        long baseAttackBonus = 0;
+        bool hasBaseAttack = false, invalidBaseAttack = false;
         var invalidBaseSaves = new HashSet<string>(StringComparer.Ordinal);
         var totalLevel = 0;
         var advancementUnresolved = false;
@@ -217,11 +221,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             }
             totalLevel = checked(totalLevel + advancement.Level);
             completedClasses[advancement.ClassId] = advancement.Level;
-            if (Array(definition, "savingThrowProficiencies", out var proficiencies))
+            // Initial ability-save proficiencies belong only to the first class.
+            // Independent feature grants are not starting-class proficiencies.
+            if (completedClasses.Count == 1 && Array(definition, "savingThrowProficiencies", out var proficiencies))
                 foreach (var save in proficiencies.EnumerateArray())
                     if (save.ValueKind == JsonValueKind.String) savingThrowProficiencies.Add(save.GetString()!);
             if (Number(current, "proficiencyBonus") is int pb)
                 proficiency = Math.Max(proficiency ?? 0, pb);
+            if (current.TryGetProperty("baseAttackBonus", out var attack))
+            {
+                hasBaseAttack = true;
+                if (attack.ValueKind != JsonValueKind.Number || !attack.TryGetInt32(out var baseAttack) || baseAttack < 0)
+                {
+                    invalidBaseAttack = true;
+                    Issue("base-attack-contribution-invalid", advancement.ClassId,
+                        "An explicit base attack contribution must be a nonnegative integer.");
+                }
+                else baseAttackBonus += baseAttack;
+            }
             // An absent optional contribution is zero, not an unknown
             // governing ability or an unsupported saving throw.
             if (current.TryGetProperty("baseSaves", out var saves))
@@ -288,6 +305,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (advancement.ClassId == "class.bard" && advancement.Level is >= 1 and <= 20)
             {
                 required.Add("advancement.class.bard.artistic-expression");
+                classDecisionTracks.Add(new(advancement.ClassId, advancement.OccurrenceId,
+                    advancement.Level, ["advancement.class.bard.artistic-expression"]));
                 if (abilityMods.TryGetValue("charisma", out var charisma))
                     resources.Add(Resource("resource.bardic-inspiration",
                         NativeBardIndependentMechanics.InspirationMaximum(charisma),
@@ -303,6 +322,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (pact is > 0)
                 resources.Add(Resource("resource.pact-magic", pact.Value, "short-or-long-rest",
                     Number(current, "pactSlotLevel")));
+            if (advancement.ClassId == "class.warlock")
+                foreach (var tier in Enumerable.Range(6, 4).Where(tier =>
+                    granted.Contains(NativeMysticArcanum.SourceId(tier))))
+                    resources.Add(Resource(NativeMysticArcanum.ResourceId(tier), 1, "long-rest", tier));
             if (Array(current, "spellSlotsBySpellLevel", out var slots))
             {
                 spellcasters++;
@@ -318,12 +341,22 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         values["advancement.total-level"] = advancementUnresolved
             ? new("unsupported", null, "An advancement is not executable in the native snapshot.")
             : new("resolved", totalLevel);
-        // Neither an incomplete level history nor max(per-class bonuses) is a valid
-        // total-character-level proficiency calculation. Do not manufacture a value.
-        if (completedClasses.Count > 1)
-            Issue("multiclass-proficiency-unresolved", "proficiency.bonus",
-                "Native total-level multiclass proficiency has no executable policy.");
-        if (advancementUnresolved || completedClasses.Count > 1) proficiency = null;
+        // Preserve authored single-track progression. In Band 1, combined
+        // tracks use total character level, not the highest class bonus.
+        if (advancementUnresolved) proficiency = null;
+        else if (completedClasses.Count > 1)
+        {
+            proficiency = totalLevel is >= 1 and <= 20 ? 2 + (totalLevel - 1) / 4 : null;
+            if (proficiency is null)
+                Issue("multiclass-level-band-unresolved", "proficiency.bonus",
+                    "Combined advancement beyond Band 1 requires an executable higher-band progression.");
+        }
+        if (hasBaseAttack)
+        {
+            if (advancementUnresolved || invalidBaseAttack || baseAttackBonus > int.MaxValue)
+                values["combat.base-attack-bonus"] = new("unsupported", null, "Base attack contributions are unresolved or exceed the transport range.");
+            else values["combat.base-attack-bonus"] = new("resolved", (int)baseAttackBonus);
+        }
         if (proficiency is int bonus)
             values["proficiency.bonus"] = new("resolved", bonus);
         else
@@ -334,7 +367,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         foreach (var key in AbilityKeys)
         {
             if (!abilityMods.TryGetValue(key, out var mod)) continue;
-            values[$"save.{key}"] = advancementUnresolved || completedClasses.Count > 1
+            values[$"save.{key}"] = advancementUnresolved
                 ? new("unsupported", null, "Class save proficiencies are not validated for this advancement history.")
                 : savingThrowProficiencies.Contains(key) && proficiency is int p
                 ? new("resolved", checked(mod + p))
@@ -351,17 +384,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 values[key] = new("unsupported", null, "Class advancement history is unresolved.");
             else if (invalidBaseSaves.Contains(save))
                 values[key] = new("unsupported", null, "An explicit extended-save contribution is invalid.");
-            else if (tracks is { Count: > 1 })
-            {
-                // Multiple actual nonzero tracks still require an approved
-                // multiclass combination rule. Missing/zero tracks do not.
-                Issue("multiclass-save-policy-unresolved", key,
-                    "Do not combine independent base-save tracks without an approved native rule.");
-                values[key] = new("unsupported", null, "Multiclass base-save combination unresolved.");
-            }
             else
             {
-                var total = (long)mod + (tracks is { Count: 1 } ? tracks[0] : 0);
+                // The selected 3.x-style rule sums attained base values,
+                // then applies the governing ability exactly once.
+                var total = (long)mod + (tracks?.Sum(value => (long)value) ?? 0L);
                 if (total is < int.MinValue or > int.MaxValue)
                 {
                     Issue("extended-save-contribution-invalid", key, "Saving throw total exceeds the transport range.");
@@ -575,6 +602,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         }
                         choices.Add(new(key, bard.ClassId, milestone, status, [], selected));
                     }
+                // The generic decision track owns every earned Expertise
+                // obligation, including historical milestones restored by
+                // signed acquisition history. The consumer reconciles only
+                // these exact keys against the verified projection.
+                var trackIndex = classDecisionTracks.FindIndex(track =>
+                    track.ClassId == bard.ClassId && track.OccurrenceId == bard.OccurrenceId);
+                if (trackIndex >= 0)
+                {
+                    var track = classDecisionTracks[trackIndex];
+                    classDecisionTracks[trackIndex] = track with
+                    {
+                        RequiredChoiceKeys = track.RequiredChoiceKeys.Concat(choices.Select(choice => choice.Key)).ToArray()
+                    };
+                }
                 expertiseChoices = choices.Select(choice => choice with
                 {
                     Options = eligible.Where(id => !expertSkills.Contains(id) ||
@@ -766,6 +807,27 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("invocation-budget-exceeded", "class.warlock",
                     "Selected invocations exceed the current native class level's elective budget.");
         }
+        // Publish the existing option groups from the same evaluated state.
+        // Keep legacy required-choice strings for compatibility; consumers
+        // need not interpret them as class-specific UI instructions.
+        if (!advancementUnresolved)
+        {
+            foreach (var track in request.Advancements)
+            {
+                if (subclassMilestones.ContainsKey(track.ClassId))
+                    AddOptionGroup(track, "subclass", "Subclass", "subclass", "single",
+                        required.Contains($"advancement.{track.ClassId}.subclass") ? 1 : 0);
+                if (track.ClassId != "class.warlock") continue;
+                AddOptionGroup(track, "patron", "Patron", "patron", "single",
+                    required.Contains("advancement.class.warlock.patron") ? 1 : 0);
+                AddOptionGroup(track, "pact", "Pact", "pact", "single",
+                    required.Contains("advancement.class.warlock.pact") ? 1 : 0);
+                AddOptionGroup(track, "invocation", "Invocation", "invocation", "numbered",
+                    Math.Max(0, warlockInvocationBudget - invocationExpenditure),
+                    warlockInvocationBudget, invocationExpenditure, replacementsPerLevel: 1);
+            }
+        }
+
         // The current native ASI feature defines an entitlement/choice, not
         // an applied allocation. Do not silently treat creation scores as
         // fully composed after a class grants this unresolved improvement.
@@ -859,6 +921,28 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 "Creation scores do not establish the applied ASI or feat choice. Class level, proficiency, movement and independent resources remain available; opted-in provisional values exclude the outstanding allocation.");
         }
         return Finish(issues.Count == 0 ? "resolved" : "partial");
+
+        void AddOptionGroup(NativeAdvancement track, string groupKey, string label, string kind,
+            string mode, int openSlots, int? budget = null, int? spent = null,
+            int? replacementsPerLevel = null)
+        {
+            var options = new List<NativeClassOptionCandidate>();
+            for (var offset = 0; ; offset += 100)
+            {
+                ct.ThrowIfCancellationRequested();
+                var page = catalog.Search(category: kind, offset: offset, limit: 100);
+                foreach (var item in page.Items)
+                    if (String(item.Definition, "parentClass") == track.ClassId)
+                        options.Add(new(item.Id, item.Name,
+                            budget.HasValue ? Number(item.Definition, "cost") : null));
+                if (offset + page.Items.Length >= page.Total || page.Items.Length == 0) break;
+            }
+            var allowed = options.Select(option => option.Value).ToHashSet(StringComparer.Ordinal);
+            classOptionGroups.Add(new(track.ClassId, track.OccurrenceId, track.Level,
+                groupKey, label, kind, mode, openSlots,
+                (request.SelectedOptions ?? []).Where(allowed.Contains).ToArray(), options,
+                budget, spent, replacementsPerLevel));
+        }
 
         NativeResource Resource(string id, int maximum, string recovery, int? spellLevel = null)
         {
@@ -1001,7 +1085,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : skillDuplicateChoices,
             status == "invalid" ? null : effectiveSkillGrants,
             inventory, actions, status == "invalid" ? null : expertiseChoices,
-            status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request));
+            status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
+            status == "invalid" ? null : classOptionGroups.ToArray(),
+            status == "invalid" ? null : classDecisionTracks.ToArray());
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(

@@ -16,6 +16,13 @@ class BardClassProgressionTests(unittest.TestCase):
         self.assertEqual(d["skillChoices"]["count"], 3)
         self.assertEqual([r["level"] for r in d["progression"]], list(range(1, 21)))
         self.assertEqual(set(d["baseFeatureIds"]), set(indexed))
+        self.assertEqual(d["standardCastingContribution"], "half-up")
+        self.assertEqual(d["spellcasting"]["methods"], [])
+        self.assertEqual(d["spellcasting"]["ability"], "charisma")
+        self.assertEqual([r["maximumSpellAccessLevel"] for r in d["progression"]],
+                         [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5])
+        self.assertEqual(sum(r["spellAcquisition"]["acquireCantrips"] for r in d["progression"]), 4)
+        self.assertEqual(sum(r["spellAcquisition"]["acquireSpells"] for r in d["progression"]), 21)
         for row in d["progression"]:
             level = row["level"]
             for ref in row["featureGrants"]:

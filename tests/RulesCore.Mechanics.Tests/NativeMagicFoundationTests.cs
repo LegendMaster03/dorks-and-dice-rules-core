@@ -59,6 +59,122 @@ public sealed class NativeMagicFoundationTests
             NativeCastingMethod.Ritual, NativeCastingMethod.Vocal).Status);
     }
 
+    [Theory]
+    [InlineData(1, 2, 2, 1)]
+    [InlineData(20, 4, 15, 5)]
+    public void PublishedWarlockUsesSeparatePactRepertoireAndFixedCantrip(
+        int level, int cantrips, int spells, int tier)
+    {
+        var catalog = Catalog();
+        var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["charisma"] = 16 },
+            [new("class.warlock", level, "warlock")]);
+        var context = new NativeSpellAcquisitionContext("owner", 1, character,
+            new([], [], []), "character");
+        var access = NativeSpellAcquisition.ResolveAccess(catalog, context, new AcquisitionAuthority());
+        Assert.Equal("resolved", access.Status);
+        var blast = Assert.Single(access.Entitlements);
+        Assert.Equal("spell.eldritch-blast", blast.Access.SpellId);
+        Assert.Equal("at-will", blast.PaymentRoute);
+        Assert.Null(blast.AcquisitionEventId);
+        var repertoire = Assert.Single(access.ClassRepertoires!);
+        Assert.Equal(cantrips, repertoire.CantripLimit);
+        Assert.Equal(spells, repertoire.LeveledSpellLimit);
+        Assert.Equal(tier, repertoire.MaximumAccessLevel);
+        Assert.DoesNotContain(repertoire.EligibleCandidates, s => s.SpellId == "spell.eldritch-blast");
+        Assert.Equal(cantrips, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Acquire && o.Category == NativeSpellAcquisitionCategory.Cantrip));
+        Assert.Equal(spells, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Acquire && o.Category == NativeSpellAcquisitionCategory.Leveled));
+        Assert.Equal(level - 1, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Replace && o.Category == NativeSpellAcquisitionCategory.Cantrip));
+        Assert.Equal(level - 1, access.Opportunities.Count(o =>
+            o.Operation == NativeSpellAcquisitionOperation.Replace && o.Category == NativeSpellAcquisitionCategory.Leveled));
+        Assert.Empty(NativeSpellAcquisition.ResolveAccess(catalog, context,
+            new AcquisitionAuthority(states: false)).Entitlements);
+    }
+
+    [Fact]
+    public void CompletedTableLongRestRestoresOnlyManagedOrdinarySpellResources()
+    {
+        var catalog = Catalog();
+        var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["charisma"] = 16 },
+            [new("class.bard", 1, "bard")],
+            CurrentResources: new Dictionary<string, int> { ["resource.spell-points"] = 2 });
+        var context = new NativeOrdinaryCastingContext("owner", 2, character, true,
+            NativeOrdinaryCastingProfile.SpellPoints, 0, CharacterId: "character");
+        var command = new NativeOrdinaryCastingCommand("table-rest", 2,
+            NativeOrdinaryCastingOperation.RecoverCompletedLongRest);
+        var result = NativeOrdinaryCastingOperations.Resolve(catalog, context, command, new CastingAuthority());
+        Assert.Equal("resolved", result.Status);
+        var change = Assert.Single(result.Recovery!.Mutations);
+        Assert.Equal("resource.spell-points", change.ResourceId);
+        Assert.Equal(2, change.Expected);
+        Assert.Equal(4, change.Next);
+        Assert.Equal("unauthorized", NativeOrdinaryCastingOperations.Resolve(catalog, context,
+            command, new CastingAuthority(allowed: false)).Status);
+        Assert.Equal("recovery-unresolved", NativeOrdinaryCastingOperations.Resolve(catalog, context,
+            command with { ActualTier = 1 }, new CastingAuthority()).Status);
+    }
+
+    [Fact]
+    public void MysticArcanumAcquisitionReplacementAndPaymentStaySeparateFromPactMagic()
+    {
+        var catalog = Catalog();
+        var authority = new AcquisitionAuthority();
+        var character = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["charisma"] = 16 },
+            [new("class.warlock", 17, "warlock")],
+            CurrentResources: new Dictionary<string, int> { ["resource.pact-magic"] = 4,
+                ["resource.mystic-arcanum.6"] = 1 });
+        var context = new NativeSpellAcquisitionContext("owner", 1, character,
+            new([], [], []), "character");
+        var access = NativeSpellAcquisition.ResolveAccess(catalog, context, authority);
+        Assert.Equal("resolved", access.Status);
+        var selections = access.Opportunities.Where(o => o.Category == NativeSpellAcquisitionCategory.MysticArcanum &&
+            o.Operation == NativeSpellAcquisitionOperation.Acquire).ToArray();
+        Assert.Equal(new[] { 6, 7, 8, 9 }, selections.Select(o => o.MaximumAccessLevel));
+        Assert.Equal(new[] { 11, 13, 15, 17 }, selections.Select(o => o.ClassLevel));
+        var first = selections[0];
+        var acquire = new NativeSpellAcquisitionCommand("arcanum-acquire", 1, first.Id, "warlock",
+            NativeSpellAcquisitionOperation.Acquire, "spell.circle-of-death");
+        Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, context,
+            acquire with { SpellId = "spell.finger-of-death" }, authority).Status);
+        var accepted = NativeSpellAcquisition.Resolve(catalog, context, acquire, authority);
+        Assert.Equal("resolved", accepted.Status);
+        character = character with { LearnedSpellSelections = accepted.NextDecisions };
+        context = context with { Character = character, State = accepted.Next!, Revision = 2 };
+        access = NativeSpellAcquisition.ResolveAccess(catalog, context, authority);
+        var grant = Assert.Single(access.Entitlements, e => e.PaymentRoute == "mystic-arcanum");
+        Assert.Equal("spell.circle-of-death", grant.Access.SpellId);
+        var ordinaryContext = new NativeOrdinaryCastingContext("owner", 2, character, false, null, null,
+            SpellState: accepted.Next, CharacterId: "character");
+        var payment = new NativeOrdinaryCastingCommand("arcanum-pay", 2,
+            NativeOrdinaryCastingOperation.ExpendCompletedSpell, "warlock", grant.Access.SpellId,
+            NativeCastingMethod.Component, 6, GrantId: grant.Access.GrantId);
+        var result = NativeOrdinaryCastingOperations.Resolve(catalog, ordinaryContext, payment, new CastingAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("resource.mystic-arcanum.6", result.IndependentPayment!.ResourceId);
+        Assert.Equal(0, result.IndependentPayment.Current);
+        Assert.Null(result.Next);
+        Assert.Equal("payment-route-unresolved", NativeOrdinaryCastingOperations.Resolve(catalog, ordinaryContext,
+            payment with { ActualTier = 7 }, new CastingAuthority()).Status);
+        var replacement = Assert.Single(access.Opportunities, o => o.Category == NativeSpellAcquisitionCategory.MysticArcanum &&
+            o.Operation == NativeSpellAcquisitionOperation.Replace && o.ClassLevel == 17);
+        var replace = new NativeSpellAcquisitionCommand("arcanum-replace", 2, replacement.Id, "warlock",
+            NativeSpellAcquisitionOperation.Replace, "spell.create-undead", acquire.EventId);
+        Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, context,
+            replace with { SpellId = "spell.finger-of-death" }, authority).Status);
+        var replaced = NativeSpellAcquisition.Resolve(catalog, context, replace, authority);
+        Assert.Equal("resolved", replaced.Status);
+        Assert.Equal("spell.create-undead", Assert.Single(replaced.NextDecisions!).SpellId);
+        var resources = new NativeCharacterProjector(catalog).Project(character).Resources;
+        var arcanum = Assert.Single(resources, r => r.Id == "resource.mystic-arcanum.6");
+        Assert.Equal(0, NativeResourceResolution.Recover(arcanum, 0, NativeRecoveryEvent.ShortRest).Current);
+        Assert.Equal(1, NativeResourceResolution.Recover(arcanum, 0, NativeRecoveryEvent.LongRest).Current);
+    }
+
     [Fact]
     public void SourceScopedAccessDoesNotAuthorizeExecutionOrHigherAccess()
     {
@@ -386,6 +502,10 @@ public sealed class NativeMagicFoundationTests
             var scopedAuthority = new AcquisitionAuthority();
             var scopedAccess = NativeSpellAcquisition.ResolveAccess(catalog, scopedContext, scopedAuthority);
             Assert.Equal("resolved", scopedAccess.Status);
+            var vocalRepertoire = Assert.Single(scopedAccess.ClassRepertoires!);
+            Assert.Equal("scoped", vocalRepertoire.OccurrenceId);
+            Assert.Contains(vocalRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-a");
+            Assert.DoesNotContain(vocalRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-material");
             var scopedOpportunity = Assert.Single(scopedAccess.Opportunities);
             var scopedLearn = new NativeSpellAcquisitionCommand("scoped-learn", 7, scopedOpportunity.Id,
                 "scoped", NativeSpellAcquisitionOperation.Acquire, "spell.fixture-a");
@@ -395,6 +515,10 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, scopedContext,
                 scopedLearn with { SpellId = "spell.fixture-material" }, scopedAuthority).Status);
             var materialContext = scopedContext with { State = scopedContext.State with { MethodGrants = [materialGrant] } };
+            var materialAccess = NativeSpellAcquisition.ResolveAccess(catalog, materialContext, scopedAuthority);
+            var materialRepertoire = Assert.Single(materialAccess.ClassRepertoires!);
+            Assert.Contains(materialRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-material");
+            Assert.DoesNotContain(materialRepertoire.EligibleCandidates, s => s.SpellId == "spell.fixture-a");
             Assert.Equal("spell-ineligible", NativeSpellAcquisition.Resolve(catalog, materialContext,
                 scopedLearn, scopedAuthority).Status);
             var materialLearn = NativeSpellAcquisition.Resolve(catalog, materialContext,

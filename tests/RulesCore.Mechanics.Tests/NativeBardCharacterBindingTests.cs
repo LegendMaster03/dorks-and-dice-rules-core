@@ -54,6 +54,10 @@ public sealed class NativeBardCharacterBindingTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    private static void WithPublishedCatalog(Action<NativeCatalogSnapshot> test) =>
+        test(NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Directory.GetParent(Directory.GetParent(NativeRoot())!.FullName)!.FullName, "first-party-001")));
+
     private static NativeCharacterRequest Request(NativeCatalogSnapshot catalog, int level) => new(
         catalog.RulesetId, catalog.Fingerprint,
         new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12,
@@ -85,15 +89,16 @@ public sealed class NativeBardCharacterBindingTests
     [InlineData(Cooking, Fusion, "artistic-technique.bard.chef-de-cuisine")]
     [InlineData("artistic-expression.bard.painting", "artistic-technique.bard.quadratura", "artistic-technique.bard.futurism")]
     [InlineData(Singing, Suggestion, "artistic-technique.bard.song-of-freedom")]
-    public void AllExpressionsPlanAndRestoreSixActualAcquisitions(string expression, string first, string second) =>
-        WithCatalog(true, catalog =>
+    public void AllExpressionsPlanAndRestoreTwentyActualAcquisitions(string expression, string first, string second) =>
+        WithPublishedCatalog(catalog =>
         {
             var occurrence = Guid.NewGuid();
             var character = Guid.NewGuid();
             var id = occurrence.ToString("D");
             var receipts = new List<NativeBardAcquisitionOutcome>();
             var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
-            for (var level = 1; level <= 6; level++)
+            var expectedTechniques = new List<string>();
+            for (var level = 1; level <= 20; level++)
             {
                 var primary = Request(catalog, level) with
                 {
@@ -101,18 +106,33 @@ public sealed class NativeBardCharacterBindingTests
                     Skills = new Dictionary<string, NativeSkillTraining>
                     {
                         ["skill.arcana"] = new(Proficient: true),
-                        ["skill.appraise"] = new(Proficient: true)
+                        ["skill.appraise"] = new(Proficient: true),
+                        ["skill.history"] = new(Proficient: true),
+                        ["skill.listen"] = new(Proficient: true)
                     }
                 };
-                var context = new NativeBardAcquisitionContext(character, level, 1, occurrence, id, level,
+                var context = new NativeBardAcquisitionContext(character, level, 1, level == 1 ? null : occurrence, id, level,
                     primary, receipts.ToArray());
                 var expertise = level == 2 ? new Dictionary<string, string>
                 {
                     [id + ":expertise:2:1"] = "skill.arcana",
                     [id + ":expertise:2:2"] = "skill.appraise"
+                } : level == 9 ? new Dictionary<string, string>
+                {
+                    [id + ":expertise:9:1"] = "skill.history",
+                    [id + ":expertise:9:2"] = "skill.listen"
                 } : null;
+                string? technique = level == 3 ? first : level == 6 ? second : null;
+                if (level is 10 or 14 or 18)
+                {
+                    var preview = NativeBardAcquisition.Plan(catalog, context, new(), new AcquisitionAuthority());
+                    if (preview.Status == "choice-required")
+                        technique = preview.TechniqueOptions!.First(x => x.Status == "eligible").Id;
+                    else Assert.Equal("resolved", preview.Status);
+                }
+                if (technique is not null) expectedTechniques.Add(technique);
                 var selection = new NativeBardAcquisitionSelection(level == 1 ? expression : null,
-                    level == 3 ? first : level == 6 ? second : null, expertise);
+                    technique, expertise);
                 if (level == 1)
                 {
                     var preview = NativeBardAcquisition.Plan(catalog, context, new(), new AcquisitionAuthority());
@@ -126,24 +146,39 @@ public sealed class NativeBardCharacterBindingTests
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
                 var result = NativeBardAcquisition.Plan(catalog, context, selection, new AcquisitionAuthority());
-                Assert.Equal("resolved", result.Status);
+                Assert.True(result.Status == "resolved", $"Bard {expression}, level {level}: {result.Status}; Expertise: {string.Join(", ", (result.ExpertiseOptions ?? []).Select(x => x.Key + ":" + x.Status))}");
                 Assert.Equal(level, result.Plan!.TargetLevel);
                 Assert.Equal((long)level, result.Plan.ExpectedCharacterRevision);
-                var decision = Assert.Single(result.Plan.Decisions);
-                Assert.Equal(NativeBardAcquisition.DecisionId, decision.DecisionId);
+                Assert.Equal(occurrence, result.Plan.ProposedOccurrenceId);
+                Assert.Equal(level == 1 ? (Guid?)null : occurrence, result.Plan.AdvancementOccurrenceId);
+                Assert.Equal(level == 1 ? 2 : 1, result.Plan.Decisions.Count);
+                var decision = Assert.Single(result.Plan.Decisions.Where(d => d.DecisionId == NativeBardAcquisition.DecisionId));
+                if (level == 1)
+                {
+                    var method = Assert.Single(result.Plan.Decisions.Where(d =>
+                        d.DecisionId == NativeCastingMethodGrantOccurrence.DecisionId));
+                    Assert.Equal(result.Binding!.MethodGrant,
+                        System.Text.Json.JsonSerializer.Deserialize<NativeCastingMethodGrantOccurrence>(
+                            method.Outcome.GetRawText(), json));
+                }
                 receipts.Add(System.Text.Json.JsonSerializer.Deserialize<NativeBardAcquisitionOutcome>(
                     decision.Outcome.GetRawText(), json)!);
                 Assert.Equal(expression, result.Binding!.ExpressionId);
-                Assert.Equal(0, level == 1 ? result.Binding.TechniqueIds.Count : 0);
-                Assert.Equal(level < 3 ? 0 : level < 6 ? 1 : 2, result.Binding.TechniqueIds.Count);
+                Assert.Equal(expectedTechniques.ToArray(), result.Binding.TechniqueIds.ToArray());
+                Assert.Equal(expression, result.Binding.MethodGrant!.SourceId);
+                Assert.Equal(id, result.Binding.MethodGrant.TargetOccurrenceId);
+                Assert.Equal(1, result.Binding.MethodGrant.GrantedAtClassLevel);
+                Assert.Equal((level + 1) / 2, NativeCharacterOrdinaryCasting.Project(catalog, primary,
+                    NativeOrdinaryCastingProfile.SpellPoints).EffectiveLevel);
                 Assert.Equal("unauthorized", NativeBardAcquisition.Plan(catalog, context, selection,
                     new AcquisitionAuthority(false)).Status);
             }
             var restored = NativeBardAcquisition.Restore(catalog, id, receipts);
             Assert.Equal("resolved", restored.Status);
-            Assert.Equal(6L, restored.Artistic!.Revision);
-            Assert.Equal(2, restored.ExpertiseSelections!.Count);
-            Assert.Equal(new[] { first, second }, restored.Artistic.Levels.Where(x => x.TechniqueId is not null)
+            Assert.Equal(20L, restored.Artistic!.Revision);
+            Assert.Equal(4, restored.ExpertiseSelections!.Count);
+            Assert.Equal(expression is Cooking or Singing ? 3 : 5, expectedTechniques.Count);
+            Assert.Equal(expectedTechniques.ToArray(), restored.Artistic.Levels.Where(x => x.TechniqueId is not null)
                 .Select(x => x.TechniqueId!).ToArray());
             Assert.Equal("history-invalid", NativeBardAcquisition.Restore(catalog, id,
                 receipts.Where(x => x.Artistic.BardLevel != 3).ToArray()).Status);
@@ -204,6 +239,12 @@ public sealed class NativeBardCharacterBindingTests
             };
             var unbound = new NativeCharacterProjector(catalog).Project(request);
             Assert.Contains(Choice, unbound.RequiredChoices);
+            var decisionTrack = Assert.Single(unbound.ClassDecisionTracks!);
+            Assert.Equal("class.bard", decisionTrack.ClassId);
+            Assert.Equal("bard", decisionTrack.OccurrenceId);
+            Assert.Equal(3, decisionTrack.ClassLevel);
+            Assert.Equal(new[] { Choice, "bard:expertise:2:1", "bard:expertise:2:2" },
+                decisionTrack.RequiredChoiceKeys);
             var result = NativeBardCharacterBinding.Project(catalog, "character", request, history, new Authority(true));
             Assert.Equal("resolved", result.Status);
             Assert.Equal(singing ? Singing : Cooking, result.ExpressionId);
@@ -274,6 +315,10 @@ public sealed class NativeBardCharacterBindingTests
                 new Authority(true), expertiseSelections: selections);
             var character = Assert.IsType<NativeCharacterProjection>(result.Character);
             Assert.All(character.ExpertiseChoices!, c => Assert.Equal("resolved", c.Status));
+            Assert.All(Assert.Single(ordinary.ClassDecisionTracks!).RequiredChoiceKeys, key =>
+                Assert.Contains(key, ordinary.RequiredChoices));
+            Assert.All(Assert.Single(character.ClassDecisionTracks!).RequiredChoiceKeys, key =>
+                Assert.DoesNotContain(key, character.RequiredChoices));
             Assert.Equal(4, character.Values["skill.arcana.total"].Value);
             Assert.Equal(4, character.Values["skill.arcana.proficiency-contribution"].Value);
             Assert.Equal(2, character.Values["skill.animal-handling.total"].Value);

@@ -114,8 +114,9 @@ public static class NativeCharacterTrainingEndpoints
             // Compose the source-scoped access view from the same verified
             // advancement and Origin as training; no new entitlement input.
             var spellAccess = result.Projection is { } spellCharacter
-                ? NativeCharacterSpellAccess.FromProjection(catalog, verified.Primary,
-                    spellCharacter, verified.VerifiedOrigin) : null;
+                ? NativeCharacterSpellAccess.FromVerifiedProjection(catalog, verified.Primary,
+                    spellCharacter, verified.VerifiedOrigin,
+                    result.Bard?.MethodGrant is { } grant ? [grant] : []) : null;
 
             // A requested advancement is a detached transaction plan, never
             // an implicit reset. Use the same resolved character progression

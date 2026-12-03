@@ -93,7 +93,12 @@ public sealed class NativeAdvancementEligibilityTests
         multipleClasses = multipleClasses with { Character = multipleClasses.Character with {
             Advancements = [new("class.warlock", 1, "a"), new("class.secondary", 1, "b")]
         } };
-        Assert.Equal("unresolved", service.Evaluate(multipleClasses).Status);
+        // Distinct class occurrences are valid under the approved multiclass policy.
+        Assert.Equal("eligible", service.Evaluate(multipleClasses).Status);
+        var duplicateOccurrence = multipleClasses with { Character = multipleClasses.Character with {
+            Advancements = [new("class.warlock", 1, "a"), new("class.secondary", 1, "a")]
+        } };
+        Assert.Equal("unresolved", service.Evaluate(duplicateOccurrence).Status);
         var duplicateClass = fixture.Candidate("invocation.basic", 2) with { Character =
             fixture.Candidate("invocation.basic", 2).Character with {
                 Advancements = [new("class.warlock", 1, "a"), new("class.warlock", 2, "b")]
@@ -149,6 +154,54 @@ public sealed class NativeAdvancementEligibilityTests
         {
             Character = atMilestone with { SelectedOptions = ["subclass.secondary.alternate"] }
         }).Status);
+    }
+
+    [Fact]
+    public void ClassOptionGroupsDescribeExistingChoicesAndBudgetWithoutClaimingAcquisition()
+    {
+        using var fixture = new Fixture();
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var request = fixture.Candidate("class.warlock", 2,
+            ["patron.warlock.fiend", "pact.warlock.chain", "invocation.basic"]).Character;
+        var result = projector.Project(request);
+        var groups = Assert.IsAssignableFrom<IReadOnlyList<NativeClassOptionGroup>>(result.ClassOptionGroups);
+        Assert.Equal(3, groups.Count);
+        Assert.All(groups, g =>
+        {
+            Assert.Equal("class.warlock", g.ClassId);
+            Assert.Equal("a", g.OccurrenceId);
+            Assert.Equal(2, g.ClassLevel);
+        });
+        var patron = Assert.Single(groups, g => g.GroupKey == "patron");
+        Assert.Equal("single", patron.SlotMode);
+        Assert.Equal(0, patron.OpenSlots);
+        Assert.Equal(new[] { "patron.warlock.fiend" }, patron.SelectedValues);
+        Assert.Contains(patron.Options, o => o.Value == "patron.warlock.other");
+        var invocation = Assert.Single(groups, g => g.GroupKey == "invocation");
+        Assert.Equal("numbered", invocation.SlotMode);
+        Assert.Equal(2, invocation.Budget);
+        Assert.Equal(1, invocation.Spent);
+        Assert.Equal(1, invocation.OpenSlots);
+        Assert.Equal(1, invocation.ReplacementsPerLevel);
+        Assert.Contains(invocation.Options, o => o.Value == "invocation.chain-gift" && o.Cost == 1);
+        Assert.Contains(result.RequiredChoices, id => id == "advancement.class.warlock.invocations:1");
+
+        var multiclass = projector.Project(request with
+        {
+            Advancements = [new("class.warlock", 2, "a"), new("class.secondary", 1, "b")]
+        });
+        var subclass = Assert.Single(multiclass.ClassOptionGroups!, g => g.GroupKey == "subclass");
+        Assert.Equal("class.secondary", subclass.ClassId);
+        Assert.Equal("b", subclass.OccurrenceId);
+        Assert.Equal(1, subclass.OpenSlots);
+        Assert.Contains(subclass.Options, o => o.Value == "subclass.secondary.demo");
+        Assert.DoesNotContain(subclass.Options, o => o.Value.StartsWith("pact.", StringComparison.Ordinal));
+
+        var invalid = projector.Project(request with
+        {
+            Advancements = [new("class.warlock", 1, "a"), new("class.warlock", 2, "b")]
+        });
+        Assert.Empty(invalid.ClassOptionGroups!);
     }
 
     private sealed class Fixture : IDisposable

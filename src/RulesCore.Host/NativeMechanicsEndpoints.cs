@@ -78,6 +78,7 @@ public static class NativeMechanicsEndpoints
             group.MapVerifiedLifeExperiencePlan();
             group.MapVerifiedCharacterTraining();
             group.MapVerifiedBardAcquisition();
+            group.MapVerifiedClassDecisionPlanning();
             group.MapVerifiedRestPlanning();
             group.MapVerifiedMagicPlanning();
             group.MapVerifiedScopedSkillCheck();
@@ -116,6 +117,8 @@ public static class NativeMechanicsEndpoints
                     nativeHitDieEntitlements = "class-occurrence-pools",
                     verifiedRestPlanning = privateTunnel ? "unavailable" : "host-authority-required",
                     verifiedMagicPlanning = !privateTunnel && services.GetService<SignedNativeMagicAuthority>() is not null
+                        ? "signed-owner-evidence-v1" : "unavailable",
+                    verifiedClassDecisionPlanning = !privateTunnel && services.GetService<SignedNativeClassDecisionAuthority>() is not null
                         ? "signed-owner-evidence-v1" : "unavailable",
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",

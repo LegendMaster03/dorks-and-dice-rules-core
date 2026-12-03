@@ -102,7 +102,7 @@ public sealed class NativeHealthResolutionTests
     }
 
     [Fact]
-    public void ActualWarlockCatalogProjectsClassDiceButGatedBardDoesNot()
+    public void PublishedBardAndWarlockRetainIndependentClassHitDicePools()
     {
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
@@ -114,8 +114,16 @@ public sealed class NativeHealthResolutionTests
             var result = NativeHitDieEntitlements.Project(catalog, request);
             Assert.Equal("resolved", result.Status);
             Assert.Equal(new NativeHitDieEntitlement("warlock", "class.warlock", 8, 3), Assert.Single(result.Pools));
-            Assert.Equal("unresolved", NativeHitDieEntitlements.Project(catalog,
-                request with { Advancements = [new("class.bard", 3, "bard")] }).Status);
+            var bard = NativeHitDieEntitlements.Project(catalog,
+                request with { Advancements = [new("class.bard", 3, "bard")] });
+            Assert.Equal("resolved", bard.Status);
+            Assert.Equal(new NativeHitDieEntitlement("bard", "class.bard", 8, 3), Assert.Single(bard.Pools));
+            var multiclass = NativeHitDieEntitlements.Project(catalog,
+                request with { Advancements = [new("class.bard", 3, "bard"), new("class.warlock", 3, "warlock")] });
+            Assert.Equal("resolved", multiclass.Status);
+            Assert.Equal(2, multiclass.Pools.Count);
+            Assert.Contains(bard.Pools[0], multiclass.Pools);
+            Assert.Contains(result.Pools[0], multiclass.Pools);
             return;
         }
         throw new InvalidOperationException("Native rules unavailable.");

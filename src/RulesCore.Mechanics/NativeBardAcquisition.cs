@@ -42,7 +42,7 @@ public interface INativeBardAcquisitionAuthority
 public sealed record NativeBardAcquisitionPlan(long ExpectedCharacterRevision,
     long? ExpectedOriginRevision, string RulesetId, string Fingerprint, string ClassConceptKey,
     Guid? AdvancementOccurrenceId, int TargetLevel,
-    IReadOnlyList<NativeBardAcquisitionDecision> Decisions);
+    IReadOnlyList<NativeBardAcquisitionDecision> Decisions, Guid ProposedOccurrenceId);
 public sealed record NativeBardAcquisitionResult(string Status,
     NativeBardAcquisitionPlan? Plan = null, NativeBardCharacterProjection? Binding = null,
     IReadOnlyList<NativeBardAcquisitionChoice>? ExpressionOptions = null,
@@ -214,10 +214,23 @@ public static class NativeBardAcquisition
             return new("choice-required", ExpertiseOptions: choices.Where(c => c.ClassLevel == level).ToArray());
         var outcome = new NativeBardAcquisitionOutcome(state.ExpressionId, advanced.State.Levels[^1],
             supplied.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal));
-        var decision = new NativeBardAcquisitionDecision(DecisionId, JsonSerializer.SerializeToElement(outcome, Json));
+        var decisions = new List<NativeBardAcquisitionDecision>
+        {
+            new(DecisionId, JsonSerializer.SerializeToElement(outcome, Json))
+        };
+        // Publish a reusable source grant as an immutable acquisition decision.
+        // The consumer transports the identity, never the method list or a
+        // class-specific inference from an artistic selection.
+        if (level == 1)
+        {
+            if (binding.MethodGrant is not { } grant)
+                return new("method-grant-unresolved");
+            decisions.Add(new(NativeCastingMethodGrantOccurrence.DecisionId,
+                JsonSerializer.SerializeToElement(grant, Json)));
+        }
         return new("resolved", new(context.CharacterRevision, context.OriginRevision,
             catalog.RulesetId, catalog.Fingerprint, Bard, context.ExistingOccurrenceId,
-            level, [decision]), binding);
+            level, decisions, occurrence), binding);
     }
 
     // This private adapter is reachable only after the independent context
