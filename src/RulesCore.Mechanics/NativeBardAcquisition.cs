@@ -87,7 +87,15 @@ public static class NativeBardAcquisition
         var state = initial with { Revision = ordered.Length,
             Levels = Array.AsReadOnly(ordered.Select(o => o.Artistic).ToArray()) };
         if (NativeBardArtisticAdvancement.ProjectTraining(catalog, state).Status != "resolved")
+        {
+            // Earlier published Painting receipts did not contain a separate
+            // specialization choice. Never infer one from a former Technique
+            // or grant the character a replacement Technique automatically.
+            if (initial.ExpressionId == NativeBardPainting.ExpressionId &&
+                state.Levels.Count >= 3 && state.Levels.All(row => row.SpecializationId is null))
+                return new("specialization-history-review-required");
             return new("history-invalid");
+        }
         return new("resolved", state, expertise);
     }
 

@@ -94,7 +94,7 @@ public static class NativeBardArtisticAdvancement
             return new("training-required", Reason: "Supply the applicable verified pre-occurrence training.");
         var specialization = NativeBardSpecializationChoices.Evaluate(catalog, state.ExpressionId,
             actualNextBardLevel, competencyLevelBefore, skillProficientBefore, selectedSpecializationId);
-        if (specialization.Status != "resolved")
+        if (specialization.Status is not ("resolved" or "choice-required"))
             return new(specialization.Status, SpecializationOptions: specialization.Options);
         var increment = kind == "competency"
             ? NativeBardIndependentMechanics.ArtisticCompetencyIncrement(actualNextBardLevel, competencyLevelBefore!.Value) : 0;
@@ -109,13 +109,16 @@ public static class NativeBardArtisticAdvancement
         else
         {
             if (choices.Status != "choices-available")
-                return new(choices.Status, TechniqueOptions: choices.Options, Reason: choices.Reason);
+                return new(choices.Status, TechniqueOptions: choices.Options, Reason: choices.Reason,
+                    SpecializationOptions: specialization.Options);
             if (selectedTechniqueId is null)
-                return new("choice-required", TechniqueOptions: choices.Options);
+                return new("choice-required", TechniqueOptions: choices.Options, SpecializationOptions: specialization.Options);
             if (!choices.Options.Any(o => o.Id == selectedTechniqueId && o.Status == "eligible"))
                 return new("invalid-technique", TechniqueOptions: choices.Options,
-                    Reason: "The selected technique is not eligible at this occurrence.");
+                    Reason: "The selected technique is not eligible at this occurrence.", SpecializationOptions: specialization.Options);
         }
+        if (specialization.Status == "choice-required")
+            return new("choice-required", TechniqueOptions: choices.Options, SpecializationOptions: specialization.Options);
         var decision = new NativeBardArtisticLevelDecision(actualNextBardLevel,
             competencyLevelBefore, skillProficientBefore, increment, selectedTechniqueId, selectedSpecializationId);
         return new("resolved", state with
