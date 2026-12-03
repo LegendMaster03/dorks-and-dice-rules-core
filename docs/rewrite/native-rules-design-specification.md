@@ -641,6 +641,18 @@ An ordinary Action may pay for an eligible Action or Bonus Action, or provide ad
 
 Reconcile each imported nonmovement move-equivalent action individually into the common native action economy. Action, Bonus Action, movement allowance and free activity remain available cost categories; there is no blanket rule excluding a movement cost for a nonmovement activity and no separate move-action pool. Exact costs, quantities and activity-specific restrictions remain to be established.
 
+### Free activities, object interactions and move-equivalent defaults — owner approval (2026-12-03)
+
+Free activities consume no action resource and have no fixed numerical allowance; they remain limited by reasonable available time, physical capability, conditions, and explicit restrictions. Examples include brief speech, simple gestures, releasing a held object, ceasing a voluntary activity unless otherwise specified, looking in another direction, and ending concentration. Free cost alone does not authorize out-of-turn interruption.
+
+Each combatant ordinarily receives one free object interaction per turn. Further ordinary interactions cost an Action unless another rule specifies otherwise. An interaction is a discrete accessible manipulation not requiring substantial effort, precision or concentration: draw or stow an accessible weapon, open or close an unlocked door, retrieve or pick up an accessible item, hand over an item, or pull an accessible lever. Retrieving inaccessible storage, forcing a stuck door, and donning or removing a shield ordinarily cost an Action. Reloading and magic-item activation use their specific procedures. Do not charge an extra interaction for an activity already incorporated into another procedure unless expressly required (for example, drawing ammunition as part of an attack).
+
+Drawing and stowing weapons are separate interactions; a complete exchange ordinarily needs both. Dropping a held weapon is free. Specific equipment properties, feats and class features may alter handling costs; the 2024 per-attack weapon-handling approach is not a universal native entitlement.
+
+Standing from Prone and mounting or dismounting ordinarily cost half applicable Speed. Crawling, climbing without a climbing speed and swimming without a swimming speed require additional movement expenditure; exact rates and special cases belong to the movement rules. Directing a controlled mount follows mounted-combat rules. Moving a heavy object may require an Action, movement, or both as appropriate. These defaults do not resolve all movement or equipment procedures.
+
+**Owner clarification:** These are playable published defaults, not an attempt to prescribe every physical interaction. The DM retains discretion over accessibility, effort, reasonable time, cost, timing and table-specific variations. This implements the existing system-wide table-discretion principle; a tool should distinguish default results from explicit table adjudication rather than silently invent universal exceptions. Conditions can prevent even no-cost activities. Nauseated's simple-activity permission and other condition-specific exceptions require later reconciliation.
+
 ### Why unify the model without flattening timing
 
 The common model should answer **what portion of a turn an activity consumes**, **when it can occur**, **what grants it**, and **what activity it excludes**. A source-defined cost can map to a native cost plus explicit restrictions rather than remain a separate set of edition-specific turn counters.

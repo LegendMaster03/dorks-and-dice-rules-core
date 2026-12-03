@@ -63,6 +63,57 @@
         "free-activity"
       ],
       "pending": "Individual costs, amounts and restrictions."
+    },
+    "freeActivitiesAndObjectInteractions": {
+      "decisionDate": "2026-12-03",
+      "status": "owner-approved default; DM may adjudicate or override",
+      "freeActivities": {
+        "rule": "Reasonable negligible-cost activities do not consume an action resource; no fixed numerical allowance. Physical capability, conditions, available time and explicit activity restrictions still apply. Free cost does not imply permission to interrupt another turn.",
+        "examples": [
+          "brief speech",
+          "simple gestures",
+          "release a held object",
+          "cease a voluntary activity unless otherwise specified",
+          "look in another direction",
+          "end concentration"
+        ],
+        "outOfTurn": "Only where the activity or another applicable rule permits it."
+      },
+      "objectInteractions": {
+        "ordinaryAllowancePerTurn": 1,
+        "additionalCost": "action unless another rule establishes a different cost",
+        "rule": "A discrete accessible object manipulation not requiring substantial effort, precision or concentration. Activities incorporated into another procedure do not incur an additional interaction cost unless expressly required.",
+        "examples": [
+          "draw an accessible weapon",
+          "stow a weapon",
+          "open or close an unlocked door",
+          "retrieve an accessible item",
+          "pick up an accessible object",
+          "hand an item to another creature",
+          "pull an accessible lever"
+        ],
+        "actionExamples": [
+          "retrieve an item from inaccessible storage",
+          "force open a stuck door",
+          "don or remove a shield"
+        ],
+        "specificProcedureExamples": [
+          "reload a weapon",
+          "activate a magic item"
+        ],
+        "weaponSwapping": "Draw and stow are separate ordinary interactions; releasing a held weapon is free. Explicit equipment, feat and class rules may modify these costs. Do not assume 2024 per-attack weapon swaps apply universally."
+      },
+      "movementEquivalentDefaults": {
+        "standFromProne": "half applicable Speed",
+        "mountOrDismount": "half applicable Speed",
+        "crawl": "additional movement expenditure; exact rate belongs to movement rules",
+        "climbWithoutClimbSpeed": "additional movement expenditure; exact rate belongs to movement rules",
+        "swimWithoutSwimSpeed": "additional movement expenditure; exact rate belongs to movement rules",
+        "directControlledMount": "mounted combat procedure",
+        "moveHeavyObject": "Action and/or movement as circumstances and applicable rules require"
+      },
+      "tableDiscretion": "These are published defaults, not exhaustive or compulsory handling prescriptions. The DM may adjust accessibility, cost, timing and reasonable activity limits for the circumstances or table rules. No universal extra exceptions or hidden automatic waivers are implied; explicit tool overrides should remain distinguishable from default results.",
+      "conditionBoundary": "Conditions and physical capabilities can prohibit otherwise free or affordable activities. Reconciliation of Nauseated's permitted simple activity and other condition-specific exceptions remains separate."
     }
   },
   "pendingDecisions": [
@@ -72,7 +123,7 @@
     "Whether and how Immediate Actions interact with Reactions and the current or upcoming Bonus Action budget; this is a separate design decision.",
     "Native opportunity attack triggers, eligible reactive actions and reaction refresh.",
     "Individual move-equivalent activity costs, substitution implementation edge cases, and full-turn constraints.",
-    "Free activity/object interaction limits, interruption ordering, durations and Block Initiative timing details."
+    "Interruption ordering, durations and Block Initiative timing details; condition-specific and activity-specific exceptions to approved free activity and object interaction defaults."
   ],
   "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
   "openDesignInvestigation": {
