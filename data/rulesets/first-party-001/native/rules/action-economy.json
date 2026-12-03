@@ -155,6 +155,34 @@
       "interruption": "Re-evaluate the original activity against changed circumstances. Continue if still valid; modify, delay, fail or cancel as the applicable rules require. Resource commitment and settlement depend on the activity, not a universal refund or forfeiture rule.",
       "immediateActions": "Reconcile imported Immediate Actions into native Reactions, with individual timing, prerequisites, effects and important additional costs reviewed. Do not automatically import historical next-Swift-Action spending; encounter resource policy remains separate.",
       "boundary": "Triggered effects need not spend a Reaction unless expressly required; not every Reaction interrupts. No extra Reaction grant or choice-triggered ability is created by this framework. Opportunity attack triggers and specific interruption settlement remain unresolved."
+    },
+    "readyAndDelay": {
+      "decisionDate": "2026-12-03",
+      "ready": {
+        "preparationCost": "action",
+        "executionCost": "reaction",
+        "rule": "Prepare one eligible activity and specify a recognizable trigger. When that trigger occurs before expiration, the combatant may spend a Reaction to execute the activity. Declining a trigger does not end preparation; execution or expiration ends it. No change to initiative or turn boundaries. Unused preparation does not refund the Action.",
+        "ordinaryLimit": 1,
+        "expiration": "start of the combatant's next turn (ordinarily the next block start under Block Initiative)",
+        "eligibleActivities": [
+          "ordinary Action",
+          "eligible Bonus Action activity via Action substitution",
+          "movement up to applicable Speed"
+        ],
+        "exceptions": "Full-Turn Actions are not ordinarily eligible; multi-round activities, special casting procedures and other exceptions require explicit authorization. Normal prerequisites, feature-specific restrictions and resource costs remain applicable.",
+        "spellcasting": "Cast and expend applicable casting resources when preparing; maintain Concentration while holding the effect; release through the Reaction. Loss of Concentration or expiration loses the held spell without refund. Specific casting methods may establish exceptions; integration with native casting lifecycle remains pending.",
+        "standardInitiative": "May execute a prepared activity during another combatant's turn when eligible.",
+        "blockInitiative": "May execute a prepared activity during another block, including an enemy block, or during an eligible activity within the actor's block. Does not change block membership."
+      },
+      "delay": {
+        "rule": "Voluntarily postpone the turn before ordinary turn activities. This changes initiative participation, not the timing of an individual prepared activity, and does not itself grant or refresh resources or authorize interrupting an ongoing event.",
+        "standardInitiative": "Move to a later valid initiative position.",
+        "blockInitiative": "Relinquish participation in the current block and move to an existing later allied block; do not create an arbitrary independent block or join an enemy block. No need to Delay merely to interleave activities within the current allied block.",
+        "persistence": "The new initiative position persists in subsequent rounds, subject to initiative grouping rules. Destination determines the combatant's new turn boundaries.",
+        "antiExploitation": "No duplicate refresh, postponement of an already-due harmful effect, extension of a beneficial effect's intended duration, or additional turn in the same round absent explicit authorization.",
+        "pending": "Exact effect timing and refresh treatment when delaying, especially across the round boundary; representation of the new position in initiative state and integration with existing block grouping."
+      },
+      "boundary": "Both mechanics are design approvals; native execution, duration arithmetic, initiative state integration, and specific spellcasting and feature exceptions remain pending."
     }
   },
   "pendingDecisions": [
@@ -164,7 +192,7 @@
     "Individual Immediate Action conversion, including specific additional resource costs and exceptions. Native Reaction category mapping is approved.",
     "Native opportunity attack triggers, eligible reactive actions and reaction refresh.",
     "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
-    "Specific interruption precedence and resource settlement, duration arithmetic, boundary-effect interactions and condition/activity exceptions. General Reaction timing and DM ordering are approved."
+    "Specific interruption precedence and resource settlement, duration arithmetic (including Delay and round-boundary cases), boundary-effect interactions and condition/activity exceptions. General Reaction timing and DM ordering are approved."
   ],
   "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
   "openDesignInvestigation": {

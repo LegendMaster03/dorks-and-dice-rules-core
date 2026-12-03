@@ -692,6 +692,18 @@ An interruption may leave the original activity unaffected, change its circumsta
 
 Reconcile 3.x Immediate Actions into native Reactions, reviewing individual timing, requirements, effects and meaningful additional costs. Do not automatically import historical expenditure against the next Swift Action. The two experimental Bonus Action/Reaction resource policies remain independent and unselected.
 
+### Ready and Delay — owner approval (2026-12-03)
+
+**Ready** changes the timing of a prepared activity, not initiative membership or turn boundaries. Spend an Action to prepare one eligible activity and specify a trigger the combatant can recognize. When the trigger occurs before the start of the combatant's next turn (ordinarily the next block start under Block Initiative), the combatant may spend a Reaction to execute it. Declining a qualifying trigger allows waiting for another occurrence before expiration. Ordinarily only one activity can be held at a time; execution or expiration ends preparation, and an unused preparation does not refund the Action.
+
+Ordinary Actions, eligible Bonus Action activities through Action substitution, and movement up to applicable Speed can be readied. Full-Turn Actions are excluded unless explicitly authorized; multi-round activities and special casting methods follow their own procedures. Normal eligibility, costs, and feature-specific restrictions still apply. For ordinary readied spellcasting, cast and pay applicable casting resources when preparing, maintain Concentration while holding the effect, and release it through the Reaction. Expiration or loss of Concentration loses the held spell without refund. Specific casting methods may establish exceptions; native casting lifecycle integration is not yet implemented.
+
+Under Standard Initiative, Ready may allow activity during another combatant's turn. Under Block Initiative, it can allow activity during another block, including an enemy block, without changing the actor's own block. Eligible same-block triggers remain possible under ordinary Reaction rules.
+
+**Delay** changes initiative participation. Before undertaking ordinary turn activities, a combatant may postpone their turn to a later valid initiative position under Standard Initiative. Under Block Initiative, they may relinquish participation in the current block to join an existing later allied block, not an enemy block or an arbitrary new independent block. There is no need to Delay merely to interleave activities inside the current allied block. The new position persists in subsequent rounds subject to initiative grouping rules; the destination supplies the combatant's new turn boundaries. Delay does not itself grant or refresh resources or authorize interrupting an event.
+
+Delay must not duplicate resource refresh, postpone an already-due harmful effect, extend an existing beneficial effect's intended duration, or grant an additional turn in the same round unless explicitly authorized. Exact duration and refresh handling, especially across the round boundary, remains to be reconciled. Preserve initiative grouping rules and distinguish original initiative facts from an authorized change in participation.
+
 ### Cases to verify before adopting final action-budget numbers
 
 1. Move before/after an Action; movement between attacks granted by a 5e class feature.
