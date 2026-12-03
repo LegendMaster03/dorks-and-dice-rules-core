@@ -80,6 +80,8 @@ internal static class NativeClassReferenceEndpoints
                 (NativeBardCulinary.ExpressionId, "artistic-expression") => Cooking(catalog, inputs),
                 (NativeBardPainting.ExpressionId, "artistic-expression") => Painting(catalog, inputs),
                 (NativeBardSinging.ExpressionId, "artistic-expression") => Singing(catalog, inputs),
+                _ when rule.Definition.TryGetProperty("referenceMechanics", out var authored) =>
+                    AuthoredReference(catalog, rule, authored, inputs),
                 _ when inputs.Count == 0 => null,
                 _ => throw new ArgumentException("Unsupported preview input.")
             };
@@ -130,6 +132,103 @@ internal static class NativeClassReferenceEndpoints
         return (min, max);
     }
     private static int DefaultLevel(int min, int max) => Math.Clamp(5, min, max);
+    // Authored rule-owned reference parameters. This is a generic projection
+    // over structured records, not a Warlock-specific implementation or a prose parser.
+    private static string RequiredText(JsonElement obj, string key)
+    {
+        if (!obj.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(value.GetString())) throw new ArgumentException("Missing authored reference text.");
+        return value.GetString()!;
+    }
+    private static int RequiredInt(JsonElement obj, string key)
+    {
+        if (!obj.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.Number ||
+            !value.TryGetInt32(out var n) || n < 0) throw new ArgumentException("Invalid authored reference number.");
+        return n;
+    }
+    private static JsonElement[] ArrayOf(JsonElement obj, string key, int max)
+    {
+        if (!obj.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.Array ||
+            value.GetArrayLength() > max) throw new ArgumentException("Invalid authored reference array.");
+        return value.EnumerateArray().ToArray();
+    }
+    private static string Scalar(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString()!,
+        JsonValueKind.Number => value.GetRawText(),
+        _ => throw new ArgumentException("Invalid authored reference value.")
+    };
+    private static Preview AuthoredReference(NativeCatalogSnapshot catalog, NativeRuleEntity rule,
+        JsonElement authored, Dictionary<string, JsonElement> inputs)
+    {
+        if (authored.ValueKind != JsonValueKind.Object ||
+            !catalog.TryGetById(RequiredText(rule.Definition, "parentClass"), out var parent) ||
+            parent?.Category != "class") throw new ArgumentException("Invalid authored reference owner.");
+        var definition = parent.Definition.TryGetProperty("definition", out var inner) ? inner : parent.Definition;
+        var classRows = ArrayOf(definition, "progression", 100);
+        var levels = classRows.Select(r => RequiredInt(r, "level")).ToArray();
+        if (levels.Length == 0 || levels[0] < 1 || !levels.SequenceEqual(levels.Distinct().Order()))
+            throw new ArgumentException("Invalid class progression.");
+        var min = levels[0];
+        var max = levels[^1];
+        var level = Int(inputs, "level", Math.Clamp(5, min, max), min, max);
+        Complete(inputs);
+        if (!levels.Contains(level)) throw new ArgumentException("Unpublished class level.");
+        var title = RequiredText(authored, "title");
+        var description = authored.TryGetProperty("description", out _) ? RequiredText(authored, "description") :
+            "Hypothetical reference for the published class option.";
+        var facts = new List<Fact>();
+        var tables = new List<Table>();
+        var groups = new List<CardGroup>();
+        var meters = new List<Meter>();
+        if (authored.TryGetProperty("uses", out _)) facts.Add(new("Uses", Number(RequiredInt(authored, "uses"))));
+        if (authored.TryGetProperty("recovery", out _)) facts.Add(new("Recovery", RequiredText(authored, "recovery")));
+        if (authored.TryGetProperty("durationRounds", out _)) facts.Add(new("Duration", Number(RequiredInt(authored, "durationRounds")) + " rounds"));
+        if (authored.TryGetProperty("modes", out _))
+            groups.Add(new("Modes", ArrayOf(authored, "modes", 20).Select(m =>
+                new Card(RequiredText(m, "name"), [], RequiredText(m, "description"))).ToArray()));
+        if (authored.TryGetProperty("progression", out _))
+        {
+            var columns = ArrayOf(authored, "columns", 30).Select(Scalar).ToArray();
+            var rows = ArrayOf(authored, "progression", 100).Select(row =>
+                (Level: RequiredInt(row, "level"), Values: ArrayOf(row, "values", 29).Select(Scalar).ToArray())).ToArray();
+            if (columns.Length < 2 || rows.Length == 0 ||
+                !rows.Select(r => r.Level).SequenceEqual(rows.Select(r => r.Level).Distinct().Order()) ||
+                rows.Any(r => !levels.Contains(r.Level) || r.Values.Length != columns.Length - 1))
+                throw new ArgumentException("Invalid authored progression.");
+            tables.Add(new(title, columns, rows.Select(r => new[] { Number(r.Level) }.Concat(r.Values).ToArray()).ToArray()));
+            var current = rows.LastOrDefault(r => r.Level <= level);
+            if (current.Values is not null)
+                for (var i = 0; i < current.Values.Length; i++) facts.Add(new(columns[i + 1], current.Values[i]));
+            else facts.Add(new("Availability", "Not yet available at this class level"));
+        }
+        if (authored.TryGetProperty("allowances", out _))
+            groups.Add(new(title, ArrayOf(authored, "allowances", 100).Select(a =>
+                new Card(RequiredText(a, "name"), [new("Class level", Number(RequiredInt(a, "minimumClassLevel"))),
+                    new("Spell level", Number(RequiredInt(a, "spellLevel"))),
+                    new("Independent uses", Number(RequiredInt(a, "uses"))),
+                    new("Recovery", RequiredText(a, "recovery")),
+                    new("Level requirement", level >= RequiredInt(a, "minimumClassLevel") ? "Met" : "Not met")])).ToArray()));
+        if (authored.TryGetProperty("resource", out var resource))
+        {
+            var field = RequiredText(resource, "progressionField");
+            var recovery = RequiredText(resource, "recovery");
+            var minimum = rule.Definition.TryGetProperty("minimumWarlockLevel", out _)
+                ? RequiredInt(rule.Definition, "minimumWarlockLevel") : rule.Definition.TryGetProperty("availableAtWarlockLevel", out _)
+                    ? RequiredInt(rule.Definition, "availableAtWarlockLevel") : min;
+            var amounts = classRows.Where(r => RequiredInt(r, "level") >= minimum).Select(r =>
+                (Level: RequiredInt(r, "level"), Count: RequiredInt(r, field))).ToArray();
+            tables.Add(new(title, ["Class level", "Maximum uses"], amounts.Select(r =>
+                new[] { Number(r.Level), Number(r.Count) }).ToArray()));
+            var current = amounts.FirstOrDefault(r => r.Level == level);
+            facts.Add(new("Maximum uses", current.Level == 0 ? "Not yet available" : Number(current.Count)));
+            facts.Add(new("Recovery", recovery));
+            if (current.Count > 0) meters.Add(new("Maximum uses", current.Count, current.Count, "uses"));
+        }
+        return new(title, description, [Slider("level", parent.Name + " level", level, min, max)],
+            facts.ToArray(), tables.ToArray(), groups.ToArray(), meters.ToArray());
+    }
+
     private static Preview Bard(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
     {
         var (min, max) = BardRange(catalog);

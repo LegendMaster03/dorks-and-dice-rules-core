@@ -319,6 +319,21 @@ public sealed class NativePrivateReferenceApiTests
         var early = await Read("artistic-expression.bard.painting", """{"level":1,"muralism":true}""");
         Assert.Equal("10", early.GetProperty("facts")[0].GetProperty("value").GetString());
         Assert.Equal(JsonValueKind.Null, (await Read("class.warlock")).ValueKind);
+        var fiend = await Read("patron.warlock.fiend", """{"level":13}""");
+        Assert.Contains(fiend.GetProperty("facts").EnumerateArray(), fact =>
+            fact.GetProperty("label").GetString() == "Fire damage per qualifying hit" &&
+            fact.GetProperty("value").GetString() == "2d6");
+        var blade = await Read("pact.warlock.blade", """{"level":5}""");
+        Assert.Contains(blade.GetProperty("facts").EnumerateArray(), fact =>
+            fact.GetProperty("label").GetString() == "Attacks" && fact.GetProperty("value").GetString() == "2");
+        var tome = await Read("pact.warlock.tome", """{"level":5}""");
+        Assert.Equal(3, tome.GetProperty("groups")[0].GetProperty("cards").GetArrayLength());
+        var talisman = await Read("pact.warlock.talisman", """{"level":13}""");
+        Assert.Equal("5", talisman.GetProperty("facts")[0].GetProperty("value").GetString());
+        var protection = await Read("invocation.protection-of-the-talisman", """{"level":6}""");
+        Assert.Equal("Not yet available", protection.GetProperty("facts")[0].GetProperty("value").GetString());
+        var bond = await Read("invocation.bond-of-the-talisman", """{"level":12}""");
+        Assert.Equal("4", bond.GetProperty("facts")[0].GetProperty("value").GetString());
         foreach (var invalid in new[] { """{"level":21}""", """{"level":2,"level":3}""",
                      """{"level":"2"}""", """{"characterId":"x"}""", """{"widthFeet":0}""" })
         {

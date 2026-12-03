@@ -79,5 +79,50 @@
     "additionalSlotsGranted": 0,
     "description": "Automatically know the Fiend spells at their listed Warlock levels without ordinary selection costs or daily preparation. They grant no extra slots or free casts. If a normal spell choice later becomes automatic, restore that choice for another eligible spell.\n\nNo Patron spells are automatically learned at Warlock 1; the first five arrive at 3."
   },
-  "rulesStatus": "selected-for-playtest"
+  "rulesStatus": "selected-for-playtest",
+  "referenceMechanics": {
+    "title": "Infernal Retaliation",
+    "description": "Choose one mode; both modes use the same resource.",
+    "recovery": "Long Rest",
+    "uses": 1,
+    "durationRounds": 20,
+    "modes": [
+      {
+        "name": "Fiendish Resilience",
+        "description": "Healing each round while above 0 HP."
+      },
+      {
+        "name": "Fiendish Flamewreath",
+        "description": "Fire damage per qualifying melee hit."
+      }
+    ],
+    "columns": [
+      "Warlock level",
+      "Healing per round",
+      "Fire damage per qualifying hit"
+    ],
+    "progression": [
+      {
+        "level": 8,
+        "values": [
+          1,
+          "1d6"
+        ]
+      },
+      {
+        "level": 13,
+        "values": [
+          2,
+          "2d6"
+        ]
+      },
+      {
+        "level": 18,
+        "values": [
+          5,
+          "5d6"
+        ]
+      }
+    ]
+  }
 }
