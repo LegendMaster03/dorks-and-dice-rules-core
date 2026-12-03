@@ -319,14 +319,20 @@ public sealed class NativeMechanicsTests
         using var fixture = new NativeFixture(secondClass: true);
         var input = fixture.Input() with {
             Advancements = [new("class.demo", 3, "class-a"), new("class.secondary", 1, "class-b")],
-            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot" }
+            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot", ["class-b:1"] = "skill.perform-act" }
         };
         var result = new NativeCharacterProjector(fixture.Catalog).Project(input);
-        Assert.Equal("resolved", Assert.Single(result.ClassSkillChoices!).Status);
+        Assert.Equal(2, result.ClassSkillChoices!.Count);
+        Assert.All(result.ClassSkillChoices, choice => Assert.Equal("resolved", choice.Status));
         Assert.Equal(1, result.Values["skill.spot.proficient"].Value);
-        // Native multiclass proficiency scaling remains unavailable; do not invent it.
-        Assert.Null(result.Values["skill.spot.total"].Value);
-        Assert.Contains(result.Issues, issue => issue.Code == "class-skill-multiclass-unresolved");
+        Assert.Equal(4, result.Values["skill.spot.total"].Value);
+        Assert.Equal(1, result.Values["skill.perform-act.proficient"].Value);
+        var duplicate = new NativeCharacterProjector(fixture.Catalog).Project(input with
+        {
+            ClassSkillSelections = new Dictionary<string, string> { ["class-a:1"] = "skill.spot", ["class-b:1"] = "skill.spot" }
+        });
+        Assert.Equal("resolved", duplicate.ClassSkillChoices![0].Status);
+        Assert.Equal("invalid", duplicate.ClassSkillChoices[1].Status);
     }
 
     [Fact]
@@ -931,7 +937,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void MultipleClassesDoNotUseMaximumClassSpecificProficiency()
+    public void MultipleClassesResolveTotalLevelAndStartingClassSaves()
     {
         using var fixture = new NativeFixture(secondClass: true);
         var request = fixture.Input() with
@@ -942,9 +948,15 @@ public sealed class NativeMechanicsTests
         };
         var projection = new NativeCharacterProjector(fixture.Catalog).Project(request);
         Assert.Equal(4, projection.Values["advancement.total-level"].Value);
-        Assert.Equal("unsupported", projection.Values["proficiency.bonus"].Status);
-        Assert.Equal("unsupported", projection.Values["save.dexterity"].Status);
-        Assert.Contains(projection.Issues, i => i.Code == "multiclass-proficiency-unresolved");
+        Assert.Equal(2, projection.Values["proficiency.bonus"].Value);
+        Assert.Equal(5, projection.Values["save.dexterity"].Value);
+        Assert.Equal(2, projection.Values["save.wisdom"].Value);
+        var reversed = new NativeCharacterProjector(fixture.Catalog).Project(request with
+        {
+            Advancements = request.Advancements.Reverse().ToArray()
+        });
+        Assert.Equal(3, reversed.Values["save.dexterity"].Value);
+        Assert.Equal(4, reversed.Values["save.wisdom"].Value);
     }
 
     [Fact]
@@ -1008,7 +1020,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void MultipleNonzeroTracksWithholdOnlyTheAffectedExtendedSave()
+    public void MultipleNonzeroTracksSumBaseSavesBeforeOneAbilityModifier()
     {
         using var fixture = new NativeFixture(secondClass: true,
             baseSaves: "{\"fortitude\":2,\"reflex\":1}",
@@ -1016,10 +1028,9 @@ public sealed class NativeMechanicsTests
         var input = fixture.Input();
         var result = new NativeCharacterProjector(fixture.Catalog).Project(input with {
             Advancements = [.. input.Advancements, new("class.secondary", 1, "class-b")] });
-        Assert.Null(result.Values["save.fortitude"].Value);
+        Assert.Equal(4, result.Values["save.fortitude"].Value);
         Assert.Equal(4, result.Values["save.reflex"].Value);
         Assert.Equal(4, result.Values["save.will"].Value);
-        Assert.Contains(result.Issues, i => i.Code == "multiclass-save-policy-unresolved" && i.Path == "save.fortitude");
     }
 
     private sealed class NativeFixture : IDisposable
@@ -1056,6 +1067,7 @@ public sealed class NativeMechanicsTests
                 File.WriteAllText(Path.Combine(root, "native", "secondary.json"), """
                     {"id":"class.secondary","name":"Secondary","kind":"class","definition":{
                     "savingThrowProficiencies":["wisdom"],
+                    "multiclassSkillChoices":{"count":1,"from":["spot","perform-act"]},
                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[]}]}}
                     """);
             if (baseSaves is not null)

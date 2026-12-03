@@ -37,7 +37,7 @@ public sealed record NativeEligibilityResult(
 
 /// <summary>
 /// Native Class/Warlock-option prerequisites used by the Character Sheet builder.
-/// This does not infer a multiclass policy or undocumented invocation clauses.
+/// Base-class entry uses the native multiclass rules; undocumented prerequisites remain unresolved.
 /// </summary>
 public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
 {
@@ -172,8 +172,14 @@ public sealed class NativeAdvancementEligibility(NativeCatalogSnapshot catalog)
                 return Finish();
             }
             var nextLevel = classLevels.GetValueOrDefault(candidate.Id) + 1;
-            if (classLevels.Count > (classLevels.ContainsKey(candidate.Id) ? 1 : 0))
-                Add("multiclass-policy", "unresolved", "Multiclass advancement is not yet governed by an approved executable policy.");
+            var entering = !classLevels.ContainsKey(candidate.Id);
+            var multiclass = classLevels.Count > (entering ? 0 : 1);
+            if (entering && ReadString(definition, "classType") == "prestige")
+                Add("prestige-entry-prerequisites", "unresolved",
+                    "Prestige entry requires executable, authored prerequisites; ordinary base-class entry does not authorize it.");
+            if (multiclass && classLevels.Values.Sum() >= 20)
+                Add("multiclass-level-band", "unresolved",
+                    "Combined advancement beyond Band 1 requires an executable higher-band policy.");
             var row = progression.EnumerateArray().Count(element =>
                 ReadInt(element, "level") == nextLevel);
             if (row == 0)

@@ -139,6 +139,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         int? proficiency = null;
         var savingThrowProficiencies = new HashSet<string>(StringComparer.Ordinal);
         var baseSaves = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        long baseAttackBonus = 0;
+        bool hasBaseAttack = false, invalidBaseAttack = false;
         var invalidBaseSaves = new HashSet<string>(StringComparer.Ordinal);
         var totalLevel = 0;
         var advancementUnresolved = false;
@@ -219,11 +221,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             }
             totalLevel = checked(totalLevel + advancement.Level);
             completedClasses[advancement.ClassId] = advancement.Level;
-            if (Array(definition, "savingThrowProficiencies", out var proficiencies))
+            // Initial ability-save proficiencies belong only to the first class.
+            // Independent feature grants are not starting-class proficiencies.
+            if (completedClasses.Count == 1 && Array(definition, "savingThrowProficiencies", out var proficiencies))
                 foreach (var save in proficiencies.EnumerateArray())
                     if (save.ValueKind == JsonValueKind.String) savingThrowProficiencies.Add(save.GetString()!);
             if (Number(current, "proficiencyBonus") is int pb)
                 proficiency = Math.Max(proficiency ?? 0, pb);
+            if (current.TryGetProperty("baseAttackBonus", out var attack))
+            {
+                hasBaseAttack = true;
+                if (attack.ValueKind != JsonValueKind.Number || !attack.TryGetInt32(out var baseAttack) || baseAttack < 0)
+                {
+                    invalidBaseAttack = true;
+                    Issue("base-attack-contribution-invalid", advancement.ClassId,
+                        "An explicit base attack contribution must be a nonnegative integer.");
+                }
+                else baseAttackBonus += baseAttack;
+            }
             // An absent optional contribution is zero, not an unknown
             // governing ability or an unsupported saving throw.
             if (current.TryGetProperty("baseSaves", out var saves))
@@ -326,12 +341,22 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         values["advancement.total-level"] = advancementUnresolved
             ? new("unsupported", null, "An advancement is not executable in the native snapshot.")
             : new("resolved", totalLevel);
-        // Neither an incomplete level history nor max(per-class bonuses) is a valid
-        // total-character-level proficiency calculation. Do not manufacture a value.
-        if (completedClasses.Count > 1)
-            Issue("multiclass-proficiency-unresolved", "proficiency.bonus",
-                "Native total-level multiclass proficiency has no executable policy.");
-        if (advancementUnresolved || completedClasses.Count > 1) proficiency = null;
+        // Preserve authored single-track progression. In Band 1, combined
+        // tracks use total character level, not the highest class bonus.
+        if (advancementUnresolved) proficiency = null;
+        else if (completedClasses.Count > 1)
+        {
+            proficiency = totalLevel is >= 1 and <= 20 ? 2 + (totalLevel - 1) / 4 : null;
+            if (proficiency is null)
+                Issue("multiclass-level-band-unresolved", "proficiency.bonus",
+                    "Combined advancement beyond Band 1 requires an executable higher-band progression.");
+        }
+        if (hasBaseAttack)
+        {
+            if (advancementUnresolved || invalidBaseAttack || baseAttackBonus > int.MaxValue)
+                values["combat.base-attack-bonus"] = new("unsupported", null, "Base attack contributions are unresolved or exceed the transport range.");
+            else values["combat.base-attack-bonus"] = new("resolved", (int)baseAttackBonus);
+        }
         if (proficiency is int bonus)
             values["proficiency.bonus"] = new("resolved", bonus);
         else
@@ -342,7 +367,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         foreach (var key in AbilityKeys)
         {
             if (!abilityMods.TryGetValue(key, out var mod)) continue;
-            values[$"save.{key}"] = advancementUnresolved || completedClasses.Count > 1
+            values[$"save.{key}"] = advancementUnresolved
                 ? new("unsupported", null, "Class save proficiencies are not validated for this advancement history.")
                 : savingThrowProficiencies.Contains(key) && proficiency is int p
                 ? new("resolved", checked(mod + p))
@@ -359,17 +384,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 values[key] = new("unsupported", null, "Class advancement history is unresolved.");
             else if (invalidBaseSaves.Contains(save))
                 values[key] = new("unsupported", null, "An explicit extended-save contribution is invalid.");
-            else if (tracks is { Count: > 1 })
-            {
-                // Multiple actual nonzero tracks still require an approved
-                // multiclass combination rule. Missing/zero tracks do not.
-                Issue("multiclass-save-policy-unresolved", key,
-                    "Do not combine independent base-save tracks without an approved native rule.");
-                values[key] = new("unsupported", null, "Multiclass base-save combination unresolved.");
-            }
             else
             {
-                var total = (long)mod + (tracks is { Count: 1 } ? tracks[0] : 0);
+                // The selected 3.x-style rule sums attained base values,
+                // then applies the governing ability exactly once.
+                var total = (long)mod + (tracks?.Sum(value => (long)value) ?? 0L);
                 if (total is < int.MinValue or > int.MaxValue)
                 {
                     Issue("extended-save-contribution-invalid", key, "Saving throw total exceeds the transport range.");

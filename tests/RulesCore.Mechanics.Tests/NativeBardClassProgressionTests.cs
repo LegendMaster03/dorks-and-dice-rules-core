@@ -44,6 +44,60 @@ public sealed class NativeBardClassProgressionTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BardWarlockMulticlassUsesTrackLevelsAndStartingClassGrants(bool bardFirst)
+    {
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Directory.GetParent(Directory.GetParent(NativeRoot())!.FullName)!.FullName, "first-party-001"));
+        var bard = new NativeAdvancement("class.bard", 3, "bard");
+        var warlock = new NativeAdvancement("class.warlock", 2, "warlock");
+        var skills = bardFirst
+            ? new Dictionary<string, string> { ["bard:1"] = "skill.arcana", ["bard:2"] = "skill.history", ["bard:3"] = "skill.appraise" }
+            : new Dictionary<string, string> { ["warlock:1"] = "skill.arcana", ["warlock:2"] = "skill.history", ["bard:1"] = "skill.appraise" };
+        var input = Request(catalog, 3) with
+        {
+            Advancements = bardFirst ? [bard, warlock] : [warlock, bard],
+            Skills = new Dictionary<string, NativeSkillTraining>(),
+            Competencies = new Dictionary<string, NativeSkillTraining>(),
+            ClassSkillSelections = skills,
+            CurrentResources = new Dictionary<string, int> { ["resource.spell-points"] = 4, ["resource.pact-magic"] = 1 }
+        };
+        var eligibility = new NativeAdvancementEligibility(catalog);
+        var initial = input with { Advancements = bardFirst ? [bard] : [warlock] };
+        Assert.Equal("eligible", eligibility.Evaluate(new(catalog.RulesetId, catalog.Fingerprint,
+            bardFirst ? "class.warlock" : "class.bard", initial)).Status);
+        Assert.Equal("eligible", eligibility.Evaluate(new(catalog.RulesetId, catalog.Fingerprint, "class.bard", input)).Status);
+        Assert.Equal("eligible", eligibility.Evaluate(new(catalog.RulesetId, catalog.Fingerprint, "class.warlock", input)).Status);
+
+        var projection = new NativeCharacterProjector(catalog).Project(input);
+        Assert.Equal(5, projection.Values["advancement.total-level"].Value);
+        Assert.Equal(3, projection.Values["proficiency.bonus"].Value);
+        Assert.Equal(bardFirst ? 4 : 1, projection.Values["save.dexterity"].Value);
+        Assert.Equal(bardFirst ? 1 : 4, projection.Values["save.wisdom"].Value);
+        Assert.Equal(6, projection.Values["save.charisma"].Value);
+        Assert.Equal(3, projection.Values["combat.base-attack-bonus"].Value);
+        Assert.Equal(3, projection.Values["save.fortitude"].Value);
+        Assert.Equal(4, projection.Values["save.reflex"].Value);
+        Assert.Equal(7, projection.Values["save.will"].Value);
+        Assert.Equal(3, projection.ClassSkillChoices!.Count);
+        Assert.All(projection.ClassSkillChoices, c => Assert.Equal("resolved", c.Status));
+        Assert.Contains("class-feature.bard.artistic-expression", projection.FeatureIds);
+        Assert.Contains("class-feature.warlock.pact-magic", projection.FeatureIds);
+        var pact = Assert.Single(projection.Resources, r => r.Id == "resource.pact-magic");
+        Assert.Equal(2, pact.Maximum);
+        Assert.Equal(1, pact.Current);
+        Assert.Equal("short-or-long-rest", pact.Recovery);
+        var ordinary = NativeCharacterOrdinaryCasting.Project(catalog, input, NativeOrdinaryCastingProfile.SpellPoints, 0);
+        Assert.Equal("resolved", ordinary.Status);
+        Assert.Equal(2, ordinary.EffectiveLevel);
+        var points = Assert.Single(ordinary.Ordinary!.Resources);
+        Assert.Equal(6, points.Maximum);
+        Assert.Equal(4, points.Current);
+        Assert.Equal("long-rest", points.Recovery);
+    }
+
+    [Theory]
     [InlineData(1, "long-rest")]
     [InlineData(5, "short-or-long-rest")]
     public void IsolatedEnabledFixtureProjectsApprovedSharedResources(int level, string recovery)

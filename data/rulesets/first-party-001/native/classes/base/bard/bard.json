@@ -631,6 +631,10 @@
         "artistic-expression.bard.painting",
         "artistic-expression.bard.singing"
       ]
+    },
+    "multiclassSkillChoices": {
+      "count": 1,
+      "from": "any eligible native skill"
     }
   }
 }
