@@ -201,7 +201,7 @@ public static class NativeSpellAcquisition
         var ordinaryDecisions = proven.Where(selection => !arcanumReceipts.Any(receipt =>
             receipt.OccurrenceId == selection.OccurrenceId && receipt.SpellId == selection.SpellId)).ToArray();
         var access = NativeCharacterSpellAccess.ProjectWithVerifiedMethods(catalog,
-            input with { LearnedSpellSelections = ordinaryDecisions }, methodGrants);
+            input with { LearnedSpellSelections = ordinaryDecisions }, methodGrants, state.AdditionalGrants);
         if (access.Status == "unresolved") return AccessFail("character-advancement-unresolved");
         var entitlements = new List<NativeVerifiedSpellEntitlement>();
         var opportunities = new List<NativeSpellAcquisitionOpportunity>();
@@ -231,6 +231,8 @@ public static class NativeSpellAcquisition
                 .Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray();
             if (additional.Any(g => g.TargetClassId != track.ClassId || g.GrantedAtClassLevel > track.Level))
                 return AccessFail("additional-grant-target-mismatch");
+            if (NativeBardCookingSpecializations.BonusSpellCapacity(track, additional) < 0)
+                return AccessFail("patisserie-grant-invalid");
             var authored = Opportunities(catalog, definition, track, additional);
             foreach (var grant in additional) resolvedAdditional.Add(grant.GrantOccurrenceId);
             if (authored is null) return AccessFail("acquisition-opportunity-definition-invalid");
@@ -469,7 +471,7 @@ public static class NativeSpellAcquisition
                 LearnedSpellSelections = state.Acquired.Where(a => !access.Entitlements.Any(e => e.AcquisitionEventId == a.AcquisitionEventId &&
                     e.PaymentRoute == "mystic-arcanum")).Select(a =>
                     new NativeLearnedSpellSelection(a.OccurrenceId, a.SpellId)).ToArray()
-            }, state.MethodGrants ?? []);
+            }, state.MethodGrants ?? [], state.AdditionalGrants);
             var repertoire = projection.ClassRepertoires!.Single(r => r.OccurrenceId == command.OccurrenceId);
             bool Category(NativeSpellAccessResult e) => e.Facts is { } facts &&
                 (facts.Level == 0) == (opportunity.Category == NativeSpellAcquisitionCategory.Cantrip);

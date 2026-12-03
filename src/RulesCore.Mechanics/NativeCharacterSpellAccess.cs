@@ -65,14 +65,16 @@ public static class NativeCharacterSpellAccess
         FromVerifiedProjection(catalog, request, character, origin, []);
 
     internal static NativeCharacterSpellAccessPreview ProjectWithVerifiedMethods(NativeCatalogSnapshot catalog,
-        NativeCharacterRequest request, IReadOnlyList<NativeCastingMethodGrantOccurrence> grants) =>
-        FromVerifiedProjection(catalog, request, new NativeCharacterProjector(catalog).Project(request), null, grants);
+        NativeCharacterRequest request, IReadOnlyList<NativeCastingMethodGrantOccurrence> grants,
+        IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? additional = null) =>
+        FromVerifiedProjection(catalog, request, new NativeCharacterProjector(catalog).Project(request), null, grants, additional);
 
     /// <summary>Trusted in-process adapter for independently verified earned
     /// method sources; not a public character input or acquisition authority.</summary>
     public static NativeCharacterSpellAccessPreview FromVerifiedProjection(NativeCatalogSnapshot catalog,
         NativeCharacterRequest request, NativeCharacterProjection character, NativeOriginConstructionResult? origin,
-        IReadOnlyList<NativeCastingMethodGrantOccurrence> grants)
+        IReadOnlyList<NativeCastingMethodGrantOccurrence> grants,
+        IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? additional = null)
     {
         var classes = new List<NativeClassSpellAccessPreview>();
         var fixedSpells = new List<NativeSpellAccessResult>();
@@ -121,7 +123,8 @@ public static class NativeCharacterSpellAccess
             if (definition.TryGetProperty("spellcasting", out _))
             {
                 var repertoire = NativeClassRepertoire.ProjectWithVerifiedMethods(catalog, request, character,
-                    track, selections, grants.Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray());
+                    track, selections, grants.Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray(),
+                    NativeBardCookingSpecializations.BonusSpellCapacity(track, additional ?? []));
                 repertoires.Add(repertoire);
                 if (repertoire.Status != "resolved")
                     reasons.Add(repertoire.Reason ?? "class-repertoire-selections-unresolved:" + track.OccurrenceId);

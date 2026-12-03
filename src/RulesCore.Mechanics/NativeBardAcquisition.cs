@@ -94,7 +94,7 @@ public static class NativeBardAcquisition
             // Earlier published Painting receipts did not contain a separate
             // specialization choice. Never infer one from a former Technique
             // or grant the character a replacement Technique automatically.
-            if ((initial.ExpressionId == NativeBardPainting.ExpressionId || initial.ExpressionId == NativeBardSinging.ExpressionId) &&
+            if ((initial.ExpressionId == NativeBardPainting.ExpressionId || initial.ExpressionId == NativeBardSinging.ExpressionId || initial.ExpressionId == NativeBardCulinary.ExpressionId) &&
                 state.Levels.Count >= 3 && state.Levels.All(row => row.SpecializationId is null))
                 return new("specialization-history-review-required");
             return new("history-invalid");

@@ -155,6 +155,17 @@ public static class NativeBardCharacterBinding
                 composed.InventoryOccurrences, projection.Inventory),
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
         };
+        if (training.SpecializationId is NativeBardCookingSpecializations.SlowCookingId or NativeBardCookingSpecializations.FastFoodId)
+        {
+            var equipmentSource = new NativeEquipmentQualificationSource(training.SpecializationId,
+                artistic.ClassOccurrenceId + ":artistic-specialization:3");
+            var equipment = new NativeEquipmentQualifications(catalog).Resolve(new(catalog.RulesetId, catalog.Fingerprint, [equipmentSource]));
+            if (equipment.Status != "resolved") return Invalid("bard-equipment-grant-unresolved", "Specialization equipment qualification is unavailable.");
+            projection = projection with { EarnedSpecializationEquipment = equipment };
+        }
+        if (training.SpecializationId == NativeBardCookingSpecializations.PatisserieId)
+            projection = projection with { EarnedSpellAcquisitionGrants = [new(training.SpecializationId,
+                artistic.ClassOccurrenceId + ":artistic-specialization:3", Bard, artistic.ClassOccurrenceId, 3)] };
         // Initiations belong to the earned Singing Expression, not every
         // Bard. Use the ordinary current-resource input/recovery contract.
         if (artistic.ExpressionId == NativeBardSinging.ExpressionId)

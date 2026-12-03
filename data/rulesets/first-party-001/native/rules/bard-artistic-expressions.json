@@ -80,12 +80,13 @@
         "material"
       ]
     },
-    "specializationStatus": "mechanics-pending",
+    "specializationStatus": "selected-for-playtest",
     "specializationIds": [
       "artistic-specialization.bard.slow-cooking",
       "artistic-specialization.bard.fast-food",
       "artistic-specialization.bard.patisserie"
-    ]
+    ],
+    "specializationSelectionLevel": 3
   },
   {
     "id": "artistic-expression.bard.painting",
@@ -566,30 +567,104 @@
     "kind": "artistic-specialization",
     "name": "Slow Cooking",
     "parentExpression": "artistic-expression.bard.cooking",
-    "description": "Defensive culinary specialization; native armor and durability benefits pending reconciliation.",
-    "rulesStatus": "design-pending",
-    "selectable": false,
-    "progression": []
+    "description": "Heavy armor proficiency.",
+    "rulesStatus": "selected-for-playtest",
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Heavy armor proficiency."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.slow-cooking-level-6"
+        ]
+      }
+    ],
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.cooking",
+      "minimumLevel": 1
+    },
+    "equipmentProficiencyGrants": {
+      "fixed": [
+        {
+          "id": "specialization-equipment",
+          "targetId": "equipment.group.armor.heavy"
+        }
+      ]
+    }
   },
   {
     "id": "artistic-specialization.bard.fast-food",
     "kind": "artistic-specialization",
     "name": "Fast Food",
     "parentExpression": "artistic-expression.bard.cooking",
-    "description": "Offensive culinary specialization; native martial and attack progression pending reconciliation.",
-    "rulesStatus": "design-pending",
-    "selectable": false,
-    "progression": []
+    "description": "Martial weapon proficiency.",
+    "rulesStatus": "selected-for-playtest",
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Martial weapon proficiency."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.fast-food-level-6"
+        ]
+      }
+    ],
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.cooking",
+      "minimumLevel": 1
+    },
+    "equipmentProficiencyGrants": {
+      "fixed": [
+        {
+          "id": "specialization-equipment",
+          "targetId": "equipment.group.weapon.martial"
+        }
+      ]
+    }
   },
   {
     "id": "artistic-specialization.bard.patisserie",
     "kind": "artistic-specialization",
     "name": "Patisserie",
     "parentExpression": "artistic-expression.bard.cooking",
-    "description": "Spellcasting culinary specialization; native access and recovery benefits pending reconciliation.",
-    "rulesStatus": "design-pending",
-    "selectable": false,
-    "progression": []
+    "description": "Acquire two additional leveled spells within the Bard's eligible repertoire and level-3 access tier, outside the normal known-spell limit.",
+    "rulesStatus": "selected-for-playtest",
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Acquire two additional leveled spells within the Bard's eligible repertoire and level-3 access tier, outside the normal known-spell limit."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.patisserie-level-6"
+        ]
+      }
+    ],
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.cooking",
+      "minimumLevel": 1
+    },
+    "definition": {
+      "mechanics": {
+        "spellAcquisition": {
+          "target": "selected-class-repertoire",
+          "opportunities": {
+            "acquireSpells": 2
+          }
+        }
+      }
+    }
   },
   {
     "id": "artistic-specialization-feature.bard.quadratura-level-6",
@@ -843,5 +918,55 @@
     "minimumBardLevel": 6,
     "description": "Increase the secondary performance's recipient limit to two, subject to its ordinary targeting limits.",
     "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization-feature.bard.slow-cooking-level-6",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.slow-cooking",
+    "minimumBardLevel": 6,
+    "name": "Slow Cooking — Endurance",
+    "description": "At the start of each turn in an actual encounter, gain temporary hit points equal to your proficiency bonus; use ordinary replacement rules.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "endurance",
+        "name": "Slow Cooking Endurance",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": false,
+        "description": "At the start of each turn in an actual encounter, gain temporary hit points equal to your proficiency bonus; use ordinary replacement rules.",
+        "unresolvedReason": "Verified encounter turn and shared health commit required."
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.fast-food-level-6",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.fast-food",
+    "minimumBardLevel": 6,
+    "name": "Fast Food — Extra Attack",
+    "description": "When taking an eligible Attack action, make at least two weapon attacks; does not stack with other extra attack entitlements or increase an already higher attack count.",
+    "rulesStatus": "selected-for-playtest",
+    "minimumWeaponAttacks": 2
+  },
+  {
+    "id": "artistic-specialization-feature.bard.patisserie-level-6",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.patisserie",
+    "minimumBardLevel": 6,
+    "name": "Patisserie — Spell Recovery",
+    "description": "Once per long rest after ordinary Short Rest recovery, spend one Bardic Inspiration use and roll its die to recover ordinary spell resources with a combined slot-tier budget up to the roll, capped at Bard's own casting schedule and tier 5.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "recover",
+        "name": "Patisserie Spell Recovery",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": true,
+        "description": "Once per long rest after ordinary Short Rest recovery, spend one Bardic Inspiration use and roll its die to recover ordinary spell resources with a combined slot-tier budget up to the roll, capped at Bard's own casting schedule and tier 5.",
+        "unresolvedReason": "Verified completed rest and atomic ordinary resource commit required."
+      }
+    ]
   }
 ]

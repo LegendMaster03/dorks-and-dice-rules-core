@@ -80,7 +80,7 @@ public sealed class NativeBardCharacterBindingTests
         {
             var next = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, level,
                 singing ? null : 1, singing ? level > 1 : null,
-                null, singing && level == 3 ? NativeBardSingingSpecializations.ChantingId : null);
+                null, level == 3 ? singing ? NativeBardSingingSpecializations.ChantingId : NativeBardCookingSpecializations.SlowCookingId : null);
             Assert.Equal("resolved", next.Status);
             state = Assert.IsType<NativeBardArtisticAdvancementState>(next.State);
         }
@@ -140,7 +140,7 @@ public sealed class NativeBardCharacterBindingTests
                 if (technique is not null) expectedTechniques.Add(technique);
                 var selection = new NativeBardAcquisitionSelection(level == 1 ? expression : null,
                     technique, expertise, level == 3 && expression == "artistic-expression.bard.painting"
-                        ? NativeBardPaintingTechniques.QuadraturaId : level == 3 && expression == Singing ? NativeBardSingingSpecializations.ChantingId : null);
+                        ? NativeBardPaintingTechniques.QuadraturaId : level == 3 ? expression == Singing ? NativeBardSingingSpecializations.ChantingId : NativeBardCookingSpecializations.SlowCookingId : null);
                 if (level == 1)
                 {
                     var preview = NativeBardAcquisition.Plan(catalog, context, new(), new AcquisitionAuthority());
@@ -150,7 +150,7 @@ public sealed class NativeBardCharacterBindingTests
                 if (level == 2)
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
-                if (level == 3 && expression != Cooking)
+                if (level == 3)
                     Assert.Equal("choice-required", NativeBardAcquisition.Plan(catalog, context, new(),
                         new AcquisitionAuthority()).Status);
                 var result = NativeBardAcquisition.Plan(catalog, context, selection, new AcquisitionAuthority());
@@ -276,7 +276,11 @@ public sealed class NativeBardCharacterBindingTests
                 Assert.Equal("long-rest", pool.Recovery);
                 Assert.Null(pool.Current);
             }
-            else Assert.DoesNotContain(character.Resources, r => r.Id == NativeBardSinging.ResourceId);
+            else
+            {
+                Assert.DoesNotContain(character.Resources, r => r.Id == NativeBardSinging.ResourceId);
+                Assert.Contains(character.EarnedSpecializationEquipment!.Qualifications, q => q.QualificationId == "equipment.group.armor.heavy");
+            }
         });
 
     [Theory]
