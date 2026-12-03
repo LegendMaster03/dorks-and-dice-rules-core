@@ -154,7 +154,7 @@
       "nestedReactions": "A Reaction may trigger another eligible Reaction. Resolve nested interruptions before resuming the interrupted event. The DM orders competing Reactions unless a specific rule establishes precedence.",
       "interruption": "Re-evaluate the original activity against changed circumstances. Continue if still valid; modify, delay, fail or cancel as the applicable rules require. Resource commitment and settlement depend on the activity, not a universal refund or forfeiture rule.",
       "immediateActions": "Reconcile imported Immediate Actions into native Reactions, with individual timing, prerequisites, effects and important additional costs reviewed. Do not automatically import historical next-Swift-Action spending; encounter resource policy remains separate.",
-      "boundary": "Triggered effects need not spend a Reaction unless expressly required; not every Reaction interrupts. No extra Reaction grant or choice-triggered ability is created by this framework. Opportunity attack triggers and specific interruption settlement remain unresolved."
+      "boundary": "Triggered effects need not spend a Reaction unless expressly required; not every Reaction interrupts. No extra Reaction grant or choice-triggered ability is created by this framework. Ordinary opportunity attack and Disengage rules are separately approved; specific interruption settlement remains unresolved."
     },
     "readyAndDelay": {
       "decisionDate": "2026-12-03",
@@ -194,6 +194,35 @@
       "tacticalGroup": "Existing separate grouping mechanism for shared or averaged initiative calculations.",
       "membership": "Changing Combat Group membership is a distinct encounter-state change, not an automatic consequence of establishing or breaking an alliance.",
       "implementationBoundary": "Block Initiative PR #56 renamed AllianceId to GroupId (JSON groupId) in place and merged at 3059c66748fcf8582958c63e0b9886626787c374 after passing validation. No legacy saved-state migration was required for the development/testing contract. TacticalGroupId is unchanged. No alliance relationship state or new grouping logic was introduced; live deployment and wider combat integration remain unverified."
+    },
+    "opportunityAttacksAndMovementReactions": {
+      "decisionDate": "2026-12-03",
+      "ordinaryOpportunityAttack": {
+        "trigger": "A combatant moves out of another combatant's applicable melee reach using its own movement or actions, including compelled movement using those resources.",
+        "cost": "reaction",
+        "response": "one eligible melee attack",
+        "timing": "Immediately before the target leaves applicable reach.",
+        "eligibility": "Sufficient perception, applicable melee attack eligibility, available Reaction, and no applicable prohibition. Flat-Footed prohibits opportunity attacks; other conditions and restrictions apply normally.",
+        "doesNotOrdinarilyProvoke": [
+          "entering reach",
+          "movement wholly within reach",
+          "teleportation",
+          "forced displacement not using the displaced creature's movement or actions",
+          "casting within reach",
+          "ranged attacks within reach"
+        ],
+        "consequence": "A hit does not inherently stop movement; apply its actual consequences and interruption rules."
+      },
+      "independentReactiveActivities": "Each reactive activity may define its own trigger, eligibility, cost, timing, consequences and avoidance rules. Reactive maneuvers need not be substitutions for ordinary opportunity attacks. A reactive Trip triggered by passing through reach rather than retreating is a design example, not an authored grant or finalized trigger geometry. Individual abilities may also grant alternative responses or specify additional opportunity-attack triggers.",
+      "disengage": {
+        "cost": "action",
+        "duration": "remainder of combatant's turn",
+        "ordinaryProtection": "Suppress ordinary opportunity attacks triggered by leaving melee reach.",
+        "extendedProtection": "Suppress other movement-triggered Reactions from a combatant when the disengaging combatant begins its turn within that combatant's melee reach and ends its turn outside that reach, subject to explicit specific exceptions.",
+        "evaluation": "Evaluate independently per reacting combatant. Use the individual turn boundaries under Standard Initiative and ordinarily block boundaries under Block Initiative. Movement is declared and resolved as a sequence; do not require five-foot declarations or a separate retreat declaration, or impose a special path. Unusual interrupted or subsequently altered movement is subject to DM adjudication pending playtesting.",
+        "boundary": "Does not universally suppress nonmovement-triggered Reactions or independent specific exceptions. A broader movement protection ability may be authored separately."
+      },
+      "pending": "Exact triggers, geometry, grants and effects for individual reactive maneuvers; unusual movement sequences and implementation of timing and position evidence. No separate five-foot step or additional Reaction allowance is universally granted."
     }
   },
   "pendingDecisions": [
@@ -201,7 +230,7 @@
     "Feature-specific exceptions to the ordinary one-Bonus-Action-per-turn allowance and timing, if justified by a distinct grant.",
     "Precise conversion of atypical 3.x/PF1e Swift Action timing restrictions, and how swift casting interacts with native spellcasting limitations.",
     "Individual Immediate Action conversion, including specific additional resource costs and exceptions. Native Reaction category mapping is approved.",
-    "Native opportunity attack triggers, eligible reactive actions and reaction refresh.",
+    "Individual reactive activity triggers, response grants, avoidance exceptions and movement-resolution edge cases; ordinary opportunity attack and Disengage defaults are approved. Resource policy selection remains separate.",
     "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
     "Specific interruption precedence and resource settlement, duration arithmetic (including Delay and round-boundary cases), boundary-effect interactions and condition/activity exceptions. General Reaction timing and DM ordering are approved."
   ],

@@ -712,13 +712,23 @@ Under Standard Initiative, Ready may allow activity during another combatant's t
 
 Delay must not duplicate resource refresh, postpone an already-due harmful effect, extend an existing beneficial effect's intended duration, or grant an additional turn in the same round unless explicitly authorized. Exact duration and refresh handling, especially across the round boundary, remains to be reconciled. Preserve initiative grouping rules and distinguish original initiative facts from an authorized change in participation.
 
+### Opportunity attacks, independent movement Reactions and Disengage — owner approval (2026-12-03)
+
+An ordinary opportunity attack is one eligible melee attack paid for with a Reaction immediately before a combatant moves out of the reacting combatant's applicable melee reach using its own movement or actions, including compelled movement using those resources. The reactor requires sufficient perception and ordinary attack eligibility, an available Reaction, and absence of applicable prohibitions (including the Flat-Footed condition's existing opportunity-attack restriction). Entering reach, movement wholly within reach, teleportation, forced displacement without using the displaced creature's own movement or actions, casting in reach and ranged attacks in reach do not ordinarily provoke. A hit does not itself stop movement; apply the actual consequences and approved interruption framework.
+
+Reactive activities are not required to share the ordinary opportunity-attack trigger or to replace an opportunity attack. Each may define its own trigger, eligibility, resource cost, resolution timing, consequences and avoidance rules. For example, a reactive Trip might trigger when passing through melee reach rather than retreating, while an ordinary opportunity attack triggers when leaving reach. The precise Trip trigger, geometry, grant and outcome are not settled here. Specific rules may additionally authorize opportunity triggers, alternative responses or extra Reaction resources.
+
+**Disengage** costs an Action. For the remainder of the combatant's turn it suppresses ordinary opportunity attacks triggered by leaving melee reach. It also protects against other movement-triggered Reactions from a combatant when the disengaging combatant begins its turn within that combatant's melee reach and ends its turn outside that reach, subject to expressly defined specific exceptions. Evaluate protection separately for each potential reactor. This is retreat protection, not a universal means of passing safely through threatened areas. It does not suppress nonmovement-triggered Reactions by default. Broader movement-protection abilities may be authored independently.
+
+Use individual turn boundaries under Standard Initiative and ordinarily the start and end of the active block under Block Initiative. Resolve declared movement as a sequence with relevant interruptions; do not require separate five-foot movement declarations, a separate retreat declaration, or a particular retreat path. Leave unusual interrupted or subsequently altered movement to DM adjudication pending playtesting. No universal five-foot step or additional Reaction grant is introduced.
+
 ### Cases to verify before adopting final action-budget numbers
 
 1. Move before/after an Action; movement between attacks granted by a 5e class feature.
 2. 3.x full attack with iterative BAB attacks and its 5-foot-step restriction; no added full-turn resource beyond the consumed action/movement.
 3. 3.x move-equivalent activity (stand, draw or manipulate equipment, depending on source) when the character could otherwise move.
 4. Swift/immediate action interaction and 5.x Bonus Action/Reaction, including when a character has both 3.x and 5.x features.
-5. Opportunity attacks under 3.x threatened-square triggers and 5.x leaving-reach triggers; this is a **separate still-open native opportunity rule**, even though the action-budget concept is unified.
+5. Opportunity attacks under 3.x threatened-square triggers and 5.x leaving-reach triggers; verify against the approved ordinary leaving-reach rule and individually authored additional reactive triggers.
 6. A healing potion's previously approved Bonus Action (rolled healing) versus Action (maximum healing) policy using the unified budget.
 7. **Both initiative modes:** standard individual ordering and optional Block Initiative with multiple allies in one block, including reactions, refresh, interruptions and durations.
 
