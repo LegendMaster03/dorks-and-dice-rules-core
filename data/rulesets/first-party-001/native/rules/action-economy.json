@@ -15,7 +15,7 @@
       "rationale": "Preserve the established D&D 5.x term for familiarity.",
       "decisionDate": "2026-11-12",
       "doesNotImply": [
-        "Immediate Actions are automatically equivalent to Reactions or consume the same resource.",
+        "Imported Immediate Actions automatically inherit historical Swift Action costs or bypass native Reaction eligibility.",
         "Every imported Swift Action feature overrides its own prerequisites, targets, resource costs, or other explicit restrictions.",
         "Any actor may perform a Bonus Action without an applicable grant or rule."
       ]
@@ -32,7 +32,7 @@
       "eligibility": "A feature, spell, item, or applicable rule must explicitly authorize the activity. Multiple authorized choices compete for the same allowance.",
       "timing": "The ordinary allowance is used on the actor's turn unless a more specific approved rule establishes a valid exception; it does not grant out-of-turn activation.",
       "preservation": "Preserve individual source-derived ability prerequisites, casting components, resource costs, effect limits, and explicitly authorized exceptions during conversion. Consolidating action categories does not erase those properties.",
-      "immediateActionBoundary": "3.x Immediate Action timing and its historical use of a current or upcoming Swift Action are NOT automatically imported as native Bonus Action/Reaction costs; establish a separate explicit mapping before implementing those interactions.",
+      "immediateActionBoundary": "Immediate Actions are reconciled into native Reactions; historical current/upcoming Swift Action expenditure is not automatically imported. Preserve individually approved additional costs; encounter budget selection remains separate.",
       "initiative": "The allowance belongs to each combatant under either standard initiative or optional Block Initiative, not a shared allied block pool.",
       "decisionDate": "2026-11-12"
     },
@@ -139,17 +139,32 @@
       "resourceOwnership": "Resources, allowances, restrictions and effect state remain per combatant. Apply the selected resource policy at the corresponding start or end boundary; do not pool resources or refresh upon spending the last resource.",
       "effects": "Resolve each combatant's applicable start-of-turn and end-of-turn effects at the corresponding boundary. The DM determines ordering when simultaneous effects require sequencing.",
       "tableDiscretion": "The DM may adjudicate individual turn boundaries instead. An ordinary combatant receives one start and one end event per round; avoid duplicate boundary processing when using individual adjudication. Explicit extra turns or initiative-specific exceptions retain their own rules.",
-      "boundary": "The default synchronization does not approve either experimental Bonus Action/Reaction policy, change initiative grouping/order, or define generic effect duration arithmetic and interruption precedence."
+      "boundary": "The default synchronization does not approve either experimental Bonus Action/Reaction policy, change initiative grouping/order, or define generic effect duration arithmetic. Reaction ordering uses the approved general framework."
+    },
+    "reactionsAndInterruptions": {
+      "decisionDate": "2026-12-03",
+      "eligibility": "A Reaction requires explicit authorization, its qualifying trigger, an available applicable resource, and satisfaction of all prerequisites and restrictions. May occur on or outside the actor's turn, including within the actor's block.",
+      "discretionaryTrigger": "An explicitly authored Reaction may specify the player's choice to activate it as its trigger, without requiring a separate external event. This is a permitted design extension, not a universal permission to use arbitrary abilities or ignore timing, resource costs or restrictions. An additional Reaction grant is governed by its own authorization and scope.",
+      "timing": [
+        "before resolution",
+        "during resolution at an explicitly authorized provisional result",
+        "after resolution"
+      ],
+      "defaultTiming": "Immediately after the triggering event finishes unless the applicable rule specifies otherwise. A discretionary trigger is resolved at an eligible chosen timing point; it does not automatically interrupt another event.",
+      "nestedReactions": "A Reaction may trigger another eligible Reaction. Resolve nested interruptions before resuming the interrupted event. The DM orders competing Reactions unless a specific rule establishes precedence.",
+      "interruption": "Re-evaluate the original activity against changed circumstances. Continue if still valid; modify, delay, fail or cancel as the applicable rules require. Resource commitment and settlement depend on the activity, not a universal refund or forfeiture rule.",
+      "immediateActions": "Reconcile imported Immediate Actions into native Reactions, with individual timing, prerequisites, effects and important additional costs reviewed. Do not automatically import historical next-Swift-Action spending; encounter resource policy remains separate.",
+      "boundary": "Triggered effects need not spend a Reaction unless expressly required; not every Reaction interrupts. No extra Reaction grant or choice-triggered ability is created by this framework. Opportunity attack triggers and specific interruption settlement remain unresolved."
     }
   },
   "pendingDecisions": [
     "Whether ordinary Reactions and Bonus Actions share an allowance, including a strict shared pool versus borrowing the next turn's Bonus Action.",
     "Feature-specific exceptions to the ordinary one-Bonus-Action-per-turn allowance and timing, if justified by a distinct grant.",
     "Precise conversion of atypical 3.x/PF1e Swift Action timing restrictions, and how swift casting interacts with native spellcasting limitations.",
-    "Whether and how Immediate Actions interact with Reactions and the current or upcoming Bonus Action budget; this is a separate design decision.",
+    "Individual Immediate Action conversion, including specific additional resource costs and exceptions. Native Reaction category mapping is approved.",
     "Native opportunity attack triggers, eligible reactive actions and reaction refresh.",
     "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
-    "Interruption ordering, duration arithmetic, boundary-effect interactions and condition-specific and activity-specific exceptions to approved defaults. Default initiative turn boundaries are settled."
+    "Specific interruption precedence and resource settlement, duration arithmetic, boundary-effect interactions and condition/activity exceptions. General Reaction timing and DM ordering are approved."
   ],
   "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
   "openDesignInvestigation": {

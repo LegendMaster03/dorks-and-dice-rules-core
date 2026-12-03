@@ -680,6 +680,18 @@ This sets boundary timing, not the selection of either experimental Bonus Action
 
 **Standard initiative and Block Initiative are alternative turn-order procedures**; neither is a hidden prerequisite for normal attacks, maneuvers, Weapon Mastery or optional combos. The table's selected procedure governs **whose turn or block is active**. The unified action model governs **what each actor can do** without imposing an initiative choice. Use the approved boundaries for start/end-of-turn effects and selected resource refresh; reconcile duration arithmetic, opportunity attacks, interrupts and cooperative contributions under **both** turn-order options. Never assume one pooled party-wide action budget from Block Initiative.
 
+### Reactions and interruptions — owner approval (2026-12-03)
+
+A Reaction requires an applicable authorization, its qualifying trigger, available applicable resources, and satisfaction of its prerequisites and restrictions. Reactions can occur on or outside the combatant's turn, including during allied activities within a Block Initiative block. Triggered effects do not necessarily spend a Reaction, and not all Reactions interrupt their triggering event.
+
+**Owner clarification:** An explicitly authored Reaction may define its trigger as the player's choice to activate it rather than an independent external event. This preserves future feature-specific exceptions, including additional Reaction grants with their own scope. It does not authorize arbitrary voluntary activities as Reactions, waive resources or restrictions, or automatically interrupt a pending event. The ability defines eligible timing; the chosen activation is itself the qualifying event. No particular discretionary Reaction ability or extra allowance is granted by this decision.
+
+Reaction timing is before, during, or after the triggering event's resolution as specified by the activity. During-resolution Reactions may modify an authorized provisional result before it becomes final. Unless otherwise specified, a Reaction resolves immediately after its trigger finishes. Nested Reactions are permitted when their own triggers and eligibility are satisfied. Resolve nested interruptions before resuming the suspended event. Where competing Reactions have no explicit precedence, the DM determines order; retain rule-specific ordering such as the existing combo procedure.
+
+An interruption may leave the original activity unaffected, change its circumstances, remove a prerequisite, delay it, or explicitly cancel it. Re-evaluate eligibility and resume if valid; specific rules govern failure, cancellation and resource commitment or settlement. No universal refund or forfeiture policy is imposed. This preserves the native casting lifecycle's separately gated interruption settlement.
+
+Reconcile 3.x Immediate Actions into native Reactions, reviewing individual timing, requirements, effects and meaningful additional costs. Do not automatically import historical expenditure against the next Swift Action. The two experimental Bonus Action/Reaction resource policies remain independent and unselected.
+
 ### Cases to verify before adopting final action-budget numbers
 
 1. Move before/after an Action; movement between attacks granted by a 5e class feature.
@@ -694,7 +706,7 @@ This sets boundary timing, not the selection of either experimental Bonus Action
 
 - **Move-equivalent conversion:** Establish individual activity costs and restrictions using the approved Action, Bonus Action, movement allowance or free activity categories; the choice to reconcile individually and retain movement as an available cost is settled.
 - **Full-turn operations:** The ordinary Full-Turn Action restrictions are established above; reconcile individual activity costs, movement exceptions, interruption and resolution timing. There is no default five-foot allowance or separate universal five-foot-step action; an activity may expressly permit limited movement.
-- **Quick/reaction relationship:** Are Swift and Bonus combined into one slot, and do Immediate Actions use an ordinary Reaction, an upcoming Quick Action, or both? How many opportunity attacks can be made?
+- **Bonus Action/Reaction relationship:** Swift and Bonus Action unification and Immediate Action mapping to Reaction are approved. Select the experimental resource policy through playtesting; reconcile individual additional costs, opportunity triggers and any exceptional Reaction grants.
 - **Action substitution:** The ordinary Action can pay for an eligible Bonus Action or provide extra movement via Dash; reverse substitution is not permitted. Determine individual activity restrictions and implementation edge cases without reopening this rule.
 - **Eligibility and refresh:** The ordinary turn boundaries and object interaction allowance are approved; the experimental Bonus Action/Reaction policy selection, explicit exceptional grants, and interruption interactions remain open.
 
