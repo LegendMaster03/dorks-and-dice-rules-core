@@ -114,6 +114,23 @@
       },
       "tableDiscretion": "These are published defaults, not exhaustive or compulsory handling prescriptions. The DM may adjust accessibility, cost, timing and reasonable activity limits for the circumstances or table rules. No universal extra exceptions or hidden automatic waivers are implied; explicit tool overrides should remain distinguishable from default results.",
       "conditionBoundary": "Conditions and physical capabilities can prohibit otherwise free or affordable activities. Reconciliation of Nauseated's permitted simple activity and other condition-specific exceptions remains separate."
+    },
+    "fullTurnAction": {
+      "decisionDate": "2026-12-03",
+      "rule": "A Full-Turn Action consumes the primary Action and imposes restrictions across the combatant's entire individual turn. It is not an additional resource or inherently a one-round duration.",
+      "defaultRestrictions": {
+        "otherActions": "prohibited unless expressly permitted",
+        "bonusActions": "prohibited unless expressly permitted",
+        "reactions": "prohibited during this turn unless expressly permitted",
+        "voluntaryMovement": "at most 5 feet total, drawn from existing movement allowance; activity-specific overrides permitted",
+        "objectInteractions": "ordinary allowance remains subject to activity-specific restrictions",
+        "freeActivities": "ordinary reasonable activities remain subject to activity-specific restrictions"
+      },
+      "eligibility": "Earlier activity in the same turn counts toward the restrictions; a combatant cannot commit to a Full-Turn Action if an incompatible activity already occurred. No advance declaration phase is required.",
+      "reactionBoundary": "The prohibition is a turn-local activity restriction, not automatic expenditure of the Reaction allowance or an additional restriction on Reactions after the turn ends. Apply the encounter's selected budget policy independently. Longer commitments may expressly extend restrictions.",
+      "duration": "Activity-specific resolution timing is independent of action cost. A Full-Turn Action need not take a full round to complete.",
+      "exceptions": "Explicit activity rules may alter allowed movement or authorize otherwise prohibited Actions, Bonus Actions or Reactions. Forced displacement is not voluntary movement; its consequences follow the activity's interruption rules.",
+      "implementationBoundary": "Design only; exact full-attack, charge, run, extended casting and other specific procedures remain separate. Neither experimental budget policy is selected."
     }
   },
   "pendingDecisions": [
@@ -122,7 +139,7 @@
     "Precise conversion of atypical 3.x/PF1e Swift Action timing restrictions, and how swift casting interacts with native spellcasting limitations.",
     "Whether and how Immediate Actions interact with Reactions and the current or upcoming Bonus Action budget; this is a separate design decision.",
     "Native opportunity attack triggers, eligible reactive actions and reaction refresh.",
-    "Individual move-equivalent activity costs, substitution implementation edge cases, and full-turn constraints.",
+    "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
     "Interruption ordering, durations and Block Initiative timing details; condition-specific and activity-specific exceptions to approved free activity and object interaction defaults."
   ],
   "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",

@@ -653,6 +653,14 @@ Standing from Prone and mounting or dismounting ordinarily cost half applicable 
 
 **Owner clarification:** These are playable published defaults, not an attempt to prescribe every physical interaction. The DM retains discretion over accessibility, effort, reasonable time, cost, timing and table-specific variations. This implements the existing system-wide table-discretion principle; a tool should distinguish default results from explicit table adjudication rather than silently invent universal exceptions. Conditions can prevent even no-cost activities. Nauseated's simple-activity permission and other condition-specific exceptions require later reconciliation.
 
+### Full-Turn Action — owner decision (2026-12-03)
+
+A Full-Turn Action is an Action with restrictions on the combatant's entire individual turn, not an additional action resource. By default it consumes the primary Action, prohibits other Actions, Bonus Actions and Reactions during that turn, and permits at most five feet of voluntary movement from the existing movement allowance. Ordinary object interactions and reasonable free activities remain available subject to specific restrictions. An applicable activity rule can expressly permit otherwise prohibited activities or alter the movement limit.
+
+The entire turn counts: an incompatible activity already performed, including movement beyond the permitted distance, makes a subsequent Full-Turn Action ineligible. No start-of-turn declaration phase is required. Extra Action grants and Action substitution do not bypass the restriction absent an explicit exception. A prohibition on Reactions during this turn is not an expenditure of the Reaction resource and does not itself prohibit Reactions after the turn ends; the encounter's selected resource policy governs availability independently. Longer commitments may explicitly extend restrictions. Forced displacement does not spend voluntary movement; any interruption or failure is activity-specific.
+
+Full-Turn Action cost is distinct from duration. An activity can resolve during its turn or require one or more rounds as explicitly defined. Full Attack, charge, run, extended casting and other individual procedures still require reconciliation. Neither experimental Bonus Action/Reaction policy is approved by this decision.
+
 ### Why unify the model without flattening timing
 
 The common model should answer **what portion of a turn an activity consumes**, **when it can occur**, **what grants it**, and **what activity it excludes**. A source-defined cost can map to a native cost plus explicit restrictions rather than remain a separate set of edition-specific turn counters.
@@ -680,7 +688,7 @@ A 5e-style Extra Attack and a 3.5-style full attack must be allowed to have diff
 ### Specific remaining owner decisions
 
 - **Move-equivalent conversion:** Establish individual activity costs and restrictions using the approved Action, Bonus Action, movement allowance or free activity categories; the choice to reconcile individually and retain movement as an available cost is settled.
-- **Full-turn operations:** **Explicit rule-specific full-turn restrictions are preserved.** Which activities impose them, precisely what movement remains permissible, and whether a 3.x five-foot step is permitted only for specified features or generally are still to be defined.
+- **Full-turn operations:** The ordinary Full-Turn Action restrictions are established above; reconcile individual activity costs, movement exceptions, interruption and resolution timing. The five-foot allowance is not a separate universal movement action.
 - **Quick/reaction relationship:** Are Swift and Bonus combined into one slot, and do Immediate Actions use an ordinary Reaction, an upcoming Quick Action, or both? How many opportunity attacks can be made?
 - **Action substitution:** The ordinary Action can pay for an eligible Bonus Action or provide extra movement via Dash; reverse substitution is not permitted. Determine individual activity restrictions and implementation edge cases without reopening this rule.
 - **Eligibility and refresh:** What is the default availability of Quick Action, Free Activities and Reaction, and how do they replenish under **standard and Block Initiative**?
