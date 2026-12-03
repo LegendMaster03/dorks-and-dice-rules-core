@@ -23,7 +23,8 @@ public sealed record NativePaintingReservation(string ManifestationId, string Cr
     NativePaintingAlteration? Alteration = null, bool PhysicalAnimationEligible = false, NativePaintingErasure? Erasure = null);
 public sealed record NativePaintingCanvas(string CreatorId, long Revision,
     IReadOnlyList<NativePaintingReservation> Active, string? AnimatedManifestationId = null,
-    long? LastAnimationCommandTurn = null, NativePaintingSustainedTask? SustainedTask = null);
+    long? LastAnimationCommandTurn = null, NativePaintingSustainedTask? SustainedTask = null,
+    IReadOnlyList<string>? CorrosionEvents = null, string? LastCorrosionRecoveryRestId = null);
 
 public sealed record NativePaintingPreparationCommand(string EventId, string ArtworkId,
     NativePaintingSubject Subject, long PreparationSeconds, bool SuppliesAndSurfaceAuthorized,
@@ -133,6 +134,10 @@ public static class NativeBardPainting
             canvas.Active.Select(r => r.ManifestationId).Distinct(StringComparer.Ordinal).Count() != canvas.Active.Count ||
             canvas.Active.Select(r => r.ArtworkId).Distinct(StringComparer.Ordinal).Count() != canvas.Active.Count)
             return null;
+        if (canvas.LastCorrosionRecoveryRestId is not null && !Id(canvas.LastCorrosionRecoveryRestId) ||
+            canvas.CorrosionEvents is { } corrosion && (corrosion.Count > 300 ||
+                corrosion.Any(id => !Id(id) || canvas.Active.Any(r => r.ArtworkId == id)) ||
+                corrosion.Distinct(StringComparer.Ordinal).Count() != corrosion.Count)) return null;
         foreach (var r in canvas.Active)
         {
             if (r.Erasure is { } erased && (!NativeBardThinner.Valid(erased) || erased.Dimensions != r.Dimensions ||
@@ -164,7 +169,7 @@ public static class NativeBardPainting
                 !canvas.Active.Any(r => r.ManifestationId == canvas.AnimatedManifestationId &&
                     r.PhysicalAnimationEligible && r.Alteration is null))
             return null;
-        return canvas.Active.Sum(r => r.ChargedSquareFeet);
+        return canvas.Active.Sum(r => r.ChargedSquareFeet) + (canvas.CorrosionEvents?.Count ?? 0);
     }
 
     public static NativePaintingPreparationResult Prepare(NativeBardPaintingSource source,
@@ -205,7 +210,8 @@ public static class NativeBardPainting
             !Id(command.ManifestationId) || !command.ArtworkUnused || !Subject(source, artwork.Subject) ||
             !command.SubjectStillEligible || !command.ActionAvailable || !command.CreatorCanInteract ||
             command.DistanceFromDepictionFeet is < 0 or > 5 || !command.SuitableUnoccupiedSpace ||
-            canvas.Active.Any(r => r.ManifestationId == command.ManifestationId || r.ArtworkId == artwork.ArtworkId))
+            canvas.Active.Any(r => r.ManifestationId == command.ManifestationId || r.ArtworkId == artwork.ArtworkId) ||
+            (canvas.CorrosionEvents?.Contains(artwork.ArtworkId, StringComparer.Ordinal) ?? false))
             return new("activation-ineligible");
         var capacity = Capacity(source, artwork.Subject.Dimensions, reserved);
         if (capacity is not { Status: "capacity-eligible", RequiredSquareFeet: int area })
@@ -236,7 +242,8 @@ public static class NativeBardPainting
             !Id(command.EventId) || !Id(command.ManifestationId) || !Id(command.ArtworkId) ||
             !command.ActionAvailable || !command.SuppliesAndSurfaceAuthorized || !command.SuitableUnoccupiedSpace ||
             !Check(command.CheckRequired, command.CheckSucceeded) ||
-            canvas.Active.Any(r => r.ManifestationId == command.ManifestationId || r.ArtworkId == command.ArtworkId))
+            canvas.Active.Any(r => r.ManifestationId == command.ManifestationId || r.ArtworkId == command.ArtworkId) ||
+            (canvas.CorrosionEvents?.Contains(command.ArtworkId, StringComparer.Ordinal) ?? false))
             return new("activation-ineligible");
         var capacity = Capacity(source, command.Subject.Dimensions, reserved);
         if (capacity is not { Status: "capacity-eligible", RequiredSquareFeet: int area })
@@ -253,7 +260,7 @@ public static class NativeBardPainting
         NativePaintingReservation reservation, int total, string spentArtwork) =>
         new("resolved", canvas with { Revision = canvas.Revision + 1,
             Active = Array.AsReadOnly(canvas.Active.Append(reservation).ToArray()) },
-            reservation, spentArtwork, total - canvas.Active.Sum(r => r.ChargedSquareFeet) - reservation.ChargedSquareFeet);
+            reservation, spentArtwork, total - canvas.Active.Sum(r => r.ChargedSquareFeet) - (canvas.CorrosionEvents?.Count ?? 0) - reservation.ChargedSquareFeet);
 
     public static NativePaintingCanvasResult End(NativeBardPaintingSource source, NativePaintingCanvas canvas,
         NativePaintingEndCommand command, INativeBardPaintingAuthority authority)

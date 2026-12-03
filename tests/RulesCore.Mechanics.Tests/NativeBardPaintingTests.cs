@@ -33,6 +33,8 @@ public sealed class NativeBardPaintingTests
     {
         public bool AuthorizesErasure(NativeBardPaintingSource source, NativePaintingCanvas canvas, NativePaintingEraseCommand command) => allowed;
         public bool AuthorizesRestoration(NativeBardPaintingSource source, NativePaintingCanvas canvas, NativePaintingEraseRestoreCommand command) => allowed;
+        public bool AuthorizesCorrosion(NativeBardPaintingSource source, NativePaintingCanvas canvas, NativeThinnerCorrosionCommand command) => allowed;
+        public bool AuthorizesRecovery(NativeBardPaintingSource source, NativePaintingCanvas canvas, NativeThinnerRecoveryCommand command) => allowed;
     }
     private static NativeBardPaintingSource Source(int level = 3, int training = 1, params string[] techniques) =>
         new("bard", level, new("resolved", new(1, "first-party-001", "fixture", "partial",
@@ -277,7 +279,7 @@ public sealed class NativeBardPaintingTests
     public void ThinnerSharesCapacityAndRequiresRestoration()
     {
         var source = Source(3, 1, NativeBardThinner.Id);
-        var erasure = new NativePaintingErasure("chair", "original", new(3, 2, 2), true, true, false, true, true);
+        var erasure = new NativePaintingErasure("chair", "original", new(3, 2, 2), true, true, true);
         var command = new NativePaintingEraseCommand("erase", "erased", 2, erasure, true, 5, true, true, true);
         Assert.Equal("erasure-ineligible", NativeBardThinner.Erase(source, Canvas(),
             command with { Erasure = erasure with { Unattended = false } }, new ThinnerAuthority()).Status);
@@ -299,15 +301,56 @@ public sealed class NativeBardPaintingTests
     }
 
     [Fact]
-    public void ExpandedThinnerAllowsOnlySafeArchitecturalSections()
+    public void ThinnerUsesGeometryInsteadOfObjectCategoriesAndHasSharedPercentageLimit()
     {
-        var basic = Source(5, 2, NativeBardThinner.Id);
+        var basic = Source(3, 1, NativeBardThinner.Id);
         var advanced = Source(6, 2, NativeBardThinner.Id, NativeBardThinner.ExpandedErasureId);
-        var section = new NativePaintingErasure("wall-section", "original", new(3, 3, .25m), true, true, true, true, true);
+        var section = new NativePaintingErasure("wall-section", "original", new(3, 3, .25m), true, true, true);
         var command = new NativePaintingEraseCommand("erase", "erased", 2, section, true, 5, true, true, true);
-        Assert.Equal("erasure-ineligible", NativeBardThinner.Erase(basic, Canvas(), command, new ThinnerAuthority()).Status);
-        Assert.Equal("erasure-ineligible", NativeBardThinner.Erase(advanced, Canvas(),
-            command with { Erasure = section with { NonLoadBearing = false } }, new ThinnerAuthority()).Status);
+        Assert.Equal(7, NativeBardThinner.ProjectBudget(basic, Canvas()).MaximumThinnerUnits);
+        Assert.Equal("thinner-capacity-limit", NativeBardThinner.Erase(basic, Canvas(), command, new ThinnerAuthority()).Status);
         Assert.Equal("resolved", NativeBardThinner.Erase(advanced, Canvas(), command, new ThinnerAuthority()).Status);
+        Assert.Equal("erasure-ineligible", NativeBardThinner.Erase(advanced, Canvas(),
+            command with { EnvironmentalConsequencesAuthorized = false }, new ThinnerAuthority()).Status);
+        Assert.Equal("resolved", NativeBardThinner.Erase(basic, Canvas(),
+            command with { Erasure = section with { Dimensions = new(2, 3, .25m) } }, new ThinnerAuthority()).Status);
+        var mural = Source(10, 3, NativeBardThinner.Id, NativeBardThinner.ExpandedErasureId, NativeBardPainting.MuralismId);
+        Assert.Equal(75, NativeBardThinner.ProjectBudget(mural, Canvas()).MaximumThinnerUnits);
+    }
+
+    [Fact]
+    public void CorrosionSharesThinnerAndPaintingCapacityAndRecoversOnlyOnVerifiedRest()
+    {
+        var source = Source(3, 1, NativeBardThinner.Id);
+        var erasure = new NativePaintingErasure("chair", "original", new(3, 2, 2), true, true, true);
+        var erased = NativeBardThinner.Erase(source, Canvas(),
+            new("erase", "erased", 2, erasure, true, 5, true, true, true), new ThinnerAuthority()).Canvas!;
+        var command = new NativeThinnerCorrosionCommand("corrode", 3, "target", true, 5, true, true, "attack", true);
+        Assert.Equal("unauthorized", NativeBardThinner.Corrode(source, erased, command, new ThinnerAuthority(false)).Status);
+        var hit = NativeBardThinner.Corrode(source, erased, command, new ThinnerAuthority());
+        Assert.Equal("resolved", hit.Status);
+        Assert.Equal("acid", hit.DamageType);
+        Assert.Equal(1, hit.DamageDice);
+        Assert.Equal(6, hit.DieFaces);
+        var budget = NativeBardThinner.ProjectBudget(source, hit.Canvas!);
+        Assert.Equal(0, budget.AvailableThinnerUnits);
+        Assert.Equal(23, budget.AvailablePaintingUnits);
+        Assert.Equal("thinner-capacity-limit", NativeBardThinner.Corrode(source, hit.Canvas!,
+            command with { EventId = "next", ExpectedRevision = 4 }, new ThinnerAuthority()).Status);
+        var rest = new NativeThinnerRecoveryCommand("recover", 4, "rest");
+        Assert.Equal("unauthorized", NativeBardThinner.RecoverCorrosion(source, hit.Canvas!, rest, new ThinnerAuthority(false)).Status);
+        var recovered = NativeBardThinner.RecoverCorrosion(source, hit.Canvas!, rest, new ThinnerAuthority());
+        Assert.Equal("resolved", recovered.Status);
+        Assert.Single(recovered.Canvas!.Active);
+        Assert.Equal(1, NativeBardThinner.ProjectBudget(source, recovered.Canvas).AvailableThinnerUnits);
+        Assert.Equal("recovery-ineligible", NativeBardThinner.RecoverCorrosion(source, recovered.Canvas,
+            rest with { ExpectedRevision = 5 }, new ThinnerAuthority()).Status);
+        var advanced = Source(6, 2, NativeBardThinner.Id, NativeBardThinner.ExpandedErasureId);
+        Assert.Equal(2, NativeBardThinner.Corrode(advanced, Canvas(),
+            command with { ExpectedRevision = 2 }, new ThinnerAuthority()).DamageDice);
+        var miss = NativeBardThinner.Corrode(advanced, Canvas(),
+            command with { ExpectedRevision = 2, Hit = false }, new ThinnerAuthority());
+        Assert.Equal(0, miss.DamageDice);
+        Assert.Equal(29, miss.AvailableThinnerUnits);
     }
 }

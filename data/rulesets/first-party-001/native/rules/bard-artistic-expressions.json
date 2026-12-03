@@ -635,12 +635,12 @@
       "id": "competency.painting",
       "minimumLevel": 1
     },
-    "description": "Temporarily erase a whole unattended ordinary nonmagical inanimate object within 5 feet. Reserve its original geometry until restored. No destruction, repair or resource creation.",
+    "description": "Allocate up to 25% of total Painting capacity to Thinner Units (rounded down). Erase eligible portions of nonliving nonmagical unattended matter within 5 feet, reserving units according to ordinary Painting geometry until restored; alternatively expend one unit to attempt 1d6 acid damage. Corrosion expenditure recovers on a verified long rest.",
     "rulesStatus": "selected-for-playtest",
     "actionPresentations": [
       {
         "id": "erase",
-        "name": "Erase Object",
+        "name": "Erase Matter",
         "kind": "activity",
         "actionType": "action",
         "limitedUse": true,
@@ -655,12 +655,21 @@
         "limitedUse": false,
         "description": "Restore erased matter in its original unobstructed space.",
         "unresolvedReason": "Native plan requires authoritative restoration evidence."
+      },
+      {
+        "id": "corrode",
+        "name": "Corrosion",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Spend one available Thinner Unit for a melee acid attack within 5 feet (1d6, increasing to 2d6 at Bard 6).",
+        "unresolvedReason": "Native plan requires authoritative attack, damage, action and capacity commitment."
       }
     ],
     "progression": [
       {
         "bardLevel": 3,
-        "description": "Erase a whole eligible unattended object."
+        "description": "Allocate up to 25% of total Painting capacity to Thinner Units (rounded down). Erase eligible portions of nonliving nonmagical unattended matter within 5 feet, reserving units according to ordinary Painting geometry until restored; alternatively expend one unit to attempt 1d6 acid damage. Corrosion expenditure recovers on a verified long rest."
       },
       {
         "bardLevel": 6,
@@ -668,15 +677,31 @@
           "artistic-specialization-feature.bard.thinner-level-6"
         ]
       }
-    ]
+    ],
+    "thinnerCapacityPercent": 25,
+    "corrosionDamage": {
+      "type": "acid",
+      "dice": 1,
+      "dieFaces": 6,
+      "unitCost": 1,
+      "recovery": "long-rest"
+    }
   },
   {
     "id": "artistic-specialization-feature.bard.thinner-level-6",
     "kind": "artistic-specialization-feature",
     "parentSpecialization": "artistic-specialization.bard.thinner",
     "minimumBardLevel": 6,
-    "name": "Expanded Erasure",
-    "description": "Temporarily erase a bounded section of eligible non-load-bearing architecture as well as a whole unattended ordinary object. Reserve capacity for original geometry until safe restoration.",
-    "rulesStatus": "selected-for-playtest"
+    "name": "Concentrated Thinner",
+    "description": "Increase maximum Thinner allocation to 50% of total Painting capacity and corrosion damage to 2d6 acid. No new pool or separate target-category unlock.",
+    "rulesStatus": "selected-for-playtest",
+    "thinnerCapacityPercent": 50,
+    "corrosionDamage": {
+      "type": "acid",
+      "dice": 2,
+      "dieFaces": 6,
+      "unitCost": 1,
+      "recovery": "long-rest"
+    }
   }
 ]
