@@ -33,8 +33,12 @@ internal static class NativeClassReferenceEndpoints
     private sealed record EnvelopeSize(string Label, decimal Width, decimal Height, decimal Depth,
         string Unit, string RequiredCapacity, bool GeometryEligible, string Status);
     private sealed record EnvelopeGroup(string Title, EnvelopeSize[] Sizes);
+    private sealed record Point(int X, int Y);
+    private sealed record Series(string Name, Point[] Points);
+    private sealed record ProgressionChart(string Title, string XLabel, Series[] Series);
     private sealed record Preview(string Title, string Description, Control[] Controls, Fact[] Facts, Table[] Tables,
-        CardGroup[]? Groups = null, Meter[]? Meters = null, EnvelopeGroup[]? SizeComparisons = null);
+        CardGroup[]? Groups = null, Meter[]? Meters = null, EnvelopeGroup[]? SizeComparisons = null,
+        ProgressionChart[]? Charts = null);
 
     private static IResult Error(int status, string error) => Results.Json(new { error }, statusCode: status);
     private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
@@ -243,12 +247,42 @@ internal static class NativeClassReferenceEndpoints
             string.Join(", ", Enumerable.Range(0, 7).Where(current =>
                 NativeBardIndependentMechanics.ArtisticCompetencyIncrement(level, current) > 0))
         }).ToArray();
+        var levels = Enumerable.Range(min, max - min + 1).ToArray();
+        var charts = new List<ProgressionChart> { new("Artistic die progression", "Bard level", [
+            new("Inspiration die faces", levels.Select(level => new Point(level,
+                NativeBardIndependentMechanics.InspirationDieFaces(level))).ToArray()),
+            new("Restorative Expression die faces", levels.Where(level =>
+                NativeBardIndependentMechanics.RestorativeExpressionDieFaces(level) > 0)
+                .Select(level => new Point(level, NativeBardIndependentMechanics.RestorativeExpressionDieFaces(level))).ToArray())
+        ]) };
+        // The published selection system, not a duplicate technique schedule,
+        // determines cumulative reference opportunities.
+        if (catalog.TryGetById("class.bard", out var bard) && bard is not null)
+        {
+            var definition = bard.Definition.TryGetProperty("definition", out var inner) ? inner : bard.Definition;
+            if (definition.TryGetProperty("artisticExpressionRuleId", out var systemId) &&
+                systemId.ValueKind == JsonValueKind.String &&
+                catalog.TryGetById(systemId.GetString()!, out var system) && system?.Category == "rule" &&
+                system.Definition.TryGetProperty("classId", out var owner) && owner.ValueKind == JsonValueKind.String &&
+                owner.GetString() == bard.Id && system.Definition.TryGetProperty("techniqueSelectionLevels", out var schedule) &&
+                schedule.ValueKind == JsonValueKind.Array &&
+                schedule.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number &&
+                    v.TryGetInt32(out var level) && levels.Contains(level)))
+            {
+                var occurrences = schedule.EnumerateArray().Select(v => v.GetInt32()).Distinct().ToArray();
+                charts.Add(new("Elective Artistic Technique opportunities", "Bard level", [
+                    new("Cumulative scheduled opportunities", levels.Select(level =>
+                        new Point(level, occurrences.Count(n => n <= level))).ToArray())
+                ]));
+            }
+        }
         return new("Shared artistic resource progression",
             "Hypothetical single-class reference. Training grant results are conditional on an eligible Expression and occurrence-time training; they do not authorize advancement.",
             [Slider("charismaModifier", "Charisma modifier", charisma, -5, 10)],
             [new("Maximum Inspiration uses", Number(NativeBardIndependentMechanics.InspirationMaximum(charisma)))],
             [new("Level-by-level resource reference",
-                ["Bard level", "Inspiration die", "Recovery", "Restorative Expression die", "Current Competency levels eligible for +1"], rows)]);
+                ["Bard level", "Inspiration die", "Recovery", "Restorative Expression die", "Current Competency levels eligible for +1"], rows)],
+            Charts: charts.ToArray());
     }
     // A hypothetical option must be a current, correctly owned selectable
     // Technique. This is not a grant or prerequisite evaluation.

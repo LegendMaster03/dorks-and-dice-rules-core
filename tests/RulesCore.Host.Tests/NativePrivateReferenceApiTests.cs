@@ -278,6 +278,10 @@ public sealed class NativePrivateReferenceApiTests
         var bard = await Read("class.bard", """{"charismaModifier":-2}""");
         Assert.Equal("1", bard.GetProperty("facts")[0].GetProperty("value").GetString());
         Assert.Equal(20, bard.GetProperty("tables")[0].GetProperty("rows").GetArrayLength());
+        var dieChart = bard.GetProperty("charts")[0];
+        Assert.Equal(20, dieChart.GetProperty("series")[0].GetProperty("points").GetArrayLength());
+        Assert.Equal(6, dieChart.GetProperty("series")[0].GetProperty("points")[0].GetProperty("y").GetInt32());
+        Assert.Equal(2, dieChart.GetProperty("series")[1].GetProperty("points")[0].GetProperty("x").GetInt32());
         var cooking = await Read("artistic-expression.bard.cooking", """{"level":10,"charismaModifier":4}""");
         Assert.Equal("4", cooking.GetProperty("facts")[0].GetProperty("value").GetString());
         Assert.Equal("d10", cooking.GetProperty("facts")[1].GetProperty("value").GetString());
@@ -349,6 +353,60 @@ public sealed class NativePrivateReferenceApiTests
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         using var unauthenticated = await host.Client.GetAsync(PathFor("class.bard"));
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
+    [Fact]
+    public async Task AuthoredClassReferenceFollowsRealCatalogPublicationWithoutChangingHostCode()
+    {
+        await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()));
+        var directory = Path.Combine(host.Root, "first-party-001", "native");
+        var classPath = Path.Combine(directory, "fixture-class.json");
+        var pactPath = Path.Combine(directory, "fixture-option.json");
+        void Write(int first, int second, string name)
+        {
+            File.WriteAllText(classPath, JsonSerializer.Serialize(new
+            {
+                id = "class.fixture", name = "Fixture class", kind = "class",
+                definition = new { progression = new[] {
+                    new { level = 1, proficiencyBonus = first }, new { level = 2, proficiencyBonus = second } } }
+            }));
+            File.WriteAllText(pactPath, JsonSerializer.Serialize(new
+            {
+                id = "pact.fixture", name, kind = "pact", parentClass = "class.fixture",
+                referenceMechanics = new { title = name, resource = new { progressionField = "proficiencyBonus", recovery = "Long Rest" } }
+            }));
+        }
+        NativeCatalogSnapshot Publish()
+        {
+            var snapshot = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(host.Root, "first-party-001"));
+            host.App.Services.GetRequiredService<NativeCatalogRegistry>().GetStore("first-party-001").Publish(snapshot);
+            return snapshot;
+        }
+        string PathFor(string fingerprint) => "/api/private/rulesets/first-party-001/class-reference/pact.fixture?fingerprint=" +
+            Uri.EscapeDataString(fingerprint) + "&inputs=" + Uri.EscapeDataString("""{"level":2}""");
+        async Task<JsonElement> Read(NativeCatalogSnapshot snapshot)
+        {
+            using var response = await host.Client.SendAsync(host.TicketRequest(PathFor(snapshot.Fingerprint)));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("preview");
+        }
+        Write(2, 3, "Initial fixture");
+        var original = Publish();
+        var initial = await Read(original);
+        Assert.Equal("Initial fixture", initial.GetProperty("title").GetString());
+        Assert.Equal("3", initial.GetProperty("facts")[0].GetProperty("value").GetString());
+        Write(7, 9, "Revised fixture");
+        var revised = Publish();
+        Assert.NotEqual(original.Fingerprint, revised.Fingerprint);
+        using var stale = await host.Client.SendAsync(host.TicketRequest(PathFor(original.Fingerprint)));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var updated = await Read(revised);
+        Assert.Equal("Revised fixture", updated.GetProperty("title").GetString());
+        Assert.Equal("9", updated.GetProperty("facts")[0].GetProperty("value").GetString());
+        File.Delete(pactPath);
+        var removed = Publish();
+        using var absent = await host.Client.SendAsync(host.TicketRequest(PathFor(removed.Fingerprint)));
+        Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
     }
 
     [Fact]
