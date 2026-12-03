@@ -24,7 +24,7 @@ internal static class NativeClassReferenceEndpoints
     private sealed record Choice(int Value, string Label);
     private sealed record Control(string Key, string Label, string Kind, object Value,
         decimal? Min = null, decimal? Max = null, decimal? Step = null, bool Disabled = false,
-        Choice[]? Options = null, string? Group = null);
+        Choice[]? Options = null, string? Group = null, string? Help = null);
     private sealed record Fact(string Label, string Value);
     private sealed record Table(string Title, string[] Columns, string[][] Rows);
     private sealed record Card(string Title, Fact[] Facts, string? Description = null);
@@ -310,6 +310,25 @@ internal static class NativeClassReferenceEndpoints
             return null;
         return technique;
     }
+    // Reference controls describe the published prerequisite without
+    // claiming actual character eligibility or technique ownership.
+    private static string TechniqueReferenceHelp(NativeCatalogSnapshot catalog, NativeRuleEntity technique)
+    {
+        var required = RequiredInt(technique.Definition, "minimumBardLevel");
+        var help = $"Available for hypothetical preview at Bard level {required}.";
+        if (technique.Definition.TryGetProperty("prerequisite", out var prerequisite) &&
+            prerequisite.ValueKind == JsonValueKind.Object &&
+            prerequisite.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String &&
+            kind.GetString() == "competency-level")
+        {
+            var id = RequiredText(prerequisite, "id");
+            var minimum = RequiredInt(prerequisite, "minimumLevel");
+            var name = catalog.TryGetById(id, out var competency) && competency is not null
+                ? competency.Name : id;
+            help += $" Published prerequisite: {name} Competency {minimum}.";
+        }
+        return help + " Actual training and technique ownership are not evaluated.";
+    }
     private static NativeBardFlavor ReadFlavor(Dictionary<string, JsonElement> inputs, string key, NativeBardFlavor fallback)
     {
         var value = Int(inputs, key, (int)fallback, int.MinValue, int.MaxValue);
@@ -335,7 +354,7 @@ internal static class NativeClassReferenceEndpoints
         // before its eligible level. Its bounds and identity remain Core-owned.
         var available = TechniqueAtLevel(catalog, NativeBardCulinary.FusionId, NativeBardCulinary.ExpressionId, max);
         if (available is not null) controls.Add(new("fusion", "Hypothetically apply " + available.Name,
-            "boolean", mixed, Disabled: fusion is null));
+            "boolean", mixed, Disabled: fusion is null, Help: TechniqueReferenceHelp(catalog, available)));
         if (!mixed) controls.Add(new("batchFlavor", "Batch flavor", "choice", (int)batchFlavor, Options: options));
         var portions = new List<Card>();
         // The hypothetical Charisma control bounds the batch at ten. Accept
@@ -432,19 +451,11 @@ internal static class NativeClassReferenceEndpoints
         var requested = Bool(inputs, "muralism");
         Complete(inputs);
         var controls = new List<Control> { Slider("level", "Bard level", level, min, max) };
-        var muralismAvailable = false;
-        if (catalog.TryGetById(NativeBardPainting.MuralismId, out var technique) &&
-            technique?.Category == "artistic-technique" &&
-            technique.Definition.TryGetProperty("parentExpression", out var owner) &&
-            owner.ValueKind == JsonValueKind.String && owner.GetString() == NativeBardPainting.ExpressionId &&
-            technique.Definition.TryGetProperty("minimumBardLevel", out var required) &&
-            required.ValueKind == JsonValueKind.Number && required.TryGetInt32(out var requiredLevel) &&
-            !(technique.Definition.TryGetProperty("selectable", out var selectable) && selectable.ValueKind == JsonValueKind.False))
-        {
-            muralismAvailable = level >= requiredLevel;
+        var technique = TechniqueAtLevel(catalog, NativeBardPainting.MuralismId, NativeBardPainting.ExpressionId, max);
+        var muralismAvailable = TechniqueAtLevel(catalog, NativeBardPainting.MuralismId, NativeBardPainting.ExpressionId, level) is not null;
+        if (technique is not null)
             controls.Add(new("muralism", "Hypothetically apply " + technique.Name, "boolean",
-                requested && muralismAvailable, Disabled: !muralismAvailable));
-        }
+                requested && muralismAvailable, Disabled: !muralismAvailable, Help: TechniqueReferenceHelp(catalog, technique)));
         var muralism = requested && muralismAvailable;
         var capacity = NativeBardIndependentMechanics.EvaluatePaintingCapacity(level, width, height, depth, reserved, muralism);
         controls.Add(Slider("reservedSquareFeet", "Already reserved (ft²)", reserved, 0, Math.Max(capacity.TotalSquareFeet, reserved)));
