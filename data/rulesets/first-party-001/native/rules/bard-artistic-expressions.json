@@ -334,6 +334,12 @@
       {
         "bardLevel": 3,
         "description": "Temporarily alter an eligible inanimate non-load-bearing architectural surface, subject to area reservation and restoration rules."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.quadratura-level-6"
+        ]
       }
     ]
   },
@@ -383,6 +389,12 @@
       {
         "bardLevel": 3,
         "description": "Temporarily recompose a genuine ordinary nonmagical inanimate object while preserving identity and material; reserve the greater original or resulting geometry cost."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.cubism-level-6"
+        ]
       }
     ]
   },
@@ -423,6 +435,12 @@
       {
         "bardLevel": 3,
         "description": "Direct eligible animated painted subjects; one active physical subject, 30-foot command range and movement up to 30 feet with an action, plus one simple nonoffensive interaction."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.futurism-level-6"
+        ]
       }
     ]
   },
@@ -566,5 +584,43 @@
     "rulesStatus": "design-pending",
     "selectable": false,
     "progression": []
+  },
+  {
+    "id": "artistic-specialization-feature.bard.quadratura-level-6",
+    "name": "Expanded Perspective",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.quadratura",
+    "minimumBardLevel": 6,
+    "description": "Alter the dimensions of a non-load-bearing architectural surface, subject to verified placement, material preservation, and the greater original or resulting geometry cost.",
+    "rulesStatus": "playtest-candidate"
+  },
+  {
+    "id": "artistic-specialization-feature.bard.cubism-level-6",
+    "name": "Successive Recomposition",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.cubism",
+    "minimumBardLevel": 6,
+    "description": "Apply a newly prepared recomposition to an already altered object without first restoring it; preserve original restoration evidence and reserve the greater original or new geometry cost.",
+    "rulesStatus": "playtest-candidate"
+  },
+  {
+    "id": "artistic-specialization-feature.bard.futurism-level-6",
+    "name": "Directed Motion",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.futurism",
+    "minimumBardLevel": 6,
+    "description": "Command the single active physical animation within 60 feet using a minor action or an action, at most once per Bard turn. Movement and nonoffensive interaction limits are unchanged.",
+    "rulesStatus": "playtest-candidate",
+    "actionPresentations": [
+      {
+        "id": "direct",
+        "name": "Direct Animation",
+        "kind": "activity",
+        "actionType": "bonus",
+        "limitedUse": false,
+        "description": "Command the single active physical animation within 60 feet using a minor action or an action, at most once per Bard turn. Movement and nonoffensive interaction limits are unchanged.",
+        "unresolvedReason": "Native plan requires authoritative turn, action and effect execution."
+      }
+    ]
   }
 ]

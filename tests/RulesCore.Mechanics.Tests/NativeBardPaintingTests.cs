@@ -30,7 +30,7 @@ public sealed class NativeBardPaintingTests
     private static NativeBardPaintingSource Source(int level = 3, int training = 1, params string[] techniques) =>
         new("bard", level, new("resolved", new(1, "first-party-001", "fixture", "partial",
             new Dictionary<string, NativeNumeric> { ["competency.painting.level"] = new("resolved", training) },
-            [], [], [], []), NativeBardPainting.ExpressionId, techniques.Where(t => t.StartsWith("artistic-technique.")).ToArray(), [],
+            techniques.Where(t => t.StartsWith("artistic-specialization-feature.")).ToArray(), [], [], []), NativeBardPainting.ExpressionId, techniques.Where(t => t.StartsWith("artistic-technique.")).ToArray(), [],
             SpecializationId: techniques.SingleOrDefault(t => t.StartsWith("artistic-specialization."))));
     private static NativePaintingSubject Chair() => new("chair", new(3, 2, 2), 1, true, true, true, false);
     private static NativePaintingPreparationCommand Preparation() => new("prepare", "art", Chair(), 360, true, false, null);
@@ -187,15 +187,88 @@ public sealed class NativeBardPaintingTests
     [Fact]
     public void AllaPrimaUsesSameCapacityAndMuralismDoesNotCreateAnotherPool()
     {
-        var source = Source(3, 1, NativeBardPainting.AllaPrimaId, NativeBardPainting.MuralismId);
+        var source = Source(10, 1, NativeBardPainting.AllaPrimaId, NativeBardPainting.MuralismId);
         var cmd = new NativePaintingRapidCommand("rapid", "manifestation", "art", 2,
             Chair() with { Dimensions = new(2, 2, 1) }, true, true, true, false, null);
         var result = NativeBardPainting.Rapid(source, Canvas(), cmd, new Authority());
         Assert.Equal("resolved", result.Status);
-        Assert.Equal(41, result.AvailableSquareFeet);
+        Assert.Equal(146, result.AvailableSquareFeet);
         Assert.Equal("rapid-area-limit", NativeBardPainting.Rapid(source, Canvas(), cmd with
             { Subject = Chair() }, new Authority()).Status);
         Assert.Equal("technique-unavailable", NativeBardPainting.Rapid(Source(), Canvas(), cmd, new Authority()).Status);
         Assert.Equal(new NativePaintingDimensions(2.5m, 2.5m, 2.5m), NativeBardPainting.Preset(NativePaintingSizePreset.Tiny));
+    }
+
+    [Fact]
+    public void ExpandedPerspectiveReservesBothGeometriesAndRetainsStructuralSafety()
+    {
+        var advanced = Source(6, 2, NativeBardPaintingTechniques.QuadraturaId, NativeBardPaintingTechniques.ExpandedPerspectiveId);
+        var basic = Source(5, 2, NativeBardPaintingTechniques.QuadraturaId);
+        var original = new NativePaintingDimensions(3, 7, .25m);
+        var result = new NativePaintingDimensions(4, 7, .25m);
+        var alteration = new NativePaintingAlteration(NativePaintingAlterationKind.Quadratura, "wall", "original",
+            original, result, true, true, true, ExpandedGeometry: true);
+        var prep = new NativePaintingAlterationPreparation(Preparation() with
+        { Subject = Chair() with { SubjectId = "wall", Dimensions = result }, PreparationSeconds = 1680 }, alteration);
+        Assert.Equal("preparation-ineligible", NativeBardPaintingTechniques.PrepareAlteration(basic, prep, new TechniqueAuthority()).Status);
+        Assert.Equal("preparation-ineligible", NativeBardPaintingTechniques.PrepareAlteration(advanced,
+            prep with { Alteration = alteration with { NonLoadBearingSurface = false } }, new TechniqueAuthority()).Status);
+        var art = NativeBardPaintingTechniques.PrepareAlteration(advanced, prep, new TechniqueAuthority()).Artwork!;
+        Assert.Equal(28, art.ChargedSquareFeet);
+        var activated = NativeBardPaintingTechniques.ActivateAlteration(advanced, Canvas(),
+            new(Activation(art), true, true, true), new TechniqueAuthority());
+        Assert.Equal("resolved", activated.Status);
+        Assert.Equal(32, activated.AvailableSquareFeet);
+    }
+
+    [Fact]
+    public void SuccessiveRecompositionRetainsOriginalEvidenceAndAtomicallyReplacesReservation()
+    {
+        var source = Source(6, 2, NativeBardPaintingTechniques.CubismId, NativeBardPaintingTechniques.SuccessiveRecompositionId);
+        var a = new NativePaintingAlteration(NativePaintingAlterationKind.Cubism, "real-chair", "original",
+            new(3, 3, 2), new(2, 2, 1), true, false, true);
+        var prep = new NativePaintingAlterationPreparation(Preparation() with
+        { Subject = Chair() with { SubjectId = "real-chair", Dimensions = a.ResultDimensions }, PreparationSeconds = 540 }, a);
+        var art = NativeBardPaintingTechniques.PrepareAlteration(source, prep, new TechniqueAuthority()).Artwork!;
+        var canvas = NativeBardPaintingTechniques.ActivateAlteration(source, Canvas(),
+            new(Activation(art), true, true, true), new TechniqueAuthority()).Canvas!;
+        var b = a with { ResultDimensions = new(4, 3, 2) };
+        var next = prep with { Alteration = b, Preparation = prep.Preparation with
+        { EventId = "prepare2", ArtworkId = "art2", PreparationSeconds = 720,
+          Subject = prep.Preparation.Subject with { Dimensions = b.ResultDimensions } } };
+        var nextArt = NativeBardPaintingTechniques.PrepareAlteration(source, next, new TechniqueAuthority()).Artwork!;
+        var command = new NativePaintingAlterationActivation(Activation(nextArt) with
+            { EventId = "activate2", ExpectedRevision = 3 }, true, true, true, "manifestation", true);
+        Assert.Equal("recomposition-ineligible", NativeBardPaintingTechniques.ActivateAlteration(
+            Source(6, 2, NativeBardPaintingTechniques.CubismId), canvas, command, new TechniqueAuthority()).Status);
+        Assert.Equal("activation-ineligible", NativeBardPaintingTechniques.ActivateAlteration(source, canvas,
+            command with { Activation = command.Activation with { Artwork = nextArt with
+                { Alteration = b with { OriginalStateEvidenceId = "forged" } } } }, new TechniqueAuthority()).Status);
+        var replaced = NativeBardPaintingTechniques.ActivateAlteration(source, canvas, command, new TechniqueAuthority());
+        Assert.Equal("resolved", replaced.Status);
+        Assert.Equal(48, replaced.AvailableSquareFeet);
+        Assert.Equal("original", Assert.Single(replaced.Canvas!.Active).Alteration!.OriginalStateEvidenceId);
+        Assert.Equal("art2", replaced.SpentArtworkId);
+        Assert.Equal(9, Assert.Single(canvas.Active).ChargedSquareFeet);
+    }
+
+    [Fact]
+    public void DirectedMotionUsesOneVerifiedTurnWithoutAddingAnotherAnimatedSubject()
+    {
+        var source = Source(6, 2, NativeBardPaintingTechniques.FuturismId, NativeBardPaintingTechniques.DirectedMotionId);
+        var art = NativeBardPainting.Prepare(source, Preparation(), new Authority()).Artwork!;
+        var canvas = NativeBardPainting.Activate(source, Canvas(), Activation(art) with
+            { AnimateAtActivation = true, EligiblePhysicalAnimation = true }, new Authority()).Canvas!;
+        var command = new NativePaintingAnimationCommand("command", 3, "manifestation", true, true, true,
+            60, true, 30, true, "open-door", true, UseMinorAction: true, BardTurn: 4);
+        Assert.Equal("command-ineligible", NativeBardPaintingTechniques.CommandAnimation(
+            Source(5, 2, NativeBardPaintingTechniques.FuturismId), canvas, command, new TechniqueAuthority()).Status);
+        var result = NativeBardPaintingTechniques.CommandAnimation(source, canvas, command, new TechniqueAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(4L, result.Canvas!.LastAnimationCommandTurn);
+        Assert.Equal("command-ineligible", NativeBardPaintingTechniques.CommandAnimation(source, result.Canvas,
+            command with { ExpectedRevision = 4, EventId = "command2", UseMinorAction = false }, new TechniqueAuthority()).Status);
+        Assert.Equal("resolved", NativeBardPaintingTechniques.CommandAnimation(source, result.Canvas,
+            command with { ExpectedRevision = 4, EventId = "command2", BardTurn = 5 }, new TechniqueAuthority()).Status);
     }
 }

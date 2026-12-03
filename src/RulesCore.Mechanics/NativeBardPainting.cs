@@ -22,7 +22,8 @@ public sealed record NativePaintingReservation(string ManifestationId, string Cr
     string ArtworkId, NativePaintingDimensions Dimensions, int ChargedSquareFeet,
     NativePaintingAlteration? Alteration = null, bool PhysicalAnimationEligible = false);
 public sealed record NativePaintingCanvas(string CreatorId, long Revision,
-    IReadOnlyList<NativePaintingReservation> Active, string? AnimatedManifestationId = null);
+    IReadOnlyList<NativePaintingReservation> Active, string? AnimatedManifestationId = null,
+    long? LastAnimationCommandTurn = null);
 
 public sealed record NativePaintingPreparationCommand(string EventId, string ArtworkId,
     NativePaintingSubject Subject, long PreparationSeconds, bool SuppliesAndSurfaceAuthorized,
@@ -80,10 +81,13 @@ public static class NativeBardPainting
             { Status: "resolved", Value: >= 0 and <= 6 };
 
     internal static bool Technique(NativeBardPaintingSource source, string id) =>
-        Source(source) && source.BardLevel >= 3 &&
+        Source(source) && source.BardLevel >= 10 &&
         source.Binding.TechniqueIds.Contains(id, StringComparer.Ordinal);
     internal static bool Specialization(NativeBardPaintingSource source, string id) =>
         Source(source) && source.BardLevel >= 3 && source.Binding.SpecializationId == id;
+    internal static bool SpecializationFeature(NativeBardPaintingSource source, string specialization, string feature) =>
+        Specialization(source, specialization) && source.BardLevel >= 6 &&
+        source.Binding.Character!.FeatureIds.Contains(feature, StringComparer.Ordinal);
     private static bool Muralism(NativeBardPaintingSource source) => Technique(source, MuralismId);
 
     public static NativePaintingDimensions? Preset(NativePaintingSizePreset preset)
@@ -122,7 +126,7 @@ public static class NativeBardPainting
     internal static int? Reserved(NativePaintingCanvas canvas, string creator)
     {
         if (canvas is null || canvas.CreatorId != creator || canvas.Revision < 0 ||
-            canvas.Revision == long.MaxValue || canvas.Active is null || canvas.Active.Count > 300 ||
+            canvas.Revision == long.MaxValue || canvas.LastAnimationCommandTurn is < 0 || canvas.Active is null || canvas.Active.Count > 300 ||
             canvas.Active.Any(r => r is null || r.CreatorId != creator ||
                 !Id(r.ManifestationId) || !Id(r.ArtworkId) || !Geometry(r.Dimensions) ||
                 r.ChargedSquareFeet is < 1 or > 300) ||
