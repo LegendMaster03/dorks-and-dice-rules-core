@@ -9,3 +9,7 @@ Existing saved Painting receipts that selected former techniques need explicit m
 ## Signed consumer contract
 
 The shared class-decision endpoint exposes opaque `specialization` and `technique` groups together at the applicable occurrence. The existing Character Sheet generic choice transport requires no class-specific selection parser. The signed evidence still binds all selections and the same receipt stores both. Legacy Painting histories lacking an independent specialization at or after level 3 return `specialization-history-review-required` without modifying saved records. Actual repair or migration still requires an explicit authorized policy. Cross-repository and browser validation remain required.
+
+## Automatic specialization progression
+
+An owned specialization may have ordered Bard-level progression rows with canonical `featureIds`. The verified character binding checks the parent specialization, exact level and unique identity of each feature and projects only attained features from the owned path. Separate `artistic-specialization-feature` records support ordinary feature/action presentation. They are never Technique choices. The existing Painting foundations remain on their specialization definitions; no additional mechanical features have been approved or authored. Test-only fixture content validates future level grants, not a proposed production feature.

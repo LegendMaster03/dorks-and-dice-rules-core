@@ -74,7 +74,8 @@ public static class NativeBardCharacterBinding
         bool IsArtisticId(string? id) => id is not null &&
             (id.StartsWith("artistic-expression.bard.", StringComparison.Ordinal) ||
              id.StartsWith("artistic-technique.bard.", StringComparison.Ordinal) ||
-             id.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal));
+             id.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal) ||
+             id.StartsWith("artistic-specialization-feature.bard.", StringComparison.Ordinal));
         bool IsArtisticOccurrence(string? id) => id is not null &&
             id.StartsWith(artistic.ClassOccurrenceId + ":artistic-training:", StringComparison.Ordinal);
         if (primary.SelectedOptions?.Any(IsArtisticId) == true ||
@@ -137,7 +138,15 @@ public static class NativeBardCharacterBinding
                 desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
             presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description));
         }
-        var featureIds = projection.FeatureIds.Concat(artisticIds).Distinct(StringComparer.Ordinal).ToArray();
+        var specializationFeatures = NativeBardSpecializationProgression.Project(catalog,
+            artistic.ExpressionId, training.SpecializationId,
+            training.SpecializationId is string selected
+                ? artistic.Levels.Single(row => row.SpecializationId == selected).BardLevel : null,
+            advancements[0].Level);
+        if (specializationFeatures.Status != "resolved")
+            return Invalid("bard-specialization-progression-unresolved", "The selected specialization has an invalid progression.");
+        presentations.AddRange(specializationFeatures.Features);
+        var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
         projection = projection with
         {
             FeatureIds = featureIds,

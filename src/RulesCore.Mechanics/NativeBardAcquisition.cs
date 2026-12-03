@@ -178,6 +178,7 @@ public static class NativeBardAcquisition
             sourceId.StartsWith("artistic-expression.bard.", StringComparison.Ordinal) ||
             sourceId.StartsWith("artistic-technique.bard.", StringComparison.Ordinal) ||
             sourceId.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal) ||
+            sourceId.StartsWith("artistic-specialization-feature.bard.", StringComparison.Ordinal) ||
             occurrenceId.StartsWith(context.ProposedOccurrenceId + ":artistic-training:", StringComparison.Ordinal);
 
         if (kind == "competency" && primary.Competencies is null || kind == "skill" && primary.Skills is null)

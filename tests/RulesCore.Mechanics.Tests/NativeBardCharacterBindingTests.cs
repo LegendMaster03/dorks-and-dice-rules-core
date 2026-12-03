@@ -32,7 +32,7 @@ public sealed class NativeBardCharacterBindingTests
         throw new InvalidOperationException("Bard profile unavailable.");
     }
 
-    private static void WithCatalog(bool enabled, Action<NativeCatalogSnapshot> test)
+    private static void WithCatalog(bool enabled, Action<NativeCatalogSnapshot> test, Action<JsonArray>? customize = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "bard-binding-" + Guid.NewGuid().ToString("N"));
         try
@@ -49,6 +49,13 @@ public sealed class NativeBardCharacterBindingTests
             foreach (var path in new[] { "features/classes/bard/features.json",
                 "rules/bard-artistic-expressions.json", "competencies.json", "skills.json" })
                 File.Copy(Path.Combine(source, path), Path.Combine(native, Path.GetFileName(path)));
+            if (customize is not null)
+            {
+                var path = Path.Combine(native, "bard-artistic-expressions.json");
+                var rows = JsonNode.Parse(File.ReadAllText(path))!.AsArray();
+                customize(rows);
+                File.WriteAllText(path, rows.ToJsonString());
+            }
             test(NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001")));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -373,4 +380,48 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal("bard-history-invalid", Assert.Single(NativeBardCharacterBinding.Project(
                 catalog, "character", request, history with { Revision = 0 }, authority).Issues).Code);
         });
+
+    [Fact]
+    public void SpecializationProgressionGrantsOnlyAttainedFeaturesOfSelectedPath()
+    {
+        const string later = "artistic-specialization-feature.bard.fixture-cubism";
+        WithCatalog(true, catalog =>
+        {
+            var state = NativeBardArtisticAdvancement.Initialize(catalog, "bard", NativeBardPainting.ExpressionId)!;
+            for (var level = 1; level <= 7; level++)
+            {
+                var next = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, level,
+                    level < 4 ? 1 : 2, null,
+                    level == 3 ? NativeBardPainting.AllaPrimaId : level == 6 ? NativeBardPainting.MuralismId : null,
+                    level == 3 ? NativeBardPaintingTechniques.CubismId : null);
+                Assert.Equal("resolved", next.Status);
+                state = next.State!;
+                var result = NativeBardCharacterBinding.Project(catalog, "character", Request(catalog, level),
+                    state, new Authority(true));
+                Assert.Equal("resolved", result.Status);
+                if (level < 7) Assert.DoesNotContain(later, result.Character!.FeatureIds);
+                else
+                {
+                    Assert.Contains(later, result.Character!.FeatureIds);
+                    Assert.Contains(result.Character.GrantedFeatures!, f => f.Id == later && f.AcquisitionLevel == 7);
+                    Assert.Contains(result.Character.ActionProjection!.Actions, a => a.SourceConceptKey == later);
+                }
+                Assert.DoesNotContain(NativeBardPaintingTechniques.FuturismId, result.Character!.FeatureIds);
+            }
+        }, rows =>
+        {
+            var parent = rows.Single(n => n!["id"]!.GetValue<string>() == NativeBardPaintingTechniques.CubismId)!;
+            parent["progression"]!.AsArray().Add(new JsonObject
+            {
+                ["bardLevel"] = 7, ["featureIds"] = new JsonArray(JsonValue.Create(later))
+            });
+            rows.Add(JsonNode.Parse("""
+                {"id":"artistic-specialization-feature.bard.fixture-cubism","kind":"artistic-specialization-feature",
+                 "name":"Fixture feature","parentSpecialization":"artistic-specialization.bard.cubism",
+                 "minimumBardLevel":7,"description":"Test-only automatic feature.",
+                 "actionPresentations":[{"id":"fixture","name":"Fixture action","kind":"activity","actionType":"action",
+                  "limitedUse":false,"unresolvedReason":"Test fixture."}]}
+                """));
+        });
+    }
 }

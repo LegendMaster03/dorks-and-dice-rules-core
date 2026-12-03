@@ -83,7 +83,8 @@ public static class NativeCharacterTrainingComposer
         static bool Artistic(string? id) => id is not null &&
             (id.StartsWith("artistic-expression.bard.", StringComparison.Ordinal) ||
              id.StartsWith("artistic-technique.bard.", StringComparison.Ordinal) ||
-             id.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal));
+             id.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal) ||
+             id.StartsWith("artistic-specialization-feature.bard.", StringComparison.Ordinal));
         if (otherSkills.Any(g => g is not null && Artistic(g.SourceId)) ||
             otherCompetencies.Any(g => g is not null && Artistic(g.SourceId)))
             return Invalid("bard-training-source-invalid", "Bard artistic grants must come from the verified artistic history.");

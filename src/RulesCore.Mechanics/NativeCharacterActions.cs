@@ -34,7 +34,7 @@ internal static class NativeCharacterActions
         foreach (var id in earnedFeatures.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (!catalog.TryGetById(id, out var feature) || feature is null ||
-                feature.Category is not ("classFeature" or "subclassFeature" or "artistic-expression" or "artistic-technique" or "artistic-specialization"))
+                feature.Category is not ("classFeature" or "subclassFeature" or "artistic-expression" or "artistic-technique" or "artistic-specialization" or "artistic-specialization-feature"))
                 continue;
             var body = feature.Definition.TryGetProperty("definition", out var nested) &&
                 nested.ValueKind == JsonValueKind.Object ? nested : feature.Definition;
