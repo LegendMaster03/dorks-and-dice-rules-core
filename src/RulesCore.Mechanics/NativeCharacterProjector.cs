@@ -1168,7 +1168,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 if (Object(definition, "definition", out var body))
                     description ??= String(body, "description");
                 entries.Add(new(id, feature.Name, feature.Category, source,
-                    Number(definition, "classLevel"), description));
+                    Number(definition, "classLevel"), description,
+                    ClassOccurrenceId: request.Advancements.FirstOrDefault(a => a.ClassId == source)?.OccurrenceId));
             }
             return entries;
         }

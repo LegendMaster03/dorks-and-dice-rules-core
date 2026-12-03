@@ -83,7 +83,7 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeClassDecisionTrack>? ClassDecisionTracks = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeEquipmentQualificationProjection? EarnedSpecializationEquipment = null,
+    NativeEquipmentQualificationProjection? EarnedClassEquipment = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? EarnedSpellAcquisitionGrants = null);
 
@@ -120,7 +120,15 @@ public sealed record NativeClassSkillChoice(string Key, string ClassId, string O
 /// <summary>Descriptive native grants, not an assertion that their effects are automated.</summary>
 public sealed record NativeGrantedFeaturePresentation(
     string Id, string Name, string Kind, string? SourceId,
-    int? AcquisitionLevel, string? Description);
+    int? AcquisitionLevel, string? Description,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ParentFeatureId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ClassOccurrenceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? AcquisitionDecisionId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? DecisionAcquisitionLevel = null);
 
 public sealed record NativeAbilityImprovementOption(string Value, string DisplayName);
 public sealed record NativeAbilityImprovementChoice(string Key, string ClassId, int ClassLevel,

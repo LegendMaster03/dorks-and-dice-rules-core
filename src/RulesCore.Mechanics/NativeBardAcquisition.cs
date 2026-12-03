@@ -243,6 +243,11 @@ public static class NativeBardAcquisition
             decisions.Add(new(NativeCastingMethodGrantOccurrence.DecisionId,
                 JsonSerializer.SerializeToElement(grant, Json)));
         }
+        var spellGrants = (binding.Character?.EarnedSpellAcquisitionGrants ?? [])
+            .Where(grant => grant.GrantedAtClassLevel == level).ToArray();
+        if (spellGrants.Length > 0)
+            decisions.Add(new(NativeSpellAcquisitionGrantOccurrence.DecisionId,
+                JsonSerializer.SerializeToElement(new NativeSpellAcquisitionGrantDecision(spellGrants), Json)));
         return new("resolved", new(context.CharacterRevision, context.OriginRevision,
             catalog.RulesetId, catalog.Fingerprint, Bard, context.ExistingOccurrenceId,
             level, decisions, occurrence), binding);

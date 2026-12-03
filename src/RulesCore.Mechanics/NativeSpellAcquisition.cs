@@ -22,7 +22,12 @@ public sealed record NativeSpellAcquisitionOpportunity(string Id, string ClassId
 /// decisions and receipts. The canonical definition supplies opportunities.</summary>
 public sealed record NativeSpellAcquisitionGrantOccurrence(string SourceId,
     string GrantOccurrenceId, string TargetClassId, string TargetOccurrenceId,
-    int GrantedAtClassLevel);
+    int GrantedAtClassLevel)
+{
+    public const string DecisionId = "spell-acquisition-grants";
+}
+/// <summary>Multiple grants may be earned by one verified class decision.</summary>
+public sealed record NativeSpellAcquisitionGrantDecision(IReadOnlyList<NativeSpellAcquisitionGrantOccurrence> Grants);
 /// <summary>Independently verified actual grant of a reusable method to one
 /// repertoire. The catalog, not this receipt, supplies the method identities.
 /// No public character projection accepts this record as entitlement evidence.</summary>

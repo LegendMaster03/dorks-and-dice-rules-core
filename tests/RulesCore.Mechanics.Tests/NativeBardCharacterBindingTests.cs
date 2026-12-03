@@ -279,7 +279,7 @@ public sealed class NativeBardCharacterBindingTests
             else
             {
                 Assert.DoesNotContain(character.Resources, r => r.Id == NativeBardSinging.ResourceId);
-                Assert.Contains(character.EarnedSpecializationEquipment!.Qualifications, q => q.QualificationId == "equipment.group.armor.heavy");
+                Assert.Contains(character.EarnedClassEquipment!.Qualifications, q => q.QualificationId == "equipment.group.armor.heavy");
             }
         });
 
