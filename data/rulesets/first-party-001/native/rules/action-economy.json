@@ -177,10 +177,11 @@
       "delay": {
         "rule": "Voluntarily postpone the turn before ordinary turn activities. This changes initiative participation, not the timing of an individual prepared activity, and does not itself grant or refresh resources or authorize interrupting an ongoing event.",
         "standardInitiative": "Move to a later valid initiative position.",
-        "blockInitiative": "Relinquish participation in the current block and move to an existing later allied block; do not create an arbitrary independent block or join an enemy block. No need to Delay merely to interleave activities within the current allied block.",
+        "blockInitiative": "Available only when another eligible allied block exists. Relinquish participation in the current block and move to an existing later allied block; do not create an arbitrary independent block or join an enemy block. A destination scheduled to merge with the current block under the first-round cyclic merge is ineligible. If no distinct later allied block remains eligible, Delay is unavailable. No need to Delay merely to interleave activities within the current allied block.",
         "persistence": "The new initiative position persists in subsequent rounds, subject to initiative grouping rules. Destination determines the combatant's new turn boundaries.",
         "antiExploitation": "No duplicate refresh, postponement of an already-due harmful effect, extension of a beneficial effect's intended duration, or additional turn in the same round absent explicit authorization.",
-        "pending": "Exact effect timing and refresh treatment when delaying, especially across the round boundary; representation of the new position in initiative state and integration with existing block grouping."
+        "pending": "Exact effect timing and refresh treatment when delaying, especially across the round boundary; representation of the new position in initiative state and integration with existing block grouping.",
+        "cyclicMergeBoundary": "Determine destination eligibility using the established circular initiative structure and pending merge. Automatic cyclic merging is not voluntary Delay; do not apply voluntary Delay penalties to ordinary merge participants. This does not change the existing grouping or first-round traversal procedure."
       },
       "boundary": "Both mechanics are design approvals; native execution, duration arithmetic, initiative state integration, and specific spellcasting and feature exceptions remain pending."
     }
