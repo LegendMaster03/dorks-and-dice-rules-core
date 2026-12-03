@@ -19,7 +19,7 @@ public sealed class NativeBardSpecializationTests
         state = NativeBardArtisticAdvancement.Advance(catalog, state, 1, 2, 1, null).State!;
         var preview = NativeBardArtisticAdvancement.Advance(catalog, state, 2, 3, 1, null);
         Assert.Equal("choice-required", preview.Status);
-        Assert.Equal(3, preview.SpecializationOptions!.Count);
+        Assert.Equal(4, preview.SpecializationOptions!.Count);
         Assert.Equal("invalid-specialization", NativeBardArtisticAdvancement.Advance(catalog, state, 2, 3, 1, null,
             null, "artistic-specialization.bard.slow-cooking").Status);
         Assert.Equal("invalid-technique", NativeBardArtisticAdvancement.Advance(catalog, state, 2, 3, 1, null,

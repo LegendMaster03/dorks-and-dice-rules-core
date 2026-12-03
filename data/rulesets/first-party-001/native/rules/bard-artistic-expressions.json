@@ -145,7 +145,8 @@
     "specializationIds": [
       "artistic-specialization.bard.quadratura",
       "artistic-specialization.bard.cubism",
-      "artistic-specialization.bard.futurism"
+      "artistic-specialization.bard.futurism",
+      "artistic-specialization.bard.thinner"
     ],
     "specializationStatus": "selected-for-playtest"
   },
@@ -221,8 +222,13 @@
         "vocal"
       ]
     },
-    "specializationStatus": "design-pending",
-    "specializationIds": []
+    "specializationStatus": "selected-for-playtest",
+    "specializationIds": [
+      "artistic-specialization.bard.chanting",
+      "artistic-specialization.bard.throat-singing",
+      "artistic-specialization.bard.a-cappella"
+    ],
+    "specializationSelectionLevel": 3
   },
   {
     "id": "artistic-technique.bard.fusion-cuisine",
@@ -334,6 +340,12 @@
       {
         "bardLevel": 3,
         "description": "Temporarily alter an eligible inanimate non-load-bearing architectural surface, subject to area reservation and restoration rules."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.quadratura-level-6"
+        ]
       }
     ]
   },
@@ -383,6 +395,12 @@
       {
         "bardLevel": 3,
         "description": "Temporarily recompose a genuine ordinary nonmagical inanimate object while preserving identity and material; reserve the greater original or resulting geometry cost."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.cubism-level-6"
+        ]
       }
     ]
   },
@@ -423,6 +441,12 @@
       {
         "bardLevel": 3,
         "description": "Direct eligible animated painted subjects; one active physical subject, 30-foot command range and movement up to 30 feet with an action, plus one simple nonoffensive interaction."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.futurism-level-6"
+        ]
       }
     ]
   },
@@ -566,5 +590,258 @@
     "rulesStatus": "design-pending",
     "selectable": false,
     "progression": []
+  },
+  {
+    "id": "artistic-specialization-feature.bard.quadratura-level-6",
+    "name": "Expanded Perspective",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.quadratura",
+    "minimumBardLevel": 6,
+    "description": "Reshape eligible non-load-bearing architecture beyond its original dimensions; reserve the greater original or resulting geometry.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization-feature.bard.cubism-level-6",
+    "name": "Complex Recomposition",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.cubism",
+    "minimumBardLevel": 6,
+    "description": "Recompose ordinary objects into functional assemblies with moving parts. Material, knowledge, identity, geometry and safety requirements still apply.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization-feature.bard.futurism-level-6",
+    "name": "Sustained Animation",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.futurism",
+    "minimumBardLevel": 6,
+    "description": "Give the single animated subject a bounded, repeatable nonoffensive task. It may continue that task once per Bard turn without another action, within 30 feet.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "assign",
+        "name": "Assign Sustained Task",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Give the single animated subject a bounded, repeatable nonoffensive task. It may continue that task once per Bard turn without another action, within 30 feet.",
+        "unresolvedReason": "Native task continuation requires authoritative turn and environment evidence."
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization.bard.thinner",
+    "kind": "artistic-specialization",
+    "name": "Thinner",
+    "parentExpression": "artistic-expression.bard.painting",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "competency-level",
+      "id": "competency.painting",
+      "minimumLevel": 1
+    },
+    "description": "Allocate up to 25% of total Painting capacity to Thinner Units (rounded down). Erase eligible portions of nonliving nonmagical unattended matter within 5 feet, reserving units according to ordinary Painting geometry until restored; alternatively expend one unit to attempt 1d6 acid damage. Corrosion expenditure recovers on a verified long rest.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "erase",
+        "name": "Erase Matter",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Erase eligible matter within 5 feet.",
+        "unresolvedReason": "Native plan requires authoritative object, action and effect execution."
+      },
+      {
+        "id": "restore",
+        "name": "Restore Matter",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": false,
+        "description": "Restore erased matter in its original unobstructed space.",
+        "unresolvedReason": "Native plan requires authoritative restoration evidence."
+      },
+      {
+        "id": "corrode",
+        "name": "Corrosion",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Spend one available Thinner Unit for a melee acid attack within 5 feet (1d6, increasing to 2d6 at Bard 6).",
+        "unresolvedReason": "Native plan requires authoritative attack, damage, action and capacity commitment."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Allocate up to 25% of total Painting capacity to Thinner Units (rounded down). Erase eligible portions of nonliving nonmagical unattended matter within 5 feet, reserving units according to ordinary Painting geometry until restored; alternatively expend one unit to attempt 1d6 acid damage. Corrosion expenditure recovers on a verified long rest."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.thinner-level-6"
+        ]
+      }
+    ],
+    "thinnerCapacityPercent": 25,
+    "corrosionDamage": {
+      "type": "acid",
+      "dice": 1,
+      "dieFaces": 6,
+      "unitCost": 1,
+      "recovery": "long-rest"
+    }
+  },
+  {
+    "id": "artistic-specialization-feature.bard.thinner-level-6",
+    "kind": "artistic-specialization-feature",
+    "parentSpecialization": "artistic-specialization.bard.thinner",
+    "minimumBardLevel": 6,
+    "name": "Concentrated Thinner",
+    "description": "Increase maximum Thinner allocation to 50% of total Painting capacity and corrosion damage to 2d6 acid. No new pool or separate target-category unlock.",
+    "rulesStatus": "selected-for-playtest",
+    "thinnerCapacityPercent": 50,
+    "corrosionDamage": {
+      "type": "acid",
+      "dice": 2,
+      "dieFaces": 6,
+      "unitCost": 1,
+      "recovery": "long-rest"
+    }
+  },
+  {
+    "id": "artistic-specialization.bard.chanting",
+    "kind": "artistic-specialization",
+    "name": "Chanting",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Once per performance, waive a required maintenance action for one turn while continuing to sing.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "waive",
+        "name": "Maintain Chant",
+        "kind": "activity",
+        "actionType": "other",
+        "limitedUse": true,
+        "description": "Waive one required song maintenance action while continuing vocalization.",
+        "unresolvedReason": "Requires verified performance, turn and waiver use."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Once per performance, waive a required maintenance action for one turn while continuing to sing."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.chanting-level-6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.chanting-level-6",
+    "kind": "artistic-specialization-feature",
+    "name": "Sustained Chant",
+    "parentSpecialization": "artistic-specialization.bard.chanting",
+    "minimumBardLevel": 6,
+    "description": "Waive a required maintenance action twice per performance instead of once.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization.bard.throat-singing",
+    "kind": "artistic-specialization",
+    "name": "Throat Singing",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Initiate Resonance with one action and one performance use: 1d6 sonic damage in a 15-foot cone, Fortitude half; action each subsequent round, up to three total pulses.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "resonance",
+        "name": "Resonance",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Begin a sustained sonic performance, including all creatures in the 15-foot cone; Fortitude half.",
+        "unresolvedReason": "Requires verified cone, dice, saves and damage execution."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Initiate Resonance with one action and one performance use: 1d6 sonic damage in a 15-foot cone, Fortitude half; action each subsequent round, up to three total pulses."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.throat-singing-level-6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.throat-singing-level-6",
+    "kind": "artistic-specialization-feature",
+    "name": "Intensified Resonance",
+    "parentSpecialization": "artistic-specialization.bard.throat-singing",
+    "minimumBardLevel": 6,
+    "description": "Increase each Resonance pulse to 2d6 sonic damage.",
+    "rulesStatus": "selected-for-playtest"
+  },
+  {
+    "id": "artistic-specialization.bard.a-cappella",
+    "kind": "artistic-specialization",
+    "name": "A Cappella",
+    "parentExpression": "artistic-expression.bard.singing",
+    "minimumBardLevel": 3,
+    "prerequisite": {
+      "kind": "skill-proficiency",
+      "id": "skill.perform-sing"
+    },
+    "description": "Maintain two distinct songs; the secondary song is limited to one designated eligible listener. Pay normal initiation costs for each; one shared action maintains both when required.",
+    "rulesStatus": "selected-for-playtest",
+    "actionPresentations": [
+      {
+        "id": "layer",
+        "name": "Layer Song",
+        "kind": "activity",
+        "actionType": "action",
+        "limitedUse": true,
+        "description": "Start a distinct secondary song using its normal cost.",
+        "unresolvedReason": "Requires verified active songs, designated recipients, action and resource commitment."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Maintain two distinct songs; the secondary song is limited to one designated eligible listener. Pay normal initiation costs for each; one shared action maintains both when required."
+      },
+      {
+        "bardLevel": 6,
+        "featureIds": [
+          "artistic-specialization-feature.bard.a-cappella-level-6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "artistic-specialization-feature.bard.a-cappella-level-6",
+    "kind": "artistic-specialization-feature",
+    "name": "Layered Harmony",
+    "parentSpecialization": "artistic-specialization.bard.a-cappella",
+    "minimumBardLevel": 6,
+    "description": "Increase the secondary performance's recipient limit to two, subject to its ordinary targeting limits.",
+    "rulesStatus": "selected-for-playtest"
   }
 ]
