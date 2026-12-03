@@ -164,9 +164,11 @@ public sealed class NativeOriginPassiveEntitlementProjectorTests
         Assert.Equal(1, character.Values["initiative"].Value);
         Assert.Equal(hp, character.Values["hit-points.maximum"].Value);
         Assert.Equal(30, character.Values["movement.walk"].Value);
-        Assert.Equal(2, character.Values["save.fortitude"].Value);
-        Assert.Equal(1, character.Values["save.reflex"].Value);
-        Assert.Equal(1, character.Values["save.will"].Value);
+        // Warlock uses the reconciled 3.5e base save schedule, with the
+        // governing ability applied once, independently of ability saves.
+        Assert.Equal(2 + level / 3, character.Values["save.fortitude"].Value);
+        Assert.Equal(1 + level / 3, character.Values["save.reflex"].Value);
+        Assert.Equal(3 + level / 2, character.Values["save.will"].Value);
         Assert.Equal(1 + proficiency, character.Values["save.wisdom"].Value);
         var raw = new NativeCharacterProjector(catalog).Project(new(
             catalog.RulesetId, catalog.Fingerprint,

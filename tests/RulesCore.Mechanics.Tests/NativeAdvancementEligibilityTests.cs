@@ -93,7 +93,12 @@ public sealed class NativeAdvancementEligibilityTests
         multipleClasses = multipleClasses with { Character = multipleClasses.Character with {
             Advancements = [new("class.warlock", 1, "a"), new("class.secondary", 1, "b")]
         } };
-        Assert.Equal("unresolved", service.Evaluate(multipleClasses).Status);
+        // Distinct class occurrences are valid under the approved multiclass policy.
+        Assert.Equal("eligible", service.Evaluate(multipleClasses).Status);
+        var duplicateOccurrence = multipleClasses with { Character = multipleClasses.Character with {
+            Advancements = [new("class.warlock", 1, "a"), new("class.secondary", 1, "a")]
+        } };
+        Assert.Equal("unresolved", service.Evaluate(duplicateOccurrence).Status);
         var duplicateClass = fixture.Candidate("invocation.basic", 2) with { Character =
             fixture.Candidate("invocation.basic", 2).Character with {
                 Advancements = [new("class.warlock", 1, "a"), new("class.warlock", 2, "b")]
