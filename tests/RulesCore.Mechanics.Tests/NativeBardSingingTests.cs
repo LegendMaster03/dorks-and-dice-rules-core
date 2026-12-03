@@ -15,6 +15,8 @@ public sealed class NativeBardSingingTests
         public bool AuthorizesCompetence(NativeBardSingingSource source, NativeSingingState state, NativeCompetenceCheck check) => allowed;
         public bool AuthorizesSuggestion(NativeBardSingingSource source, NativeSingingState state, NativeSuggestionCommand command) => allowed;
         public bool AuthorizesFreedomCompletion(NativeBardSingingSource source, NativeSingingState state, NativeFreedomCompletion command) => allowed;
+        public bool AuthorizesLayer(NativeBardSingingSource source, NativeSingingState state, NativeSongStart command) => allowed;
+        public bool AuthorizesLayerMaintenance(NativeBardSingingSource source, NativeSingingState state, NativeSongMaintenance command) => allowed;
     }
     private static NativeBardSingingSource Source(int level = 4, int current = 3) =>
         new("bard", level, new("resolved", new(1, "first-party-001", "fixture", "partial",
@@ -200,5 +202,106 @@ public sealed class NativeBardSingingTests
         Assert.Equal("unauthorized", NativeBardSinging.Start(source, first.State!, second, new Authority(false)).Status);
         Assert.Equal(2, NativeResourceResolution.Recover(new(NativeBardSinging.ResourceId, 4, 2, "long-rest"), 2, NativeRecoveryEvent.ShortRest).Current);
         Assert.Equal(4, NativeResourceResolution.Recover(new(NativeBardSinging.ResourceId, 4, 2, "long-rest"), 2, NativeRecoveryEvent.LongRest).Current);
+    }
+
+    private static NativeBardSingingSource WithSpecialization(string id, int level, string? feature = null, int current = 3)
+    {
+        var source = Source(level, current);
+        return source with { Binding = source.Binding with { SpecializationId = id,
+            Character = source.Binding.Character! with { FeatureIds = feature is null ? [] : [feature] } } };
+    }
+
+    [Theory]
+    [InlineData(3, null, 1)]
+    [InlineData(6, NativeBardSingingSpecializations.ChantingImprovementId, 2)]
+    public void ChantingWaivesOnlyEarnedMaintenanceActions(int level, string? feature, int limit)
+    {
+        var source = WithSpecialization(NativeBardSingingSpecializations.ChantingId, level, feature);
+        var started = NativeBardSinging.Start(source, State(), Start(NativeBardSong.Countersong) with
+            { Check = new(NativeRollMode.Normal, 12) }, new Authority());
+        var state = started.State!;
+        for (int i = 0; i < limit; i++)
+        {
+            var cmd = new NativeSongMaintenance("waive-" + i, state.Revision, 106 + i * 6, 2 + i,
+                true, true, false, [], new(NativeRollMode.Normal, 10), WaiveAction: true);
+            var result = NativeBardSinging.Maintain(source, state, cmd, new Authority());
+            Assert.Equal("resolved", result.Status);
+            state = result.State!;
+            Assert.Equal(i + 1, state.Active!.WaivedMaintenanceActions);
+        }
+        Assert.Equal("waiver-unavailable", NativeBardSinging.Maintain(source, state,
+            new("extra", state.Revision, 106 + limit * 6, 2 + limit, true, true, false, [],
+                new(NativeRollMode.Normal, 10), WaiveAction: true), new Authority()).Status);
+        Assert.Null(NativeBardSinging.Maintain(source, state,
+            new("silenced", state.Revision, 106 + limit * 6, 2 + limit, false, false, true, []), new Authority()).State!.Active);
+    }
+
+    [Theory]
+    [InlineData(3, null, 1)]
+    [InlineData(6, NativeBardSingingSpecializations.ResonanceImprovementId, 2)]
+    public void ResonanceSpendsOnceAndProducesOnlyThreeAuthorizedPulses(int level, string? feature, int dice)
+    {
+        var source = WithSpecialization(NativeBardSingingSpecializations.ThroatSingingId, level, feature);
+        var pulse = new NativeResonancePulse(Enumerable.Repeat(5, dice).ToArray(),
+            [new("foe", "save1", true, false), new("ally", "save2", true, true)]);
+        var start = Start(NativeBardSong.Resonance) with { Resonance = pulse };
+        Assert.Equal("song-unavailable", NativeBardSinging.Start(Source(), State(), start, new Authority()).Status);
+        var result = NativeBardSinging.Start(source, State(), start, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(2, result.InitiationsCurrent);
+        Assert.Equal(5 * dice, result.ResonanceDamage![0].Amount);
+        Assert.Equal(5 * dice / 2, result.ResonanceDamage[1].Amount);
+        Assert.Equal("sonic", result.ResonanceDamage[0].DamageType);
+        var state = result.State!;
+        for (int i = 0; i < 2; i++)
+        {
+            var maintain = new NativeSongMaintenance("pulse-" + i, state.Revision, 106 + i * 6, 2 + i,
+                true, true, true, [], Resonance: pulse);
+            var next = NativeBardSinging.Maintain(source, state, maintain, new Authority());
+            Assert.Equal("resolved", next.Status);
+            Assert.Null(next.InitiationsCurrent);
+            Assert.Equal(2, next.ResonanceDamage!.Count);
+            state = next.State!;
+        }
+        var ended = NativeBardSinging.Maintain(source, state, new("fourth", state.Revision, 118, 4,
+            true, true, true, [], Resonance: pulse), new Authority());
+        Assert.Null(ended.State!.Active);
+        Assert.Null(ended.ResonanceDamage);
+    }
+
+    [Theory]
+    [InlineData(3, null, 1)]
+    [InlineData(6, NativeBardSingingSpecializations.LayerImprovementId, 2)]
+    public void ACappellaLayersDistinctSongsWithScopedRecipientsAndOneMaintenanceAction(int level, string? feature, int limit)
+    {
+        var source = WithSpecialization(NativeBardSingingSpecializations.ACappellaId, level, feature);
+        var primary = NativeBardSinging.Start(source, State(), Start(NativeBardSong.InspireCourage), new Authority());
+        source = WithSpecialization(NativeBardSingingSpecializations.ACappellaId, level, feature, 2);
+        var command = Start(NativeBardSong.Countersong) with { EventId = "layer", ExpectedRevision = 3,
+            GameTimeSeconds = 106, BardTurn = 2, Layer = true, Check = new(NativeRollMode.Normal, 12),
+            Listeners = Enumerable.Range(1, limit).Select(i => Listener("ally" + i)).ToArray() };
+        Assert.Equal("layer-ineligible", NativeBardSinging.Start(source, primary.State!, command with
+            { Song = NativeBardSong.InspireCourage }, new Authority()).Status);
+        var layered = NativeBardSinging.Start(source, primary.State!, command, new Authority());
+        Assert.Equal("resolved", layered.Status);
+        Assert.Equal(1, layered.InitiationsCurrent);
+        var state = layered.State!;
+        Assert.Equal(NativeBardSong.InspireCourage, state.Active!.Song);
+        Assert.Equal(limit, state.Secondary!.RecipientScope!.Count);
+        var save = new NativeCountersongSave("ally1", "save", 30, true, true, true, 10);
+        Assert.Equal(18, NativeBardSinging.Countersong(source, state, save, 2, new Authority()));
+        Assert.Null(NativeBardSinging.Countersong(source, state, save with { RecipientId = "outsider" }, 2, new Authority()));
+        Assert.NotNull(NativeBardSinging.Courage(source, state, Listener("outsider"), 107, new Authority()));
+        var second = new NativeSongMaintenance("maintain2", 4, 112, 3, true, true, true,
+            command.Listeners, new(NativeRollMode.Normal, 10));
+        var both = new NativeSongMaintenance("maintain1", 4, 112, 3, true, true, true, [], SecondaryMaintenance: second);
+        var maintained = NativeBardSinging.Maintain(source, state, both, new Authority());
+        Assert.Equal("resolved", maintained.Status);
+        Assert.Equal(16, maintained.State!.Secondary!.PerformanceTotal);
+        Assert.Equal(5L, maintained.State.Revision);
+        var promoted = NativeBardSinging.End(source, maintained.State, new("end", 5, "start"), new Authority());
+        Assert.Null(promoted.State!.Secondary);
+        Assert.Equal(NativeBardSong.Countersong, promoted.State.Active!.Song);
+        Assert.Null(NativeBardSinging.Countersong(source, promoted.State, save with { RecipientId = "outsider" }, 3, new Authority()));
     }
 }

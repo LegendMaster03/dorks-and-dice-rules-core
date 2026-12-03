@@ -27,10 +27,10 @@ public sealed class NativeBardArtisticAdvancementTests
 
     private static NativeBardArtisticAdvancementState Step(NativeCatalogSnapshot catalog,
         NativeBardArtisticAdvancementState state, int level, int? training, bool? skill = null,
-        string? technique = null)
+        string? technique = null, string? specialization = null)
     {
         var result = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision,
-            level, training, skill, technique);
+            level, training, skill, technique, specialization);
         Assert.Equal("resolved", result.Status);
         return Assert.IsType<NativeBardArtisticAdvancementState>(result.State);
     }
@@ -89,12 +89,17 @@ public sealed class NativeBardArtisticAdvancementTests
         var state = NativeBardArtisticAdvancement.Initialize(catalog, "bard", Singing)!;
         state = Step(catalog, state, 1, null, false);
         state = Step(catalog, state, 2, null, true);
+        var preview = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, 3, null, true);
+        Assert.Equal("choice-required", preview.Status);
+        Assert.Equal(3, preview.SpecializationOptions!.Count);
         for (int level = 3; level <= 10; level++)
-            state = Step(catalog, state, level, null, true, level == 10 ? Suggestion : null);
+            state = Step(catalog, state, level, null, true, level == 10 ? Suggestion : null,
+                level == 3 ? NativeBardSingingSpecializations.ChantingId : null);
         var training = NativeBardArtisticAdvancement.ProjectTraining(catalog, state);
         Assert.Equal("resolved", training.Status);
         Assert.Empty(training.CompetencyGrants);
         Assert.Equal("skill.perform-sing", Assert.Single(training.SkillGrants).SkillId);
         Assert.Equal(Suggestion, Assert.Single(training.TechniqueIds));
+        Assert.Equal(NativeBardSingingSpecializations.ChantingId, training.SpecializationId);
     }
 }

@@ -88,7 +88,7 @@ public static class NativeBardSingingTechniques
         ArgumentNullException.ThrowIfNull(authority);
         if (!NativeBardSinging.Technique(source, InspireCompetenceId, 3) || state is null ||
             !NativeBardSinging.ValidState(source, state, state.Revision) ||
-            state.Active is not { Song: NativeBardSong.InspireCompetence, Focus: { } focus,
+            !NativeBardSinging.LayerEntitled(source, state) || NativeBardSinging.FindSong(state, NativeBardSong.InspireCompetence) is not { Focus: { } focus,
                 ExpiresAtSeconds: long expiry } active ||
             check is null || check.RecipientId == source.BardId || check.RecipientId != focus.RecipientId ||
             check.TaskId != focus.SubjectId || !Id(check.CheckEventId) ||
@@ -106,7 +106,8 @@ public static class NativeBardSingingTechniques
         ArgumentNullException.ThrowIfNull(authority);
         if (!NativeBardSinging.Technique(source, SuggestionId, 3)) return new("technique-unavailable");
         if (!NativeBardSinging.ValidState(source, state, command.ExpectedRevision)) return new("stale-or-invalid-state");
-        if (state.Active is not { Song: NativeBardSong.Fascinate } active) return new("fascination-required");
+        if (!NativeBardSinging.LayerEntitled(source, state) || NativeBardSinging.FindSong(state, NativeBardSong.Fascinate) is not { } active ||
+            NativeBardSinging.FindSong(state, NativeBardSong.Suggestion) is not null) return new("fascination-required");
         var l = command.Listener;
         if (!Id(command.EventId) || command.EventId == active.InitiationEventId ||
             !Id(command.SuggestionId) || !command.ActionAvailable || !command.CanSing ||
@@ -120,11 +121,11 @@ public static class NativeBardSingingTechniques
         if (!authority.AuthorizesSuggestion(source, state, command)) return new("unauthorized");
         // Resolving the extension ends the original maintained Fascinate
         // (including its other targets). No additional initiation is spent.
-        if (l.WillSaveSucceeded) return NativeBardSinging.Terminate(state);
+        if (l.WillSaveSucceeded) return NativeBardSinging.ReplaceSong(state, active, null);
         var next = new NativeMaintainedSong(active.InitiationEventId, NativeBardSong.Suggestion,
             command.GameTimeSeconds, command.GameTimeSeconds + 60, null, 1, null, [],
-            command.BardTurn, new(l.RecipientId, command.SuggestionId));
-        return new("resolved", state with { Revision = state.Revision + 1, Active = next }, EndedSong: active);
+            command.BardTurn, new(l.RecipientId, command.SuggestionId), active.WaivedMaintenanceActions, active.RecipientScope);
+        return NativeBardSinging.ReplaceSong(state, active, next);
     }
 
     public static NativeSongResult CompleteFreedom(NativeBardSingingSource source, NativeSingingState state,
@@ -134,7 +135,7 @@ public static class NativeBardSingingTechniques
         ArgumentNullException.ThrowIfNull(authority);
         if (!NativeBardSinging.Technique(source, SongOfFreedomId, 6)) return new("technique-unavailable");
         if (!NativeBardSinging.ValidState(source, state, command.ExpectedRevision)) return new("stale-or-invalid-state");
-        if (state.Active is not { Song: NativeBardSong.SongOfFreedom, Focus: { } focus,
+        if (!NativeBardSinging.LayerEntitled(source, state) || NativeBardSinging.FindSong(state, NativeBardSong.SongOfFreedom) is not { Focus: { } focus,
             ExpiresAtSeconds: long expiry } active) return new("freedom-required");
         if (command.GameTimeSeconds < expiry) return new("performance-incomplete");
         var l = command.Listener;
@@ -151,7 +152,7 @@ public static class NativeBardSingingTechniques
         // Successful or failed save consumes this source/effect/generation's
         // attempt. The effect owner ends exactly this occurrence on success,
         // not all fear/charm effects, and commits the receipt with termination.
-        return NativeBardSinging.Terminate(state) with
+        return NativeBardSinging.ReplaceSong(state, active, null) with
         {
             FreedomAttempt = new(source.BardId, focus.RecipientId, focus.SubjectId,
                 focus.LongRestEventId!, l.SaveEventId!, command.SaveSucceeded)
