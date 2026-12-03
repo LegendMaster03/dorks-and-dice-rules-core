@@ -41,13 +41,14 @@ public static class NativeReferenceEndpoints
                         fingerprint = snapshot.Fingerprint,
                         metadata = snapshot.Metadata,
                         capabilities = snapshot.RulesetId == "first-party-001"
-                            ? (object)new { read = true, write = false, originReferenceContractVersion = 1 }
+                            ? (object)new { read = true, write = false, originReferenceContractVersion = 1, classReferenceContractVersion = 1 }
                             : new { read = true, write = false }
                     }).ToArray()
             });
         });
 
         NativeOriginReferenceEndpoints.Map(group);
+        NativeClassReferenceEndpoints.Map(group);
 
         group.MapGet("/{rulesetId}/rules", (string rulesetId, HttpRequest request, NativeCatalogRegistry registry,
             NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy referenceAccess) =>

@@ -251,6 +251,214 @@ public sealed class NativePrivateReferenceApiTests
     }
 
     [Fact]
+    public async Task ClassReferenceCalculationsUseCurrentAuthorizedSnapshotWithoutCharacterAuthority()
+    {
+        await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()), foreign: true);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "RulesCore.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(root!.FullName, "data", "rulesets"), "first-party-001"));
+        host.App.Services.GetRequiredService<NativeCatalogRegistry>().GetStore("first-party-001").Publish(catalog);
+        const string prefix = "/api/private/rulesets/first-party-001/class-reference/";
+        string PathFor(string id, string inputs = "{}") => prefix + id + "?fingerprint=" +
+            Uri.EscapeDataString(catalog.Fingerprint) + "&inputs=" + Uri.EscapeDataString(inputs);
+        async Task<JsonElement> Read(string id, string inputs = "{}")
+        {
+            using var response = await host.Client.SendAsync(host.TicketRequest(PathFor(id, inputs)));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(catalog.Fingerprint, body.GetProperty("fingerprint").GetString());
+            Assert.Equal(id, body.GetProperty("ruleId").GetString());
+            Assert.Equal(1, body.GetProperty("contractVersion").GetInt32());
+            return body.GetProperty("preview");
+        }
+        var bard = await Read("class.bard", """{"charismaModifier":-2}""");
+        Assert.Equal("1", bard.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal(20, bard.GetProperty("tables")[0].GetProperty("rows").GetArrayLength());
+        var dieChart = bard.GetProperty("charts")[0];
+        Assert.Equal(20, dieChart.GetProperty("series")[0].GetProperty("points").GetArrayLength());
+        Assert.Equal(6, dieChart.GetProperty("series")[0].GetProperty("points")[0].GetProperty("y").GetInt32());
+        Assert.Equal(2, dieChart.GetProperty("series")[1].GetProperty("points")[0].GetProperty("x").GetInt32());
+        var cooking = await Read("artistic-expression.bard.cooking", """{"level":10,"charismaModifier":4}""");
+        Assert.Equal("4", cooking.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal("d10", cooking.GetProperty("facts")[1].GetProperty("value").GetString());
+        var flavors = cooking.GetProperty("groups")[0].GetProperty("cards").EnumerateArray().ToArray();
+        Assert.Equal(Enum.GetValues<RulesCore.Mechanics.NativeBardFlavor>().Length, flavors.Length);
+        var sweet = flavors.Single(card => card.GetProperty("title").GetString() == "Sweet");
+        Assert.Contains(sweet.GetProperty("facts").EnumerateArray(), fact =>
+            fact.GetProperty("label").GetString() == "Temporary hit points" &&
+            fact.GetProperty("value").GetString() == "5–14");
+        var sour = flavors.Single(card => card.GetProperty("title").GetString() == "Sour");
+        Assert.Contains(sour.GetProperty("facts").EnumerateArray(), fact => fact.GetProperty("value").GetString() == "d10");
+        var mixed = await Read("artistic-expression.bard.cooking",
+            """{"level":10,"charismaModifier":3,"fusion":true,"portion0":0,"portion1":1,"portion2":4}""");
+        var mixedCards = mixed.GetProperty("groups")[1].GetProperty("cards").EnumerateArray().ToArray();
+        Assert.Equal(3, mixedCards.Length);
+        Assert.Equal(new[] { "Bitter", "Salty", "Umami" }, mixedCards.Select(card =>
+            card.GetProperty("facts")[0].GetProperty("value").GetString()).ToArray());
+        var uniform = await Read("artistic-expression.bard.cooking",
+            """{"level":1,"charismaModifier":2,"fusion":true,"batchFlavor":3,"portion0":0}""");
+        Assert.All(uniform.GetProperty("groups")[1].GetProperty("cards").EnumerateArray(), card =>
+            Assert.Equal("Sweet", card.GetProperty("facts")[0].GetProperty("value").GetString()));
+        var singing = await Read("artistic-expression.bard.singing", """{"level":9}""");
+        Assert.Equal("9", singing.GetProperty("facts")[0].GetProperty("value").GetString());
+        var songs = singing.GetProperty("groups")[0].GetProperty("cards").EnumerateArray().ToArray();
+        var fascinate = songs.Single(card => card.GetProperty("title").GetString() == "Fascinate");
+        Assert.Contains(fascinate.GetProperty("facts").EnumerateArray(), fact =>
+            fact.GetProperty("label").GetString() == "Maximum rounds" && fact.GetProperty("value").GetString() == "9");
+        var painting = await Read("artistic-expression.bard.painting",
+            """{"level":10,"muralism":true,"reservedSquareFeet":25,"widthFeet":2,"heightFeet":3,"depthFeet":4}""");
+        Assert.Equal("150", painting.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal("125", painting.GetProperty("facts")[1].GetProperty("value").GetString());
+        Assert.Equal(125, painting.GetProperty("meters")[0].GetProperty("value").GetInt32());
+        Assert.Equal(150, painting.GetProperty("meters")[0].GetProperty("maximum").GetInt32());
+        var sizes = painting.GetProperty("sizeComparisons")[0].GetProperty("sizes").EnumerateArray().ToArray();
+        Assert.Equal(Enum.GetValues<RulesCore.Mechanics.NativePaintingSizePreset>().Length, sizes.Length);
+        Assert.Equal(2.5m, sizes[0].GetProperty("width").GetDecimal());
+        Assert.True(sizes[0].GetProperty("geometryEligible").GetBoolean());
+        Assert.Equal("12", painting.GetProperty("facts")[3].GetProperty("value").GetString());
+        var early = await Read("artistic-expression.bard.painting", """{"level":1,"muralism":true}""");
+        Assert.Equal("10", early.GetProperty("facts")[0].GetProperty("value").GetString());
+        Assert.Equal(JsonValueKind.Null, (await Read("class.warlock")).ValueKind);
+        var earlyFiend = await Read("patron.warlock.fiend", """{"level":7}""");
+        Assert.Contains(earlyFiend.GetProperty("facts").EnumerateArray(), fact =>
+            fact.GetProperty("label").GetString() == "Uses" &&
+            fact.GetProperty("value").GetString() == "Not yet available");
+        var fiend = await Read("patron.warlock.fiend", """{"level":13}""");
+        Assert.Contains(fiend.GetProperty("facts").EnumerateArray(), fact =>
+            fact.GetProperty("label").GetString() == "Fire damage per qualifying hit" &&
+            fact.GetProperty("value").GetString() == "2d6");
+        var blade = await Read("pact.warlock.blade", """{"level":5}""");
+        Assert.Contains(blade.GetProperty("facts").EnumerateArray(), fact =>
+            fact.GetProperty("label").GetString() == "Attacks" && fact.GetProperty("value").GetString() == "2");
+        var earlyTome = await Read("pact.warlock.tome", """{"level":4}""");
+        Assert.All(earlyTome.GetProperty("groups")[0].GetProperty("cards").EnumerateArray(), card =>
+            Assert.Contains(card.GetProperty("facts").EnumerateArray(), fact =>
+                fact.GetProperty("label").GetString() == "Independent uses" &&
+                fact.GetProperty("value").GetString() == "Not yet available"));
+        var tome = await Read("pact.warlock.tome", """{"level":5}""");
+        Assert.Equal(3, tome.GetProperty("groups")[0].GetProperty("cards").GetArrayLength());
+        var talisman = await Read("pact.warlock.talisman", """{"level":13}""");
+        Assert.Equal("5", talisman.GetProperty("facts")[0].GetProperty("value").GetString());
+        var protection = await Read("invocation.protection-of-the-talisman", """{"level":6}""");
+        Assert.Equal("Not yet available", protection.GetProperty("facts")[0].GetProperty("value").GetString());
+        var bond = await Read("invocation.bond-of-the-talisman", """{"level":12}""");
+        Assert.Equal("4", bond.GetProperty("facts")[0].GetProperty("value").GetString());
+        // The newly published specialization records and linked feature IDs
+        // are independently resolvable without adding a preview implementation.
+        foreach (var (expressionId, specializationIds) in new[]
+        {
+            ("artistic-expression.bard.painting", new[] { "quadratura", "cubism", "futurism", "thinner" }),
+            ("artistic-expression.bard.singing", new[] { "chanting", "throat-singing", "a-cappella" })
+        })
+        {
+            async Task<JsonElement> Rule(string id)
+            {
+                using var response = await host.Client.SendAsync(host.TicketRequest(
+                    "/api/private/rulesets/first-party-001/rules/" + id));
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var envelope = await response.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Equal(catalog.Fingerprint, envelope.GetProperty("fingerprint").GetString());
+                return envelope.GetProperty("rule").GetProperty("definition");
+            }
+            var expression = await Rule(expressionId);
+            foreach (var suffix in specializationIds)
+            {
+                var id = "artistic-specialization.bard." + suffix;
+                Assert.Contains(expression.GetProperty("specializationIds").EnumerateArray(), value => value.GetString() == id);
+                var specialization = await Rule(id);
+                Assert.Equal(expressionId, specialization.GetProperty("parentExpression").GetString());
+                var improvement = specialization.GetProperty("progression").EnumerateArray()
+                    .Single(row => row.GetProperty("bardLevel").GetInt32() == 6);
+                foreach (var reference in improvement.GetProperty("featureIds").EnumerateArray())
+                {
+                    var feature = await Rule(reference.GetString()!);
+                    Assert.Equal(id, feature.GetProperty("parentSpecialization").GetString());
+                    Assert.Equal(6, feature.GetProperty("minimumBardLevel").GetInt32());
+                }
+            }
+        }
+        foreach (var invalid in new[] { """{"level":21}""", """{"level":2,"level":3}""",
+                     """{"level":"2"}""", """{"characterId":"x"}""", """{"widthFeet":0}""" })
+        {
+            using var bad = await host.Client.SendAsync(host.TicketRequest(PathFor("artistic-expression.bard.painting", invalid)));
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        }
+        using var stale = await host.Client.SendAsync(host.TicketRequest(prefix + "class.bard?fingerprint=stale"));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var unknown = await host.Client.SendAsync(host.TicketRequest(PathFor("class.missing")));
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        using var foreign = await host.Client.SendAsync(host.TicketRequest(
+            "/api/private/rulesets/dnd-5e/class-reference/class.bard?fingerprint=" + catalog.Fingerprint));
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        using var unauthenticated = await host.Client.GetAsync(PathFor("class.bard"));
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
+    [Fact]
+    public async Task AuthoredClassReferenceFollowsRealCatalogPublicationWithoutChangingHostCode()
+    {
+        await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()));
+        var directory = Path.Combine(host.Root, "first-party-001", "native");
+        var classPath = Path.Combine(directory, "fixture-class.json");
+        var pactPath = Path.Combine(directory, "fixture-option.json");
+        void Write(int first, int second, string name)
+        {
+            File.WriteAllText(classPath, JsonSerializer.Serialize(new
+            {
+                id = "class.fixture", name = "Fixture class", kind = "class",
+                definition = new { progression = new[] {
+                    new { level = 1, proficiencyBonus = first }, new { level = 2, proficiencyBonus = second } } }
+            }));
+            File.WriteAllText(pactPath, JsonSerializer.Serialize(new
+            {
+                id = "pact.fixture", name, kind = "pact", parentClass = "class.fixture",
+                referenceMechanics = new { title = name, resource = new { progressionField = "proficiencyBonus", recovery = "Long Rest" } }
+            }));
+        }
+        NativeCatalogSnapshot Publish()
+        {
+            var snapshot = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(host.Root, "first-party-001"));
+            host.App.Services.GetRequiredService<NativeCatalogRegistry>().GetStore("first-party-001").Publish(snapshot);
+            return snapshot;
+        }
+        string PathFor(string fingerprint) => "/api/private/rulesets/first-party-001/class-reference/pact.fixture?fingerprint=" +
+            Uri.EscapeDataString(fingerprint) + "&inputs=" + Uri.EscapeDataString("""{"level":2}""");
+        async Task<JsonElement> Read(NativeCatalogSnapshot snapshot)
+        {
+            using var response = await host.Client.SendAsync(host.TicketRequest(PathFor(snapshot.Fingerprint)));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("preview");
+        }
+        Write(2, 3, "Initial fixture");
+        var original = Publish();
+        var initial = await Read(original);
+        Assert.Equal("Initial fixture", initial.GetProperty("title").GetString());
+        Assert.Equal("3", initial.GetProperty("facts")[0].GetProperty("value").GetString());
+        Write(7, 9, "Revised fixture");
+        var revised = Publish();
+        Assert.NotEqual(original.Fingerprint, revised.Fingerprint);
+        using var stale = await host.Client.SendAsync(host.TicketRequest(PathFor(original.Fingerprint)));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var updated = await Read(revised);
+        Assert.Equal("Revised fixture", updated.GetProperty("title").GetString());
+        Assert.Equal("9", updated.GetProperty("facts")[0].GetProperty("value").GetString());
+        // Malformed nested reference rows must fail closed, not raise an
+        // unhandled JSON property-access exception in the request pipeline.
+        File.WriteAllText(pactPath, """{"id":"pact.fixture","name":"Invalid fixture","kind":"pact","parentClass":"class.fixture","referenceMechanics":{"title":"Invalid","progression":[5],"columns":["Level","Amount"]}}""");
+        var malformed = Publish();
+        using var invalid = await host.Client.SendAsync(host.TicketRequest(PathFor(malformed.Fingerprint)));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        File.Delete(pactPath);
+        var removed = Publish();
+        using var absent = await host.Client.SendAsync(host.TicketRequest(PathFor(removed.Fingerprint)));
+        Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
+    }
+
+    [Fact]
     public async Task OriginReferenceFamiliesFailRatherThanTruncate()
     {
         await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()));

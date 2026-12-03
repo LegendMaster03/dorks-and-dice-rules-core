@@ -1,6 +1,10 @@
 namespace RulesCore.Mechanics;
 
 public enum NativeBardSong { InspireCourage, Countersong, Fascinate, InspireCompetence, Suggestion, SongOfFreedom, Resonance }
+/// <summary>Deterministic foundational performance parameters, not a song initiation.</summary>
+public sealed record NativeBardSongProfile(decimal RangeFeet, int? MaximumSeconds, int? MaximumRounds,
+    bool RequiresMaintenanceAction, bool RequiresPerformanceCheck, int? MaximumTargets = null,
+    int? AttackBonus = null, int? WeaponDamageBonus = null, int? FearCharmSaveBonus = null);
 public sealed record NativeBardSingingSource(string BardId, int BardLevel, NativeBardCharacterProjection Binding);
 public sealed record NativeSingingCheck(NativeRollMode Mode, int First, int? Second = null, int SituationalModifier = 0);
 
@@ -135,8 +139,23 @@ public static class NativeBardSinging
             l.DistanceFeet >= 0 && (l.ReattemptBlockedUntilSeconds is null or >= 0)) &&
         listeners.Select(l => l.RecipientId).Distinct(StringComparer.Ordinal).Count() == listeners.Count;
 
-    private static bool FascinationEligible(NativeSongListener l) =>
-        l.Hears && l.Attends && l.DistanceFeet <= 90 && !l.ImmediateDanger && !l.HostileAct;
+    public static NativeBardSongProfile? FoundationalProfile(NativeBardSong song, int bardLevel)
+    {
+        if (bardLevel is < 1 or > 20) return null;
+        return song switch
+        {
+            NativeBardSong.InspireCourage => new(30, 60, null, false, false,
+                AttackBonus: 1, WeaponDamageBonus: 1, FearCharmSaveBonus: 2),
+            NativeBardSong.Countersong => new(30, null, 10, true, true),
+            NativeBardSong.Fascinate => new(90, null, bardLevel, true, false,
+                MaximumTargets: bardLevel >= 4 ? 2 : 1),
+            _ => null
+        };
+    }
+
+    private static bool FascinationEligible(NativeSongListener l, int bardLevel) =>
+        l.Hears && l.Attends && l.DistanceFeet <= FoundationalProfile(NativeBardSong.Fascinate, bardLevel)!.RangeFeet &&
+        !l.ImmediateDanger && !l.HostileAct;
 
     // Resolve the actual native Skill modifier exactly once. The authority
     // verifies roll mode, dice and independently applicable situational bonus.
@@ -151,8 +170,9 @@ public static class NativeBardSinging
         return total is >= int.MinValue and <= int.MaxValue ? (int)total : null;
     }
 
-    internal static bool RequiresAction(NativeBardSong song) => song is NativeBardSong.Countersong or
-        NativeBardSong.Fascinate or NativeBardSong.InspireCompetence or NativeBardSong.Resonance;
+    internal static bool RequiresAction(NativeBardSong song) =>
+        FoundationalProfile(song, 1)?.RequiresMaintenanceAction ??
+        (song is NativeBardSong.InspireCompetence or NativeBardSong.Resonance);
 
     public static NativeSongResult Start(NativeBardSingingSource source, NativeSingingState state,
         NativeSongStart command, INativeBardSingingAuthority authority)
@@ -171,7 +191,8 @@ public static class NativeBardSinging
                 RequiresAction(primary.Song) && primary.LastMaintainedTurn != command.BardTurn ||
                 !Listeners(command.Listeners) || command.Listeners.Count < 1 ||
                 command.Listeners.Count > NativeBardSingingSpecializations.LayerRecipientLimit(source) ||
-                command.Listeners.Any(l => !l.Hears || l.DistanceFeet > (command.Song == NativeBardSong.Fascinate ? 90 : 30)))
+                command.Listeners.Any(l => !l.Hears || l.DistanceFeet >
+                    (FoundationalProfile(command.Song, source.BardLevel)?.RangeFeet ?? 30)))
                 return new("layer-ineligible");
             if (!authority.AuthorizesLayer(source, state, command)) return new("unauthorized");
             var next = StartSingle(source, state with { Active = null }, command with { Layer = false }, authority, state, command);
@@ -229,9 +250,9 @@ public static class NativeBardSinging
         {
             // Approved early progression is 1 at levels 1–3 and 2 at 4–6.
             // Retain that initial target ceiling pending advanced balance.
-            int limit = source.BardLevel >= 4 ? 2 : 1;
+            int limit = FoundationalProfile(command.Song, source.BardLevel)!.MaximumTargets!.Value;
             if (command.Listeners.Count < 1 || command.Listeners.Count > limit ||
-                command.Listeners.Any(l => l.RecipientId == source.BardId || !FascinationEligible(l) ||
+                command.Listeners.Any(l => l.RecipientId == source.BardId || !FascinationEligible(l, source.BardLevel) ||
                     !Id(l.SaveEventId) || l.ReattemptBlockedUntilSeconds > command.GameTimeSeconds) ||
                 command.Listeners.Select(l => l.SaveEventId).Distinct(StringComparer.Ordinal).Count() != command.Listeners.Count)
                 return new("fascinate-target-ineligible");
@@ -245,16 +266,18 @@ public static class NativeBardSinging
         if (!authority.AuthorizesStart(source, authorityState, authorityCommand)) return new("unauthorized");
         var spent = NativeResourceResolution.Spend(pool, pool.Current!.Value, 1);
         if (spent.Status != "resolved") return new(spent.Status);
+        var profile = FoundationalProfile(command.Song, source.BardLevel);
         var active = command.Song == NativeBardSong.Fascinate && recipients.Count == 0 ? null :
             new NativeMaintainedSong(command.EventId, command.Song, command.GameTimeSeconds,
-                command.Song switch
-                {
-                    NativeBardSong.InspireCourage or NativeBardSong.SongOfFreedom => command.GameTimeSeconds + 60,
-                    NativeBardSong.InspireCompetence => command.GameTimeSeconds + 120,
-                    _ => null
-                },
-                command.Song == NativeBardSong.Resonance ? 3 : command.Song == NativeBardSong.Countersong ? 10 :
-                    command.Song == NativeBardSong.Fascinate ? source.BardLevel : null,
+                profile?.MaximumSeconds is int seconds ? command.GameTimeSeconds + seconds :
+                    command.Song switch
+                    {
+                        NativeBardSong.SongOfFreedom => command.GameTimeSeconds + 60,
+                        NativeBardSong.InspireCompetence => command.GameTimeSeconds + 120,
+                        _ => null
+                    },
+                command.Song == NativeBardSong.Resonance
+                    ? NativeBardSingingSpecializations.ResonanceMaximumRounds : profile?.MaximumRounds,
                 1, performance, recipients.AsReadOnly(), command.BardTurn, command.Focus);
         return new("resolved", state with { Revision = state.Revision + 1, Active = active },
             spent.Current, state.Active, restrictions.AsReadOnly(), ResonanceDamage: damage);
@@ -331,7 +354,7 @@ public static class NativeBardSinging
         if (damage is null) return new("resonance-unresolved");
         var recipients = active.Song == NativeBardSong.Fascinate
             ? active.FascinatedRecipients.Where(id => command.Listeners.Any(l =>
-                l.RecipientId == id && FascinationEligible(l))).ToArray()
+                l.RecipientId == id && FascinationEligible(l, source.BardLevel))).ToArray()
             : Array.Empty<string>();
         if (active.Song == NativeBardSong.Fascinate && recipients.Length == 0) return Terminate(state);
         return new("resolved", state with { Revision = state.Revision + 1, Active = active with
@@ -375,10 +398,12 @@ public static class NativeBardSinging
             !LayerEntitled(source, state) || FindSong(state, NativeBardSong.InspireCourage) is not { ExpiresAtSeconds: long expiry } active ||
             gameTimeSeconds < active.StartedAtSeconds || gameTimeSeconds >= expiry ||
             listener is null || !Id(listener.RecipientId) || !AllowsRecipient(active, listener.RecipientId) || !listener.Hears || !listener.Willing ||
-            listener.DistanceFeet is < 0 or > 30 ||
+            listener.DistanceFeet < 0 || listener.DistanceFeet > FoundationalProfile(NativeBardSong.InspireCourage, source.BardLevel)!.RangeFeet ||
             !authority.AuthorizesCourage(source, state, listener, gameTimeSeconds)) return null;
         // Fixed initial test magnitudes. Advanced historical scaling is not approved.
-        return new(active.InitiationEventId, listener.RecipientId, 1, 1, 2);
+        var profile = FoundationalProfile(NativeBardSong.InspireCourage, source.BardLevel)!;
+        return new(active.InitiationEventId, listener.RecipientId, profile.AttackBonus!.Value,
+            profile.WeaponDamageBonus!.Value, profile.FearCharmSaveBonus!.Value);
     }
 
     public static int? Countersong(NativeBardSingingSource source, NativeSingingState state,
@@ -387,7 +412,8 @@ public static class NativeBardSinging
         if (!Source(source) || state is null || !ValidState(source, state, state.Revision) ||
             !LayerEntitled(source, state) || FindSong(state, NativeBardSong.Countersong) is not { PerformanceTotal: int total } active ||
             bardTurn != active.LastMaintainedTurn || save is null || !Id(save.RecipientId) ||
-            !Id(save.SaveEventId) || !AllowsRecipient(active, save.RecipientId) || save.DistanceFeet is < 0 or > 30 || !save.Hears ||
+            !Id(save.SaveEventId) || !AllowsRecipient(active, save.RecipientId) || save.DistanceFeet < 0 ||
+            save.DistanceFeet > FoundationalProfile(NativeBardSong.Countersong, source.BardLevel)!.RangeFeet || !save.Hears ||
             !save.QualifyingSonicOrLanguageDependentSupernaturalEffect || !save.ComparableSaveScale ||
             save.ExistingEffect && !save.EffectPermitsNewSave ||
             !authority.AuthorizesCountersong(source, state, save, bardTurn)) return null;

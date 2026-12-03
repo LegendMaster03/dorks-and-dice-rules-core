@@ -54,6 +54,13 @@ public sealed record NativeBardCulinaryEffect(string EventId, string CreatorId, 
     bool AdvantageOnWisdomSaves = false, bool CharmImmunity = false,
     int? AcidDieFaces = null, int? TemporaryHitPoints = null, int? ArmorClassBonus = null);
 
+/// <summary>Pure flavor magnitudes shared by consumption and hypothetical reference reads.
+/// </summary>
+public sealed record NativeBardFlavorEffect(string Duration, int? PoisonResistancePercent = null,
+    bool AdvantageAgainstPoisoned = false, bool AdvantageOnWisdomSaves = false,
+    bool CharmImmunity = false, int? AcidDieFaces = null, int? TemporaryHitPoints = null,
+    int? ArmorClassBonus = null);
+
 public sealed record NativeBardRefreshmentConsumeResult(string Status,
     NativeBardCulinaryEffect? Effect = null, long? NextRevision = null,
     IReadOnlyList<NativeMealPortionRange>? Remaining = null, string? Reason = null);
@@ -198,6 +205,29 @@ public static class NativeBardCulinary
             Array.AsReadOnly(deliveries.ToArray()), selected.Remaining);
     }
 
+    // Resolve magnitudes only. This is not an effect grant or consumption authorization.
+    public static NativeBardFlavorEffect? EvaluateFlavor(NativeBardFlavor flavor, int dieFaces,
+        int charismaModifier, int? sweetRoll = null)
+    {
+        if (!Enum.IsDefined(flavor) || dieFaces is not (6 or 8 or 10 or 12) ||
+            charismaModifier is < -100 or > 100) return null;
+        int? temporary = null;
+        if (flavor == NativeBardFlavor.Sweet)
+        {
+            if (sweetRoll is not int roll || roll < 1 || roll > dieFaces) return null;
+            temporary = Math.Max(0, roll + charismaModifier);
+        }
+        else if (sweetRoll is not null) return null;
+        return new(flavor == NativeBardFlavor.Sweet ? "one-hour-or-depletion-or-replacement" : "end-of-recipient-next-turn",
+            PoisonResistancePercent: flavor == NativeBardFlavor.Bitter ? 50 : null,
+            AdvantageAgainstPoisoned: flavor == NativeBardFlavor.Bitter,
+            AdvantageOnWisdomSaves: flavor == NativeBardFlavor.Salty,
+            CharmImmunity: flavor == NativeBardFlavor.Salty,
+            AcidDieFaces: flavor == NativeBardFlavor.Sour ? dieFaces : null,
+            TemporaryHitPoints: temporary,
+            ArmorClassBonus: flavor == NativeBardFlavor.Umami ? 2 : null);
+    }
+
     public static NativeBardRefreshmentConsumeResult Consume(NativeBardRefreshmentConsumption context,
         NativeBardRefreshmentConsumeCommand command, INativeBardCulinaryAuthority authority)
     {
@@ -215,27 +245,19 @@ public static class NativeBardCulinary
         var selected = NativeMealPortions.Select(context.Product, context.Available,
             [new(context.Product.ProductId, context.Product.Definition, command.PortionIndex, 1)]);
         if (flavor is null || selected is null) return Fail("portion-unavailable", "The exact flavored portion is unavailable.");
-        int? temp = null;
-        if (flavor == NativeBardFlavor.Sweet)
-        {
-            if (command.SweetRoll is not int roll || roll < 1 || roll > context.Infusion.DieFaces)
-                return Fail("invalid-roll", "Sweet requires one valid Inspiration-size die roll.");
-            temp = Math.Max(0, roll + context.Infusion.CharismaModifier);
-        }
-        else if (command.SweetRoll is not null) return Fail("invalid-roll", "Only Sweet rolls at consumption.");
+        var magnitudes = EvaluateFlavor(flavor.Value, context.Infusion.DieFaces,
+            context.Infusion.CharismaModifier, command.SweetRoll);
+        if (magnitudes is null)
+            return Fail("invalid-roll", flavor == NativeBardFlavor.Sweet
+                ? "Sweet requires one valid Inspiration-size die roll." : "Only Sweet rolls at consumption.");
         if (!authority.AuthorizesConsumption(context, command))
             return Fail("unauthorized", "The exact consumption, action, recipient and portion evidence were not verified.");
 
         var effect = new NativeBardCulinaryEffect(command.EventId, context.Infusion.CreatorId,
             context.RecipientId, flavor.Value, "bard-refreshment:" + flavor.Value.ToString().ToLowerInvariant(),
-            flavor == NativeBardFlavor.Sweet ? "one-hour-or-depletion-or-replacement" : "end-of-recipient-next-turn",
-            PoisonResistancePercent: flavor == NativeBardFlavor.Bitter ? 50 : null,
-            AdvantageAgainstPoisoned: flavor == NativeBardFlavor.Bitter,
-            AdvantageOnWisdomSaves: flavor == NativeBardFlavor.Salty,
-            CharmImmunity: flavor == NativeBardFlavor.Salty,
-            AcidDieFaces: flavor == NativeBardFlavor.Sour ? context.Infusion.DieFaces : null,
-            TemporaryHitPoints: temp,
-            ArmorClassBonus: flavor == NativeBardFlavor.Umami ? 2 : null);
+            magnitudes.Duration, magnitudes.PoisonResistancePercent, magnitudes.AdvantageAgainstPoisoned,
+            magnitudes.AdvantageOnWisdomSaves, magnitudes.CharmImmunity, magnitudes.AcidDieFaces,
+            magnitudes.TemporaryHitPoints, magnitudes.ArmorClassBonus);
         return new("resolved", effect, context.Revision + 1, selected.Remaining);
     }
 
