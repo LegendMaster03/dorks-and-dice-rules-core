@@ -82,6 +82,8 @@ public static class NativeBardPainting
     internal static bool Technique(NativeBardPaintingSource source, string id) =>
         Source(source) && source.BardLevel >= 3 &&
         source.Binding.TechniqueIds.Contains(id, StringComparer.Ordinal);
+    internal static bool Specialization(NativeBardPaintingSource source, string id) =>
+        Source(source) && source.BardLevel >= 3 && source.Binding.SpecializationId == id;
     private static bool Muralism(NativeBardPaintingSource source) => Technique(source, MuralismId);
 
     public static NativePaintingDimensions? Preset(NativePaintingSizePreset preset)
@@ -201,7 +203,7 @@ public static class NativeBardPainting
             return new(capacity?.Status ?? "geometry-unresolved");
         if (area != artwork.ChargedSquareFeet) return new("artwork-geometry-mismatch");
         if (command.AnimateAtActivation &&
-            (!command.EligiblePhysicalAnimation || !Technique(source, NativeBardPaintingTechniques.FuturismId)))
+            (!command.EligiblePhysicalAnimation || !Specialization(source, NativeBardPaintingTechniques.FuturismId)))
             return new("animation-ineligible");
         if (!authority.AuthorizesActivation(source, canvas, command)) return new("unauthorized");
         var added = Add(canvas, new(command.ManifestationId, source.BardId, artwork.ArtworkId,

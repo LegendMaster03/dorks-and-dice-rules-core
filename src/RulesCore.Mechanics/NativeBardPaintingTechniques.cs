@@ -53,9 +53,9 @@ public interface INativeBardPaintingTechniqueAuthority
 
 public static class NativeBardPaintingTechniques
 {
-    public const string QuadraturaId = "artistic-technique.bard.quadratura";
-    public const string CubismId = "artistic-technique.bard.cubism";
-    public const string FuturismId = "artistic-technique.bard.futurism";
+    public const string QuadraturaId = "artistic-specialization.bard.quadratura";
+    public const string CubismId = "artistic-specialization.bard.cubism";
+    public const string FuturismId = "artistic-specialization.bard.futurism";
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
 
     internal static bool ValidAlteration(NativePaintingAlteration? a) =>
@@ -66,7 +66,7 @@ public static class NativeBardPaintingTechniques
             a.NonLoadBearingSurface && a.OriginalDimensions == a.ResultDimensions);
 
     private static bool Eligible(NativeBardPaintingSource source, NativePaintingAlteration? a) =>
-        ValidAlteration(a) && NativeBardPainting.Technique(source,
+        ValidAlteration(a) && NativeBardPainting.Specialization(source,
             a!.Kind == NativePaintingAlterationKind.Quadratura ? QuadraturaId : CubismId);
 
     private static (string Status, int? Area, int? Total) Cost(NativeBardPaintingSource source,
@@ -170,7 +170,7 @@ public static class NativeBardPaintingTechniques
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(authority);
-        if (!NativeBardPainting.Technique(source, FuturismId)) return new("technique-unavailable");
+        if (!NativeBardPainting.Specialization(source, FuturismId)) return new("specialization-unavailable");
         if (NativeBardPainting.Reserved(canvas, source.BardId) is null) return new("canvas-unresolved");
         if (command.ExpectedRevision != canvas.Revision) return new("stale-revision");
         if (!Id(command.EventId) || !Id(command.ManifestationId) || !command.ActionAvailable ||
@@ -190,7 +190,7 @@ public static class NativeBardPaintingTechniques
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(authority);
-        if (!NativeBardPainting.Technique(source, FuturismId)) return new("technique-unavailable");
+        if (!NativeBardPainting.Specialization(source, FuturismId)) return new("specialization-unavailable");
         if (NativeBardPainting.Reserved(canvas, source.BardId) is null) return new("canvas-unresolved");
         if (command.ExpectedRevision != canvas.Revision) return new("stale-revision");
         if (!Id(command.EventId) || !Id(command.ManifestationId) ||

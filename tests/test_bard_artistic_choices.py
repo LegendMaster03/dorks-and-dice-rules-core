@@ -17,6 +17,13 @@ class BardArtisticChoicesTests(unittest.TestCase):
         self.assertFalse(rule["advancedTechniqueCatalogComplete"])
         expressions = {r["id"]: r for r in rows if r["kind"] == "artistic-expression"}
         self.assertEqual(set(rule["expressionIds"]), set(expressions))
+        painting = expressions["artistic-expression.bard.painting"]
+        self.assertEqual(painting["specializationSelectionLevel"], 3)
+        self.assertEqual(set(painting["specializationIds"]), {"artistic-specialization.bard." + s for s in ("quadratura", "cubism", "futurism")})
+        for spec in painting["specializationIds"]:
+            self.assertEqual(indexed[spec]["kind"], "artistic-specialization")
+            self.assertEqual(indexed[spec]["parentExpression"], painting["id"])
+        self.assertEqual({r["name"] for r in rows if r["kind"] == "artistic-technique" and r["parentExpression"] == painting["id"]}, {"Alla Prima", "Muralism"})
         for technique in (r for r in rows if r["kind"] == "artistic-technique"):
             expression = expressions[technique["parentExpression"]]
             self.assertEqual(technique["prerequisite"]["id"], expression["training"]["id"])

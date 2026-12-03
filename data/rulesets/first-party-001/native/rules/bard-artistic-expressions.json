@@ -4,7 +4,7 @@
     "kind": "rule",
     "name": "Bard Artistic Expressions",
     "rulesStatus": "selected-for-playtest; independent implementation",
-    "description": "One Expression at Bard level 1; elective Artistic Techniques at 3, 6, 10, 14 and 18. Where all currently authored Techniques are already acquired, record the exhausted milestone without a new grant; no duplicate or cross-Expression selection. Conventional casting uses the earned Expression's source-scoped Casting Method.",
+    "description": "One Expression at Bard level 1; one Expression-scoped Artistic Specialization where enabled, separately from elective Artistic Techniques at 3, 6, 10, 14 and 18. Where all currently authored Techniques are already acquired, record the exhausted milestone without a new grant; no duplicate or cross-Expression selection. Conventional casting uses the earned Expression's source-scoped Casting Method.",
     "classId": "class.bard",
     "expressionIds": [
       "artistic-expression.bard.cooking",
@@ -20,7 +20,9 @@
       18
     ],
     "advancedTechniqueCatalogComplete": false,
-    "exhaustedTechniquePolicy": "record-no-new-grant"
+    "exhaustedTechniquePolicy": "record-no-new-grant",
+    "specializationSelectionMode": "single-per-expression",
+    "specializationCatalogComplete": false
   },
   {
     "id": "artistic-expression.bard.cooking",
@@ -75,7 +77,13 @@
       "methods": [
         "material"
       ]
-    }
+    },
+    "specializationStatus": "mechanics-pending",
+    "specializationIds": [
+      "artistic-specialization.bard.slow-cooking",
+      "artistic-specialization.bard.fast-food",
+      "artistic-specialization.bard.patisserie"
+    ]
   },
   {
     "id": "artistic-expression.bard.painting",
@@ -130,7 +138,14 @@
       "methods": [
         "inscribed"
       ]
-    }
+    },
+    "specializationSelectionLevel": 3,
+    "specializationIds": [
+      "artistic-specialization.bard.quadratura",
+      "artistic-specialization.bard.cubism",
+      "artistic-specialization.bard.futurism"
+    ],
+    "specializationStatus": "selected-for-playtest"
   },
   {
     "id": "artistic-expression.bard.singing",
@@ -203,7 +218,9 @@
       "methods": [
         "vocal"
       ]
-    }
+    },
+    "specializationStatus": "design-pending",
+    "specializationIds": []
   },
   {
     "id": "artistic-technique.bard.fusion-cuisine",
@@ -270,8 +287,8 @@
     ]
   },
   {
-    "id": "artistic-technique.bard.quadratura",
-    "kind": "artistic-technique",
+    "id": "artistic-specialization.bard.quadratura",
+    "kind": "artistic-specialization",
     "name": "Quadratura",
     "parentExpression": "artistic-expression.bard.painting",
     "minimumBardLevel": 3,
@@ -310,11 +327,17 @@
         "description": "Restore the original geometry only when authorized.",
         "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
       }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Temporarily alter an eligible inanimate non-load-bearing architectural surface, subject to area reservation and restoration rules."
+      }
     ]
   },
   {
-    "id": "artistic-technique.bard.cubism",
-    "kind": "artistic-technique",
+    "id": "artistic-specialization.bard.cubism",
+    "kind": "artistic-specialization",
     "name": "Cubism",
     "parentExpression": "artistic-expression.bard.painting",
     "minimumBardLevel": 3,
@@ -353,11 +376,17 @@
         "description": "Restore the original form without duplicating or repairing material.",
         "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
       }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Temporarily recompose a genuine ordinary nonmagical inanimate object while preserving identity and material; reserve the greater original or resulting geometry cost."
+      }
     ]
   },
   {
-    "id": "artistic-technique.bard.futurism",
-    "kind": "artistic-technique",
+    "id": "artistic-specialization.bard.futurism",
+    "kind": "artistic-specialization",
     "name": "Futurism",
     "parentExpression": "artistic-expression.bard.painting",
     "minimumBardLevel": 3,
@@ -386,6 +415,12 @@
         "limitedUse": false,
         "description": "Direct the active subject within 30 feet.",
         "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
+      }
+    ],
+    "progression": [
+      {
+        "bardLevel": 3,
+        "description": "Direct eligible animated painted subjects; one active physical subject, 30-foot command range and movement up to 30 feet with an action, plus one simple nonoffensive interaction."
       }
     ]
   },
@@ -499,5 +534,35 @@
         "unresolvedReason": "Native mechanical plan is implemented; the owning gameplay interface must authorize and commit the actual event."
       }
     ]
+  },
+  {
+    "id": "artistic-specialization.bard.slow-cooking",
+    "kind": "artistic-specialization",
+    "name": "Slow Cooking",
+    "parentExpression": "artistic-expression.bard.cooking",
+    "description": "Defensive culinary specialization; native armor and durability benefits pending reconciliation.",
+    "rulesStatus": "design-pending",
+    "selectable": false,
+    "progression": []
+  },
+  {
+    "id": "artistic-specialization.bard.fast-food",
+    "kind": "artistic-specialization",
+    "name": "Fast Food",
+    "parentExpression": "artistic-expression.bard.cooking",
+    "description": "Offensive culinary specialization; native martial and attack progression pending reconciliation.",
+    "rulesStatus": "design-pending",
+    "selectable": false,
+    "progression": []
+  },
+  {
+    "id": "artistic-specialization.bard.patisserie",
+    "kind": "artistic-specialization",
+    "name": "Patisserie",
+    "parentExpression": "artistic-expression.bard.cooking",
+    "description": "Spellcasting culinary specialization; native access and recovery benefits pending reconciliation.",
+    "rulesStatus": "design-pending",
+    "selectable": false,
+    "progression": []
   }
 ]

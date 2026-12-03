@@ -1,0 +1,7 @@
+# Artistic Specializations — structural correction
+
+Owner-approved distinction: Expression is the subclass-like medium; Specialization is a subordinate progression path; Technique is an elective trait. The existing Technique milestones remain unchanged. A specialization selection is separate and exclusive, stored in the actual acquisition receipt and verified by replay. Existing Painting foundations are unchanged: Quadratura, Cubism and Futurism become distinct Specializations, with their current level 3 capabilities retained. Alla Prima and Muralism remain Expression-wide Techniques. No new rank or resource is introduced.
+
+Painting's level 3 selection retains the original eligibility threshold provisionally. Later specialization features and overall balance are not approved or authored. Cooking has three cataloged, nonselectable design entries (Slow Cooking, Fast Food, Patisserie); their mechanics and selection milestone require reconciliation before authorization. Singing's specialization design is pending.
+
+Existing saved Painting receipts that selected former techniques need explicit migration and an authorized specialization choice. Do not silently choose a specialization, discard a grant, or manufacture a replacement Technique. This branch changes the catalog and native acquisition/projection contracts; do not merge/deploy without validating consumer workflow and migration. The consumer must submit specializationId separately and render specializationOptions independently. No public bypass of the existing receipt authority is introduced.

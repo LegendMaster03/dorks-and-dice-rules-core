@@ -87,7 +87,7 @@ public sealed class NativeBardCharacterBindingTests
 
     [Theory]
     [InlineData(Cooking, Fusion, "artistic-technique.bard.chef-de-cuisine")]
-    [InlineData("artistic-expression.bard.painting", "artistic-technique.bard.quadratura", "artistic-technique.bard.futurism")]
+    [InlineData("artistic-expression.bard.painting", "artistic-technique.bard.alla-prima", "artistic-technique.bard.muralism")]
     [InlineData(Singing, Suggestion, "artistic-technique.bard.song-of-freedom")]
     public void AllExpressionsPlanAndRestoreTwentyActualAcquisitions(string expression, string first, string second) =>
         WithPublishedCatalog(catalog =>
@@ -132,7 +132,8 @@ public sealed class NativeBardCharacterBindingTests
                 }
                 if (technique is not null) expectedTechniques.Add(technique);
                 var selection = new NativeBardAcquisitionSelection(level == 1 ? expression : null,
-                    technique, expertise);
+                    technique, expertise, level == 3 && expression == "artistic-expression.bard.painting"
+                        ? NativeBardPaintingTechniques.QuadraturaId : null);
                 if (level == 1)
                 {
                     var preview = NativeBardAcquisition.Plan(catalog, context, new(), new AcquisitionAuthority());
@@ -177,7 +178,9 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal("resolved", restored.Status);
             Assert.Equal(20L, restored.Artistic!.Revision);
             Assert.Equal(4, restored.ExpertiseSelections!.Count);
-            Assert.Equal(expression is Cooking or Singing ? 3 : 5, expectedTechniques.Count);
+            Assert.Equal(expression is Cooking or Singing ? 3 : 2, expectedTechniques.Count);
+            if (expression == "artistic-expression.bard.painting")
+                Assert.Equal(NativeBardPaintingTechniques.QuadraturaId, restored.Artistic.Levels[2].SpecializationId);
             Assert.Equal(expectedTechniques.ToArray(), restored.Artistic.Levels.Where(x => x.TechniqueId is not null)
                 .Select(x => x.TechniqueId!).ToArray());
             Assert.Equal("history-invalid", NativeBardAcquisition.Restore(catalog, id,

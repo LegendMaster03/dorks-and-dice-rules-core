@@ -66,10 +66,11 @@ public sealed class NativeBardArtisticChoicesTests
     }
 
     [Fact]
-    public void PaintingProvidesFiveDistinctEarlyChoices()
+    public void PaintingProvidesTwoIndependentTechniqueChoices()
     {
         var result = NativeBardArtisticChoices.Evaluate(Catalog(), 3, Painting, [], 1, null);
-        Assert.Equal(5, result.Options.Count);
+        Assert.Equal(2, result.Options.Count);
+        Assert.All(result.Options, o => Assert.StartsWith("artistic-technique.", o.Id));
         Assert.All(result.Options, o => Assert.Equal("eligible", o.Status));
     }
 }

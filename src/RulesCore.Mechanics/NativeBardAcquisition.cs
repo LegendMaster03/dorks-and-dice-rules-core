@@ -24,7 +24,8 @@ public sealed record NativeBardAcquisitionContext(Guid CharacterId, long Charact
     int TargetLevel, NativeCharacterRequest ProposedPrimary,
     IReadOnlyList<NativeBardAcquisitionOutcome> PriorOutcomes);
 public sealed record NativeBardAcquisitionSelection(string? ExpressionId = null,
-    string? TechniqueId = null, IReadOnlyDictionary<string, string>? ExpertiseSelections = null);
+    string? TechniqueId = null, IReadOnlyDictionary<string, string>? ExpertiseSelections = null,
+    string? SpecializationId = null);
 
 public interface INativeBardAcquisitionAuthority
 {
@@ -47,7 +48,8 @@ public sealed record NativeBardAcquisitionResult(string Status,
     NativeBardAcquisitionPlan? Plan = null, NativeBardCharacterProjection? Binding = null,
     IReadOnlyList<NativeBardAcquisitionChoice>? ExpressionOptions = null,
     IReadOnlyList<NativeBardTechniqueOption>? TechniqueOptions = null,
-    IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseOptions = null);
+    IReadOnlyList<NativeSkillExpertiseChoice>? ExpertiseOptions = null,
+    IReadOnlyList<NativeBardSpecializationOption>? SpecializationOptions = null);
 
 public static class NativeBardAcquisition
 {
@@ -167,6 +169,7 @@ public static class NativeBardAcquisition
         bool Artistic(string sourceId, string occurrenceId) =>
             sourceId.StartsWith("artistic-expression.bard.", StringComparison.Ordinal) ||
             sourceId.StartsWith("artistic-technique.bard.", StringComparison.Ordinal) ||
+            sourceId.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal) ||
             occurrenceId.StartsWith(context.ProposedOccurrenceId + ":artistic-training:", StringComparison.Ordinal);
 
         if (kind == "competency" && primary.Competencies is null || kind == "skill" && primary.Skills is null)
@@ -188,9 +191,9 @@ public static class NativeBardAcquisition
         if (numeric is not { Status: "resolved", Value: int value }) return new("training-unresolved");
         if (kind == "skill" && value is not (0 or 1)) return new("training-unresolved");
         var advanced = NativeBardArtisticAdvancement.Advance(catalog, state, state.Revision, context.TargetLevel,
-            kind == "competency" ? value : null, kind == "skill" ? value == 1 : null, selection.TechniqueId);
+            kind == "competency" ? value : null, kind == "skill" ? value == 1 : null, selection.TechniqueId, selection.SpecializationId);
         if (advanced.Status != "resolved" || advanced.State is null)
-            return new(advanced.Status, TechniqueOptions: advanced.TechniqueOptions);
+            return new(advanced.Status, TechniqueOptions: advanced.TechniqueOptions, SpecializationOptions: advanced.SpecializationOptions);
 
         // Verify actual new Expertise against the ordinary proposed projection.
         // A milestone requires exactly its two new slots; earlier choices are
