@@ -610,7 +610,7 @@
     },
     "class.bard": {
       "reconciliationDocument": "docs/rewrite/bard-independent-implementation-progress-20261202.md",
-      "reason": "Approved independent Bard advancement replaces historical source mechanics; class remains gated.",
+      "reason": "Approved independent Bard advancement replaces historical source mechanics; native Bard is selectable for playtesting, including its approved multiclass entry grants.",
       "changedPaths": [
         "/definition/alignmentRestriction",
         "/definition/artisticExpressionRuleId",
@@ -629,6 +629,7 @@
         "/definition/limitations",
         "/definition/multiclassCharismaPrerequisite",
         "/definition/multiclassProficienciesOnEntering",
+        "/definition/multiclassSkillChoices",
         "/definition/noSpellPreparation",
         "/definition/performanceResource",
         "/definition/permanentAbilityScoreMaximum",
