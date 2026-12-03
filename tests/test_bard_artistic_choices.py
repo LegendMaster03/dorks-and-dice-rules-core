@@ -19,10 +19,15 @@ class BardArtisticChoicesTests(unittest.TestCase):
         self.assertEqual(set(rule["expressionIds"]), set(expressions))
         painting = expressions["artistic-expression.bard.painting"]
         self.assertEqual(painting["specializationSelectionLevel"], 3)
-        self.assertEqual(set(painting["specializationIds"]), {"artistic-specialization.bard." + s for s in ("quadratura", "cubism", "futurism")})
+        self.assertEqual(set(painting["specializationIds"]), {"artistic-specialization.bard." + s for s in ("quadratura", "cubism", "futurism", "thinner")})
         for spec in painting["specializationIds"]:
             self.assertEqual(indexed[spec]["kind"], "artistic-specialization")
             self.assertEqual(indexed[spec]["parentExpression"], painting["id"])
+            progression = indexed[spec]["progression"]
+            self.assertEqual([r["bardLevel"] for r in progression], [3, 6])
+            feature = indexed[progression[1]["featureIds"][0]]
+            self.assertEqual(feature["parentSpecialization"], spec)
+            self.assertEqual(feature["minimumBardLevel"], 6)
         self.assertEqual({r["name"] for r in rows if r["kind"] == "artistic-technique" and r["parentExpression"] == painting["id"]}, {"Alla Prima", "Muralism"})
         for technique in (r for r in rows if r["kind"] == "artistic-technique"):
             expression = expressions[technique["parentExpression"]]
