@@ -629,11 +629,17 @@ The emerging combat kernel retains the Standard and Complex Combatant classifica
 | Working native concept | D&D 3.0 / 3.5 / PF1e analogue | D&D 2014 / 2024 analogue | Conversion warning |
 | --- | --- | --- | --- |
 | **Action** | Standard action | Action | Most directly similar, but a 3.x standard attack is not automatically a 5.x Extra Attack action |
-| **Movement / move-type activity** | Move action or move-equivalent action | Movement; occasionally Action to perform some nonmovement activity | **Native baseline is independent, splittable 5.x-style movement**, not a mandatory 3.x move action. How an imported nonmovement move-equivalent activity consumes native resources remains **undecided** |
+| **Movement / move-type activity** | Move action or move-equivalent action | Movement; occasionally Action to perform some nonmovement activity | **Native baseline is independent, splittable 5.x-style movement**, not a mandatory 3.x move action. Imported move-equivalent activities are reconciled individually; Action, Bonus Action, movement allowance and free activity are available cost categories. |
 | **Quick action** (working name) | Swift action (3.5 supplements / PF1e; no universal 3.0 equivalent) | Bonus Action | 5.x requires a specific feature to grant an eligible Bonus Action; a swift action has its own source timing/rules. Map permitted uses, not an unrestricted extra action |
 | **Reaction** | Immediate action / attacks of opportunity | Reaction / opportunity attack | A 3.x immediate action may spend the upcoming swift action; 3.x opportunity attacks may have multiple uses and separate triggers. Do not quietly erase those costs |
 | **Free activity** | Free action or no-action activity | Free activity, one ordinary object interaction, or feature-defined no-action activity | Number and scope of interactions differ; unlimited free object manipulation cannot be inferred |
 | **Full-turn commitment** (working name) | Full-round action | Activities that require, constrain or span the character's turn | **Keep an explicit full-turn restriction when a particular rule requires it.** A 3.x full attack commonly restricts movement to a 5-foot step, while 5.x Extra Attack permits movement between attacks; they are **not automatically interchangeable** |
+
+### Resource substitution and move-equivalent reconciliation — owner reaffirmation (2026-12-03)
+
+An ordinary Action may pay for an eligible Action or Bonus Action, or provide additional movement through Dash. A Bonus Action cannot pay for an ordinary Action. Substitution changes the action-resource cost only; it does not grant an ability or override its prerequisites, timing, frequency limits, other resource costs or explicit restrictions. A Bonus Action paid for with an Action does not also spend the ordinary Bonus Action allowance. Reaction eligibility and the two experimental Bonus Action/Reaction budget policies remain separate decisions.
+
+Reconcile each imported nonmovement move-equivalent action individually into the common native action economy. Action, Bonus Action, movement allowance and free activity remain available cost categories; there is no blanket rule excluding a movement cost for a nonmovement activity and no separate move-action pool. Exact costs, quantities and activity-specific restrictions remain to be established.
 
 ### Why unify the model without flattening timing
 
@@ -661,10 +667,10 @@ A 5e-style Extra Attack and a 3.5-style full attack must be allowed to have diff
 
 ### Specific remaining owner decisions
 
-- **Move-equivalent conversion:** With independent, splittable 5.x-style movement **now approved**, how do imported nonmovement 3.x **move actions** consume Action, movement allowance, or another resource? The baseline itself is not open.
+- **Move-equivalent conversion:** Establish individual activity costs and restrictions using the approved Action, Bonus Action, movement allowance or free activity categories; the choice to reconcile individually and retain movement as an available cost is settled.
 - **Full-turn operations:** **Explicit rule-specific full-turn restrictions are preserved.** Which activities impose them, precisely what movement remains permissible, and whether a 3.x five-foot step is permitted only for specified features or generally are still to be defined.
 - **Quick/reaction relationship:** Are Swift and Bonus combined into one slot, and do Immediate Actions use an ordinary Reaction, an upcoming Quick Action, or both? How many opportunity attacks can be made?
-- **Action substitution:** Can a standard Action be converted to additional movement or to a move-equivalent task, and can Action be used to perform an eligible Quick Action?
+- **Action substitution:** The ordinary Action can pay for an eligible Bonus Action or provide extra movement via Dash; reverse substitution is not permitted. Determine individual activity restrictions and implementation edge cases without reopening this rule.
 - **Eligibility and refresh:** What is the default availability of Quick Action, Free Activities and Reaction, and how do they replenish under **standard and Block Initiative**?
 
 These questions refine the unified action economy; **they do not reopen the owner's decisions to unify action economy, use 5.x-style splittable movement by default, or retain explicit full-turn restrictions where a rule requires them**.

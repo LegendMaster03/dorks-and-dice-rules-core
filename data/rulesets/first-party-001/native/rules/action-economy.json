@@ -35,6 +35,34 @@
       "immediateActionBoundary": "3.x Immediate Action timing and its historical use of a current or upcoming Swift Action are NOT automatically imported as native Bonus Action/Reaction costs; establish a separate explicit mapping before implementing those interactions.",
       "initiative": "The allowance belongs to each combatant under either standard initiative or optional Block Initiative, not a shared allied block pool.",
       "decisionDate": "2026-11-12"
+    },
+    "resourceSubstitution": {
+      "decisionDate": "2026-12-03",
+      "status": "owner reaffirmation; earlier exact approval not located",
+      "actionMayPay": [
+        "action",
+        "bonus-action",
+        "additional-movement-through-dash"
+      ],
+      "bonusActionMayPay": [
+        "bonus-action"
+      ],
+      "reactionMayPay": [
+        "reaction"
+      ],
+      "rule": "An Action may pay for an eligible Bonus Action without consuming the ordinary Bonus Action allowance as well. A Bonus Action cannot substitute for an Action. Substitution does not grant eligibility or waive prerequisites, timing, frequency, other resource costs or explicit restrictions.",
+      "boundary": "No decision on the experimental Bonus Action/Reaction budget policies or ability-specific exceptions is implied."
+    },
+    "moveEquivalentReconciliation": {
+      "decisionDate": "2026-12-03",
+      "rule": "Reconcile imported move-equivalent activities individually without introducing a separate move-action resource. Nonmovement activities may expressly consume movement allowance where justified.",
+      "availableCostCategories": [
+        "action",
+        "bonus-action",
+        "movement-allowance",
+        "free-activity"
+      ],
+      "pending": "Individual costs, amounts and restrictions."
     }
   },
   "pendingDecisions": [
@@ -43,7 +71,7 @@
     "Precise conversion of atypical 3.x/PF1e Swift Action timing restrictions, and how swift casting interacts with native spellcasting limitations.",
     "Whether and how Immediate Actions interact with Reactions and the current or upcoming Bonus Action budget; this is a separate design decision.",
     "Native opportunity attack triggers, eligible reactive actions and reaction refresh.",
-    "Nonmovement move-equivalent action conversion, Action substitution and full-turn constraints.",
+    "Individual move-equivalent activity costs, substitution implementation edge cases, and full-turn constraints.",
     "Free activity/object interaction limits, interruption ordering, durations and Block Initiative timing details."
   ],
   "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
