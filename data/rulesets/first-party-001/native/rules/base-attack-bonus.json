@@ -2,38 +2,53 @@
   "id": "rule.base-attack-bonus",
   "name": "Base Attack Bonus progression",
   "kind": "rule",
-  "status": "approved-design; runtime-pending",
+  "status": "approved-combined-proficiency-architecture; numerical-progression-pending; runtime-pending",
   "decisionDate": "2026-12-03",
-  "scope": "Combined class-derived BAB progression; ordinary paper and digital advancement.",
+  "scope": "Combined proficiency advancement as a shared foundation for BAB and the proficiency modifier, supporting manual and digital play.",
   "progression": {
-    "startingBAB": 0,
-    "startingRemainder": 0,
-    "pointsPerIncrease": 4,
-    "pointsPerClassLevel": {
-      "full": 4,
-      "three-quarter": 3,
-      "half": 2
+    "status": "Earlier four-point BAB model retained as a reference prototype, not the final numerical progression.",
+    "referencePrototype": {
+      "startingBAB": 0,
+      "startingRemainder": 0,
+      "pointsPerIncrease": 4,
+      "pointsPerClassLevel": {
+        "full": 4,
+        "three-quarter": 3,
+        "half": 2
+      },
+      "method": "Add the class level's progression points. For every four accumulated points, increase BAB by 1 and retain remaining points. Combine contributions across class boundaries before rounding.",
+      "reconstruction": "For F full, M three-quarter and H half progression levels, total points = 4F + 3M + 2H; BAB = floor(total points / 4); retained points = total points modulo 4.",
+      "example": {
+        "fullLevels": 8,
+        "threeQuarterLevels": 5,
+        "halfLevels": 3,
+        "totalPoints": 53,
+        "bab": 13,
+        "retainedPoints": 1
+      }
     },
-    "method": "Add the class level's progression points. For every four accumulated points, increase BAB by 1 and retain remaining points. Combine contributions across class boundaries before rounding.",
-    "reconstruction": "For F full, M three-quarter and H half progression levels, total points = 4F + 3M + 2H; BAB = floor(total points / 4); retained points = total points modulo 4.",
-    "example": {
-      "fullLevels": 8,
-      "threeQuarterLevels": 5,
-      "halfLevels": 3,
-      "totalPoints": 53,
-      "bab": 13,
-      "retainedPoints": 1
+    "approvedArchitecture": {
+      "accumulation": "One combined proficiency progression value derived from the current character build. Classes define cumulative contributions through authored progression schedules, and authorized advancement choices can modify or contribute to progression.",
+      "classSchedules": "Class-specific schedules may be linear, nonlinear, piecewise, accelerating, diminishing, or include levels with zero contribution. No positive increase is required at each level. Numeric examples from design discussion are illustrative and not balance targets; owner considers the illustrated increments fairly high.",
+      "multiclassing": "Combine cumulative contributions for the attained class levels and applicable build choices. Identical class levels and equivalent advancement choices normally yield identical totals regardless of acquisition order. Intermediate progression may differ. No default historical compounding or retroactive rate multiplication based on sequence.",
+      "derivedValues": "BAB and the proficiency modifier derive from shared progression. Their conversion thresholds and the wider uses of the proficiency modifier remain pending.",
+      "bandScope": "Band 1 is the current vertical slice, levels 1–20. Level bands are 20 levels each, and individual mechanics specify whether the relevant band is based on total character level or class level. Support progression beyond 20 without defining Epic or later-band mechanics now."
     }
   },
-  "paperProcedure": "Track one whole-number BAB and four progress boxes. Fill the number of boxes granted by the new class level; each completed set increases BAB by one. Clear completed boxes and retain excess marks. No website or calculator required.",
+  "paperProcedure": "Publish incremental and cumulative class progression values and a manual reference or simple tracking procedure for derived statistics. Ordinary advancement requires lookup, simple addition and threshold updates; higher-level character creation can sum cumulative class values. Authored build modifiers must have a usable manual procedure. No website or calculator is required. The earlier four-box track is a candidate representation, contingent on the final conversion thresholds.",
   "constraints": [
-    "Progression points are bookkeeping, not a spendable resource.",
-    "Do not round class contributions separately.",
-    "Do not use source-class-specific BAB values as the ordinary model.",
-    "Do not automatically stack BAB and Proficiency Bonus."
+    "Progression is bookkeeping, not a spendable resource.",
+    "Do not round class contributions separately or use source-class-specific BAB values as the ordinary model.",
+    "Do not automatically stack BAB and Proficiency Bonus.",
+    "Do not require progression to increase at every level.",
+    "Do not make acquisition order affect final progression by default; any specific exception requires separate authored justification.",
+    "Do not require evaluation of mathematical functions, historical compounding, or digital tools to play or run the game.",
+    "Do not establish a level-20 cap on the architecture or author Epic progression in this increment."
   ],
   "pendingDecisions": [
-    "Class-specific progression assignments",
+    "Band 1 class and build progression schedules, magnitudes, and zero-increment levels",
+    "BAB and proficiency modifier conversion thresholds and starting values",
+    "Scope of proficiency modifier in skills, saves, magic and other systems",
     "Weapon proficiency and nonproficiency",
     "Spell and other specialized attack progression",
     "Iterative attacks, Extra Attack and Full Attack interaction",
