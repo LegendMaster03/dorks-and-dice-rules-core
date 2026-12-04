@@ -1102,7 +1102,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (status == "resolved" && issues.Count > 0) status = "partial";
             var inventory = status == "invalid" || request.InventoryOccurrences is null ? null :
                 NativeInventoryResolver.Project(catalog, request.InventoryOccurrences);
-            inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, inventory, equipment, false);
+            var effectiveEquipment = status == "invalid" ? null :
+                NativeCharacterEquipmentProjection.ProjectKnown(catalog, request, equipment,
+                    values.GetValueOrDefault("advancement.total-level")?.Status == "resolved");
+            inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, inventory,
+                effectiveEquipment?.EstablishedEquipment ?? equipment, false,
+                effectiveEquipment?.EstablishedEquipment is null ? "earned-class-features" : "known-sources");
             var actions = status == "invalid" ? null :
                 NativeCharacterActions.Project(catalog, granted, request.InventoryOccurrences, inventory);
             return new(1, catalog.RulesetId, catalog.Fingerprint,
@@ -1119,7 +1124,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
             status == "invalid" ? null : classOptionGroups.ToArray(),
             status == "invalid" ? null : classDecisionTracks.ToArray(),
-            equipment, spellGrants);
+            equipment, spellGrants, effectiveEquipment);
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(

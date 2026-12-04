@@ -75,6 +75,12 @@ public sealed partial class NativeEquipmentQualifications
     public NativeEquipmentQualificationProjection Resolve(NativeEquipmentQualificationRequest request) =>
         ResolveCore(request, null);
 
+    // Read-only established subset. Missing choices do not erase unrelated
+    // fixed grants, but an invalid selection never contributes qualifications.
+    // The public complete resolver retains its all-or-nothing contract.
+    internal NativeEquipmentQualificationProjection ResolveEstablished(NativeEquipmentQualificationRequest request) =>
+        ResolveCore(request, null, allowMissingChoices: true);
+
     // Only the native Life Experiences evaluator calls this internal path, after
     // validating the outer source-local choices. No public request accepts branch
     // paths or raw equipment grant blocks as proof of an earned qualification.
@@ -85,7 +91,8 @@ public sealed partial class NativeEquipmentQualifications
 
     private NativeEquipmentQualificationProjection ResolveCore(
         NativeEquipmentQualificationRequest request,
-        IReadOnlyDictionary<string, IReadOnlyList<NativeLifeExperienceEquipmentBranch>>? selectedBranches)
+        IReadOnlyDictionary<string, IReadOnlyList<NativeLifeExperienceEquipmentBranch>>? selectedBranches,
+        bool allowMissingChoices = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var issues = new List<NativeIssue>();
@@ -108,13 +115,15 @@ public sealed partial class NativeEquipmentQualifications
         {
             // Never publish a partial character when a source is malformed or
             // an entitlement remains unselected.
-            NativeEquipmentQualification[] output = status == "resolved"
+            NativeEquipmentQualification[] output = status == "resolved" ||
+                allowMissingChoices && status == "needs-choices"
                 ? awarded.Select(pair => new NativeEquipmentQualification(pair.Key,
                     CategoryOf(pair.Key)!,
                     (IReadOnlyList<NativeEquipmentQualificationProvenance>)pair.Value.ToArray()))
                     .ToArray()
                 : [];
-            return new(1, catalog.RulesetId, catalog.Fingerprint, status, output,
+            return new(1, catalog.RulesetId, catalog.Fingerprint,
+                allowMissingChoices && status == "needs-choices" ? "partial" : status, output,
                 required.ToArray(), issues.ToArray());
         }
 

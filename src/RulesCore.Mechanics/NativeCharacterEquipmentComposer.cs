@@ -10,7 +10,12 @@ public sealed record NativeCharacterEquipmentComposition(
     string Status, NativeEquipmentQualificationProjection? Equipment,
     IReadOnlyList<NativeLifeExperienceEquipmentReplacement> Replacements,
     IReadOnlyList<NativeCharacterEquipmentDuplicateChoice> RequiredChoices,
-    IReadOnlyList<NativeIssue> Issues);
+    IReadOnlyList<NativeIssue> Issues,
+    // A read-only projection can include established coverage without
+    // claiming that all earned sources or duplicate choices are resolved.
+    NativeEquipmentQualificationProjection? EstablishedEquipment = null,
+    IReadOnlyList<NativeEquipmentQualificationChoice>? SourceChoices = null,
+    string? CoverageScope = null);
 
 /// <summary>
 /// Combine native-qualified occurrences, not item ownership or proficiency
@@ -33,10 +38,62 @@ public static class NativeCharacterEquipmentComposer
             alternatives is null || alternatives.Count > 100)
             return Reject("character-equipment-input-invalid", "Complete native source projections and bounded choices are required.");
 
-        var resolver = new NativeEquipmentQualifications(catalog);
-        var other = resolver.Resolve(otherSources);
+        var other = new NativeEquipmentQualifications(catalog).Resolve(otherSources);
         if (other.Status != "resolved")
             return new(other.Status, other, [], [], other.Issues);
+        return ComposeResolved(catalog, life, other, otherSources.Sources.Select(s => s.OccurrenceId).ToArray(),
+            alternatives, lifeReplacements, verifiedClassEquipment);
+    }
+
+    // The ordinary character path independently derives the known source
+    // subset. It can not certify that omitted Origin/acquired sources are absent.
+    internal static NativeCharacterEquipmentComposition ComposeKnown(NativeCatalogSnapshot catalog,
+        NativeEquipmentQualificationProjection? life,
+        NativeEquipmentQualificationProjection? classEntries,
+        IReadOnlyList<NativeLifeExperienceEquipmentReplacement> alternatives,
+        IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? lifeReplacements,
+        NativeEquipmentQualificationProjection? classFeatures)
+    {
+        var empty = new NativeEquipmentQualificationProjection(1, catalog.RulesetId, catalog.Fingerprint,
+            "resolved", [], [], []);
+        bool Current(NativeEquipmentQualificationProjection? p) => p is not null &&
+            p.RulesetId == catalog.RulesetId && p.Fingerprint == catalog.Fingerprint &&
+            p.Status is "resolved" or "partial";
+        var local = Current(life) ? life! : empty;
+        var entries = Current(classEntries) ? classEntries! : empty;
+        var features = Current(classFeatures) ? classFeatures! : empty;
+        // Reuse the exact same duplicate/occurrence reducer over the validated
+        // known subset. Its result remains partial at the public boundary.
+        var composed = ComposeResolved(catalog, local with { Status = "resolved" },
+            entries with { Status = "resolved" },
+            entries.Qualifications.SelectMany(q => q.Provenance).Select(p => p.SourceOccurrenceId).Distinct().ToArray(),
+            alternatives, Current(life) ? lifeReplacements : null, features with { Status = "resolved" });
+        var established = composed.Equipment ?? composed.EstablishedEquipment;
+        var sourceChoices = (classEntries?.RequiredChoices ?? []).ToArray();
+        var issues = (life?.Issues ?? []).Concat(classEntries?.Issues ?? []).Concat(classFeatures?.Issues ?? [])
+            .Concat(composed.Issues).ToArray();
+        return composed with
+        {
+            Status = composed.Status == "invalid" ? "invalid" : "partial",
+            Equipment = null,
+            EstablishedEquipment = established is null ? null : established with { Status = "partial" },
+            SourceChoices = sourceChoices,
+            CoverageScope = "known-sources",
+            Issues = issues
+        };
+    }
+
+    private static NativeCharacterEquipmentComposition ComposeResolved(NativeCatalogSnapshot catalog,
+        NativeEquipmentQualificationProjection life, NativeEquipmentQualificationProjection other,
+        IReadOnlyList<string> otherOccurrences, IReadOnlyList<NativeLifeExperienceEquipmentReplacement> alternatives,
+        IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? lifeReplacements,
+        NativeEquipmentQualificationProjection? verifiedClassEquipment)
+    {
+        NativeCharacterEquipmentComposition Reject(string code, string detail) =>
+            new("invalid", null, [], [], [new(code, "equipment", detail)]);
+        var resolver = new NativeEquipmentQualifications(catalog);
+        if (alternatives is null || alternatives.Count > 100)
+            return Reject("character-equipment-alternative-invalid", "Bounded alternative selections are required.");
 
         // A counted choice may grant several different targets under the
         // same authored grant ID. Distinguish its targets while rejecting
@@ -55,9 +112,9 @@ public static class NativeCharacterEquipmentComposer
         var lifeOccurrences = lifeEntries.Select(x => x.Provenance.SourceOccurrenceId)
             .ToHashSet(StringComparer.Ordinal);
         if (entries.Length > 1500 ||
-            otherSources.Sources.Any(source => lifeOccurrences.Contains(source.OccurrenceId)) ||
+            otherOccurrences.Any(lifeOccurrences.Contains) ||
             classEntries.Any(x => lifeOccurrences.Contains(x.Provenance.SourceOccurrenceId) ||
-                otherSources.Sources.Any(s => s.OccurrenceId == x.Provenance.SourceOccurrenceId)) ||
+                otherOccurrences.Contains(x.Provenance.SourceOccurrenceId, StringComparer.Ordinal)) ||
             entries.GroupBy(x => x.Provenance.SourceOccurrenceId, StringComparer.Ordinal)
                 .Any(g => g.Select(x => x.Provenance.SourceId).Distinct(StringComparer.Ordinal).Count() != 1) ||
             entries.Select(x => (x.Provenance.SourceOccurrenceId, x.Provenance.GrantId,
@@ -132,7 +189,13 @@ public static class NativeCharacterEquipmentComposer
             }
             var choices = eligible.Order(StringComparer.Ordinal).ToArray();
             return new("needs-choices", null, replacements,
-                required.Select(c => c with { EligibleQualificationIds = choices }).ToArray(), []);
+                required.Select(c => c with { EligibleQualificationIds = choices }).ToArray(), [],
+                EstablishedEquipment: baseline with
+                {
+                    Status = "partial",
+                    Qualifications = qualifications.Values.Where(q => q.EquipmentCategory != "tool")
+                        .OrderBy(q => q.QualificationId, StringComparer.Ordinal).ToArray()
+                });
         }
         return new("resolved", baseline with
         {

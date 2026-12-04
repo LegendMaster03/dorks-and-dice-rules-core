@@ -33,10 +33,11 @@ public static class NativeInventoryResolver
     // Only internal verified projection paths supply earned qualification sets.
     internal static NativeInventoryProjection? WithEquipmentCoverage(NativeCatalogSnapshot catalog,
         NativeInventoryProjection? inventory, NativeEquipmentQualificationProjection? qualifications,
-        bool complete)
+        bool complete, string partialScope = "earned-class-features")
     {
         if (inventory is null || inventory.Status == "invalid" || qualifications is null ||
-            qualifications.Status != "resolved" || qualifications.RulesetId != catalog.RulesetId ||
+            (qualifications.Status != "resolved" && (complete || qualifications.Status != "partial")) ||
+            qualifications.RulesetId != catalog.RulesetId ||
             qualifications.Fingerprint != catalog.Fingerprint)
             return inventory;
         var resolver = new NativeEquipmentQualifications(catalog);
@@ -46,14 +47,15 @@ public static class NativeInventoryResolver
             {
                 if (item.EquipmentTypeId is not string type || item.EquipmentCategory is not
                     ("weapon" or "armor" or "shield" or "tool")) return item;
-                var coverage = resolver.Covers(qualifications, type);
+                // Only the positive subset is usable from a partial source set.
+                var coverage = resolver.Covers(qualifications with { Status = "resolved" }, type);
                 // Duplicate specific-tool alternatives may replace an earned
                 // source's target. Do not assert effective coverage until
                 // the whole-character composer resolves those alternatives.
                 var known = coverage.Status == "resolved" &&
                     (complete || coverage.Proficient == true && item.EquipmentCategory != "tool");
                 return item with { EquipmentCoverage = new(
-                    complete ? "composed" : "earned-class-features",
+                    complete ? "composed" : partialScope,
                     known ? "resolved" : "unresolved", known ? coverage.Proficient : null,
                     known ? coverage.Provenance : []) };
             }).ToArray()
