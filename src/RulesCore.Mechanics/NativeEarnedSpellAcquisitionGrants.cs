@@ -55,6 +55,13 @@ internal static class NativeEarnedSpellAcquisitionGrants
         return true;
     }
 
+    // A directly listed progression feature may publish an additional
+    // receipt-bound grant instead of an ordinary class opportunity.
+    // Validate its exact authored scope without deriving an entitlement.
+    internal static bool IsReceiptBoundProgressionGrant(JsonElement definition, JsonElement grant,
+        string sourceId, string classId, int level) =>
+        ValidDefinition(definition, grant, sourceId, classId, level, out _, out _, out _);
+
     internal static IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? Project(
         NativeCatalogSnapshot catalog, IReadOnlyList<NativeGrantedFeaturePresentation> features)
     {

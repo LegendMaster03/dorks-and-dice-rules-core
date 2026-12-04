@@ -352,8 +352,18 @@ public static class NativeSpellAcquisition
                     mechanics.ValueKind != JsonValueKind.Object ||
                     !mechanics.TryGetProperty("spellAcquisition", out var featureGrant))
                     continue;
-                if (featureGrant.ValueKind != JsonValueKind.Object ||
-                    Text(featureGrant, "target") != "granting-class-repertoire" ||
+                if (featureGrant.ValueKind != JsonValueKind.Object) return null;
+                if (Text(featureGrant, "target") == "selected-class-repertoire")
+                {
+                    // Only the verified additional-grant state below may
+                    // create an opportunity for this receipt-bound feature.
+                    // The ordinary row alone must not award it a second time.
+                    if (!NativeEarnedSpellAcquisitionGrants.IsReceiptBoundProgressionGrant(
+                        feature.Definition, featureGrant, source, track.ClassId, level))
+                        return null;
+                    continue;
+                }
+                if (Text(featureGrant, "target") != "granting-class-repertoire" ||
                     !featureGrant.TryGetProperty("opportunities", out var counts) ||
                     !Add(counts, source, level, tier, source))
                     return null;
