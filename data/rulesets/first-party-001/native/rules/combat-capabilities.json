@@ -42,7 +42,7 @@
     }
   ],
   "pendingDecisions": [
-    "Remaining native capability repertoire, defensive and handling procedures, individual Dirty Trick/mastery/learned technique definitions, unresolved maneuver edge cases and object damage dependency.",
+    "Remaining native repertoire: Parry, Block, Interpose, Riposte, Protection and Interception proposals remain pending; handling procedures, individual Dirty Trick/mastery/learned technique definitions, maneuver edge cases and object damage dependency.",
     "Specialization acquisition and progression, including interactions between different grants",
     "Stacking and trigger arbitration, resource limits, balance and source conversion",
     "Authoritative runtime execution and consumer integration"
@@ -224,6 +224,30 @@
       "success": "Displace target up to 5 feet, apply Prone and end selected hold.",
       "failure": "Existing hold remains.",
       "damage": "None inherently; ordinary fall and environmental hazards apply."
+    },
+    "defensiveFighting": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "rule": "One defensive posture with two mutually exclusive activation options; consolidates historical Fighting Defensively, Total Defense, and ordinary 5e Dodge Action. Do not stack modes.",
+      "duration": "Until start of actor's next turn.",
+      "modes": {
+        "partialDefense": {
+          "cost": "Modify Attack Action, declare before its first attack.",
+          "attackPenalty": -4,
+          "dodgeACBonus": 2,
+          "scope": "Attack penalty applies to attacks during the posture, including offensive Reactions.",
+          "savingThrows": "Unchanged."
+        },
+        "totalDefense": {
+          "cost": "Action.",
+          "attackRestriction": "No attacks during duration, including attacks granted by additional Actions or Reactions.",
+          "dodgeACBonus": 4,
+          "savingThrows": "Advantage on Dexterity and Reflex saving throws."
+        }
+      },
+      "shared": "Movement and eligible nonoffensive Reactions remain available. Dodge AC contributions are lost when applicable Dexterity defenses are denied. Other restrictions and resource policies still apply.",
+      "extensions": "Specific features such as Combat Expertise may modify the tradeoff; no unrestricted conversion of attack bonus to AC.",
+      "pending": "Runtime authorization, activation overlap/earlier attacks and exceptional feature interactions; balance testing."
     }
   }
 }
