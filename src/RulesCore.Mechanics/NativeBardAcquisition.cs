@@ -244,7 +244,7 @@ public static class NativeBardAcquisition
                 JsonSerializer.SerializeToElement(grant, Json)));
         }
         var spellGrants = (binding.Character?.EarnedSpellAcquisitionGrants ?? [])
-            .Where(grant => grant.TargetOccurrenceId == occurrence && grant.TargetClassId == Bard &&
+            .Where(grant => grant.TargetOccurrenceId == context.ProposedOccurrenceId && grant.TargetClassId == Bard &&
                 grant.GrantedAtClassLevel == level).ToArray();
         if (spellGrants.Length > 0)
             decisions.Add(new(NativeSpellAcquisitionGrantOccurrence.DecisionId,
