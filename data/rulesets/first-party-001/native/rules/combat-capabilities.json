@@ -47,7 +47,34 @@
         }
       },
       "classIdentity": "Keep equipment-dependent mastery extensive; reserve class-defining and broadly applicable non-equipment abilities for classes, subclasses, feats or explicit ordinary combat rules. Nick remains a Rogue feature candidate rather than an approved universal or mastery grant.",
-      "migration": "Replace existing two-bit proficiency/mastery entitlement projection with numerical training contract in a versioned migration; do not reinterpret legacy bit values. Preserve valid source entitlements and unresolved states; exact migration and grant resolution policy to be designed/tested."
+      "migration": "Replace existing two-bit proficiency/mastery entitlement projection with numerical training contract in a versioned migration; do not reinterpret legacy bit values. Preserve valid source entitlements and unresolved states; exact migration and grant resolution policy to be designed/tested.",
+      "taxonomyExpansion": {
+        "status": "owner-approved expansion direction and nested firearm subgroups; exact final catalog, source mappings and statistics pending",
+        "reference": "docs/rewrite/weapon-taxonomy-expansion-20261204.md",
+        "firearms": {
+          "parent": "Firearms",
+          "subgroups": {
+            "Black Powder Firearms": [
+              "Flintlock Pistol",
+              "Musket"
+            ],
+            "Modern Firearms": [
+              "Revolver",
+              "Semiautomatic Pistol",
+              "Hunting Rifle",
+              "Automatic Rifle",
+              "Shotgun"
+            ],
+            "Energy Weapons": [
+              "Laser Pistol",
+              "Laser Rifle",
+              "Antimatter Rifle"
+            ]
+          },
+          "scope": "Subgroups use existing equipment group membership and transitive parent groups. Broad grants intentionally cover descendants; use narrower groups for technology-restricted class or setting grants. Additional cross-cutting groups such as Handguns or Rifles are optional future authoring, not separate training tracks.",
+          "boundary": "Energy Weapons are a proposed game taxonomy grouping, not a claim that real energy weapons are conventional firearms. No technological weapon statistics or mastery unlocks approved by group placement."
+        }
+      }
     }
   },
   "researchReferences": [
@@ -72,7 +99,7 @@
     }
   ],
   "pendingDecisions": [
-    "Complete weapon taxonomy, canonical reusable trait definitions and per-equipment-type mastery unlock profiles using the owner-approved redundancy audit; resolve conditional trait candidates and dependencies before assigning unlocks.",
+    "Finalize expanded weapon taxonomy and compatibility mappings, canonical reusable trait definitions and per-equipment-type mastery unlock profiles using the owner-approved redundancy audit; resolve conditional trait candidates and dependencies before assigning unlocks.",
     "Class/feat advancement grant schedules, broad versus narrow grant balance, exact grant composition and migration edge cases.",
     "Parry, Block, Interpose, Riposte, Protection, Interception, weapon handling, individual Dirty Trick/Cleave and mastery procedures, martial DC/Superior Strike resources and object damage dependency remain pending to the extent not already approved.",
     "Stacking and trigger arbitration, resource limits, balance and source conversion.",
