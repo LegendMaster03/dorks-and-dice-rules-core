@@ -42,12 +42,12 @@
     }
   ],
   "pendingDecisions": [
-    "Remaining native capability repertoire and individual procedures beyond approved Grapple, Trip, displacement and passage baselines; Tumble opposition, specific mastery and learned techniques remain pending.",
+    "Remaining native capability repertoire, defensive and handling procedures, individual Dirty Trick/mastery/learned technique definitions, unresolved maneuver edge cases and object damage dependency.",
     "Specialization acquisition and progression, including interactions between different grants",
     "Stacking and trigger arbitration, resource limits, balance and source conversion",
     "Authoritative runtime execution and consumer integration"
   ],
-  "implementationBoundary": "Approved design records for ordinary Grapple, Trip, displacement and passage; no new selectable or executable capabilities, advancement schedule or runtime rules. Specialized examples are not approved individual procedures.",
+  "implementationBoundary": "Approved design records only; no new selectable or executable capabilities or advancement schedules. Family architecture is not authorization for unauthored individual techniques.",
   "approvedProcedures": {
     "grapple": {
       "ruleId": "rule.grapple-procedure",
@@ -77,7 +77,7 @@
         "contact": "No preceding Touch Attack; resolve the physical contest directly.",
         "success": "Attacker exceeds defender's result; ties preserve existing state."
       },
-      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove, Bull Rush or Drag. Reposition uses the shared whole-body-control eligibility as an initial interpretation, subject to confirmation.",
+      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove, Bull Rush or Drag. Reposition shares this whole-body-control limit provisionally; explicit confirmation remains pending.",
       "procedures": {
         "shove": {
           "cost": "Replace one eligible attack.",
@@ -114,11 +114,116 @@
       },
       "tumble": {
         "cost": "Applicable movement.",
-        "resolution": "Dexterity-based Tumble skill check; exact opposition remains unresolved. No relative size modifier.",
+        "resolution": "Dexterity-based Tumble skill check against DC 10 + defender's Reflex saving throw modifier. No relative size modifier. Success on meeting or exceeding DC.",
         "eligibility": "Physical clearance.",
         "outcome": "On success, pass through otherwise prohibited occupied space. On failure, movement stops before entering that space. No inherent damage."
       },
       "boundary": "Neither automatically prevents ordinary opportunity attacks or specifically granted movement reactions. Ordinary occupancy and movement rules remain in effect."
+    },
+    "disarm": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Accessible held item within reach; no universal creature size restriction. Natural weapons and integrated construct components are not ordinarily eligible. Secured items require overcoming the securing mechanism.",
+      "resolution": "Opposed attack rolls using applicable attack modifiers, including ability and weapon proficiency treatment under native attack rules. Defender has Advantage for two-handed grip and Disadvantage for loosely held item; applicable specific capabilities may modify resolution.",
+      "success": "Target releases item; armed attacker causes item to drop, unarmed attacker may take possession if physically capable.",
+      "failure": "Target retains item.",
+      "damage": "None.",
+      "pending": "Exact defense attack profile for nonweapon items, tie rule, critical handling, item landing and secured-item procedures."
+    },
+    "sunder": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Accessible equipment within applicable reach; no universal creature size restriction.",
+      "resolution": "Attack against the selected item; on hit apply damage to item using shared object damage system, not creature HP.",
+      "dependency": "Object AC, HP, durability, material hardness and resistance, damage/broken/destroyed states, repair; complete resolution pending equipment/object system."
+    },
+    "feint": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Opponent capable of perceiving and reacting to deception.",
+      "resolution": "Attacker Deception opposed by defender Insight. No relative size modifier.",
+      "success": "Suppress applicable positive Dexterity and dodge AC contributions against attacker's next melee attack, not full Flat-Footed condition.",
+      "duration": "Until that attack is attempted or end of attacker's next turn, whichever comes first.",
+      "failure": "No effect.",
+      "pending": "Explicit tie and repeated-feint stacking rules."
+    },
+    "dirtyTrick": {
+      "status": "owner-approved family architecture; individual procedures pending",
+      "rule": "No universal selectable condition maneuver. Define each capability's prerequisites, cost, resistance, duration and removal; reuse existing conditions.",
+      "candidates": {
+        "distract": "Impair attention or defensive reactions.",
+        "obscureVision": "Dazzled or Blinded depending on method.",
+        "entangle": "Impair movement using suitable equipment.",
+        "hamper": "Temporarily interfere with movement.",
+        "disrupt": "Interfere with ongoing activity via an applicable trigger."
+      }
+    },
+    "charge": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Full-Turn Action.",
+      "movement": "Move directly toward target at least 10 feet, up to twice applicable Speed; direct unobstructed path. No difficult terrain unless explicitly permitted. No movement after attack.",
+      "attack": "One melee attack after approach, +2 to attack roll. Additional attacks only when expressly authorized.",
+      "defensivePenalty": "-2 AC until start of actor's next turn.",
+      "extensions": "Pounce, mounted charge and specialized capabilities may extend as authored.",
+      "boundary": "Movement expressly permitted as exception to Full-Turn Action; no ordinary Extra Attack capacity."
+    },
+    "cleave": {
+      "status": "owner-approved family and access design; full specialized procedures pending",
+      "access": "Not universal; applicable weapon mastery, learned technique, feat or class feature.",
+      "variants": {
+        "cleave": {
+          "trigger": "Qualifying melee hit.",
+          "outcome": "Additional individual attack against nearby target.",
+          "access": "Weapon mastery or learned technique."
+        },
+        "finishingCleave": {
+          "trigger": "Reduce a creature to 0 HP with qualifying melee attack.",
+          "outcome": "Additional individual attack against nearby target.",
+          "access": "Learned technique or feat."
+        },
+        "greatCleave": {
+          "trigger": "Qualifying finishing attack.",
+          "outcome": "Further Cleave attacks under specifically defined restrictions.",
+          "access": "Learned technique or feat."
+        },
+        "sweepingStrike": {
+          "trigger": "Qualifying melee hit.",
+          "outcome": "Transfer defined portion of existing attack damage to nearby target.",
+          "access": "Weapon mastery or learned technique."
+        }
+      },
+      "boundary": "Additional individual attacks are not Attack Actions; no automatic Extra Attack. Names provisional; frequency, targeting, damage and chaining details remain pending."
+    },
+    "whirlwindAttack": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Learned martial technique.",
+      "cost": "Full-Turn Action.",
+      "targets": "Selected eligible creatures within applicable weapon melee reach.",
+      "resolution": "Separate ordinary weapon attack and damage against each selected creature; at most one attack per target.",
+      "boundary": "No automatic Extra Attack, no fixed total attack count beyond eligible targets. Exceptional reach, additional attack triggers and damage riders require playtesting."
+    },
+    "coupDeGrace": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Full-Turn Action.",
+      "eligibility": "Helpless target, suitable attack and physical access.",
+      "resolution": "Automatic hit and critical hit using native critical damage rules. Target makes Fortitude save at DC 10 + damage dealt.",
+      "failure": "Reduce target to 0 HP; ordinary death/dying and explicit survival mechanics remain applicable. Not automatic death.",
+      "pending": "Playtest DC scaling, interaction with optional natural-roll escalation, exact attack eligibility and immunity cases."
+    },
+    "throw": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Existing grapple established by actor.",
+      "resolution": "Opposed grapple check.",
+      "success": "Displace target up to 5 feet, apply Prone and end selected hold.",
+      "failure": "Existing hold remains.",
+      "damage": "None inherently; ordinary fall and environmental hazards apply."
     }
   }
 }
