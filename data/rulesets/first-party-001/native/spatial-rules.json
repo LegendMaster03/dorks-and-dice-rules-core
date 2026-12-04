@@ -130,6 +130,20 @@
     "relativeSize": {
       "rule": "Use the difference in ordered size categories of the actual participants; no fixed Medium reference is required. Each interaction defines its own eligibility and numeric consequences. Explicit scoped exceptions may apply. Do not automatically transfer a modifier from one interaction to another.",
       "grapple": "For opposed grapple checks, the larger participant gains +4 per category of difference; equal sizes receive no modifier. See rule.grapple-procedure."
+    },
+    "physicalManeuverEligibility": {
+      "status": "owner-approved initial playtest design; runtime pending",
+      "maximumTargetCategoriesLarger": {
+        "grapple": 1,
+        "pin": 1,
+        "shove": 1,
+        "bullRush": 1,
+        "trip": 1,
+        "drag": 1
+      },
+      "overrun": "No universal size restriction; its individual procedure determines eligibility and resolution.",
+      "exceptions": "Explicit techniques, magic and creature-specific features may extend eligibility. Scoped effective-size grants apply only to the interactions they authorize.",
+      "boundary": "These are size eligibility limits, not complete physical prerequisites or resolution formulas. No universal +4 modifier outside opposed grapple checks."
     }
   },
   "reach": {
@@ -204,18 +218,24 @@
     "shakeOff": {
       "availability": "Ordinary combat capability for creatures carrying unwanted riders, not dependent on Complex Combatant classification.",
       "cost": "bonus-action",
-      "targets": "unwanted riders",
+      "targets": "All unwanted riders.",
       "resolution": "Each affected rider chooses a Strength or Dexterity saving throw.",
       "failure": "Dismount and fall Prone; apply ordinary falling consequences where relevant.",
       "success": "Remain mounted.",
-      "dc": "Source-derived starting point: 8 + mount's proficiency modifier; final DC and possible ability modifier remain unresolved."
+      "dc": "8 + mount's proficiency modifier + mount's Strength modifier.",
+      "relativeSize": "No additional relative size modifier to the saving throw.",
+      "bracing": "A braced rider receives Advantage on this saving throw under the existing bracing rule.",
+      "awareness": "The mount does not need to know the presence or precise position of each individual rider to use this general physical activity."
     },
     "pending": [
-      "Exact Shake Off DC and native saving-throw integration.",
-      "Sensory awareness of riders; do not universally grant awareness from size alone.",
       "Detailed mounting distance, landing, movement, reach, falling and unusual physical eligibility cases.",
-      "Runtime execution, action and event integration, source conversion and playtesting."
-    ]
+      "Runtime execution, action and event integration, source conversion and playtesting.",
+      "Integrate the approved Shake Off DC and rider-detection rules with native saves, perception and event resolution."
+    ],
+    "riderDetection": {
+      "rule": "Use ordinary perception and applicable senses (including touch, sight and hearing). Mounting does not automatically grant awareness of every rider. Explicit creature abilities may grant automatic detection.",
+      "shakeOff": "Shake Off may affect unwanted riders without individually locating them."
+    }
   },
   "bracing": {
     "status": "owner-approved initial playtest design; runtime pending",

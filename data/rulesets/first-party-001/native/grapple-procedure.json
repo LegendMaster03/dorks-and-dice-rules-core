@@ -35,7 +35,7 @@
   ],
   "unresolved": [
     "Exact attack cost, opportunity triggers, native timing, occupied-space interactions, casting constraints, multiple grapplers and feature-specific bypasses.",
-    "Grapple eligibility and exact size restrictions; mounting an unwilling creature is governed separately by rule.spatial-foundation and does not itself establish a grapple."
+    "Other physical prerequisites and exceptional cases, including size changes during an existing hold; no separate grabbing subsystem is required by the current design."
   ],
   "relativeSize": {
     "status": "owner-approved; runtime pending",
@@ -73,6 +73,16 @@
       }
     ],
     "scope": "Applies to opposed grapple checks, including establishing a hold, pinning and escaping by force. Does not automatically add a size modifier to an Escape Artist skill check or to the initial touch attack.",
-    "boundary": "This replaces absolute historical grapple-size modifiers for native opposed grapple checks. Do not stack with them. Eligibility, maximum target size, and other check details remain separate decisions."
+    "boundary": "This replaces absolute historical grapple-size modifiers for native opposed grapple checks. Do not stack with them. Apply separately from the approved size eligibility rules."
+  },
+  "sizeEligibility": {
+    "status": "owner-approved; runtime pending",
+    "initiate": "Target may be no more than one applicable size category larger than the grappler.",
+    "pin": "Same maximum target size as Grapple.",
+    "maintain": "No additional size restriction or recurring action cost merely to maintain an established hold.",
+    "escape": "No size eligibility restriction; apply approved relative modifiers to opposed grapple checks.",
+    "moveGrappledCreature": "Movement costs twice the ordinary amount unless the grappled creature is at least two applicable size categories smaller; ordinary movement cost then applies.",
+    "exceptions": "Explicit scoped abilities may modify effective size or eligibility. Other physical prerequisites still apply.",
+    "unwillingMounting": "Use the separate native mounting procedure when the target is at least two categories larger and physically suitable. Mounting does not establish Grapple."
   }
 }
