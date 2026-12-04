@@ -42,12 +42,12 @@
     }
   ],
   "pendingDecisions": [
-    "Remaining native capability repertoire and individual procedures beyond the approved Grapple and Trip baseline, including specific mastery and learned techniques.",
+    "Remaining native capability repertoire and individual procedures beyond approved Grapple, Trip, displacement and passage baselines; Tumble opposition, specific mastery and learned techniques remain pending.",
     "Specialization acquisition and progression, including interactions between different grants",
     "Stacking and trigger arbitration, resource limits, balance and source conversion",
     "Authoritative runtime execution and consumer integration"
   ],
-  "implementationBoundary": "Approved design records for ordinary Grapple and Trip; no new selectable or executable capabilities, advancement schedule or runtime rules. Specialized knockdown candidates remain unauthored.",
+  "implementationBoundary": "Approved design records for ordinary Grapple, Trip, displacement and passage; no new selectable or executable capabilities, advancement schedule or runtime rules. Specialized examples are not approved individual procedures.",
   "approvedProcedures": {
     "grapple": {
       "ruleId": "rule.grapple-procedure",
@@ -67,6 +67,58 @@
       },
       "outcome": "Apply existing Prone condition on successful opposed check; no inherent damage.",
       "pending": "Explicit opposed-check tie rule, individual physical prerequisites, counter-trip or specific exceptions, and integration."
+    },
+    "displacement": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "sharedResolution": {
+        "participants": "Each rolls d20 + Strength modifier + applicable relative size modifier + other applicable modifiers.",
+        "relativeSize": "Larger participant receives +4 per category of difference; equal sizes receive zero.",
+        "bab": "No automatic BAB or proficiency modifier.",
+        "contact": "No preceding Touch Attack; resolve the physical contest directly.",
+        "success": "Attacker exceeds defender's result; ties preserve existing state."
+      },
+      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove, Bull Rush or Drag. Reposition uses the shared whole-body-control eligibility as an initial interpretation, subject to confirmation.",
+      "procedures": {
+        "shove": {
+          "cost": "Replace one eligible attack.",
+          "outcome": "Displace target 5 feet away from attacker; attacker may follow using ordinary movement."
+        },
+        "bullRush": {
+          "cost": "Action and applicable movement.",
+          "requirement": "Move toward target and have sufficient remaining movement to follow.",
+          "outcome": "Drive target backward and follow; 5 feet plus 5 feet for every full 5 points of margin of success; limited by available movement, terrain and obstructions."
+        },
+        "drag": {
+          "cost": "Action and applicable movement.",
+          "outcome": "Pull target while moving with it; 5 feet plus 5 feet per full 5 points of margin of success; limited by movement and obstructions. No established or resulting Grapple required. Existing grapple movement remains independently available."
+        },
+        "reposition": {
+          "cost": "Replace one eligible attack.",
+          "outcome": "Move target 5 feet to a nearby legal position, including lateral movement; attacker movement optional. Does not establish or maintain a Grapple by itself."
+        }
+      },
+      "pending": "Exact contact, path, follow movement cost and physical clearance details; explicit confirmation of Reposition size limit; runtime integration."
+    },
+    "passage": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "overrun": {
+        "cost": "Action and applicable movement.",
+        "resolution": {
+          "participants": "Each rolls d20 + Strength modifier + applicable relative size modifier + other applicable modifiers.",
+          "relativeSize": "Larger participant receives +4 per category of difference; equal sizes receive zero.",
+          "bab": "No automatic BAB or proficiency modifier.",
+          "contact": "No preceding Touch Attack; resolve the physical contest directly.",
+          "success": "Attacker exceeds defender's result; ties preserve existing state."
+        },
+        "outcome": "On success, pass through otherwise prohibited occupied space where physically possible. On failure, movement stops before entering that space. No universal size restriction or inherent damage."
+      },
+      "tumble": {
+        "cost": "Applicable movement.",
+        "resolution": "Dexterity-based Tumble skill check; exact opposition remains unresolved. No relative size modifier.",
+        "eligibility": "Physical clearance.",
+        "outcome": "On success, pass through otherwise prohibited occupied space. On failure, movement stops before entering that space. No inherent damage."
+      },
+      "boundary": "Neither automatically prevents ordinary opportunity attacks or specifically granted movement reactions. Ordinary occupancy and movement rules remain in effect."
     }
   }
 }
