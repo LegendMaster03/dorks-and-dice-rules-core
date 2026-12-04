@@ -41,11 +41,56 @@ Status: proposed, pending owner approval; no executable catalog changes. This re
 
 - Preserve approved parent relationships from weapon-taxonomy-expansion-20261204.md. Restore the latest example memberships: Hoopak (Staves, Slings, Spears); Kusarigama (Sickles, Flexible Weapons); Throwing Knife (Daggers, Thrown Blades); Parrying Dagger (Daggers, Parrying Weapons); Tonfa (Clubs, Parrying Weapons); Lucerne Hammer (Hammers, Picks, Polearms); Halberd (Axes, Bladed Polearms); Poleaxe (Bladed Polearms, Axes); Javelin (Spears, Thrown Weapons); Nunchaku (Flails, Clubs); Sai (Parrying Weapons). These are proposed individual memberships, not independently approved classifications.
 - Review further proposed memberships: Bec de Corbin in Polearms; qualifying individual spear, hammer and pick types in Polearms; Staff Sling in Staves if its attack profile warrants it; Slungshot in Flexible Weapons; Handaxe and Light Hammer in appropriate thrown groups. Do not make the entire Spears family a child of Polearms.
-- Ranged Weapons remains unresolved. Preserve existing grant coverage during migration; evaluate a broader parent of Projectile Weapons and Thrown Weapons without silently broadening existing proficiency grants.
+- Ranged Weapons remains unresolved; the direct-parent proposal below recommends making it the common parent of Projectile Weapons and Thrown Weapons. Existing authored grants must be reconciled during the development cutover.
 - Previously proposed consolidated names: Bastard Sword and Hand-and-a-Half Sword to Longsword; Bo Staff to Quarterstaff; Kanabo to Tetsubo; Yari to appropriate spear type; Horseman's Pick to War Pick; War Dart to Plumbata where construction matches; Net to Weighted Net. These are the working compatibility proposals, not settled historical equivalences. Do not split Net and Weighted Net or introduce a replacement Pole Pick identity without new justification and approval.
 - Generic source name mappings require explicit defaults: Club/Cudgel, Dagger/Quillon Dagger, Dart/Light Dart, Mace/Flanged Mace, Flail/One-Handed Flail, Spear/War Spear, Sling/Hand Sling, Sickle/Hand Sickle, Whip/Bullwhip, Blowgun/Short Blowgun, Pistol/Flintlock Pistol, Sap/Flat Sap. Preserve stable IDs where appropriate. These mappings remain proposed.
 - Prior differentiation concerns: Hand Sickle/Kama; Flat Sap/Blackjack; War Pick/Heavy War Pick; Glaive/Naginata/Guandao; Scimitar/Saber/Cutlass/Falchion; Longbow/Yumi. Retain until meaningful distinctions are evaluated. Cultural origin alone neither requires nor precludes a separate type.
 - Shields: Buckler, Light Shield, Heavy Shield, Tower Shield. Generic Shield mapping remains pending.
+
+## Direct parent reconciliation — approval candidate
+
+This section replaces the need for an exhaustive expanded list of ancestor memberships. Use the restored roster above as direct type membership in each listed family, with additional direct memberships below. Never author a redundant ancestor already reachable from another direct membership.
+
+| Direct parent | Direct child groups |
+|---|---|
+| Weapons | Blades, Impact Weapons, Hafted Weapons, Polearms, Flexible Weapons, Ranged Weapons, Spears, Staves, Sickles, Parrying Weapons, Entangling Weapons, Simple Weapons, Martial Weapons, Melee Weapons |
+| Blades | Swords, Daggers |
+| Impact Weapons | Clubs, Hammers, Maces, Saps |
+| Hafted Weapons | Axes, Hammers, Picks, Maces |
+| Polearms | Bladed Polearms |
+| Flexible Weapons | Flails, Whips |
+| Ranged Weapons | Projectile Weapons, Thrown Weapons |
+| Projectile Weapons | Bows, Crossbows, Blowguns, Slings, Firearms |
+| Thrown Weapons | Darts, Thrown Blades, Thrown Impact Weapons |
+| Firearms | Black Powder Firearms, Modern Firearms, Energy Weapons |
+
+Approved relationships are retained. Ranged Weapons as the common parent is the principal new proposal. A dual-mode weapon may be both Melee and Ranged; classification is not the current attack configuration. Inherent melee or ranged operating modes should be assigned where justified by the authored equipment, not inferred from improvisation. Do not make all Spears Polearms or all daggers Thrown Weapons. Do not introduce Pole Hammer/Pole Pick subgroups until useful for actual training or traits.
+
+### Additional direct type memberships
+
+| Additional direct group | Types outside its listed family |
+|---|---|
+| Axes | Halberd, Poleaxe |
+| Hammers | Poleaxe (if hammer face is an intended profile) |
+| Picks | Lucerne Hammer |
+| Polearms | Lucerne Hammer, Bec de Corbin, War Spear, Lance, Pike, Trident; Heavy War Pick and Harpoon only if final handling supports it |
+| Staves | Hoopak; Staff Sling if staff attack is supported |
+| Spears | Hoopak |
+| Flexible Weapons | Kusarigama, Slungshot |
+| Daggers | Throwing Knife |
+| Parrying Weapons | Parrying Dagger, Tonfa |
+| Clubs | Nunchaku |
+| Thrown Blades | Handaxe |
+| Thrown Impact Weapons | Light Hammer |
+| Thrown Weapons | Javelin, Quillon Dagger, War Spear, Weighted Net, Bolas; Harpoon if designed to be thrown |
+
+Thrown membership for other types (including Shortspear, other dagger forms and Harpoon) depends on intended ordinary attack profiles. A throwing mode is not permission to activate every inherited technique while using a melee mode. A trait grant may require an applicable verified configuration fact.
+
+Simple/Martial remain orthogonal training scopes pending class and weapon-statistics authoring. Melee Weapons membership may coexist with ranged family membership for dual-mode designs; ordinary use must still be resolved from the actual profile. Do not model Heavy, Light, Finesse or Two-Handed as permanent equipment training classifications just because a source edition uses those labels. In particular, the old Martial Weapons with Finesse or Light group should be reviewed with class grants and relative-property eligibility rather than expanded as a physical taxonomy branch.
+
+### Development cutover
+
+The owner clarified there is no requirement to preserve existing developmental content or entitlements. Replace binary qualification contracts and update active consumers directly; no versioned legacy migration or dual API. Existing group IDs and item links can be reused for convenience, not as a preservation constraint. Source-edition conversion remains a feature. Existing class and other grants affected by changed group meaning must be deliberately reconciled as part of the cutover, not preserved by a parallel legacy classification.
 
 ## Dependency register
 
@@ -53,4 +98,4 @@ Independent: taxonomy, compatibility maps, numerical training, mastery profile c
 
 ## Next approval gate
 
-Complete individual classification and compatibility reconciliation against the restored 97-type baseline; present consequential remaining decisions for approval before executable catalog edits. Do not reopen the approved hierarchy. Full supplementary/legacy source review and statistics reconciliation still required. Existing qualification implementation uses two-bit flags and requires versioned migration, including dormant mastery entitlements. No universal mastery cap.
+Complete individual classification and compatibility reconciliation against the restored 97-type baseline; present consequential remaining decisions for approval before executable catalog edits. Do not reopen the approved hierarchy. Full supplementary/legacy source review and statistics reconciliation still required. Existing qualification implementation uses two-bit flags and will be replaced directly without legacy migration. No universal mastery cap.
