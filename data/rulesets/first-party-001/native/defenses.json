@@ -1,6 +1,6 @@
 {
   "id": "rule.defenses",
-  "name": "Armor Class: Normal, Touch, Flat-Footed and condition adjustments",
+  "name": "Armor Class: Base, Normal, Touch, Flat-Footed and condition adjustments",
   "kind": "rule",
   "status": "approved-native-data-contract; runtime-evaluator-pending",
   "description": "The attack chooses normal or Touch AC. Target states independently alter eligible AC contributions, including Flat-Footed and Helpless. An attack can target Touch AC against a Flat-Footed or Helpless creature.",
@@ -13,11 +13,15 @@
       "dexterity",
       "dodge",
       "size",
-      "deflection"
+      "deflection",
+      "intrinsic-deflection",
+      "external-natural-armor"
     ],
     "other": "Additional legitimate typed or untyped AC contributions remain effective unless the incoming attack or an effect expressly removes them.",
     "dexterity": "Use the applicable effective Dexterity modifier after armor caps and feature exceptions. A negative modifier is a penalty and persists when a positive Dexterity bonus is denied.",
-    "dodge": "Dodge contributions are unavailable whenever applicable Dexterity defenses are denied, unless a specific rule explicitly overrides this."
+    "dodge": "Dodge contributions are unavailable whenever applicable Dexterity defenses are denied, unless a specific rule explicitly overrides this.",
+    "intrinsic-deflection": "Separately classified intrinsic passive deflection; included in Base and all four existing profiles.",
+    "external-natural-armor": "Externally supplied natural armor, excluded from Base and both Touch profiles; otherwise treated as natural armor."
   },
   "attackTargeting": {
     "default": "normal",
@@ -29,13 +33,15 @@
       "ignores": [
         "armor",
         "shield",
-        "natural-armor"
+        "natural-armor",
+        "external-natural-armor"
       ],
       "doesNotIgnore": [
         "dexterity",
         "dodge",
         "size",
-        "deflection"
+        "deflection",
+        "intrinsic-deflection"
       ],
       "onlyWhenAttackExplicitlyTargetsTouch": true
     },
@@ -79,6 +85,7 @@
     }
   },
   "stacking": [
+    "Calculate intrinsic Base AC, then each profile's signed delta using eligible nonintrinsic contributions, excluded intrinsic contributions and applicable condition/effect adjustments.",
     "Resolve the attack's requested defense category first; a condition never changes ordinary targeting into Touch targeting.",
     "Apply the defense's included contributions, then the attack-relative status restrictions. The resulting effective AC is calculated for each incoming attack.",
     "Repeated loss of Dexterity or dodge bonuses from multiple conditions is not cumulative.",
@@ -111,5 +118,28 @@
     "touch": 13,
     "flat-footed": 16,
     "touch-flat-footed": 10
+  },
+  "baseProjection": {
+    "key": "ac.base",
+    "status": "native intrinsic passive subtotal; not a default attack target",
+    "formula": "10 + intrinsic natural armor + creature size modifier + intrinsic deflection",
+    "includes": [
+      "natural-armor",
+      "size",
+      "intrinsic-deflection"
+    ],
+    "excludes": [
+      "armor",
+      "shield",
+      "external-natural-armor",
+      "dexterity",
+      "dodge",
+      "deflection",
+      "temporary condition adjustments"
+    ],
+    "classification": "natural-armor represents intrinsic natural armor; external-natural-armor represents externally granted natural armor. intrinsic-deflection must be separately classified by the contribution source. Existing deflection is not assumed intrinsic. Do not count any source twice.",
+    "missing": "Missing typed contribution map or unconverted contribution identity leaves Base AC unavailable; explicit empty map means no intrinsic modifiers.",
+    "derivation": "Every ordinary profile equals intrinsic Base AC plus its own consolidated signed modifier. Add included nonintrinsic contributions and subtract excluded intrinsic contributions. Apply temporary adjustments within the profile modifier, not Base. Resolve profile-specific exceptions directly; do not infer them through inclusion-exclusion across final totals.",
+    "presentation": "Only the five resulting AC values are projected; consolidated modifiers are internal calculation components, not new character statistics."
   }
 }
