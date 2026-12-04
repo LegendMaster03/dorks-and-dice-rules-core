@@ -39,7 +39,12 @@
         "traits": "A shared trait defines mechanics once and references existing combat operations, with explicitly authored eligibility, costs, triggers, effects and stacking. Multiple references do not inherently grant repeated effects. Classes, feats and items may reference the same capabilities independently of mastery.",
         "presentation": "Present each weapon type's complete ordered mastery profile, with displayed mastery levels offset by one from internal training levels; show ordinary proficiency separately as appropriate.",
         "boundary": "No blanket transfer of a learned trait to every other qualifying weapon; use the effective training level and authored profile of the equipment actually used. No independent technique-choice system unless subsequently approved.",
-        "reconciliationPolicy": "Audit for ordinary combat and expanded Reaction/action economy overlap before assigning traits. Eliminate redundant standalone mastery entries and reuse existing operations and authorization mechanisms. Generic timing or trigger changes without meaningful equipment-specific benefits should be evaluated as ordinary combat, class, subclass or feat grants rather than automatically retained as mastery. Framework support alone is not authorization; do not silently grant or remove a tactical option. Keep equipment-dependent extensions when they provide a distinct benefit. Preserve prior approved procedures; individual audit recommendations remain pending approval."
+        "reconciliationPolicy": "Audit for ordinary combat and expanded Reaction/action economy overlap before assigning traits. Eliminate redundant standalone mastery entries and reuse existing operations and authorization mechanisms. Generic timing or trigger changes without meaningful equipment-specific benefits should be evaluated as ordinary combat, class, subclass or feat grants rather than automatically retained as mastery. Framework support alone is not authorization; do not silently grant or remove a tactical option. Keep equipment-dependent extensions when they provide a distinct benefit. Preserve prior approved procedures; individual audit dispositions are owner-approved as reconciliation decisions, including their explicitly conditional candidates and unresolved dependencies; approval does not authorize unfinished procedures or new Reaction triggers.",
+        "reconciliationAudit": {
+          "status": "owner-approved dispositions; individual mechanical definitions and unlocks pending",
+          "reference": "docs/rewrite/weapon-mastery-trait-reconciliation-20261204.md",
+          "boundary": "Remove redundant standalone generic reactive mastery candidates, retain existing shared operations and approved ordinary permissions, and defer unapproved generic trigger grants to ordinary combat/class/feat authoring. Retained equipment-specific candidates require final procedure and unlock authoring."
+        }
       },
       "classIdentity": "Keep equipment-dependent mastery extensive; reserve class-defining and broadly applicable non-equipment abilities for classes, subclasses, feats or explicit ordinary combat rules. Nick remains a Rogue feature candidate rather than an approved universal or mastery grant.",
       "migration": "Replace existing two-bit proficiency/mastery entitlement projection with numerical training contract in a versioned migration; do not reinterpret legacy bit values. Preserve valid source entitlements and unresolved states; exact migration and grant resolution policy to be designed/tested."
@@ -67,7 +72,7 @@
     }
   ],
   "pendingDecisions": [
-    "Complete weapon taxonomy and individual equipment mastery trait unlock profiles; reuse approved procedures and separately reconcile proposed 2024/Bombuku traits.",
+    "Complete weapon taxonomy, canonical reusable trait definitions and per-equipment-type mastery unlock profiles using the owner-approved redundancy audit; resolve conditional trait candidates and dependencies before assigning unlocks.",
     "Class/feat advancement grant schedules, broad versus narrow grant balance, exact grant composition and migration edge cases.",
     "Parry, Block, Interpose, Riposte, Protection, Interception, weapon handling, individual Dirty Trick/Cleave and mastery procedures, martial DC/Superior Strike resources and object damage dependency remain pending to the extent not already approved.",
     "Stacking and trigger arbitration, resource limits, balance and source conversion.",

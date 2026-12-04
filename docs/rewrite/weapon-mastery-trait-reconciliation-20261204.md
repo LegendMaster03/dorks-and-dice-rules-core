@@ -1,6 +1,6 @@
 # Weapon Mastery trait reconciliation — redundancy audit
 
-Status: approved audit policy; individual dispositions are recommendations pending owner approval. No executable traits, weapon unlock levels, new ordinary grants, or runtime changes.
+Status: owner-approved audit policy and individual reconciliation dispositions. Conditional candidates, exact procedures, and dependencies retain their stated unresolved status. No executable traits, weapon unlock levels, new ordinary grants, or runtime changes.
 
 ## Governing rules
 
@@ -8,13 +8,13 @@ Status: approved audit policy; individual dispositions are recommendations pendi
 - `data/rulesets/first-party-001/native/rules/action-economy.json`: explicit Reaction authorization, cost, trigger, timing and eligibility; Ready requires preparation Action and execution Reaction. Ordinary opportunity attacks are one eligible melee attack when a combatant leaves applicable reach using its own movement or actions. Entry, movement wholly within reach, casting and ranged attacks do not ordinarily provoke. Independent triggers are possible but must be authored.
 - Source comparison: Bombuku's Notebook of Knowhow v1.00, April 2025, pp. 11–43; 2024 D&D mastery effects; prior combat design candidates. Source access rules and level thresholds are not automatically adopted.
 
-## Recommended dispositions
+## Approved dispositions
 
 Remove redundant standalone mastery entries for generic Reactive Trip, Reactive Shove and Reactive Grapple: use existing maneuvers with separately authorized Reaction triggers. Generic Riposte and Opportunist should be evaluated as ordinary/class/feat trigger grants rather than equipment mastery. Do not make these free, universally available or automatic opportunity-attack substitutions merely by removing them from the candidate catalog. Review Bombuku's Got 'em as two effects: general reactive grapple authorization and equipment-dependent improved unarmed opportunity attacks. Preserve the latter only if justified by unarmed training. Constant Vigilance is not an ordinary opportunity attack: retain as candidate Reach-dependent entry trigger using the shared Reaction framework. Quick Parry should be evaluated as an improvement or distinct alternative resolution to proposed Parry, not a new defensive system. Numbing Collision and Redirect Strike provide shield-specific effects; retain as candidates. Suplex King is a class/feat candidate, not an approved mastery unlock.
 
 ## Other families
 
-| Source/candidate | Recommended disposition |
+| Source/candidate | Approved reconciliation disposition |
 |---|---|
 | Push / Staggering Blow | One shared displacement trait; retain relative eligibility and actual equipment prerequisites. |
 | Slow / Dizzying Strike | One shared movement impairment trait; proposed nonstacking baseline, exact duration/frequency pending. |
@@ -58,4 +58,4 @@ Battery Strike, Flurry, Hail of Ammunition, Hamstring, Piercing Shot, Reeling Bl
 
 ## Acceptance boundary
 
-No new trait definitions or unlock schedules are authored here. Ordinary Reaction authorizations, remaining defensive and handling proposals, source technique variants and balance remain separate decisions. The next step is owner review of recommended dispositions, followed by canonical reusable trait definitions and per-weapon unlock profiles.
+No new trait definitions or unlock schedules are authored here. Ordinary Reaction authorizations, remaining defensive and handling proposals, source technique variants and balance remain separate decisions. The owner approved these reconciliation dispositions on December 4, 2026. The next step is canonical reusable trait definitions and per-weapon unlock profiles, following weapon taxonomy reconciliation. Approval of a candidate's retention, consolidation or referral does not approve a new mechanical procedure, unlock level or Reaction authorization.
