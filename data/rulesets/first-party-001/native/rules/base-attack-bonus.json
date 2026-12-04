@@ -169,7 +169,21 @@
       "nonproficientWeaponTraining": "BAB - proficiencyModifier",
       "formula": "Sum authorized cumulative class and build contributions before conversion; BAB = floor(P/4); PM = 2 + floor(P/12).",
       "paperProcedure": "Three groups of four boxes. Each completed group increases BAB; completing all twelve also increases PM. Clear the track and retain excess points. Record total or derive from cumulative published tables.",
-      "scope": "Stateless experimental arithmetic for supplied cumulative contributions; no class schedules, character-state authorization or automatic attack/skill integration."
+      "scope": "Stateless experimental arithmetic for supplied cumulative contributions; no class schedules, character-state authorization or automatic attack/skill integration.",
+      "applicationRules": {
+        "status": "Owner-approved design for playtesting; integration pending.",
+        "weaponAttack": {
+          "proficient": "BAB + applicable ability + other modifiers",
+          "nonproficient": "BAB - PM + applicable ability + other modifiers"
+        },
+        "spellAttack": "BAB + applicable ability + other modifiers; ordinarily the source's casting ability, or an explicitly authorized physical attack ability. Use the applicable defense specified by the attack procedure. No automatic weapon nonproficiency penalty.",
+        "spellSaveDc": "8 + PM + source casting ability modifier + other applicable modifiers. The effect specifies the applicable saving throw.",
+        "casterLevel": "Independent magic progression; affects properties explicitly scaling with caster level. No automatic attack or save DC contribution. BAB and PM do not grant spell access or caster-level progression.",
+        "skills": "Retain existing Skill training semantics using PM: ordinary proficiency adds PM, Expertise adds twice PM in place of ordinary proficiency, eligible half proficiency adds floor(PM/2) only when unproficient. Competencies retain their independent level system.",
+        "abilitySaves": "Governing ability modifier plus PM when proficient plus other applicable modifiers.",
+        "extendedSaves": "Fortitude, Reflex and Will remain independently modified saves governed by Constitution, Dexterity and Wisdom respectively. Retain existing class-derived and other applicable save modifiers; no automatic PM, shared defensive baseline or new progression system.",
+        "integration": "Do not add BAB and PM by default, duplicate existing scoped modifiers, or replace existing magic calculation paths until authorized integration."
+      }
     }
   },
   "paperProcedure": "Publish incremental and cumulative class progression values and a manual reference or simple tracking procedure for derived statistics. Ordinary advancement requires lookup, simple addition and threshold updates; higher-level character creation can sum cumulative class values. Authored build modifiers must have a usable manual procedure. No website or calculator is required. The earlier four-box track is a candidate representation, contingent on the final conversion thresholds.",
@@ -185,12 +199,12 @@
   "pendingDecisions": [
     "Band 1 class and build progression schedules, magnitudes, and zero-increment levels",
     "Player validation and final selection of conversion thresholds and starting values",
-    "Scope of proficiency modifier in skills, saves, magic and other systems",
+    "Implement and validate the approved playtest applications in skills, ability saves and magic; other equipment qualification effects remain separate",
     "Player validation of the experimental BAB-minus-PM nonproficiency contribution and authoritative qualification integration",
-    "Spell and other specialized attack progression",
+    "Implement and playtest approved spell attack and DC calculations; other specialized attack procedures remain to be authored",
     "Iterative attacks, Extra Attack and Full Attack interaction",
     "Exact combat maneuver formulas",
     "NPC and monster numerical scaling"
   ],
-  "implementationBoundary": "An opt-in stateless four-point playtest evaluator is implemented; class progression grants, authoritative character-state resolution, attack entitlement and default gameplay integration remain pending."
+  "implementationBoundary": "Opt-in stateless four-point calculator implemented; application formulas approved for playtesting but not yet integrated. No default character progression, class grants, authoritative state or attack entitlement changes."
 }
