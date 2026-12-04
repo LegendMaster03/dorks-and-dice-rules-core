@@ -103,10 +103,12 @@ public static class NativeCharacterTrainingEndpoints
                 verified.CompetencyAlternatives, verified.DuplicatePolicy, context.RequestAborted, verified.Bard);
             // Equipment aggregation is an independent supported subset.
             // An omitted source list is not evidence of zero equipment grants.
-            var equipment = verified.OtherEquipmentSources is null ||
-                result.Projection is not { EarnedClassEquipment.Status: "resolved" } verifiedProjection ||
-                verifiedProjection.RequiredChoices.Any(key =>
-                    (verifiedProjection.ClassDecisionTracks ?? []).Any(track => track.RequiredChoiceKeys.Contains(key))) ? null :
+            if (verified.OtherEquipmentSources is not null &&
+                (result.Projection is not { EarnedClassEquipment.Status: "resolved" } verifiedProjection ||
+                 verifiedProjection.RequiredChoices.Any(key =>
+                    (verifiedProjection.ClassDecisionTracks ?? []).Any(track => track.RequiredChoiceKeys.Contains(key)))))
+                return Error(422, "character_equipment_class_sources_unresolved");
+            var equipment = verified.OtherEquipmentSources is null ? null :
                 NativeCharacterEquipmentComposer.Compose(catalog, earned.Equipment,
                     verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements,
                     result.Projection?.EarnedClassEquipment);
