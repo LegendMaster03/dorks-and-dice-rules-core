@@ -30,9 +30,40 @@ internal static class NativeCharacterEquipmentProjection
             new(catalog.RulesetId, catalog.Fingerprint, sources, primary.ClassEquipmentSelections));
         var life = primary.SavedLifeExperiences is null ? null :
             NativeSavedLifeExperienceSources.Resolve(catalog, primary.SavedLifeExperiences);
-        var composed = NativeCharacterEquipmentComposer.ComposeKnown(catalog, life?.ResolvedEquipment,
-            entries, primary.EquipmentAlternatives ?? [], life?.ResolvedEquipment is not null
-                ? life.EquipmentReplacements : null, features);
+        NativeCharacterEquipmentComposition Compose(IReadOnlyList<NativeLifeExperienceEquipmentReplacement> alternatives) =>
+            NativeCharacterEquipmentComposer.ComposeKnown(catalog, life?.ResolvedEquipment,
+                entries, alternatives, life?.ResolvedEquipment is not null
+                    ? life.EquipmentReplacements : null, features);
+        var baseline = Compose([]);
+        var composed = baseline;
+        var selections = primary.EquipmentDuplicateSelections;
+        if (primary.EquipmentAlternatives is { Count: > 0 })
+        {
+            // The older exact-provenance input remains available, but a
+            // caller may not submit the same decisions through two paths.
+            composed = selections is { Count: > 0 } ? InvalidSelections() : Compose(primary.EquipmentAlternatives);
+        }
+        else if (selections is { Count: > 0 })
+        {
+            var choices = baseline.RequiredChoices.ToDictionary(c => c.ChoiceKey, StringComparer.Ordinal);
+            if (selections.Count > 100 || selections.Any(p =>
+                !choices.TryGetValue(p.Key, out var choice) ||
+                !choice.EligibleQualificationIds.Contains(p.Value, StringComparer.Ordinal)))
+                composed = InvalidSelections();
+            else
+            {
+                var candidate = Compose(selections.Select(p => new NativeLifeExperienceEquipmentReplacement(
+                    choices[p.Key].Provenance, choices[p.Key].OriginalQualificationId, p.Value)).ToArray());
+                composed = candidate.Status == "invalid" ? InvalidSelections() : candidate;
+            }
+        }
+        composed = composed with { DuplicateChoiceOptions = baseline.RequiredChoices };
+
+        NativeCharacterEquipmentComposition InvalidSelections() => baseline with
+        {
+            Issues = baseline.Issues.Append(new NativeIssue("equipment-duplicate-selections-invalid",
+                "equipmentDuplicateSelections", "Review saved replacement choices against the current authored sources.")).ToArray()
+        };
         if (primary.SavedLifeExperiences is not null && life?.ResolvedEquipment is null)
             composed = composed with { Issues = composed.Issues.Append(new NativeIssue(
                 "life-equipment-source-unresolved", "savedLifeExperiences",

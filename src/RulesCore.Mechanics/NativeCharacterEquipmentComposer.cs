@@ -4,7 +4,14 @@ namespace RulesCore.Mechanics;
 
 public sealed record NativeCharacterEquipmentDuplicateChoice(
     NativeEquipmentQualificationProvenance Provenance, string OriginalQualificationId,
-    IReadOnlyList<string> EligibleQualificationIds);
+    IReadOnlyList<string> EligibleQualificationIds)
+{
+    // Stable saved selection key; clients never reconstruct provenance or
+    // manufacture a grant occurrence from a selected target ID.
+    public string ChoiceKey => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(string.Join("\\n", Provenance.SourceId,
+            Provenance.SourceOccurrenceId, Provenance.GrantId, OriginalQualificationId))));
+}
 
 public sealed record NativeCharacterEquipmentComposition(
     string Status, NativeEquipmentQualificationProjection? Equipment,
@@ -15,7 +22,8 @@ public sealed record NativeCharacterEquipmentComposition(
     // claiming that all earned sources or duplicate choices are resolved.
     NativeEquipmentQualificationProjection? EstablishedEquipment = null,
     IReadOnlyList<NativeEquipmentQualificationChoice>? SourceChoices = null,
-    string? CoverageScope = null);
+    string? CoverageScope = null,
+    IReadOnlyList<NativeCharacterEquipmentDuplicateChoice>? DuplicateChoiceOptions = null);
 
 /// <summary>
 /// Combine native-qualified occurrences, not item ownership or proficiency

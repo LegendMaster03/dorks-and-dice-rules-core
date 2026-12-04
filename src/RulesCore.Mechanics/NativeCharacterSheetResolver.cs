@@ -388,6 +388,7 @@ public static class NativeCharacterSheetResolver
             p => p.Key, p => (IReadOnlyList<string>)Array.AsReadOnly(p.Value.ToArray()), StringComparer.Ordinal),
         EquipmentAlternatives = source.EquipmentAlternatives is null ? null :
             Array.AsReadOnly(source.EquipmentAlternatives.ToArray()),
+        EquipmentDuplicateSelections = source.EquipmentDuplicateSelections?.ToFrozenDictionary(StringComparer.Ordinal),
         SavedLifeExperiences = source.SavedLifeExperiences is not { } saved ? null : saved with
         {
             Proposal = saved.Proposal with

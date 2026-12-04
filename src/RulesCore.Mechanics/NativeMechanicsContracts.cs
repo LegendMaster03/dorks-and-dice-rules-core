@@ -48,7 +48,8 @@ public sealed record NativeCharacterRequest(
     // These are inputs to a preview, not independently verified grants.
     IReadOnlyDictionary<string, IReadOnlyList<string>>? ClassEquipmentSelections = null,
     IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
-    NativeSavedLifeExperienceInput? SavedLifeExperiences = null);
+    NativeSavedLifeExperienceInput? SavedLifeExperiences = null,
+    IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null,
