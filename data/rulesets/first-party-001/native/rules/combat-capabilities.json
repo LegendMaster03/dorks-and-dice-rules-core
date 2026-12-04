@@ -6,19 +6,43 @@
   "scope": "Ordinary combat maneuvers, Weapon Mastery and learned martial techniques",
   "approvedDecisions": {
     "unifiedSystem": "One native capability system encompasses ordinary maneuvers, Weapon Mastery and learned martial techniques; supersedes separate-system architecture.",
-    "access": "General availability, applicable equipment or weapon properties, learned specialization, class features and feats may authorize capabilities. A capability need not have an ordinary version. Specialization may grant new capabilities or improve existing ones.",
+    "access": "Ordinary availability, unlocked equipment mastery traits, class features, feats and other explicitly authored sources may authorize shared combat capabilities. No separate generic martial specialization progression is required.",
     "specialization": [
-      "individual weapon",
-      "weapon property",
-      "combat capability"
+      "equipment category",
+      "equipment family",
+      "individual equipment type"
     ],
     "composition": "Acquisition, activation, eligibility, cost, resolution, outcome, duration, frequency and stacking are independently authored. Related applications may share a family without identical procedures.",
-    "progression": "No universal tier progression or automatic mastery or attack count from BAB or proficiency. Exact advancement and access schedules remain pending.",
+    "progression": "Equipment mastery uses the approved numerical equipment training level and per-type trait unlocks; no independent property-tree progression, learned-technique selection track, or automatic mastery or attack count from BAB or PM. Class-specific grant schedules and weapon unlock assignments remain pending.",
     "categories": "Control, offense, defense and handling are organizational categories only.",
     "crossSystem": "Reuse authoritative damage, condition, movement, equipment, crafting and magic operations; do not duplicate underlying systems.",
     "combos": "Cooperative combo attacks remain a distinct optional collaborative procedure; share underlying operations and retain established initiative compatibility.",
     "ordinaryCombat": "Ordinary Attack Action and approved action economy remain independently usable; advanced training is not required for ordinary play.",
-    "sourceConversion": "Preserve distinct mechanics and provenance; consolidate only genuinely equivalent procedures. Source examples are not native grants."
+    "sourceConversion": "Preserve distinct mechanics and provenance; consolidate only genuinely equivalent procedures. Source examples are not native grants.",
+    "equipmentTraining": {
+      "status": "owner-approved design; runtime and content migration pending",
+      "trainingLevel": {
+        "minimum": 0,
+        "untrained": 0,
+        "proficient": 1,
+        "firstMastery": 2,
+        "displayedMastery": "max(0, trainingLevel - 1)",
+        "qualification": "Training level >= 1 is proficient; >= 2 has mastery. Equipment without mastery content may still use proficiency."
+      },
+      "grants": {
+        "scope": "Reuse canonical equipment types and authored equipment groups, including weapon families and broader categories. A category/family advancement grants its level increment to every member type; no separate category mastery track.",
+        "composition": "Each distinct earned advancement applies once to each matching type regardless of overlapping membership paths. Independent advancement grants are cumulative; minimum proficiency grants are noncumulative floors, not implicit advancement. Retain grant provenance. Resolve effective training per type.",
+        "itemIdentity": "Use resolved item equipmentTypeId; item variants inherit the base type's mastery progression. Added effects and resolved properties remain independent; evaluate applicable trait prerequisites against the actual item and attack configuration. Exceptional alternative qualifications and changing forms require explicit resolution."
+      },
+      "masteryProfiles": {
+        "rule": "Each equipment type declares its mastery progression as level-indexed references to reusable mastery traits. The same trait may occur at different unlock levels on different types. Category, family and property scopes may support authoring/reuse without separate player-facing progression tracks.",
+        "traits": "A shared trait defines mechanics once and references existing combat operations, with explicitly authored eligibility, costs, triggers, effects and stacking. Multiple references do not inherently grant repeated effects. Classes, feats and items may reference the same capabilities independently of mastery.",
+        "presentation": "Present each weapon type's complete ordered mastery profile, with displayed mastery levels offset by one from internal training levels; show ordinary proficiency separately as appropriate.",
+        "boundary": "No blanket transfer of a learned trait to every other qualifying weapon; use the effective training level and authored profile of the equipment actually used. No independent technique-choice system unless subsequently approved."
+      },
+      "classIdentity": "Keep equipment-dependent mastery extensive; reserve class-defining and broadly applicable non-equipment abilities for classes, subclasses, feats or explicit ordinary combat rules. Nick remains a Rogue feature candidate rather than an approved universal or mastery grant.",
+      "migration": "Replace existing two-bit proficiency/mastery entitlement projection with numerical training contract in a versioned migration; do not reinterpret legacy bit values. Preserve valid source entitlements and unresolved states; exact migration and grant resolution policy to be designed/tested."
+    }
   },
   "researchReferences": [
     {
@@ -42,12 +66,13 @@
     }
   ],
   "pendingDecisions": [
-    "Remaining native repertoire: Parry, Block, Interpose, Riposte, Protection and Interception proposals remain pending; handling procedures, individual Dirty Trick/mastery/learned technique definitions, maneuver edge cases and object damage dependency.",
-    "Specialization acquisition and progression, including interactions between different grants",
-    "Stacking and trigger arbitration, resource limits, balance and source conversion",
-    "Authoritative runtime execution and consumer integration"
+    "Complete weapon taxonomy and individual equipment mastery trait unlock profiles; reuse approved procedures and separately reconcile proposed 2024/Bombuku traits.",
+    "Class/feat advancement grant schedules, broad versus narrow grant balance, exact grant composition and migration edge cases.",
+    "Parry, Block, Interpose, Riposte, Protection, Interception, weapon handling, individual Dirty Trick/Cleave and mastery procedures, martial DC/Superior Strike resources and object damage dependency remain pending to the extent not already approved.",
+    "Stacking and trigger arbitration, resource limits, balance and source conversion.",
+    "Authoritative runtime execution and consumer integration."
   ],
-  "implementationBoundary": "Approved design records only; no new selectable or executable capabilities or advancement schedules. Family architecture is not authorization for unauthored individual techniques.",
+  "implementationBoundary": "Approved design records only. Equipment training level and reusable per-type mastery traits supersede separate mastery entitlement/selection and property-tree progression as target architecture. No new executable or selectable traits, runtime changes, migration or class advancement schedule. Preserve previously approved ordinary and specialized procedures; proposals do not become approved merely by being catalog candidates.",
   "approvedProcedures": {
     "grapple": {
       "ruleId": "rule.grapple-procedure",
