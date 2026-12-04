@@ -126,6 +126,9 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             var binding = NativeBardCharacterBinding.Project(catalog, verified.CharacterId.ToString("D"),
                 verified.Primary, restored.Artistic, new ExactProjection(verified, restored.Artistic,
                     restored.ExpertiseSelections), token, restored.ExpertiseSelections);
+            if (binding.Character is { } restoredProjection &&
+                VerifyAdditionalAcquisitionHistory(verified, restoredProjection) is { } historyStatus)
+                return new(historyStatus);
             if (verified.ResourceAction is not { } action || binding.Character is not { } projected)
                 return new(binding.Status, Projection: binding.Character);
             var matches = projected.Resources.Where(resource => resource.Id == action.ResourceId).Take(2).ToArray();
@@ -145,6 +148,9 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             verified.Selections.Where(p => keys.Contains(p.Key, StringComparer.Ordinal)).ToDictionary(p => p.Key, p => p.Value),
             verified.Selections.GetValueOrDefault(specialization));
         var result = NativeBardAcquisition.Plan(catalog, context, selection, new Exact(context, selection), token);
+        if (result.Status == "resolved" && result.Binding?.Character is { } advancedProjection &&
+            VerifyAdditionalAcquisitionHistory(verified, advancedProjection) is { } priorHistoryStatus)
+            return new(priorHistoryStatus);
         var choices = new List<NativeAcquisitionChoiceGroup>();
         if (result.ExpressionOptions is { Count: > 0 } expressions)
             choices.Add(new(expression, "Artistic Expression", expressions.Select(o =>
@@ -160,6 +166,38 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
                 new NativeAcquisitionChoiceOption(o.Value, o.DisplayName, "eligible")).ToArray(), choice.SelectedValue));
         return new(result.Status, result.Plan, choices,
             result.Status == "resolved" ? result.Binding?.Character : null);
+    }
+
+    // Compare the derived grant descriptions with independently accepted
+    // receipt outcomes, scoped to the history being restored. Never insert a
+    // grant into an older receipt or substitute a current selection.
+    private static string? VerifyAdditionalAcquisitionHistory(NativeClassDecisionEvidence verified,
+        NativeCharacterProjection projection)
+    {
+        var occurrence = verified.ProposedOccurrenceId.ToString("D");
+        var expected = (projection.EarnedSpellAcquisitionGrants ?? [])
+            .Where(g => g.TargetOccurrenceId == occurrence && g.TargetClassId == verified.ClassId).ToArray();
+        try
+        {
+            foreach (var row in verified.History)
+            {
+                var atLevel = expected.Where(g => g.GrantedAtClassLevel == row.ClassLevel)
+                    .OrderBy(g => g.GrantOccurrenceId, StringComparer.Ordinal).ToArray();
+                var decision = row.Decisions.SingleOrDefault(d => d.DecisionId == NativeSpellAcquisitionGrantOccurrence.DecisionId);
+                if (decision is null)
+                {
+                    if (atLevel.Length != 0) return "spell-acquisition-history-review-required";
+                    continue;
+                }
+                if (decision.Outcome.Deserialize<NativeSpellAcquisitionGrantDecision>(Wire) is not { Grants: { Count: > 0 and <= 64 } grants } ||
+                    grants.Any(g => g is null) ||
+                    !grants.OrderBy(g => g.GrantOccurrenceId, StringComparer.Ordinal).SequenceEqual(atLevel))
+                    return "history-invalid";
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
+        { return "history-invalid"; }
+        return null;
     }
 
     private sealed class ExactProjection(NativeClassDecisionEvidence evidence,
