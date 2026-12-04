@@ -187,7 +187,8 @@
       "attackCapacity": {
         "status": "Owner-approved design direction; initial playtest",
         "rule": "BAB supplies attack accuracy and other explicitly authored applications, not automatic attack count, iterative attack entitlement or Weapon Mastery. Multiple attacks are independently acquired, meaningful advancement investments. A one-time gate must not unlock automatic attack-count scaling from general BAB progression. Retain current conversion thresholds for initial testing; no universal secondary benefit at BAB thresholds. Individual authored features may refer to BAB when independently justified; no automatic mastery capacity or grants.",
-        "pending": "Exact ordinary Attack Action, Full Attack and feature-specific attack sequences, costs, limits, interactions and balance."
+        "pending": "Ordinary Attack Action and Extra Attack entitlement composition, individually authored attack sequences, costs, limits, interactions and balance.",
+        "genericFullAttack": "Not a native action or required classification. Full-Turn Action remains an available cost for individually authored offensive abilities. No universal iterative attack mechanic; successive penalized attacks may be specified by individual abilities."
       }
     }
   },
@@ -207,7 +208,7 @@
     "Implement and validate the approved playtest applications in skills, ability saves and magic; other equipment qualification effects remain separate",
     "Player validation of the experimental BAB-minus-PM nonproficiency contribution and authoritative qualification integration",
     "Implement and playtest approved spell attack and DC calculations; other specialized attack procedures remain to be authored",
-    "Author independently granted multiple-attack capabilities and reconcile Attack Action, Full Attack, and feature-specific attack sequences; no automatic BAB-derived attack count",
+    "Author independently granted multiple-attack capabilities and reconcile Attack Action and feature-specific attack sequences; no generic Full Attack or universal iterative attack rule",
     "Exact combat maneuver formulas",
     "NPC and monster numerical scaling"
   ],

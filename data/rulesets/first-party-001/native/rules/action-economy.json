@@ -130,7 +130,7 @@
       "reactionBoundary": "The prohibition is a turn-local activity restriction, not automatic expenditure of the Reaction allowance or an additional restriction on Reactions after the turn ends. Apply the encounter's selected budget policy independently. Longer commitments may expressly extend restrictions.",
       "duration": "Activity-specific resolution timing is independent of action cost. A Full-Turn Action need not take a full round to complete.",
       "exceptions": "Explicit activity rules may authorize otherwise prohibited movement, movement expenditure, Actions, Bonus Actions or Reactions. No default five-foot step is granted. Forced displacement is not voluntary movement; its consequences follow the activity's interruption rules.",
-      "implementationBoundary": "Design only; exact full-attack, charge, run, extended casting and other specific procedures remain separate. Neither experimental budget policy is selected."
+      "implementationBoundary": "Design only; charge, run, extended casting and individually authored offensive procedures remain separate. No generic Full Attack. Neither experimental budget policy is selected."
     },
     "turnBoundaries": {
       "decisionDate": "2026-12-03",
@@ -251,6 +251,11 @@
       "simultaneousOrdering": "DM determines order unless specific precedence applies.",
       "tracking": "Retain effect identity, source, target, activation timing, duration, expiration criteria, and maintenance requirements. Preserve per-occurrence deadlines and boundary processing evidence.",
       "pendingImplementation": "World-time and turn-relative scheduling, exact equivalent activation point representation, encounter transitions involving turn-relative effects, initiative restructuring and Delay state integration, persistent effect ownership and runtime enforcement. Specific exceptional timing cases remain subject to effect rules and DM adjudication."
+    },
+    "offensiveFullTurnProcedures": {
+      "status": "owner-approved design; 2026-12-03",
+      "rule": "No generic native Full Attack action or universal iterative attack procedure. Full-Turn Action is the established cost for individual abilities that require entire-turn commitment. Each ability specifies its own attacks, effects, restrictions and exceptions. No attack capacity derives automatically from BAB. Historical Full Attack references are conversion/research context, not native entitlements.",
+      "boundary": "Ordinary Attack Action and Extra Attack grant composition remain separate design questions. No runtime changes."
     }
   },
   "pendingDecisions": [
