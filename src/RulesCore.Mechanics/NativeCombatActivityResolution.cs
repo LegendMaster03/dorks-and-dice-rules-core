@@ -1,0 +1,272 @@
+namespace RulesCore.Mechanics;
+
+[Flags]
+public enum NativeCombatTurnActivity
+{
+    None = 0, Action = 1, BonusAction = 2, Reaction = 4, Movement = 8,
+    ObjectInteraction = 16, FreeActivity = 32,
+    All = Action | BonusAction | Reaction | Movement | ObjectInteraction | FreeActivity
+}
+
+public enum NativeCombatActivityKind
+{
+    StartTurn, EndTurn, Action, BonusActivity, Reaction, BeginAttackAction,
+    IndividualAttack, ReplaceAttack, FullTurnAction, Move, Dash, ObjectInteraction, FreeActivity
+}
+
+public enum NativeCombatPayment
+{
+    None, PrimaryAction, BonusAction, Reaction, AttackSlot, ObjectInteraction, GrantedAction
+}
+
+public sealed record NativeCombatAttackSequence(string Id, int Remaining);
+
+/// <summary>One combatant, one encounter policy. The owning host stores this
+/// snapshot and the event receipts, not Rules Core.</summary>
+public sealed record NativeCombatActivityState(string EncounterId, string ActorId, long Revision,
+    NativeActionBudgetState Budget, string? TurnId, bool PrimaryActionAvailable,
+    bool ObjectInteractionAvailable, decimal MovementSpent, int DashCount,
+    NativeCombatTurnActivity Activities, NativeCombatTurnActivity? FullTurnAllowed,
+    IReadOnlyList<NativeCombatAttackSequence> AttackSequences);
+
+/// <summary>Exact authorized activity and payment, not a client entitlement.
+/// Capacity is the already resolved total for this Attack Action. MovementLimit
+/// is the current effective ceiling (including applicable Dash credits);
+/// MovementCost is movement expenditure, not necessarily distance traveled.
+/// A granted Action requires an independently tracked, atomically consumed grant.
+/// A None-paid individual attack requires its own exact source authorization.
+/// </summary>
+public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRevision,
+    string EncounterId, string ActorId, string? TurnId, string SourceId,
+    NativeCombatActivityKind Kind, NativeCombatPayment Payment = NativeCombatPayment.None,
+    string? AttackSequenceId = null, int AttackCapacity = 0,
+    decimal MovementCost = 0, decimal MovementLimit = 0,
+    string? GrantedActionId = null,
+    NativeCombatTurnActivity FullTurnAllowed =
+        NativeCombatTurnActivity.ObjectInteraction | NativeCombatTurnActivity.FreeActivity);
+
+public interface INativeCombatActivityAuthority
+{
+    /// <summary>Verify actor, current snapshot and policy, event identity and
+    /// non-replay, source occurrence, eligibility, timing/trigger, restrictions,
+    /// capacity and movement facts, and all additional grants/costs.
+    /// The host commits the replacement, receipts and associated effects or
+    /// resource changes together using compare-and-swap. No public authority.</summary>
+    bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command);
+}
+
+public sealed record NativeCombatActivityPlan(string Status,
+    NativeCombatActivityState? State = null, string? Reason = null);
+
+/// <summary>Bounded resource settlement for verified activities. Does not
+/// generate permissions, order initiative, resolve effects, or decide refunds.</summary>
+public static class NativeCombatActivityResolution
+{
+    private const int Bound = 1_000_000;
+    private const int MaxSequences = 100;
+    private const NativeCombatTurnActivity DefaultFullTurnAllowed =
+        NativeCombatTurnActivity.ObjectInteraction | NativeCombatTurnActivity.FreeActivity;
+
+    private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 256;
+    private static bool FlagsValid(NativeCombatTurnActivity value) =>
+        (value & ~NativeCombatTurnActivity.All) == 0;
+    private static NativeCombatActivityPlan Fail(string status, string reason) => new(status, Reason: reason);
+
+    // Initialization is a candidate only; the host verifies encounter creation,
+    // identity, and the same selected policy for every combatant.
+    public static NativeCombatActivityPlan Initialize(string encounterId, string actorId, string policyId)
+    {
+        if (!Id(encounterId) || !Id(actorId))
+            return Fail("invalid-input", "Encounter and combatant identity are required.");
+        var budget = NativeActionBudgetExperiment.Resolve(policyId, NativeActionBudgetExperiment.Initialize);
+        if (budget.State is not { } initial || budget.Status != "resolved")
+            return Fail(budget.Status, budget.Reason ?? "Invalid resource policy.");
+        return new("resolved", new(encounterId, actorId, 0, initial, null, false, false,
+            0, 0, NativeCombatTurnActivity.None, null, Array.Empty<NativeCombatAttackSequence>()));
+    }
+
+    private static bool Valid(NativeCombatActivityState s) =>
+        Id(s.EncounterId) && Id(s.ActorId) && s.Revision >= 0 && s.Revision < long.MaxValue &&
+        s.Budget is not null &&
+        (s.Budget.PolicyId is NativeActionBudgetExperiment.Independent or NativeActionBudgetExperiment.SharedEndTurn) &&
+        (s.Budget.PolicyId != NativeActionBudgetExperiment.SharedEndTurn ||
+            s.Budget.BonusActionAvailable == s.Budget.ReactionAvailable) &&
+        s.MovementSpent is >= 0 and <= Bound && s.DashCount is >= 0 and <= Bound &&
+        FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
+        s.AttackSequences is not null && s.AttackSequences.Count <= MaxSequences &&
+        s.AttackSequences.All(x => x is not null && Id(x.Id) && x.Remaining is >= 0 and <= Bound) &&
+        s.AttackSequences.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == s.AttackSequences.Count &&
+        (s.Budget.OnTurn ? Id(s.TurnId) :
+            s.TurnId is null && !s.PrimaryActionAvailable && !s.ObjectInteractionAvailable &&
+            s.MovementSpent == 0 && s.DashCount == 0 && s.Activities == NativeCombatTurnActivity.None &&
+            s.FullTurnAllowed is null && s.AttackSequences.Count == 0);
+
+    public static NativeCombatActivityPlan Plan(NativeCombatActivityState state,
+        NativeCombatActivityCommand command, INativeCombatActivityAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(authority);
+        var c = command;
+        if (!Valid(state) || !Id(c.EventId) || !Id(c.SourceId) ||
+            c.EncounterId != state.EncounterId || c.ActorId != state.ActorId ||
+            !Enum.IsDefined(c.Kind) || !Enum.IsDefined(c.Payment) ||
+            !FlagsValid(c.FullTurnAllowed) ||
+            (c.Kind != NativeCombatActivityKind.FullTurnAction && c.FullTurnAllowed != DefaultFullTurnAllowed) ||
+            (c.Kind == NativeCombatActivityKind.BeginAttackAction ? c.AttackCapacity is < 1 or > Bound : c.AttackCapacity != 0) ||
+            (c.Payment == NativeCombatPayment.AttackSlot ? !Id(c.AttackSequenceId) : c.AttackSequenceId is not null) ||
+            (c.Payment == NativeCombatPayment.GrantedAction ? !Id(c.GrantedActionId) : c.GrantedActionId is not null) ||
+            (c.Kind == NativeCombatActivityKind.Move
+                ? c.MovementCost is <= 0 or > Bound || c.MovementLimit is < 0 or > Bound
+                : c.MovementCost != 0 || c.MovementLimit != 0))
+            return Fail("invalid-input", "Invalid activity, owner, payment, or resource evidence.");
+        if (state.Revision != c.ExpectedRevision)
+            return Fail("stale-revision", "Combatant activity state changed.");
+        if (!authority.Authorizes(state, c))
+            return Fail("unauthorized", "The host did not verify the exact activity and current snapshot.");
+
+        NativeCombatActivityPlan Commit(NativeCombatActivityState next) =>
+            new("resolved", next with { Revision = state.Revision + 1,
+                AttackSequences = Array.AsReadOnly(next.AttackSequences.ToArray()) });
+
+        if (c.Kind == NativeCombatActivityKind.StartTurn)
+        {
+            if (c.Payment != NativeCombatPayment.None || !Id(c.TurnId) || state.Budget.OnTurn)
+                return Fail("invalid-timing", "Start a distinct authorized turn while off turn.");
+            var result = NativeActionBudgetExperiment.Resolve(state.Budget.PolicyId,
+                NativeActionBudgetExperiment.StartTurn, state.Budget);
+            return result.Status == "resolved" && result.State is { } started
+                ? Commit(state with { Budget = started, TurnId = c.TurnId,
+                    PrimaryActionAvailable = true, ObjectInteractionAvailable = true })
+                : Fail(result.Status, result.Reason ?? "Start turn rejected.");
+        }
+        if (c.TurnId != state.TurnId)
+            return Fail("invalid-timing", "The activity must identify the actor's current turn, or null off turn.");
+        if (c.Kind == NativeCombatActivityKind.EndTurn)
+        {
+            if (c.Payment != NativeCombatPayment.None || !state.Budget.OnTurn)
+                return Fail("invalid-timing", "An active turn is required.");
+            var result = NativeActionBudgetExperiment.Resolve(state.Budget.PolicyId,
+                NativeActionBudgetExperiment.EndTurn, state.Budget);
+            return result.Status == "resolved" && result.State is { } ended
+                ? Commit(state with { Budget = ended, TurnId = null, PrimaryActionAvailable = false,
+                    ObjectInteractionAvailable = false, MovementSpent = 0, DashCount = 0,
+                    Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null,
+                    AttackSequences = Array.Empty<NativeCombatAttackSequence>() })
+                : Fail(result.Status, result.Reason ?? "End turn rejected.");
+        }
+
+        bool ActionPayment() => c.Payment is NativeCombatPayment.PrimaryAction or NativeCombatPayment.GrantedAction;
+        var validPayment = c.Kind switch
+        {
+            NativeCombatActivityKind.Action or NativeCombatActivityKind.BeginAttackAction => ActionPayment(),
+            NativeCombatActivityKind.BonusActivity or NativeCombatActivityKind.Dash =>
+                ActionPayment() || c.Payment == NativeCombatPayment.BonusAction,
+            NativeCombatActivityKind.Reaction => c.Payment == NativeCombatPayment.Reaction,
+            NativeCombatActivityKind.IndividualAttack => true, // narrowed below
+            NativeCombatActivityKind.ReplaceAttack => c.Payment == NativeCombatPayment.AttackSlot,
+            NativeCombatActivityKind.FullTurnAction => c.Payment == NativeCombatPayment.PrimaryAction,
+            NativeCombatActivityKind.Move or NativeCombatActivityKind.FreeActivity => c.Payment == NativeCombatPayment.None,
+            NativeCombatActivityKind.ObjectInteraction => ActionPayment() || c.Payment == NativeCombatPayment.ObjectInteraction,
+            _ => false
+        };
+        if (!validPayment || c.Kind == NativeCombatActivityKind.IndividualAttack &&
+            c.Payment == NativeCombatPayment.ObjectInteraction)
+            return Fail("invalid-payment", "The selected resource does not pay for this activity.");
+
+        // Only independently authorized reactions, free activities and individual
+        // attacks paid by a Reaction or their own verified grant can occur off turn.
+        if (!state.Budget.OnTurn &&
+            !(c.Kind is NativeCombatActivityKind.Reaction or NativeCombatActivityKind.FreeActivity ||
+                c.Kind == NativeCombatActivityKind.IndividualAttack &&
+                c.Payment is NativeCombatPayment.Reaction or NativeCombatPayment.None))
+            return Fail("invalid-timing", "This activity requires the actor's turn.");
+
+        var flags = c.Payment switch
+        {
+            NativeCombatPayment.PrimaryAction or NativeCombatPayment.GrantedAction => NativeCombatTurnActivity.Action,
+            NativeCombatPayment.BonusAction => NativeCombatTurnActivity.BonusAction,
+            NativeCombatPayment.Reaction => NativeCombatTurnActivity.Reaction,
+            NativeCombatPayment.ObjectInteraction => NativeCombatTurnActivity.ObjectInteraction,
+            NativeCombatPayment.AttackSlot => NativeCombatTurnActivity.Action,
+            _ => NativeCombatTurnActivity.None
+        };
+        flags |= c.Kind switch
+        {
+            NativeCombatActivityKind.BonusActivity => NativeCombatTurnActivity.BonusAction,
+            NativeCombatActivityKind.Move => NativeCombatTurnActivity.Movement,
+            NativeCombatActivityKind.ObjectInteraction => NativeCombatTurnActivity.ObjectInteraction,
+            NativeCombatActivityKind.FreeActivity => NativeCombatTurnActivity.FreeActivity,
+            _ => NativeCombatTurnActivity.None
+        };
+
+        if (state.Budget.OnTurn && state.FullTurnAllowed is { } allowed && (flags & ~allowed) != 0)
+            return Fail("incompatible-activity", "The Full-Turn Action restricts this activity.");
+        if (c.Kind == NativeCombatActivityKind.FullTurnAction &&
+            (state.FullTurnAllowed is not null || (state.Activities & ~c.FullTurnAllowed) != 0))
+            return Fail("incompatible-activity", "Earlier turn activities conflict with this Full-Turn Action.");
+
+        var next = state;
+        switch (c.Payment)
+        {
+            case NativeCombatPayment.PrimaryAction:
+                if (!state.PrimaryActionAvailable)
+                    return Fail("unavailable", "The primary Action has been spent.");
+                next = next with { PrimaryActionAvailable = false };
+                break;
+            case NativeCombatPayment.BonusAction:
+            case NativeCombatPayment.Reaction:
+            {
+                var result = NativeActionBudgetExperiment.Resolve(state.Budget.PolicyId,
+                    c.Payment == NativeCombatPayment.BonusAction
+                        ? NativeActionBudgetExperiment.UseBonusAction : NativeActionBudgetExperiment.UseReaction,
+                    state.Budget);
+                if (result.Status != "resolved" || result.State is not { } spent)
+                    return Fail(result.Status, result.Reason ?? "Resource expenditure rejected.");
+                next = next with { Budget = spent };
+                break;
+            }
+            case NativeCombatPayment.ObjectInteraction:
+                if (!state.ObjectInteractionAvailable)
+                    return Fail("unavailable", "The ordinary object interaction has been spent.");
+                next = next with { ObjectInteractionAvailable = false };
+                break;
+            case NativeCombatPayment.AttackSlot:
+            {
+                var sequence = state.AttackSequences.SingleOrDefault(x => x.Id == c.AttackSequenceId);
+                if (sequence is null || sequence.Remaining == 0)
+                    return Fail("unavailable", "The selected Attack Action has no eligible attack remaining.");
+                next = next with { AttackSequences = state.AttackSequences.Select(x =>
+                    x.Id == sequence.Id ? x with { Remaining = x.Remaining - 1 } : x).ToArray() };
+                break;
+            }
+        }
+
+        switch (c.Kind)
+        {
+            case NativeCombatActivityKind.BeginAttackAction:
+                if (state.AttackSequences.Count >= MaxSequences ||
+                    state.AttackSequences.Any(x => x.Id == c.EventId))
+                    return Fail("invalid-input", "Attack Action sequence identity or capacity limit exceeded.");
+                next = next with { AttackSequences = state.AttackSequences.Append(
+                    new NativeCombatAttackSequence(c.EventId, c.AttackCapacity)).ToArray() };
+                break;
+            case NativeCombatActivityKind.Move:
+                if (state.MovementSpent + c.MovementCost > c.MovementLimit)
+                    return Fail("unavailable", "The applicable movement allowance is insufficient.");
+                next = next with { MovementSpent = state.MovementSpent + c.MovementCost };
+                break;
+            case NativeCombatActivityKind.Dash:
+                if (state.DashCount == Bound)
+                    return Fail("invalid-input", "Dash count limit exceeded.");
+                next = next with { DashCount = state.DashCount + 1 };
+                break;
+            case NativeCombatActivityKind.FullTurnAction:
+                next = next with { FullTurnAllowed = c.FullTurnAllowed };
+                break;
+        }
+        if (state.Budget.OnTurn)
+            next = next with { Activities = state.Activities | flags };
+        return Commit(next);
+    }
+}
