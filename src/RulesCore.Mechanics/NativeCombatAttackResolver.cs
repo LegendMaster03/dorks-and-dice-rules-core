@@ -66,14 +66,16 @@ public static class NativeCombatAttackResolver
             (request.DefenderConditionIds?.Count ?? 0) > 100)
             return Failure("invalid-input", "Attack context or defense contributions are invalid.");
 
-        var byAttacker = NativeConditionEffects.RollMode(catalog,
+        var byAttacker = NativeConditionEffects.RollModeWithVerifiedGrants(catalog,
             request.AttackerConditionIds ?? [],
             new NativeRollContext("attack-roll", "attacks-by-affected-creature"),
-            request.AttackerFacts);
-        var againstDefender = NativeConditionEffects.RollMode(catalog,
+            request.AttackerFacts, false, false,
+            out var attackerAdvantage, out var attackerDisadvantage);
+        var againstDefender = NativeConditionEffects.RollModeWithVerifiedGrants(catalog,
             request.DefenderConditionIds ?? [],
             new NativeRollContext("attack-roll", "attacks-against-affected-creature"),
-            request.DefenderFacts);
+            request.DefenderFacts, false, false,
+            out var defenderAdvantage, out var defenderDisadvantage);
 
         var issues = byAttacker.Issues.Concat(againstDefender.Issues).ToArray();
         if (byAttacker.Status != "resolved" || againstDefender.Status != "resolved")
@@ -110,11 +112,9 @@ public static class NativeCombatAttackResolver
                 defense.Issues);
 
         var advantageous = request.BaseRollMode == NativeRollMode.Advantage ||
-            byAttacker.Mode == NativeRollMode.Advantage ||
-            againstDefender.Mode == NativeRollMode.Advantage;
+            attackerAdvantage || defenderAdvantage;
         var disadvantageous = request.BaseRollMode == NativeRollMode.Disadvantage ||
-            byAttacker.Mode == NativeRollMode.Disadvantage ||
-            againstDefender.Mode == NativeRollMode.Disadvantage;
+            attackerDisadvantage || defenderDisadvantage;
         if (request.BaseRollMode == NativeRollMode.Emphasis &&
             (advantageous || disadvantageous))
             return Failure("unsupported",

@@ -41,8 +41,20 @@ public static partial class NativeConditionEffects
     internal static NativeConditionRollMode RollModeWithVerifiedGrants(
         NativeCatalogSnapshot catalog, IReadOnlyList<string> conditionIds,
         NativeRollContext context, NativeEffectContext? facts,
-        bool advantageGranted, bool disadvantageGranted)
+        bool advantageGranted, bool disadvantageGranted) =>
+        RollModeWithVerifiedGrants(catalog, conditionIds, context, facts,
+            advantageGranted, disadvantageGranted, out _, out _);
+
+    // Preserve the underlying flags for callers combining distinct roll roles.
+    // A Normal effective result can represent either no grants or cancellation.
+    internal static NativeConditionRollMode RollModeWithVerifiedGrants(
+        NativeCatalogSnapshot catalog, IReadOnlyList<string> conditionIds,
+        NativeRollContext context, NativeEffectContext? facts,
+        bool advantageGranted, bool disadvantageGranted,
+        out bool advantage, out bool disadvantage)
     {
+        advantage = advantageGranted;
+        disadvantage = disadvantageGranted;
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(conditionIds);
         ArgumentNullException.ThrowIfNull(context);
@@ -54,8 +66,6 @@ public static partial class NativeConditionEffects
             issues.Add(new("roll-context-invalid", "roll", "Roll type and subject must be explicit."));
             return new("invalid-input", null, issues);
         }
-        var advantage = advantageGranted;
-        var disadvantage = disadvantageGranted;
         foreach (var (id, effect) in Effects(catalog, conditionIds, issues))
         {
             if (ReadString(effect, "type") != "roll-mode" ||

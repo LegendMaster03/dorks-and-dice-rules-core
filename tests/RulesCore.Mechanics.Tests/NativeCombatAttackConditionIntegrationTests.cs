@@ -22,6 +22,11 @@ public sealed class NativeCombatAttackConditionIntegrationTests
                 {"conditions":[
                   {"id":"condition.attacker-hindered","name":"Attacker Hindered","kind":"condition",
                    "effects":[{"type":"roll-mode","appliesTo":"attack-roll","mode":"disadvantage"}]},
+                  {"id":"condition.attacker-assisted","name":"Attacker Assisted","kind":"condition",
+                   "effects":[{"type":"roll-mode","appliesTo":"attack-roll","mode":"advantage"}]},
+                  {"id":"condition.defender-protected","name":"Defender Protected","kind":"condition",
+                   "effects":[{"type":"roll-mode","appliesTo":"attack-roll","mode":"disadvantage",
+                    "subject":"attacks-against-affected-creature"}]},
                   {"id":"condition.defender-exposed","name":"Defender Exposed","kind":"condition",
                    "effects":[{"type":"roll-mode","appliesTo":"attack-roll","mode":"advantage",
                     "subject":"attacks-against-affected-creature"}]},
@@ -67,6 +72,38 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal(NativeRollMode.Normal, resolution.RollMode);
         Assert.Equal(15, resolution.ArmorClass);
         Assert.False(resolution.Hit);
+    }
+
+    [Theory]
+    [InlineData(true, NativeRollMode.Normal)]
+    [InlineData(false, NativeRollMode.Normal)]
+    [InlineData(true, NativeRollMode.Advantage)]
+    [InlineData(false, NativeRollMode.Disadvantage)]
+    public void CancellationWithinOneRoleStillCancelsOtherRoleAndBaseGrants(
+        bool attackerHasBoth, NativeRollMode baseMode)
+    {
+        using var fixture = new Fixture();
+        var result = NativeCombatAttackResolver.Resolve(fixture.Catalog,
+            fixture.Attack(
+                attacker: attackerHasBoth
+                    ? ["condition.attacker-hindered", "condition.attacker-assisted"]
+                    : ["condition.attacker-hindered"],
+                defender: attackerHasBoth
+                    ? ["condition.defender-exposed"]
+                    : ["condition.defender-exposed", "condition.defender-protected"],
+                baseMode: baseMode));
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(NativeRollMode.Normal, result.RollMode);
+    }
+
+    [Fact]
+    public void EmphasisDoesNotHideCompetingCancelledGrants()
+    {
+        using var fixture = new Fixture();
+        var result = NativeCombatAttackResolver.Resolve(fixture.Catalog,
+            fixture.Attack(attacker: ["condition.attacker-hindered", "condition.attacker-assisted"],
+                baseMode: NativeRollMode.Emphasis));
+        Assert.Equal("unsupported", result.Status);
     }
 
     [Fact]
