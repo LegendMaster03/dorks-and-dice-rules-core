@@ -86,7 +86,10 @@ public sealed record NativeLifeExperienceResult(
     IReadOnlyList<string>? UnresolvedTrainingTargetIds = null,
     // Prospective unselected choices do not change the current saved total.
     // Null retains the distinction that source coverage is unavailable.
-    IReadOnlyList<string>? UnresolvedAppliedTrainingTargetIds = null);
+    IReadOnlyList<string>? UnresolvedAppliedTrainingTargetIds = null,
+    // Only source-local independently selected qualifications, not inventory
+    // acquisition or whole-character authority. Null denotes missing coverage.
+    NativeEquipmentQualificationProjection? ResolvedEquipment = null);
 
 /// <summary>
 /// Source-local selection and grant derivation over the native snapshot. The
@@ -134,6 +137,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
         var unavailable = false;
         var needsChoices = false;
         var sourcesValidated = false;
+        var equipmentPathsComplete = true;
         void Invalid(string code, string path, string detail)
         { invalid = true; issues.Add(new(code, path, detail)); }
         void Unavailable(string code, string path, string detail)
@@ -183,7 +187,9 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 localTraining is not null && !unknownTrainingCoverage
                     ? pendingTraining.Order(StringComparer.Ordinal).ToArray() : null,
                 localTraining is not null && !unknownTrainingCoverage
-                    ? unresolvedAppliedTraining.Order(StringComparer.Ordinal).ToArray() : null);
+                    ? unresolvedAppliedTraining.Order(StringComparer.Ordinal).ToArray() : null,
+                resolveIndependentTraining && sourcesValidated && authorization is not null &&
+                    !invalid && equipmentPathsComplete && equipment?.Status == "resolved" ? equipment : null);
         }
 
         if (!ValidProposal(proposal, resolveIndependentTraining))
@@ -231,6 +237,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 if (!ValidPart(benefitId) || !seenBenefits.Add(benefitId!))
                 {
                     unknownTrainingCoverage = true;
+                    equipmentPathsComplete = false;
                     Unavailable("life-experience-benefit-invalid", entity.Id, "Native benefit IDs must be unique.");
                     continue;
                 }
@@ -244,6 +251,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         Number(benefit, "choiceCount") != 1)
                     {
                         unknownTrainingCoverage = true;
+                        equipmentPathsComplete = false;
                         Unavailable("life-experience-option-definition-invalid", path,
                             "A supported benefit choice must declare exactly one distinct option.");
                         continue;
@@ -251,6 +259,8 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                     var choice = Select(new(path, "benefit-option", 1, optionIds));
                     if (choice is not { Count: 1 })
                     {
+                        if (options.Any(option => option.TryGetProperty("equipmentProficiencyGrants", out _)))
+                            equipmentPathsComplete = false;
                         var submitted = proposal.Selections?.GetValueOrDefault(path) ?? [];
                         foreach (var possible in options)
                             foreach (var child in Array(possible, "benefits"))
@@ -354,6 +364,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         eligibleTools.OrderBy(id => id, StringComparer.Ordinal).ToArray()));
                     if (alternative is not { Count: 1 })
                     {
+                        equipmentPathsComplete = false;
                         retained.Add(extra);
                         continue;
                     }

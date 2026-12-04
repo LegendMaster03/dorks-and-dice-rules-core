@@ -384,6 +384,19 @@ public static class NativeCharacterSheetResolver
     {
         AbilityScores = source.AbilityScores.ToFrozenDictionary(StringComparer.Ordinal),
         Advancements = Array.AsReadOnly(source.Advancements.ToArray()),
+        ClassEquipmentSelections = source.ClassEquipmentSelections?.ToFrozenDictionary(
+            p => p.Key, p => (IReadOnlyList<string>)Array.AsReadOnly(p.Value.ToArray()), StringComparer.Ordinal),
+        EquipmentAlternatives = source.EquipmentAlternatives is null ? null :
+            Array.AsReadOnly(source.EquipmentAlternatives.ToArray()),
+        SavedLifeExperiences = source.SavedLifeExperiences is not { } saved ? null : saved with
+        {
+            Proposal = saved.Proposal with
+            {
+                Selections = saved.Proposal.Selections?.ToFrozenDictionary(
+                    p => p.Key, p => (IReadOnlyList<string>)Array.AsReadOnly(p.Value.ToArray()), StringComparer.Ordinal),
+                StartingItemIds = saved.Proposal.StartingItemIds?.ToFrozenDictionary(StringComparer.Ordinal)
+            }
+        },
         Skills = source.Skills?.ToFrozenDictionary(StringComparer.Ordinal),
         Competencies = source.Competencies?.ToFrozenDictionary(StringComparer.Ordinal),
         DefenseContributions = source.DefenseContributions?.ToFrozenDictionary(StringComparer.Ordinal),
