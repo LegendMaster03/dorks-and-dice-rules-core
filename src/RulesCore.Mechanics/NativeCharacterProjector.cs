@@ -169,6 +169,15 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("class-not-selectable", advancement.ClassId, "This class is not available for character advancement.");
                 continue;
             }
+            if (advancement.ClassId != "class.bard" &&
+                definition.TryGetProperty("verifiedFeatureAcquisition", out _) &&
+                !NativeAutomaticClassAcquisition.IsEnabled(definition))
+            {
+                advancementUnresolved = true;
+                Issue("class-acquisition-policy-unavailable", advancement.ClassId,
+                    "The authored class acquisition policy is not supported.");
+                continue;
+            }
             if (!Array(definition, "progression", out var progression))
             {
                 advancementUnresolved = true;
@@ -287,23 +296,31 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     Issue("progression-gap", advancement.ClassId, $"Missing level {level}.");
                     continue;
                 }
-                if (Array(row, "featureGrants", out var features))
-                    foreach (var feature in features.EnumerateArray())
-                        if (feature.ValueKind == JsonValueKind.String)
-                        {
-                            var id = feature.GetString()!;
-                            granted.Add(id);
-                            // First earned milestone is stable for recurring
-                            // presentation identities such as ASI.
-                            if (progressionGrants.TryGetValue(id, out var existing) &&
-                                existing.OccurrenceId != advancement.OccurrenceId)
-                            {
-                                advancementUnresolved = true;
-                                Issue("class-feature-occurrence-ambiguous", id,
-                                    "Distinct class occurrences require distinct native feature identities.");
-                            }
-                            else progressionGrants.TryAdd(id, (advancement.ClassId, advancement.OccurrenceId, level));
-                        }
+                if (!row.TryGetProperty("featureGrants", out var features)) continue;
+                if (features.ValueKind != JsonValueKind.Array ||
+                    features.EnumerateArray().Any(f => f.ValueKind != JsonValueKind.String ||
+                        string.IsNullOrWhiteSpace(f.GetString())))
+                {
+                    advancementUnresolved = true;
+                    Issue("class-feature-grants-invalid", advancement.ClassId,
+                        "A progression feature grant list must contain explicit native identities.");
+                    continue;
+                }
+                foreach (var feature in features.EnumerateArray())
+                {
+                    var id = feature.GetString()!;
+                    granted.Add(id);
+                    // First earned milestone is stable for recurring
+                    // presentation identities such as ASI.
+                    if (progressionGrants.TryGetValue(id, out var existing) &&
+                        existing.OccurrenceId != advancement.OccurrenceId)
+                    {
+                        advancementUnresolved = true;
+                        Issue("class-feature-occurrence-ambiguous", id,
+                            "Distinct class occurrences require distinct native feature identities.");
+                    }
+                    else progressionGrants.TryAdd(id, (advancement.ClassId, advancement.OccurrenceId, level));
+                }
             }
             var milestones = rows.Where(row => Boolean(row.Value, "subclassMilestone") == true)
                 .Select(row => row.Key).OrderBy(level => level).ToArray();

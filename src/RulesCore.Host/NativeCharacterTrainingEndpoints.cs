@@ -133,10 +133,12 @@ public static class NativeCharacterTrainingEndpoints
                     // A source-training projection is not a class-level receipt
                     // producer. Only the verified Bard binding supplied by
                     // this provider can establish its bound additional grants.
-                    result.Bard is not null &&
+                    result.Bard?.MethodGrant is { } bound &&
                         !spellCharacter.RequiredChoices.Any(key => (spellCharacter.ClassDecisionTracks ?? [])
                             .Any(track => track.RequiredChoiceKeys.Contains(key)))
-                        ? spellCharacter.EarnedSpellAcquisitionGrants?.Where(g => g.TargetClassId == "class.bard").ToArray()
+                        ? spellCharacter.EarnedSpellAcquisitionGrants?.Where(g =>
+                            g.TargetClassId == bound.TargetClassId &&
+                            g.TargetOccurrenceId == bound.TargetOccurrenceId).ToArray()
                         : null) : null;
 
             // A requested advancement is a detached transaction plan, never

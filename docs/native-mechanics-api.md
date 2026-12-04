@@ -314,3 +314,5 @@ For a feature listed directly in an ordinary progression row, a valid class-boun
 ### Self-review corrections
 
 Ordinary equipment projections retain independently established fixed and valid selected qualifications when saved selections are invalid or obsolete; structural source errors and the public complete resolver remain fail-closed. Invalid recomposition clears prior per-item coverage instead of falling back to an earlier class-only result. Automatic receipt planning rejects unavailable authored feature definitions. The independently verified source-training endpoint does not use descriptive automatic feature-grant previews as additional spell entitlement evidence.
+
+An explicitly authored but unsupported `verifiedFeatureAcquisition` policy must not silently become ordinary unverified progression. Malformed attained feature grant lists invalidate class-derived results. An automatic acquisition plan also rejects an absent referenced native feature rather than issuing an incomplete permanent receipt.
