@@ -105,6 +105,7 @@ public sealed class NativeCombatHttpTests
     [InlineData("action-budget")]
     [InlineData("attack-check")]
     [InlineData("damage-preview")]
+    [InlineData("proficiency-progression")]
     public async Task CombatExperimentsRequireExistingDelegation(string endpoint)
     {
         await using var fixture = new Fixture();
@@ -122,6 +123,9 @@ public sealed class NativeCombatHttpTests
                 fixture.Catalog.RulesetId, fixture.Catalog.Fingerprint,
                 "melee", 2, 10, null, NativeDefenseProfile.Normal,
                 new Dictionary<string, int> { ["armor"] = 2 }),
+            "proficiency-progression" => new NativeProficiencyPlaytestRequest(
+                fixture.Catalog.RulesetId, fixture.Catalog.Fingerprint,
+                NativeProficiencyPlaytest.PolicyId, []),
             _ => new NativeCombatDamageRequest(
                 fixture.Catalog.RulesetId, fixture.Catalog.Fingerprint, 10)
         };
@@ -249,4 +253,33 @@ public sealed class NativeCombatHttpTests
         Assert.Equal("rounding-unresolved",
             pending.GetProperty("result").GetProperty("status").GetString());
     }
+
+    [Fact]
+    public async Task ProficiencyPlaytestIsOptInFingerprintBoundAndNoncommitting()
+    {
+        await using var f = new Fixture();
+        await f.StartAsync();
+        var request = new NativeProficiencyPlaytestRequest(
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeProficiencyPlaytest.PolicyId,
+            [new("class-a", 20), new("class-b", 15), new("choice", 1)]);
+        using var reply = await f.Post("proficiency-progression", request);
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+        var body = await reply.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(body.GetProperty("experimental").GetBoolean());
+        var result = body.GetProperty("result");
+        Assert.Equal(36, result.GetProperty("totalPoints").GetInt32());
+        Assert.Equal(9, result.GetProperty("baseAttackBonus").GetInt32());
+        Assert.Equal(5, result.GetProperty("proficiencyModifier").GetInt32());
+        Assert.Equal(4, result.GetProperty("nonproficientAttackContribution").GetInt32());
+        using var stale = await f.Post("proficiency-progression", request with { Fingerprint = "stale" });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var wrong = await f.Post("proficiency-progression", request with { PolicyId = "unknown" });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        using var duplicate = await f.Post("proficiency-progression", request with
+        {
+            Contributions = [new("class-a", 20), new("class-a", 20)]
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+    }
+
 }

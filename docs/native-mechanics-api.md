@@ -49,6 +49,7 @@ The following paths are relative to the appropriate `/api/**/mechanics/v1` base:
 | POST | `/experimental/combat/action-budget` | Opt-in resource-accounting comparison, not an approved action-economy rule |
 | POST | `/experimental/combat/attack-check` | Native roll + condition + Normal/Touch/Flat-Footed AC preview; no damage or encounter authorization |
 | POST | `/experimental/combat/damage-preview` | Percentage mitigation, applicable DR, and optional noncommitting HP proposal; fractional outputs remain unresolved |
+| POST | `/experimental/combat/proficiency-progression` | Explicit four-point progression playtest; cumulative source contributions, BAB and proficiency conversion; no character mutation |
 
 The private mechanics surface additionally maps `GET /catalog/rules` and `POST /catalog/resolve`. Newer or incomplete mechanics must be verified against code and tests rather than inferred from this navigation table.
 
@@ -263,3 +264,13 @@ The reference branch was reconciled with the Painting and Singing specialization
 Self-review: projections now withhold current-use values before published advancement thresholds, distinguish nonselectable options, guard malformed authored rows and primitive input bounds, and return actual selectable level values for non-contiguous class progressions. Private HTTP coverage includes the latest Painting/Singing specialization-to-feature relationships and a malformed authored record.
 
 Class reference controls optionally return `help` with published prerequisite context. Cooking and Painting technique toggles resolve the current technique record, display its level and competency requirement, and distinguish hypothetical level availability from actual ownership/training. The consumer must not derive eligibility from help text. Existing clients may ignore this additive field.
+
+### Four-point proficiency progression playtest
+
+POST `/experimental/combat/proficiency-progression` on the authenticated mechanics ingress (public or private). Example request:
+
+```json
+{"rulesetId":"first-party-001","fingerprint":"<current fingerprint>","policyId":"four-point-v1","contributions":[{"sourceId":"class-a","points":20},{"sourceId":"class-b","points":15},{"sourceId":"build-choice","points":1}]}
+```
+
+The result reports `status: resolved`, totalPoints 36, baseAttackBonus 9, proficiencyModifier 5, proficientAttackContribution 9, nonproficientAttackContribution 4, pointsTowardNextBab 0 and pointsTowardNextProficiency 0. The remainders represent filled boxes, not points still needed. Empty contributions are valid at zero points; negative values, duplicate/blank source IDs, missing inputs, unsupported policies and totals beyond the numeric input range are rejected. A mismatched fingerprint returns 409. This is a preview of explicitly supplied cumulative contributions, not a grant resolver or a character update. No actual class schedule or default weapon attack calculation is authorized by this endpoint. Paper play uses the identical four/twelve-point thresholds. Player testing will refine the model.

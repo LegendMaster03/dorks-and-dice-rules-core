@@ -52,6 +52,31 @@ public static class NativeCombatEndpoints
             };
         });
 
+        group.MapPost("/experimental/combat/proficiency-progression",
+            (NativeProficiencyPlaytestRequest request, NativeCatalogStore store) =>
+        {
+            var catalog = store.Snapshot;
+            if (catalog is null)
+                return Error(503, "native_catalog_unavailable");
+            if (request is null)
+                return Error(400, "invalid_proficiency_progression_request");
+            if (request.RulesetId != catalog.RulesetId ||
+                request.Fingerprint != catalog.Fingerprint)
+                return Error(409, "ruleset_version_mismatch");
+            var resolved = NativeProficiencyPlaytest.Resolve(request.PolicyId, request.Contributions);
+            var response = new
+            {
+                contractVersion = 1,
+                experimental = true,
+                rulesetId = catalog.RulesetId,
+                fingerprint = catalog.Fingerprint,
+                result = resolved
+            };
+            return resolved.Status == "resolved"
+                ? Results.Ok(response)
+                : Results.Json(response, statusCode: 400);
+        });
+
         group.MapPost("/experimental/combat/attack-check",
             (NativeCombatAttackRequest request, NativeCatalogStore store) =>
         {

@@ -2,7 +2,7 @@
   "id": "rule.base-attack-bonus",
   "name": "Base Attack Bonus progression",
   "kind": "rule",
-  "status": "approved-combined-proficiency-architecture; numerical-progression-pending; runtime-pending",
+  "status": "approved-combined-proficiency-architecture; four-point-playtest; final-balancing-pending",
   "decisionDate": "2026-12-03",
   "scope": "Combined proficiency advancement as a shared foundation for BAB and the proficiency modifier, supporting manual and digital play.",
   "progression": {
@@ -31,7 +31,7 @@
       "accumulation": "One combined proficiency progression value derived from the current character build. Classes define cumulative contributions through authored progression schedules, and authorized advancement choices can modify or contribute to progression.",
       "classSchedules": "Class-specific schedules may be linear, nonlinear, piecewise, accelerating, diminishing, or include levels with zero contribution. No positive increase is required at each level. Numeric examples from design discussion are illustrative and not balance targets; owner considers the illustrated increments fairly high.",
       "multiclassing": "Combine cumulative contributions for the attained class levels and applicable build choices. Identical class levels and equivalent advancement choices normally yield identical totals regardless of acquisition order. Intermediate progression may differ. No default historical compounding or retroactive rate multiplication based on sequence.",
-      "derivedValues": "BAB and the proficiency modifier derive from shared progression. Their conversion thresholds and the wider uses of the proficiency modifier remain pending.",
+      "derivedValues": "BAB and the proficiency modifier derive from shared progression; initial conversion implemented as an explicitly opt-in playtest. Wider applications remain pending.",
       "bandScope": "Band 1 is the current vertical slice, levels 1–20. Level bands are 20 levels each, and individual mechanics specify whether the relevant band is based on total character level or class level. Support progression beyond 20 without defining Epic or later-band mechanics now."
     },
     "band1NumericalInvestigation": {
@@ -156,6 +156,20 @@
         }
       },
       "next": "Evaluate representative class combinations and sensitivity to build choices, select conversion granularity and thresholds, then settle domain-specific application."
+    },
+    "playtestModel": {
+      "id": "four-point-v1",
+      "status": "approved for implementation and player testing; not final balance or default character progression",
+      "startingPoints": 0,
+      "startingBAB": 0,
+      "startingProficiencyModifier": 2,
+      "pointsPerBAB": 4,
+      "pointsPerProficiencyIncrease": 12,
+      "proficientWeaponTraining": "BAB",
+      "nonproficientWeaponTraining": "BAB - proficiencyModifier",
+      "formula": "Sum authorized cumulative class and build contributions before conversion; BAB = floor(P/4); PM = 2 + floor(P/12).",
+      "paperProcedure": "Three groups of four boxes. Each completed group increases BAB; completing all twelve also increases PM. Clear the track and retain excess points. Record total or derive from cumulative published tables.",
+      "scope": "Stateless experimental arithmetic for supplied cumulative contributions; no class schedules, character-state authorization or automatic attack/skill integration."
     }
   },
   "paperProcedure": "Publish incremental and cumulative class progression values and a manual reference or simple tracking procedure for derived statistics. Ordinary advancement requires lookup, simple addition and threshold updates; higher-level character creation can sum cumulative class values. Authored build modifiers must have a usable manual procedure. No website or calculator is required. The earlier four-box track is a candidate representation, contingent on the final conversion thresholds.",
@@ -170,13 +184,13 @@
   ],
   "pendingDecisions": [
     "Band 1 class and build progression schedules, magnitudes, and zero-increment levels",
-    "BAB and proficiency modifier conversion thresholds and starting values",
+    "Player validation and final selection of conversion thresholds and starting values",
     "Scope of proficiency modifier in skills, saves, magic and other systems",
-    "Weapon proficiency and nonproficiency",
+    "Player validation of the experimental BAB-minus-PM nonproficiency contribution and authoritative qualification integration",
     "Spell and other specialized attack progression",
     "Iterative attacks, Extra Attack and Full Attack interaction",
     "Exact combat maneuver formulas",
     "NPC and monster numerical scaling"
   ],
-  "implementationBoundary": "No runtime changes, class progression grants, attack entitlement, or numeric changes to existing combatants are introduced by this design record."
+  "implementationBoundary": "An opt-in stateless four-point playtest evaluator is implemented; class progression grants, authoritative character-state resolution, attack entitlement and default gameplay integration remain pending."
 }
