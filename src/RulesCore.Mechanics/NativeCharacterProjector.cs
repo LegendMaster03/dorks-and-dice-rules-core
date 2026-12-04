@@ -29,6 +29,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
         var issues = new List<NativeIssue>();
         var granted = new SortedSet<string>(StringComparer.Ordinal);
+        var progressionGrants = new Dictionary<string, (string ClassId, string OccurrenceId, int Level)>(StringComparer.Ordinal);
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
         var classOptionGroups = new List<NativeClassOptionGroup>();
@@ -289,7 +290,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 if (Array(row, "featureGrants", out var features))
                     foreach (var feature in features.EnumerateArray())
                         if (feature.ValueKind == JsonValueKind.String)
-                            granted.Add(feature.GetString()!);
+                        {
+                            var id = feature.GetString()!;
+                            granted.Add(id);
+                            // First earned milestone is stable for recurring
+                            // presentation identities such as ASI.
+                            if (progressionGrants.TryGetValue(id, out var existing) &&
+                                existing.OccurrenceId != advancement.OccurrenceId)
+                            {
+                                advancementUnresolved = true;
+                                Issue("class-feature-occurrence-ambiguous", id,
+                                    "Distinct class occurrences require distinct native feature identities.");
+                            }
+                            else progressionGrants.TryAdd(id, (advancement.ClassId, advancement.OccurrenceId, level));
+                        }
             }
             var milestones = rows.Where(row => Boolean(row.Value, "subclassMilestone") == true)
                 .Select(row => row.Key).OrderBy(level => level).ToArray();
@@ -840,7 +854,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 String(mechanics, "kind") == "asi-or-eligible-feat"));
         foreach (var id in granted.ToArray())
             if (!catalog.TryGetById(id, out var feature) || feature is null ||
-                feature.Category is not ("classFeature" or "subclassFeature"))
+                feature.Category is not ("classFeature" or "subclassFeature") &&
+                    (!progressionGrants.TryGetValue(id, out var earned) ||
+                     String(feature.Definition, "parentClass") != earned.ClassId ||
+                     Number(feature.Definition, "classLevel") != earned.Level))
             {
                 granted.Remove(id);
                 Issue("grant-definition-unavailable", id,
@@ -1070,8 +1087,22 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
 
         NativeCharacterProjection Finish(string status)
         {
+            var features = status == "invalid" ? null : ReadGrantedFeatures();
+            if (features is not null)
+            {
+                var accepted = features.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+                granted.IntersectWith(accepted);
+            }
+            var equipment = features is null ? null : NativeEarnedClassEquipment.Project(catalog, features);
+            var spellGrants = features is null ? null : NativeEarnedSpellAcquisitionGrants.Project(catalog, features);
+            if (equipment is { Status: not "resolved" })
+                Issue("class-equipment-grant-unresolved", "grantedFeatures", "Earned class equipment requires resolved native grants and choices.");
+            if (features is not null && spellGrants is null)
+                Issue("class-spell-acquisition-grant-unresolved", "grantedFeatures", "Earned class spell acquisition grant is unavailable.");
+            if (status == "resolved" && issues.Count > 0) status = "partial";
             var inventory = status == "invalid" || request.InventoryOccurrences is null ? null :
                 NativeInventoryResolver.Project(catalog, request.InventoryOccurrences);
+            inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, inventory, equipment, false);
             var actions = status == "invalid" ? null :
                 NativeCharacterActions.Project(catalog, granted, request.InventoryOccurrences, inventory);
             return new(1, catalog.RulesetId, catalog.Fingerprint,
@@ -1080,14 +1111,15 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             issues.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal).ToArray(),
             status == "invalid" ? null : NativeTrainingPresentationCatalog.Read(catalog),
             status == "invalid" ? null : improvementChoices,
-            status == "invalid" ? null : ReadGrantedFeatures(),
+            features,
             status == "invalid" ? null : classSkillChoices,
             status == "invalid" ? null : skillDuplicateChoices,
             status == "invalid" ? null : effectiveSkillGrants,
             inventory, actions, status == "invalid" ? null : expertiseChoices,
             status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
             status == "invalid" ? null : classOptionGroups.ToArray(),
-            status == "invalid" ? null : classDecisionTracks.ToArray());
+            status == "invalid" ? null : classDecisionTracks.ToArray(),
+            equipment, spellGrants);
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
@@ -1167,11 +1199,41 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 var description = String(definition, "description");
                 if (Object(definition, "definition", out var body))
                     description ??= String(body, "description");
-                entries.Add(new(id, feature.Name, feature.Category, source,
-                    Number(definition, "classLevel"), description,
-                    ClassOccurrenceId: request.Advancements.FirstOrDefault(a => a.ClassId == source)?.OccurrenceId));
+                var level = Number(definition, "classLevel");
+                var occurrence = request.Advancements.FirstOrDefault(a => a.ClassId == source)?.OccurrenceId;
+                if (progressionGrants.TryGetValue(id, out var grant))
+                {
+                    if (source is not null && source != grant.ClassId || level is not null && level != grant.Level)
+                    {
+                        Issue("class-feature-provenance-invalid", id, "Authored ownership or acquisition level conflicts with the earned progression.");
+                        continue;
+                    }
+                    source = grant.ClassId;
+                    occurrence = grant.OccurrenceId;
+                    level = grant.Level;
+                }
+                entries.Add(new(id, feature.Name, feature.Category, source, level, description,
+                    ParentFeatureId: String(definition, "parentFeatureId"), ClassOccurrenceId: occurrence));
             }
-            return entries;
+            var byId = entries.ToDictionary(f => f.Id, StringComparer.Ordinal);
+            return entries.Where(feature =>
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal) { feature.Id };
+                var cursor = feature;
+                while (cursor.ParentFeatureId is string parentId)
+                {
+                    if (!seen.Add(parentId) || !byId.TryGetValue(parentId, out var parent) ||
+                        feature.ClassOccurrenceId is null || parent.ClassOccurrenceId != feature.ClassOccurrenceId ||
+                        parent.SourceId != feature.SourceId || parent.AcquisitionLevel is null ||
+                        cursor.AcquisitionLevel is null || parent.AcquisitionLevel > cursor.AcquisitionLevel)
+                    {
+                        Issue("class-feature-ancestry-invalid", feature.Id, "Earned feature hierarchy is missing, cyclic, or outside its class progression.");
+                        return false;
+                    }
+                    cursor = parent;
+                }
+                return true;
+            }).ToArray();
         }
     }
 

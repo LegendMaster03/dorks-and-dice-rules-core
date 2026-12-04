@@ -164,7 +164,7 @@ public static class NativeBardCharacterBinding
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
         };
         // Resolve authored qualifications only from verified bound grants.
-        var equipment = NativeEarnedClassEquipment.Project(catalog, presentations);
+        var equipment = NativeEarnedClassEquipment.Project(catalog, projection.GrantedFeatures!);
         if (equipment.Status != "resolved")
             return Invalid("class-equipment-grant-unresolved", "Earned class equipment qualification is unavailable.");
         projection = projection with
@@ -172,7 +172,7 @@ public static class NativeBardCharacterBinding
             EarnedClassEquipment = equipment,
             Inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, projection.Inventory, equipment, false)
         };
-        var spellGrants = NativeEarnedSpellAcquisitionGrants.Project(catalog, presentations);
+        var spellGrants = NativeEarnedSpellAcquisitionGrants.Project(catalog, projection.GrantedFeatures!);
         if (spellGrants is null)
             return Invalid("class-spell-acquisition-grant-unresolved", "Earned class spell acquisition grant is unavailable.");
         projection = projection with { EarnedSpellAcquisitionGrants = spellGrants };
