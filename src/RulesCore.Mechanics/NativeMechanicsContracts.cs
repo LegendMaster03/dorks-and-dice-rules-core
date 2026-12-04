@@ -197,16 +197,32 @@ public static class NativeDefenses
     public static int Evaluate(NativeDefenseProfile profile,
         IReadOnlyDictionary<string, int> contributions, int baseArmorClass = 10)
     {
+        var baseline = EvaluateBase(contributions, baseArmorClass);
+        return checked(baseline + EvaluateModifier(profile, contributions));
+    }
+
+    // Signed delta from intrinsic Base AC. Retain typed components so exclusions
+    // and profile-specific exceptions can be evaluated without double counting.
+    internal static int EvaluateModifier(NativeDefenseProfile profile,
+        IReadOnlyDictionary<string, int> contributions)
+    {
         var touch = profile is NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted;
         var flat = profile is NativeDefenseProfile.FlatFooted or NativeDefenseProfile.TouchFlatFooted;
-        var result = baseArmorClass;
+        var modifier = 0;
         foreach (var pair in contributions)
         {
-            if (touch && pair.Key is "armor" or "shield" or "natural-armor" or "external-natural-armor") continue;
-            if (flat && pair.Key == "dodge") continue;
-            result = checked(result + (flat && pair.Key == "dexterity"
-                ? Math.Min(0, pair.Value) : pair.Value));
+            var intrinsic = pair.Key is "natural-armor" or "size" or "intrinsic-deflection";
+            var included = !(touch && pair.Key is "armor" or "shield" or "natural-armor" or "external-natural-armor")
+                && !(flat && pair.Key == "dodge");
+            if (intrinsic)
+            {
+                if (!included) modifier = checked(modifier - pair.Value);
+                continue;
+            }
+            if (included)
+                modifier = checked(modifier + (flat && pair.Key == "dexterity"
+                    ? Math.Min(0, pair.Value) : pair.Value));
         }
-        return result;
+        return modifier;
     }
 }

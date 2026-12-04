@@ -562,6 +562,55 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void DefenseProfilesDeriveFromBaseAndSignedModifiers()
+    {
+        var parts = new Dictionary<string, int>
+        {
+            ["natural-armor"] = 1, ["armor"] = 5, ["shield"] = 2,
+            ["dexterity"] = 3, ["dodge"] = 1, ["deflection"] = 2
+        };
+        var baseline = NativeDefenses.EvaluateBase(parts);
+        Assert.Equal(11, baseline);
+        Assert.Equal(baseline + 13, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
+        Assert.Equal(baseline + 5, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
+        Assert.Equal(baseline + 9, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
+        Assert.Equal(baseline + 1, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
+
+        parts = new Dictionary<string, int>
+        {
+            ["natural-armor"] = 8, ["external-natural-armor"] = 2,
+            ["size"] = -2, ["dexterity"] = -3, ["intrinsic-deflection"] = 1
+        };
+        baseline = NativeDefenses.EvaluateBase(parts);
+        Assert.Equal(17, baseline);
+        Assert.Equal(baseline - 1, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
+        Assert.Equal(baseline - 11, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
+        Assert.Equal(baseline - 1, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
+        Assert.Equal(baseline - 11, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
+    }
+
+    [Fact]
+    public void BaseAcRefactorPreservesProfileArithmeticAcrossSignedContributions()
+    {
+        var keys = new[] { "armor", "shield", "natural-armor", "external-natural-armor",
+            "dexterity", "dodge", "size", "deflection", "intrinsic-deflection" };
+        var random = new Random(20261203);
+        for (var trial = 0; trial < 1000; trial++)
+        {
+            var parts = keys.ToDictionary(k => k, _ => random.Next(-5, 11));
+            var start = random.Next(5, 16);
+            var full = start + parts.Values.Sum();
+            var touch = full - parts["armor"] - parts["shield"]
+                - parts["natural-armor"] - parts["external-natural-armor"];
+            var denial = Math.Max(0, parts["dexterity"]) + parts["dodge"];
+            Assert.Equal(full, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts, start));
+            Assert.Equal(touch, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts, start));
+            Assert.Equal(full - denial, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts, start));
+            Assert.Equal(touch - denial, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts, start));
+        }
+    }
+
+    [Fact]
     public void BaseAcIncludesOnlyIntrinsicPassiveContributions()
     {
         var parts = new Dictionary<string, int>

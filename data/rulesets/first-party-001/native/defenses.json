@@ -85,6 +85,7 @@
     }
   },
   "stacking": [
+    "Calculate intrinsic Base AC, then each profile's signed delta using eligible nonintrinsic contributions, excluded intrinsic contributions and applicable condition/effect adjustments.",
     "Resolve the attack's requested defense category first; a condition never changes ordinary targeting into Touch targeting.",
     "Apply the defense's included contributions, then the attack-relative status restrictions. The resulting effective AC is calculated for each incoming attack.",
     "Repeated loss of Dexterity or dodge bonuses from multiple conditions is not cumulative.",
@@ -137,6 +138,8 @@
       "temporary condition adjustments"
     ],
     "classification": "natural-armor represents intrinsic natural armor; external-natural-armor represents externally granted natural armor. intrinsic-deflection must be separately classified by the contribution source. Existing deflection is not assumed intrinsic. Do not count any source twice.",
-    "missing": "Missing typed contribution map or unconverted contribution identity leaves Base AC unavailable; explicit empty map means no intrinsic modifiers."
+    "missing": "Missing typed contribution map or unconverted contribution identity leaves Base AC unavailable; explicit empty map means no intrinsic modifiers.",
+    "derivation": "Every ordinary profile equals intrinsic Base AC plus its own consolidated signed modifier. Add included nonintrinsic contributions and subtract excluded intrinsic contributions. Apply temporary adjustments within the profile modifier, not Base. Resolve profile-specific exceptions directly; do not infer them through inclusion-exclusion across final totals.",
+    "presentation": "Only the five resulting AC values are projected; consolidated modifiers are internal calculation components, not new character statistics."
   }
 }

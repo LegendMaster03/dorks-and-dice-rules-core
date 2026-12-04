@@ -167,8 +167,13 @@ public static partial class NativeConditionEffects
                 "Multiple ungrouped condition modifiers need a stacking decision."));
         if (issues.Count != 0)
             return new(new("unsupported", null, "Condition defense calculation is incomplete."), issues);
-        var baseValue = NativeDefenses.Evaluate(profile, effective);
-        return new(new("resolved", checked(baseValue + additive.Sum() + groups.Values.Sum())), issues);
+        var baseValue = NativeDefenses.EvaluateBase(contributions);
+        // Any effective intrinsic contribution change belongs in the signed
+        // profile delta, not the stored intrinsic Base AC.
+        var intrinsicDelta = checked(NativeDefenses.EvaluateBase(effective) - baseValue);
+        var profileModifier = checked(intrinsicDelta +
+            NativeDefenses.EvaluateModifier(profile, effective) + additive.Sum() + groups.Values.Sum());
+        return new(new("resolved", checked(baseValue + profileModifier)), issues);
     }
 
     public static NativeConditionCalculation WalkSpeed(NativeCatalogSnapshot catalog,
