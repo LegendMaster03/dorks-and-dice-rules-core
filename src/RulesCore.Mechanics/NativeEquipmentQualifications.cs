@@ -549,42 +549,8 @@ public sealed partial class NativeEquipmentQualifications
     /// </summary>
     private bool? GroupCovers(string groupId, string typeId)
     {
-        if (!catalog.TryGetById(typeId, out var target) ||
-            target?.Category != "equipment-type" ||
-            !TryArray(target.Definition, "groupIds", out var memberships))
-            return null;
-        var stack = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var member in memberships.EnumerateArray())
-        {
-            if (member.ValueKind != JsonValueKind.String) return null;
-            var found = Walk(member.GetString()!);
-            if (found != false) return found;
-        }
-        return false;
-
-        bool? Walk(string current)
-        {
-            if (!stack.Add(current)) return null;
-            try
-            {
-                if (!catalog.TryGetById(current, out var group) ||
-                    group?.Category != "equipment-group" ||
-                    CategoryOf(current) != CategoryOf(typeId))
-                    return null;
-                if (current == groupId) return true;
-                if (!group.Definition.TryGetProperty("parentGroupIds", out var parents))
-                    return false;
-                if (parents.ValueKind != JsonValueKind.Array) return null;
-                foreach (var parent in parents.EnumerateArray())
-                {
-                    if (parent.ValueKind != JsonValueKind.String) return null;
-                    var result = Walk(parent.GetString()!);
-                    if (result != false) return result;
-                }
-                return false;
-            }
-            finally { stack.Remove(current); }
-        }
+        var groups = ResolveDirectGroupClosure(typeId);
+        return groups is null ? null : groups.Contains(groupId);
     }
 
     private string? CategoryOf(string id)

@@ -1,6 +1,6 @@
 # Generic equipment trait inheritance
 
-Status: owner-approved direction; generic pure resolver implemented in this increment. Catalog adapters, numerical training replacement, handling fact authority, content and runtime integration remain pending.
+Status: owner-approved direction; generic pure resolver implemented in this increment. Equipment group/type/item adapter implemented; canonical trait catalog binding, numerical training replacement, handling fact authority and consumer integration remain pending.
 
 ## Authoring
 
@@ -36,4 +36,4 @@ Owner clarification: the entire system is in development; there is no requiremen
 
 ## Open integration
 
-The new pure resolver is not yet invoked by equipment qualification, catalog loading, item composition, combat execution or public/private APIs. Next integrate authoring and validation with the finalized equipment taxonomy, replace binary resolution with numerical training, and connect verified material and handling facts. Author actual trait mechanics and unlocks only after those contracts are available. No existing gameplay traits or source grants are changed by this increment.
+The trusted equipment adapter now projects direct group/type/linked-item grants and shares the ancestor traversal with qualification coverage. Canonical trait definitions and additional verified property/material sources are inputs; catalog binding and actual item/handling composition remain pending. No public/private API exposes the adapter yet. Next integrate authoring and validation with the finalized equipment taxonomy, replace binary resolution with numerical training, and connect verified material and handling facts. Author actual trait mechanics and unlocks only after those contracts are available. No existing gameplay traits or source grants are changed by this increment.

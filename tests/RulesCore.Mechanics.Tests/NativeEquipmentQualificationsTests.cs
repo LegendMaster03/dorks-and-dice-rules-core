@@ -707,6 +707,40 @@ public sealed class NativeEquipmentQualificationsTests
         Assert.Throws<NativeCatalogLoadException>(() => new Fixture("cross-category"));
     }
 
+    [Fact]
+    public void EquipmentTraitProjectionUsesSharedAncestorsOnceAndIncludesItemAndVerifiedProperties()
+    {
+        using var f = new Fixture(traitFixture: true);
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var definitions = new NativeTraitInheritanceDefinition[]
+        {
+            new("trait.shared", [new("trait.advanced", 3)]),
+            new("trait.advanced", []), new("trait.direct", []),
+            new("trait.item", []), new("trait.property", [])
+        };
+        var result = engine.ResolveEquipmentTraits("item.demo.plus-one-longsword", 2,
+            definitions, new Dictionary<string, bool> { ["two-handed"] = true },
+            [new("property", "verified-grip", [new("trait.property", 2, ["two-handed"])])]);
+        Assert.Equal("resolved", result.Status);
+        Assert.Single(result.Traits.Single(t => t.TraitId == "trait.shared").Routes);
+        Assert.Equal("locked", result.Traits.Single(t => t.TraitId == "trait.advanced").Status);
+        Assert.Equal("available", result.Traits.Single(t => t.TraitId == "trait.direct").Status);
+        Assert.Equal("available", result.Traits.Single(t => t.TraitId == "trait.item").Status);
+        Assert.Equal("available", result.Traits.Single(t => t.TraitId == "trait.property").Status);
+        Assert.Equal("unresolved", engine.ResolveEquipmentTraits("item.demo.unlinked-longsword",
+            2, definitions, new Dictionary<string, bool>()).Status);
+    }
+
+    [Fact]
+    public void EquipmentTraitProjectionRejectsUnknownTraitInsteadOfReturningPartialEntitlements()
+    {
+        using var f = new Fixture(traitFixture: true);
+        var result = new NativeEquipmentQualifications(f.Catalog).ResolveEquipmentTraits(
+            "equipment.weapon.longsword", 2, [], new Dictionary<string, bool>());
+        Assert.Equal("unresolved", result.Status);
+        Assert.Empty(result.Traits);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(),
@@ -714,7 +748,7 @@ public sealed class NativeEquipmentQualificationsTests
 
         public NativeCatalogSnapshot Catalog { get; }
 
-        public Fixture(string? invalid = null)
+        public Fixture(string? invalid = null, bool traitFixture = false)
         {
             var package = Path.Combine(_root, "first-party-001");
             var native = Path.Combine(package, "native");
@@ -768,6 +802,15 @@ public sealed class NativeEquipmentQualificationsTests
                 equipment = equipment.Replace(
                     "\"equipment.group.weapon.family.sword\",\"equipment.group.weapon.melee\"]",
                     "\"equipment.group.armor.light\"]", StringComparison.Ordinal);
+            if (traitFixture)
+            {
+                var json = System.Text.Json.Nodes.JsonNode.Parse(equipment)!;
+                json["equipmentGroups"]!.AsArray()[0]!["traitGrants"] =
+                    System.Text.Json.Nodes.JsonNode.Parse("""[{"traitId":"trait.shared","requiredTrainingLevel":2}]""");
+                json["equipmentTypes"]!.AsArray()[0]!["traitGrants"] =
+                    System.Text.Json.Nodes.JsonNode.Parse("""[{"traitId":"trait.direct"}]""");
+                equipment = json.ToJsonString();
+            }
             File.WriteAllText(Path.Combine(native, "equipment.json"), equipment);
             File.WriteAllText(Path.Combine(native, "sources.json"),
                 """
@@ -919,6 +962,15 @@ public sealed class NativeEquipmentQualificationsTests
                   {"id":"item.demo.unlinked-longsword","name":"Unreconciled Test Longsword","kind":"item"}
                 ]}
                 """);
+            if (traitFixture)
+            {
+                var path = Path.Combine(native, "sources.json");
+                var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+                var item = json["definitions"]!.AsArray().Single(n =>
+                    n!["id"]!.GetValue<string>() == "item.demo.plus-one-longsword")!;
+                item["traitGrants"] = System.Text.Json.Nodes.JsonNode.Parse("""[{"traitId":"trait.item"}]""");
+                File.WriteAllText(path, json.ToJsonString());
+            }
             // A valid source repeated many times must still respect the total
             // work budget. Generate this fixture rather than authoring eleven
             // identical JSON records into every test case.
