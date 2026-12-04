@@ -95,7 +95,7 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
     {
         // Dispatch is Core-owned. Consumers send opaque choice keys and
         // resolved decision history, not class-specific DTOs or mechanics.
-        if (verified.ClassId != "class.bard") return new("unsupported-class-decisions");
+        if (verified.ClassId != "class.bard") return ResolveAutomatic(catalog, verified, token);
         const string expression = "expression";
         const string technique = "technique";
         const string specialization = "specialization";
@@ -166,6 +166,88 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
                 new NativeAcquisitionChoiceOption(o.Value, o.DisplayName, "eligible")).ToArray(), choice.SelectedValue));
         return new(result.Status, result.Plan, choices,
             result.Status == "resolved" ? result.Binding?.Character : null);
+    }
+
+    // An opt-in ordinary class uses the existing signed owner boundary and
+    // the same detached plan/receipt contract as a decision-bearing class.
+    // No arbitrary selected option, client grant or later-level reconstruction.
+    private static NativeClassDecisionResult ResolveAutomatic(NativeCatalogSnapshot catalog,
+        NativeClassDecisionEvidence verified, CancellationToken token)
+    {
+        if (!catalog.TryGetById(verified.ClassId, out var entity) || entity?.Category != "class" ||
+            !entity.Definition.TryGetProperty("definition", out var definition) ||
+            !NativeAutomaticClassAcquisition.IsEnabled(definition))
+            return new("unsupported-class-decisions");
+        if (verified.Selections.Count != 0) return new("invalid-choice");
+        var projection = new NativeCharacterProjector(catalog).Project(verified.Primary, token);
+        var occurrence = verified.ProposedOccurrenceId.ToString("D");
+        var key = NativeAutomaticClassAcquisition.RequiredKey(verified.ClassId);
+        if (projection.Status == "invalid" ||
+            projection.Values.GetValueOrDefault("advancement.total-level")?.Status != "resolved" ||
+            projection.ClassDecisionTracks is not { Count: 1 } tracks ||
+            tracks[0].ClassId != verified.ClassId || tracks[0].OccurrenceId != occurrence ||
+            tracks[0].ClassLevel != verified.TargetLevel ||
+            !tracks[0].RequiredChoiceKeys.SequenceEqual(new[] { key }) ||
+            !projection.RequiredChoices.Contains(key) ||
+            projection.EarnedSpellAcquisitionGrants is null ||
+            projection.Issues.Any(i => i.Code is "class-feature-provenance-invalid" or "class-feature-ancestry-invalid" or
+                "class-spell-acquisition-grant-unresolved"))
+            return new("projection-unresolved");
+        try
+        {
+            foreach (var row in verified.History)
+            {
+                var decision = row.Decisions.SingleOrDefault(d => d.DecisionId == NativeAutomaticClassAcquisition.DecisionId);
+                if (decision is null) return new("automatic-progression-history-review-required");
+                if (decision.Outcome.ValueKind != JsonValueKind.Object ||
+                    decision.Outcome.EnumerateObject().Count() != 3 ||
+                    decision.Outcome.Deserialize<NativeAutomaticClassLevelDecision>(Wire) !=
+                        new NativeAutomaticClassLevelDecision(verified.ClassId, occurrence, row.ClassLevel) ||
+                    row.Decisions.Any(d => d.DecisionId != NativeAutomaticClassAcquisition.DecisionId &&
+                        d.DecisionId != NativeSpellAcquisitionGrantOccurrence.DecisionId))
+                    return new("history-invalid");
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
+        { return new("history-invalid"); }
+        if (VerifyAdditionalAcquisitionHistory(verified, projection) is { } historyStatus)
+            return new(historyStatus);
+        projection = projection with { RequiredChoices = projection.RequiredChoices.Where(k => k != key).ToArray() };
+        if (verified.Operation == "project")
+        {
+            if (verified.ResourceAction is not { } action) return new("resolved", Projection: projection);
+            var matches = projection.Resources.Where(resource => resource.Id == action.ResourceId).Take(2).ToArray();
+            if (action.Spend.HasValue == action.Rest.HasValue ||
+                matches.Length != 1 || matches[0].Current is not int current)
+                return new("resource-unavailable");
+            var change = action.Spend is int spend
+                ? NativeResourceResolution.Spend(matches[0], current, spend)
+                : NativeResourceResolution.Recover(matches[0], current, action.Rest!.Value);
+            return new("resolved", Projection: projection, ResourceChange: change);
+        }
+        // Ordinary prerequisite/option validation remains the existing owner
+        // advancement gate. Do not issue a resolved plan with outstanding
+        // mandatory native choices or invalid ordinary options.
+        if (projection.RequiredChoices.Count != 0 ||
+            projection.Issues.Any(i => i.Code is "option-advancement-unresolved" or "option-occurrence-unresolved" or
+                "option-evaluation-unavailable" or "option-parent-unavailable" or "prerequisite-failed" or
+                "exclusive-selection-conflict"))
+            return new("choice-required");
+        var grants = projection.EarnedSpellAcquisitionGrants.Where(g =>
+            g.TargetClassId == verified.ClassId && g.TargetOccurrenceId == occurrence &&
+            g.GrantedAtClassLevel == verified.TargetLevel).ToArray();
+        if (grants.Length > 64) return new("projection-unresolved");
+        var outcomes = new List<NativeBardAcquisitionDecision>
+        {
+            new(NativeAutomaticClassAcquisition.DecisionId, JsonSerializer.SerializeToElement(
+                new NativeAutomaticClassLevelDecision(verified.ClassId, occurrence, verified.TargetLevel), Wire))
+        };
+        if (grants.Length > 0)
+            outcomes.Add(new(NativeSpellAcquisitionGrantOccurrence.DecisionId,
+                JsonSerializer.SerializeToElement(new NativeSpellAcquisitionGrantDecision(grants), Wire)));
+        return new("resolved", new(verified.CharacterRevision, verified.OriginRevision, catalog.RulesetId,
+            catalog.Fingerprint, verified.ClassId, verified.ExistingOccurrenceId, verified.TargetLevel,
+            outcomes, verified.ProposedOccurrenceId), [], projection);
     }
 
     // Compare the derived grant descriptions with independently accepted

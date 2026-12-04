@@ -329,6 +329,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 else Issue("resource-ability-required", "resource.bardic-inspiration",
                     "An applicable Charisma modifier is required.");
             }
+            if (advancement.ClassId != "class.bard" &&
+                NativeAutomaticClassAcquisition.IsEnabled(definition) && advancement.Level is >= 1 and <= 20)
+            {
+                var key = NativeAutomaticClassAcquisition.RequiredKey(advancement.ClassId);
+                required.Add(key);
+                classDecisionTracks.Add(new(advancement.ClassId, advancement.OccurrenceId, advancement.Level, [key]));
+            }
             var sorcery = Number(current, "sorceryPointMaximum");
             if (sorcery is > 0)
                 resources.Add(Resource("resource.sorcery-points", sorcery.Value, "long-rest"));
