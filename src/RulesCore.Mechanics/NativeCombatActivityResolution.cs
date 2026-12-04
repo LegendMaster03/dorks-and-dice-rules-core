@@ -21,6 +21,13 @@ public enum NativeCombatPayment
 
 public sealed record NativeCombatAttackSequence(string Id, int Remaining);
 
+/// <summary>A verified applicable Extra Attack occurrence. An ordinary grant
+/// supplies total capacity; an explicitly cumulative grant supplies its
+/// authored additional attack count, not another total.</summary>
+public sealed record NativeCombatAttackCapacityGrant(string OccurrenceId, int Count, bool Cumulative = false);
+
+public sealed record NativeCombatAttackCapacityResult(string Status, int? Capacity = null, string? Reason = null);
+
 /// <summary>One combatant, one encounter policy. The owning host stores this
 /// snapshot and the event receipts, not Rules Core.</summary>
 public sealed record NativeCombatActivityState(string EncounterId, string ActorId, long Revision,
@@ -30,7 +37,8 @@ public sealed record NativeCombatActivityState(string EncounterId, string ActorI
     IReadOnlyList<NativeCombatAttackSequence> AttackSequences);
 
 /// <summary>Exact authorized activity and payment, not a client entitlement.
-/// Capacity is the already resolved total for this Attack Action. MovementLimit
+/// AttackCapacityGrants are the verified applicable occurrences for this
+/// Attack Action; the resolver composes ordinary and cumulative grants. MovementLimit
 /// is the current effective ceiling (including applicable Dash credits);
 /// MovementCost is movement expenditure, not necessarily distance traveled.
 /// A granted Action requires an independently tracked, atomically consumed grant.
@@ -39,7 +47,7 @@ public sealed record NativeCombatActivityState(string EncounterId, string ActorI
 public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRevision,
     string EncounterId, string ActorId, string? TurnId, string SourceId,
     NativeCombatActivityKind Kind, NativeCombatPayment Payment = NativeCombatPayment.None,
-    string? AttackSequenceId = null, int AttackCapacity = 0,
+    string? AttackSequenceId = null, IReadOnlyList<NativeCombatAttackCapacityGrant>? AttackCapacityGrants = null,
     decimal MovementCost = 0, decimal MovementLimit = 0,
     string? GrantedActionId = null,
     NativeCombatTurnActivity FullTurnAllowed =
@@ -85,6 +93,32 @@ public static class NativeCombatActivityResolution
             0, 0, NativeCombatTurnActivity.None, null, Array.Empty<NativeCombatAttackSequence>()));
     }
 
+    /// <summary>Compose already verified applicable grants, never infer
+    /// entitlement from BAB, level or the presence of a source ID.</summary>
+    public static NativeCombatAttackCapacityResult ResolveAttackCapacity(
+        IReadOnlyList<NativeCombatAttackCapacityGrant>? grants)
+    {
+        if ((grants?.Count ?? 0) > Bound)
+            return new("invalid-input", Reason: "Too many attack capacity grants.");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var highest = 1;
+        long additional = 0;
+        foreach (var grant in grants ?? Array.Empty<NativeCombatAttackCapacityGrant>())
+        {
+            if (grant is null || !Id(grant.OccurrenceId) || grant.Count is < 1 or > Bound ||
+                !seen.Add(grant.OccurrenceId))
+                return new("invalid-input", Reason: "Each capacity grant needs a distinct verified occurrence and positive count.");
+            if (grant.Cumulative)
+                additional += grant.Count;
+            else
+                highest = Math.Max(highest, grant.Count);
+        }
+        var total = highest + additional;
+        return total > Bound
+            ? new("invalid-input", Reason: "Attack Action capacity exceeds the supported range.")
+            : new("resolved", (int)total);
+    }
+
     private static bool Valid(NativeCombatActivityState s) =>
         Id(s.EncounterId) && Id(s.ActorId) && s.Revision >= 0 && s.Revision < long.MaxValue &&
         s.Budget is not null &&
@@ -113,7 +147,7 @@ public static class NativeCombatActivityResolution
             !Enum.IsDefined(c.Kind) || !Enum.IsDefined(c.Payment) ||
             !FlagsValid(c.FullTurnAllowed) ||
             (c.Kind != NativeCombatActivityKind.FullTurnAction && c.FullTurnAllowed != DefaultFullTurnAllowed) ||
-            (c.Kind == NativeCombatActivityKind.BeginAttackAction ? c.AttackCapacity is < 1 or > Bound : c.AttackCapacity != 0) ||
+            (c.Kind != NativeCombatActivityKind.BeginAttackAction && c.AttackCapacityGrants is not null) ||
             (c.Payment == NativeCombatPayment.AttackSlot ? !Id(c.AttackSequenceId) : c.AttackSequenceId is not null) ||
             (c.Payment == NativeCombatPayment.GrantedAction ? !Id(c.GrantedActionId) : c.GrantedActionId is not null) ||
             (c.Kind == NativeCombatActivityKind.Move
@@ -245,12 +279,17 @@ public static class NativeCombatActivityResolution
         switch (c.Kind)
         {
             case NativeCombatActivityKind.BeginAttackAction:
+            {
                 if (state.AttackSequences.Count >= MaxSequences ||
                     state.AttackSequences.Any(x => x.Id == c.EventId))
                     return Fail("invalid-input", "Attack Action sequence identity or capacity limit exceeded.");
+                var capacity = ResolveAttackCapacity(c.AttackCapacityGrants);
+                if (capacity.Status != "resolved" || capacity.Capacity is not int total)
+                    return Fail(capacity.Status, capacity.Reason ?? "Invalid attack capacity grants.");
                 next = next with { AttackSequences = state.AttackSequences.Append(
-                    new NativeCombatAttackSequence(c.EventId, c.AttackCapacity)).ToArray() };
+                    new NativeCombatAttackSequence(c.EventId, total)).ToArray() };
                 break;
+            }
             case NativeCombatActivityKind.Move:
                 if (state.MovementSpent + c.MovementCost > c.MovementLimit)
                     return Fail("unavailable", "The applicable movement allowance is insufficient.");

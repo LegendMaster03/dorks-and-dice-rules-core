@@ -54,7 +54,7 @@ public sealed class NativeCombatActivityResolutionTests
     public void AttackActionCapacityIsConsumedIndividuallyAndNotInheritedByOtherAttacks(string policy)
     {
         var s = Start(Initial(policy));
-        var begin = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction) with { AttackCapacity = 2 };
+        var begin = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction) with { AttackCapacityGrants = [new("extra-attack", 2)] };
         s = Apply(s, begin);
         s = Apply(s, Command(s, NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot)
             with { AttackSequenceId = begin.EventId });
@@ -72,14 +72,40 @@ public sealed class NativeCombatActivityResolutionTests
     }
 
     [Fact]
+    public void CapacityUsesHighestOrdinaryGrantPlusExplicitCumulativeIncrements()
+    {
+        Assert.Equal(1, NativeCombatActivityResolution.ResolveAttackCapacity(null).Capacity);
+        var result = NativeCombatActivityResolution.ResolveAttackCapacity(
+            [new("extra-attack-a", 2), new("extra-attack-b", 3), new("extra-attack-c", 2),
+             new("cumulative-a", 1, true), new("cumulative-b", 2, true)]);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(6, result.Capacity);
+        Assert.Equal("invalid-input", NativeCombatActivityResolution.ResolveAttackCapacity(
+            [new("same", 2), new("same", 2, true)]).Status);
+        Assert.Equal("invalid-input", NativeCombatActivityResolution.ResolveAttackCapacity(
+            [new("too-large", 1_000_000), new("additional", 1, true)]).Status);
+    }
+
+    [Fact]
+    public void InvalidCapacityDoesNotSpendActionAndNoGrantDefaultsToOneAttack()
+    {
+        var s = Start(Initial());
+        var begin = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction);
+        Reject(s, begin with { AttackCapacityGrants = [new("invalid", 0)] }, "invalid-input");
+        Assert.True(s.PrimaryActionAvailable);
+        s = Apply(s, begin);
+        Assert.Equal(1, Assert.Single(s.AttackSequences).Remaining);
+    }
+
+    [Fact]
     public void AdditionalUnrestrictedAttackActionHasItsOwnCapacityAndRequiresGrant()
     {
         var s = Start(Initial());
         var first = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction)
-            with { AttackCapacity = 2 };
+            with { AttackCapacityGrants = [new("extra-attack", 2)] };
         s = Apply(s, first);
         var second = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.GrantedAction)
-            with { AttackCapacity = 2, GrantedActionId = "verified-extra-action" };
+            with { AttackCapacityGrants = [new("extra-attack", 2)], GrantedActionId = "verified-extra-action" };
         Reject(s, second with { GrantedActionId = null }, "invalid-input");
         Reject(s, second, "unauthorized", false);
         s = Apply(s, second);
