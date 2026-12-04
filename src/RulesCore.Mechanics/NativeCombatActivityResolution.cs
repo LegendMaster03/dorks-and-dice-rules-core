@@ -11,7 +11,7 @@ public enum NativeCombatTurnActivity
 public enum NativeCombatActivityKind
 {
     StartTurn, EndTurn, Action, BonusActivity, Reaction, BeginAttackAction,
-    IndividualAttack, ReplaceAttack, FullTurnAction, Move, Dash, ObjectInteraction, FreeActivity
+    IndividualAttack, ReplaceAttack, FullTurnAction, Move, Dash, ObjectInteraction, FreeActivity, Disengage
 }
 
 public enum NativeCombatPayment
@@ -34,7 +34,7 @@ public sealed record NativeCombatActivityState(string EncounterId, string ActorI
     NativeActionBudgetState Budget, string? TurnId, bool PrimaryActionAvailable,
     bool ObjectInteractionAvailable, decimal MovementSpent, int DashCount,
     NativeCombatTurnActivity Activities, NativeCombatTurnActivity? FullTurnAllowed,
-    IReadOnlyList<NativeCombatAttackSequence> AttackSequences);
+    IReadOnlyList<NativeCombatAttackSequence> AttackSequences, bool Disengaged = false);
 
 /// <summary>Exact authorized activity and payment, not a client entitlement.
 /// AttackCapacityGrants are the verified applicable occurrences for this
@@ -133,7 +133,7 @@ public static class NativeCombatActivityResolution
         (s.Budget.OnTurn ? Id(s.TurnId) :
             s.TurnId is null && !s.PrimaryActionAvailable && !s.ObjectInteractionAvailable &&
             s.MovementSpent == 0 && s.DashCount == 0 && s.Activities == NativeCombatTurnActivity.None &&
-            s.FullTurnAllowed is null && s.AttackSequences.Count == 0);
+            s.FullTurnAllowed is null && s.AttackSequences.Count == 0 && !s.Disengaged);
 
     public static NativeCombatActivityPlan Plan(NativeCombatActivityState state,
         NativeCombatActivityCommand command, INativeCombatActivityAuthority authority)
@@ -185,7 +185,7 @@ public static class NativeCombatActivityResolution
             return result.Status == "resolved" && result.State is { } ended
                 ? Commit(state with { Budget = ended, TurnId = null, PrimaryActionAvailable = false,
                     ObjectInteractionAvailable = false, MovementSpent = 0, DashCount = 0,
-                    Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null,
+                    Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null, Disengaged = false,
                     AttackSequences = Array.Empty<NativeCombatAttackSequence>() })
                 : Fail(result.Status, result.Reason ?? "End turn rejected.");
         }
@@ -193,7 +193,8 @@ public static class NativeCombatActivityResolution
         bool ActionPayment() => c.Payment is NativeCombatPayment.PrimaryAction or NativeCombatPayment.GrantedAction;
         var validPayment = c.Kind switch
         {
-            NativeCombatActivityKind.Action or NativeCombatActivityKind.BeginAttackAction => ActionPayment(),
+            NativeCombatActivityKind.Action or NativeCombatActivityKind.BeginAttackAction or
+                NativeCombatActivityKind.Disengage => ActionPayment(),
             NativeCombatActivityKind.BonusActivity or NativeCombatActivityKind.Dash =>
                 ActionPayment() || c.Payment == NativeCombatPayment.BonusAction,
             NativeCombatActivityKind.Reaction => c.Payment == NativeCombatPayment.Reaction,
@@ -299,6 +300,9 @@ public static class NativeCombatActivityResolution
                 if (state.DashCount == Bound)
                     return Fail("invalid-input", "Dash count limit exceeded.");
                 next = next with { DashCount = state.DashCount + 1 };
+                break;
+            case NativeCombatActivityKind.Disengage:
+                next = next with { Disengaged = true };
                 break;
             case NativeCombatActivityKind.FullTurnAction:
                 next = next with { FullTurnAllowed = c.FullTurnAllowed };
