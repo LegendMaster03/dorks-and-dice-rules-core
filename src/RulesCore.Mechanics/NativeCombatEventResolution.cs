@@ -76,8 +76,11 @@ public static class NativeCombatEventResolution
 
         return o.Kind switch
         {
-            NativeCombatEventKind.Activity => o.ParentId is null && o.Trigger is null &&
-                o.TriggerEvidenceId is null && o.ResourceAuthorizationId is null,
+            // A constituent activity can have its own event windows without
+            // claiming a Reaction or becoming an independent root action.
+            NativeCombatEventKind.Activity => o.Trigger is null &&
+                o.TriggerEvidenceId is null && o.ResourceAuthorizationId is null &&
+                (o.ParentId is null || o.Timing == NativeCombatEventPhase.During),
             NativeCombatEventKind.Reaction => o.Trigger is not null &&
                 Id(o.TriggerEvidenceId) && Id(o.ResourceAuthorizationId) &&
                 (o.Trigger != NativeCombatTriggerKind.Event || o.ParentId is not null),

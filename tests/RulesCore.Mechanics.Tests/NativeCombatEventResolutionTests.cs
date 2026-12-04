@@ -139,6 +139,30 @@ public sealed class NativeCombatEventResolutionTests
     }
 
     [Fact]
+    public void ConstituentAttackInsideReactionHasItsOwnResponseWindows()
+    {
+        var s = Open(Initial(), Activity());
+        s = Open(s, Reaction("opportunity", "attack", NativeCombatEventPhase.Before));
+        var attack = Activity("opportunity-attack") with
+            { ActorId = "reactor-opportunity", ParentId = "opportunity", Timing = NativeCombatEventPhase.During };
+        Reject(s, OpenCommand(s, attack), "invalid-timing");
+        s = Apply(s, Command(s, NativeCombatEventOperation.Provisional, "opportunity"));
+        Reject(s, OpenCommand(s, attack), "unauthorized", false);
+        s = Open(s, attack);
+        s = Open(s, Reaction("defense", "opportunity-attack", NativeCombatEventPhase.Before));
+        s = Close(Resolve(s, "defense"), "defense");
+        s = Apply(s, Command(s, NativeCombatEventOperation.Reevaluate, "opportunity-attack") with
+            { Reevaluation = NativeCombatReevaluation.Continue });
+        s = Close(Resolve(s, "opportunity-attack"), "opportunity-attack");
+        Assert.Equal("opportunity", s.Stack[^1].Opening.ActivityId);
+        Assert.True(s.Stack[^1].NeedsReevaluation);
+        s = Apply(s, Command(s, NativeCombatEventOperation.Reevaluate, "opportunity") with
+            { Reevaluation = NativeCombatReevaluation.Continue });
+        s = Close(Resolve(s, "opportunity"), "opportunity");
+        Assert.True(s.Stack[^1].NeedsReevaluation);
+    }
+
+    [Fact]
     public void StaleWrongScopeAndUnverifiedResolutionDoNotMutateState()
     {
         var s = Open(Initial(), Activity());
