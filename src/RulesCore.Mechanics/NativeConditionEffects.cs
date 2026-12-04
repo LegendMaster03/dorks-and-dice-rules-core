@@ -320,7 +320,7 @@ public static partial class NativeConditionEffects
                 key == "save.fortitude" && ability == "constitution" ||
                 key == "save.reflex" && ability == "dexterity" ||
                 key == "save.will" && ability == "wisdom" ||
-                key.StartsWith("ac.", StringComparison.Ordinal) && ability == "dexterity");
+                key.StartsWith("ac.", StringComparison.Ordinal) && key != "ac.base" && ability == "dexterity");
             var trainingValue = key.EndsWith(".total", StringComparison.Ordinal);
             var unsupported = abilityDependent || (initiative && key == "initiative") ||
                 (saves && key.StartsWith("save.", StringComparison.Ordinal)) ||

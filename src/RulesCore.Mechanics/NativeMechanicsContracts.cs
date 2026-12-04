@@ -175,6 +175,24 @@ public static class NativeRolls
 public enum NativeDefenseProfile { Normal, Touch, FlatFooted, TouchFlatFooted }
 public static class NativeDefenses
 {
+    /// <summary>Recognized, separately typed defense contributions.</summary>
+    public static bool IsRecognizedContribution(string key) => key is
+        "armor" or "shield" or "natural-armor" or "external-natural-armor" or
+        "dexterity" or "dodge" or "size" or "deflection" or "intrinsic-deflection";
+
+    /// <summary>
+    /// Intrinsic passive AC subtotal, independent of attack targeting and active avoidance.
+    /// The caller supplies classified contributions; unclassified deflection is not intrinsic.
+    /// </summary>
+    public static int EvaluateBase(IReadOnlyDictionary<string, int> contributions,
+        int baseArmorClass = 10)
+    {
+        return checked(baseArmorClass +
+            contributions.GetValueOrDefault("natural-armor") +
+            contributions.GetValueOrDefault("size") +
+            contributions.GetValueOrDefault("intrinsic-deflection"));
+    }
+
     /// <summary>Approved defense contract: negative Dexterity always persists.</summary>
     public static int Evaluate(NativeDefenseProfile profile,
         IReadOnlyDictionary<string, int> contributions, int baseArmorClass = 10)
@@ -184,7 +202,7 @@ public static class NativeDefenses
         var result = baseArmorClass;
         foreach (var pair in contributions)
         {
-            if (touch && pair.Key is "armor" or "shield" or "natural-armor") continue;
+            if (touch && pair.Key is "armor" or "shield" or "natural-armor" or "external-natural-armor") continue;
             if (flat && pair.Key == "dodge") continue;
             result = checked(result + (flat && pair.Key == "dexterity"
                 ? Math.Min(0, pair.Value) : pair.Value));

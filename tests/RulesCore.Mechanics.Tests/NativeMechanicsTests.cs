@@ -562,6 +562,72 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
+    public void BaseAcIncludesOnlyIntrinsicPassiveContributions()
+    {
+        var parts = new Dictionary<string, int>
+        {
+            ["armor"] = 5, ["shield"] = 2, ["natural-armor"] = 1,
+            ["external-natural-armor"] = 2, ["dexterity"] = 3, ["dodge"] = 1,
+            ["size"] = -1, ["deflection"] = 2, ["intrinsic-deflection"] = 3
+        };
+        Assert.Equal(13, NativeDefenses.EvaluateBase(parts));
+        Assert.Equal(28, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
+        Assert.Equal(18, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
+        Assert.Equal(24, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
+        Assert.Equal(14, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
+        parts["dexterity"] = -5;
+        Assert.Equal(13, NativeDefenses.EvaluateBase(parts));
+        Assert.Equal(10, NativeDefenses.EvaluateBase(new Dictionary<string, int>()));
+    }
+
+    [Fact]
+    public void BaseAcProjectionIsIndependentOfDexterityAndKnownTemporaryConditions()
+    {
+        using var fixture = new NativeFixture();
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var input = fixture.Input() with
+        {
+            DefenseContributions = new Dictionary<string, int>
+            {
+                ["natural-armor"] = 2, ["size"] = -1,
+                ["intrinsic-deflection"] = 1, ["deflection"] = 3,
+                ["armor"] = 4, ["shield"] = 2, ["dodge"] = 1
+            }
+        };
+        var ordinary = projector.Project(input);
+        Assert.Equal("resolved", ordinary.Values["ac.base"].Status);
+        Assert.Equal(12, ordinary.Values["ac.base"].Value);
+        Assert.Equal(25, ordinary.Values["ac.normal"].Value);
+        Assert.Equal(17, ordinary.Values["ac.touch"].Value);
+        var blinded = projector.Project(input with { ConditionIds = ["condition.blinded"] });
+        Assert.Equal("resolved", blinded.Values["ac.base"].Status);
+        Assert.Equal(12, blinded.Values["ac.base"].Value);
+        var withoutDexterity = projector.Project(input with
+        {
+            AbilityScores = input.AbilityScores.Where(x => x.Key != "dexterity")
+                .ToDictionary(x => x.Key, x => x.Value)
+        });
+        Assert.Equal(12, withoutDexterity.Values["ac.base"].Value);
+        Assert.False(withoutDexterity.Values.ContainsKey("ac.normal"));
+    }
+
+    [Fact]
+    public void BaseAcDoesNotInventMissingOrUnconvertedContributions()
+    {
+        using var fixture = new NativeFixture();
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var missing = projector.Project(fixture.Input() with { DefenseContributions = null });
+        Assert.Equal("unsupported", missing.Values["ac.base"].Status);
+        Assert.Null(missing.Values["ac.base"].Value);
+        var unknown = projector.Project(fixture.Input() with
+        {
+            DefenseContributions = new Dictionary<string, int> { ["unknown"] = 5 }
+        });
+        Assert.Equal("unsupported", unknown.Values["ac.base"].Status);
+        Assert.Null(unknown.Values["ac.base"].Value);
+    }
+
+    [Fact]
     public void FourDefenseProfilesPreserveApprovedDifferences()
     {
         var parts = new Dictionary<string, int> {
@@ -602,6 +668,7 @@ public sealed class NativeMechanicsTests
         Assert.Equal(2, projection.Values["proficiency.bonus"].Value);
         Assert.Equal(5, projection.Values["save.dexterity"].Value);
         Assert.Equal(3, projection.Values["initiative"].Value);
+        Assert.Equal(10, projection.Values["ac.base"].Value);
         Assert.Equal(19, projection.Values["ac.normal"].Value);
         Assert.Equal(13, projection.Values["ac.touch"].Value);
         Assert.Equal(16, projection.Values["ac.flat-footed"].Value);
