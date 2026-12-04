@@ -49,7 +49,7 @@
       "classIdentity": "Keep equipment-dependent mastery extensive; reserve class-defining and broadly applicable non-equipment abilities for classes, subclasses, feats or explicit ordinary combat rules. Nick remains a Rogue feature candidate rather than an approved universal or mastery grant.",
       "migration": "Replace existing two-bit proficiency/mastery entitlement projection with numerical training contract in a versioned migration; do not reinterpret legacy bit values. Preserve valid source entitlements and unresolved states; exact migration and grant resolution policy to be designed/tested.",
       "taxonomyExpansion": {
-        "status": "owner-approved expansion direction and nested firearm subgroups; exact final catalog, source mappings and statistics pending",
+        "status": "owner-approved expansion direction and hierarchical nonexclusive classifications; exact final weapon catalog, membership reconciliation, source mappings and statistics pending",
         "reference": "docs/rewrite/weapon-taxonomy-expansion-20261204.md",
         "firearms": {
           "parent": "Firearms",
@@ -71,8 +71,57 @@
               "Antimatter Rifle"
             ]
           },
-          "scope": "Subgroups use existing equipment group membership and transitive parent groups. Broad grants intentionally cover descendants; use narrower groups for technology-restricted class or setting grants. Additional cross-cutting groups such as Handguns or Rifles are optional future authoring, not separate training tracks.",
-          "boundary": "Energy Weapons are a proposed game taxonomy grouping, not a claim that real energy weapons are conventional firearms. No technological weapon statistics or mastery unlocks approved by group placement."
+          "scope": "Subgroups use existing equipment group membership and transitive parent groups. Broad grants intentionally cover descendants; use narrower groups for technology-restricted class or setting grants. Additional cross-cutting groups such as Handguns or Rifles are optional future authoring, not separate training tracks. Firearms is a child of Projectile Weapons; all three firearm subgroups inherit that membership.",
+          "boundary": "Energy Weapons are a proposed game taxonomy grouping, not a claim that real energy weapons are conventional firearms. No technological weapon statistics or mastery unlocks approved by group placement.",
+          "parentGroup": "Projectile Weapons"
+        },
+        "hierarchy": {
+          "status": "owner-approved design; exact individual memberships and conditional groups pending",
+          "model": "Use existing groupIds and parentGroupIds as a directed acyclic graph; equipment types may belong directly to multiple groups, and groups may have multiple parents. Resolve transitive membership, deduplicating each grant per equipment type. No mechanically primary or secondary family, separate tags, or tracked group levels.",
+          "parentGroups": {
+            "Blades": [
+              "Swords",
+              "Daggers"
+            ],
+            "Impact Weapons": [
+              "Clubs",
+              "Hammers",
+              "Maces",
+              "Saps"
+            ],
+            "Hafted Weapons": [
+              "Axes",
+              "Hammers",
+              "Picks",
+              "Maces"
+            ],
+            "Polearms": [
+              "Bladed Polearms"
+            ],
+            "Flexible Weapons": [
+              "Flails",
+              "Whips"
+            ],
+            "Thrown Weapons": [
+              "Darts",
+              "Thrown Blades",
+              "Thrown Impact Weapons"
+            ],
+            "Projectile Weapons": [
+              "Bows",
+              "Crossbows",
+              "Blowguns",
+              "Slings",
+              "Firearms"
+            ],
+            "Firearms": [
+              "Black Powder Firearms",
+              "Modern Firearms",
+              "Energy Weapons"
+            ]
+          },
+          "conditionalGroups": "Pole Hammers and Pole Picks may be introduced if useful; individual qualifying spear, hammer and pick types may belong directly to Polearms. Do not classify the entire Spears family as Polearms. Ranged Weapons is a proposed broader group spanning Projectile Weapons and Thrown Weapons; reconcile against existing ranged-weapon category and melee weapons with thrown profiles before assigning training grants.",
+          "boundary": "Physical properties (Heavy, Reach, Two-Handed, Finesse) are distinct from equipment classifications. Broad training grants include all descendants intentionally. Existing proficiency grants must not be silently broadened during migration. Exact group identifiers and type memberships require reconciliation."
         }
       }
     }
@@ -99,7 +148,7 @@
     }
   ],
   "pendingDecisions": [
-    "Finalize expanded weapon taxonomy and compatibility mappings, canonical reusable trait definitions and per-equipment-type mastery unlock profiles using the owner-approved redundancy audit; resolve conditional trait candidates and dependencies before assigning unlocks.",
+    "Finalize expanded weapon taxonomy and nonexclusive group memberships, compatibility mappings, canonical reusable trait definitions and per-equipment-type mastery unlock profiles using the owner-approved hierarchy and redundancy audit; resolve conditional trait candidates and dependencies before assigning unlocks.",
     "Class/feat advancement grant schedules, broad versus narrow grant balance, exact grant composition and migration edge cases.",
     "Parry, Block, Interpose, Riposte, Protection, Interception, weapon handling, individual Dirty Trick/Cleave and mastery procedures, martial DC/Superior Strike resources and object damage dependency remain pending to the extent not already approved.",
     "Stacking and trigger arbitration, resource limits, balance and source conversion.",

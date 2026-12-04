@@ -39,7 +39,7 @@ Additional candidates: Sai, Harpoon, Scythe, Kusarigama, Boomerang, Chakram, Thr
 
 ## Firearms
 
-Firearms is the parent equipment group, with nested subgroups:
+Firearms is a child of Projectile Weapons and the parent of the following nested subgroups:
 
 - Black Powder Firearms: Flintlock Pistol, Musket.
 - Modern Firearms: Revolver, Semiautomatic Pistol, Hunting Rifle, Automatic Rifle, Shotgun.
@@ -54,3 +54,22 @@ Technology-specific statistics, available equipment by setting, trait definition
 Shields remain a separate equipment category; Buckler, Light Shield, Heavy Shield and Tower Shield are proposed types pending generic Shield mapping and statistics. Natural weapons, unarmed strikes and improvised attack profiles remain separate reconciliation work.
 
 The earlier native-catalog audit found 25 canonical weapon types and 15 unlinked mundane weapon items. This document does not change those counts in the executable catalog. No runtime edits or new selectable equipment are made here.
+
+## Approved hierarchical classification model
+
+Owner approval on December 4, 2026 establishes nonexclusive, hierarchical equipment families and Firearms under Projectile Weapons. Reuse the existing `groupIds` and `parentGroupIds` relationships as a directed acyclic graph. No mechanically primary family, separate tag system or group training levels are needed. An individual type may belong to multiple groups directly, groups may have multiple parents, and a single grant applies once per type despite multiple paths.
+
+| Parent group | Child groups |
+|---|---|
+| Blades | Swords, Daggers |
+| Impact Weapons | Clubs, Hammers, Maces, Saps |
+| Hafted Weapons | Axes, Hammers, Picks, Maces |
+| Polearms | Bladed Polearms; qualifying individual spear, hammer and pick types |
+| Flexible Weapons | Flails, Whips |
+| Thrown Weapons | Darts, Thrown Blades, Thrown Impact Weapons |
+| Projectile Weapons | Bows, Crossbows, Blowguns, Slings, Firearms |
+| Firearms | Black Powder Firearms, Modern Firearms, Energy Weapons |
+
+Pole Hammers and Pole Picks are optional narrower groups if justified. Spears as a whole is not a child of Polearms; Javelin and Shortspear illustrate why type-level membership is necessary. Ranged Weapons was proposed as a broader group encompassing Projectile Weapons and Thrown Weapons; reconcile the existing ranged category and melee weapons with thrown attack profiles before making that relationship executable. Energy Weapons remain in Firearms for game classification.
+
+Keep physical equipment properties distinct from training classifications. Do not infer a new class proficiency or broaden an existing grant just because a hierarchy has changed. Exact individual weapon memberships, conditional families, catalog counts, source mappings, statistics and mastery profiles are still pending final reconciliation. No native executable catalog changes are made by this record.
