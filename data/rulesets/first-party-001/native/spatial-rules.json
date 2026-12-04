@@ -276,5 +276,47 @@
     "exceptions": "Explicit abilities may modify eligibility or effects.",
     "scope": "General capability, not limited to mounted combat or Complex Combatants.",
     "boundary": "Integrate with native action costs, duration and effect rules. No additional size-independent combat bonuses inferred."
+  },
+  "equipmentSizing": {
+    "status": "owner-approved initial design; equipment-specific scaling and runtime pending",
+    "sizeIdentity": "Distinguish the physical size of an item from the creature size for which the item was designed. Physical compatibility is independent of proficiency, mastery and specialization.",
+    "weaponHandling": {
+      "relativeIntendedWielderSize": {
+        "twoOrMoreSmaller": "Individual adjudication.",
+        "oneSmaller": "Reduce hand requirement where physically appropriate.",
+        "same": "Ordinary weapon properties.",
+        "oneLarger": "Increase hand requirement where physically appropriate.",
+        "twoOrMoreLarger": "Ordinarily unusable without explicit capability."
+      },
+      "damage": "Retain the actual item's damage characteristics when changing wielders. Dimensions, damage dice, reach and handling requirements are properties of the appropriately sized weapon definition; do not universally double damage dice per size category.",
+      "deferred": "Numerical handling penalties, detailed damage and material scaling, equipment-specific exceptions and runtime."
+    },
+    "armor": "Must fit actual size and relevant anatomy.",
+    "shields": "Adjacent size categories may be accommodated where physically usable.",
+    "clothing": "Must fit unless adjustable or adaptable.",
+    "magic": "Follow applicable resizing or adaptation rules.",
+    "constructMounts": "Use applicable component and mounting requirements."
+  },
+  "carryingCapacity": {
+    "status": "owner-approved initial baseline; runtime pending",
+    "unit": "pounds",
+    "formula": "15 × Strength score × applicable size multiplier",
+    "sizeMultipliers": {
+      "fine": 0.125,
+      "diminutive": 0.25,
+      "tiny": 0.5,
+      "small": 1,
+      "medium": 1,
+      "large": 2,
+      "huge": 4,
+      "gargantuan": 8,
+      "colossal": 16
+    },
+    "pushDragLiftMaximum": "Twice carrying capacity.",
+    "aboveCarryCapacity": "When pushing or dragging a weight above carrying capacity but within twice that capacity, Speed is limited to 5 feet. Lifting within that limit does not imply ability to transport it normally.",
+    "aboveMaximum": "Requires assistance or an applicable capability.",
+    "exceptions": "Scoped features such as Powerful Build can modify the applicable multiplier without changing actual creature size.",
+    "grappleBoundary": "Use the approved size-based grapple movement cost when moving a resisting grappled creature, without requiring a weight calculation for ordinary dragging. Apply carrying capacity when actually lifting or supporting the creature's weight.",
+    "pending": "Detailed encumbrance rules, equipment and creature weights, special anatomy, rounding and runtime integration."
   }
 }
