@@ -42,10 +42,31 @@
     }
   ],
   "pendingDecisions": [
-    "Native capability repertoire and individual procedures, costs, eligibility and outcomes",
+    "Remaining native capability repertoire and individual procedures beyond the approved Grapple and Trip baseline, including specific mastery and learned techniques.",
     "Specialization acquisition and progression, including interactions between different grants",
     "Stacking and trigger arbitration, resource limits, balance and source conversion",
     "Authoritative runtime execution and consumer integration"
   ],
-  "implementationBoundary": "Design record only; no new selectable or executable capabilities, advancement schedule or runtime rules."
+  "implementationBoundary": "Approved design records for ordinary Grapple and Trip; no new selectable or executable capabilities, advancement schedule or runtime rules. Specialized knockdown candidates remain unauthored.",
+  "approvedProcedures": {
+    "grapple": {
+      "ruleId": "rule.grapple-procedure",
+      "status": "approved ordinary procedure; runtime and edge cases pending"
+    },
+    "trip": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Target within applicable melee reach and no more than one size category larger unless specifically authorized.",
+      "contact": "Melee Touch Attack; on miss, attempt fails.",
+      "resolution": {
+        "attacker": "d20 + Strength modifier + relative size modifier + other applicable modifiers",
+        "defender": "d20 + higher of Strength or Dexterity modifier + relative size modifier + other applicable modifiers",
+        "relativeSize": "Larger participant receives +4 per size category of difference; equal sizes receive zero.",
+        "bab": "No automatic BAB or proficiency modifier on opposed check; initial touch attack accounts for combat accuracy."
+      },
+      "outcome": "Apply existing Prone condition on successful opposed check; no inherent damage.",
+      "pending": "Explicit opposed-check tie rule, individual physical prerequisites, counter-trip or specific exceptions, and integration."
+    }
+  }
 }

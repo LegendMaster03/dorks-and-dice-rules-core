@@ -86,7 +86,8 @@
     "An effect's source-scoped attack roll Advantage is separate from defender-side AC impairment when independently granted. Do not retain an attack Advantage from a condition that has been reconciled into an equivalent defender-side AC effect.",
     "Prone and Helpless both supply melee exposure penalties in a common nonStackingGroup; use -4 once rather than -8 when both apply.",
     "Defender-specific exceptions such as Uncanny Dodge or source-granted ability to retain an AC component are evaluated before finalizing the suppressed components, to the exact extent granted.",
-    "No implicit negative/positive Dexterity conversion, source edition toggle, hidden attack bonus or unlisted AC component is permitted."
+    "No implicit negative/positive Dexterity conversion, source edition toggle, hidden attack bonus or unlisted AC component is permitted.",
+    "At attack resolution replace the applicable intrinsic absolute size contribution with the approved relative size modifier across all four attack-resolved profiles; retain the intrinsic contribution in attack-independent projections."
   ],
   "excludedOrDeferred": [
     "Imported 3.x +2 attack bonus while Invisible is not added on top of denial of Dexterity defense; detailed attack accuracy balancing remains a separate review.",
@@ -115,7 +116,7 @@
   "openDesignInvestigations": [
     {
       "id": "relative-size-touch-ac",
-      "status": "owner-approved initial relative Touch AC playtest direction; broader attack-profile applicability unresolved; runtime pending",
+      "status": "owner-approved relative size adjustment for all attack-resolved AC profiles; playtest and runtime pending",
       "originalObservation": {
         "source": "D&D 3.5e gnome racial trait",
         "rule": "Gnomes receive a +4 dodge bonus to Armor Class against creatures of the giant type.",
@@ -129,7 +130,6 @@
       },
       "ownerSuggestion": "Explore a generalized, attacker-relative Touch AC adjustment based on the size category difference between attacker and defender, instead of assuming the gnome-versus-giant trait applies universally.",
       "notYetDecided": [
-        "Whether to extend the relative size substitution to ordinary AC attacks as well as Touch AC.",
         "Attack delivery and specific size-related feature exceptions, interaction with attack-side size modifiers, source conversion and balance.",
         "Runtime integration with the updated Base AC calculation and exact scope of special defensive grants."
       ],
@@ -139,12 +139,12 @@
         "No modification of Species content or automatic migration.",
         "No runtime execution in this design-only change."
       ],
-      "discussionState": "Owner approved previous proposal; record Touch AC as the initial scope, not a decision extending the rule universally.",
+      "discussionState": "Owner approved extension of initial Touch AC rule to all attack-resolved AC profiles.",
       "approvedPlaytest": {
         "formula": "Attacker size ordinal minus defender size ordinal, one AC point per category. Equal sizes yield zero; larger attacker increases defender's applicable AC, smaller attacker decreases it.",
-        "application": "Replace the existing intrinsic size contribution during applicable attack-relative Touch AC resolution; do not stack absolute and relative size contributions. Apply to Touch AC and combined Touch Flat-Footed profiles when resolving qualifying attacks, preserving other condition/defense rules.",
+        "application": "For attacks against Normal, Touch, Flat-Footed or Touch Flat-Footed AC, replace the defender's existing applicable absolute size contribution with the relative size adjustment (attacker size ordinal minus defender size ordinal). Preserve all other contributions and defensive effects. Do not stack absolute and relative size contributions.",
         "baseAC": "Preserve intrinsic stored size contribution and attack-independent character projection; substitution occurs only in attack resolution.",
-        "scope": "Initial investigation is Touch AC. Whether the rule also applies to ordinary and other attack resolution remains undecided; do not automatically expand scope.",
+        "scope": "All four attack-resolved AC profiles; never apply opponent-relative adjustments to stored Base AC or attack-independent projections.",
         "examples": [
           {
             "attacker": "Huge",
