@@ -115,7 +115,7 @@
   "openDesignInvestigations": [
     {
       "id": "relative-size-touch-ac",
-      "status": "idea noted; NOT approved as native gameplay rule; numeric formula and eligibility unresolved",
+      "status": "owner-approved initial relative Touch AC playtest direction; broader attack-profile applicability unresolved; runtime pending",
       "originalObservation": {
         "source": "D&D 3.5e gnome racial trait",
         "rule": "Gnomes receive a +4 dodge bonus to Armor Class against creatures of the giant type.",
@@ -129,20 +129,40 @@
       },
       "ownerSuggestion": "Explore a generalized, attacker-relative Touch AC adjustment based on the size category difference between attacker and defender, instead of assuming the gnome-versus-giant trait applies universally.",
       "notYetDecided": [
-        "Whether relative size should influence Touch AC at all beyond already approved defender size contributions",
-        "Whether the modifier is in addition to, or substitutes for, the existing intrinsic size AC contribution",
-        "Direction, magnitude, thresholds, caps, and symmetry of relative-size adjustments",
-        "How any adjustment interacts with attack-side size bonuses, dodge bonuses, denied Dexterity/Flat-Footed defenses, and source-granted racial defenses",
-        "Whether reach, anatomy, attacker size, attack delivery, or movement changes applicability",
-        "Impact on touch-contact grapple initiation and on 5.x conversion balance"
+        "Whether to extend the relative size substitution to ordinary AC attacks as well as Touch AC.",
+        "Attack delivery and specific size-related feature exceptions, interaction with attack-side size modifiers, source conversion and balance.",
+        "Runtime integration with the updated Base AC calculation and exact scope of special defensive grants."
       ],
       "nonGoals": [
-        "No numeric modifiers or creature-eligibility values granted",
-        "No change to approved Touch/Flat-Footed AC computation",
-        "No modification of gnome/giant or other Species content",
-        "No runtime execution, migration, or source-conversion rules approved"
+        "No mutation of persistent Base AC from opponent identity.",
+        "No stacking the absolute and relative size AC contributions in the same attack.",
+        "No modification of Species content or automatic migration.",
+        "No runtime execution in this design-only change."
       ],
-      "discussionState": "Parked for future combat-defense design; no immediate implementation requested."
+      "discussionState": "Owner approved previous proposal; record Touch AC as the initial scope, not a decision extending the rule universally.",
+      "approvedPlaytest": {
+        "formula": "Attacker size ordinal minus defender size ordinal, one AC point per category. Equal sizes yield zero; larger attacker increases defender's applicable AC, smaller attacker decreases it.",
+        "application": "Replace the existing intrinsic size contribution during applicable attack-relative Touch AC resolution; do not stack absolute and relative size contributions. Apply to Touch AC and combined Touch Flat-Footed profiles when resolving qualifying attacks, preserving other condition/defense rules.",
+        "baseAC": "Preserve intrinsic stored size contribution and attack-independent character projection; substitution occurs only in attack resolution.",
+        "scope": "Initial investigation is Touch AC. Whether the rule also applies to ordinary and other attack resolution remains undecided; do not automatically expand scope.",
+        "examples": [
+          {
+            "attacker": "Huge",
+            "defender": "Medium",
+            "modifier": 2
+          },
+          {
+            "attacker": "Small",
+            "defender": "Colossal",
+            "modifier": -5
+          },
+          {
+            "attacker": "Fine",
+            "defender": "Fine",
+            "modifier": 0
+          }
+        ]
+      }
     }
   ]
 }

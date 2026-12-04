@@ -168,8 +168,29 @@
     "specialPermissions": "Movement through solid objects, unusual materials, occupied areas, and similar exceptions comes from explicit capabilities."
   },
   "positioning": {
-    "squeezing": "Use one native narrow-space/occupied-footprint procedure; special restrictions are ability-specific.",
-    "occupiedSpaces": "Use the approved common size/occupancy framework.",
+    "squeezing": {
+      "status": "owner-approved initial playtest design; runtime pending",
+      "eligibility": "May squeeze through a space accommodating a creature one size category smaller; narrower space requires suitable anatomy or explicit capability. Use physical dimensions when relevant; size categories with identical default footprints do not by themselves establish actual clearance.",
+      "movement": "Twice ordinary movement cost.",
+      "effects": [
+        "Disadvantage on attack rolls.",
+        "Disadvantage on Reflex saving throws.",
+        "Suppress applicable positive Dexterity and dodge AC contributions."
+      ],
+      "exceptions": "Unusual body shapes, flexible anatomy or explicit abilities may change eligibility or effects.",
+      "boundary": "Do not automatically add attacker Advantage for the same defensive impairment. Interaction with other terrain costs and detailed runtime enforcement remain pending."
+    },
+    "occupiedSpaces": {
+      "status": "owner-approved initial playtest design; runtime pending",
+      "passage": {
+        "willing": "Permitted; difficult terrain.",
+        "unwilling": "Permitted as difficult terrain when size categories differ by at least two in either direction; otherwise requires an applicable capability.",
+        "incapacitated": "Permitted as difficult terrain where physically possible.",
+        "exceptions": "Explicit capabilities such as Overrun or Tumble may permit otherwise prohibited passage."
+      },
+      "endMovement": "Ordinarily may not voluntarily end movement in another creature's space. Exceptions include mounted combat, a difference of at least two size categories where physically reasonable, or explicit capabilities.",
+      "boundary": "Passage alone does not inflict damage, displace the other creature or inherently provoke a Reaction; ordinary opportunity rules and individually granted triggers still apply. Physical obstructions remain applicable."
+    },
     "gridIndependence": "Distance and occupied space are game measurements; do not require square-grid-only resolution.",
     "fiveFootStep": "Not restored as a separate universal movement action.",
     "historicalFlightManeuverability": "Not a universal second flight subsystem; represent meaningful limitations as applicable creature features."
