@@ -255,7 +255,17 @@
     "offensiveFullTurnProcedures": {
       "status": "owner-approved design; 2026-12-03",
       "rule": "No generic native Full Attack action or universal iterative attack procedure. Full-Turn Action is the established cost for individual abilities that require entire-turn commitment. Each ability specifies its own attacks, effects, restrictions and exceptions. No attack capacity derives automatically from BAB. Historical Full Attack references are conversion/research context, not native entitlements.",
-      "boundary": "Ordinary Attack Action and Extra Attack grant composition remain separate design questions. No runtime changes."
+      "boundary": "Ordinary Attack Action and default Extra Attack composition are approved separately. No runtime changes."
+    },
+    "attackAction": {
+      "status": "owner-approved design; 2026-12-03",
+      "baseline": "Retain the 5e-style ordinary Attack Action as the shared native baseline. One Action permits one eligible attack unless an applicable entitlement increases capacity.",
+      "sequence": "Resolve attacks individually; eligible movement and changes of target or weapon are permitted between attacks, subject to existing movement, equipment and ability-specific restrictions. No advance declaration of the entire sequence is required.",
+      "extraAttack": "Use the highest applicable total ordinary Attack Action capacity among overlapping Extra Attack grants by default. Do not add duplicate capacities. An explicitly cumulative grant may increase capacity as authored.",
+      "individualAttacks": "An individual attack is not an Attack Action and does not inherit Extra Attack. Conditional additional attacks and specific attack sequences obey their own trigger, frequency, eligibility, cost and attack-count rules. An additional unrestricted Attack Action uses the ordinary applicable capacity, subject to grant and timing restrictions.",
+      "substitution": "An individual attack may be replaced or modified only by an explicitly authorized procedure; this does not settle the cost of any particular maneuver.",
+      "compatibility": "Retain native BAB, proficiency, defenses, action economy, initiative and resolution rules. Adoption of the Attack Action baseline is not wholesale adoption of an edition's other combat rules.",
+      "boundary": "Design only. Individual maneuver costs, equipment interactions, feature grants and runtime authorization remain to be authored or implemented."
     }
   },
   "pendingDecisions": [
