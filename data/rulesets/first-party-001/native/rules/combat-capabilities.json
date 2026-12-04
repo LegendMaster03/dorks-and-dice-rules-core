@@ -1,0 +1,51 @@
+{
+  "id": "rule.combat-capabilities",
+  "name": "Unified Martial Combat Capabilities",
+  "kind": "rule",
+  "status": "approved-design; individual-procedures-and-runtime-pending",
+  "scope": "Ordinary combat maneuvers, Weapon Mastery and learned martial techniques",
+  "approvedDecisions": {
+    "unifiedSystem": "One native capability system encompasses ordinary maneuvers, Weapon Mastery and learned martial techniques; supersedes separate-system architecture.",
+    "access": "General availability, applicable equipment or weapon properties, learned specialization, class features and feats may authorize capabilities. A capability need not have an ordinary version. Specialization may grant new capabilities or improve existing ones.",
+    "specialization": [
+      "individual weapon",
+      "weapon property",
+      "combat capability"
+    ],
+    "composition": "Acquisition, activation, eligibility, cost, resolution, outcome, duration, frequency and stacking are independently authored. Related applications may share a family without identical procedures.",
+    "progression": "No universal tier progression or automatic mastery or attack count from BAB or proficiency. Exact advancement and access schedules remain pending.",
+    "categories": "Control, offense, defense and handling are organizational categories only.",
+    "crossSystem": "Reuse authoritative damage, condition, movement, equipment, crafting and magic operations; do not duplicate underlying systems.",
+    "combos": "Cooperative combo attacks remain a distinct optional collaborative procedure; share underlying operations and retain established initiative compatibility.",
+    "ordinaryCombat": "Ordinary Attack Action and approved action economy remain independently usable; advanced training is not required for ordinary play.",
+    "sourceConversion": "Preserve distinct mechanics and provenance; consolidate only genuinely equivalent procedures. Source examples are not native grants."
+  },
+  "researchReferences": [
+    {
+      "title": "D&D 3.5e Special Attacks",
+      "url": "https://www.d20srd.org/srd/combat/specialAttacks.htm"
+    },
+    {
+      "title": "Pathfinder 1e Combat Maneuvers",
+      "url": "https://legacy.aonprd.com/coreRulebook/combat.html"
+    },
+    {
+      "title": "D&D 2024 Weapon Mastery",
+      "url": "https://www.dndbeyond.com/sources/dnd/br-2024/equipment"
+    },
+    {
+      "title": "Bombuku’s Notebook of Knowhow",
+      "publisher": "Loot Tavern Publishing",
+      "edition": "1st edition, April 2025",
+      "pages": "11–43",
+      "notes": "Twelve property-based technique trees and eleven distinct Superior Strikes; comparative research only."
+    }
+  ],
+  "pendingDecisions": [
+    "Native capability repertoire and individual procedures, costs, eligibility and outcomes",
+    "Specialization acquisition and progression, including interactions between different grants",
+    "Stacking and trigger arbitration, resource limits, balance and source conversion",
+    "Authoritative runtime execution and consumer integration"
+  ],
+  "implementationBoundary": "Design record only; no new selectable or executable capabilities, advancement schedule or runtime rules."
+}
