@@ -291,3 +291,10 @@ The independently authorized complete training endpoint continues to compose ver
 
 
 The ordinary `equipmentDuplicateSelections` map uses Core-issued stable duplicate choice keys. The Core composer derives the precise source occurrence, original qualification, and eligible replacement from the currently established source set. Stale or conflicting alternatives are rejected without introducing a new grant; the underlying established non-tool coverage remains available. `duplicateChoiceOptions` retains the active choice definitions for editing resolved selections. The existing exact-provenance alternative input and the keyed input are mutually exclusive.
+
+
+### Feature execution dependencies and action provenance
+
+Earned feature descriptors optionally carry `executionDependencies: [{key, reason}]`, an explicit list of known unresolved integration requirements, independent of acquisition state. Missing metadata is not proof that execution is automated. The generic reader supports root or nested definitions and fails closed on malformed dependency metadata. Bard automatic level-6 specialization improvements now identify their actual shared turn, attack, rest, painting, or performance execution dependencies without changing any gameplay values.
+
+Native action candidates optionally carry `featureGrant` (classId, classOccurrenceId, acquisitionLevel, acquisitionDecisionId, decisionAcquisitionLevel) copied from the same authoritative earned-feature descriptor. This remains separate from an inventory item's `sourceOccurrenceId`. The action consumer must validate the provenance against the matching earned feature. Neither field authorizes execution.

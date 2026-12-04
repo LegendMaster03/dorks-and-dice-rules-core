@@ -136,7 +136,12 @@ public sealed record NativeGrantedFeaturePresentation(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? AcquisitionDecisionId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? DecisionAcquisitionLevel = null);
+    int? DecisionAcquisitionLevel = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeFeatureExecutionDependency>? ExecutionDependencies = null);
+
+/// <summary>Known unresolved execution dependency, not an acquisition gate.</summary>
+public sealed record NativeFeatureExecutionDependency(string Key, string Reason);
 
 public sealed record NativeAbilityImprovementOption(string Value, string DisplayName);
 public sealed record NativeAbilityImprovementChoice(string Key, string ClassId, int ClassLevel,

@@ -52,7 +52,8 @@ public static class NativeBardSpecializationProgression
                     return Invalid();
                 if (level <= attainedLevel)
                     earned.Add(new(id, feature.Name, feature.Category, "class.bard", level,
-                        Text(feature.Definition, "description"), ParentFeatureId: specializationId));
+                        Text(feature.Definition, "description"), ParentFeatureId: specializationId,
+                        ExecutionDependencies: NativeFeatureExecutionPresentation.Read(feature.Definition)));
             }
         }
         return new("resolved", earned.AsReadOnly());

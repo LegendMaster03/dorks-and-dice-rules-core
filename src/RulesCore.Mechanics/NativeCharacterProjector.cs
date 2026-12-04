@@ -1109,7 +1109,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 effectiveEquipment?.EstablishedEquipment ?? equipment, false,
                 effectiveEquipment?.EstablishedEquipment is null ? "earned-class-features" : "known-sources");
             var actions = status == "invalid" ? null :
-                NativeCharacterActions.Project(catalog, granted, request.InventoryOccurrences, inventory);
+                NativeCharacterActions.Project(catalog, features ?? [], request.InventoryOccurrences, inventory);
             return new(1, catalog.RulesetId, catalog.Fingerprint,
             status, values.ToFrozenDictionary(StringComparer.Ordinal), granted.ToArray(),
             resources.OrderBy(r => r.Id, StringComparer.Ordinal).ToArray(), required.ToArray(),
@@ -1218,7 +1218,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     level = grant.Level;
                 }
                 entries.Add(new(id, feature.Name, feature.Category, source, level, description,
-                    ParentFeatureId: String(definition, "parentFeatureId"), ClassOccurrenceId: occurrence));
+                    ParentFeatureId: String(definition, "parentFeatureId"), ClassOccurrenceId: occurrence,
+                    ExecutionDependencies: NativeFeatureExecutionPresentation.Read(definition)));
             }
             var byId = entries.ToDictionary(f => f.Id, StringComparer.Ordinal);
             return entries.Where(feature =>

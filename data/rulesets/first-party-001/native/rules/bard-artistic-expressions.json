@@ -676,7 +676,13 @@
     "parentSpecialization": "artistic-specialization.bard.quadratura",
     "minimumBardLevel": 6,
     "description": "Reshape eligible non-load-bearing architecture beyond its original dimensions; reserve the greater original or resulting geometry.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "executionDependencies": [
+      {
+        "key": "painting-geometry",
+        "reason": "Verified architectural geometry, painting capacity reservation and reversible environment commitment are required."
+      }
+    ]
   },
   {
     "id": "artistic-specialization-feature.bard.cubism-level-6",
@@ -685,7 +691,13 @@
     "parentSpecialization": "artistic-specialization.bard.cubism",
     "minimumBardLevel": 6,
     "description": "Recompose ordinary objects into functional assemblies with moving parts. Material, knowledge, identity, geometry and safety requirements still apply.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "executionDependencies": [
+      {
+        "key": "painting-object-state",
+        "reason": "Verified object identity, material, moving-part eligibility and reversible object-state commitment are required."
+      }
+    ]
   },
   {
     "id": "artistic-specialization-feature.bard.futurism-level-6",
@@ -704,6 +716,12 @@
         "limitedUse": false,
         "description": "Give the single animated subject a bounded, repeatable nonoffensive task. It may continue that task once per Bard turn without another action, within 30 feet.",
         "unresolvedReason": "Native task continuation requires authoritative turn and environment evidence."
+      }
+    ],
+    "executionDependencies": [
+      {
+        "key": "painting-animation-turn",
+        "reason": "Verified active animated subject, bounded task and authoritative turn/environment commitment are required."
       }
     ]
   },
@@ -785,7 +803,13 @@
       "dieFaces": 6,
       "unitCost": 1,
       "recovery": "long-rest"
-    }
+    },
+    "executionDependencies": [
+      {
+        "key": "painting-capacity-combat",
+        "reason": "Verified Thinner allocation, matter restoration and shared attack/damage and recovery commitment are required."
+      }
+    ]
   },
   {
     "id": "artistic-specialization.bard.chanting",
@@ -830,7 +854,13 @@
     "parentSpecialization": "artistic-specialization.bard.chanting",
     "minimumBardLevel": 6,
     "description": "Waive a required maintenance action twice per performance instead of once.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "executionDependencies": [
+      {
+        "key": "performance-maintenance",
+        "reason": "Verified performance identity, maintenance event and per-performance waiver tracking are required."
+      }
+    ]
   },
   {
     "id": "artistic-specialization.bard.throat-singing",
@@ -875,7 +905,13 @@
     "parentSpecialization": "artistic-specialization.bard.throat-singing",
     "minimumBardLevel": 6,
     "description": "Increase each Resonance pulse to 2d6 sonic damage.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "executionDependencies": [
+      {
+        "key": "performance-damage",
+        "reason": "Verified Resonance pulse, area targets, Fortitude saves and shared damage commitment are required."
+      }
+    ]
   },
   {
     "id": "artistic-specialization.bard.a-cappella",
@@ -920,7 +956,13 @@
     "parentSpecialization": "artistic-specialization.bard.a-cappella",
     "minimumBardLevel": 6,
     "description": "Increase the secondary performance's recipient limit to two, subject to its ordinary targeting limits.",
-    "rulesStatus": "selected-for-playtest"
+    "rulesStatus": "selected-for-playtest",
+    "executionDependencies": [
+      {
+        "key": "performance-recipients",
+        "reason": "Verified concurrent performances, recipient eligibility and shared maintenance commitment are required."
+      }
+    ]
   },
   {
     "id": "artistic-specialization-feature.bard.slow-cooking-level-6",
@@ -940,6 +982,12 @@
         "description": "At the start of each turn in an actual encounter, gain temporary hit points equal to your proficiency bonus; use ordinary replacement rules.",
         "unresolvedReason": "Verified encounter turn and shared health commit required."
       }
+    ],
+    "executionDependencies": [
+      {
+        "key": "encounter-turn-health",
+        "reason": "Verified encounter start-of-turn and shared temporary hit point commitment are required."
+      }
     ]
   },
   {
@@ -950,7 +998,13 @@
     "name": "Fast Food — Extra Attack",
     "description": "When taking an eligible Attack action, make at least two weapon attacks; does not stack with other extra attack entitlements or increase an already higher attack count.",
     "rulesStatus": "selected-for-playtest",
-    "minimumWeaponAttacks": 2
+    "minimumWeaponAttacks": 2,
+    "executionDependencies": [
+      {
+        "key": "attack-action",
+        "reason": "Verified Attack action and shared nonstacking weapon attack-count resolution are required."
+      }
+    ]
   },
   {
     "id": "artistic-specialization-feature.bard.patisserie-level-6",
@@ -969,6 +1023,12 @@
         "limitedUse": true,
         "description": "Once per long rest after ordinary Short Rest recovery, spend one Bardic Inspiration use and roll its die to recover ordinary spell resources with a combined slot-tier budget up to the roll, capped at Bard's own casting schedule and tier 5.",
         "unresolvedReason": "Verified completed rest and atomic ordinary resource commit required."
+      }
+    ],
+    "executionDependencies": [
+      {
+        "key": "rest-resource-commit",
+        "reason": "Verified completed short rest, long-rest generation, Inspiration expenditure and atomic ordinary resource recovery are required."
       }
     ]
   }

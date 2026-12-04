@@ -139,7 +139,8 @@ public static class NativeBardCharacterBinding
             presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description,
                 ParentFeatureId: id == artistic.ExpressionId ? null : artistic.ExpressionId,
                 ClassOccurrenceId: artistic.ClassOccurrenceId,
-                AcquisitionDecisionId: NativeBardAcquisition.DecisionId, DecisionAcquisitionLevel: level));
+                AcquisitionDecisionId: NativeBardAcquisition.DecisionId, DecisionAcquisitionLevel: level,
+                ExecutionDependencies: NativeFeatureExecutionPresentation.Read(entity.Definition)));
         }
         var specializationFeatures = NativeBardSpecializationProgression.Project(catalog,
             artistic.ExpressionId, training.SpecializationId,
@@ -155,11 +156,12 @@ public static class NativeBardCharacterBinding
             DecisionAcquisitionLevel = artistic.Levels.Single(row => row.SpecializationId == feature.ParentFeatureId).BardLevel
         }));
         var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
+        var allFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray();
         projection = projection with
         {
             FeatureIds = featureIds,
-            GrantedFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray(),
-            ActionProjection = NativeCharacterActions.Project(catalog, featureIds,
+            GrantedFeatures = allFeatures,
+            ActionProjection = NativeCharacterActions.Project(catalog, allFeatures,
                 composed.InventoryOccurrences, projection.Inventory),
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
         };
