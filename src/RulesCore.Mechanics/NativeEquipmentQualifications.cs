@@ -413,6 +413,15 @@ public sealed partial class NativeEquipmentQualifications
                     needsChoices = true;
                     continue;
                 }
+                if (allowMissingChoices && selected is not null && selected.Count < count.Value &&
+                    selected.Distinct(StringComparer.Ordinal).Count() == selected.Count &&
+                    selected.All(eligible.Contains))
+                {
+                    // A partially configured counted choice grants nothing
+                    // from that choice until all its selections are valid.
+                    needsChoices = true;
+                    continue;
+                }
                 if (selected is null || selected.Count != count.Value ||
                     selected.Distinct(StringComparer.Ordinal).Count() != count.Value ||
                     selected.Any(value => !eligible.Contains(value)))

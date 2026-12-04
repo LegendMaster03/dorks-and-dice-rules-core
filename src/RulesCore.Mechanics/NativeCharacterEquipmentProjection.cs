@@ -30,8 +30,13 @@ internal static class NativeCharacterEquipmentProjection
             new(catalog.RulesetId, catalog.Fingerprint, sources, primary.ClassEquipmentSelections));
         var life = primary.SavedLifeExperiences is null ? null :
             NativeSavedLifeExperienceSources.Resolve(catalog, primary.SavedLifeExperiences);
-        return NativeCharacterEquipmentComposer.ComposeKnown(catalog, life?.ResolvedEquipment,
+        var composed = NativeCharacterEquipmentComposer.ComposeKnown(catalog, life?.ResolvedEquipment,
             entries, primary.EquipmentAlternatives ?? [], life?.ResolvedEquipment is not null
                 ? life.EquipmentReplacements : null, features);
+        if (primary.SavedLifeExperiences is not null && life?.ResolvedEquipment is null)
+            composed = composed with { Issues = composed.Issues.Append(new NativeIssue(
+                "life-equipment-source-unresolved", "savedLifeExperiences",
+                "Saved Life Experience qualifications could not be completely resolved.")).ToArray() };
+        return composed;
     }
 }

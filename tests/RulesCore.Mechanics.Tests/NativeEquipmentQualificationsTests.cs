@@ -70,6 +70,34 @@ public sealed class NativeEquipmentQualificationsTests
     }
 
     [Fact]
+    public void KnownCompositionRetainsOverlappingBinarySourcesWithoutClaimingCompleteCoverage()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var life = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("class.barbarian", "life")));
+        var feature = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.sword", "feature")));
+        var result = NativeCharacterEquipmentComposer.ComposeKnown(f.Catalog, life, null, [], null, feature);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal("known-sources", result.CoverageScope);
+        Assert.Null(result.Equipment);
+        var established = Assert.IsType<NativeEquipmentQualificationProjection>(result.EstablishedEquipment);
+        Assert.Equal("partial", established.Status);
+        Assert.Equal(2, resolver.Covers(established with { Status = "resolved" }, "equipment.weapon.longsword").Provenance.Count);
+        Assert.Equal("unavailable", resolver.Covers(established, "equipment.weapon.longsword").Status);
+        var inventory = NativeInventoryResolver.WithEquipmentCoverage(f.Catalog,
+            new("resolved", [
+                new("sword", "item.demo.plain-longsword", "equipment.weapon.longsword", "weapon", 3, false, true, "resolved"),
+                new("armor", null, "equipment.armor.chain-mail", "armor", 1, false, true, "resolved")
+            ], null, []), established, false, "known-sources")!;
+        Assert.True(inventory.Items[0].EquipmentCoverage!.Proficient);
+        Assert.Equal(2, inventory.Items[0].EquipmentCoverage!.Provenance.Count);
+        Assert.Null(inventory.Items[1].EquipmentCoverage!.Proficient);
+        var replay = NativeCharacterEquipmentComposer.ComposeKnown(f.Catalog, life, null, [], null, life);
+        Assert.Equal("invalid", replay.Status);
+        Assert.Null(replay.EstablishedEquipment);
+    }
+
+    [Fact]
     public void EquipmentTrainingUsesOneTwoBitMaskAcrossOrdinaryAndMagicItems()
     {
         using var f = new Fixture();
