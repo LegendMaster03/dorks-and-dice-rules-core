@@ -26,8 +26,8 @@ internal static class NativeClassReferenceEndpoints
         decimal? Min = null, decimal? Max = null, decimal? Step = null, bool Disabled = false,
         Choice[]? Options = null, string? Group = null, string? Help = null);
     private sealed record Fact(string Label, string Value);
-    private sealed record Table(string Title, string[] Columns, string[][] Rows);
-    private sealed record Card(string Title, Fact[] Facts, string? Description = null);
+    private sealed record Table(string Title, string[] Columns, string[][] Rows, bool DetailOnly = false);
+    private sealed record Card(string Title, Fact[] Facts, string? Description = null, string? ActivityId = null);
     private sealed record CardGroup(string Title, Card[] Cards);
     private sealed record Meter(string Label, decimal Value, decimal Maximum, string Unit);
     private sealed record EnvelopeSize(string Label, decimal Width, decimal Height, decimal Depth,
@@ -38,7 +38,7 @@ internal static class NativeClassReferenceEndpoints
     private sealed record ProgressionChart(string Title, string XLabel, Series[] Series);
     private sealed record Preview(string Title, string Description, Control[] Controls, Fact[] Facts, Table[] Tables,
         CardGroup[]? Groups = null, Meter[]? Meters = null, EnvelopeGroup[]? SizeComparisons = null,
-        ProgressionChart[]? Charts = null);
+        ProgressionChart[]? Charts = null, string? AvailabilityMessage = null);
 
     private static IResult Error(int status, string error) => Results.Json(new { error }, statusCode: status);
     private static string Number(decimal value) => value.ToString(CultureInfo.InvariantCulture);
@@ -196,6 +196,11 @@ internal static class NativeClassReferenceEndpoints
         var progressionRows = authored.TryGetProperty("progression", out _) ? ArrayOf(authored, "progression", 100) : [];
         var available = selectable && level >= minimum && (progressionRows.Length == 0 ||
             progressionRows.Any(row => RequiredInt(row, "level") <= level));
+        var firstAvailableLevel = levels.FirstOrDefault(candidate => candidate >= minimum &&
+            (progressionRows.Length == 0 || progressionRows.Any(row => RequiredInt(row, "level") <= candidate)));
+        var availabilityMessage = available ? null : !selectable ? "Not selectable." :
+            firstAvailableLevel > 0 ? $"Available at {parent.Name} level {firstAvailableLevel}." :
+            "Unavailable at the published class levels.";
         if (authored.TryGetProperty("uses", out _)) facts.Add(new("Uses", available ? Number(RequiredInt(authored, "uses")) : "Not yet available"));
         if (authored.TryGetProperty("recovery", out _)) facts.Add(new("Recovery", RequiredText(authored, "recovery")));
         if (authored.TryGetProperty("durationRounds", out _)) facts.Add(new("Duration when granted", Number(RequiredInt(authored, "durationRounds")) + " rounds"));
@@ -242,7 +247,7 @@ internal static class NativeClassReferenceEndpoints
             : new Control("level", parent.Name + " level", "choice", level,
                 Options: levels.Select(n => new Choice(n, Number(n))).ToArray());
         return new(title, description, [levelControl],
-            facts.ToArray(), tables.ToArray(), groups.ToArray(), meters.ToArray());
+            facts.ToArray(), tables.ToArray(), groups.ToArray(), meters.ToArray(), AvailabilityMessage: availabilityMessage);
     }
 
     private static Preview Bard(NativeCatalogSnapshot catalog, Dictionary<string, JsonElement> inputs)
@@ -431,7 +436,7 @@ internal static class NativeClassReferenceEndpoints
                 if (profile.AttackBonus is int attack) facts.Add(new("Attack bonus", Number(attack)));
                 if (profile.WeaponDamageBonus is int damage) facts.Add(new("Weapon damage bonus", Number(damage)));
                 if (profile.FearCharmSaveBonus is int saves) facts.Add(new("Fear/charm save bonus", Number(saves)));
-                cards.Add(new(title, facts.ToArray(), description));
+                cards.Add(new(title, facts.ToArray(), description, identity.GetString()));
             }
         }
         return new("Magical performance resource reference",
@@ -483,7 +488,7 @@ internal static class NativeClassReferenceEndpoints
                 new("Maximum dimension (ft)", Number(NativeBardIndependentMechanics.PaintingMaximumDimension(level))),
                 new("Required capacity (ft²)", capacity.RequiredSquareFeet?.ToString(CultureInfo.InvariantCulture) ?? "—"),
                 new("Geometry result", capacity.Status)],
-            [new("Published size presets", ["Size", "Envelope side (ft)", "Required area (ft²)", "Geometry result"], presets)],
+            [new("Published size presets", ["Size", "Envelope side (ft)", "Required area (ft²)", "Geometry result"], presets, DetailOnly: true)],
             Meters: [new("Available canvas capacity", capacity.AvailableSquareFeet, capacity.TotalSquareFeet, "ft²")],
             SizeComparisons: [new("Relative manifestation envelopes", sizes.ToArray())]);
     }
