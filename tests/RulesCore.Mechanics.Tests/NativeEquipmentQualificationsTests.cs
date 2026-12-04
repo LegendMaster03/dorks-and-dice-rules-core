@@ -45,6 +45,62 @@ public sealed class NativeEquipmentQualificationsTests
     }
 
     [Fact]
+    public void InvalidOrObsoleteSelectionsDoNotEraseIndependentEstablishedQualifications()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var request = f.Request(new NativeEquipmentQualificationSource("feature.sword", "fixed"),
+            new NativeEquipmentQualificationSource("feature.two-weapons", "choice")) with
+        {
+            SelectedChoices = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["choice/weapons"] = ["equipment.weapon.mace", "equipment.weapon.mace"],
+                ["choice/obsolete"] = ["equipment.weapon.mace"]
+            }
+        };
+        var strict = resolver.Resolve(request);
+        Assert.Equal("unavailable", strict.Status);
+        Assert.Empty(strict.Qualifications);
+        var partial = resolver.ResolveEstablished(request);
+        Assert.Equal("partial", partial.Status);
+        Assert.Equal("equipment.weapon.longsword", Assert.Single(partial.Qualifications).QualificationId);
+        Assert.Equal("invalid", Assert.Single(partial.RequiredChoices).Status);
+        Assert.Contains(partial.Issues, i => i.Code == "unexpected-equipment-selection");
+
+        var valid = request with { SelectedChoices = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["choice/weapons"] = ["equipment.weapon.mace", "equipment.weapon.longsword"],
+            ["choice/obsolete"] = ["equipment.weapon.mace"]
+        } };
+        var withObsolete = resolver.ResolveEstablished(valid);
+        Assert.Equal("partial", withObsolete.Status);
+        Assert.Equal("resolved", Assert.Single(withObsolete.RequiredChoices).Status);
+        Assert.Equal(2, withObsolete.Qualifications.Count);
+        Assert.Empty(resolver.Resolve(valid).Qualifications);
+
+        var malformed = request with { Sources = [..request.Sources,
+            new NativeEquipmentQualificationSource("feature.invalid-choice", "malformed")] };
+        Assert.Equal("unavailable", resolver.ResolveEstablished(malformed).Status);
+        Assert.Empty(resolver.ResolveEstablished(malformed).Qualifications);
+    }
+
+    [Fact]
+    public void InvalidRecompositionClearsPreviousInventoryCoverage()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var grant = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.sword", "earned")));
+        NativeInventoryProjection inventory = new("resolved", [
+            new("sword", "item.demo.plain-longsword", "equipment.weapon.longsword", "weapon", 3, false, true, "resolved")
+        ], null, []);
+        var before = NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, inventory, grant, false)!;
+        Assert.True(before.Items[0].EquipmentCoverage!.Proficient);
+        Assert.Null(NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, before, null, false)!.Items[0].EquipmentCoverage);
+        Assert.Null(NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, before,
+            grant with { Status = "invalid" }, false)!.Items[0].EquipmentCoverage);
+    }
+
+    [Fact]
     public void InventoryCoverageDistinguishesEarnedPositiveFromCompleteNegative()
     {
         using var f = new Fixture();

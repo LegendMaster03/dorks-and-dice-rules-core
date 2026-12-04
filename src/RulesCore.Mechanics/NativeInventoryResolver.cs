@@ -39,7 +39,12 @@ public static class NativeInventoryResolver
             (qualifications.Status != "resolved" && (complete || qualifications.Status != "partial")) ||
             qualifications.RulesetId != catalog.RulesetId ||
             qualifications.Fingerprint != catalog.Fingerprint)
-            return inventory;
+            return inventory is null ? null : inventory with
+            {
+                // A later composition may invalidate an earlier projection.
+                // Never leave its positive coverage attached to these items.
+                Items = inventory.Items.Select(item => item with { EquipmentCoverage = null }).ToArray()
+            };
         var resolver = new NativeEquipmentQualifications(catalog);
         return inventory with
         {

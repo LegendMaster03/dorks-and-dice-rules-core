@@ -183,8 +183,7 @@ public static class NativeBardCharacterBinding
                 .Concat(equipment.Issues).Append(new NativeIssue("class-equipment-grant-unresolved",
                     "grantedFeatures", "Earned class equipment choices require review.")).Distinct().ToArray(),
             Inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, projection.Inventory,
-                effectiveEquipment.EstablishedEquipment ?? equipment, false,
-                effectiveEquipment.EstablishedEquipment is null ? "earned-class-features" : "known-sources")
+                effectiveEquipment.EstablishedEquipment, false, "known-sources")
         };
         var spellGrants = NativeEarnedSpellAcquisitionGrants.Project(catalog, projection.GrantedFeatures!);
         if (spellGrants is null)

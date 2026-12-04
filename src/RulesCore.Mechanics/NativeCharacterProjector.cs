@@ -1113,8 +1113,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 NativeCharacterEquipmentProjection.ProjectKnown(catalog, request, equipment,
                     values.GetValueOrDefault("advancement.total-level")?.Status == "resolved");
             inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, inventory,
-                effectiveEquipment?.EstablishedEquipment ?? equipment, false,
-                effectiveEquipment?.EstablishedEquipment is null ? "earned-class-features" : "known-sources");
+                effectiveEquipment?.EstablishedEquipment, false, "known-sources");
             var actions = status == "invalid" ? null :
                 NativeCharacterActions.Project(catalog, features ?? [], request.InventoryOccurrences, inventory);
             return new(1, catalog.RulesetId, catalog.Fingerprint,

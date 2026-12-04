@@ -42,7 +42,12 @@ internal static class NativeCharacterEquipmentProjection
         {
             // The older exact-provenance input remains available, but a
             // caller may not submit the same decisions through two paths.
-            composed = selections is { Count: > 0 } ? InvalidSelections() : Compose(primary.EquipmentAlternatives);
+            if (selections is { Count: > 0 }) composed = InvalidSelections();
+            else
+            {
+                var candidate = Compose(primary.EquipmentAlternatives);
+                composed = candidate.Status == "invalid" ? InvalidSelections() : candidate;
+            }
         }
         else if (selections is { Count: > 0 })
         {

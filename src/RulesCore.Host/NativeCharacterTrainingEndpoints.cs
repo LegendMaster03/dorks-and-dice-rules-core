@@ -130,7 +130,14 @@ public static class NativeCharacterTrainingEndpoints
                 ? NativeCharacterSpellAccess.FromVerifiedProjection(catalog, verified.Primary,
                     spellCharacter, verified.VerifiedOrigin,
                     result.Bard?.MethodGrant is { } grant ? [grant] : [],
-                    spellCharacter.EarnedSpellAcquisitionGrants) : null;
+                    // A source-training projection is not a class-level receipt
+                    // producer. Only the verified Bard binding supplied by
+                    // this provider can establish its bound additional grants.
+                    result.Bard is not null &&
+                        !spellCharacter.RequiredChoices.Any(key => (spellCharacter.ClassDecisionTracks ?? [])
+                            .Any(track => track.RequiredChoiceKeys.Contains(key)))
+                        ? spellCharacter.EarnedSpellAcquisitionGrants?.Where(g => g.TargetClassId == "class.bard").ToArray()
+                        : null) : null;
 
             // A requested advancement is a detached transaction plan, never
             // an implicit reset. Use the same resolved character progression

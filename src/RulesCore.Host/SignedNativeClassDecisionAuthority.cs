@@ -191,7 +191,7 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
             !projection.RequiredChoices.Contains(key) ||
             projection.EarnedSpellAcquisitionGrants is null ||
             projection.Issues.Any(i => i.Code is "class-feature-provenance-invalid" or "class-feature-ancestry-invalid" or
-                "class-spell-acquisition-grant-unresolved"))
+                "grant-definition-unavailable" or "class-spell-acquisition-grant-unresolved"))
             return new("projection-unresolved");
         try
         {

@@ -121,18 +121,22 @@ public sealed partial class NativeEquipmentQualifications
 
         NativeEquipmentQualificationProjection Finish(string status)
         {
-            // Never publish a partial character when a source is malformed or
-            // an entitlement remains unselected.
-            NativeEquipmentQualification[] output = status == "resolved" ||
-                allowMissingChoices && status == "needs-choices"
+            // The public resolver remains all-or-nothing. In the ordinary
+            // established subset, invalid/stale selections are not grants,
+            // but must not erase unrelated valid fixed or selected grants.
+            // Structural source/definition errors still withhold the set.
+            bool selectionOnly = allowMissingChoices && status == "unavailable" &&
+                issues.All(i => i.Code is "invalid-equipment-selection" or "unexpected-equipment-selection");
+            bool partial = allowMissingChoices && (status == "needs-choices" || selectionOnly);
+            NativeEquipmentQualification[] output = status == "resolved" || partial
                 ? awarded.Select(pair => new NativeEquipmentQualification(pair.Key,
                     CategoryOf(pair.Key)!,
                     (IReadOnlyList<NativeEquipmentQualificationProvenance>)pair.Value.ToArray()))
                     .ToArray()
                 : [];
             return new(1, catalog.RulesetId, catalog.Fingerprint,
-                allowMissingChoices && status == "needs-choices" ? "partial" : status, output,
-                required.Select(choice => allowMissingChoices && status is not ("resolved" or "needs-choices") &&
+                partial ? "partial" : status, output,
+                required.Select(choice => allowMissingChoices && !partial && status != "resolved" &&
                     choice.Status == "resolved" ? choice with { Status = "source-unavailable", SelectedQualificationIds = null } : choice)
                     .ToArray(), issues.ToArray());
         }
