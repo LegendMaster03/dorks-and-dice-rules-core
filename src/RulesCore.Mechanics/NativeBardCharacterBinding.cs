@@ -166,15 +166,22 @@ public static class NativeBardCharacterBinding
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
         };
         // Resolve authored qualifications only from verified bound grants.
-        var equipment = NativeEarnedClassEquipment.Project(catalog, projection.GrantedFeatures!);
-        if (equipment.Status != "resolved")
-            return Invalid("class-equipment-grant-unresolved", "Earned class equipment qualification is unavailable.");
+        var equipment = NativeEarnedClassEquipment.Project(catalog, projection.GrantedFeatures!,
+            composed.ClassEquipmentSelections);
+        // An earned feature and its independently configurable equipment
+        // choices are different facts. Do not erase verified acquisition
+        // history merely because a later equipment selection is incomplete.
+        if (equipment.Status == "invalid")
+            return Invalid("class-equipment-grant-unresolved", "Earned class equipment source identity is unavailable.");
         var effectiveEquipment = NativeCharacterEquipmentProjection.ProjectKnown(catalog, composed, equipment,
             projection.Values.GetValueOrDefault("advancement.total-level")?.Status == "resolved");
         projection = projection with
         {
             EarnedClassEquipment = equipment,
             EffectiveEquipment = effectiveEquipment,
+            Issues = equipment.Status == "resolved" ? projection.Issues : projection.Issues
+                .Concat(equipment.Issues).Append(new NativeIssue("class-equipment-grant-unresolved",
+                    "grantedFeatures", "Earned class equipment choices require review.")).Distinct().ToArray(),
             Inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, projection.Inventory,
                 effectiveEquipment.EstablishedEquipment ?? equipment, false,
                 effectiveEquipment.EstablishedEquipment is null ? "earned-class-features" : "known-sources")

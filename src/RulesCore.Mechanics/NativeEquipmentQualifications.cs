@@ -36,7 +36,15 @@ public sealed record NativeEquipmentQualification(
 /// A counted choice whose candidates come exclusively from the active native catalog.
 /// </summary>
 public sealed record NativeEquipmentQualificationChoice(
-    string ChoiceKey, int Count, IReadOnlyList<string> EligibleQualificationIds);
+    string ChoiceKey, int Count, IReadOnlyList<string> EligibleQualificationIds,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? SourceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? SourceOccurrenceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Status = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? SelectedQualificationIds = null);
 
 /// <summary>
 /// A complete grant result only when Status is resolved. Unavailable and
@@ -124,7 +132,9 @@ public sealed partial class NativeEquipmentQualifications
                 : [];
             return new(1, catalog.RulesetId, catalog.Fingerprint,
                 allowMissingChoices && status == "needs-choices" ? "partial" : status, output,
-                required.ToArray(), issues.ToArray());
+                required.Select(choice => allowMissingChoices && status is not ("resolved" or "needs-choices") &&
+                    choice.Status == "resolved" ? choice with { Status = "source-unavailable", SelectedQualificationIds = null } : choice)
+                    .ToArray(), issues.ToArray());
         }
 
         if (request.RulesetId != catalog.RulesetId ||
@@ -407,7 +417,10 @@ public sealed partial class NativeEquipmentQualifications
                 if (eligible.Count < count)
                     issues.Add(new("equipment-choice-options-unavailable", choiceKey,
                         "The native equipment catalog has too few verified eligible options."));
-                required.Add(new(choiceKey, count.Value, eligible.ToArray()));
+                var choice = new NativeEquipmentQualificationChoice(choiceKey, count.Value, eligible.ToArray(),
+                    allowMissingChoices ? source.SourceId : null, allowMissingChoices ? source.OccurrenceId : null,
+                    allowMissingChoices ? "incomplete" : null);
+                required.Add(choice);
                 if (request.SelectedChoices?.TryGetValue(choiceKey, out var selected) != true)
                 {
                     needsChoices = true;
@@ -428,8 +441,13 @@ public sealed partial class NativeEquipmentQualifications
                 {
                     issues.Add(new("invalid-equipment-selection", choiceKey,
                         "Selections must be distinct eligible qualifications of the required count."));
+                    if (allowMissingChoices) required[^1] = choice with { Status = "invalid" };
                     continue;
                 }
+                if (allowMissingChoices) required[^1] = choice with
+                {
+                    Status = "resolved", SelectedQualificationIds = selected.ToArray()
+                };
                 foreach (var selectedId in selected)
                     Add(selectedId, new(source.SourceId, source.OccurrenceId, id!));
             }

@@ -1093,7 +1093,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 var accepted = features.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
                 granted.IntersectWith(accepted);
             }
-            var equipment = features is null ? null : NativeEarnedClassEquipment.Project(catalog, features);
+            var equipment = features is null ? null : NativeEarnedClassEquipment.Project(catalog, features, request.ClassEquipmentSelections);
             var spellGrants = features is null ? null : NativeEarnedSpellAcquisitionGrants.Project(catalog, features);
             if (equipment is { Status: not "resolved" })
                 Issue("class-equipment-grant-unresolved", "grantedFeatures", "Earned class equipment requires resolved native grants and choices.");

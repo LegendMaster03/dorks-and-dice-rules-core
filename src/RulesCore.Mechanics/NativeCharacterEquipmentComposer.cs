@@ -77,7 +77,8 @@ public static class NativeCharacterEquipmentComposer
             entries.Qualifications.SelectMany(q => q.Provenance).Select(p => p.SourceOccurrenceId).Distinct().ToArray(),
             alternatives, Current(life) ? lifeReplacements : null, features with { Status = "resolved" });
         var established = composed.Equipment ?? composed.EstablishedEquipment;
-        var sourceChoices = (classEntries?.RequiredChoices ?? []).ToArray();
+        var sourceChoices = (classEntries?.RequiredChoices ?? [])
+            .Concat(classFeatures?.RequiredChoices ?? []).ToArray();
         var issues = (life?.Issues ?? []).Concat(classEntries?.Issues ?? []).Concat(classFeatures?.Issues ?? [])
             .Concat(composed.Issues).ToArray();
         return composed with

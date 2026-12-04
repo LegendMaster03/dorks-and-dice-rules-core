@@ -27,7 +27,8 @@ internal static class NativeCharacterEquipmentProjection
                 sources.Add(new(track.ClassId, track.OccurrenceId, i == 0 ? "standard" : "multiclass"));
             }
         var entries = new NativeEquipmentQualifications(catalog).ResolveEstablished(
-            new(catalog.RulesetId, catalog.Fingerprint, sources, primary.ClassEquipmentSelections));
+            new(catalog.RulesetId, catalog.Fingerprint, sources,
+                NativeEarnedClassEquipment.SelectSourceChoices(sources, primary.ClassEquipmentSelections)));
         var life = primary.SavedLifeExperiences is null ? null :
             NativeSavedLifeExperienceSources.Resolve(catalog, primary.SavedLifeExperiences);
         NativeCharacterEquipmentComposition Compose(IReadOnlyList<NativeLifeExperienceEquipmentReplacement> alternatives) =>
@@ -68,6 +69,11 @@ internal static class NativeCharacterEquipmentProjection
             composed = composed with { Issues = composed.Issues.Append(new NativeIssue(
                 "life-equipment-source-unresolved", "savedLifeExperiences",
                 "Saved Life Experience qualifications could not be completely resolved.")).ToArray() };
+        var knownKeys = (composed.SourceChoices ?? []).Select(c => c.ChoiceKey).ToHashSet(StringComparer.Ordinal);
+        if (primary.ClassEquipmentSelections?.Keys.Any(key => !knownKeys.Contains(key)) == true)
+            composed = composed with { Issues = composed.Issues.Append(new NativeIssue(
+                "equipment-source-selection-obsolete", "classEquipmentSelections",
+                "Saved equipment selections reference a source or choice that is no longer earned.")).ToArray() };
         return composed;
     }
 }

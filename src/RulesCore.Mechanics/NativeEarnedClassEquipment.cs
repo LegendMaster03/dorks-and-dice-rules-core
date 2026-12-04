@@ -8,7 +8,8 @@ namespace RulesCore.Mechanics;
 internal static class NativeEarnedClassEquipment
 {
     internal static NativeEquipmentQualificationProjection Project(NativeCatalogSnapshot catalog,
-        IReadOnlyList<NativeGrantedFeaturePresentation> features)
+        IReadOnlyList<NativeGrantedFeaturePresentation> features,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? selections = null)
     {
         var sources = new List<NativeEquipmentQualificationSource>();
         foreach (var feature in features)
@@ -24,10 +25,26 @@ internal static class NativeEarnedClassEquipment
                 return Invalid();
             sources.Add(new(feature.Id, feature.ClassOccurrenceId + ":" + feature.Id + ":" + feature.AcquisitionLevel));
         }
-        return new NativeEquipmentQualifications(catalog).Resolve(new(catalog.RulesetId, catalog.Fingerprint, sources));
+        return new NativeEquipmentQualifications(catalog).ResolveEstablished(new(catalog.RulesetId, catalog.Fingerprint,
+            sources, SelectSourceChoices(sources, selections)));
 
         NativeEquipmentQualificationProjection Invalid() => new(1, catalog.RulesetId, catalog.Fingerprint,
             "invalid", [], [], [new("earned-equipment-source-invalid", "grantedFeatures",
                 "The verified feature lacks an authoritative equipment source identity.")]);
+    }
+
+    // Each independently derived source set receives only choices scoped to
+    // its own occurrences. The final composition reports obsolete keys.
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>>? SelectSourceChoices(
+        IReadOnlyList<NativeEquipmentQualificationSource> sources,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? selections)
+    {
+        if (selections is null) return null;
+        var occurrences = sources.Select(s => s.OccurrenceId).ToHashSet(StringComparer.Ordinal);
+        return selections.Where(p =>
+        {
+            var separator = p.Key.IndexOf('/');
+            return separator > 0 && occurrences.Contains(p.Key[..separator]);
+        }).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
     }
 }
