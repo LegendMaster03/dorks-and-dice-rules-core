@@ -417,10 +417,10 @@ public sealed partial class NativeEquipmentQualifications
                 if (eligible.Count < count)
                     issues.Add(new("equipment-choice-options-unavailable", choiceKey,
                         "The native equipment catalog has too few verified eligible options."));
-                var choice = new NativeEquipmentQualificationChoice(choiceKey, count.Value, eligible.ToArray(),
+                var choiceDescriptor = new NativeEquipmentQualificationChoice(choiceKey, count.Value, eligible.ToArray(),
                     allowMissingChoices ? source.SourceId : null, allowMissingChoices ? source.OccurrenceId : null,
                     allowMissingChoices ? "incomplete" : null);
-                required.Add(choice);
+                required.Add(choiceDescriptor);
                 if (request.SelectedChoices?.TryGetValue(choiceKey, out var selected) != true)
                 {
                     needsChoices = true;
@@ -441,10 +441,10 @@ public sealed partial class NativeEquipmentQualifications
                 {
                     issues.Add(new("invalid-equipment-selection", choiceKey,
                         "Selections must be distinct eligible qualifications of the required count."));
-                    if (allowMissingChoices) required[^1] = choice with { Status = "invalid" };
+                    if (allowMissingChoices) required[^1] = choiceDescriptor with { Status = "invalid" };
                     continue;
                 }
-                if (allowMissingChoices) required[^1] = choice with
+                if (allowMissingChoices) required[^1] = choiceDescriptor with
                 {
                     Status = "resolved", SelectedQualificationIds = selected.ToArray()
                 };
