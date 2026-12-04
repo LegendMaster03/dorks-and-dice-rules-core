@@ -265,6 +265,8 @@ Self-review: projections now withhold current-use values before published advanc
 
 Class reference controls optionally return `help` with published prerequisite context. Cooking and Painting technique toggles resolve the current technique record, display its level and competency requirement, and distinguish hypothetical level availability from actual ownership/training. The consumer must not derive eligibility from help text. Existing clients may ignore this additive field.
 
+Class reference presentation metadata is additive: `availabilityMessage` identifies an unavailable authored preview's next published level or nonselectability; `groups[].cards[].activityId` relates a calculated card to its authored activity in the same record; `tables[].detailOnly` indicates a secondary exact data table. The consumer preserves fallback authored content when preview data is unavailable. Pact records may publish `referenceSummary` as a concise editorial directory summary, without replacing their full mechanical description.
+
 ### Four-point proficiency progression playtest
 
 POST `/experimental/combat/proficiency-progression` on the authenticated mechanics ingress (public or private). Example request:
