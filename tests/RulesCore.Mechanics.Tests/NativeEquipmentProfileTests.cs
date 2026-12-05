@@ -4686,4 +4686,174 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("invalid-input", NativeCombatTimedRoll.Plan(f.Catalog, actor, events, 4,
             r with { Save = save with { FirstDie = null } }, new TimedRollAuthority()).Status);
     }
+
+    private sealed class TimedActivityAuthority(bool receive = true, bool allowEvent = true,
+        bool allowEffects = true, bool allowMovement = true) : INativeCombatTimedActivityAuthority
+    {
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => allowEffects;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allowEffects;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allowEvent;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatMovementResponseRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeMovementInterruptionRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
+            NativeCombatActivityCommand c, NativeCombatEventCommand cp) => allowMovement;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, decimal speed) => allowMovement;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, NativeCombatTimedActivityPlan p) => receive;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r, NativeCombatTimedActivityPlan p) => receive;
+    }
+
+    private static NativeEquipmentTimedObservation TimedActivityEffect(string id, string trait,
+        NativeEquipmentMasteryEffect effect, string recipient, string observation, bool expired = false,
+        int? magnitude = null, string? footprint = null)
+    {
+        var boundary = new NativeEffectBoundary(trait == "pike-wall" ? recipient : "wielder",
+            "next", trait == "pike-wall" ? NativeEffectBoundaryPhase.End : NativeEffectBoundaryPhase.Start);
+        bool child = trait is "hamstring" or "reeling-blow" or "suppressive-shot";
+        var use = new NativeEquipmentMasteryUse(Guid.NewGuid(), "wielder", "turn", "trait.equipment." + trait,
+            "apply-" + id, "weapon", 3, "origin-" + id, !child && trait != "pike-wall", !child && trait != "pike-wall",
+            ParentActivationOperationId: child ? Guid.NewGuid() : null, ConstituentStepIndex: child ? 0 : null);
+        var timing = new NativeEffectTimingOccurrence(id, "encounter", use.TraitId, use.EventId,
+            recipient, use.EventId, 0, [new("mastery-deadline", NativeEffectCriterionKind.TurnBoundary, Boundary: boundary)]);
+        return new(new(use, effect, recipient, null, magnitude, timing, footprint),
+            new("encounter", observation, 6, [new("mastery-deadline", expired ? NativeEffectCriterionState.Satisfied :
+                NativeEffectCriterionState.Unsatisfied, "boundary", boundary)]));
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void TimedMovementCommitsEffectiveSpeedAndActualDepartureWithoutExtraCost(string policy)
+    {
+        using var f = new Fixture();
+        var authority = new TimedActivityAuthority();
+        var mover = NativeCombatActivityResolution.Initialize("encounter", "mover", policy).State!;
+        mover = NativeCombatActivityResolution.Plan(mover, new("start", mover.Revision, "encounter",
+            "mover", "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("move", "mover", "movement", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var slow = TimedActivityEffect("slow", "slow", NativeEquipmentMasteryEffect.SpeedReduction, "mover", "segment",
+            magnitude: 10);
+        var suppression = TimedActivityEffect("suppression", "suppressive-shot",
+            NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture, "mover", "segment", footprint: "original");
+        var expired = TimedActivityEffect("expired", "sap", NativeEquipmentMasteryEffect.NextAttackDisadvantage,
+            "mover", "segment", expired: true);
+        var wall = TimedActivityEffect("wall", "pike-wall", NativeEquipmentMasteryEffect.PreventVoluntaryMovement,
+            "mover", "segment");
+        var half = TimedActivityEffect("half", "hamstring", NativeEquipmentMasteryEffect.HalfSpeed, "mover", "segment");
+        var scope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "effects", 4,
+            [slow, suppression, expired]);
+        var move = new NativeCombatActivityCommand("move", mover.Revision, "encounter", "mover", "turn",
+            "movement", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 20);
+        var r = new NativeCombatTimedMovementRequest(scope, move, new("commit", e.Revision, "encounter",
+            NativeCombatEventOperation.Provisional, "move", EvidenceId: "segment"), 30,
+            new(NativeCombatMovementCause.OwnMovementOrAction, "segment", ["original"]));
+        NativeCombatTimedActivityPlan Plan(NativeCombatTimedMovementRequest request,
+            TimedActivityAuthority? verifier = null, NativeCombatEventState? events = null, long rev = 4) =>
+            NativeCombatTimedActivity.PlanMovement(f.Catalog, mover, events ?? e, rev, request, verifier ?? authority);
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(5m, result.Activity!.MovementSpent);
+        Assert.Equal(20m, result.Effects!.Speed);
+        Assert.Equal("suppression", Assert.Single(result.Effects.ConsumedOccurrenceIds!));
+        Assert.Equal("expired", Assert.Single(result.Effects.ExpiredOccurrenceIds!));
+        Assert.Equal(mover.Budget, result.Activity.Budget);
+        Assert.Equal(new[] { "segment", "commit" }, result.Envelope!.NewReceiptIds);
+        Assert.Equal("segment", result.Events!.Stack[^1].ProvisionalEvidenceId);
+        Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "effects", 4, 5),
+            result.Envelope.Revisions.Single(x => x.Domain == "timed-effects"));
+        Assert.Empty(Plan(r with { Departure = r.Departure with { VacatedFootprintIds = [] } })
+            .Effects!.ConsumedOccurrenceIds!);
+        Assert.Empty(Plan(r with { Departure = r.Departure with { Cause =
+            NativeCombatMovementCause.CompelledUsingOwnMovementOrAction } }).Effects!.ConsumedOccurrenceIds!);
+        var hamstring = Plan(r with { Scope = scope with { Effects = [half, suppression] },
+            Movement = move with { MovementLimit = 15 } });
+        Assert.Equal("ready-for-owner-commit", hamstring.Status);
+        Assert.Equal(15m, hamstring.Effects!.Speed);
+        void Rejected(string status, NativeCombatTimedActivityPlan p)
+        {
+            Assert.Equal(status, p.Status);
+            Assert.Null(p.Envelope);
+            Assert.Null(p.Activity);
+            Assert.Null(p.Events);
+            Assert.Null(p.Effects);
+        }
+        Rejected("ineligible", Plan(r with { Scope = scope with { Effects = [slow, suppression, wall] } }));
+        Rejected("adjudication-required", Plan(r with { Scope = scope with { Effects = [slow, half] } }));
+        Rejected("invalid-input", Plan(r with { Movement = move with { MovementLimit = 30 } }));
+        Rejected("unavailable", Plan(r with { Movement = move with { MovementCost = 25 } }));
+        Rejected("invalid-input", Plan(r with { Departure = r.Departure with { Cause = NativeCombatMovementCause.Teleportation } }));
+        Rejected("invalid-input", Plan(r with { Departure = r.Departure with { Cause = NativeCombatMovementCause.ForcedDisplacement } }));
+        Rejected("stale-revision", Plan(r, rev: 5));
+        Rejected("reevaluation-required", Plan(r, events: e with { Stack = [e.Stack[0] with { NeedsReevaluation = true }] }));
+        Rejected("owner-transaction-unavailable", Plan(r, new TimedActivityAuthority(receive: false)));
+        Rejected("unauthorized", Plan(r, new TimedActivityAuthority(allowEvent: false)));
+        Rejected("unauthorized", Plan(r, new TimedActivityAuthority(allowEffects: false)));
+        Rejected("unauthorized", Plan(r, new TimedActivityAuthority(allowMovement: false)));
+        Assert.Equal(0m, mover.MovementSpent);
+        Assert.Equal(NativeCombatEventPhase.Before, e.Stack[0].Phase);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void TimedMovementReactionRechecksReelingBlowBeforePayment(string policy)
+    {
+        using var f = new Fixture();
+        var authority = new TimedActivityAuthority();
+        var mover = NativeCombatActivityResolution.Initialize("encounter", "mover", policy).State!;
+        mover = NativeCombatActivityResolution.Plan(mover, new("start", mover.Revision, "encounter",
+            "mover", "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var reactor = NativeCombatActivityResolution.Initialize("encounter", "reactor", policy).State!;
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("move", "mover", "movement", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var response = new NativeCombatMovementResponseRequest("encounter", "move", "reach-checkpoint", "reach-evidence",
+            NativeCombatMovementResponseKind.OrdinaryOpportunityAttack, NativeCombatMovementCause.OwnMovementOrAction,
+            true, false, true, true, false);
+        var pay = new NativeCombatActivityCommand("reaction", reactor.Revision, "encounter", "reactor",
+            reactor.TurnId, "opportunity", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction);
+        var cp = new NativeCombatEventCommand("open-reaction", e.Revision, "encounter", NativeCombatEventOperation.Open,
+            "reaction", new("reaction", "reactor", "opportunity", NativeCombatEventKind.Reaction, response.CheckpointId,
+                NativeCombatTriggerKind.Event, "move", NativeCombatEventPhase.Before, response.EvidenceId, "resource"));
+        var reeling = TimedActivityEffect("reeling", "reeling-blow", NativeEquipmentMasteryEffect.PreventReactions,
+            "reactor", "reaction");
+        var expired = TimedActivityEffect("reeling", "reeling-blow", NativeEquipmentMasteryEffect.PreventReactions,
+            "reactor", "reaction", expired: true);
+        var suppression = TimedActivityEffect("suppression", "suppressive-shot",
+            NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture, "reactor", "reaction", footprint: "original");
+        var scope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "effects", 4, [reeling, suppression]);
+        var r = new NativeCombatTimedReactionRequest(scope, new(response, mover.Revision, pay, cp));
+        NativeCombatTimedActivityPlan Plan(NativeCombatTimedReactionRequest request, TimedActivityAuthority? verifier = null) =>
+            NativeCombatTimedActivity.PlanMovementReaction(f.Catalog, mover, reactor, e, 4, request, verifier ?? authority);
+        var blocked = Plan(r);
+        Assert.Equal("ineligible", blocked.Status);
+        Assert.Null(blocked.Activity);
+        Assert.Null(blocked.Events);
+        Assert.Null(blocked.OrdinaryAttack);
+        var allowed = r with { Scope = scope with { Effects = [expired, suppression] } };
+        var result = Plan(allowed);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.False(result.Activity!.Budget.ReactionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, result.Activity.Budget.BonusActionAvailable);
+        Assert.Equal("reeling", Assert.Single(result.Effects!.ExpiredOccurrenceIds!));
+        Assert.Empty(result.Effects.ConsumedOccurrenceIds!);
+        Assert.Equal("reaction", result.OrdinaryAttack!.ReactionEventId);
+        Assert.Equal(new NativeCombatExecutionRevision("activity", "mover", mover.Revision, mover.Revision),
+            result.Envelope!.Revisions.Single(x => x.OwnerId == "mover"));
+        var denied = Plan(allowed, new TimedActivityAuthority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Activity);
+        Assert.Null(denied.OrdinaryAttack);
+        Assert.Equal("unauthorized", Plan(allowed, new TimedActivityAuthority(allowEvent: false)).Status);
+        Assert.Equal("stale-revision", Plan(allowed with { Scope = scope with { ExpectedEffectRevision = 3 } }).Status);
+        Assert.True(reactor.Budget.ReactionAvailable);
+        Assert.Equal(0m, mover.MovementSpent);
+    }
 }
