@@ -2362,7 +2362,13 @@ public sealed class NativeEquipmentProfileTests
             if (i == 0) Assert.Null(result.Damage);
             else Assert.Equal(12, result.Damage!.Health!.CurrentHitPoints);
             Assert.Equal(child, result.ConsumedChild);
-            Assert.Same(actor, result.Activity);
+            Assert.Equal(actor.Revision + 1, result.Activity!.Revision);
+            Assert.True(result.Activity.AttackAttemptedThisTurn);
+            Assert.Equal(actor.Budget, result.Activity.Budget);
+            Assert.Equal(actor.PrimaryActionAvailable, result.Activity.PrimaryActionAvailable);
+            Assert.Equal(actor.MovementSpent, result.Activity.MovementSpent);
+            Assert.Empty(result.Activity.AttackSequences);
+            actor = result.Activity;
             events = result.Events!;
             var closed = NativeCombatEventResolution.Plan(events,
                 new("close-" + id, events.Revision, "encounter", NativeCombatEventOperation.Close, id,
