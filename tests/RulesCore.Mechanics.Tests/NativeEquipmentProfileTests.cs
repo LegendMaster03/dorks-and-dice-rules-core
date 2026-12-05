@@ -1089,7 +1089,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1131,6 +1131,110 @@ public sealed class NativeEquipmentProfileTests
             NativeEquipmentReloadRequest r, NativeEquipmentAmmunitionCandidate ammunition) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeProjectileContinuationRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeMeleeCommitmentRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeHealthState h, NativeMagicLifecycleSnapshot m, NativeMeleeOutcomeRequest r) => allow;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void OrdinaryMeleeCommitsEachSlotOnceAndReceivesExactOutcome(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: [new("extra", 2)]), authority).State!;
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var health = new NativeHealthState("owner", 5, 30, 20, new("temporary", 2), false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("first", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        NativeMeleeCommitmentRequest Commit(string id) => new("target", source,
+            new(id, actor.Revision, "encounter", "actor", "turn", "weapon",
+                NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+            new("commit-" + id, events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                id, EvidenceId: "paid-" + id), new("encounter", id, "actor", holds.Revision, ["sword"], ["left"]));
+        NativeMeleeCommitmentPlan Begin(NativeMeleeCommitmentRequest r) =>
+            engine.PlanMeleeCommitment(actor, events, trained, item, holds, r, authority);
+        var first = Commit("first");
+        Assert.Equal("out-of-range", Begin(first with { Source = source with { DistanceFeet = 6 } }).Status);
+        var blocked = engine.PlanMeleeCommitment(actor, events, trained, item,
+            holds with { Holds = [new("hold", "actor", "other", "left")] }, first, authority);
+        Assert.Equal("unavailable", blocked.Status);
+        Assert.Null(blocked.Activity);
+        Assert.Null(blocked.Receipt);
+        var launched = Begin(first);
+        Assert.Equal("resolved", launched.Status);
+        Assert.Equal(1, launched.Activity!.AttackSequences[0].Remaining);
+        Assert.Equal(2, actor.AttackSequences[0].Remaining);
+        actor = launched.Activity;
+        events = launched.Events!;
+        Assert.Equal("invalid-timing", Begin(Commit("first")).Status);
+        NativeVerifiedCombatAttackRequest Attack(string id, int die) => new("encounter", id, "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), die, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        NativeMeleeOutcomeRequest Outcome(NativeMeleeCommitmentPlan plan, string id, int die) =>
+            new(plan.Receipt!, actor.Revision, source,
+                new("encounter", id, "actor", holds.Revision, ["sword"], ["left"]), Attack(id, die),
+                new("resolve-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                    id, EvidenceId: "outcome-" + id, Outcome: NativeCombatEventOutcome.Completed));
+        NativeMeleeOutcomePlan Settle(NativeMeleeOutcomeRequest r) =>
+            engine.PlanMeleeOutcome(actor, events, trained, item, holds, health, magic, r, authority);
+        var missRequest = Outcome(launched, "first", 2);
+        Assert.Equal("stale-revision", Settle(missRequest with { ExpectedActivityRevision = actor.Revision - 1 }).Status);
+        Assert.Equal("invalid-input", Settle(missRequest with { Attack = missRequest.Attack with { DefenderId = "other" } }).Status);
+        Assert.Equal("unauthorized", engine.PlanMeleeOutcome(actor, events, trained, item, holds, health, magic,
+            missRequest, new TechniqueAttackAuthority(false)).Status);
+        var miss = Settle(missRequest);
+        Assert.Equal("resolved", miss.Status);
+        Assert.False(miss.Attack!.Attack!.Hit);
+        Assert.Null(miss.Damage);
+        Assert.Equal("commit-first", miss.ConsumedCommitmentId);
+        events = miss.Events!;
+        Assert.Equal("invalid-timing", Settle(missRequest with {
+            Resolution = missRequest.Resolution with { ExpectedRevision = events.Revision } }).Status);
+        events = NativeCombatEventResolution.Plan(events, new("close-first", events.Revision, "encounter",
+            NativeCombatEventOperation.Close, "first", EvidenceId: "closed"), authority).State!;
+        events = NativeCombatEventResolution.Plan(events, new("open-second", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "second",
+            new("second", "actor", "weapon", NativeCombatEventKind.Activity, "opening-second")), authority).State!;
+        var second = Begin(Commit("second"));
+        Assert.Equal("resolved", second.Status);
+        actor = second.Activity!;
+        events = second.Events!;
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        var hit = Outcome(second, "second", 15);
+        Assert.Equal("damage-required", Settle(hit).Status);
+        var damage = new NativeCombatHealthSettlementRequest(
+            new("encounter", "damage", "weapon", "target", health.OwnerId, health.Revision,
+                f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 8,
+                Attack: hit.Attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit),
+            magic.ScopeId, magic.Revision, []);
+        var result = Settle(hit with { Damage = damage });
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Attack!.Attack!.Hit);
+        Assert.Equal(14, result.Damage!.Health!.CurrentHitPoints);
+        Assert.Null(result.Damage.Health.TemporaryHitPoints);
+        Assert.Equal("commit-second", result.ConsumedCommitmentId);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        Assert.Equal(20, health.CurrentHitPoints);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
     }
 
     [Fact]
