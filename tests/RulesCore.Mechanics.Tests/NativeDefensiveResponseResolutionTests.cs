@@ -52,9 +52,19 @@ public sealed class NativeDefensiveResponseResolutionTests
         Assert.Equal("attack", settled.Grant.AttackEventId);
         Assert.Equal("reactor", settled.Grant.ProtectedTargetId);
         Assert.Null(settled.Activity);
-        var closed = NativeCombatEventResolution.Plan(settled.Events!,
-            new("close", settled.Events!.Revision, "encounter", NativeCombatEventOperation.Close, "response"), new Authority());
+        var closeCommand = new NativeCombatEventCommand("close", settled.Events!.Revision,
+            "encounter", NativeCombatEventOperation.Close, "response");
+        var rejectedClose = NativeCombatEventResolution.Plan(settled.Events, closeCommand, new Authority());
+        Assert.Equal("invalid-input", rejectedClose.Status);
+        Assert.Null(rejectedClose.State);
+        var closed = NativeCombatEventResolution.Plan(settled.Events,
+            closeCommand with { EvidenceId = "close-evidence" }, new Authority());
+        Assert.Equal("resolved", closed.Status);
+        Assert.NotNull(closed.ClosedEvent);
+        Assert.Equal("response", closed.ClosedEvent!.Opening.ActivityId);
+        Assert.Equal("resolved-defense", closed.ClosedEvent.ResolutionEvidenceId);
         Assert.True(closed.State!.Stack[^1].NeedsReevaluation);
+        Assert.Equal("attack", closed.State.Stack[^1].Opening.ActivityId);
         Assert.Equal("invalid-timing", NativeDefensiveResponseResolution.Settle(settled.Events!,
             started.Pending!, new("again", settled.Events!.Revision, "repeat", 4), new Authority()).Status);
         Assert.False(started.Activity.Budget.ReactionAvailable);
