@@ -1,0 +1,92 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+/// <summary>One ordinary recovery or death-save event. The boundary receipt
+/// identifies the actual eligible logical start, not a second turn refresh.
+/// The zero condition occurrence identifies only the ordinary HP-derived
+/// Unconscious grant, never all sources of unconsciousness.</summary>
+public sealed record NativeCombatRecoveryRequest(string EncounterId, string TargetId,
+    string HealthOwnerId, string SourceId, string RulesetId, string Fingerprint,
+    NativeHealthCommand Health, string? ZeroConditionOccurrenceId = null,
+    NativeEffectBoundary? DeathSaveBoundary = null, string? BoundaryReceiptId = null);
+
+public interface INativeCombatRecoveryAuthority : INativeHealthAuthority
+{
+    /// <summary>Verify current owner and target mapping, ordinary zero policy,
+    /// source and timing eligibility, live exact HP-derived condition grant,
+    /// current dice and modifiers, all dependent effects, and event uniqueness.
+    /// Death saves require the actual applicable start occurrence (including
+    /// Delay disposition), verified receipt and no previous save at that
+    /// boundary. Persist exact condition removal and associated resource and
+    /// effect transitions with health, or none.</summary>
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeCombatRecoveryRequest request, NativeHealthResult outcome);
+}
+
+public sealed record NativeCombatRecoveryPlan(string Status, NativeHealthResult? Health = null,
+    NativeHealthConditionChange? Condition = null, bool BecameDead = false, string? Reason = null);
+
+public static class NativeCombatRecoverySettlement
+{
+    private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
+    private static NativeCombatRecoveryPlan Fail(string status, string reason) => new(status, Reason: reason);
+
+    public static NativeCombatRecoveryPlan Plan(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeCombatRecoveryRequest request, INativeCombatRecoveryAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(health);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (!NativeHealthResolution.Valid(health) || !Id(r.EncounterId) || !Id(r.TargetId) ||
+            !Id(r.HealthOwnerId) || r.HealthOwnerId != health.OwnerId || !Id(r.SourceId) ||
+            r.Health is not { } command || !Id(command.EventId) ||
+            command.Operation is not (NativeHealthOperation.Heal or NativeHealthOperation.SpendHitDie or
+                NativeHealthOperation.Stabilize or NativeHealthOperation.DeathSave))
+            return Fail("invalid-input", "Exact ordinary recovery owner, source and operation required.");
+        if (command.ExpectedRevision != health.Revision)
+            return Fail("stale-revision", "Current health state changed.");
+        if (health.Dead)
+            return Fail("dead", "Ordinary recovery does not revive.");
+        bool zero = health.CurrentHitPoints == 0;
+        if (zero != Id(r.ZeroConditionOccurrenceId) ||
+            r.ZeroConditionOccurrenceId is not null && !Id(r.ZeroConditionOccurrenceId))
+            return Fail("invalid-input", "Identify the live ordinary zero-HP condition only for a zero-HP owner.");
+        bool save = command.Operation == NativeHealthOperation.DeathSave;
+        if (save)
+        {
+            if (r.DeathSaveBoundary is not { } boundary || boundary.ActorId != r.TargetId ||
+                boundary.Phase != NativeEffectBoundaryPhase.Start || !Id(boundary.OccurrenceId) ||
+                !Id(r.BoundaryReceiptId) || r.BoundaryReceiptId == command.EventId)
+                return Fail("invalid-timing", "Death save requires the exact eligible start boundary and distinct receipt.");
+        }
+        else if (r.DeathSaveBoundary is not null || r.BoundaryReceiptId is not null)
+            return Fail("invalid-input", "Only a death save uses a death-save boundary receipt.");
+
+        // This narrow contract never carries unrelated temporary HP, rest or
+        // Hit Die facts into ordinary healing or stabilization.
+        bool die = command.Operation == NativeHealthOperation.SpendHitDie;
+        if (command.TemporaryGrantId is not null || command.TemporaryChoice is not null ||
+            command.HitDieRecovery is not null ||
+            !die && (command.HitDieOccurrenceId is not null || command.DieRoll is not null ||
+                command.ConstitutionModifier is not null || command.MinimumDieHealing is not null) ||
+            command.Operation == NativeHealthOperation.Stabilize && command.Amount != 0)
+            return Fail("invalid-input", "Unrelated health operation inputs.");
+        var outcome = NativeHealthResolution.Apply(health, command, authority);
+        if (outcome.Status != "resolved" || outcome.State is not { } after)
+            return Fail(outcome.Status, outcome.Reason ?? "Recovery rejected.");
+        if (!authority.Authorizes(catalog, health, r, outcome))
+            return Fail("unauthorized", "Exact recovery, condition source and timing consequences not verified.");
+        // Recovery ends only the ordinary zero-HP occurrence. Native
+        // Unconscious persists Prone after ending; the condition owner
+        // applies that rule and retains all independently sourced conditions.
+        var condition = outcome.RecoveredFromZero
+            ? new NativeHealthConditionChange(r.TargetId, "condition.unconscious", r.ZeroConditionOccurrenceId!, false)
+            : null;
+        return new("resolved", outcome, condition, !health.Dead && after.Dead);
+    }
+}

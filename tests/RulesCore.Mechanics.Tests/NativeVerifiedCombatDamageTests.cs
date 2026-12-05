@@ -351,4 +351,91 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Equal("stale-revision", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
             command with { ExpectedMagicRevision = 1 }, new SettlementAuthority()).Status);
     }
+
+    private sealed class RecoveryAuthority(bool allow = true) : INativeCombatRecoveryAuthority
+    {
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r,
+            NativeHealthResult outcome) => allow && (h.CurrentHitPoints != 0 || r.ZeroConditionOccurrenceId == "hp-unconscious");
+    }
+
+    private static NativeCombatRecoveryRequest Recovery(Fixture f, NativeHealthState h,
+        NativeHealthOperation op, int amount = 0) =>
+        new("encounter", "target", h.OwnerId, "source", f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            new("recovery", h.Revision, op, amount), h.CurrentHitPoints == 0 ? "hp-unconscious" : null);
+
+    [Fact]
+    public void DamageStabilizationAndHealingPreserveConditionProvenance()
+    {
+        using var f = new Fixture();
+        var h = Health(5, 0);
+        var damage = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, Magic(f),
+            Settlement(f, 8) with { OrdinaryZeroPolicyId = NativeHealthResolution.OrdinaryDeathSavePolicy,
+                ZeroConditionOccurrenceId = "hp-unconscious" }, new SettlementAuthority());
+        Assert.Equal("resolved", damage.Status);
+        Assert.True(damage.Condition!.Add);
+        h = damage.Health!;
+        var stabilize = NativeCombatRecoverySettlement.Plan(f.Catalog, h,
+            Recovery(f, h, NativeHealthOperation.Stabilize), new RecoveryAuthority());
+        Assert.Equal("resolved", stabilize.Status);
+        Assert.True(stabilize.Health!.State!.StableAtZero);
+        Assert.Null(stabilize.Condition);
+        h = stabilize.Health.State;
+        var heal = Recovery(f, h, NativeHealthOperation.Heal, 4);
+        var rejected = NativeCombatRecoverySettlement.Plan(f.Catalog, h,
+            heal with { ZeroConditionOccurrenceId = "independent-sleep" }, new RecoveryAuthority());
+        Assert.Equal("unauthorized", rejected.Status);
+        Assert.Null(rejected.Health);
+        Assert.Null(rejected.Condition);
+        var result = NativeCombatRecoverySettlement.Plan(f.Catalog, h, heal, new RecoveryAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(4, result.Health!.State!.CurrentHitPoints);
+        Assert.False(result.Health.State.StableAtZero);
+        Assert.Equal(damage.Condition with { Add = false }, result.Condition);
+        Assert.Equal("stale-revision", NativeCombatRecoverySettlement.Plan(f.Catalog, result.Health.State,
+            heal, new RecoveryAuthority()).Status);
+    }
+
+    [Theory]
+    [InlineData(20, 0, 1, false, false)]
+    [InlineData(1, 1, 0, true, false)]
+    [InlineData(10, 0, 0, false, true)]
+    public void DeathSaveUsesExactStartAndOnlyRealRecoveryEndsUnconsciousness(int face, int priorFailures,
+        int hp, bool dead, bool stable)
+    {
+        using var f = new Fixture();
+        var h = Health(0, 0) with { DeathSaveFailures = priorFailures, DeathSaveSuccesses = face == 10 ? 2 : 0 };
+        var c = Recovery(f, h, NativeHealthOperation.DeathSave);
+        c = c with { Health = c.Health with { DeathSavePolicyId = NativeHealthResolution.OrdinaryDeathSavePolicy,
+                DeathSaveNaturalFace = face, DeathSaveTotal = face },
+            DeathSaveBoundary = new("target", "logical-start", NativeEffectBoundaryPhase.Start),
+            BoundaryReceiptId = "boundary-receipt" };
+        var result = NativeCombatRecoverySettlement.Plan(f.Catalog, h, c, new RecoveryAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(hp, result.Health!.State!.CurrentHitPoints);
+        Assert.Equal(dead, result.BecameDead);
+        Assert.Equal(stable, result.Health.State.StableAtZero);
+        if (hp > 0) Assert.Equal(new NativeHealthConditionChange("target", "condition.unconscious", "hp-unconscious", false), result.Condition);
+        else Assert.Null(result.Condition);
+        var wrong = NativeCombatRecoverySettlement.Plan(f.Catalog, h,
+            c with { DeathSaveBoundary = c.DeathSaveBoundary! with { Phase = NativeEffectBoundaryPhase.End } },
+            new RecoveryAuthority());
+        Assert.Equal("invalid-timing", wrong.Status);
+        Assert.Null(wrong.Health);
+        Assert.Equal("unauthorized", NativeCombatRecoverySettlement.Plan(f.Catalog, h, c,
+            new RecoveryAuthority(false)).Status);
+    }
+
+    [Fact]
+    public void ZeroHealingDoesNotRemoveConditionAndDeadOwnerCannotRecover()
+    {
+        using var f = new Fixture();
+        var h = Health(0, 0);
+        var c = Recovery(f, h, NativeHealthOperation.Heal, 0);
+        var result = NativeCombatRecoverySettlement.Plan(f.Catalog, h, c, new RecoveryAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Null(result.Condition);
+        Assert.Equal("dead", NativeCombatRecoverySettlement.Plan(f.Catalog, h with { Dead = true }, c,
+            new RecoveryAuthority()).Status);
+    }
 }
