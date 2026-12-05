@@ -163,6 +163,54 @@ public sealed class NativeEquipmentProfileTests
             .Training!.Coverage.TrainingLevel);
     }
 
+    [Fact]
+    public void ActualItemPhysicalCompositionAndRetainedTraitsUseOneTrainingResolution()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.conditional", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("holding", 3, Ref("item.sword"), -1, 4m, true);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var result = engine.ResolveVerifiedItemAttackProfile(projection, item, request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("holding", result.HoldingId);
+        Assert.Equal(3L, result.Revision);
+        Assert.Equal((sbyte)-1, result.Profile!.Handling!.Bulk);
+        Assert.Equal(3m, result.Profile.Handling.StandardWeightPounds);
+        Assert.Equal(4m, result.Profile.Handling.ActualWeightPounds);
+        Assert.Equal(1, result.Profile.Training!.Coverage.TrainingLevel);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 8), result.Profile.Dice);
+        var normal = engine.ResolveVerifiedItemAttackProfile(projection, item with { Bulk = 0 }, request);
+        Assert.Equal(0, normal.Profile!.Training!.Coverage.TrainingLevel);
+
+        var product = new NativeCraftingProduct("product", item.Definition, 1,
+            NativeCraftingProductKind.Final,
+            [new NativeCraftingProperty("retained-finesse", Ref("trait.equipment.finesse"), "forge")], []);
+        var crafted = new NativeCraftingExistingItem(item.HoldingId, item.Revision, product);
+        var enhanced = item with { Bulk = 0, CraftedItem = crafted };
+        var finesse = engine.ResolveVerifiedItemAttackProfile(projection, enhanced,
+            request with { Ability = "dexterity" });
+        Assert.Equal("resolved", finesse.Status);
+        Assert.Equal(1, finesse.Profile!.Training!.Coverage.TrainingLevel);
+        Assert.Equal("dexterity", finesse.Profile.GoverningAbility);
+        var lost = engine.ResolveVerifiedItemAttackProfile(projection,
+            enhanced with { CraftedItem = crafted with { Product = product with { Properties = [] } } },
+            request);
+        Assert.Equal(0, lost.Profile!.Training!.Coverage.TrainingLevel);
+
+        Assert.Equal("unresolved-actual-equipment-holding",
+            engine.ResolveVerifiedItemAttackProfile(projection, enhanced with { Revision = 4 }, request).Status);
+        Assert.Equal("equipment-profile-composition-pending",
+            engine.ResolveVerifiedItemAttackProfile(projection, item with { BaseProfilesAndPolicyVerified = false }, request).Status);
+        Assert.Equal("equipment-profile-composition-pending",
+            engine.ResolveVerifiedItemAttackProfile(projection, item with { Definition = Ref("item.modified-sword") }, request).Status);
+        Assert.Equal("unresolved-actual-equipment",
+            engine.ResolveVerifiedItemAttackProfile(projection, item with
+            { Definition = item.Definition with { Revision = "stale" } }, request).Status);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
@@ -204,6 +252,8 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.flex","name":"Flex","kind":"trait"},
               {"id":"trait.equipment.distant-striker","name":"Distant Striker","kind":"trait"},
               {"id":"trait.equipment.entangling","name":"Entangling","kind":"trait"},
+              {"id":"item.sword","name":"Sword","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.sword"},
+              {"id":"item.modified-sword","name":"Modified Sword","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.sword","attackProfiles":[]},
               {"id":"item.arrow","name":"Arrow","kind":"item"},
               {"id":"feature.training","name":"Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.weapon.all","minimumLevel":2}]}}
             ]

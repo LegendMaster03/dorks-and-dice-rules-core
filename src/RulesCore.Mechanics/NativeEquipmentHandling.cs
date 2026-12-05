@@ -10,12 +10,13 @@ public sealed record NativeEquipmentHandlingAssessment(
     string Status, string EquipmentTypeId, sbyte? Bulk = null,
     int? EffectiveCapacity = null, int? RelativeBulk = null,
     NativeEquipmentHandlingCategory? Handling = null, int? RequiredHands = null,
-    int? HandsUsed = null, decimal? StandardWeightPounds = null)
+    int? HandsUsed = null, decimal? StandardWeightPounds = null,
+    decimal? ActualWeightPounds = null)
 {
     internal NativeEquipmentHandlingFacts ToFacts() => new(
-        Heavy: Handling == NativeEquipmentHandlingCategory.Heavy,
-        Light: Handling == NativeEquipmentHandlingCategory.Light,
-        Oversized: Handling == NativeEquipmentHandlingCategory.Excessive,
+        Heavy: Handling is null ? null : Handling == NativeEquipmentHandlingCategory.Heavy,
+        Light: Handling is null ? null : Handling == NativeEquipmentHandlingCategory.Light,
+        Oversized: Handling is null ? null : Handling == NativeEquipmentHandlingCategory.Excessive,
         RequiredHands: RequiredHands, HandsUsed: HandsUsed);
 }
 
@@ -45,7 +46,13 @@ public sealed partial class NativeEquipmentQualifications
     /// A successful assessment does not authorize an attack.</summary>
     public NativeEquipmentHandlingAssessment AssessStandardHandling(
         string equipmentTypeId, sbyte sizeIndex, int strength, int handsUsed,
-        string? profileId = null, string? operatingMode = null)
+        string? profileId = null, string? operatingMode = null) =>
+        AssessHandlingCore(equipmentTypeId, sizeIndex, strength, handsUsed, profileId, operatingMode);
+
+    private NativeEquipmentHandlingAssessment AssessHandlingCore(
+        string equipmentTypeId, sbyte sizeIndex, int strength, int handsUsed,
+        string? profileId, string? operatingMode,
+        sbyte? actualBulk = null, decimal? actualWeight = null)
     {
         NativeEquipmentHandlingAssessment Fail(string status) => new(status, equipmentTypeId);
         if (!ValidId(equipmentTypeId) || handsUsed < 1 ||
@@ -61,7 +68,8 @@ public sealed partial class NativeEquipmentQualifications
             pounds <= 0 || ResolveDirectGroupClosure(equipmentTypeId) is not { } groups)
             return Fail("unresolved-equipment-statistics");
 
-        var bulk = (sbyte)rawBulk;
+        if (actualWeight is <= 0) return Fail("invalid-actual-equipment-weight");
+        var bulk = actualBulk ?? (sbyte)rawBulk;
         var relative = (int)bulk - capacity;
         var category = NativeEquipmentHandling.Classify(relative);
         var policies = new Dictionary<string, (int Light, int Normal, int Heavy)>(StringComparer.Ordinal);
@@ -89,7 +97,7 @@ public sealed partial class NativeEquipmentQualifications
         }
         if (category == NativeEquipmentHandlingCategory.Excessive)
             return new("unusable", equipmentTypeId, bulk, capacity, relative, category,
-                null, handsUsed, pounds);
+                null, handsUsed, pounds, actualWeight);
         var required = category switch
         {
             NativeEquipmentHandlingCategory.Light => selected.Light,
@@ -119,7 +127,7 @@ public sealed partial class NativeEquipmentQualifications
         }
 
         return new(handsUsed < required ? "insufficient-hands" : "resolved", equipmentTypeId,
-            bulk, capacity, relative, category, required, handsUsed, pounds);
+            bulk, capacity, relative, category, required, handsUsed, pounds, actualWeight);
 
         bool IsAncestor(string ancestor, string descendant)
         {

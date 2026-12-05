@@ -29,7 +29,12 @@ public sealed partial class NativeEquipmentQualifications
     /// ammunition and activity receipts in the owning application. Incomplete
     /// special procedures are not treated as executable attacks.</summary>
     public NativeStandardEquipmentAttackResult ResolveStandardAttackProfile(
-        NativeEquipmentQualificationProjection projection, NativeStandardEquipmentAttackRequest request)
+        NativeEquipmentQualificationProjection projection, NativeStandardEquipmentAttackRequest request) =>
+        ResolveAttackProfileCore(projection, request);
+
+    private NativeStandardEquipmentAttackResult ResolveAttackProfileCore(
+        NativeEquipmentQualificationProjection projection, NativeStandardEquipmentAttackRequest request,
+        NativeVerifiedEquipmentItem? actualItem = null)
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(request);
@@ -39,12 +44,13 @@ public sealed partial class NativeEquipmentQualifications
             return new("unresolved-attack-profile");
 
         var id = Text(profile, "id")!;
-        var handling = AssessStandardHandling(type.Id, request.SizeIndex, request.Strength,
-            request.HandsUsed, id, request.OperatingMode);
+        var handling = AssessHandlingCore(type.Id, request.SizeIndex, request.Strength,
+            request.HandsUsed, id, request.OperatingMode, actualItem?.Bulk, actualItem?.WeightPounds);
         if (handling.Status != "resolved") return new(handling.Status, handling);
         if (request.OperatingMode is not null)
             return new("operation-mode-integration-pending", handling);
-        var training = DescribeResolvedEquipment(projection, type.Id, handling.ToFacts());
+        var training = DescribeResolvedEquipment(projection,
+            actualItem?.Definition.DefinitionId ?? type.Id, handling.ToFacts(), actualItem?.CraftedItem);
         if (training.Coverage.Status != "resolved" || training.Traits.Status != "resolved")
             return new("unresolved-equipment-training", handling, training);
         bool Available(string name) => training.Traits.Traits.Any(t =>
@@ -58,7 +64,13 @@ public sealed partial class NativeEquipmentQualifications
             (alternative is not null && alternative is not ("strength" or "dexterity")))
             return new("invalid-attack-profile", handling, training);
         var ability = request.Ability ?? governing;
-        if (ability != governing && (ability != alternative || !Available("finesse")))
+        // An actual retained intrinsic Finesse property may add the ordinary
+        // Strength/Dexterity choice without rewriting the base damage profile.
+        // Other profile replacements still require explicit reconciliation.
+        var finesseAlternative = alternative ??
+            (actualItem is not null && governing == "strength" &&
+             (delivery is "melee" or "thrown") ? "dexterity" : null);
+        if (ability != governing && (ability != finesseAlternative || !Available("finesse")))
             return new("invalid-attack-ability", handling, training);
 
         var effect = Text(profile, "effectTraitId");
