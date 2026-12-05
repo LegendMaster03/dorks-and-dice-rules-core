@@ -72,6 +72,25 @@ class StandardWeaponShieldTests(unittest.TestCase):
                 self.assertTrue(any(item.get("equipmentTypeId") == weapon["id"]
                                     for item in items))
 
+    def test_approved_firearm_display_names_match_item_links(self):
+        catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
+        types = {t["id"]: t for t in catalog["equipmentTypes"]}
+        standard = {item["equipmentTypeId"]: item for item in json.loads(
+            (ROOT / "items/standard-weapon-shields.json").read_text())}
+        expected = {
+            "blackpowder-pistol": "Double-Barreled Pistol",
+            "blackpowder-revolver": "Percussion Revolver",
+            "blackpowder-rifle": "Long Rifle",
+            "revolver": "Cartridge Revolver",
+            "hunting-rifle": "Bolt-Action Rifle",
+        }
+        for slug, name in expected.items():
+            with self.subTest(weapon=slug):
+                type_id = "equipment.weapon." + slug
+                self.assertEqual(name, types[type_id]["name"])
+                self.assertEqual(name, standard[type_id]["name"])
+                self.assertEqual("baseitem." + slug, standard[type_id]["id"])
+
     def test_native_standard_item_facts_match_approved_type(self):
         catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
         types = {t["id"]: t for t in catalog["equipmentTypes"]}

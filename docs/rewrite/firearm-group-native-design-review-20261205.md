@@ -4,24 +4,28 @@ Status: proposed mechanical reconciliation for owner review; not a change to exe
 
 Reviewed branch checkpoint 96183f8395a1d9f682e587ce464b5e1fd94c2d65: six blackpowder, five modern, three energy types; 14 total. All inherit Projectile Weapons via Firearms. Eight modern/energy ammunition procedures remain pending. Only blackpowder has authored sound values. Neither an external property tree nor an external class schedule is adopted.
 
+## Approved display names
+
+Owner approved December 5: Double-Barreled Pistol, Percussion Revolver, Long Rifle, Cartridge Revolver and Bolt-Action Rifle. Native type/item identifiers remain stable; naming approval does not approve proposed statistics, handling changes, group changes or progression. Earlier source audits and approval records retain their historical terminology.
+
 ## Taxonomy and ordinary identity
 
 Keep technology and form as independent group dimensions. Add optional Handguns, Long Guns and Scatterguns groups as direct children of Firearms; Scatterguns overlaps Long Guns for current types, but a future compact scatter weapon need not belong to Long Guns. No additional handling policies or automatic mastery grants on these groups until common mechanics warrant them. Broad group advancement intentionally extends to all matching types, not separately per route. No new type needed solely for appearance or technology. Keep existing exact IDs where feasible.
 
-- Handguns: Flintlock Pistol, Blackpowder Pistol (proposed display name Repeating Pistol), Blackpowder Revolver, Revolver, Semiautomatic Pistol, Laser Pistol.
-- Long Guns: Musket, Blunderbuss, Blackpowder Rifle, Hunting Rifle, Automatic Rifle, Shotgun, Laser Rifle, Antimatter Rifle.
+- Handguns: Flintlock Pistol, Double-Barreled Pistol, Percussion Revolver, Cartridge Revolver, Semiautomatic Pistol, Laser Pistol.
+- Long Guns: Musket, Blunderbuss, Long Rifle, Bolt-Action Rifle, Automatic Rifle, Shotgun, Laser Rifle, Antimatter Rifle.
 - Scatterguns: Blunderbuss and Shotgun.
 - Magitech: construction/variant dimension, not automatically a fourth technology family; reuse base type training when operation remains equivalent. A distinct type requires genuinely distinct operating/qualification mechanics. Actual altered profiles currently fail closed; no magic-variant claim of support.
 
-The new Blunderbuss and Blackpowder Rifle have explicit minimumHands=2, unlike prior long firearms. Remove these two new floors in the next approved content revision unless an actual construction dependency warrants an exception. Preserve the approved Firearms relative handling policy (Light one, Normal/Heavy two, Excessive unusable); the form label alone does not determine hands. Weight is independent of Bulk.
+The new Blunderbuss and Long Rifle have explicit minimumHands=2, unlike prior long firearms. Remove these two new floors in the next approved content revision unless an actual construction dependency warrants an exception. Preserve the approved Firearms relative handling policy (Light one, Normal/Heavy two, Excessive unusable); the form label alone does not determine hands. Weight is independent of Bulk.
 
 ## Comparative balance findings
 
-Current average unmodified base dice per landed ordinary attack: Shortbow 3.5, Longbow 4.5, Yumi 5.5, Hand Crossbow 4.5, Light Crossbow 5.5, Heavy Crossbow 6.5. Flintlock 5.5, Musket 6.5, Blunderbuss 7.5, Repeating Pistol 3.5, Blackpowder Revolver 4.5, Blackpowder Rifle 5.5; modern handguns 5.5 each, modern long guns 7 each; Laser Pistol 5.5, Laser Rifle 7, Antimatter Rifle 9. These are not expected DPR.
+Current average unmodified base dice per landed ordinary attack: Shortbow 3.5, Longbow 4.5, Yumi 5.5, Hand Crossbow 4.5, Light Crossbow 5.5, Heavy Crossbow 6.5. Flintlock 5.5, Musket 6.5, Blunderbuss 7.5, Double-Barreled Pistol 3.5, Percussion Revolver 4.5, Long Rifle 5.5; modern handguns 5.5 each, modern long guns 7 each; Laser Pistol 5.5, Laser Rifle 7, Antimatter Rifle 9. These are not expected DPR.
 
 Action-cost replenishment consumes an entire ordinary Attack Action opportunity; Rank I Rapid Reload moves it to the one ordinary Object Interaction. Consequently single-attack characters and characters with Extra Attack value the same weapon very differently. Illustrative isolated sustained single-attack cycle without mastery: one attack and one reload Action for a one-use game resource yields half the per-hit base dice per turn (Musket 3.25 versus Longbow 4.5). With a one-interaction reload and one ordinary attack, both can attack every turn in the simplified case, Musket 6.5 vs Longbow 4.5; actual outcomes depend on hit probability, modifier, defenses, other interaction use, starting resources, critical rules and attack entitlements. Do not balance using a single DPR value.
 
-Blackpowder Pistol is currently inferior to Blackpowder Revolver on ordinary damage, range and resource endurance at same Bulk/Weight and reload cost; its late close-range mastery is not adequate ordinary differentiation. Make it a distinctly compact equipment type (proposed Bulk -2 instead of -1), favor equipment access and close-range utility. Its benefit must be tested across size/Strength, not assumed for every Medium wielder. Modern Revolver and Semiautomatic Pistol currently share base dice, Bulk, Weight and reload cost; distinguish focused attack versus sustained sequence, not an artificial new class system. Musket versus Blackpowder Rifle: propose Musket 2d8 base piercing dice rather than 1d12, preserving its individual-attack identity and ordinary resource tradeoff; review critical escalation and flat DR before approval. Keep Blackpowder Rifle's current ordinary dice for comparison. Blunderbuss: retain disruption, no automatic cone, multi-hit or extra attack just from its name. No compulsory across-technology parity: availability, supply, price, defenses, and encounter assumptions are setting decisions, not universal numerical discounts.
+Double-Barreled Pistol is currently inferior to Percussion Revolver on ordinary damage, range and resource endurance at same Bulk/Weight and reload cost; its late close-range mastery is not adequate ordinary differentiation. Make it a distinctly compact equipment type (proposed Bulk -2 instead of -1), favor equipment access and close-range utility. Its benefit must be tested across size/Strength, not assumed for every Medium wielder. Cartridge Revolver and Semiautomatic Pistol currently share base dice, Bulk, Weight and reload cost; distinguish focused attack versus sustained sequence, not an artificial new class system. Musket versus Long Rifle: propose Musket 2d8 base piercing dice rather than 1d12, preserving its individual-attack identity and ordinary resource tradeoff; review critical escalation and flat DR before approval. Keep Long Rifle's current ordinary dice for comparison. Blunderbuss: retain disruption, no automatic cone, multi-hit or extra attack just from its name. No compulsory across-technology parity: availability, supply, price, defenses, and encounter assumptions are setting decisions, not universal numerical discounts.
 
 ## Proposed three-rank assignments
 
@@ -32,19 +36,19 @@ All effects below already have canonical definitions. Rank I/II/III are training
 | Flintlock Pistol | Rapid Reload | Focused Strike | Close-Quarters Combat |
 | Musket | Rapid Reload | Focused Strike | Deadeye |
 | Blunderbuss | Rapid Reload | Graze | Reeling Blow |
-| Repeating Pistol | Rapid Reload | Quick Draw | Close-Quarters Combat |
-| Blackpowder Revolver | Rapid Reload | Vex | Hail of Ammunition |
-| Blackpowder Rifle | Rapid Reload | Distant Striker | Piercing Shot |
-| Revolver | Speed Loader | Focused Strike | Deadeye |
+| Double-Barreled Pistol | Rapid Reload | Quick Draw | Close-Quarters Combat |
+| Percussion Revolver | Rapid Reload | Vex | Hail of Ammunition |
+| Long Rifle | Rapid Reload | Distant Striker | Piercing Shot |
+| Cartridge Revolver | Speed Loader | Focused Strike | Deadeye |
 | Semiautomatic Pistol | Speed Loader | Vex | Hail of Ammunition |
-| Hunting Rifle | Distant Striker | Focused Strike | Deadeye |
+| Bolt-Action Rifle | Distant Striker | Focused Strike | Deadeye |
 | Automatic Rifle | Speed Loader | Slow | Hail of Ammunition |
 | Shotgun | Close-Quarters Combat | Sap | Reeling Blow |
 | Laser Pistol | Speed Loader | Focused Strike | Vex |
 | Laser Rifle | Distant Striker | Deadeye | Piercing Shot |
 | Antimatter Rifle | Focused Strike | Weak Spot | Vicious Strike |
 
-Do not imply attack geometry or damage resistance from the type name. Native Piercing Shot requires compatible projectile resource and verified geometry; its canonical implementation is not an external save-based line attack. Reeling Blow is the existing reaction suppression; no duplicate suppression rule. Hail is an Action with distinct targets, not unlimited automatic attacks. No automatic ordinary attack count from mechanism or training. Check apparent sequence duplicates (e.g. Blackpowder Revolver and Semiautomatic Pistol differ in reload mastery and setting; shared concepts can be correct).
+Do not imply attack geometry or damage resistance from the type name. Native Piercing Shot requires compatible projectile resource and verified geometry; its canonical implementation is not an external save-based line attack. Reeling Blow is the existing reaction suppression; no duplicate suppression rule. Hail is an Action with distinct targets, not unlimited automatic attacks. No automatic ordinary attack count from mechanism or training. Check apparent sequence duplicates (e.g. Percussion Revolver and Semiautomatic Pistol differ in reload mastery and setting; shared concepts can be correct).
 
 ## Ammunition, energy and sound
 

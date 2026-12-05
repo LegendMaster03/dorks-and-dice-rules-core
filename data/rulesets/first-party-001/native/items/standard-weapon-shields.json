@@ -601,7 +601,7 @@
   },
   {
     "id": "baseitem.blackpowder-pistol",
-    "name": "Blackpowder Pistol",
+    "name": "Double-Barreled Pistol",
     "kind": "item",
     "inventoryCategory": "weapon",
     "equipmentTypeId": "equipment.weapon.blackpowder-pistol",
@@ -613,7 +613,7 @@
   },
   {
     "id": "baseitem.blackpowder-revolver",
-    "name": "Blackpowder Revolver",
+    "name": "Percussion Revolver",
     "kind": "item",
     "inventoryCategory": "weapon",
     "equipmentTypeId": "equipment.weapon.blackpowder-revolver",
@@ -625,7 +625,7 @@
   },
   {
     "id": "baseitem.blackpowder-rifle",
-    "name": "Blackpowder Rifle",
+    "name": "Long Rifle",
     "kind": "item",
     "inventoryCategory": "weapon",
     "equipmentTypeId": "equipment.weapon.blackpowder-rifle",
@@ -637,7 +637,7 @@
   },
   {
     "id": "baseitem.revolver",
-    "name": "Revolver",
+    "name": "Cartridge Revolver",
     "kind": "item",
     "inventoryCategory": "weapon",
     "equipmentTypeId": "equipment.weapon.revolver",
@@ -661,7 +661,7 @@
   },
   {
     "id": "baseitem.hunting-rifle",
-    "name": "Hunting Rifle",
+    "name": "Bolt-Action Rifle",
     "kind": "item",
     "inventoryCategory": "weapon",
     "equipmentTypeId": "equipment.weapon.hunting-rifle",
