@@ -62,7 +62,8 @@ public sealed record NativeVerifiedCombatAttackRequest(
     NativeOffensiveAttackGrant? OffensiveGrant = null, NativeChargeExposure? DefenderChargeExposure = null,
     NativeFeintAttackGrant? FeintGrant = null, NativeAttackPositionFacts? PositionFacts = null,
     NativeDefensiveEffectGrant? DefensiveAcGrant = null,
-    NativePassiveEquipmentDefenseGrant? PassiveEquipmentDefense = null);
+    NativePassiveEquipmentDefenseGrant? PassiveEquipmentDefense = null,
+    bool AdvantageGranted = false, bool DisadvantageGranted = false);
 
 public interface INativeCombatAttackAuthority
 {
@@ -80,7 +81,10 @@ public interface INativeCombatAttackAuthority
     /// excluded duplicated contributions), condition facts and dice.
     /// Verify exact passive equipment grant and current source/posture applicability,
     /// including absence and exclusion from supplied shield/dodge/AC contributions.
-    /// Verify that OtherModifiers excludes separately supplied posture penalties. Check replay
+    /// Verify independent scoped Advantage/Disadvantage grants (including actual
+    /// committed timed-roll receipt for historical damage verification), not
+    /// a collapsed mode or an additional attack. Verify that OtherModifiers
+    /// excludes separately supplied posture penalties. Check replay
     /// and commit associated activity/event/resource/effect transitions at the
     /// owning host. A caller's supplied facts are not proof of authority.</summary>
     bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request);
@@ -182,7 +186,7 @@ public static class NativeVerifiedCombatAttack
                 r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts),
             position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0) +
                 (r.PassiveEquipmentDefense?.BraceBonus ?? 0),
-            position.AttackerDisadvantage);
+            position.AttackerDisadvantage || r.DisadvantageGranted, r.AdvantageGranted);
         return new(attack.Status, attack, training, relative, attack.Reason);
     }
 }

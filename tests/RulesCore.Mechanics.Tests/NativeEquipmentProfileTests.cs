@@ -4557,4 +4557,133 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("effect", Assert.Single(expired.ExpiredOccurrenceIds!));
         Assert.Empty(expired.ConsumedOccurrenceIds!);
     }
+
+    private sealed class TimedRollAuthority(bool receive = true, bool allowEvent = true,
+        bool allowEffects = true, bool allowRoll = true) : INativeCombatTimedRollAuthority
+    {
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => allowEffects;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allowEffects;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => allowRoll;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => allowRoll;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allowEvent;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r, NativeCombatTimedRollPlan p) => receive;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void TimedRollCommitsIndependentGrantsAndExactConsumptionAtActualAttack(string policy)
+    {
+        using var f = new Fixture();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var events = new NativeCombatEventState("encounter", 5,
+            [new(new("attack", "actor", "weapon", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "released")]);
+        var deadline = new NativeEffectBoundary("other", "next", NativeEffectBoundaryPhase.Start);
+        var sapUse = new NativeEquipmentMasteryUse(Guid.NewGuid(), "other", "turn", "trait.equipment.sap",
+            "sap-event", "sword", 3, "origin", true, true);
+        var sap = new NativeEquipmentTimedOccurrence(sapUse, NativeEquipmentMasteryEffect.NextAttackDisadvantage,
+            "actor", null, null, new("sap", "encounter", sapUse.TraitId, sapUse.EventId, "actor", sapUse.EventId,
+                0, [new("mastery-deadline", NativeEffectCriterionKind.TurnBoundary, Boundary: deadline)]));
+        var suppressionUse = sapUse with { OperationId = Guid.NewGuid(), TraitId = "trait.equipment.suppressive-shot",
+            EventId = "suppress-event", OptionalAttackRider = false, OncePerRefresh = false,
+            ParentActivationOperationId = Guid.NewGuid(), ConstituentStepIndex = 0 };
+        var suppression = sap with { Use = suppressionUse,
+            Effect = NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture,
+            ReleaseFootprintId = "footprint", Timing = sap.Timing with { Id = "suppression",
+                SourceId = suppressionUse.TraitId, SourceOccurrenceId = suppressionUse.EventId,
+                ActivationEventId = suppressionUse.EventId } };
+        NativeEquipmentTimedObservation Observe(NativeEquipmentTimedOccurrence o, NativeEffectCriterionState state) =>
+            new(o, new("encounter", "roll", 6, [new("mastery-deadline", state, "boundary", deadline)]));
+        var effects = new NativeEquipmentTimedUseRequest("encounter", "roll", "actor", NativeEquipmentTimedUseKind.Attack,
+            [Observe(sap, NativeEffectCriterionState.Unsatisfied), Observe(suppression, NativeEffectCriterionState.Unsatisfied)],
+            AttackTargetId: "target", HoldingId: "bow");
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>(), AdvantageGranted: true);
+        var r = new NativeCombatTimedRollRequest("effect-owner", 4, "roll", effects,
+            new("roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "attack", EvidenceId: "roll"), actor.Revision, Attack: attack);
+        NativeCombatTimedRollPlan Plan(NativeCombatTimedRollRequest request, TimedRollAuthority? authority = null,
+            long revision = 4) => NativeCombatTimedRoll.Plan(f.Catalog, actor, events, revision, request, authority ?? new());
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(NativeRollMode.Normal, result.Attack!.Attack!.RollMode);
+        Assert.True(result.CommittedAttack!.AdvantageGranted);
+        Assert.True(result.CommittedAttack.DisadvantageGranted);
+        Assert.Equal(new[] { "sap", "suppression" }, result.Effects!.ConsumedOccurrenceIds);
+        Assert.Equal("roll", result.Events!.Stack[^1].ProvisionalEvidenceId);
+        Assert.Equal(new[] { "roll", "roll-checkpoint" }, result.Envelope!.NewReceiptIds);
+        Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "effect-owner", 4, 5),
+            result.Envelope.Revisions.Single(x => x.Domain == "timed-effects"));
+        Assert.Equal(new NativeCombatExecutionRevision("activity", "actor", actor.Revision, actor.Revision),
+            result.Envelope.Revisions.Single(x => x.Domain == "activity"));
+        var disadvantaged = Plan(r with { Attack = attack with { AdvantageGranted = false, SecondDie = 6 } });
+        Assert.Equal("ready-for-owner-commit", disadvantaged.Status);
+        Assert.Equal(NativeRollMode.Disadvantage, disadvantaged.Attack!.Attack!.RollMode);
+        Assert.Equal(6, disadvantaged.Attack.Attack.NaturalDie);
+        var expired = Plan(r with { Attack = attack with { AdvantageGranted = false },
+            Effects = effects with { Effects = [Observe(sap, NativeEffectCriterionState.Satisfied),
+                Observe(suppression, NativeEffectCriterionState.Satisfied)] } });
+        Assert.Equal("ready-for-owner-commit", expired.Status);
+        Assert.Equal(2, expired.Effects!.ExpiredOccurrenceIds!.Count);
+        Assert.Empty(expired.Effects.ConsumedOccurrenceIds!);
+        Assert.False(expired.CommittedAttack!.DisadvantageGranted);
+        void Rejected(string status, NativeCombatTimedRollPlan p)
+        {
+            Assert.Equal(status, p.Status);
+            Assert.Null(p.Envelope);
+            Assert.Null(p.Events);
+            Assert.Null(p.Attack);
+            Assert.Null(p.Effects);
+        }
+        Rejected("stale-revision", Plan(r, revision: 5));
+        Rejected("invalid-input", Plan(r with { Effects = effects with { AttackTargetId = "wrong" } }));
+        Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "roll" } }));
+        Rejected("owner-transaction-unavailable", Plan(r, new TimedRollAuthority(receive: false)));
+        Rejected("unauthorized", Plan(r, new TimedRollAuthority(allowEvent: false)));
+        Rejected("unauthorized", Plan(r, new TimedRollAuthority(allowEffects: false)));
+        Rejected("unauthorized", Plan(r, new TimedRollAuthority(allowRoll: false)));
+        Assert.Equal("released", events.Stack[^1].ProvisionalEvidenceId);
+    }
+
+    [Fact]
+    public void TimedSaveDoesNotConsumeNextAttackEffectAndReceivesExactSave()
+    {
+        using var f = new Fixture();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var events = new NativeCombatEventState("encounter", 1,
+            [new(new("save", "actor", "spell", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var use = new NativeEquipmentMasteryUse(Guid.NewGuid(), "other", "turn", "trait.equipment.sap",
+            "sap-event", "sword", 3, "origin", true, true);
+        var deadline = new NativeEffectBoundary("other", "next", NativeEffectBoundaryPhase.Start);
+        var o = new NativeEquipmentTimedOccurrence(use, NativeEquipmentMasteryEffect.NextAttackDisadvantage,
+            "actor", null, null, new("sap", "encounter", use.TraitId, use.EventId, "actor", use.EventId,
+                0, [new("mastery-deadline", NativeEffectCriterionKind.TurnBoundary, Boundary: deadline)]));
+        var effects = new NativeEquipmentTimedUseRequest("encounter", "roll", "actor",
+            NativeEquipmentTimedUseKind.SavingThrow, [new(o, new("encounter", "roll", 1,
+                [new("mastery-deadline", NativeEffectCriterionState.Unsatisfied, "boundary", deadline)]))],
+            Ability: "dexterity");
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "save", "actor", "spell",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "reflex", 10,
+            new("dexterity", 2, 0, ExtendedSaveModifier: 1), 12, null, false, []);
+        var r = new NativeCombatTimedRollRequest("effect-owner", 4, "roll", effects,
+            new("checkpoint", 1, "encounter", NativeCombatEventOperation.Provisional, "save", EvidenceId: "roll"),
+            actor.Revision, Save: save);
+        var result = NativeCombatTimedRoll.Plan(f.Catalog, actor, events, 4, r, new TimedRollAuthority());
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.True(result.Save!.Succeeded);
+        Assert.Equal(15, result.Save.Total);
+        Assert.Empty(result.Effects!.ConsumedOccurrenceIds!);
+        Assert.Empty(result.Effects.ExpiredOccurrenceIds!);
+        Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "effect-owner", 4, 4),
+            result.Envelope!.Revisions.Single(x => x.Domain == "timed-effects"));
+        Assert.Equal("invalid-input", NativeCombatTimedRoll.Plan(f.Catalog, actor, events, 4,
+            r with { Save = save with { FirstDie = null } }, new TimedRollAuthority()).Status);
+    }
 }

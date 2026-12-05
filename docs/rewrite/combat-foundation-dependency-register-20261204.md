@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Health execution revision `963b3ecc`: all three workflows passed (220 host, 2,775 mechanics, 825 Python, Docker). Shared timed attack/save roll commitment now binds actual dice, independent scoped roll grants, current effect-owner revision and exact receipt to the existing provisional event checkpoint, returning all consumption/expiry candidates only after final atomic receiving authorization. No second activity payment; retain exact committed roll for later damage verification. Exact-head CI required.
+
 - Suppressive Shot revision `3cb0472c`: all three workflows passed, 220 host + 2,772 mechanics, 825 Python and Docker. Both firearm technique receiving paths are now verified in-process.
 - Execution consolidation: shared `NativeCombatExecutionEnvelope` and first typed `NativeCombatHealthExecution` compose existing health, magic, condition, grapple and event planners into one candidate, with exact original revisions, cross-planner receipt uniqueness and final owner atomic-receiving gate. Re-audited Site, Character Sheet and Block Initiative at their pinned main revisions; see `combat-execution-owner-contract-20261205.md`. No public mutation or new persistence. Exact-head CI required.
 
