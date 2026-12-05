@@ -1,16 +1,22 @@
 {
   "_meta": {
-    "role": "Authoritative native equipment qualification identities; item statistics and mastery traits are authored separately",
-    "reference": "docs/rewrite/equipment-trait-inheritance-contract.md",
+    "role": "Authoritative native equipment identity, approved base statistics and direct trait grants",
+    "reference": "docs/rewrite/weapon-ordinary-completion-proposal-20261204.md",
     "policy": "Only direct group memberships and parent relationships are authored; derive ancestors. Equipment groups and types may grant traits.",
-    "scope": "Weapon and shield identity catalog; individual statistics, mastery traits, and remaining training classification balance pending."
+    "scope": "97 weapons and four shields; approved design data, execution and conditional training integration pending"
   },
   "equipmentGroups": [
     {
       "id": "equipment.group.weapon.all",
       "name": "Weapons",
       "kind": "equipment-group",
-      "equipmentCategory": "weapon"
+      "equipmentCategory": "weapon",
+      "handlingPolicy": {
+        "light": 1,
+        "normal": 1,
+        "heavy": 2,
+        "excessive": null
+      }
     },
     {
       "id": "equipment.group.weapon.simple",
@@ -127,7 +133,13 @@
       "equipmentCategory": "weapon",
       "parentGroupIds": [
         "equipment.group.weapon.projectile"
-      ]
+      ],
+      "handlingPolicy": {
+        "light": 1,
+        "normal": 2,
+        "heavy": 2,
+        "excessive": null
+      }
     },
     {
       "id": "equipment.group.weapon.family.axe",
@@ -163,7 +175,13 @@
       "equipmentCategory": "weapon",
       "parentGroupIds": [
         "equipment.group.weapon.projectile"
-      ]
+      ],
+      "handlingPolicy": {
+        "light": 2,
+        "normal": 2,
+        "heavy": 2,
+        "excessive": null
+      }
     },
     {
       "id": "equipment.group.weapon.family.club",
@@ -181,6 +199,18 @@
       "equipmentCategory": "weapon",
       "parentGroupIds": [
         "equipment.group.weapon.projectile"
+      ],
+      "handlingPolicy": {
+        "light": 1,
+        "normal": 2,
+        "heavy": 2,
+        "excessive": null
+      },
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.speed-loader",
+          "requiredTrainingLevel": 2
+        }
       ]
     },
     {
@@ -345,6 +375,12 @@
       "equipmentCategory": "weapon",
       "parentGroupIds": [
         "equipment.group.weapon.firearm"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.rapid-reload",
+          "requiredTrainingLevel": 2
+        }
       ]
     },
     {
@@ -402,7 +438,19 @@
       "id": "equipment.group.shield.all",
       "name": "Shields",
       "kind": "equipment-group",
-      "equipmentCategory": "shield"
+      "equipmentCategory": "shield",
+      "handlingPolicy": {
+        "light": 1,
+        "normal": 1,
+        "heavy": 1,
+        "excessive": null
+      },
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.block",
+          "requiredTrainingLevel": 1
+        }
+      ]
     },
     {
       "id": "equipment.group.tool.all",
@@ -440,6 +488,56 @@
         "equipment.group.weapon.family.thrown-blade",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          }
+        }
       ]
     },
     {
@@ -451,6 +549,44 @@
         "equipment.group.weapon.family.axe",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.heavy-cleave",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 10
+          }
+        }
       ]
     },
     {
@@ -462,6 +598,37 @@
         "equipment.group.weapon.family.axe",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shockwave",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 7,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 12
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -473,6 +640,41 @@
         "equipment.group.weapon.family.bladed-polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.constant-vigilance",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.whirling-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -485,6 +687,45 @@
         "equipment.group.weapon.family.axe",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "slashing",
+            "piercing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -496,6 +737,41 @@
         "equipment.group.weapon.family.bladed-polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.long-tether",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.whirling-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -507,6 +783,41 @@
         "equipment.group.weapon.family.bladed-polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.long-tether",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.heavy-cleave",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 8,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -518,6 +829,41 @@
         "equipment.group.weapon.family.bladed-polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.sweeping-trip",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -530,6 +876,46 @@
         "equipment.group.weapon.family.axe",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "slashing",
+            "piercing",
+            "bludgeoning"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -540,6 +926,52 @@
       "groupIds": [
         "equipment.group.weapon.family.blowgun",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.blowgun-needle",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "status": "configuration-integration-pending"
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "flat": 1,
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 25,
+            "maximum": 100
+          }
+        }
       ]
     },
     {
@@ -550,6 +982,55 @@
       "groupIds": [
         "equipment.group.weapon.family.blowgun",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 2,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.blowgun-needle",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "status": "configuration-integration-pending"
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 40,
+            "maximum": 160
+          }
+        }
       ]
     },
     {
@@ -560,6 +1041,55 @@
       "groupIds": [
         "equipment.group.weapon.family.bow",
         "equipment.group.weapon.simple"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hail-of-ammunition",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.arrow",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 80,
+            "maximum": 320
+          }
+        }
       ]
     },
     {
@@ -570,6 +1100,55 @@
       "groupIds": [
         "equipment.group.weapon.family.bow",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.piercing-shot",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 2,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.arrow",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 150,
+            "maximum": 600
+          }
+        }
       ]
     },
     {
@@ -580,6 +1159,55 @@
       "groupIds": [
         "equipment.group.weapon.family.bow",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.piercing-shot",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.arrow",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 100,
+            "maximum": 400
+          }
+        }
       ]
     },
     {
@@ -591,6 +1219,37 @@
         "equipment.group.weapon.family.club",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -602,6 +1261,40 @@
         "equipment.group.weapon.family.club",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shockwave",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.impact"
+        }
+      ],
+      "bulk": 1,
+      "weight": 10,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -614,6 +1307,40 @@
         "equipment.group.weapon.family.parrying",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-parry",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.parry"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -625,6 +1352,37 @@
         "equipment.group.weapon.family.club",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shattered-steel",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 8,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 12
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -634,7 +1392,55 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.crossbow",
-        "equipment.group.weapon.martial-finesse-or-light"
+        "equipment.group.weapon.martial-finesse-or-light",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.close-quarters-combat",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.steady-loader",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.crossbow-bolt",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "object-interaction",
+          "capacity": 1,
+          "quantity": 1,
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -645,6 +1451,53 @@
       "groupIds": [
         "equipment.group.weapon.family.crossbow",
         "equipment.group.weapon.simple"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 5,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.crossbow-bolt",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "object-interaction",
+          "capacity": 1,
+          "quantity": 1,
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 80,
+            "maximum": 320
+          }
+        }
       ]
     },
     {
@@ -655,6 +1508,53 @@
       "groupIds": [
         "equipment.group.weapon.family.crossbow",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.piercing-shot",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 1,
+      "weight": 18,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.crossbow-bolt",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "object-interaction",
+          "capacity": 1,
+          "quantity": 1,
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 12
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 100,
+            "maximum": 400
+          }
+        }
       ]
     },
     {
@@ -667,6 +1567,64 @@
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.flurry",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          },
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -678,6 +1636,41 @@
         "equipment.group.weapon.family.dagger",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -690,6 +1683,44 @@
         "equipment.group.weapon.family.parrying",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-parry",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.parry"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -701,6 +1732,41 @@
         "equipment.group.weapon.family.dagger",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -2,
+      "weight": 0.5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -712,6 +1778,45 @@
         "equipment.group.weapon.family.dagger",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vicious-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing",
+            "slashing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -723,6 +1828,45 @@
         "equipment.group.weapon.family.dagger",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "slashing",
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -733,6 +1877,48 @@
       "groupIds": [
         "equipment.group.weapon.family.dart",
         "equipment.group.weapon.simple"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -2,
+      "weight": 0.25,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          },
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -743,6 +1929,44 @@
       "groupIds": [
         "equipment.group.weapon.family.dart",
         "equipment.group.weapon.simple"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 0.5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -754,6 +1978,42 @@
         "equipment.group.weapon.family.entangling",
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        },
+        {
+          "traitId": "trait.equipment.entangling"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "entangle",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "defense": "touch",
+          "rangeFeet": {
+            "normal": 5,
+            "maximum": 15
+          },
+          "effectTraitId": "trait.equipment.entangling"
+        }
       ]
     },
     {
@@ -765,6 +2025,58 @@
         "equipment.group.weapon.family.entangling",
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        },
+        {
+          "traitId": "trait.equipment.entangling"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          }
+        },
+        {
+          "id": "entangle",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "defense": "touch",
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          },
+          "effectTraitId": "trait.equipment.entangling"
+        }
       ]
     },
     {
@@ -776,6 +2088,37 @@
         "equipment.group.weapon.family.flail",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 0,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -787,6 +2130,41 @@
         "equipment.group.weapon.family.flail",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.long-tether",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.sweeping-trip",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 8,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -798,6 +2176,41 @@
         "equipment.group.weapon.family.flail",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "bludgeoning",
+            "piercing"
+          ]
+        }
       ]
     },
     {
@@ -809,6 +2222,37 @@
         "equipment.group.weapon.family.flail",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.whirling-strike",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 7,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 2,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -821,6 +2265,47 @@
         "equipment.group.weapon.family.club",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 3,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.flurry",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -833,6 +2318,59 @@
         "equipment.group.weapon.family.thrown-impact",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shattered-steel",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.impact"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          }
+        }
       ]
     },
     {
@@ -844,6 +2382,47 @@
         "equipment.group.weapon.family.hammer",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        },
+        {
+          "traitId": "trait.equipment.impact"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 10
+          }
+        }
       ]
     },
     {
@@ -855,6 +2434,40 @@
         "equipment.group.weapon.family.hammer",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shockwave",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.impact"
+        }
+      ],
+      "bulk": 1,
+      "weight": 10,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 2,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -868,6 +2481,48 @@
         "equipment.group.weapon.polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shattered-steel",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        },
+        {
+          "traitId": "trait.equipment.impact"
+        }
+      ],
+      "bulk": 1,
+      "weight": 7,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "bludgeoning",
+            "piercing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -879,6 +2534,37 @@
         "equipment.group.weapon.family.mace",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -890,6 +2576,41 @@
         "equipment.group.weapon.family.mace",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vicious-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing",
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -901,6 +2622,47 @@
         "equipment.group.weapon.family.parrying",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-parry",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.parry"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -912,6 +2674,37 @@
         "equipment.group.weapon.family.pick",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 0,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ]
+        }
       ]
     },
     {
@@ -923,6 +2716,37 @@
         "equipment.group.weapon.family.pick",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vicious-strike",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 12
+          },
+          "damageTypes": [
+            "piercing"
+          ]
+        }
       ]
     },
     {
@@ -935,6 +2759,45 @@
         "equipment.group.weapon.polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.constant-vigilance",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.skewer",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 7,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing",
+            "bludgeoning"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -946,6 +2809,44 @@
         "equipment.group.weapon.family.sap",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 3,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -2,
+      "weight": 0.5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -957,6 +2858,41 @@
         "equipment.group.weapon.family.sap",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -969,6 +2905,37 @@
         "equipment.group.weapon.flexible",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -980,6 +2947,37 @@
         "equipment.group.weapon.family.sickle",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -991,6 +2989,47 @@
         "equipment.group.weapon.family.sickle",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 2,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.flurry",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1002,6 +3041,37 @@
         "equipment.group.weapon.family.sickle",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -1014,6 +3084,60 @@
         "equipment.group.weapon.flexible",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flexible-weaponry",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.pull",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.wrap",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "operationRequirements": [
+        {
+          "mode": "combined",
+          "minimumHands": 2,
+          "status": "configuration-integration-pending"
+        }
+      ],
+      "attackProfiles": [
+        {
+          "id": "sickle",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        },
+        {
+          "id": "weight",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -1024,6 +3148,55 @@
       "groupIds": [
         "equipment.group.weapon.family.sling",
         "equipment.group.weapon.simple"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -2,
+      "weight": 0.25,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.sling-bullet",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -1034,6 +3207,68 @@
       "groupIds": [
         "equipment.group.weapon.family.sling",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flexible-weaponry",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.sling-bullet",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        },
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "rangeFeet": {
+            "normal": 80,
+            "maximum": 320
+          },
+          "minimumHands": 2
+        }
       ]
     },
     {
@@ -1047,6 +3282,68 @@
         "equipment.group.weapon.family.spear",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flexible-weaponry",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.pole-vaulter",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.sling-bullet",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "integrated",
+          "minimumHands": 2
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ]
+        },
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "rangeFeet": {
+            "normal": 60,
+            "maximum": 240
+          },
+          "minimumHands": 2
+        }
       ]
     },
     {
@@ -1059,6 +3356,63 @@
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.skewer",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 8
+          }
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          }
+        }
       ]
     },
     {
@@ -1072,6 +3426,41 @@
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.constant-vigilance",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.fortified-position",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.pike-wall",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -1084,6 +3473,56 @@
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ]
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -1096,6 +3535,42 @@
         "equipment.group.weapon.polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vicious-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.skewer",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "specialProcedureStatus": "pending",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 12
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -1108,6 +3583,41 @@
         "equipment.group.weapon.polearm",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.constant-vigilance",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.pike-wall",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 1,
+      "weight": 18,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "reachExtensionFeet": 10
+        }
       ]
     },
     {
@@ -1121,6 +3631,63 @@
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.skewer",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 10
+          }
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          }
+        }
       ]
     },
     {
@@ -1132,6 +3699,56 @@
         "equipment.group.weapon.family.spear",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.battery-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ]
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 10,
+            "maximum": 30
+          }
+        }
       ]
     },
     {
@@ -1144,6 +3761,57 @@
         "equipment.group.weapon.thrown",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.skewer",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": 0,
+      "weight": 5,
+      "weightUnit": "lb",
+      "specialProcedureStatus": "pending",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ]
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          }
+        }
       ]
     },
     {
@@ -1155,6 +3823,44 @@
         "equipment.group.weapon.family.staff",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.topple",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.sweeping-trip",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        }
+      ],
+      "bulk": 0,
+      "weight": 4,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 8
+          }
+        }
       ]
     },
     {
@@ -1166,6 +3872,40 @@
         "equipment.group.weapon.family.staff",
         "equipment.group.weapon.simple",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 3,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.battery-strike",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -1176,7 +3916,49 @@
       "groupIds": [
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light"
+        "equipment.group.weapon.martial-finesse-or-light",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 3,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.flurry",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1188,6 +3970,48 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "slashing",
+            "piercing"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 10
+          }
+        }
       ]
     },
     {
@@ -1198,7 +4022,43 @@
       "groupIds": [
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light"
+        "equipment.group.weapon.martial-finesse-or-light",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.long-tether",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": 0,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1209,7 +4069,46 @@
       "groupIds": [
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light"
+        "equipment.group.weapon.martial-finesse-or-light",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.flurry",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1221,6 +4120,37 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.whirling-strike",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 2,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -1232,6 +4162,44 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vicious-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 10
+          }
+        }
       ]
     },
     {
@@ -1243,6 +4211,48 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.adaptable"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing",
+            "slashing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1254,6 +4264,37 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.long-tether",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.heavy-cleave",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 12
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -1265,6 +4306,47 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.nimble-duelist",
+          "requiredTrainingLevel": 3,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.flurry",
+          "requiredTrainingLevel": 4,
+          "requiredFactIds": [
+            "equipment.handling.light"
+          ]
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1276,6 +4358,44 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.whirling-strike",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 6,
+      "weightUnit": "lb",
+      "operationRequirements": [
+        {
+          "mode": "combined",
+          "minimumHands": 2,
+          "status": "configuration-integration-pending"
+        }
+      ],
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 2,
+            "sides": 4
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -1287,6 +4407,37 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.heavy-cleave",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -1298,6 +4449,37 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.cleave",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 0,
+      "weight": 2.5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -1309,6 +4491,40 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-parry",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.battery-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.parry"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ]
+        }
       ]
     },
     {
@@ -1320,6 +4536,44 @@
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.flex",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.skewer",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.versatile"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "versatileDice": {
+            "count": 1,
+            "sides": 10
+          }
+        }
       ]
     },
     {
@@ -1330,6 +4584,48 @@
       "groupIds": [
         "equipment.group.weapon.family.thrown-blade",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          },
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1340,6 +4636,48 @@
       "groupIds": [
         "equipment.group.weapon.family.thrown-blade",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -2,
+      "weight": 0.25,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          },
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1351,6 +4689,61 @@
         "equipment.group.weapon.family.thrown-blade",
         "equipment.group.weapon.family.dagger",
         "equipment.group.weapon.simple"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 0.5,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "alternativeAbility": "dexterity"
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 90
+          },
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1361,6 +4754,56 @@
       "groupIds": [
         "equipment.group.weapon.family.thrown-impact",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.quick-draw",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.concussive-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.thrown"
+        }
+      ],
+      "bulk": -1,
+      "weight": 1,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        },
+        {
+          "id": "thrown",
+          "delivery": "thrown",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -1371,7 +4814,47 @@
       "groupIds": [
         "equipment.group.weapon.family.whip",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light"
+        "equipment.group.weapon.martial-finesse-or-light",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.pull",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.long-tether",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.wrap",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": -1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "reachExtensionFeet": 5,
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1383,6 +4866,45 @@
         "equipment.group.weapon.family.whip",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.pull",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.disarming-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.wrap",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.finesse"
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ],
+          "reachExtensionFeet": 5,
+          "alternativeAbility": "dexterity"
+        }
       ]
     },
     {
@@ -1394,6 +4916,41 @@
         "equipment.group.weapon.family.whip",
         "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.long-tether",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hamstring",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.reach"
+        }
+      ],
+      "bulk": 0,
+      "weight": 3,
+      "weightUnit": "lb",
+      "attackProfiles": [
+        {
+          "id": "melee",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "slashing"
+          ],
+          "reachExtensionFeet": 5
+        }
       ]
     },
     {
@@ -1404,6 +4961,55 @@
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.close-quarters-combat",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "action"
+        }
+      },
+      "sound": {
+        "status": "audible-distance-pending"
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 90
+          }
+        }
       ]
     },
     {
@@ -1414,6 +5020,55 @@
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 10,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "action"
+        }
+      },
+      "sound": {
+        "status": "audible-distance-pending"
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 12
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 40,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -1424,6 +5079,59 @@
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.speed-loader",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.close-quarters-combat",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "object-interaction"
+        }
+      },
+      "sound": {
+        "status": "audible-distance-pending"
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 40,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -1434,6 +5142,59 @@
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.speed-loader",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hail-of-ammunition",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "object-interaction"
+        }
+      },
+      "sound": {
+        "status": "audible-distance-pending"
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 50,
+            "maximum": 150
+          }
+        }
       ]
     },
     {
@@ -1444,6 +5205,59 @@
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 8,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "object-interaction"
+        }
+      },
+      "sound": {
+        "status": "audible-distance-pending"
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 2,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 100,
+            "maximum": 400
+          }
+        }
       ]
     },
     {
@@ -1454,6 +5268,59 @@
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.speed-loader",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hail-of-ammunition",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 9,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "object-interaction"
+        }
+      },
+      "sound": {
+        "status": "audible-distance-pending"
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 2,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 80,
+            "maximum": 320
+          }
+        }
       ]
     },
     {
@@ -1464,6 +5331,59 @@
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.close-quarters-combat",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 8,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "object-interaction"
+        }
+      },
+      "sound": {
+        "status": "audible-distance-pending"
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 2,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 30,
+            "maximum": 90
+          }
+        }
       ]
     },
     {
@@ -1474,6 +5394,53 @@
       "groupIds": [
         "equipment.group.weapon.family.energy-weapon",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.speed-loader",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "object-interaction"
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "fire"
+          ],
+          "rangeFeet": {
+            "normal": 40,
+            "maximum": 120
+          }
+        }
       ]
     },
     {
@@ -1484,6 +5451,53 @@
       "groupIds": [
         "equipment.group.weapon.family.energy-weapon",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.distant-striker",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.deadeye",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.piercing-shot",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 8,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "object-interaction"
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 2,
+            "sides": 6
+          },
+          "damageTypes": [
+            "fire"
+          ],
+          "rangeFeet": {
+            "normal": 100,
+            "maximum": 400
+          }
+        }
       ]
     },
     {
@@ -1494,6 +5508,53 @@
       "groupIds": [
         "equipment.group.weapon.family.energy-weapon",
         "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.focused-strike",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.weak-spot",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.vicious-strike",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 1,
+      "weight": 12,
+      "weightUnit": "lb",
+      "ammunition": {
+        "status": "setting-specific-capacity-and-resource-pending",
+        "replenishment": {
+          "cost": "extended"
+        }
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 2,
+            "sides": 8
+          },
+          "damageTypes": [
+            "force"
+          ],
+          "rangeFeet": {
+            "normal": 120,
+            "maximum": 480
+          }
+        }
       ]
     },
     {
@@ -1503,6 +5564,41 @@
       "equipmentCategory": "shield",
       "groupIds": [
         "equipment.group.shield.all"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.redirect-strike",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.interception",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": -1,
+      "weight": 3,
+      "weightUnit": "lb",
+      "shieldStatistics": {
+        "acBonus": 1,
+        "speedAdjustmentFeet": 0
+      },
+      "attackProfiles": [
+        {
+          "id": "bash",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -1512,6 +5608,41 @@
       "equipmentCategory": "shield",
       "groupIds": [
         "equipment.group.shield.all"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.sap",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.interception",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shield-slam",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 0,
+      "weight": 6,
+      "weightUnit": "lb",
+      "shieldStatistics": {
+        "acBonus": 2,
+        "speedAdjustmentFeet": 0
+      },
+      "attackProfiles": [
+        {
+          "id": "bash",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 4
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -1521,6 +5652,41 @@
       "equipmentCategory": "shield",
       "groupIds": [
         "equipment.group.shield.all"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.bulwark",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.push",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shield-slam",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 10,
+      "weightUnit": "lb",
+      "shieldStatistics": {
+        "acBonus": 3,
+        "speedAdjustmentFeet": -5
+      },
+      "attackProfiles": [
+        {
+          "id": "bash",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {
@@ -1530,6 +5696,41 @@
       "equipmentCategory": "shield",
       "groupIds": [
         "equipment.group.shield.all"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.bulwark",
+          "requiredTrainingLevel": 2
+        },
+        {
+          "traitId": "trait.equipment.interception",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.shield-wall",
+          "requiredTrainingLevel": 4
+        }
+      ],
+      "bulk": 1,
+      "weight": 20,
+      "weightUnit": "lb",
+      "shieldStatistics": {
+        "acBonus": 4,
+        "speedAdjustmentFeet": -10
+      },
+      "attackProfiles": [
+        {
+          "id": "bash",
+          "delivery": "melee",
+          "governingAbility": "strength",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "bludgeoning"
+          ]
+        }
       ]
     },
     {

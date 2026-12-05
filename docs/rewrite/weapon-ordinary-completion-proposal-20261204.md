@@ -1,6 +1,6 @@
-# Ordinary equipment completion proposal
+# Approved ordinary equipment completion
 
-Status: proposals for owner review. The ordinary weapon catalog, initial shield mechanics, shared mastery traits and individual progression assignments have prior approval. Do not silently change those decisions or treat new proposals as executable.
+Status: owner-approved initial ordinary equipment calibration, December 4, 2026. The ordinary weapon catalog, initial shield mechanics, shared mastery traits and individual progression assignments have prior approval. Do not silently change those decisions or treat new proposals as executable.
 
 ## Classifications
 
@@ -16,13 +16,13 @@ Retain ordinary shield AC, occupied hands/arms and Speed adjustment. No Block un
 
 ## Ranged balance and operations
 
-Explicit revisions proposed for crossbow damage: Hand Crossbow 1d8, Light Crossbow 1d10, Heavy Crossbow 1d12; retain approved range, Bulk and Object Interaction replenishment. These replace previously approved dice only if separately approved. One-die-step boost does not eliminate sustained Extra Attack disparity, and Hand Crossbow remains one-hand-capable when Light. Mastery Speed Loader adds a reload opportunity rather than unlimited attacks. Yumi proposed range 100/400 rather than 150/600 to trade reach for higher die; still needs encounter-range, Weight and price playtesting. Do not change existing approved values until review.
+Explicit revisions proposed for crossbow damage: Hand Crossbow 1d8, Light Crossbow 1d10, Heavy Crossbow 1d12; retain approved range, Bulk and Object Interaction replenishment. These replace the earlier calibration. One-die-step boost does not eliminate sustained Extra Attack disparity, and Hand Crossbow remains one-hand-capable when Light. Mastery Speed Loader adds a reload opportunity rather than unlimited attacks. Yumi proposed range 100/400 rather than 150/600 to trade reach for higher die; still needs encounter-range, Weight and price playtesting. These values are approved initial playtest calibration.
 
 Integrated ammunition operation for bows, slings and blowguns consumes one compatible unit per attack; no persistent loaded count needed for directly supplied ammunition. Bow/slings require two hands for integrated projectile preparation, blowgun uses one free manipulation hand only where construction permits and one operating configuration; verify actual hands before attack. Crossbows retain capacity one, standard Object Interaction replenishes one, two hands required; Hand Crossbow's one-hand firing does not grant one-hand reloading without appropriate exception. Remaining fictional technological weapon ammunition capacity, quantity and sound need separate setting authoring; do not infer real-world operating specifications. All consumption uses exact inventory/occurrence identity and shared activity settlement. No generic reload grant from a weapon family label.
 
 ## Missing Weight calibration
 
-All values below are proposed fictional inventory balance weights in pounds, not historical specifications. Bulk is unchanged. Existing 37 weapon and one shield Weight facts remain as-is for the first pass; do not rederive Bulk or damage from Weight.
+All values below are approved fictional inventory balance weights in pounds, not historical specifications. Bulk is unchanged. Existing 37 weapon and one shield Weight facts remain as-is for the first pass; do not rederive Bulk or damage from Weight.
 
 | Equipment | Proposed Weight (lb.) |
 | --- | ---: |
@@ -92,10 +92,10 @@ All values below are proposed fictional inventory balance weights in pounds, not
 
 Validation: 60 missing weapon and three missing shield weights, every missing identity covered exactly once. These are authoring estimates; price, material variants and later source reconciliation remain open.
 
-## Parallel defense conflict — explicit reconciliation required
+## Parallel defense reconciliation
 
-General Combat branch b01f02384ccc47d714dda346026967d96fd9ae54 contains combat-reactive-defense-proposal-20261204.md, explicitly a proposal. It proposes opposed attack-roll Parry instead of this workstream's approved +2 AC (Quick Parry +4); Block magnitude 1d6+PM rather than this workstream's approved 1d6+shield AC; and Interpose as retargeting before attack while Interception is ally mitigation after hit. This workstream's approved Interpose is mechanically the latter. Recommend shared canonical Interception name for ally mitigation (with shield mastery as access grant), reserving Interpose for target replacement if approved; retain one shared operation with source-specific magnitude rather than duplicate Block engines. Exact Parry procedure and shield Block magnitude require owner reconciliation. Do not override either branch or silently rename approved content. Other general procedures and triggers remain General Combat scope. General Combat ordinary equipment handling already supports shared action settlement and verifies equipment ownership; no separate reload/action engine.
+The earlier conflicting proposal is withdrawn by General Combat at d3aa21393f981d2b71395e0748a8a75c44af1ab0. Its shared defensive response integration preserves +2/+4 Parry, d6/d10 + shield AC Block, and ally mitigation without retargeting. Owner approved naming the latter shield trait Interception; it is the same effect previously called Interpose. Generic target-redirection and broader defensive grants are not approved. The generic response operation needs no second implementation. Coordinate the content naming with General Combat documentation during integration.
 
 ## Outstanding integration
 
-Exact equipment variants/weights and cost balance; Harpoon tether; mounted Lance; mode transitions including Kusarigama/Hoopak/Staff Sling; final ranged penalties; technological setting-specific ammunition; shared defense reconciliation; shield attack adapter; object durability, equipment-mediated Grapple, critical/mitigation, multi-target and other trait adapters. This is a design increment, not runtime or test implementation. No files in parallel General Combat changed. No merge to main.
+Exact equipment variants/weights and cost balance; Harpoon tether; mounted Lance; mode transitions including Kusarigama/Hoopak/Staff Sling; final ranged penalties; technological setting-specific ammunition; shared defense reconciliation; shield attack adapter; object durability, equipment-mediated Grapple, critical/mitigation, multi-target and other trait adapters. Approved content is being authored natively; runtime remains pending. No files in parallel General Combat changed. No merge to main.

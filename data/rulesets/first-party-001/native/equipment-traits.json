@@ -1,0 +1,482 @@
+[
+  {
+    "id": "trait.equipment.quick-draw",
+    "name": "Quick Draw",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Once per own-turn refresh interval, draw accessible eligible weapon without spending ordinary Object Interaction, retaining timing and physical eligibility.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.cleave",
+    "name": "Cleave",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "After hitting target, additional eligible attack against different target within weapon reach and 5 ft of original target; omit positive ability damage modifier, retain penalties and resource/configuration restrictions.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.hamstring",
+    "name": "Hamstring",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack. Ordinary damage; damaging hit halves target Speed until wielder's next turn start. No multiplicative stacking with itself.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.flex",
+    "name": "Flex",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "When one hand is sufficient, one-handed use receives authored ordinary Versatile benefit; does not grant an extra free hand or override inherent two-handed requirements.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.heavy-cleave",
+    "name": "Heavy Cleave",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "On eligible melee attack reducing original target to zero through ordinary HP damage, optionally transfer excess damage to one distinct adjacent eligible target within actual reach. Require separate verified attack roll against recipient and normal target mitigation. Use original resolved excess HP damage as incoming cap; no new base/rider dice, critical escalation or recursive transfer. Reuse existing excess damage fact and do not turn reduce-to-zero critical consequence into damage.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.push",
+    "name": "Push",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "After damaging hit, reuse ordinary displacement contest and size restrictions to move target up to 5 ft away.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.shockwave",
+    "name": "Shockwave",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Action. Physical weapon sweep/displacement, not magical area damage; up to three distinct reachable creatures, ordinary displacement contest per verified contact, up to 10 ft away on success, no weapon damage.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.constant-vigilance",
+    "name": "Constant Vigilance",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Authorized Reaction for one eligible melee attack when creature enters reach via its movement; use shared reaction/Disengage procedure, no automatic halt.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.whirling-strike",
+    "name": "Whirling Strike",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Action. One melee attack per distinct target, up to three targets within reach.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.disarming-strike",
+    "name": "Disarming Strike",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Optional foundational-style rider after damaging hit, reuse ordinary opposed Disarm against one actual eligible held item, without another paid attack; exact initiator roll evidence from existing attack receipt, no automatic success.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.slow",
+    "name": "Slow",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Damaging hit reduces target Speed by 10 ft, floor zero, until wielder's next turn starts; strongest applicable Slow rather than additive occurrences.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.long-tether",
+    "name": "Long Tether",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Extend one selected eligible attack or maneuver's reach by 5 ft, declared before resolving eligibility; no persistent threatening reach.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.topple",
+    "name": "Topple",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "After damaging hit, reuse ordinary Trip contest and size restrictions to apply Prone.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.sweeping-trip",
+    "name": "Sweeping Trip",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Action. Up to three eligible distinct targets within weapon reach; ordinary Trip contact and opposed check for each, no inherent damage.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.weak-spot",
+    "name": "Weak Spot",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Optional hit rider, ignore up to 3 points of applicable flat DR on the triggering attack. Declare after hit but before mitigation; damage immunity and percent modifiers remain. Requires a valid hit and damage profile, not prior final HP loss.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.reeling-blow",
+    "name": "Reeling Blow",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack. Ordinary damage; damaging hit prevents Reactions until wielder's next turn starts. Not Dazed or Stunned.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.focused-strike",
+    "name": "Focused Strike",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Bonus Action; Advantage on next eligible attack with the weapon before current turn ends.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.distant-striker",
+    "name": "Distant Striker",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Increase normal ranged distance by 50%, capped at authored maximum range; maximum range unchanged.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.vex",
+    "name": "Vex",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Damaging hit gives Advantage on wielder's next eligible attack against same target, expires at end of wielder's next turn.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.deadeye",
+    "name": "Deadeye",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Once per own-turn refresh interval, declare one eligible attack at critical range 19–20 before rolling. Does not reduce a better existing threshold or cumulatively stack duplicate grants. Other critical-range feature composition remains with shared critical system.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.hail-of-ammunition",
+    "name": "Hail of Ammunition",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Action. Up to three projectile attacks against distinct targets within normal range, spend actual ammunition for each.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.piercing-shot",
+    "name": "Piercing Shot",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack. Up to two aligned targets within normal range, separate attack rolls; second omits positive ability damage modifier and retains penalties. Must verify actual unobstructed delivery geometry and capability; no implicit penetration of barriers. Proposed fictional special technique uses one projectile with two target receipts.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.sap",
+    "name": "Sap",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Damaging hit gives Disadvantage on target's next attack, expires at wielder's next turn start.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.quick-parry",
+    "name": "Quick Parry",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Improves existing Parry +2 to +4 against one eligible attack, same Reaction and timing.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.concussive-blow",
+    "name": "Concussive Blow",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "On damaging bludgeoning hit, optional rider imposing Disadvantage on next Strength or Dexterity ability check before wielder's next start. Does not apply to saves or all attacks; reuse verified scoped roll-mode effect.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.shattered-steel",
+    "name": "Shattered Steel",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "During eligible Sunder, increase base weapon damage dice by one ordinary base die of the same size. Object-specific resolution/durability remains pending. Apply approved Impact and mitigation once; do not auto-destroy object.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.speed-loader",
+    "name": "Speed Loader",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Once per own-turn refresh interval, integrate an otherwise Object Interaction-cost reload into an eligible attack; retain ammunition, quantity, hand and timing restrictions.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.close-quarters-combat",
+    "name": "Close-Quarters Combat",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Remove applicable ordinary close-range ranged attack penalty with weapon; depends on final ordinary range penalty.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.steady-loader",
+    "name": "Steady Loader",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Eligible one-handed weapon reload no longer requires a second free hand where construction supports authored exception.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.flurry",
+    "name": "Flurry",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack and spend Bonus Action. Three attacks using eligible currently Light-handling weapon. Second/third omit positive ability damage modifier; retain penalties.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.graze",
+    "name": "Graze",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Ordinary eligible miss deals positive applicable ability modifier as source damage, subject to mitigation; no critical or successful-hit receipt.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.vicious-strike",
+    "name": "Vicious Strike",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "On a qualifying critical hit, add one rolled die of the base weapon die size (e.g. d6 for 2d6), once per attack, as supplemental damage. Do not include in maximized/escalated base dice. Complete supplemental critical settlement depends on shared damage procedure. No triple-critical damage inferred.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.nimble-duelist",
+    "name": "Nimble Duelist",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "While using eligible relatively Light weapon and no shield, +1 dodge AC during Partial Defense. Existing posture restrictions and suppression apply.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.skewer",
+    "name": "Skewer",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack. Ordinary piercing damage; damaging hit permits ordinary grapple contest to establish a scoped weapon-mediated hold.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.flexible-weaponry",
+    "name": "Flexible Weaponry",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Once per own-turn refresh interval, integrate an otherwise interaction-cost change between eligible configurations into an attack. Do not introduce a cost for otherwise free changes.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.pull",
+    "name": "Pull",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Qualifying flexible weapon damaging hit, reuse displacement contest and size restrictions, pull target up to 5 ft toward wielder.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.wrap",
+    "name": "Wrap",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack with ordinary Grapple contact and contest, using an eligible flexible weapon and applicable weapon reach. Establish weapon-mediated hold on success.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.pole-vaulter",
+    "name": "Pole Vaulter",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Eligible pole weapon extends ordinary jump distance by 5 ft; existing movement expenditure, clearance, and jump prerequisites remain.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.fortified-position",
+    "name": "Fortified Position",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "While in existing Brace posture with eligible weapon, +2 applicable AC against melee attacks.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.pike-wall",
+    "name": "Pike Wall",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "While braced adjacent to another similarly braced eligible polearm wielder, successful authorized movement-entry Reaction attack permits ordinary displacement contest; win stops target's voluntary movement for rest of that turn, no forced displacement or additional Reaction.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.battery-strike",
+    "name": "Battery Strike",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack and spend Bonus Action. Two attacks against same eligible target; if both hit, second also permits ordinary Push contest for up to 5 ft away.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.rapid-reload",
+    "name": "Rapid Reload",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Eligible authored Action-cost reload instead costs Object Interaction, retaining resource and operating requirements.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.redirect-strike",
+    "name": "Redirect Strike",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "When own Block reduces eligible melee weapon damage to zero, use ordinary Reposition contest to move the attacker up to 5 ft if within applicable reach; no additional damage or paid attack.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.interception",
+    "name": "Interception",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Spend Reaction when adjacent ally is hit by eligible physical weapon attack within shield-interposition geometry; use Block reduction for ally rather than self, no automatic transfer of entire attack.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.shield-slam",
+    "name": "Shield Slam",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Replace one attack. Eligible shield attack; damaging hit permits ordinary displacement contest, up to 5 ft away and Prone on success. Depends on approved shield attack profile.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.bulwark",
+    "name": "Bulwark",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Improve ordinary Block from 1d6 to 1d10, plus shield AC bonus; same Reaction.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.shield-wall",
+    "name": "Shield Wall",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "While adjacent to similarly equipped, willing ally with this trait, +1 shield AC against applicable attacks; no stacking per adjacent ally.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.finesse",
+    "name": "Finesse",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Alternative Strength or Dexterity for applicable attack and damage.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.versatile",
+    "name": "Versatile",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Authored benefit for voluntary two-hand grip when one hand suffices. Actual two-handed techniques are distinct.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.reach",
+    "name": "Reach",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Add authored feet to the creature's applicable natural reach; no derivation from wielder size or Bulk.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.thrown",
+    "name": "Thrown",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Authored thrown attack profile.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.ammunition",
+    "name": "Ammunition",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Compatible resource consumed by attack.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.reload",
+    "name": "Reload",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Capacity, replenishment quantity, hands and activity cost.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.adaptable",
+    "name": "Adaptable",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Select allowed damage type before attack; different statistics require distinct profiles.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.attached",
+    "name": "Attached",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Authored attachment, disarm/removal, occupied location and attachment activity; no universal immunity to removal.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.loud",
+    "name": "Loud",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Authored nominal audible distance; detection remains with perception/environment.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.impact",
+    "name": "Impact",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Double applicable object/structure damage before mitigation; not automatically applicable to creatures or Constructs. Execution depends on object damage/durability.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.parry",
+    "name": "Parry",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "Spend Reaction when targeted by melee weapon attack; +2 applicable AC against that attack, before outcome finalized. No extra Reaction allowance.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.block",
+    "name": "Block",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "A proficient shield user spends a Reaction after an eligible physical weapon hit and before damage settlement to reduce grouped applicable physical damage by 1d6 + shield AC bonus. Use the shared defensive-response operation; no target transfer or extra Reaction.",
+    "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.entangling",
+    "name": "Entangling",
+    "kind": "trait",
+    "traitCategory": "equipment-property",
+    "description": "A successful eligible thrown Touch attack applies the existing Entangled condition without damage; suitable anatomy and no more than one size category larger absent exception. The item remains committed until removed. Escape costs an Action using Strength or Escape Artist against 10 + original wielder PM. Remove the exact source occurrence. No automatic Grappled, Restrained or Pinned.",
+    "status": "approved-design; execution-pending"
+  }
+]
