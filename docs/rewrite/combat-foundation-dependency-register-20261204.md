@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Standalone ability/skill check receiving reuses the timed opposed-check roll selection, independently verified ordinary modifiers and exact provisional check receipts. Optional Tumble evidence binds Dexterity-based native skill, exact occupant/read revision and current Reflex, retaining the existing passage check result without authorizing movement. Disarm/Sunder are attack rolls, not physical ability checks. No new training, skill or attempt cost policy. Exact-head CI required.
+
 - Timed movement/Reaction revision `3dcf279`: all three workflows passed (220 host, 2,782 mechanics, 825 Python, Docker). Timed physical contest receiving now composes both actual governing ability checks, independent roll-mode grants and verified selected faces into the existing contest arithmetic, one provisional checkpoint and exact effect-owner read/write set. Genuine tied Trip rolls retain unresolved consequence while consuming next-check effects. No new attempt payment, tie ruling or skill formula. Exact-head CI required.
 
 - Timed ordinary movement and movement Reaction receiving composes existing effect observations, effective Speed, restriction checks, actual verified footprint departure and shared movement/Reaction commitment. Exact effect-owner revision and receipt envelope, existing movement cost and event checkpoints, atomic owner gate. Nonordinary movement/Reaction procedures still require their source-specific receiving paths. No new Dash formula, geometry, owner or gameplay policy. Exact-head CI required.

@@ -64,10 +64,10 @@ internal static class NativeCombatTimedContest
         scope is not null && Id(scope.EffectOwnerId) && revision is >= 0 and < long.MaxValue &&
         scope.Effects is not null && scope.Effects.Count <= 4096;
 
-    private static (string Status, NativeCombatTimedCheckResult? Result, string? Reason) Roll(
+    internal static (string Status, NativeCombatTimedCheckResult? Result, string? Reason) ResolveCheck(
         NativeCatalogSnapshot catalog, string encounter, string receipt,
         NativeCombatTimedActivityScope scope, NativeCombatTimedCheck check,
-        INativeCombatTimedContestAuthority authority)
+        INativeEquipmentTimedUseAuthority authority)
     {
         var timed = NativeEquipmentTimedUse.Plan(new(encounter, receipt, check.ActorId,
             NativeEquipmentTimedUseKind.AbilityCheck, scope.Effects, Ability: check.Ability), authority);
@@ -138,9 +138,9 @@ internal static class NativeCombatTimedContest
         if (!authority.Authorizes(catalog, initiator, opponent, events, initiatorEffectRevision, opponentEffectRevision, r))
             return Fail("unauthorized", "Actual contest, applicable checks and complete effect coverage not verified.");
 
-        var ar = Roll(catalog, events.EncounterId, r.RollReceiptId, r.InitiatorScope, ac, authority);
+        var ar = ResolveCheck(catalog, events.EncounterId, r.RollReceiptId, r.InitiatorScope, ac, authority);
         if (ar.Result is not { } aRoll) return Fail(ar.Status, ar.Reason ?? "Initiator roll unresolved.");
-        var br = Roll(catalog, events.EncounterId, r.RollReceiptId, r.OpponentScope, bc, authority);
+        var br = ResolveCheck(catalog, events.EncounterId, r.RollReceiptId, r.OpponentScope, bc, authority);
         if (br.Result is not { } bRoll) return Fail(br.Status, br.Reason ?? "Opponent roll unresolved.");
         if (a.NaturalFace != aRoll.NaturalFace || b.NaturalFace != bRoll.NaturalFace)
             return Fail("invalid-input", "Contest evidence must retain the exact selected natural faces.");

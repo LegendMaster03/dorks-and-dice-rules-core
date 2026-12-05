@@ -1494,6 +1494,10 @@ public sealed class NativeEquipmentProfileTests
             Directory.CreateDirectory(native);
             File.WriteAllText(Path.Combine(package, "manifest.json"),
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(native, "skills.json"), """
+                {"skills":[{"id":"skill.tumble","name":"Tumble","kind":"skill","defaultAbility":"dexterity"},
+                    {"id":"skill.insight","name":"Insight","kind":"skill","defaultAbility":"wisdom"}]}
+                """);
             File.WriteAllText(Path.Combine(native, "equipment.json"), """
             {
               "equipmentGroups": [
@@ -4942,6 +4946,90 @@ public sealed class NativeEquipmentProfileTests
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowContest: false)));
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowEvent: false)));
         Rejected("owner-transaction-unavailable", Plan(r, new TimedContestAuthority(receive: false)));
+        Assert.Equal(NativeCombatEventPhase.Before, e.Stack[0].Phase);
+    }
+
+    private sealed class TimedAbilityCheckAuthority(bool receive = true, bool allowEvent = true,
+        bool allowCheck = true) : INativeCombatTimedAbilityCheckAuthority
+    {
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allowEvent;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState? b,
+            NativeCombatEventState e, long revision, NativeCombatTimedAbilityCheckRequest r) => allowCheck;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState? b,
+            NativeCombatEventState e, long revision, NativeCombatTimedAbilityCheckRequest r,
+            NativeCombatTimedAbilityCheckPlan p) => receive;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void TimedStandaloneCheckAndTumbleRetainExactRollWithoutNewMovementOrTraining(string policy)
+    {
+        using var f = new Fixture();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var occupant = NativeCombatActivityResolution.Initialize("encounter", "occupant", policy).State!;
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("maneuver", "actor", "tumble", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var concussion = TimedActivityEffect("concussion", "concussive-blow",
+            NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage, "actor", "roll");
+        var sap = TimedActivityEffect("sap", "sap", NativeEquipmentMasteryEffect.NextAttackDisadvantage, "actor", "roll");
+        var scope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "effects", 4, [concussion, sap]);
+        var check = new NativeCombatTimedCheck("actor", "dexterity", 16, 5, []);
+        var r = new NativeCombatTimedAbilityCheckRequest(scope, check, "tumble", "roll", actor.Revision, 6,
+            new("checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "maneuver", EvidenceId: "roll"),
+            SkillId: "skill.tumble", Tumble: new("occupant", occupant.Revision, 2));
+        NativeCombatTimedAbilityCheckPlan Plan(NativeCombatTimedAbilityCheckRequest request,
+            TimedAbilityCheckAuthority? verifier = null, NativeCombatActivityState? target = null, long revision = 4) =>
+            NativeCombatTimedAbilityCheck.Plan(f.Catalog, actor, e, revision, request, verifier ?? new(),
+                request.Tumble is null ? target : target ?? occupant);
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(11, result.Total);
+        Assert.Equal(NativeRollMode.Disadvantage, result.Check!.Mode);
+        Assert.Equal("concussion", Assert.Single(result.Check.Effects.ConsumedOccurrenceIds!));
+        Assert.Equal(new NativeManeuverTumbleCheck("roll", 11, 2), result.Tumble);
+        Assert.False(result.PassageCheck!.Succeeded);
+        Assert.Equal("occupant", result.Envelope!.TargetId);
+        Assert.Equal(new NativeCombatExecutionRevision("activity", "occupant", occupant.Revision, occupant.Revision),
+            result.Envelope.Revisions.Single(x => x.OwnerId == "occupant"));
+        Assert.Equal(new[] { "roll", "checkpoint" }, result.Envelope.NewReceiptIds);
+        var won = Plan(r with { Check = check with { AdvantageGranted = true, SecondDie = null } });
+        Assert.Equal("ready-for-owner-commit", won.Status);
+        Assert.Equal(22, won.Total);
+        Assert.True(won.PassageCheck!.Succeeded);
+        Assert.Equal("concussion", Assert.Single(won.Check!.Effects.ConsumedOccurrenceIds!));
+        var mental = Plan(r with { Tumble = null, SkillId = "skill.insight",
+            Check = new("actor", "wisdom", 10, null, []) });
+        Assert.Equal("ready-for-owner-commit", mental.Status);
+        Assert.Equal(16, mental.Total);
+        Assert.Empty(mental.Check!.Effects.ConsumedOccurrenceIds!);
+        Assert.Null(mental.Tumble);
+        Assert.Null(mental.PassageCheck);
+        var plain = Plan(r with { Tumble = null, SkillId = null, Check = check with { Ability = "strength" } });
+        Assert.Equal("ready-for-owner-commit", plain.Status);
+        Assert.Equal("concussion", Assert.Single(plain.Check!.Effects.ConsumedOccurrenceIds!));
+        void Rejected(string status, NativeCombatTimedAbilityCheckPlan p)
+        {
+            Assert.Equal(status, p.Status);
+            Assert.Null(p.Envelope);
+            Assert.Null(p.Events);
+            Assert.Null(p.Check);
+            Assert.Null(p.Total);
+            Assert.Null(p.Tumble);
+            Assert.Null(p.PassageCheck);
+        }
+        Rejected("invalid-input", Plan(r with { Check = check with { Ability = "strength" } }));
+        Rejected("invalid-input", Plan(r with { SkillId = "skill.not-native" }));
+        Rejected("invalid-input", Plan(r with { VerifiedModifier = int.MaxValue }));
+        Rejected("invalid-input", Plan(r with { Tumble = r.Tumble! with { ActorId = "wrong" } }));
+        Rejected("stale-revision", Plan(r with { Tumble = r.Tumble! with { ExpectedActivityRevision = 7 } }));
+        Rejected("stale-revision", Plan(r, revision: 5));
+        Rejected("unauthorized", Plan(r, new TimedAbilityCheckAuthority(allowCheck: false)));
+        Rejected("unauthorized", Plan(r, new TimedAbilityCheckAuthority(allowEvent: false)));
+        Rejected("owner-transaction-unavailable", Plan(r, new TimedAbilityCheckAuthority(receive: false)));
+        Assert.Equal(0m, actor.MovementSpent);
         Assert.Equal(NativeCombatEventPhase.Before, e.Stack[0].Phase);
     }
 }
