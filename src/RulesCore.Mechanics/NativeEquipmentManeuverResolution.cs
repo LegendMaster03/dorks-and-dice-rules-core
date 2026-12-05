@@ -127,23 +127,14 @@ public static class NativeEquipmentManeuverResolution
         NativeObjectDamageHandoff? damage = null;
         if (disarm)
         {
-            var b = Roll(r.Defense!, r.Grip == NativeHeldItemGrip.TwoHanded, r.Grip == NativeHeldItemGrip.Loose);
-            if (b.Status != "resolved") return Fail(b.Status, "Defending roll unresolved.");
-            defense = b.Total;
-            if (a.Face == 1 || b.Face == 1 || a.Face >= r.Attack.CriticalThreatMinimum ||
-                b.Face >= r.Defense!.CriticalThreatMinimum || attack == defense)
-                return Fail("adjudication-required", "Disarm tie and critical handling remain unresolved.");
-            success = attack > defense;
-            if (success)
-            {
-                if (r.Disposition is not { } disposition || !Enum.IsDefined(disposition) ||
-                    disposition == NativeDisarmDisposition.Take && (!r.AttackerUnarmed || !r.CanTakePossession))
-                    return Fail("invalid-input", "Exact permitted possession disposition required.");
-                possession = new(r.ItemOccurrenceId, r.TargetId,
-                    disposition == NativeDisarmDisposition.Take ? r.ActorId : null, disposition);
-            }
-            else if (r.Disposition is not null)
-                return Fail("invalid-input", "Failed Disarm retains the held item.");
+            var opposed = ResolveDisarmComparison(r.ActorId, r.TargetId, r.ItemOccurrenceId,
+                attack, a.Face!.Value, r.Attack.CriticalThreatMinimum, r.Defense!, r.Grip,
+                r.AttackerUnarmed, r.CanTakePossession, r.Disposition);
+            if (opposed.Status != "resolved" || opposed.Succeeded is not bool won)
+                return opposed;
+            success = won;
+            defense = opposed.DefenseTotal;
+            possession = opposed.Possession;
         }
         else
         {
@@ -176,5 +167,37 @@ public static class NativeEquipmentManeuverResolution
         if (paid.Status != "resolved" || paid.State is not { } next)
             return Fail(paid.Status, paid.Reason ?? "Attack replacement payment rejected.");
         return new("resolved", next, success, attack, defense, possession, damage);
+    }
+
+    // The ordinary replacement and the verified damaging-hit rider share
+    // this comparison. The latter supplies the actual settled attack total
+    // and natural face, not a new roll or a second posture adjustment.
+    internal static NativeEquipmentManeuverPlan ResolveDisarmComparison(string actorId,
+        string targetId, string itemId, int attackTotal, int naturalFace, int threatMinimum,
+        NativeEquipmentManeuverRoll defenseRoll, NativeHeldItemGrip grip, bool unarmed,
+        bool canTake, NativeDisarmDisposition? disposition)
+    {
+        if (!Id(actorId) || !Id(targetId) || actorId == targetId || !Id(itemId) ||
+            naturalFace is < 1 or > 20 || threatMinimum is < 2 or > 20 ||
+            !Enum.IsDefined(grip) || !ValidRoll(defenseRoll))
+            return Fail("invalid-input", "Exact opposed Disarm roll and held item required.");
+        var b = Roll(defenseRoll, grip == NativeHeldItemGrip.TwoHanded, grip == NativeHeldItemGrip.Loose);
+        if (b.Status != "resolved") return Fail(b.Status, "Defending roll unresolved.");
+        if (naturalFace == 1 || b.Face == 1 || naturalFace >= threatMinimum ||
+            b.Face >= defenseRoll.CriticalThreatMinimum || attackTotal == b.Total)
+            return Fail("adjudication-required", "Disarm tie and critical handling remain unresolved.");
+        bool success = attackTotal > b.Total;
+        NativeItemPossessionHandoff? possession = null;
+        if (success)
+        {
+            if (disposition is not { } selected || !Enum.IsDefined(selected) ||
+                selected == NativeDisarmDisposition.Take && (!unarmed || !canTake))
+                return Fail("invalid-input", "Exact permitted possession disposition required.");
+            possession = new(itemId, targetId, selected == NativeDisarmDisposition.Take ? actorId : null, selected);
+        }
+        else if (disposition is not null)
+            return Fail("invalid-input", "Failed Disarm retains the held item.");
+        return new("resolved", Succeeded: success, AttackTotal: attackTotal,
+            DefenseTotal: b.Total, Possession: possession);
     }
 }
