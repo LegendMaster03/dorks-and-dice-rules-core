@@ -952,6 +952,8 @@ public sealed class NativeEquipmentProfileTests
               {"id":"feature.training","name":"Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.weapon.all","minimumLevel":2}]}}
             ]
             """);
+            File.WriteAllText(Path.Combine(native, "conditions.json"),
+                """{"conditions":[{"id":"condition.prone","name":"Prone","kind":"condition","effects":[]}]}""");
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         }
         public NativeEquipmentQualificationRequest Request(params NativeEquipmentQualificationSource[] sources)
@@ -1160,5 +1162,100 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(rejected.Activity);
         Assert.Null(rejected.Damage);
         Assert.Null(rejected.Events);
+    }
+
+    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => allowCondition;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a, NativeForcedDisplacementRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState actor, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> a,
+            NativeEquipmentTechniqueContestRequest r) => true;
+    }
+
+    [Theory]
+    [InlineData("shockwave", false)]
+    [InlineData("sweeping-trip", true)]
+    public void TechniqueContestReceivesExactContactAndConsequenceWithoutAnotherPayment(string name, bool trip)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1, NaturalReachFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        var trait = "trait.equipment." + name;
+        var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5)], []);
+        var e = new NativeCombatEventState("encounter", 1, [new(
+            new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var paid = engine.PlanTechniqueCommitment(actor, e, trained, item, source,
+            new(trait, ctx, actor.Revision, new("commit", 1, "encounter", NativeCombatEventOperation.Provisional,
+                "declaration", EvidenceId: "paid"), ["child"]), pay);
+        Assert.Equal("resolved", paid.Status);
+        actor = paid.Activity!;
+        e = NativeCombatEventResolution.Plan(paid.Events!, new("open", paid.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "child", new("child", "actor", trait,
+                NativeCombatEventKind.Activity, "contact", ParentId: "declaration",
+                Timing: NativeCombatEventPhase.During)), pay).State!;
+        var g = new NativeGrappleState("encounter", 0, []);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []);
+        var checkpoint = new NativeCombatEventCommand("complete", e.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "child", EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed);
+        var contest = new NativePhysicalContestRequest("encounter", "contest", trait,
+            trip ? NativePhysicalContestKind.Trip : NativePhysicalContestKind.Shove,
+            new("actor", "size.medium", 18, 0, 0, 0), new("target", "size.medium", 8, 0, 0, 0));
+        var d = new NativeForcedDisplacementRequest("encounter", "child", "actor", trait, "target", "path",
+            10, 7, true, 0, 0, [], checkpoint);
+        var request = new NativeEquipmentTechniqueContestRequest(paid, paid.Children![0], [],
+            [paid.Technique!.Use!], actor.Revision, paid.Technique.Source! with { DistanceFeet = 5 },
+            checkpoint, "size.medium", "size.medium", new("touch", true), contest, 0, 0,
+            ConditionEventId: trip ? "prone" : null, Displacement: trip ? null : d);
+        var result = engine.PlanTechniqueContest(actor, e, trained, item, g, s, [], request, new TechniqueContestAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Succeeded);
+        Assert.False(result.Activity!.PrimaryActionAvailable);
+        Assert.True(result.Activity.Budget.BonusActionAvailable);
+        Assert.Empty(result.Activity.AttackSequences);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(paid.Children[0], result.ConsumedChild);
+        if (trip)
+            Assert.Contains(new NativeConditionOccurrence("target", "condition.prone", "child"),
+                result.Conditions!.Snapshot!.Roots);
+        else Assert.Equal(7m, result.Position!.Distance);
+        var miss = request with { Contact = new("touch", false), Contest = null,
+            Displacement = null, ConditionEventId = null };
+        result = engine.PlanTechniqueContest(actor, e, trained, item, g, s, [], miss, new TechniqueContestAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Position);
+        Assert.Null(result.Conditions);
+        Assert.Equal("invalid-input", engine.PlanTechniqueContest(actor, e, trained, item, g, s, [],
+            request with { Contest = null }, new TechniqueContestAuthority()).Status);
+        Assert.Equal("invalid-child-order", engine.PlanTechniqueContest(actor, e, trained, item, g, s, [],
+            request with { SettledChildEventIds = ["child"] }, new TechniqueContestAuthority()).Status);
+        if (trip)
+        {
+            var denied = engine.PlanTechniqueContest(actor, e, trained, item, g, s, [], request,
+                new TechniqueContestAuthority(false));
+            Assert.Equal("unauthorized", denied.Status);
+            Assert.Null(denied.Activity);
+            Assert.Null(denied.ConsumedChild);
+        }
+        else
+            Assert.Equal("invalid-input", engine.PlanTechniqueContest(actor, e, trained, item, g, s, [],
+                request with { Displacement = d with { RequestedDistance = 15 } },
+                new TechniqueContestAuthority()).Status);
     }
 }

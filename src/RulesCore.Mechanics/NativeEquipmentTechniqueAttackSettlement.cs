@@ -49,62 +49,23 @@ public sealed partial class NativeEquipmentQualifications
         ArgumentNullException.ThrowIfNull(authority);
         NativeEquipmentTechniqueAttackPlan Fail(string status, string reason) => new(status, Reason: reason);
         var r = request;
-        if (!NativeCombatActivityResolution.Valid(activity) || !NativeHealthResolution.Valid(health) ||
-            !NativeMagicalPersistence.Valid(magic) ||
-            r.Commitment is not { Status: "resolved", Technique: { Status: "staged", Use: { } activation,
-                Source: { } declared, Steps: { } steps }, Children: { } children } ||
-            r.Child is not { } child || r.Source is not { } source || r.Attack is not { } attack ||
-            r.Resolution is not { } checkpoint || children.Count != steps.Count ||
-            children.Count is < 1 or > 3 || child.StepIndex < 0 || child.StepIndex >= children.Count ||
-            children.Any(x => x is null || !ValidId(x.ChildEventId)) ||
-            children.Select(x => x.ChildEventId).Distinct(StringComparer.Ordinal).Count() != children.Count ||
-            children[child.StepIndex] != child || steps[child.StepIndex] != child.Step ||
-            child.Step is null || child.ParentOperationId != activation.OperationId ||
-            child.DeclarationEventId != activation.EventId || child.TraitId != activation.TraitId ||
-            child.ActorId != activation.ActorId || child.ActorId != activity.ActorId ||
-            child.HoldingId != activation.HoldingId || child.HoldingRevision != activation.HoldingRevision ||
-            child.HoldingId != item.HoldingId || child.HoldingRevision != item.Revision ||
-            child.Step.ProfileId != activation.ProfileId || child.Step.ProfileId != declared.ProfileId ||
-            r.CommittedUses is null || !r.CommittedUses.Contains(activation) ||
-            r.SettledChildEventIds is null ||
-            activity.EncounterId != events.EncounterId || attack.EncounterId != events.EncounterId ||
+        var validation = ValidateTechniqueChild(activity, events, projection, item, r.Commitment,
+            r.Child, r.SettledChildEventIds, r.CommittedUses, r.ExpectedActivityRevision, r.Source, r.Resolution);
+        if (validation.Status != "resolved" || validation.Profile is not { } profile)
+            return Fail(validation.Status, validation.Reason ?? "Constituent validation rejected.");
+        var child = r.Child;
+        var checkpoint = r.Resolution;
+        var children = r.Commitment.Children!;
+        if (!NativeHealthResolution.Valid(health) || !NativeMagicalPersistence.Valid(magic) ||
+            r.Attack is not { } attack || attack.EncounterId != events.EncounterId ||
             attack.EventId != child.ChildEventId || attack.AttackerId != child.ActorId ||
             attack.DefenderId != child.Step.TargetId || attack.SourceId != child.TraitId ||
             attack.Training is not { Kind: NativeCombatAttackSourceKind.Weapon } ||
-            attack.OffensiveGrant is not null || attack.AttackerPosture != activity.DefensePosture ||
-            checkpoint.EncounterId != events.EncounterId || checkpoint.ActivityId != child.ChildEventId ||
-            checkpoint.Operation != NativeCombatEventOperation.Resolve ||
-            checkpoint.Outcome != NativeCombatEventOutcome.Completed ||
-            !ValidId(checkpoint.CommandId) || checkpoint.CommandId == child.DeclarationEventId ||
-            children.Any(x => x.ChildEventId == checkpoint.CommandId))
-            return Fail("invalid-input", "Exact committed technique, child, holding and completion checkpoint required.");
-        if (!r.SettledChildEventIds.SequenceEqual(children.Take(child.StepIndex).Select(x => x.ChildEventId),
-            StringComparer.Ordinal))
-            return Fail("invalid-child-order", "Every earlier constituent must be settled exactly once; this child must be unconsumed.");
-        if (activity.Revision != r.ExpectedActivityRevision || checkpoint.ExpectedRevision != events.Revision)
-            return Fail("stale-revision", "Activity or event state changed.");
-        if (events.Stack is not { Count: >= 2 } ||
-            events.Stack[^2] is not { Phase: NativeCombatEventPhase.During } parent ||
-            parent.Opening.ActivityId != child.DeclarationEventId ||
-            parent.Opening.ActorId != child.ActorId || parent.Opening.SourceId != child.TraitId ||
-            events.Stack[^1] is not { } frame || frame.Opening.ActivityId != child.ChildEventId ||
-            frame.Opening.ActorId != child.ActorId || frame.Opening.SourceId != child.TraitId ||
-            frame.Opening.ParentId != child.DeclarationEventId ||
-            frame.Opening.Kind != NativeCombatEventKind.Activity || frame.Phase == NativeCombatEventPhase.After)
-            return Fail("invalid-timing", "The exact unresolved constituent of the paid declaration must be current.");
-        if (frame.NeedsReevaluation || parent.NeedsReevaluation)
-            return Fail("reevaluation-required", "Reevaluate the interrupted technique or attack first.");
+            attack.OffensiveGrant is not null || attack.AttackerPosture != activity.DefensePosture)
+            return Fail("invalid-input", "Exact constituent attack and current health and magic required.");
         if (child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
             child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null)
             return Fail("adjudication-required", "Use the specialized contest, projectile or excess-damage receiver.");
-        if (source.EquipmentTypeId != declared.EquipmentTypeId || source.ProfileId != declared.ProfileId ||
-            source.Ability != declared.Ability || source.DamageType != declared.DamageType ||
-            source.HandsUsed != declared.HandsUsed || source.OperatingMode != declared.OperatingMode ||
-            source.DistanceFeet is null || source.DistanceFeet < 0)
-            return Fail("invalid-input", "Use the declared profile, grip, ability and damage choice with current distance.");
-        var current = ResolveVerifiedItemAttackProfile(projection, item, source);
-        if (current.Status != "resolved" || current.Profile is not { } profile)
-            return Fail(current.Status, "Current attack profile is unavailable.");
         if (profile.Delivery != "melee" || profile.EffectTraitId is not null || profile.Ammunition is not null ||
             profile.DamageType is null || attack.AttackKind != "melee" ||
             (profile.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
