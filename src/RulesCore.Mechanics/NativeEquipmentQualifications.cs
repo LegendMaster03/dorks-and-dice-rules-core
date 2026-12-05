@@ -9,7 +9,7 @@ namespace RulesCore.Mechanics;
 /// evidence of ownership, Class entry, selected options, or prerequisites.
 /// </summary>
 public sealed record NativeEquipmentQualificationSource(
-    string SourceId, string OccurrenceId, string GrantMode = "standard");
+    string SourceId, string OccurrenceId, string GrantMode = "standard", int? ClassLevel = null);
 
 /// <summary>
 /// A snapshot-pinned request over caller-authorized source occurrences.
@@ -68,7 +68,7 @@ public sealed record NativeEquipmentCoverage(
 /// </summary>
 public sealed partial class NativeEquipmentQualifications
 {
-    // One immutable native snapshot serves both proficiency and mastery.
+    // One immutable native snapshot serves all equipment training.
     private readonly NativeCatalogSnapshot catalog;
 
     public NativeEquipmentQualifications(NativeCatalogSnapshot catalog) =>
@@ -148,7 +148,7 @@ public sealed partial class NativeEquipmentQualifications
         {
             if (source is null || !ValidId(source.SourceId) ||
                 !ValidChoiceKeyComponent(source.OccurrenceId) ||
-                source.GrantMode is not ("standard" or "multiclass") ||
+                source.GrantMode is not ("standard" or "multiclass") || source.ClassLevel is < 1 ||
                 !seenSources.Add(source.OccurrenceId))
             {
                 issues.Add(new("invalid-equipment-source", "sources",
@@ -170,13 +170,22 @@ public sealed partial class NativeEquipmentQualifications
                 continue;
             }
 
-            // Both native source shapes are supported for migration, but having
+            if (entity.Category == "classFeature" &&
+                (Number(definition, "classLevel") is not int unlocked ||
+                 source.ClassLevel is not int level || level < unlocked))
+            {
+                issues.Add(new("unearned-equipment-training-feature", source.SourceId,
+                    "The verified parent-Class level must meet the feature level."));
+                continue;
+            }
+
+            // Both native source shapes are supported, but having
             // both on one source is ambiguous. Never silently prefer either one.
-            var hasRoot = definition.TryGetProperty("equipmentProficiencyGrants",
+            var hasRoot = definition.TryGetProperty("equipmentTrainingGrants",
                 out var rootGrants);
             JsonElement nestedGrants = default;
             var hasNested = TryObject(definition, "definition", out var nested) &&
-                nested.TryGetProperty("equipmentProficiencyGrants", out nestedGrants);
+                nested.TryGetProperty("equipmentTrainingGrants", out nestedGrants);
             if (hasRoot && hasNested)
             {
                 issues.Add(new("ambiguous-equipment-grants", source.SourceId,
@@ -201,7 +210,7 @@ public sealed partial class NativeEquipmentQualifications
                 if (!hasRoot && !hasNested)
                 {
                     issues.Add(new("equipment-grants-not-reconciled", source.SourceId,
-                        "The source has no executable equipment proficiency grants."));
+                        "The source has no executable equipment training grants."));
                     continue;
                 }
                 grants = hasRoot ? rootGrants : nestedGrants;
@@ -300,18 +309,22 @@ public sealed partial class NativeEquipmentQualifications
             {
                 if (choice.ValueKind != JsonValueKind.Object ||
                     choice.EnumerateObject().Any(field => field.Name is not
-                        ("id" or "count" or "fromCategory" or "selectionKind" or "fromGroupIds" or "fromTypeIds" or "minimumLevel" or "advancement")))
+                        ("id" or "count" or "countByClassLevel" or "fromCategory" or "selectionKind" or "fromGroupIds" or "fromTypeIds" or "minimumLevel" or "advancement")))
                 {
                     issues.Add(new("unsupported-equipment-choice", source.SourceId,
                         "Conditional and unrecognized equipment choices are not executable."));
                     continue;
                 }
                 var id = Text(choice, "id");
-                var count = Number(choice, "count");
+                var hasCount = choice.TryGetProperty("count", out _);
+                var hasProgression = choice.TryGetProperty("countByClassLevel", out var progression);
+                var count = hasCount ? Number(choice, "count") :
+                    hasProgression && entity.Category == "classFeature"
+                        ? CountForClassLevel(progression, source.ClassLevel) : null;
                 var category = Text(choice, "fromCategory");
                 var selectionKind = Text(choice, "selectionKind") ?? "equipment-type";
                 if (!ValidChoiceKeyComponent(id) || !ids.Add(id!) ||
-                    count is null or < 1 or > 32 || !Categories.Contains(category ?? "") ||
+                    hasCount == hasProgression || count is null or < 1 or > 32 || !Categories.Contains(category ?? "") ||
                     selectionKind is not ("equipment-type" or "equipment-group"))
                 {
                     issues.Add(new("invalid-equipment-choice", source.SourceId,
@@ -553,7 +566,7 @@ public sealed partial class NativeEquipmentQualifications
     {
         result = default;
         var blocks = new List<JsonElement>();
-        if (definition.TryGetProperty("equipmentProficiencyGrants", out var root))
+        if (definition.TryGetProperty("equipmentTrainingGrants", out var root))
             blocks.Add(root);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var branch in branches)
@@ -568,7 +581,7 @@ public sealed partial class NativeEquipmentQualifications
             var selected = options.EnumerateArray().Where(x =>
                 Text(x, "id") == branch.OptionId).ToArray();
             if (selected.Length != 1 ||
-                !TryObject(selected[0], "equipmentProficiencyGrants", out var block))
+                !TryObject(selected[0], "equipmentTrainingGrants", out var block))
                 return false;
             blocks.Add(block);
         }
@@ -654,4 +667,25 @@ public sealed partial class NativeEquipmentQualifications
         obj.ValueKind == JsonValueKind.Object &&
         obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
         value.TryGetInt32(out var number) ? number : null;
+
+    private static int? CountForClassLevel(JsonElement progression, int? classLevel)
+    {
+        if (classLevel is null || progression.ValueKind != JsonValueKind.Array ||
+            progression.GetArrayLength() is < 1 or > 100)
+            return null;
+        var lastLevel = 0;
+        int? count = null;
+        foreach (var step in progression.EnumerateArray())
+        {
+            if (step.ValueKind != JsonValueKind.Array || step.GetArrayLength() != 2 ||
+                step[0].ValueKind != JsonValueKind.Number ||
+                !step[0].TryGetInt32(out var level) || level <= lastLevel ||
+                step[1].ValueKind != JsonValueKind.Number ||
+                !step[1].TryGetInt32(out var size) || size is < 1 or > 32)
+                return null;
+            lastLevel = level;
+            if (classLevel >= level) count = size;
+        }
+        return count;
+    }
 }

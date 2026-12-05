@@ -1,6 +1,6 @@
 # Generic equipment trait inheritance
 
-Status: owner-approved direction; generic pure resolver implemented in this increment. Equipment group/type/item adapter implemented; canonical trait catalog binding implemented; numerical level reduction implemented; unified source intake, handling fact authority and consumer integration remain pending.
+Status: owner-approved direction; generic pure resolver implemented in this increment. Equipment group/type/item adapter implemented; canonical trait catalog binding implemented; unified numerical training implemented; handling fact authority and consumer integration remain pending.
 
 ## Authoring
 
@@ -36,4 +36,4 @@ Owner clarification: the entire system is in development; there is no requiremen
 
 ## Open integration
 
-The trusted equipment adapter now projects direct group/type/linked-item grants and shares the ancestor traversal with qualification coverage. Canonical trait definitions are bound to the native snapshot; additional verified property/material sources are inputs. Actual item/handling composition remains pending. The existing authenticated equipment-training coverage endpoint now exposes a derived reference trait view using resolved numerical training, without accepting unverified context facts. Actual item/configuration execution remains outside that reference view. Next consolidate source authoring and choice intake, connect verified material and handling facts. Author actual trait mechanics and unlocks only after those contracts are available. No existing gameplay traits or source grants are changed by this increment.
+The trusted equipment adapter now projects direct group/type/linked-item grants and shares the ancestor traversal with qualification coverage. Canonical trait definitions are bound to the native snapshot; additional verified property/material sources are inputs. Actual item/handling composition remains pending. The existing authenticated equipment-training coverage endpoint now exposes a derived reference trait view using resolved numerical training, without accepting unverified context facts. Actual item/configuration execution remains outside that reference view. Next connect verified material and handling facts. Author actual trait mechanics and unlocks only after those contracts are available. No existing gameplay traits or source grants are changed by this increment.

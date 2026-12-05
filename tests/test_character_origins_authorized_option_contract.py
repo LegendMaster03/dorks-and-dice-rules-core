@@ -68,7 +68,7 @@ class AuthorizedOriginOptionContractTests(unittest.TestCase):
                 self.assertEqual("benefit-choice", benefit["grantType"])
                 self.assertEqual(1, case["count"])
                 self.assertEqual(case["count"], benefit["choiceCount"])
-                self.assertNotIn("equipmentProficiencyGrants", source,
+                self.assertNotIn("equipmentTrainingGrants", source,
                                  "A nested branch must not grant equipment at its parent root")
                 authored = benefit["options"]
                 self.assertEqual(len(authored),
@@ -104,12 +104,12 @@ class AuthorizedOriginOptionContractTests(unittest.TestCase):
                             "ranks": rule["ranks"],
                             "proficient": rule["proficient"],
                         }, effect["competencyTraining"])
-                        self.assertNotIn("equipmentProficiencyGrants", option)
+                        self.assertNotIn("equipmentTrainingGrants", option)
                         self.assertNotIn("extraLanguages", effect)
                     elif domain == "equipment":
                         self.assertEqual("qualification-training",
                                          effect["grantType"])
-                        grants = option["equipmentProficiencyGrants"]
+                        grants = option["equipmentTrainingGrants"]
                         self.assertEqual({"fixed" if rule["grantKind"] == "fixed"
                                           else "choices"}, set(grants))
                         if rule["grantKind"] == "fixed":
@@ -143,7 +143,7 @@ class AuthorizedOriginOptionContractTests(unittest.TestCase):
                                          effect["choiceConstraint"])
                         self.assertNotIn("competency", effect)
                         self.assertNotIn("competencyTraining", effect)
-                        self.assertNotIn("equipmentProficiencyGrants", option)
+                        self.assertNotIn("equipmentTrainingGrants", option)
                     else:
                         self.fail(f"Unknown effect domain in examples: {domain}")
 
@@ -186,10 +186,10 @@ class AuthorizedOriginOptionContractTests(unittest.TestCase):
         gladiator = self.sources["background.gladiator"]
         entertainer = self.sources["background.entertainer"]
         arena = gladiator["startingEquipment"]["items"][0]
-        proficiency = gladiator["equipmentProficiencyGrants"]["choices"][0]
+        proficiency = gladiator["equipmentTrainingGrants"]["choices"][0]
         self.assertEqual(proficiency["id"], arena["equipmentTypeChoiceId"])
         self.assertTrue(arena["itemRequirements"]["sameBaseWeaponTypeAsChoice"])
-        self.assertNotIn("equipmentProficiencyGrants", arena)
+        self.assertNotIn("equipmentTrainingGrants", arena)
 
         performance = entertainer["startingEquipment"]["items"][0]
         options = next(x["options"] for x in entertainer["benefits"]
@@ -197,8 +197,8 @@ class AuthorizedOriginOptionContractTests(unittest.TestCase):
         self.assertEqual({x["id"] for x in options},
                          {x["whenOptionId"] for x in performance["conditionalItemChoices"]})
         for entry in performance["conditionalItemChoices"]:
-            self.assertNotIn("equipmentProficiencyGrants", entry)
-        self.assertNotIn("equipmentProficiencyGrants", performance)
+            self.assertNotIn("equipmentTrainingGrants", entry)
+        self.assertNotIn("equipmentTrainingGrants", performance)
 
 
 if __name__ == "__main__":

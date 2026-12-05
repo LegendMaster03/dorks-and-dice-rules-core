@@ -1,6 +1,6 @@
 # Native equipment qualification contract
 
-Status: numerical equipment training replaces binary coverage. See [numerical-equipment-training-contract.md](numerical-equipment-training-contract.md) for current arithmetic and [equipment-trait-inheritance-contract.md](equipment-trait-inheritance-contract.md) for shared traits. Source intake consolidation remains pending.
+Status: numerical equipment training replaces binary coverage. See [numerical-equipment-training-contract.md](numerical-equipment-training-contract.md) for current arithmetic and [equipment-trait-inheritance-contract.md](equipment-trait-inheritance-contract.md) for shared traits. Source intake is unified.
 Ruleset: first-party-001.
 Source decision: docs/rewrite/native-rules-design-specification.md, November 9, 2026.
 
@@ -94,10 +94,10 @@ A reusable magic-variant template (for example, `magicvariant.1-weapon` or `magi
 
 ## Authored grants
 
-Eligible native Classes, Origins, features, feats, and other source entities may contain equipmentProficiencyGrants either at their root or inside definition. Fixed grants name one canonical type or group. For a Rogue:
+Eligible native Classes, Origins, features, feats, and other source entities may contain equipmentTrainingGrants either at their root or inside definition. Fixed grants name one canonical type or group. For a Rogue:
 
     {
-      "equipmentProficiencyGrants": {
+      "equipmentTrainingGrants": {
         "fixed": [
           {"id": "thieves-tools", "targetId": "equipment.tool.thieves-tools"}
         ]
@@ -111,7 +111,7 @@ Choice grants declare count and fromCategory. By default `selectionKind` is `equ
 For a choice of **weapon families** or other equipment groups, set `selectionKind` to `equipment-group` and supply a **required** `fromGroupIds` list. In this mode, the list is an exact whitelist of selectable equipment groups, *not* a set of parent scopes to expand. This prevents a choice of one family (Maces or Swords) from inadvertently offering All Weapons or Martial Weapons. `fromTypeIds` is not valid in group-selection mode. Only offer broad categories when the authored source expressly authorizes them.
 
     {
-      "equipmentProficiencyGrants": {
+      "equipmentTrainingGrants": {
         "choices": [
           {
             "id": "gaming-set",
@@ -126,7 +126,7 @@ For a choice of **weapon families** or other equipment groups, set `selectionKin
 A family-only selection can use an explicit whitelist:
 
     {
-      "equipmentProficiencyGrants": {
+      "equipmentTrainingGrants": {
         "choices": [
           {
             "id": "weapon-family",
@@ -142,7 +142,7 @@ A family-only selection can use an explicit whitelist:
       }
     }
 
-The engine rejects a source that supplies both a root and nested equipmentProficiencyGrants block, an unsupported property at the grant-block or grant-entry level, or a block with no grants for the requested mode. Those situations return unavailable rather than silently dropping effects. Evaluation is bounded across the entire request: up to 1,000 fixed-grant occurrences and 200 choice occurrences, separate from per-source limits. These limits are work-safety bounds, not gameplay limits.
+The engine rejects a source that supplies both a root and nested equipmentTrainingGrants block, an unsupported property at the grant-block or grant-entry level, or a block with no grants for the requested mode. Those situations return unavailable rather than silently dropping effects. Evaluation is bounded across the entire request: up to 1,000 fixed-grant occurrences and 200 choice occurrences, separate from per-source limits. These limits are work-safety bounds, not gameplay limits.
 
 Class sources may also declare multiclassFixed and multiclassChoices. A Source with GrantMode = multiclass reads ONLY these entry-specific grants; it never defaults to the standard Class grants. Not all Classes have an approved multiclass grant structure yet. Existing Bard artistic training and multiclass skill choices remain separate from equipment qualification.
 
@@ -160,8 +160,8 @@ NativeEquipmentQualifications.Covers(projection, equipmentId) checks an equipmen
 - unavailable: null TrainingLevel when the grant projection has not fully resolved
 
 Authenticated endpoints under /api/mechanics/v1/ (or /api/private/mechanics/v1/ on the private ingress):
-- POST characters/equipment-proficiencies: a NativeEquipmentQualificationRequest
-- POST characters/equipment-proficiencies/coverage: an object containing qualifications (same request) and equipmentId (the target)
+- POST characters/equipment-training: a NativeEquipmentQualificationRequest
+- POST characters/equipment-training/coverage: an object containing training (same request) and equipmentId (the target)
 
 Example qualification request:
 
@@ -190,7 +190,7 @@ Example qualification request:
 
 ## Numerical training and inherited trait reference
 
-The two-bit mask is removed. The current common source intake accepts numerical minimumLevel or advancement fields on fixed and counted choices. The existing dedicated mastery source intake contributes +1 advancements to the same reducer while source intake consolidation remains pending; it is not a second character progression track. See [numerical-equipment-training-contract.md](numerical-equipment-training-contract.md).
+The two-bit mask is removed. The current common source intake accepts numerical minimumLevel or advancement fields on fixed and counted choices. The sole source contract is equipmentTrainingGrants; separate mastery source intake has been removed. See [numerical-equipment-training-contract.md](numerical-equipment-training-contract.md).
 
 The existing authenticated equipment-training endpoints resolve earned sources and selected choices from the active snapshot. The coverage response includes coverage.trainingLevel, coverage.proficient, coverage.masteryLevel, unified coverage.provenance, and traits. The latter is a catalog-derived progression/availability view from the same resolved training level, not a verified actual-item attack context. Conditional facts absent from this reference evaluation remain unresolved. No legacy mask or parallel versioned API is maintained.
 

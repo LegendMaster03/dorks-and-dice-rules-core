@@ -111,7 +111,7 @@ class WeaponTrainingSourceTests(unittest.TestCase):
         known = self.types.keys() | self.groups.keys()
         for source in self.sources:
             for node in iter_nodes(source):
-                profs = node.get("equipmentProficiencyGrants")
+                profs = node.get("equipmentTrainingGrants")
                 if profs is not None:
                     for field in ("fixed", "multiclassFixed"):
                         for grant in profs.get(field, []):
@@ -143,29 +143,14 @@ class WeaponTrainingSourceTests(unittest.TestCase):
                                     self.assertEqual(
                                         category,
                                         self.types[type_id]["equipmentCategory"])
-                mastery = node.get("weaponMasteryGrants")
-                if mastery is None:
-                    continue
-                for grant in mastery.get("fixed", []):
-                    with self.subTest(source=source["id"], mastery=grant["id"]):
-                        target = grant["targetId"]
-                        self.assertIn(target, known)
-                        row = self.types.get(target, self.groups.get(target))
-                        self.assertEqual("weapon", row["equipmentCategory"])
-                for choice in mastery.get("choices", []):
-                    with self.subTest(source=source["id"],
-                                      mastery=choice["id"]):
-                        self.assertIs(choice.get("requireProficiency"), True)
-                        self.assertNotEqual(
-                            "count" in choice,
-                            "countByClassLevel" in choice)
-                        for group_id in choice.get("fromGroupIds", []):
-                            self.assertIn(group_id, self.groups)
-                            self.assertEqual(
-                                "weapon",
-                                self.groups[group_id]["equipmentCategory"])
-                        for type_id in choice.get("fromTypeIds", []):
-                            self.assertIn(type_id, self.weapons)
+                if profs is not None:
+                    for field in ("fixed", "choices", "multiclassFixed", "multiclassChoices"):
+                        for grant in profs.get(field, []):
+                            self.assertFalse("minimumLevel" in grant and "advancement" in grant)
+                            for key in ("minimumLevel", "advancement"):
+                                if key in grant:
+                                    self.assertIs(type(grant[key]), int)
+                                    self.assertGreater(grant[key], 0)
 
     def test_elf_and_gladiator_grants_do_not_award_mastery(self):
         paths = (
@@ -176,13 +161,13 @@ class WeaponTrainingSourceTests(unittest.TestCase):
         for path in paths:
             record = read(path)
             with self.subTest(path=path):
-                self.assertIn("equipmentProficiencyGrants", record)
+                self.assertIn("equipmentTrainingGrants", record)
                 self.assertNotIn("weaponMasteryGrants", record)
 
     def test_blade_pact_does_not_grant_permanent_weapon_training(self):
         """Bonded-item qualification is contextual, not all melee weapons."""
         pact = read("classes/base/warlock/pacts/blade.json")
-        self.assertNotIn("equipmentProficiencyGrants", pact)
+        self.assertNotIn("equipmentTrainingGrants", pact)
         self.assertNotIn("weaponMasteryGrants", pact)
         self.assertIn("While bonded, you are proficient",
                       pact["description"])

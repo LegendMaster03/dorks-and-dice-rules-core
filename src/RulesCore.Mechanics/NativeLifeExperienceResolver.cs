@@ -260,7 +260,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                     var optionId = choice[0];
                     var option = options.Single(x => Text(x, "id") == optionId);
                     selectedPaths.Add(new(source.SourceId, source.OccurrenceId, benefitId!, optionId));
-                    if (option.TryGetProperty("equipmentProficiencyGrants", out _))
+                    if (option.TryGetProperty("equipmentTrainingGrants", out _))
                         branches.Add(new(benefitId!, optionId));
                     var children = Array(option, "benefits");
                     for (var i = 0; i < children.Length; i++)
@@ -272,7 +272,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 }
                 else Benefit(source, benefitId!, null, path, benefit);
             }
-            if (entity.Definition.TryGetProperty("equipmentProficiencyGrants", out _) || branches.Count != 0)
+            if (entity.Definition.TryGetProperty("equipmentTrainingGrants", out _) || branches.Count != 0)
             {
                 equipmentSources.Add(new(entity.Id, source.OccurrenceId));
                 activeEquipment.Add(source.OccurrenceId, branches);
@@ -617,7 +617,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         "Vehicle operator training remains separate from equipment proficiency.");
                 }
                 // Other equipment training is interpreted exactly once from
-                // its root or selected nested equipmentProficiencyGrants.
+                // its root or selected nested equipmentTrainingGrants.
                 return;
             }
             if (Text(benefit, "skill") is string scopedSkill && benefit.TryGetProperty("scope", out _))

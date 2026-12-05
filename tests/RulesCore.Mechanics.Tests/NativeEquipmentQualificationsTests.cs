@@ -45,205 +45,62 @@ public sealed class NativeEquipmentQualificationsTests
     }
 
     [Fact]
-    public void EquipmentTrainingUsesOneNumericalLevelAcrossOrdinaryAndMagicItems()
+    public void TrainingCoversOrdinaryAndMagicItemsThroughOneBaseType()
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
-        var none = engine.ResolveTraining(new(f.Request(), []));
-        Assert.Equal("resolved", none.Status);
-        Assert.Equal(0, engine.CoversTraining(none, "equipment.weapon.longsword").TrainingLevel);
-
-        var request = f.Request(new NativeEquipmentQualificationSource("feature.sword", "trained"));
-        var basic = engine.CoversTraining(engine.ResolveTraining(new(request, [])),
-            "equipment.weapon.longsword");
-        Assert.Equal(1, basic.TrainingLevel);
-        Assert.Single(basic.Provenance);
-        Assert.Equal(1, basic.Provenance[0].MinimumLevel);
-
-        var master = new NativeWeaponMasterySource("feature.fixed-sword-mastery", "mastered");
-        var dormant = engine.CoversTraining(engine.ResolveTraining(new(f.Request(), [master])),
-            "equipment.weapon.longsword");
-        Assert.Equal(1, dormant.TrainingLevel);
-        Assert.False(NativeEquipmentQualifications.HasUsableMastery(dormant.TrainingLevel!.Value));
-
-        var trained = engine.ResolveTraining(new(request, [master]));
+        var projection = engine.Resolve(f.Request(
+            new NativeEquipmentQualificationSource("feature.sword", "minimum"),
+            new NativeEquipmentQualificationSource("feature.training-advance", "advance")));
+        Assert.Equal("resolved", projection.Status);
         foreach (var item in new[] { "equipment.weapon.longsword", "item.demo.plain-longsword",
             "item.demo.plus-one-longsword", "item.demo.flame-tongue-longsword" })
         {
-            var result = engine.CoversTraining(trained, item);
-            Assert.Equal("resolved", result.Status);
-            Assert.Equal(2, result.TrainingLevel);
+            var result = engine.Covers(projection, item);
+            Assert.Equal(4, result.TrainingLevel);
+            Assert.Equal(3, result.MasteryLevel);
             Assert.Equal(2, result.Provenance.Count);
-            Assert.Single(result.Provenance.Where(p => p.MinimumLevel == 1));
-            Assert.Single(result.Provenance.Where(p => p.Advancement == 1));
-            Assert.True(NativeEquipmentQualifications.HasUsableMastery(result.TrainingLevel!.Value));
         }
-        Assert.Equal(0, engine.CoversTraining(trained, "item.demo.flame-tongue-rapier").TrainingLevel);
-        Assert.Equal("unresolved",
-            engine.CoversTraining(trained, "item.demo.unlinked-longsword").Status);
+        Assert.Equal(0, engine.Covers(projection, "item.demo.flame-tongue-rapier").TrainingLevel);
+        Assert.Equal("unresolved", engine.Covers(projection, "item.demo.unlinked-longsword").Status);
     }
 
     [Fact]
-    public void BarbarianMasteryCountsFollowClassLevelAndOnlyOfferMeleeWeaponTypes()
+    public void CountedAdvancementChoicesUseTheSameSourceAndSelectionContract()
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
-        var proficiency = f.Request(new NativeEquipmentQualificationSource(
-            "class.barbarian", "class-entry"));
-
-        var choiceRequest = new NativeEquipmentTrainingRequest(proficiency,
-            [new NativeWeaponMasterySource("class-feature.barbarian.weapon-mastery-level-1",
-                "mastery-entry", 1)]);
-        var needs = engine.ResolveTraining(choiceRequest);
-        Assert.Equal("needs-choices", needs.Status);
-        Assert.Empty(needs.Masteries);
-        var first = Assert.Single(needs.RequiredMasteryChoices);
-        Assert.Equal(2, first.Count);
-        Assert.Contains("equipment.weapon.mace", first.EligibleWeaponTypeIds);
-        Assert.Contains("equipment.weapon.rapier", first.EligibleWeaponTypeIds);
-        Assert.DoesNotContain("equipment.weapon.shortbow", first.EligibleWeaponTypeIds);
-
-        var invalid = engine.ResolveTraining(choiceRequest with {
-            SelectedMasteries = new Dictionary<string, IReadOnlyList<string>> {
-                ["mastery-entry/weapons"] = ["equipment.weapon.longsword",
-                    "equipment.weapon.shortbow"]
-            }
-        });
-        Assert.Equal("unavailable", invalid.Status);
-        Assert.Empty(invalid.Masteries);
-
-        var eligible = new[] { "equipment.weapon.longsword", "equipment.weapon.rapier",
-            "equipment.weapon.mace", "equipment.weapon.morningstar" };
-        foreach (var (level, count) in new[] { (1, 2), (4, 3), (10, 4) })
-        {
-            var source = new NativeWeaponMasterySource(
-                "class-feature.barbarian.weapon-mastery-level-1", "mastery-entry", level);
-            var chosen = eligible.Take(count).ToArray();
-            var result = engine.ResolveTraining(new(proficiency, [source],
-                new Dictionary<string, IReadOnlyList<string>> {
-                    ["mastery-entry/weapons"] = chosen
-                }));
-            Assert.Equal("resolved", result.Status);
-            Assert.Equal(count, result.Masteries.Count);
-            foreach (var weapon in chosen)
-                Assert.Equal(2, engine.CoversTraining(result, weapon).TrainingLevel);
-        }
-        var unearned = engine.ResolveTraining(new(proficiency,
-            [new NativeWeaponMasterySource(
-                "class-feature.barbarian.weapon-mastery-level-1", "mastery-entry")]));
-        Assert.Equal("unavailable", unearned.Status);
-        Assert.Contains(unearned.Issues, x => x.Code == "unearned-weapon-mastery-feature");
-    }
-
-    [Fact]
-    public void RogueMasteryRequiresProficiencyAndInvalidSelectionsFailClosed()
-    {
-        using var f = new Fixture();
-        var engine = new NativeEquipmentQualifications(f.Catalog);
-        var proficiency = f.Request(
-            new NativeEquipmentQualificationSource("feature.sword", "sword"),
-            new NativeEquipmentQualificationSource("feature.one-mace", "mace"));
-        var request = new NativeEquipmentTrainingRequest(proficiency,
-            [new NativeWeaponMasterySource(
-                "class-feature.rogue.weapon-mastery-level-1", "rogue-feature", 1)]);
-        var needs = engine.ResolveTraining(request);
-        Assert.Equal("needs-choices", needs.Status);
-        var choice = Assert.Single(needs.RequiredMasteryChoices);
+        var request = f.Request(
+            new NativeEquipmentQualificationSource("feature.sword", "minimum"),
+            new NativeEquipmentQualificationSource("class-feature.test.training", "advance", ClassLevel: 4));
+        var pending = engine.Resolve(request);
+        Assert.Equal("needs-choices", pending.Status);
+        Assert.Empty(pending.Qualifications);
+        var choice = Assert.Single(pending.RequiredChoices);
         Assert.Equal(2, choice.Count);
-        Assert.Contains("equipment.weapon.longsword", choice.EligibleWeaponTypeIds);
-        Assert.Contains("equipment.weapon.mace", choice.EligibleWeaponTypeIds);
-        Assert.DoesNotContain("equipment.weapon.rapier", choice.EligibleWeaponTypeIds);
+        Assert.Contains("equipment.weapon.longsword", choice.EligibleQualificationIds);
+        Assert.DoesNotContain("equipment.weapon.shortbow", choice.EligibleQualificationIds);
 
-        var invalid = engine.ResolveTraining(request with {
-            SelectedMasteries = new Dictionary<string, IReadOnlyList<string>> {
-                ["rogue-feature/weapons"] = ["equipment.weapon.longsword",
-                    "equipment.weapon.rapier"]
-            }
-        });
-        Assert.Equal("unavailable", invalid.Status);
-        Assert.Empty(invalid.Masteries);
-        Assert.Contains(invalid.Issues, x => x.Code == "invalid-weapon-mastery-selection");
-
-        var resolved = engine.ResolveTraining(request with {
-            SelectedMasteries = new Dictionary<string, IReadOnlyList<string>> {
-                ["rogue-feature/weapons"] = ["equipment.weapon.longsword",
-                    "equipment.weapon.mace"]
-            }
-        });
+        var chosen = request with { SelectedChoices = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["advance/weapons"] = ["equipment.weapon.longsword", "equipment.weapon.rapier"]
+        }};
+        var resolved = engine.Resolve(chosen);
         Assert.Equal("resolved", resolved.Status);
-        Assert.Equal(2, engine.CoversTraining(resolved, "equipment.weapon.longsword").TrainingLevel);
-        Assert.Equal(2, engine.CoversTraining(resolved, "equipment.weapon.mace").TrainingLevel);
-        Assert.Equal(0, engine.CoversTraining(resolved, "equipment.weapon.rapier").TrainingLevel);
+        Assert.Equal(2, engine.Covers(resolved, "equipment.weapon.longsword").TrainingLevel);
+        Assert.Equal(1, engine.Covers(resolved, "equipment.weapon.rapier").TrainingLevel);
+        Assert.Equal(0, engine.Covers(resolved, "equipment.weapon.shortbow").TrainingLevel);
 
-        var stale = engine.ResolveTraining(request with {
-            Proficiencies = proficiency with { Fingerprint = "stale" }
-        });
-        Assert.Equal("invalid", stale.Status);
-        Assert.Empty(stale.Masteries);
-    }
-
-    [Theory]
-    [InlineData("feature.mastery-missing-prerequisite", "invalid-weapon-mastery-choice")]
-    [InlineData("feature.mastery-nonclass-progression", "invalid-weapon-mastery-choice")]
-    [InlineData("feature.mastery-ambiguous", "ambiguous-weapon-mastery-grants")]
-    [InlineData("feature.mastery-unknown-group", "unknown-weapon-mastery-group")]
-    [InlineData("feature.mastery-unknown-type", "unknown-weapon-mastery-type")]
-    [InlineData("feature.mastery-unsupported", "unsupported-weapon-mastery-grants")]
-    [InlineData("feature.mastery-conditional", "unsupported-weapon-mastery-grant")]
-    public void MalformedMasterySourcesFailClosedWithoutPublishingOtherGrants(
-        string sourceId, string issueCode)
-    {
-        using var f = new Fixture();
-        var engine = new NativeEquipmentQualifications(f.Catalog);
-        var proficiencies = f.Request(new NativeEquipmentQualificationSource(
-            "feature.sword", "proficient"));
-        var result = engine.ResolveTraining(new(proficiencies, [
-            new NativeWeaponMasterySource("feature.fixed-sword-mastery", "valid"),
-            new NativeWeaponMasterySource(sourceId, "invalid", 10)
-        ]));
-
-        // One valid source must not hide or partially salvage an invalid
-        // source's requested mastery. The whole projection is unavailable.
-        Assert.Equal("unavailable", result.Status);
-        Assert.Empty(result.Masteries);
-        Assert.Contains(result.Issues, issue => issue.Code == issueCode);
-        var coverage = engine.CoversTraining(result, "equipment.weapon.longsword");
-        Assert.Equal("unavailable", coverage.Status);
-        Assert.Null(coverage.TrainingLevel);
-    }
-
-    [Fact]
-    public void DistinctFamilyAndIndividualAdvancementsAccumulate()
-    {
-        using var f = new Fixture();
-        var engine = new NativeEquipmentQualifications(f.Catalog);
-        var training = engine.ResolveTraining(new(
-            f.Request(new NativeEquipmentQualificationSource("feature.sword-family", "trained")),
-            [
-                new NativeWeaponMasterySource("feature.fixed-sword-family-mastery", "family"),
-                new NativeWeaponMasterySource("feature.fixed-sword-mastery", "specific")
-            ]));
-        Assert.Equal("resolved", training.Status);
-        Assert.Equal(2, training.Masteries.Count);
-
-        var longsword = engine.CoversTraining(training, "equipment.weapon.longsword");
-        Assert.Equal(3, longsword.TrainingLevel);
-        Assert.Equal(2, longsword.Provenance.Count(p => p.Advancement == 1));
-        Assert.Single(longsword.Provenance.Where(p => p.MinimumLevel == 1));
-
-        // The same family grant reaches Rapier once; it lacks the separate
-        // individual advancement earned for Longsword.
-        var rapier = engine.CoversTraining(training, "equipment.weapon.rapier");
-        Assert.Equal(2, rapier.TrainingLevel);
-        Assert.Single(rapier.Provenance.Where(p => p.Advancement == 1));
-        Assert.Single(rapier.Provenance.Where(p => p.MinimumLevel == 1));
-    }
-
-    [Fact]
-    public void MasteryBeginsAtTrainingLevelTwo()
-    {
-        for (var state = -1; state <= 7; state++)
-            Assert.Equal(state >= 2, NativeEquipmentQualifications.HasUsableMastery(state));
+        var invalid = engine.Resolve(chosen with { SelectedChoices = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["advance/weapons"] = ["equipment.weapon.longsword", "equipment.weapon.shortbow"]
+        }});
+        Assert.Equal("unavailable", invalid.Status);
+        Assert.Empty(invalid.Qualifications);
+        var unearned = engine.Resolve(f.Request(
+            new NativeEquipmentQualificationSource("class-feature.test.training", "advance", ClassLevel: 1)));
+        Assert.Equal("unavailable", unearned.Status);
+        Assert.Contains(unearned.Issues, x => x.Code == "unearned-equipment-training-feature");
     }
 
     [Fact]
@@ -807,15 +664,15 @@ public sealed class NativeEquipmentQualificationsTests
         var request = f.Request(
             new NativeEquipmentQualificationSource("feature.sword", "ordinary"),
             new NativeEquipmentQualificationSource("feature.training-advance", "advance"));
-        var profile = engine.DescribeTraining(engine.ResolveTraining(new(request, [])),
+        var profile = engine.DescribeTraining(engine.Resolve(request),
             "item.demo.plus-one-longsword");
         Assert.Equal(4, profile.Coverage.TrainingLevel);
         Assert.Equal("available", profile.Traits.Traits.Single(t => t.TraitId == "trait.shared").Status);
         Assert.Equal("available", profile.Traits.Traits.Single(t => t.TraitId == "trait.advanced").Status);
-        var untrained = engine.DescribeTraining(engine.ResolveTraining(new(f.Request(), [])),
+        var untrained = engine.DescribeTraining(engine.Resolve(f.Request()),
             "item.demo.plus-one-longsword");
         Assert.Equal("locked", untrained.Traits.Traits.Single(t => t.TraitId == "trait.shared").Status);
-        var stale = engine.DescribeTraining(engine.ResolveTraining(new(request with { Fingerprint = "stale" }, [])),
+        var stale = engine.DescribeTraining(engine.Resolve(request with { Fingerprint = "stale" }),
             "item.demo.plus-one-longsword");
         Assert.Equal("unresolved", stale.Traits.Status);
         Assert.Empty(stale.Traits.Traits);
@@ -896,142 +753,101 @@ public sealed class NativeEquipmentQualificationsTests
                 """
                 {"definitions":[
                   {"id":"class.barbarian","name":"Barbarian","kind":"class","definition":{
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"sword-group","targetId":"equipment.group.weapon.martial"},
                       {"id":"simple-group","targetId":"equipment.group.weapon.simple"},
                       {"id":"shield","targetId":"equipment.group.shield.all"}
                     ],"multiclassFixed":[{"id":"shield","targetId":"equipment.group.shield.all"}]}}},
                   {"id":"class.rogue","name":"Rogue","kind":"class","definition":{
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"tools","targetId":"equipment.tool.thieves-tools"}]}}},
                   {"id":"feature.choose-mace-family","name":"Choose Mace Family","kind":"feature",
-                    "equipmentProficiencyGrants":{"choices":[
+                    "equipmentTrainingGrants":{"choices":[
                       {"id":"family","count":1,"fromCategory":"weapon",
                        "selectionKind":"equipment-group",
                        "fromGroupIds":["equipment.group.weapon.family.mace"]}]}},
                   {"id":"feature.unbounded-family","name":"Unrestricted Group Choice","kind":"feature",
-                    "equipmentProficiencyGrants":{"choices":[
+                    "equipmentTrainingGrants":{"choices":[
                       {"id":"family","count":1,"fromCategory":"weapon",
                        "selectionKind":"equipment-group"}]}},
-                  {"id":"class-feature.barbarian.weapon-mastery-level-1",
-                    "name":"Barbarian Weapon Mastery","kind":"classFeature",
-                    "parentClass":"class.barbarian","classLevel":1,"definition":{
-                      "weaponMasteryGrants":{"choices":[
-                        {"id":"weapons","countByClassLevel":[[1,2],[4,3],[10,4]],
-                         "fromGroupIds":["equipment.group.weapon.melee"],"requireProficiency":true}]}}},
-                  {"id":"class-feature.rogue.weapon-mastery-level-1",
-                    "name":"Rogue Weapon Mastery","kind":"classFeature",
-                    "parentClass":"class.rogue","classLevel":1,"definition":{
-                      "weaponMasteryGrants":{"choices":[
-                        {"id":"weapons","count":2,"requireProficiency":true}]}}},
-                  {"id":"feature.fixed-sword-mastery","name":"Longsword Mastery","kind":"feature",
-                    "weaponMasteryGrants":{"fixed":[
-                      {"id":"longsword","targetId":"equipment.weapon.longsword"}]}},
-                  {"id":"feature.fixed-sword-family-mastery","name":"Sword Family Mastery","kind":"feature",
-                    "weaponMasteryGrants":{"fixed":[
-                      {"id":"swords","targetId":"equipment.group.weapon.family.sword"}]}},
-                  {"id":"feature.mastery-missing-prerequisite","name":"Missing Prerequisite","kind":"feature",
-                    "weaponMasteryGrants":{"choices":[
-                      {"id":"weapon","count":1,
-                       "fromTypeIds":["equipment.weapon.longsword"]}]}},
-                  {"id":"feature.mastery-nonclass-progression","name":"Nonclass Progression","kind":"feature",
-                    "weaponMasteryGrants":{"choices":[
-                      {"id":"weapon","countByClassLevel":[[1,1]],
-                       "requireProficiency":true}]}},
-                  {"id":"feature.mastery-ambiguous","name":"Ambiguous Mastery","kind":"feature",
-                    "weaponMasteryGrants":{"fixed":[
-                      {"id":"weapon","targetId":"equipment.weapon.longsword"}]},
-                    "definition":{"weaponMasteryGrants":{"fixed":[
-                      {"id":"other","targetId":"equipment.weapon.rapier"}]}}},
-                  {"id":"feature.mastery-unknown-group","name":"Wrong Mastery Group","kind":"feature",
-                    "weaponMasteryGrants":{"choices":[
-                      {"id":"weapon","count":1,"requireProficiency":true,
-                       "fromGroupIds":["equipment.group.armor.light"]}]}},
-                  {"id":"feature.mastery-unknown-type","name":"Missing Mastery Type","kind":"feature",
-                    "weaponMasteryGrants":{"choices":[
-                      {"id":"weapon","count":1,"requireProficiency":true,
-                       "fromTypeIds":["equipment.weapon.missing"]}]}},
-                  {"id":"feature.mastery-unsupported","name":"Unsupported Mastery","kind":"feature",
-                    "weaponMasteryGrants":{"fixed":[
-                      {"id":"weapon","targetId":"equipment.weapon.longsword"}],
-                     "conditionalFixed":[{"id":"extra","targetId":"equipment.weapon.rapier"}]}},
-                  {"id":"feature.mastery-conditional","name":"Conditional Mastery","kind":"feature",
-                    "weaponMasteryGrants":{"fixed":[
-                      {"id":"weapon","targetId":"equipment.weapon.longsword",
-                       "condition":{"unverified":true}}]}},
-                  {"id":"feature.training-floor","name":"Training Floor","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                  {"id":"class-feature.test.training","name":"Training","kind":"classFeature",
+                   "parentClass":"class.barbarian","classLevel":2,"definition":{
+                    "equipmentTrainingGrants":{"choices":[
+                     {"id":"weapons","countByClassLevel":[[2,1],[4,2]],"fromCategory":"weapon",
+                      "fromGroupIds":["equipment.group.weapon.family.sword"],"advancement":1}]}}},
+                  {"id":"feature.training-floor","name":"Training Floor","kind":"feature","equipmentTrainingGrants":{"fixed":[
                     {"id":"floor","targetId":"equipment.group.weapon.family.sword","minimumLevel":2}]}},
-                  {"id":"feature.training-advance","name":"Training Advance","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                  {"id":"feature.training-advance","name":"Training Advance","kind":"feature","equipmentTrainingGrants":{"fixed":[
                     {"id":"advance","targetId":"equipment.weapon.longsword","advancement":3}]}},
-                  {"id":"feature.training-overlap","name":"Training Overlap","kind":"feature","equipmentProficiencyGrants":{"choices":[
+                  {"id":"feature.training-overlap","name":"Training Overlap","kind":"feature","equipmentTrainingGrants":{"choices":[
                     {"id":"groups","count":2,"fromCategory":"weapon","selectionKind":"equipment-group",
                      "fromGroupIds":["equipment.group.weapon.martial","equipment.group.weapon.family.sword"],"advancement":2}]}},
-                  {"id":"feature.training-invalid","name":"Invalid Training","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                  {"id":"feature.training-invalid","name":"Invalid Training","kind":"feature","equipmentTrainingGrants":{"fixed":[
                     {"id":"invalid","targetId":"equipment.weapon.longsword","minimumLevel":1,"advancement":1}]}},
                   {"id":"feature.sword-family","name":"Sword Family Training","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"swords","targetId":"equipment.group.weapon.family.sword"}]}},
                   {"id":"feature.mace-family","name":"Mace Family Training","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"maces","targetId":"equipment.group.weapon.family.mace"}]}},
                   {"id":"feature.one-mace","name":"Mace Training","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"mace","targetId":"equipment.weapon.mace"}]}},
                   {"id":"feature.simple-weapons","name":"Simple Weapon Training","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"simple","targetId":"equipment.group.weapon.simple"}]}},
                   {"id":"feature.all-weapons","name":"All Weapon Training","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"all","targetId":"equipment.group.weapon.all"}]}},
-                  {"id":"feature.sword","name":"Sword Training","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                  {"id":"feature.sword","name":"Sword Training","kind":"feature","equipmentTrainingGrants":{"fixed":[
                     {"id":"sword","targetId":"equipment.weapon.longsword"}]}},
-                  {"id":"feature.second-sword","name":"More Sword Training","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                  {"id":"feature.second-sword","name":"More Sword Training","kind":"feature","equipmentTrainingGrants":{"fixed":[
                     {"id":"another-sword","targetId":"equipment.weapon.longsword"}]}},
-                  {"id":"feature.all-tools","name":"Every Tool","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                  {"id":"feature.all-tools","name":"Every Tool","kind":"feature","equipmentTrainingGrants":{"fixed":[
                     {"id":"all","targetId":"equipment.group.tool.all"}]}},
                   {"id":"feature.root","name":"Root Grant with Definition","kind":"feature",
                     "definition":{"note":"This is not the grant block"},
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"sword","targetId":"equipment.weapon.longsword"}]}},
                   {"id":"feature.conditional","name":"Conditional Grant","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"sword","targetId":"equipment.weapon.longsword",
                        "condition":{"requires":"unverified"}}]}},
-                  {"id":"feature.gladiator","name":"Gladiator","kind":"feature","equipmentProficiencyGrants":{"choices":[
+                  {"id":"feature.gladiator","name":"Gladiator","kind":"feature","equipmentTrainingGrants":{"choices":[
                     {"id":"arena","count":1,"fromCategory":"weapon",
                      "fromTypeIds":["equipment.weapon.longsword"]}]}},
-                  {"id":"feature.two-weapons","name":"Two Weapon Qualifications","kind":"feature","equipmentProficiencyGrants":{"choices":[
+                  {"id":"feature.two-weapons","name":"Two Weapon Qualifications","kind":"feature","equipmentTrainingGrants":{"choices":[
                     {"id":"weapons","count":2,"fromCategory":"weapon"}]}},
-                  {"id":"feature.invalid-choice","name":"Invalid Weapon Choice","kind":"feature","equipmentProficiencyGrants":{"choices":[
+                  {"id":"feature.invalid-choice","name":"Invalid Weapon Choice","kind":"feature","equipmentTrainingGrants":{"choices":[
                     {"id":"arena","count":1,"fromCategory":"weapon",
                      "fromTypeIds":["equipment.weapon.unknown"]}]}},
-                  {"id":"feature.light-armor","name":"Light Armor Training","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                  {"id":"feature.light-armor","name":"Light Armor Training","kind":"feature","equipmentTrainingGrants":{"fixed":[
                     {"id":"light","targetId":"equipment.group.armor.light"}]}},
                   {"id":"feature.ambiguous","name":"Ambiguous Grant Location","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"sword","targetId":"equipment.weapon.longsword"}]},
-                    "definition":{"equipmentProficiencyGrants":{"fixed":[
+                    "definition":{"equipmentTrainingGrants":{"fixed":[
                       {"id":"other","targetId":"equipment.weapon.rapier"}]}}},
                   {"id":"feature.malformed","name":"Malformed Root Grants","kind":"feature",
-                    "equipmentProficiencyGrants":[]},
+                    "equipmentTrainingGrants":[]},
                   {"id":"feature.unknown-block","name":"Unsupported Future Grants","kind":"feature",
-                    "equipmentProficiencyGrants":{"fixed":[
+                    "equipmentTrainingGrants":{"fixed":[
                       {"id":"sword","targetId":"equipment.weapon.longsword"}],
                       "conditionalFixed":[{"id":"conditional","targetId":"equipment.weapon.rapier"}]}},
                   {"id":"feature.multiclass-only","name":"No Standard Grants","kind":"feature",
-                    "equipmentProficiencyGrants":{"multiclassFixed":[
+                    "equipmentTrainingGrants":{"multiclassFixed":[
                       {"id":"sword","targetId":"equipment.weapon.longsword"}]}},
                   {"id":"feature.slash-choice","name":"Ambiguous Choice Key","kind":"feature",
-                    "equipmentProficiencyGrants":{"choices":[
+                    "equipmentTrainingGrants":{"choices":[
                       {"id":"game/dice","count":1,"fromCategory":"tool",
                        "fromGroupIds":["equipment.group.tool.gaming-set"]}]}},
                   {"id":"feature.many-choices","name":"Several Qualifications","kind":"feature",
-                    "equipmentProficiencyGrants":{"choices":[
+                    "equipmentTrainingGrants":{"choices":[
                       {"id":"game","count":1,"fromCategory":"tool","fromGroupIds":["equipment.group.tool.gaming-set"]},
                       {"id":"music","count":1,"fromCategory":"tool","fromGroupIds":["equipment.group.tool.musical-instrument"]},
                       {"id":"weapon","count":1,"fromCategory":"weapon"}]}},
-                  {"id":"feature.open-lock","name":"Open Lock Skill","kind":"feature","equipmentProficiencyGrants":{"fixed":[]}},
-                  {"id":"feature.entertainment","name":"Entertainment","kind":"feature","equipmentProficiencyGrants":{"choices":[
+                  {"id":"feature.open-lock","name":"Open Lock Skill","kind":"feature","equipmentTrainingGrants":{"fixed":[]}},
+                  {"id":"feature.entertainment","name":"Entertainment","kind":"feature","equipmentTrainingGrants":{"choices":[
                     {"id":"game","count":1,"fromCategory":"tool","fromGroupIds":["equipment.group.tool.gaming-set"]},
                     {"id":"music","count":1,"fromCategory":"tool","fromGroupIds":["equipment.group.tool.musical-instrument"]}
                   ]}},
@@ -1090,7 +906,7 @@ public sealed class NativeEquipmentQualificationsTests
                     id = "feature.repeat-grants",
                     name = "Repeating Grant",
                     kind = "feature",
-                    equipmentProficiencyGrants = new Dictionary<string, object>
+                    equipmentTrainingGrants = new Dictionary<string, object>
                     {
                         ["fixed"] = repeatedGrants
                     }

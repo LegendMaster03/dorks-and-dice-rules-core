@@ -14,11 +14,8 @@ public sealed record NativeResourceActionRequest(
 public sealed record NativeSpellcastingPreviewRequest(NativeCharacterRequest Character,
     string? OrdinaryProfile = null, int? HighTierMask = null);
 
-public sealed record NativeEquipmentQualificationCoverageRequest(
-    NativeEquipmentQualificationRequest Qualifications, string EquipmentId);
-
 public sealed record NativeEquipmentTrainingCoverageRequest(
-    NativeEquipmentTrainingRequest Training, string EquipmentId);
+    NativeEquipmentQualificationRequest Training, string EquipmentId);
 
 public sealed record NativeConditionRollRequest(
     string RulesetId, string Fingerprint, IReadOnlyList<string> ConditionIds,
@@ -153,7 +150,6 @@ public static class NativeMechanicsEndpoints
                     supernaturalPlanning = privateTunnel ? "unavailable" : "host-authority-required",
                     innateSpellLedgerBootstrap = privateTunnel ? "unavailable" : "source-matched-preview",
                     startingEquipmentResolution = "authored-grants-only",
-                    equipmentQualifications = "authored-scopes-only",
                     inventoryProjection = "occurrence-mass-v1",
                      equipmentTraining = "numerical-training-level",
                      manufacturingResolution = "manual-competency-subset",
@@ -314,62 +310,18 @@ public static class NativeMechanicsEndpoints
         // entitlement issuer. A "resolved" response confirms the authored
         // scope and selected types, not ownership of the asserted origins,
         // classes, or features. The Character backend must verify those first.
-        group.MapPost("/characters/equipment-proficiencies",
+        group.MapPost("/characters/equipment-training",
             (NativeEquipmentQualificationRequest request, NativeCatalogStore store,
                 HttpContext context) =>
         {
             var start = Stopwatch.GetTimestamp();
             var catalog = store.Snapshot;
             if (catalog is null) return Error(503, "native_catalog_unavailable");
-            if (request is null) return Error(400, "invalid_equipment_qualification_request");
-            var result = new NativeEquipmentQualifications(catalog).Resolve(request);
-            Timing(context, "native-equipment-proficiencies", start);
-            return result.Status == "invalid"
-                ? Results.Json(result, statusCode: result.Issues.Any(issue =>
-                    issue.Code == "ruleset-version-mismatch") ? 409 : 400)
-                : Results.Ok(result);
-        });
-
-        group.MapPost("/characters/equipment-proficiencies/coverage",
-            (NativeEquipmentQualificationCoverageRequest request, NativeCatalogStore store,
-                HttpContext context) =>
-        {
-            var start = Stopwatch.GetTimestamp();
-            var catalog = store.Snapshot;
-            if (catalog is null) return Error(503, "native_catalog_unavailable");
-            if (request is null || request.Qualifications is null ||
-                string.IsNullOrWhiteSpace(request.EquipmentId))
-                return Error(400, "invalid_equipment_qualification_request");
-            var engine = new NativeEquipmentQualifications(catalog);
-            // Recompute the projection from native sources on each request:
-            // never accept a client-constructed qualification/provenance set
-            // as proof that a requested equipment type is covered.
-            var qualifications = engine.Resolve(request.Qualifications);
-            var coverage = engine.Covers(qualifications, request.EquipmentId);
-            Timing(context, "native-equipment-coverage", start);
-            return qualifications.Status == "invalid"
-                ? Results.Json(new { qualifications, coverage },
-                    statusCode: qualifications.Issues.Any(issue =>
-                        issue.Code == "ruleset-version-mismatch") ? 409 : 400)
-                : Results.Ok(new { qualifications, coverage });
-        });
-
-        // Weapon Mastery shares the equipment catalog and re-evaluates
-        // caller-asserted proficiency sources; it does NOT authenticate the
-        // character's entitlement to those sources or execute combat effects.
-        // Coverage derives a single numerical level from earned grants.
-        group.MapPost("/characters/equipment-training",
-            (NativeEquipmentTrainingRequest request, NativeCatalogStore store,
-                HttpContext context) =>
-        {
-            var start = Stopwatch.GetTimestamp();
-            var catalog = store.Snapshot;
-            if (catalog is null) return Error(503, "native_catalog_unavailable");
             if (request is null) return Error(400, "invalid_equipment_training_request");
-            var result = new NativeEquipmentQualifications(catalog).ResolveTraining(request);
+            var result = new NativeEquipmentQualifications(catalog).Resolve(request);
             Timing(context, "native-equipment-training", start);
             return result.Status == "invalid"
-                ? Results.Json(result, statusCode: result.Proficiencies.Issues.Any(issue =>
+                ? Results.Json(result, statusCode: result.Issues.Any(issue =>
                     issue.Code == "ruleset-version-mismatch") ? 409 : 400)
                 : Results.Ok(result);
         });
@@ -387,15 +339,15 @@ public static class NativeMechanicsEndpoints
             var engine = new NativeEquipmentQualifications(catalog);
             // The coverage endpoint deliberately accepts source assertions,
             // not a prior projection or training level supplied by the caller.
-            // Re-resolve both grant domains against the same catalog snapshot.
-            var training = engine.ResolveTraining(request.Training);
+            // Resolve earned training sources against the same catalog snapshot.
+            var training = engine.Resolve(request.Training);
             var profile = engine.DescribeTraining(training, request.EquipmentId);
             var coverage = profile.Coverage;
             var traits = profile.Traits;
             Timing(context, "native-equipment-training-coverage", start);
             return training.Status == "invalid"
                 ? Results.Json(new { training, coverage, traits },
-                    statusCode: training.Proficiencies.Issues.Any(issue =>
+                    statusCode: training.Issues.Any(issue =>
                         issue.Code == "ruleset-version-mismatch") ? 409 : 400)
                 : Results.Ok(new { training, coverage, traits });
         });

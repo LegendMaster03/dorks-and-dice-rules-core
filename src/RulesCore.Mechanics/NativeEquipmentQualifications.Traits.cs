@@ -12,9 +12,9 @@ public sealed partial class NativeEquipmentQualifications
     /// <summary>Resolve training and the catalog-derived trait progression
     /// together. No caller-supplied handling or material facts are accepted.</summary>
     public NativeEquipmentTrainingProfile DescribeTraining(
-        NativeEquipmentTrainingProjection projection, string equipmentId)
+        NativeEquipmentQualificationProjection projection, string equipmentId)
     {
-        var coverage = CoversTraining(projection, equipmentId);
+        var coverage = Covers(projection, equipmentId);
         var traits = coverage.Status == "resolved"
             ? ResolveEquipmentTraits(equipmentId, coverage.TrainingLevel,
                 new Dictionary<string, bool>(StringComparer.Ordinal))
