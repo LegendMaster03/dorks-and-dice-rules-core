@@ -82,3 +82,7 @@ This document closes the initial all-trait source/test coverage inventory, not t
 ## December 5 direct timed-rider regression increment
 
 Eight new theory cases (Slow, Sap, Vex and Concussive Blow × both action policies) exercise actual ordinary melee commitment, timed attack roll, health settlement, nested historical-hit activation, closure and subsequent timed movement, attack or check. The exact occurrence from the activation is used instead of fixture-generated effects. Includes wrong recipient/trigger, replay, expiry, nonconsuming mental checks and owner refusal. Reclassify these four P rows only after exact-head CI; the receiver's actual owner still verifies the committed damaging-hit receipt, complete history and expiry. No change to gameplay rules.
+
+## December 5 direct profile and Whirling Strike regressions
+
+Six new paired cases exercise Flex one-handed selected d10 through ordinary melee payment and owner-verified damage; Distant Striker expanded normal range through actual single projectile expenditure and ordinary hit/miss; and Whirling Strike's ordered distinct targets through one Action, hit/miss, exact child settlement, reevaluation and ordinary event closure. These tests do not create a local dice-face verification model or a common authoritative parent completion receipt validator. Reclassify the remaining three P rows only after exact-head CI; actual source/profile continuity and all persistent receiving remain owner responsibilities.
