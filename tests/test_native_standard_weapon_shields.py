@@ -29,6 +29,54 @@ class StandardWeaponShieldTests(unittest.TestCase):
             self.assertEqual({"count": 1, "sides": 8}, profile["dice"])
             self.assertEqual(["piercing"], profile["damageTypes"])
 
+    def test_exceptional_weapons_have_complete_handheld_profiles(self):
+        catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
+        types = {t["id"]: t for t in catalog["equipmentTypes"]}
+        items = {item["id"]: item for path in (ROOT / "items").glob("*.json")
+                 for item in json.loads(path.read_text())}
+        expected = {
+            "scorpion": 3,
+            "ballista": 4,
+            "heavy-ballista": 5,
+            "mangonel": 5,
+            "onager": 5,
+            "traction-trebuchet": 6,
+            "counterweight-trebuchet": 8,
+            "swivel-gun": 3,
+            "falconet": 4,
+            "field-cannon": 5,
+            "naval-cannon": 6,
+            "bombard": 7,
+            "organ-gun": 5,
+            "black-powder-mortar": 5,
+            "heavy-machine-gun": 2,
+            "autocannon": 4,
+            "artillery-cannon": 6,
+            "laser-cannon": 4,
+            "antimatter-cannon": 5,
+            "battering-ram": 4
+        }
+        for slug, bulk in expected.items():
+            with self.subTest(weapon=slug):
+                t = types["equipment.weapon." + slug]
+                self.assertEqual(bulk, t["bulk"])
+                self.assertNotIn("specialProcedureStatus", t)
+                self.assertNotIn("operationRequirements", t)
+                self.assertEqual("weapon", t["equipmentCategory"])
+                self.assertGreater(t["weight"], 0)
+                self.assertEqual("selected-for-playtest", t["rulesStatus"])
+                profile, = t["attackProfiles"]
+                self.assertGreater(profile["dice"]["count"], 0)
+                if profile["delivery"] == "projectile":
+                    a = t["ammunition"]
+                    self.assertNotIn("status", a)
+                    self.assertEqual("ammunition", items[a["itemId"]]["inventoryCategory"])
+                    self.assertGreaterEqual(a["replenishment"]["capacity"], a["perAttack"])
+                    self.assertGreaterEqual(a["replenishment"]["quantity"], a["perAttack"])
+                    self.assertGreaterEqual(profile["rangeFeet"]["maximum"], profile["rangeFeet"]["normal"])
+                else:
+                    self.assertEqual("melee", profile["delivery"])
+
     def test_native_standard_item_facts_match_approved_type(self):
         catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
         types = {t["id"]: t for t in catalog["equipmentTypes"]}

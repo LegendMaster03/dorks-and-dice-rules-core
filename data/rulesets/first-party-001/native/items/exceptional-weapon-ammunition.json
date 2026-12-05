@@ -1,0 +1,211 @@
+[
+  {
+    "id": "baseitem.scorpion-ammunition",
+    "name": "Scorpion Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 1,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.scorpion",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.ballista-ammunition",
+    "name": "Ballista Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.ballista",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.heavy-ballista-ammunition",
+    "name": "Heavy Ballista Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 4,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.heavy-ballista",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.mangonel-ammunition",
+    "name": "Mangonel Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 10,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.mangonel",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.onager-ammunition",
+    "name": "Onager Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 12,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.onager",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.traction-trebuchet-ammunition",
+    "name": "Traction Trebuchet Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 20,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.traction-trebuchet",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.counterweight-trebuchet-ammunition",
+    "name": "Counterweight Trebuchet Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 50,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.counterweight-trebuchet",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.swivel-gun-ammunition",
+    "name": "Swivel Gun Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.swivel-gun",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.falconet-ammunition",
+    "name": "Falconet Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 4,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.falconet",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.field-cannon-ammunition",
+    "name": "Field Cannon Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 8,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.field-cannon",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.naval-cannon-ammunition",
+    "name": "Naval Cannon Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 16,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.naval-cannon",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.bombard-ammunition",
+    "name": "Bombard Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 32,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.bombard",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.organ-gun-ammunition",
+    "name": "Organ Gun Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 8,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.organ-gun",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.black-powder-mortar-ammunition",
+    "name": "Black Powder Mortar Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 8,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.black-powder-mortar",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.heavy-machine-gun-ammunition",
+    "name": "Heavy Machine Gun Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.heavy-machine-gun",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.autocannon-ammunition",
+    "name": "Autocannon Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 5,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.autocannon",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.artillery-cannon-ammunition",
+    "name": "Artillery Cannon Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 20,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.artillery-cannon",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.laser-cannon-ammunition",
+    "name": "Laser Cannon Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.laser-cannon",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.antimatter-cannon-ammunition",
+    "name": "Antimatter Cannon Ammunition",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "weight": 4,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.antimatter-cannon",
+    "status": "inventory-facts-only"
+  }
+]
