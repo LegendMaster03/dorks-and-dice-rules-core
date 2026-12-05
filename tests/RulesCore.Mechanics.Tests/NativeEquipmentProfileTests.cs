@@ -27,10 +27,13 @@ public sealed class NativeEquipmentProfileTests
     [InlineData(4, 15, 5)]
     [InlineData(4, 25, 6)]
     [InlineData(4, 100, 13)]
+    [InlineData(8, 10, 8)]
+    [InlineData(-8, 10, -8)]
+    [InlineData(10000, 10, 10000)]
     [InlineData(-4, int.MaxValue, 214748360)]
     [InlineData(4, int.MaxValue, 214748368)]
     public void CapacityUsesSignedOrdinalAndStrengthThresholds(int size, int strength, int capacity)
-        => Assert.Equal(capacity, NativeEquipmentHandling.Capacity((sbyte)size, strength));
+        => Assert.Equal(capacity, NativeEquipmentHandling.Capacity(size, strength));
 
     [Theory]
     [InlineData(-132, NativeEquipmentHandlingCategory.Light)]
@@ -104,8 +107,9 @@ public sealed class NativeEquipmentProfileTests
         var explicitType = engine.AssessStandardHandling("equipment.weapon.override", 0, 10, 1);
         Assert.Equal("resolved", explicitType.Status);
         Assert.Equal(1, explicitType.RequiredHands);
-        Assert.Equal("invalid-equipment-handling",
+        Assert.Equal("resolved",
             engine.AssessStandardHandling("equipment.weapon.sword", 5, 10, 1).Status);
+        Assert.Null(NativeEquipmentHandling.Capacity(int.MaxValue, 15));
         Assert.Null(NativeEquipmentHandling.Capacity(0, -1));
     }
 

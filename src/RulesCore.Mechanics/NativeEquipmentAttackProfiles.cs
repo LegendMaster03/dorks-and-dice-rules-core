@@ -4,7 +4,7 @@ using RulesCore.Content;
 namespace RulesCore.Mechanics;
 
 public sealed record NativeStandardEquipmentAttackRequest(
-    string EquipmentTypeId, sbyte SizeIndex, int Strength, int HandsUsed,
+    string EquipmentTypeId, int SizeIndex, int Strength, int HandsUsed,
     string? ProfileId = null, string? Ability = null, string? DamageType = null,
     decimal? NaturalReachFeet = null, decimal? DistanceFeet = null,
     string? OperatingMode = null);

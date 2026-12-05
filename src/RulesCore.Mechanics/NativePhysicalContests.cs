@@ -34,7 +34,7 @@ public static class NativePhysicalContests
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
     private static bool Valid(NativePhysicalContestParticipant? p, bool bab, bool escape) =>
-        p is not null && Id(p.ActorId) && NativeCombatSize.Ordinal(p.SizeId) is not null &&
+        p is not null && Id(p.ActorId) && NativeCombatSize.Index(p.SizeId) is not null &&
         p.NaturalFace is >= 1 and <= 20 &&
         (bab ? p.BaseAttackBonus is >= 0 : p.BaseAttackBonus is null) &&
         (escape ? p.EscapeArtistTrainingModifier.HasValue : p.EscapeArtistTrainingModifier is null);
@@ -53,9 +53,14 @@ public static class NativePhysicalContests
         if (!authority.Authorizes(r))
             return new("unauthorized", Reason: "The exact contest and its current evidence were not verified.");
         var a = r.Initiator; var b = r.Opponent;
-        int difference = NativeCombatSize.Difference(a.SizeId, b.SizeId)!.Value;
-        int aSize = escape ? 0 : Math.Max(0, difference) * 4;
-        int bSize = Math.Max(0, -difference) * 4;
+        if (NativeCombatSize.Difference(a.SizeId, b.SizeId) is not int difference)
+            return new("invalid-input", Reason: "Relative Size exceeds supported range.");
+        long aBonus = escape ? 0 : Math.Max(0L, difference) * 4;
+        long bBonus = Math.Max(0L, -(long)difference) * 4;
+        if (aBonus > int.MaxValue || bBonus > int.MaxValue)
+            return new("invalid-input", Reason: "Size bonus exceeds supported range.");
+        int aSize = (int)aBonus;
+        int bSize = (int)bBonus;
         long aTotal = (long)a.NaturalFace + (escape ? a.DexterityModifier : a.StrengthModifier) +
             (a.BaseAttackBonus ?? 0) + (a.EscapeArtistTrainingModifier ?? 0) + a.OtherModifiers + aSize;
         long bTotal = (long)b.NaturalFace + (r.Kind == NativePhysicalContestKind.Trip

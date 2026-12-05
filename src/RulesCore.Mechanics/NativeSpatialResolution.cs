@@ -28,18 +28,21 @@ public static class NativeSpatialResolution
     private static bool Dimension(decimal value) => value is > 0 and <= Bound;
     private static bool Distance(decimal value) => value is >= 0 and <= Bound;
 
-    public static NativeSpatialFootprint? Footprint(string sizeId, NativeSpatialFootprint? authored = null)
+    public static NativeSpatialFootprint? Footprint(string sizeId, NativeSpatialFootprint? authored = null) =>
+        NativeCombatSize.Index(sizeId) is int index ? Footprint(index, authored) : null;
+
+    public static NativeSpatialFootprint? Footprint(int sizeIndex, NativeSpatialFootprint? authored = null)
     {
-        if (NativeCombatSize.Ordinal(sizeId) is not int ordinal) return null;
         if (authored is not null)
-            return Dimension(authored.WidthFeet) && Dimension(authored.LengthFeet) ? authored : null;
-        return new(Spaces[ordinal], Spaces[ordinal]);
+            return authored.WidthFeet > 0 && authored.LengthFeet > 0 ? authored : null;
+        decimal space = NativeCombatSize.ExtendNamedTable(sizeIndex, Spaces);
+        return new(space, space);
     }
 
     /// <summary>Explicit reach is required. Size and footprint do not supply it.
     /// The measured distance uses the actual occupied spaces, not their centers.</summary>
     public static NativeSpatialEligibility WithinReach(decimal measuredDistance, decimal applicableReach) =>
-        Distance(measuredDistance) && Distance(applicableReach)
+        measuredDistance >= 0 && applicableReach >= 0
             ? new("resolved", measuredDistance <= applicableReach)
             : new("invalid-input", Reason: "Valid measured distance and applicable reach required.");
 
@@ -78,7 +81,7 @@ public static class NativeSpatialResolution
         if (!Enum.IsDefined(occupant) || NativeCombatSize.Difference(moverSize, occupantSize) is not int difference)
             return new("invalid-input", Reason: "Valid sizes and occupant state required.");
         bool eligible = physicallyPossible && (occupant != NativeSpatialOccupant.Unwilling ||
-            Math.Abs(difference) >= 2 || verifiedPassageCapability);
+            Math.Abs((long)difference) >= 2 || verifiedPassageCapability);
         return new("resolved", eligible, eligible);
     }
 
@@ -87,7 +90,7 @@ public static class NativeSpatialResolution
     {
         if (NativeCombatSize.Difference(moverSize, occupantSize) is not int difference)
             return new("invalid-input", Reason: "Valid native sizes required.");
-        return new("resolved", physicallyPossible && (Math.Abs(difference) >= 2 || verifiedMountedOrOtherException));
+        return new("resolved", physicallyPossible && (Math.Abs((long)difference) >= 2 || verifiedMountedOrOtherException));
     }
 
     /// <summary>Verified clear distance along the actual displacement path.
@@ -106,12 +109,21 @@ public static class NativeSpatialResolution
     /// <summary>Applicable capacity size may differ only by an explicitly
     /// verified scoped feature. This does not change actual combat size.</summary>
     public static NativeSpatialLoadResult Load(int strengthScore, string capacitySize,
+        decimal weightPounds, NativeSpatialLoadActivity activity) =>
+        NativeCombatSize.Index(capacitySize) is int index
+            ? Load(strengthScore, index, weightPounds, activity)
+            : new("invalid-input", Reason: "Valid capacity Size required.");
+
+    public static NativeSpatialLoadResult Load(int strengthScore, int capacitySize,
         decimal weightPounds, NativeSpatialLoadActivity activity)
     {
-        if (strengthScore is < 0 or > 1000 || NativeCombatSize.Ordinal(capacitySize) is not int ordinal ||
-            !Distance(weightPounds) || !Enum.IsDefined(activity))
+        if (strengthScore < 0 || weightPounds < 0 || !Enum.IsDefined(activity))
             return new("invalid-input", Reason: "Valid Strength, capacity size, weight and activity required.");
-        decimal carry = 15m * strengthScore * CarryMultipliers[ordinal];
+        decimal carry;
+        try { carry = checked(15m * strengthScore * NativeCombatSize.ExtendNamedTable(capacitySize, CarryMultipliers)); }
+        catch (OverflowException) { return new("invalid-input", Reason: "Load capacity exceeds supported range."); }
+        if (carry > decimal.MaxValue / 2)
+            return new("invalid-input", Reason: "Load capacity exceeds supported range.");
         decimal maximum = 2 * carry;
         if (weightPounds > maximum || activity == NativeSpatialLoadActivity.Carry && weightPounds > carry)
             return new("assistance-required", carry, maximum);

@@ -2,27 +2,6 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-/// <summary>Shared ordered native categories. Relative size is a signed
-/// difference, not a universal modifier; each procedure defines its use.</summary>
-public static class NativeCombatSize
-{
-    private static readonly string[] Categories =
-    [
-        "size.fine", "size.diminutive", "size.tiny", "size.small", "size.medium",
-        "size.large", "size.huge", "size.gargantuan", "size.colossal"
-    ];
-
-    public static int? Ordinal(string? sizeId)
-    {
-        int index = Array.IndexOf(Categories, sizeId);
-        return index < 0 ? null : index;
-    }
-
-    public static int? Difference(string? firstSizeId, string? secondSizeId) =>
-        Ordinal(firstSizeId) is int first && Ordinal(secondSizeId) is int second
-            ? first - second : null;
-}
-
 public enum NativeCombatAttackSourceKind { Weapon, Spell }
 public enum NativeCombatWeaponQualification { Unknown, Proficient, Nonproficient }
 

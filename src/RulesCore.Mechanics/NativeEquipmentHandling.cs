@@ -21,17 +21,18 @@ public sealed record NativeEquipmentHandlingAssessment(
 }
 
 /// <summary>Signed size index and Bulk use independent authored ordinal values.
-/// The caller supplies the creature's verified size index (Fine -4 through
-/// Colossal +4) and actual Strength. No second size-category registry.</summary>
+/// The caller supplies the creature's verified signed Size index and actual
+/// Strength. Named size labels do not limit the numeric range.</summary>
 public static class NativeEquipmentHandling
 {
-    public static int? Capacity(sbyte sizeIndex, int strength)
+    public static int? Capacity(int sizeIndex, int strength)
     {
-        if (sizeIndex is < -4 or > 4 || strength < 0) return null;
+        if (strength < 0) return null;
         // Floor((Strength - 5) / 10): C# truncates negative division toward zero.
         // Keep the adjustment in int; exceptional Strength has no gameplay cap.
         var strengthAdjustment = strength < 5 ? -1 : (strength - 5) / 10;
-        return (int)sizeIndex + strengthAdjustment;
+        long capacity = (long)sizeIndex + strengthAdjustment;
+        return capacity is >= int.MinValue and <= int.MaxValue ? (int)capacity : null;
     }
 
     public static NativeEquipmentHandlingCategory Classify(int relativeBulk) =>
@@ -48,12 +49,12 @@ public sealed partial class NativeEquipmentQualifications
     /// and configuration evidence remain the equipment owner's responsibility.
     /// A successful assessment does not authorize an attack.</summary>
     public NativeEquipmentHandlingAssessment AssessStandardHandling(
-        string equipmentTypeId, sbyte sizeIndex, int strength, int handsUsed,
+        string equipmentTypeId, int sizeIndex, int strength, int handsUsed,
         string? profileId = null, string? operatingMode = null) =>
         AssessHandlingCore(equipmentTypeId, sizeIndex, strength, handsUsed, profileId, operatingMode);
 
     private NativeEquipmentHandlingAssessment AssessHandlingCore(
-        string equipmentTypeId, sbyte sizeIndex, int strength, int handsUsed,
+        string equipmentTypeId, int sizeIndex, int strength, int handsUsed,
         string? profileId, string? operatingMode,
         sbyte? actualBulk = null, decimal? actualWeight = null)
     {
@@ -73,7 +74,9 @@ public sealed partial class NativeEquipmentQualifications
 
         if (actualWeight is <= 0) return Fail("invalid-actual-equipment-weight");
         var bulk = actualBulk ?? (sbyte)rawBulk;
-        var relative = (int)bulk - capacity;
+        long difference = (long)bulk - capacity;
+        if (difference is < int.MinValue or > int.MaxValue) return Fail("equipment-handling-overflow");
+        var relative = (int)difference;
         var category = NativeEquipmentHandling.Classify(relative);
         var policies = new Dictionary<string, (int Light, int Normal, int Heavy)>(StringComparer.Ordinal);
         foreach (var groupId in groups)
