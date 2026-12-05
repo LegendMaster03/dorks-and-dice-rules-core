@@ -1,3 +1,4 @@
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 
@@ -11,9 +12,10 @@ public sealed class NativeGrappleResolutionTests
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allowed;
         public bool Authorizes(NativePhysicalContestRequest c) => allowed;
     }
-    private static NativeCombatActivityState Activity(string actor, bool attack = true)
+    private static NativeCombatActivityState Activity(string actor, bool attack = true,
+        string policy = NativeActionBudgetExperiment.Independent)
     {
-        var a = NativeCombatActivityResolution.Initialize("encounter", actor, NativeActionBudgetExperiment.Independent).State!;
+        var a = NativeCombatActivityResolution.Initialize("encounter", actor, policy).State!;
         a = NativeCombatActivityResolution.Plan(a, new("start", a.Revision, a.EncounterId, actor,
             "turn", "initiative", NativeCombatActivityKind.StartTurn), new Authority()).State!;
         if (attack)
@@ -142,5 +144,206 @@ public sealed class NativeGrappleResolutionTests
             { Contest = Contest("a", "b", actorSize: "size.medium", targetSize: "size.huge") }, new Authority()).Status);
         Assert.Equal("invalid-input", NativeGrappleResolution.Plan(s, a, c with
             { Contest = Contest("a", "other") }, new Authority()).Status);
+    }
+
+    private sealed class ExecutionAuthority : INativeGrappleExecutionAuthority,
+        INativeCombatTimedRollAuthority, INativeCombatTimedContestAuthority
+    {
+        internal NativeManeuverHistoricalEvidence? History { get; set; }
+        internal bool Receive { get; set; } = true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest c) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context, NativeCombatActivityState a,
+            NativeCombatActivityState b, long revision, NativeCombatEventState e) => true;
+        public NativeManeuverHistoricalEvidence? Load(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> activities, long revision,
+            NativeGrappleExecutionRequest r) => History;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeGrappleState g, NativeConditionOccurrenceSnapshot s, NativeCombatEventState e,
+            IReadOnlyList<NativeCombatActivityState> activities, long revision,
+            NativeGrappleExecutionRequest r, NativeGrappleExecutionPlan p) => Receive;
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r, NativeCombatTimedRollPlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r, NativeCombatTimedContestPlan p) => true;
+    }
+
+    private static NativeCatalogSnapshot Catalog()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var root = Path.Combine(dir.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "conditions.json")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        throw new InvalidOperationException("Native catalog unavailable.");
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.Initiate, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.Initiate, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.Pin, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.Pin, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapeForce, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapeForce, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapeArtist, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapeArtist, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapePinForce, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapePinForce, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapePinArtist, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.EscapePinArtist, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.Release, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.Throw, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeGrappleOperation.Throw, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.Initiate, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.Initiate, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.Pin, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.Pin, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapeForce, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapeForce, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapeArtist, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapeArtist, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapePinForce, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapePinForce, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapePinArtist, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.EscapePinArtist, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.Release, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.Throw, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeGrappleOperation.Throw, true)]
+    public void ReceiveActualGrappleAttemptAndExactDirectionalConditions(string policy, NativeGrappleOperation op, bool win)
+    {
+        var c = Catalog();
+        bool initiate = op == NativeGrappleOperation.Initiate;
+        bool release = op == NativeGrappleOperation.Release;
+        bool skill = op is NativeGrappleOperation.EscapeArtist or NativeGrappleOperation.EscapePinArtist;
+        bool escape = skill || op is NativeGrappleOperation.EscapeForce or NativeGrappleOperation.EscapePinForce;
+        bool pinned = op is NativeGrappleOperation.EscapePinForce or NativeGrappleOperation.EscapePinArtist ||
+            release;
+        var a = Activity(escape ? "b" : "a", !skill && !release, policy);
+        var b = Activity(escape ? "a" : "b", false, policy);
+        var third = Activity("c", false, policy);
+        var g = new NativeGrappleState("encounter", 0, initiate ?
+            [new("other", "c", "b", "hand")] :
+            [new("hold", "a", "b", "hand", pinned), new("other", "c", "b", "hand")]);
+        var roots = g.Holds.SelectMany(h => h.Pinned ?
+            new[] { new NativeConditionOccurrence(h.HeldId, "condition.grappled", h.Id),
+                new NativeConditionOccurrence(h.HeldId, "condition.pinned", h.Id) } :
+            new[] { new NativeConditionOccurrence(h.HeldId, "condition.grappled", h.Id) }).ToArray();
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, roots);
+        var command = Command(g, a, op, b.ActorId, win: win);
+        if (initiate && !win) command = command with { Contact = new("touch", false), Contest = null };
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new(command.EventId, a.ActorId, command.SourceId, NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.Before)]);
+        var authority = new ExecutionAuthority();
+        NativeCombatEventCommand Provisional(string receipt) => new(receipt + "-checkpoint", e.Revision,
+            "encounter", NativeCombatEventOperation.Provisional, command.EventId, EvidenceId: receipt);
+        NativeCombatTimedActivityScope Scope(string actor) => new(c.RulesetId, c.Fingerprint, actor + "-effects", 0, []);
+        NativeCombatTimedRollPlan? contact = null;
+        NativeCombatTimedContestPlan? contest = null;
+        string? receipt = null;
+        if (initiate)
+        {
+            receipt = "touch";
+            var attack = new NativeVerifiedCombatAttackRequest("encounter", command.EventId, a.ActorId, b.ActorId,
+                command.SourceId, c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
+                new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 6, 0,
+                    NativeCombatWeaponQualification.Proficient), win ? 15 : 2, null, NativeDefenseProfile.Touch,
+                new Dictionary<string, int>());
+            contact = NativeCombatTimedRoll.Plan(c, a, e, 0, new(a.ActorId + "-effects", 0, receipt,
+                new("encounter", receipt, a.ActorId, NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: b.ActorId),
+                Provisional(receipt), a.Revision, Attack: attack), authority);
+            Assert.Equal("ready-for-owner-commit", contact.Status);
+            Assert.Equal(win, contact.Attack!.Attack!.Hit);
+            e = contact.Events!;
+        }
+        if (command.Contest is { } check)
+        {
+            receipt = "contest-roll";
+            contest = NativeCombatTimedContest.Plan(c, a, b, e, 0, 0,
+                new(check, Scope(a.ActorId), Scope(b.ActorId),
+                    new(a.ActorId, skill ? "dexterity" : "strength", check.Initiator.NaturalFace, null, []),
+                    new(b.ActorId, "strength", check.Opponent.NaturalFace, null, []),
+                    a.Revision, b.Revision, receipt, Provisional(receipt)), authority);
+            Assert.Equal("ready-for-owner-commit", contest.Status);
+            Assert.Equal(win, contest.Contest!.Succeeded);
+            e = contest.Events!;
+        }
+        authority.History = new(contact, contest);
+        var cp = new NativeCombatEventCommand("complete", e.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, command.EventId, EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 4,
+            new(a.ActorId, "combatant-model.standard", "size.medium"),
+            new(b.ActorId, "combatant-model.complex", "size.medium"),
+            new(b.ActorId, b.ActorId, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth, b.ActorId, 0));
+        var r = new NativeGrappleExecutionRequest(mapping, command, cp, conditions.Revision, receipt,
+            win ? "condition-change" : null);
+        NativeGrappleExecutionPlan Plan(NativeGrappleExecutionRequest request, NativeCombatEventState? state = null) =>
+            NativeGrappleExecution.Plan(c, a, b, g, conditions, state ?? e, [a, b, third], 4, request, authority);
+        var result = Plan(r);
+        if (op == NativeGrappleOperation.Throw && win)
+        {
+            Assert.Equal("receiver-required", result.Status);
+            Assert.Null(result.Grapple);
+            Assert.Null(result.Envelope);
+            return;
+        }
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(win, result.Grapple!.Succeeded);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Contains("other", result.Grapple.State!.Holds.Select(h => h.Id));
+        Assert.Null(result.Grapple.Position);
+        Assert.Contains(command.EventId, result.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("touch", result.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("contest", result.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("contest-roll", result.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("hold", result.Envelope.NewReceiptIds);
+        Assert.DoesNotContain(result.Envelope.Revisions, x => x.Domain == "timed-effects");
+        if (skill) Assert.False(result.Grapple.ActivityState!.PrimaryActionAvailable);
+        else if (release) Assert.True(result.Grapple.ActivityState!.PrimaryActionAvailable);
+        else Assert.Equal(5, result.Grapple.ActivityState!.AttackSequences[0].Remaining);
+        if (!win)
+        {
+            Assert.Null(result.Conditions);
+            Assert.Equal(g.Holds.ToArray(), result.Grapple.State.Holds.ToArray());
+        }
+        else
+        {
+            Assert.Contains(new NativeConditionOccurrence("b", "condition.grappled", "other"), result.Conditions!.Snapshot!.Roots);
+            bool retained = initiate || op == NativeGrappleOperation.Pin ||
+                op is NativeGrappleOperation.EscapePinForce or NativeGrappleOperation.EscapePinArtist;
+            Assert.Equal(retained, result.Grapple.State.Holds.Any(h => h.Id == "hold"));
+            Assert.Equal(retained, result.Conditions.Snapshot.Roots.Contains(
+                new NativeConditionOccurrence("b", "condition.grappled", "hold")));
+            Assert.Equal(op == NativeGrappleOperation.Pin, result.Conditions.Snapshot.Roots.Contains(
+                new NativeConditionOccurrence("b", "condition.pinned", "hold")));
+            Assert.Equal("invalid-input", Plan(r with { ConditionEventId = null }).Status);
+        }
+        Assert.Equal("stale-revision", Plan(r with { ExpectedConditionRevision = 1 }).Status);
+        Assert.Equal("duplicate-event", Plan(r with { Checkpoint = cp with {
+            CommandId = release ? "opening" : receipt + "-checkpoint" } }).Status);
+        authority.Receive = false;
+        var denied = Plan(r);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Envelope);
+        Assert.Null(denied.Grapple);
+        Assert.Null(denied.Conditions);
+        Assert.Null(denied.Events);
+        authority.Receive = true;
+        Assert.Equal("invalid-timing", Plan(r with {
+            Checkpoint = cp with { ExpectedRevision = result.Events.Revision } }, result.Events).Status);
     }
 }

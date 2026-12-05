@@ -82,64 +82,11 @@ internal static class NativePhysicalManeuverExecution
         var history = authority.Load(catalog, actor, target, events, r);
         if (history is null)
             return Fail("unauthorized", "Actual committed maneuver evidence unavailable.");
-        var historical = new HashSet<string>(StringComparer.Ordinal);
-        bool Read(NativeCombatExecutionEnvelope? e, NativeCombatEventState? prior,
-            string receipt, string? additional = null)
-        {
-            if (e is null || prior is null || e.RulesetId != catalog.RulesetId || e.Fingerprint != catalog.Fingerprint ||
-                e.EncounterId != events.EncounterId || e.ActorId != actor.ActorId || e.TargetId != target.ActorId ||
-                e.SourceId != m.SourceId || e.ActivityId != m.EventId || e.OperationId != receipt ||
-                prior.EncounterId != events.EncounterId || prior.Revision > events.Revision ||
-                prior.Stack?.LastOrDefault() is not { } old || old.Opening != opening ||
-                old.Phase != NativeCombatEventPhase.During || old.ProvisionalEvidenceId != receipt ||
-                e.NewReceiptIds is null || e.NewReceiptIds.Count != (additional is null ? 2 : 3) ||
-                !e.NewReceiptIds.Contains(receipt, StringComparer.Ordinal) ||
-                !e.NewReceiptIds.Contains(e.CheckpointId, StringComparer.Ordinal) ||
-                additional is not null && !e.NewReceiptIds.Contains(additional, StringComparer.Ordinal))
-                return false;
-            return e.NewReceiptIds.All(id => Id(id) && id != m.EventId && historical.Add(id));
-        }
-        string? last = null;
-        if (m.Contact is { } contact)
-        {
-            if (m.Kind != NativePhysicalManeuverKind.Trip ||
-                history.Contact is not { Status: "ready-for-owner-commit", CommittedAttack: { } attack,
-                    Attack: { Status: "resolved", Attack: { Hit: bool hit } } } actual ||
-                attack.EventId != m.EventId || attack.AttackerId != actor.ActorId ||
-                attack.DefenderId != target.ActorId || attack.SourceId != m.SourceId ||
-                attack.AttackerSizeId != m.ActorSizeId || attack.DefenderSizeId != m.TargetSizeId ||
-                attack.AttackKind != "melee" ||
-                attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
-                hit != contact.Hit || !Read(actual.Envelope, actual.Events, contact.EventId))
-                return Fail("invalid-input", "Exact historical ordinary melee Touch contact required.");
-            last = contact.EventId;
-        }
-        else if (history.Contact is not null)
-            return Fail("invalid-input", "Unrelated contact receipt.");
-        if (m.Contest is { } contest)
-        {
-            if (history.Contest is not { Status: "ready-for-owner-commit", CommittedContest: { } actual,
-                    Contest: { Status: "resolved" or "adjudication-required" } } recorded ||
-                actual != contest || recorded.Envelope is not { } ce ||
-                !Read(ce, recorded.Events, ce.OperationId, contest.EventId) ||
-                history.Contact is { Events: { } contactEvents } && recorded.Events!.Revision <= contactEvents.Revision)
-                return Fail("invalid-input", "Exact historical opposed checks required.");
-            last = ce.OperationId;
-        }
-        else if (history.Contest is not null)
-            return Fail("invalid-input", "Unrelated opposed check receipt.");
-        if (m.Tumble is { } tumble)
-        {
-            if (history.Tumble is not { Status: "ready-for-owner-commit", Tumble: { } actual,
-                    PassageCheck: { Status: "resolved" } } recorded || actual != tumble ||
-                !Read(recorded.Envelope, recorded.Events, tumble.EventId))
-                return Fail("invalid-input", "Exact historical Tumble check required.");
-            last = tumble.EventId;
-        }
-        else if (history.Tumble is not null)
-            return Fail("invalid-input", "Unrelated Tumble receipt.");
-        if (last != r.HistoricalRollReceiptId)
-            return Fail("invalid-input", "Latest provisional roll does not match this maneuver.");
+        var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
+            m.EventId, m.SourceId, m.ActorSizeId, m.TargetSizeId, r.HistoricalRollReceiptId,
+            m.Contact, m.Contest, m.Tumble, m.Kind == NativePhysicalManeuverKind.Trip, history);
+        if (verified.Status != "resolved" || verified.Receipts is not { } historical)
+            return Fail(verified.Status, verified.Reason ?? "Historical roll evidence rejected.");
         var result = NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
             events, activities, settlement, authority);
         if (result.Status != "resolved" || result.Maneuver is not { ActivityState: { } next } ||
@@ -178,5 +125,85 @@ internal static class NativePhysicalManeuverExecution
         return authority.CanReceiveAtomically(catalog, actor, target, grapples, conditions, events,
             activities, mappingRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Maneuver payment, position, condition and relationship changes require atomic receiving.");
+    }
+}
+
+internal sealed record NativeHistoricalManeuverRollResult(string Status, string? Reason = null,
+    HashSet<string>? Receipts = null);
+
+// Shared receipt verification only. The procedure owner still decides the
+// eligible contact/check combination, and independently verifies provenance,
+// exact historical evidence and non-replay; this never runs a timed roll.
+internal static class NativeHistoricalManeuverRolls
+{
+    private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
+    internal static NativeHistoricalManeuverRollResult Read(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
+        NativeCombatEventFrame frame, string activityId, string sourceId,
+        string actorSizeId, string targetSizeId, string? rollReceiptId,
+        NativeGrappleContact? contact, NativePhysicalContestRequest? contest,
+        NativeManeuverTumbleCheck? tumble, bool contactEligible, NativeManeuverHistoricalEvidence history)
+    {
+        var opening = frame.Opening;
+        var historical = new HashSet<string>(StringComparer.Ordinal);
+        bool ReadReceipt(NativeCombatExecutionEnvelope? e, NativeCombatEventState? prior,
+            string receipt, string? additional = null)
+        {
+            if (e is null || prior is null || e.RulesetId != catalog.RulesetId || e.Fingerprint != catalog.Fingerprint ||
+                e.EncounterId != events.EncounterId || e.ActorId != actor.ActorId || e.TargetId != target.ActorId ||
+                e.SourceId != sourceId || e.ActivityId != activityId || e.OperationId != receipt ||
+                prior.EncounterId != events.EncounterId || prior.Revision > events.Revision ||
+                prior.Stack?.LastOrDefault() is not { } old || old.Opening != opening ||
+                old.Phase != NativeCombatEventPhase.During || old.ProvisionalEvidenceId != receipt ||
+                e.NewReceiptIds is null || e.NewReceiptIds.Count != (additional is null ? 2 : 3) ||
+                !e.NewReceiptIds.Contains(receipt, StringComparer.Ordinal) ||
+                !e.NewReceiptIds.Contains(e.CheckpointId, StringComparer.Ordinal) ||
+                additional is not null && !e.NewReceiptIds.Contains(additional, StringComparer.Ordinal))
+                return false;
+            return e.NewReceiptIds.All(id => Id(id) && id != activityId && historical.Add(id));
+        }
+        string? last = null;
+        if (contact is not null)
+        {
+            if (!contactEligible ||
+                history.Contact is not { Status: "ready-for-owner-commit", CommittedAttack: { } attack,
+                    Attack: { Status: "resolved", Attack: { Hit: bool hit } } } actual ||
+                attack.EventId != activityId || attack.AttackerId != actor.ActorId ||
+                attack.DefenderId != target.ActorId || attack.SourceId != sourceId ||
+                attack.AttackerSizeId != actorSizeId || attack.DefenderSizeId != targetSizeId ||
+                attack.AttackKind != "melee" ||
+                attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
+                hit != contact.Hit || !ReadReceipt(actual.Envelope, actual.Events, contact.EventId))
+                return new("invalid-input", "Exact historical ordinary melee Touch contact required.");
+            last = contact.EventId;
+        }
+        else if (history.Contact is not null)
+            return new("invalid-input", "Unrelated contact receipt.");
+        if (contest is not null)
+        {
+            if (history.Contest is not { Status: "ready-for-owner-commit", CommittedContest: { } actual,
+                    Contest: { Status: "resolved" or "adjudication-required" } } recorded ||
+                actual != contest || actual.Initiator?.ActorId != actor.ActorId || actual.Opponent?.ActorId != target.ActorId ||
+                actual.Initiator.SizeId != actorSizeId || actual.Opponent.SizeId != targetSizeId || recorded.Envelope is not { } ce ||
+                !ReadReceipt(ce, recorded.Events, ce.OperationId, contest.EventId) ||
+                history.Contact is { Events: { } contactEvents } && recorded.Events!.Revision <= contactEvents.Revision)
+                return new("invalid-input", "Exact historical opposed checks required.");
+            last = ce.OperationId;
+        }
+        else if (history.Contest is not null)
+            return new("invalid-input", "Unrelated opposed check receipt.");
+        if (tumble is not null)
+        {
+            if (history.Tumble is not { Status: "ready-for-owner-commit", Tumble: { } actual,
+                    PassageCheck: { Status: "resolved" } } recorded || actual != tumble ||
+                !ReadReceipt(recorded.Envelope, recorded.Events, tumble.EventId))
+                return new("invalid-input", "Exact historical Tumble check required.");
+            last = tumble.EventId;
+        }
+        else if (history.Tumble is not null)
+            return new("invalid-input", "Unrelated Tumble receipt.");
+        if (last != rollReceiptId)
+            return new("invalid-input", "Latest provisional roll does not match this maneuver.");
+        return new("resolved", Receipts: historical);
     }
 }
