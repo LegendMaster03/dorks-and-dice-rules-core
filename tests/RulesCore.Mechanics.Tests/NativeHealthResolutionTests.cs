@@ -128,4 +128,103 @@ public sealed class NativeHealthResolutionTests
         }
         throw new InvalidOperationException("Native rules unavailable.");
     }
+
+    private static NativeHealthCommand DeathSave(NativeHealthState state, int face, int? total = null) =>
+        new("death-save-" + state.Revision, state.Revision, NativeHealthOperation.DeathSave,
+            DeathSavePolicyId: NativeHealthResolution.OrdinaryDeathSavePolicy,
+            DeathSaveNaturalFace: face, DeathSaveTotal: total ?? face);
+
+    [Fact]
+    public void OrdinaryDeathSaveCountsNonconsecutiveSuccessesAndFailuresAndResetsOnStability()
+    {
+        var s = State() with { CurrentHitPoints = 0 };
+        foreach (var face in new[] { 10, 4, 14, 6 })
+        {
+            var r = Apply(s, DeathSave(s, face));
+            Assert.Equal("resolved", r.Status);
+            s = r.State!;
+        }
+        Assert.Equal(2, s.DeathSaveSuccesses);
+        Assert.Equal(2, s.DeathSaveFailures);
+        var stable = Apply(s, DeathSave(s, 10)).State!;
+        Assert.True(stable.StableAtZero);
+        Assert.Equal(0, stable.DeathSaveSuccesses);
+        Assert.Equal(0, stable.DeathSaveFailures);
+        Assert.Equal("ineligible", Apply(stable, DeathSave(stable, 20)).Status);
+    }
+
+    [Fact]
+    public void NaturalOneAndTwentyHaveTheirOrdinaryDeathSaveEffects()
+    {
+        var s = State() with { CurrentHitPoints = 0, DeathSaveFailures = 1, DeathSaveSuccesses = 1 };
+        var dead = Apply(s, DeathSave(s, 1, 30));
+        Assert.True(dead.State!.Dead);
+        Assert.Equal(3, dead.State.DeathSaveFailures);
+        Assert.False(dead.State.StableAtZero);
+        var recovered = Apply(s, DeathSave(s, 20, 1));
+        Assert.True(recovered.RecoveredFromZero);
+        Assert.Equal(1, recovered.State!.CurrentHitPoints);
+        Assert.Equal(0, recovered.State.DeathSaveFailures);
+        Assert.Equal(0, recovered.State.DeathSaveSuccesses);
+        Assert.Equal("dead", Apply(dead.State, DeathSave(dead.State, 20)).Status);
+    }
+
+    [Fact]
+    public void DeathSaveUsesVerifiedTotalAndExactApplicablePolicy()
+    {
+        var s = State() with { CurrentHitPoints = 0 };
+        Assert.Equal(1, Apply(s, DeathSave(s, 9, 10)).State!.DeathSaveSuccesses);
+        Assert.Equal("unsupported-policy", Apply(s, DeathSave(s, 10) with { DeathSavePolicyId = null }).Status);
+        Assert.Equal("invalid-input", Apply(s, DeathSave(s, 21)).Status);
+        Assert.Equal("unauthorized", NativeHealthResolution.Apply(s, DeathSave(s, 10), new Authority(false)).Status);
+        Assert.Equal("ineligible", Apply(State(), DeathSave(State(), 10)).Status);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void VerifiedDamageAtZeroEndsStabilityAndRecordsApplicableFailures(bool critical, int count)
+    {
+        var s = State() with { CurrentHitPoints = 0, StableAtZero = true };
+        var c = new NativeHealthCommand("damage-consequence", s.Revision,
+            NativeHealthOperation.RecordDamageAtZero, 5,
+            DeathSavePolicyId: NativeHealthResolution.OrdinaryDeathSavePolicy, CriticalDamageAtZero: critical);
+        var result = Apply(s, c);
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.State!.StableAtZero);
+        Assert.Equal(count, result.State.DeathSaveFailures);
+        Assert.Equal("stale-revision", Apply(result.State, c).Status);
+        Assert.Equal("adjudication-required", Apply(s, c with { Amount = 30 }).Status);
+        Assert.Equal("invalid-input", Apply(s, c with { Amount = 0 }).Status);
+    }
+
+    [Fact]
+    public void HealingAndExplicitStabilizationResetDeathSaveCounters()
+    {
+        var s = State() with { CurrentHitPoints = 0, DeathSaveFailures = 2, DeathSaveSuccesses = 1 };
+        var heal = Apply(s, Command(NativeHealthOperation.Heal, 2));
+        Assert.Equal(0, heal.State!.DeathSaveFailures);
+        Assert.Equal(0, heal.State.DeathSaveSuccesses);
+        var stabilize = Apply(s, Command(NativeHealthOperation.Stabilize));
+        Assert.True(stabilize.State!.StableAtZero);
+        Assert.Equal(0, stabilize.State.DeathSaveFailures);
+        Assert.Equal(0, stabilize.State.DeathSaveSuccesses);
+    }
+
+    [Fact]
+    public void AuthorizedDirectZeroConsequenceIsNotDamageOrDeath()
+    {
+        var s = State();
+        var c = Command(NativeHealthOperation.ReduceToZero);
+        var r = Apply(s, c);
+        Assert.Equal("resolved", r.Status);
+        Assert.True(r.ReachedZero);
+        Assert.Equal(0, r.State!.CurrentHitPoints);
+        Assert.False(r.State.Dead);
+        Assert.False(r.DamagedAtZero);
+        Assert.Null(r.ExcessDamage);
+        Assert.Equal("unauthorized", NativeHealthResolution.Apply(s, c, new Authority(false)).Status);
+        Assert.Equal("adjudication-required", Apply(s with { TemporaryHitPoints = new("grant", 4) }, c).Status);
+        Assert.Equal("invalid-input", Apply(s, c with { Amount = 12 }).Status);
+    }
 }
