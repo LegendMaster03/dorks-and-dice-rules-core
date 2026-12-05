@@ -8,11 +8,11 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeMeleeCommitmentRequest(string TargetId,
     NativeStandardEquipmentAttackRequest Source, NativeCombatActivityCommand Commitment,
     NativeCombatEventCommand Checkpoint, NativeGrappleEquipmentUse Occupation,
-    NativeMeleePrecisionEvidence? Precision = null);
+    NativeEquipmentPrecisionEvidence? Precision = null);
 internal sealed record NativeMeleeCommitmentReceipt(string EncounterId, string ActorId,
     string AttackEventId, string SourceId, string TargetId, string CommandId, string EvidenceId,
     string HoldingId, long HoldingRevision, NativeStandardEquipmentAttackRequest Source,
-    string ProfileId, string Defense, string DamageType, NativeMeleePrecisionEvidence? Precision = null);
+    string ProfileId, string Defense, string DamageType, NativeEquipmentPrecisionEvidence? Precision = null);
 internal sealed record NativeMeleeCommitmentPlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeMeleeCommitmentReceipt? Receipt = null, string? Reason = null);

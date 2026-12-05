@@ -12,7 +12,7 @@ internal sealed record NativeEquipmentPrecisionCommitmentRequest(string TraitId,
     NativeEquipmentMasteryContext Context, NativeStandardEquipmentAttackRequest Source,
     long ExpectedActivityRevision, NativeCombatEventCommand Resolution,
     IReadOnlyList<NativeEquipmentPrecisionGrant> PriorGrants);
-internal sealed record NativeMeleePrecisionEvidence(IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses,
+internal sealed record NativeEquipmentPrecisionEvidence(IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses,
     IReadOnlyList<NativeEquipmentPrecisionGrant> Grants);
 internal sealed record NativeEquipmentPrecisionApplicationRequest(string ProcedureId,
     string TargetId, bool Maneuver, NativeStandardEquipmentAttackRequest Source,
@@ -362,5 +362,126 @@ public sealed partial class NativeEquipmentQualifications
         return authority.CanReceiveAtomically(catalog, actor, target, events, projection, item, grapples,
             mappingRevision, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Actual precision roll and effect consumption require atomic receiving.");
+    }
+}
+
+internal sealed record NativeReleasedPrecisionRollRequest(NativeProjectileReleaseReceipt Release,
+    NativeCombatTargetContext Target, long ExpectedTargetRevision, NativeCombatTimedRollRequest Roll);
+internal sealed record NativeReleasedPrecisionRollPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+    NativeCombatTimedRollPlan? Roll = null, NativeProjectileReleaseReceipt? Release = null, string? Reason = null);
+internal interface INativeReleasedPrecisionAuthority : INativeEquipmentPrecisionAuthority,
+    INativeCombatTimedRollAuthority, INativeCombatTargetMappingAuthority
+{
+    // Verify actual historical release (not a currently held thrown weapon),
+    // pre-release declaration, independent critical modifiers, range/cover,
+    // complete source and effect history and original resource expenditure.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
+        long effectRevision, NativeReleasedPrecisionRollRequest request);
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
+        long effectRevision, NativeReleasedPrecisionRollRequest request, NativeReleasedPrecisionRollPlan candidate);
+    NativeReleasedPrecisionRollPlan? LoadReleasedPrecisionRoll(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatEventState events, NativeProjectileHitRequest request);
+}
+
+public sealed partial class NativeEquipmentQualifications
+{
+    private (string Status, NativeEquipmentPrecisionGrant? Grant) ValidateReleasedPrecision(
+        NativeCombatActivityState actor, NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeStandardEquipmentAttackRequest source, string targetId, string procedure,
+        NativeStandardEquipmentAttackResult profile, NativeEquipmentPrecisionEvidence? precision, bool specialized,
+        INativeEquipmentProjectileAuthority authority)
+    {
+        if (precision is null) return ("resolved", null);
+        if (specialized || authority is not INativeReleasedPrecisionAuthority verifier ||
+            precision.Grants is not { Count: 1 } || precision.Grants[0]?.Use?.TraitId != DeadeyeTrait)
+            return ("invalid-input", null);
+        var eligible = ApplyPrecisionCore(actor, events, projection, item,
+            new(procedure, targetId, false, source, actor.Revision, events.Revision,
+                precision.CommittedUses, precision.Grants), verifier, eligibilityOnly: true);
+        if (eligible.Status != "resolved" || eligible.BaseProfile is not { } selected)
+            return (eligible.Status, null);
+        return selected.Delivery == profile.Delivery && selected.ProfileId == profile.ProfileId &&
+            selected.Defense == profile.Defense && selected.DamageType == profile.DamageType &&
+            selected.DistanceBand == "normal"
+            ? ("resolved", precision.Grants[0]) : ("invalid-input", null);
+    }
+
+    private static bool ValidReleasedPrecision(NativeProjectileReleaseReceipt release)
+    {
+        if (release.Precision is not { Use: { } use } grant || release.Child is not null ||
+            release.SharedDelivery is not null || release.Entangling is not null || !ValidId(release.DamageType))
+            return false;
+        string? holding = release.ThrownWeapon?.HoldingId ?? release.Ammunition?.Before?.HoldingId;
+        long? revision = release.ThrownWeapon?.ExpectedHoldingRevision ?? release.Ammunition?.Before?.HoldingRevision;
+        Guid? operation = release.ThrownWeapon?.OperationId ?? release.Ammunition?.OperationId;
+        return (release.ThrownWeapon is null) != (release.Ammunition is null) &&
+            operation is { } id && id != Guid.Empty && id != use.OperationId &&
+            grant.EncounterId == release.EncounterId && grant.ProcedureId == release.AttackEventId &&
+            grant.ProcedureSourceId == release.SourceId && grant.TargetId == release.TargetId &&
+            grant.Phase == NativeEquipmentMasteryPhase.BeforeAttackRoll && grant.InitialCriticalThreshold is >= 2 and <= 20 &&
+            grant.Magnitude == Math.Min(19, grant.InitialCriticalThreshold.Value) && grant.Selection is not null &&
+            use.TraitId == DeadeyeTrait && use.ActorId == release.ActorId && use.OriginatingAttackId == release.AttackEventId &&
+            use.ProfileId == release.ProfileId && use.HoldingId == holding && use.HoldingRevision == revision &&
+            use.OncePerRefresh && !use.OptionalAttackRider && use.OperationId != Guid.Empty &&
+            ValidId(use.EventId) && use.EventId != release.AttackEventId;
+    }
+
+    internal NativeReleasedPrecisionRollPlan PlanReleasedPrecisionRoll(NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
+        long effectRevision, NativeReleasedPrecisionRollRequest request, INativeReleasedPrecisionAuthority authority)
+    {
+        static NativeReleasedPrecisionRollPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (r.Release is not { } release || !ValidReleasedPrecision(release) ||
+            r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
+                Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
+            release.EncounterId != events.EncounterId || release.ActorId != actor.ActorId ||
+            release.TargetId != target.ActorId || binding.TargetId != target.ActorId ||
+            r.Roll is not { Attack: { } attack, Save: null, Checkpoint: { } cp, Effects: { } effects } roll ||
+            attack.AttackerId != actor.ActorId || attack.DefenderId != target.ActorId ||
+            attack.EventId != release.AttackEventId || attack.SourceId != release.SourceId ||
+            attack.AttackerSizeId != actorBinding.SizeId || attack.DefenderSizeId != targetBinding.SizeId ||
+            attack.AttackKind != "ranged" || attack.Training?.Kind != NativeCombatAttackSourceKind.Weapon ||
+            attack.AttackerPosture != actor.DefensePosture || attack.OffensiveGrant is not null ||
+            attack.CriticalThreatMinimum is < 2 or > 20 ||
+            (release.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
+                release.Defense != "touch" || attack.DefenseProfile != NativeDefenseProfile.Touch) ||
+            effects.HoldingId != release.Precision!.Use.HoldingId)
+            return Fail("invalid-input", "Exact released Deadeye source and actual ranged roll required.");
+        if (r.ExpectedTargetRevision != target.Revision || roll.ExpectedActivityRevision != actor.Revision ||
+            cp.ExpectedRevision != events.Revision)
+            return Fail("stale-revision", "Current participants or event changed.");
+        var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events, mappingRevision, authority);
+        if (mapped is not null) return Fail(mapped, "Exact mapped ranged target required.");
+        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } frame ||
+            frame.Opening.ActivityId != release.AttackEventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != release.SourceId || frame.ProvisionalEvidenceId != release.ReleaseEvidenceId)
+            return Fail("invalid-timing", "Actual committed release before its first roll required.");
+        if (frame.NeedsReevaluation) return Fail("reevaluation-required", "Reevaluate interrupted released attack first.");
+        var prior = new HashSet<string>(StringComparer.Ordinal) { release.AttackEventId, release.ReleaseCommandId,
+            release.ReleaseEvidenceId, frame.Opening.EvidenceId, release.Precision.Use.EventId,
+            release.Precision.Use.OperationId.ToString("D"), release.Precision.Use.HoldingId,
+            (release.ThrownWeapon?.OperationId ?? release.Ammunition!.OperationId).ToString("D") };
+        if (release.ThrownWeapon is { } thrown) prior.Add(thrown.ReleasedOccurrenceId);
+        if (frame.ReevaluationEvidenceId is { } reevaluation) prior.Add(reevaluation);
+        if (prior.Contains(roll.RollReceiptId) || prior.Contains(cp.CommandId))
+            return Fail("duplicate-event", "Actual roll receipts cannot alias declaration or release.");
+        if (!authority.Authorizes(catalog, actor, target, events, mappingRevision, effectRevision, r))
+            return Fail("unauthorized", "Actual released source, declared modifier and complete roll facts not verified.");
+        var adjusted = attack with { CriticalThreatMinimum = Math.Min(19, attack.CriticalThreatMinimum) };
+        var timed = NativeCombatTimedRoll.Plan(catalog, actor, events, effectRevision, roll with { Attack = adjusted }, authority);
+        if (timed.Status != "ready-for-owner-commit" || timed.Envelope is not { } envelope)
+            return Fail(timed.Status, timed.Reason ?? "Released precision timed roll rejected.");
+        // The source holding is historical, not a current grip dependency.
+        var revisions = envelope.Revisions.Concat(new NativeCombatExecutionRevision[] {
+            new("activity", target.ActorId, target.Revision, target.Revision),
+            new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
+        }).ToArray();
+        envelope = envelope with { Revisions = Array.AsReadOnly(revisions) };
+        var candidate = new NativeReleasedPrecisionRollPlan("ready-for-owner-commit", envelope, timed, release);
+        return authority.CanReceiveAtomically(catalog, actor, target, events, mappingRevision, effectRevision, r, candidate)
+            ? candidate : Fail("owner-transaction-unavailable", "Actual released precision roll requires atomic receiving.");
     }
 }

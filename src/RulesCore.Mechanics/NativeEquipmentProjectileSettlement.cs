@@ -22,7 +22,8 @@ internal sealed record NativeProjectileReleaseRequest(string TargetId,
     NativeStandardEquipmentAttackRequest Source, NativeEquipmentAmmunitionContext Ammunition,
     NativeCombatActivityCommand Commitment, NativeCombatEventCommand Checkpoint,
     NativeGrappleEquipmentUse Occupation, bool UseSpeedLoader = false, bool UseSteadyLoader = false,
-    NativeProjectileTechniqueEvidence? Technique = null);
+    NativeProjectileTechniqueEvidence? Technique = null,
+    NativeEquipmentPrecisionEvidence? Precision = null);
 // The inventory owner releases exactly one physical weapon occurrence,
 // splitting a stack if necessary. No landing, destruction or recovery rule
 // is inferred. The owner commits this handoff with the paid attack.
@@ -32,7 +33,8 @@ internal sealed record NativeThrownReleaseRequest(string TargetId,
     NativeStandardEquipmentAttackRequest Source, NativeCombatActivityCommand Commitment,
     NativeCombatEventCommand Checkpoint, NativeGrappleEquipmentUse Occupation,
     NativeThrownWeaponRelease Weapon, NativeEntanglingEligibility? Entangling = null,
-    NativeProjectileTechniqueEvidence? Technique = null);
+    NativeProjectileTechniqueEvidence? Technique = null,
+    NativeEquipmentPrecisionEvidence? Precision = null);
 
 // Anatomy and scoped exceptions are independently verified by the owner.
 // Size uses the canonical signed index, not a fixed set of named categories.
@@ -53,7 +55,8 @@ internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string
     string ReleaseCommandId, string ProfileId, string Defense, string? DamageType,
     NativeEquipmentAmmunitionCandidate? Ammunition, decimal? NormalRangeFeet = null,
     NativeEquipmentTechniqueChild? Child = null, NativeProjectileSharedDelivery? SharedDelivery = null,
-    NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null);
+    NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null,
+    NativeEquipmentPrecisionGrant? Precision = null);
 internal sealed record NativeProjectileReleasePlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
@@ -66,7 +69,8 @@ internal sealed record NativeConcentratedShotDamage(int OrdinaryDamageBeforeAbil
 internal sealed record NativeProjectileHitRequest(NativeProjectileReleaseReceipt Release,
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest Attack,
     NativeCombatEventCommand Resolution, NativeCombatHealthSettlementRequest? Damage = null,
-    NativeTechniqueAbilityDamage? AbilityDamage = null, NativeConcentratedShotDamage? ConcentratedDamage = null);
+    NativeTechniqueAbilityDamage? AbilityDamage = null, NativeConcentratedShotDamage? ConcentratedDamage = null,
+    string? HistoricalPrecisionRollReceiptId = null);
 internal sealed record NativeProjectileHitPlan(string Status,
     NativeCombatEventState? Events = null, NativeVerifiedCombatAttackResult? Attack = null,
     NativeCombatHealthSettlementPlan? Damage = null, Guid? ConsumedReleaseOperationId = null,
@@ -154,6 +158,7 @@ public sealed partial class NativeEquipmentQualifications
             r.Release is not { Entangling: { } control, ThrownWeapon: { } weapon } release ||
             release.Ammunition is not null || release.SharedDelivery is not null || release.Child is not null ||
             release.DamageType is not null || release.Defense != "touch" || release.ProfileId != "entangle" ||
+            release.Precision is not null ||
             release.EncounterId != actor.EncounterId || release.ActorId != actor.ActorId ||
             !ValidId(release.AttackEventId) || !ValidId(release.SourceId) || !ValidId(release.TargetId) ||
             release.TargetId == actor.ActorId || !ValidId(release.ReleaseCommandId) ||
@@ -300,6 +305,11 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("adjudication-required", "Only approved normal-range damaging or Entangled Touch delivery is integrated.");
         if (r.Entangling is { } eligibility && !EntanglingSizeEligible(source.SizeIndex, eligibility))
             return Fail("ineligible", "Control target requires suitable anatomy and applicable size eligibility.");
+        var precision = ValidateReleasedPrecision(actor, events, projection, item, source, r.TargetId,
+            pay.EventId, profile, r.Precision, constituent || control, authority);
+        if (precision.Status != "resolved") return Fail(precision.Status, "Exact eligible Deadeye declaration required.");
+        if (precision.Grant?.Use.OperationId == weapon.OperationId)
+            return Fail("duplicate-event", "Weapon release cannot reuse a mastery receipt.");
         var damageType = profile.DamageType;
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, occupation, authority);
         if (available.Status != "resolved")
@@ -313,7 +323,8 @@ public sealed partial class NativeEquipmentQualifications
             new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType,
                 null, profile.NormalRangeFeet, Child: child, ThrownWeapon: weapon,
-                Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null));
+                Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null,
+                Precision: precision.Grant));
     }
 
     internal NativeProjectileReleasePlan PlanProjectileRelease(NativeCombatActivityState actor,
@@ -413,6 +424,11 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("adjudication-required", "Use a specialized nonordinary delivery receiver.");
         if (profile.DistanceBand != "normal")
             return Fail("adjudication-required", "Long-range roll modifier receiving is not integrated here.");
+        var precision = ValidateReleasedPrecision(actor, events, projection, item, r.Source, r.TargetId,
+            pay.EventId, profile, r.Precision, constituent, authority);
+        if (precision.Status != "resolved") return Fail(precision.Status, "Exact eligible Deadeye declaration required.");
+        if (precision.Grant?.Use.OperationId == context.OperationId)
+            return Fail("duplicate-event", "Ammunition release cannot reuse a mastery receipt.");
         var ammunition = StageAmmunition(projection, item, r.Source, context,
             r.UseSpeedLoader ? NativeEquipmentAmmunitionOperation.SpeedLoadAndFire :
                 NativeEquipmentAmmunitionOperation.Fire, useSteadyLoader: r.UseSteadyLoader);
@@ -436,7 +452,7 @@ public sealed partial class NativeEquipmentQualifications
         return new("resolved", committed.Activity, committed.Events,
             new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType, ammunition,
-                profile.NormalRangeFeet, child));
+                profile.NormalRangeFeet, child, Precision: precision.Grant));
     }
 
 
@@ -602,6 +618,34 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-timing", "Only the exact released unresolved projectile attack can settle.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted attack before outcome settlement.");
+        if (release.Precision is not null)
+        {
+            if (!ValidReleasedPrecision(release) || authority is not INativeReleasedPrecisionAuthority precisionAuthority)
+                return Fail("invalid-input", "Exact released precision grant and history authority required.");
+            if (!ValidId(r.HistoricalPrecisionRollReceiptId) || frame.ProvisionalEvidenceId != r.HistoricalPrecisionRollReceiptId)
+                return Fail("invalid-timing", "Exact historical released precision roll required.");
+            var history = precisionAuthority.LoadReleasedPrecisionRoll(catalog, actor, events, r);
+            if (history is null) return Fail("unauthorized", "Actual committed released precision roll unavailable.");
+            if (history is not { Status: "ready-for-owner-commit", Envelope: { } h,
+                    Release: { } previous, Roll: { Status: "ready-for-owner-commit",
+                        Events: { } old, CommittedAttack: { } adjusted } } ||
+                previous != release || adjusted != attack || attack.CriticalThreatMinimum > 19 ||
+                old.EncounterId != events.EncounterId || old.Revision > events.Revision ||
+                old.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } oldFrame ||
+                oldFrame.Opening != frame.Opening || oldFrame.ProvisionalEvidenceId != r.HistoricalPrecisionRollReceiptId ||
+                h.RulesetId != catalog.RulesetId || h.Fingerprint != catalog.Fingerprint ||
+                h.EncounterId != events.EncounterId || h.ActorId != actor.ActorId || h.TargetId != release.TargetId ||
+                h.SourceId != release.SourceId || h.ActivityId != release.AttackEventId ||
+                h.OperationId != r.HistoricalPrecisionRollReceiptId || h.NewReceiptIds is not { Count: 2 } ||
+                !h.NewReceiptIds.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { h.OperationId, h.CheckpointId }) ||
+                h.OperationId == h.CheckpointId ||
+                h.NewReceiptIds.Any(id => !ValidId(id) || id == release.ReleaseCommandId || id == release.ReleaseEvidenceId ||
+                    id == release.AttackEventId || id == operationId.ToString("D") ||
+                    id == checkpoint.CommandId || id == checkpoint.EvidenceId || id == r.Damage?.Damage.EventId))
+                return Fail("invalid-input", "Exact historical adjusted roll and distinct receipts required.");
+        }
+        else if (r.HistoricalPrecisionRollReceiptId is not null)
+            return Fail("invalid-input", "Unrelated precision roll receipt.");
         // A later authorized provisional checkpoint may replace the release
         // evidence (e.g. before damage). The owner retains the actual release
         // receipt independently of the event's latest provisional evidence.
