@@ -15,13 +15,16 @@ public sealed record NativeVerifiedDamageRequest(string EncounterId, string Even
     IReadOnlyList<int>? ApplicableDamageReduction = null,
     NativeVerifiedCombatAttackRequest? Attack = null,
     NativeDamageAttackDisposition? AttackDisposition = null,
-    string? CriticalEvidenceId = null, NativeOffensiveAttackGrant? AutomaticCriticalGrant = null);
+    string? CriticalEvidenceId = null, NativeOffensiveAttackGrant? AutomaticCriticalGrant = null,
+    NativeDefensiveEffectGrant? DefensiveDamageGrant = null);
 
 public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, INativeHealthAuthority
 {
     /// <summary>Verify actual current health owner/target mapping, event and
     /// source identity, non-replay, actual damage dice and typed grouping,
-    /// percentage and applicable non-bypassed DR, damage eligibility, exact
+    /// percentage and applicable non-bypassed DR (excluding separately supplied
+    /// defensive grant), exact settled defensive damage grant, applicable grouping,
+    /// eligibility, suppression, stacking and non-replay, exact
     /// attack settlement and any critical outcome evidence (including exact paid
     /// automatic-critical constituent grant, actual eligible attack and current
     /// helplessness, applicable critical formula and no fabricated natural die). The ordinary HP
@@ -79,6 +82,13 @@ public static class NativeVerifiedCombatDamage
              (r.AttackDisposition is NativeDamageAttackDisposition.ResolvedCriticalHit or NativeDamageAttackDisposition.ResolvedCriticalMiss
                 ? !Id(r.CriticalEvidenceId) : r.CriticalEvidenceId is not null)))
             return new("invalid-input", Reason: "Damage must refer to the exact attack and applicable critical evidence.");
+        if (r.DefensiveDamageGrant is { } defense && (!NativeDefensiveResponseResolution.ValidGrant(defense) ||
+            defense.Kind != NativeDefensiveEffectKind.FlatDamageReduction || r.Origin != NativeDamageOriginKind.Attack ||
+            r.Attack is not { } attackSource || defense.EncounterId != r.EncounterId ||
+            defense.AttackEventId != attackSource.EventId || defense.AttackerId != attackSource.AttackerId ||
+            defense.ProtectedTargetId != r.TargetId || defense.DamageEventId != r.EventId ||
+            (r.ApplicableDamageReduction?.Count ?? 0) >= 100))
+            return new("invalid-input", Reason: "Defensive mitigation must match the exact grouped attack damage.");
         if (!authority.Authorizes(catalog, health, r))
             return new("unauthorized", Reason: "Exact current damage source and settlement not verified.");
 
@@ -108,8 +118,11 @@ public static class NativeVerifiedCombatDamage
                 return new(attack.Status, attack, Reason: attack.Reason);
         }
 
+        IReadOnlyList<int>? reductions = r.ApplicableDamageReduction;
+        if (r.DefensiveDamageGrant is { } reduction)
+            reductions = (reductions ?? []).Append(reduction.Amount).ToArray();
         var mitigation = NativeCombatDamageResolver.Resolve(new(r.RulesetId, r.Fingerprint,
-            r.IncomingDamage, r.DamageModificationPercent, r.ApplicableDamageReduction));
+            r.IncomingDamage, r.DamageModificationPercent, reductions));
         if (mitigation.Status != "resolved" || mitigation.FinalDamage is not int damage)
             return new(mitigation.Status, attack, mitigation, Reason: mitigation.Reason);
 

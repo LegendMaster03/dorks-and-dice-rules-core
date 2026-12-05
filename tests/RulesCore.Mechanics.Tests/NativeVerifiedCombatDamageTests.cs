@@ -218,4 +218,27 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Equal("invalid-input", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
             new(d, new("save", 10)), new Authority()).Status);
     }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void DefensiveDamageGrantAppliesOnceAfterPercentageAndPreservesTarget(int reduction)
+    {
+        using var f = new Fixture();
+        var r = f.Request(30) with { Origin = NativeDamageOriginKind.Attack, Attack = f.Attack(15),
+            AttackDisposition = NativeDamageAttackDisposition.OrdinaryHit,
+            DamageModificationPercent = 50, ApplicableDamageReduction = [2] };
+        var grant = new NativeDefensiveEffectGrant(r.EncounterId, "response", "ally",
+            r.Attack!.AttackerId, r.TargetId, r.Attack.EventId, "shield-source", "shield-grant",
+            NativeDefensiveEffectKind.FlatDamageReduction, reduction, "rolled", r.EventId, "shield");
+        var result = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(25, 0),
+            r with { DefensiveDamageGrant = grant }, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(13 - reduction, result.Mitigation!.FinalDamage);
+        Assert.Equal(12 + reduction, result.Health!.State!.CurrentHitPoints);
+        Assert.Equal("invalid-input", NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            r with { DefensiveDamageGrant = grant with { DamageEventId = "other-packet" } }, new Authority()).Status);
+        Assert.Equal("invalid-input", NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            f.Request() with { DefensiveDamageGrant = grant }, new Authority()).Status);
+    }
 }

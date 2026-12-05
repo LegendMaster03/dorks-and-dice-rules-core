@@ -81,7 +81,8 @@ public sealed record NativeVerifiedCombatAttackRequest(
     NativeEffectContext? AttackerFacts = null, NativeEffectContext? DefenderFacts = null,
     NativeDefensePosture? AttackerPosture = null, NativeDefensePosture? DefenderPosture = null,
     NativeOffensiveAttackGrant? OffensiveGrant = null, NativeChargeExposure? DefenderChargeExposure = null,
-    NativeFeintAttackGrant? FeintGrant = null, NativeAttackPositionFacts? PositionFacts = null);
+    NativeFeintAttackGrant? FeintGrant = null, NativeAttackPositionFacts? PositionFacts = null,
+    NativeDefensiveEffectGrant? DefensiveAcGrant = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -94,7 +95,9 @@ public interface INativeCombatAttackAuthority
     /// and defender Charge exposure (including verified absence), exact consumed
     /// Feint grant (including verified absence), exact current position facts,
     /// actual mounted relationship, cover/access and squeezing (including verified
-    /// absence and applicable exceptions), condition facts and dice.
+    /// absence and applicable exceptions), exact settled defensive AC grant
+    /// and its applicability (including absence, suppression, stacking and
+    /// excluded duplicated contributions), condition facts and dice.
     /// Verify that OtherModifiers excludes separately supplied posture penalties. Check replay
     /// and commit associated activity/event/resource/effect transitions at the
     /// owning host. A caller's supplied facts are not proof of authority.</summary>
@@ -135,6 +138,10 @@ public static class NativeVerifiedCombatAttack
         if (r.FeintGrant is { } feint && (!Id(feint.OccurrenceId) || feint.EncounterId != r.EncounterId ||
             feint.ActorId != r.AttackerId || feint.TargetId != r.DefenderId || feint.AttackEventId != r.EventId || r.AttackKind != "melee"))
             return new("invalid-input", Reason: "Feint must authorize this exact melee attack against its target.");
+        if (r.DefensiveAcGrant is { } defense && (!NativeDefensiveResponseResolution.ValidGrant(defense) ||
+            defense.Kind != NativeDefensiveEffectKind.AttackArmorClass || defense.EncounterId != r.EncounterId ||
+            defense.AttackEventId != r.EventId || defense.AttackerId != r.AttackerId || defense.ProtectedTargetId != r.DefenderId))
+            return new("invalid-input", Reason: "Defensive AC grant must match the exact incoming attack.");
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
 
@@ -175,7 +182,7 @@ public static class NativeVerifiedCombatAttack
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
                 r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
                 r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts),
-            position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2),
+            position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0),
             position.AttackerDisadvantage);
         return new(attack.Status, attack, training, relative, attack.Reason);
     }

@@ -432,4 +432,22 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
             r with { PositionFacts = facts with { DefenderMountedRelationship = mount with { RiderId = "wrong" } } }, authority).Status);
     }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void ExactSourceResolvedDefensiveAcDoesNotChangeStoredDefense(int bonus)
+    {
+        using var f = new Fixture();
+        var r = Verified(f);
+        var grant = new NativeDefensiveEffectGrant(r.EncounterId, "parry-event", r.DefenderId,
+            r.AttackerId, r.DefenderId, r.EventId, "parry-source", "parry-grant",
+            NativeDefensiveEffectKind.AttackArmorClass, bonus, "settled", EquipmentOccurrenceId: "weapon");
+        var result = NativeVerifiedCombatAttack.Resolve(f.Catalog, r with { DefensiveAcGrant = grant }, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(17 + bonus, result.Attack!.ArmorClass);
+        Assert.Equal(17, NativeVerifiedCombatAttack.Resolve(f.Catalog, r, new AttackAuthority()).Attack!.ArmorClass);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { DefensiveAcGrant = grant with { AttackEventId = "another" } }, new AttackAuthority()).Status);
+    }
 }
