@@ -1813,7 +1813,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(3, attack.AttackSequences[0].Remaining);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1861,6 +1861,12 @@ public sealed class NativeEquipmentProfileTests
             NativeEquipmentSunderRequest r) => allow;
         internal NativeSunderObjectReceiving? SunderObject { get; set; }
         internal bool ReceiveSunder { get; set; } = true;
+        internal bool ReceiveTechniqueCompletion { get; set; } = true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentTechniqueCompletionRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentTechniqueCompletionRequest r, NativeEquipmentTechniqueCompletionPlan candidate) =>
+            allow && ReceiveTechniqueCompletion;
         public bool AuthorizesExecution(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
             NativeCombatEventState e, NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
             NativeGrappleState g, NativeConditionOccurrenceSnapshot s, long mapping, long receiver, long effects,
@@ -2322,6 +2328,7 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal("resolved", next.Status);
             return next.State!;
         }
+        var history = new List<NativeEquipmentCompletedChild>();
         for (var i = 0; i < committed.Children!.Count; i++)
         {
             var child = committed.Children[i];
@@ -2357,17 +2364,51 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal(child, result.ConsumedChild);
             Assert.Same(actor, result.Activity);
             events = result.Events!;
-            events = Advance(new("close-" + id, events.Revision, "encounter", NativeCombatEventOperation.Close, id,
-                EvidenceId: "closed-" + id));
+            var closed = NativeCombatEventResolution.Plan(events,
+                new("close-" + id, events.Revision, "encounter", NativeCombatEventOperation.Close, id,
+                    EvidenceId: "closed-" + id), authority);
+            Assert.Equal("resolved", closed.Status);
+            history.Add(new(child, closed.ClosedEvent!, "close-" + id, "closed-" + id, Attack: result));
+            events = closed.State!;
             events = Advance(new("reevaluate-" + id, events.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
                 "declaration", EvidenceId: "current-" + id, Reevaluation: NativeCombatReevaluation.Continue));
         }
-        // Generic event closure is exercised only after both actual children
-        // settle. The shared authoritative parent receipt validator is separate.
-        events = Advance(new("complete-parent", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
-            "declaration", EvidenceId: "all-children-settled", Outcome: NativeCombatEventOutcome.Completed));
-        events = Advance(new("close-parent", events.Revision, "encounter", NativeCombatEventOperation.Close,
-            "declaration", EvidenceId: "parent-closed"));
+        var complete = new NativeEquipmentTechniqueCompletionRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            actor.Revision, committed, history.ToArray(),
+            new("complete-parent", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                "declaration", EvidenceId: "all-children-settled", Outcome: NativeCombatEventOutcome.Completed));
+        NativeEquipmentTechniqueCompletionPlan Complete(NativeEquipmentTechniqueCompletionRequest r,
+            TechniqueAttackAuthority? verifier = null, NativeCombatEventState? state = null) =>
+            engine.PlanTechniqueCompletion(actor, state ?? events, r, verifier ?? authority);
+        Assert.Equal("incomplete-procedure", Complete(complete with { Children = [history[0]] }).Status);
+        Assert.Equal("invalid-child-order", Complete(complete with { Children = [history[1], history[0]] }).Status);
+        Assert.Equal("invalid-input", Complete(complete with { Children = [
+            history[0] with { Attack = null }, history[1]] }).Status);
+        Assert.Equal("duplicate-event", Complete(complete with { Checkpoint = complete.Checkpoint with {
+            CommandId = "close-first" } }).Status);
+        Assert.Equal("stale-revision", Complete(complete with { ExpectedActivityRevision = actor.Revision - 1 }).Status);
+        Assert.Equal("reevaluation-required", Complete(complete, state: events with {
+            Stack = [events.Stack[0] with { NeedsReevaluation = true }] }).Status);
+        Assert.Equal("unauthorized", Complete(complete, new TechniqueAttackAuthority(false)).Status);
+        authority.ReceiveTechniqueCompletion = false;
+        var refused = Complete(complete);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Envelope);
+        Assert.Null(refused.Events);
+        authority.ReceiveTechniqueCompletion = true;
+        var completed = Complete(complete);
+        Assert.Equal("ready-for-owner-commit", completed.Status);
+        Assert.Equal(new[] { "complete-parent", "all-children-settled" }, completed.Envelope!.NewReceiptIds);
+        Assert.Contains(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+            completed.Envelope.Revisions);
+        events = completed.Events!;
+        Assert.Equal("invalid-timing", Complete(complete with { Checkpoint = complete.Checkpoint with {
+            ExpectedRevision = events.Revision } }).Status);
+        var closure = Complete(complete with { Checkpoint = new("close-parent", events.Revision, "encounter",
+            NativeCombatEventOperation.Close, "declaration", EvidenceId: "parent-closed") });
+        Assert.Equal("ready-for-owner-commit", closure.Status);
+        Assert.Equal(NativeCombatEventOutcome.Completed, closure.ClosedEvent!.Outcome);
+        events = closure.Events!;
         Assert.Empty(events.Stack);
         Assert.False(actor.PrimaryActionAvailable);
         Assert.True(actor.Budget.BonusActionAvailable);
