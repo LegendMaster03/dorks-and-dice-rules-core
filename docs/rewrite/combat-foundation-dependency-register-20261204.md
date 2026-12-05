@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Coup de Grace automatic critical/Fortitude/direct-zero composition reuses the existing specialized planner and shared mapped health/condition/magic/relationship/event receiving. Actual damage alone supplies mitigation and concentration basis; direct reduction is separate. Exact paid constituent and verified save required; ordinary zero transition must receive its complete consequences. Both action policies and success/failure tests. Exact-head CI required.
+
 - Offensive Full-Turn declaration and paid constituent receiving compose existing activity/event commitment with exact parent and owner gate; Charge/Whirlwind ordinary hit uses historical timed roll, actual issued grant and mapped ordinary health composition. Both action policies and both procedures exercise the nested chain. Coup de Grace retains separate automatic critical/Fortitude/direct-zero pathway; ordinary misses and additional source-specific responses require distinct receiving. Exact-head CI required.
 
 - Actual Ready release composes the existing preparation/Reaction procedure with timed restrictions, exact current trigger, nested event and actual pending magical payload Trigger. Retains original cast and paid release evidence, no recast or second Action. Prepared movement checks effective Speed/voluntary restriction, not departure until completed. Both action policies have integrated spell release tests. Exact-head CI required.

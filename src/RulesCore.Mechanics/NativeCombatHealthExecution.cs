@@ -31,14 +31,16 @@ public sealed record NativeCombatHealthExecutionRequest(
     NativeCombatEventCommand Checkpoint, string MagicScopeId, long ExpectedMagicRevision,
     long ExpectedConditionRevision, long ExpectedGrappleRevision,
     NativeCombatHealthSettlementRequest? Damage = null, NativeCombatRecoveryRequest? Recovery = null,
-    NativeConditionRelationshipRequest? Consequences = null);
+    NativeConditionRelationshipRequest? Consequences = null,
+    NativeCoupDeGraceRequest? CoupDeGrace = null);
 
 public sealed record NativeCombatHealthExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null,
     NativeHealthState? Health = null, NativeMagicLifecycleSnapshot? Magic = null,
     NativeConditionOccurrencePlan? Conditions = null, NativeGrappleState? Grapples = null,
     NativeCombatEventState? Events = null, NativeCombatDamageResult? Mitigation = null,
-    NativeHealthConditionChange? HealthCondition = null, string? Reason = null);
+    NativeHealthConditionChange? HealthCondition = null, string? Reason = null,
+    NativeCoupDeGracePlan? CoupDeGrace = null);
 
 public interface INativeCombatHealthExecutionAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatRecoveryAuthority, INativeConditionRelationshipAuthority, INativeCombatEventAuthority
@@ -54,6 +56,18 @@ public interface INativeCombatHealthExecutionAuthority : INativeCombatHealthSett
     /// apply all changes and claim new receipts, or reject without mutation.</summary>
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatHealthExecutionState current,
         NativeCombatHealthExecutionRequest request, NativeCombatHealthExecutionPlan candidate);
+}
+
+public interface INativeCoupDeGraceHealthExecutionAuthority : INativeCombatHealthExecutionAuthority,
+    INativeCoupDeGraceAuthority
+{
+    // Verify the actually issued and unconsumed constituent grant, exact
+    // current eligible target and critical damage, actual Fortitude roll,
+    // applicable condition and magic consequences, and receipt non-replay.
+    // Final CanReceiveAtomically must consume that grant together with
+    // the complete composed plan, not just its ordinary health changes.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatHealthExecutionState current,
+        NativeCombatHealthExecutionRequest request);
 }
 
 /// <summary>Reference composition of the existing health, condition, magic,
@@ -104,7 +118,10 @@ public static class NativeCombatHealthExecution
         string target = damage?.TargetId ?? recovery!.TargetId;
         string source = damage?.SourceId ?? recovery!.SourceId;
         string operation = damage?.EventId ?? recovery!.Health.EventId;
-        string activity = damage?.Attack?.EventId ?? operation;
+        var automatic = damage?.AutomaticCriticalGrant;
+        if ((automatic is not null) != (r.CoupDeGrace is not null))
+            return Fail("adjudication-required", "Automatic critical damage requires its exact specialized consequence procedure.");
+        string activity = damage?.Attack?.EventId ?? automatic?.EventId ?? operation;
         if (encounter != events.EncounterId || !Id(target) || !Id(source) || !Id(operation) ||
             checkpoint.ActivityId != activity ||
             events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != activity ||
@@ -114,12 +131,42 @@ public static class NativeCombatHealthExecution
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate the current activity before settlement.");
 
+        INativeCoupDeGraceHealthExecutionAuthority? coupAuthority = null;
+        if (r.CoupDeGrace is { } coupRequest)
+        {
+            if (automatic is not { Kind: NativeOffensiveFullTurnKind.CoupDeGrace } grant ||
+                !NativeOffensiveFullTurn.ValidGrant(grant) || coupRequest.Damage != damage ||
+                coupRequest.Save is not null || coupRequest.VerifiedSave is null ||
+                grant.ActorId != frame.Opening.ActorId || grant.TargetId != target ||
+                frame.Opening.Kind != NativeCombatEventKind.Activity || frame.Phase != NativeCombatEventPhase.During ||
+                checkpoint.Operation != NativeCombatEventOperation.Resolve ||
+                events.Stack.Count < 2 || frame.Opening.ParentId != grant.ProcedureId ||
+                events.Stack[^2].Opening.ActivityId != grant.ProcedureId ||
+                events.Stack[^2].Opening.ActorId != grant.ActorId ||
+                events.Stack[^2].Phase != NativeCombatEventPhase.During ||
+                activities.SingleOrDefault(a => a.ActorId == grant.ActorId)?.OffensiveFullTurn is not { } paid ||
+                paid.Id != grant.ProcedureId || paid.SourceId != grant.SourceId ||
+                paid.Declaration.Kind != grant.Kind || !paid.AttemptedTargetIds.Contains(target, StringComparer.Ordinal))
+                return Fail("invalid-input", "Exact paid automatic critical constituent and actual Fortitude save required.");
+            if (authority is not INativeCoupDeGraceHealthExecutionAuthority specialized ||
+                !specialized.Authorizes(catalog, current, r))
+                return Fail("unauthorized", "Actual unconsumed Coup de Grace grant and consequences not verified.");
+            coupAuthority = specialized;
+        }
+
         // Cross-planner receipt namespace. A prior attack or death-save
         // boundary is a reference, not a newly consumed receipt here.
         var receipts = new List<string> { operation, checkpoint.CommandId };
         var references = new List<string>();
         if (activity != operation) references.Add(activity);
         if (recovery?.BoundaryReceiptId is { } boundary) references.Add(boundary);
+        if (r.CoupDeGrace is { } c)
+        {
+            references.Add(automatic!.ProcedureId);
+            references.Add(damage!.CriticalEvidenceId!);
+            receipts.Add(c.VerifiedSave!.EventId);
+            if (c.ZeroConsequenceEventId is { } directZero) receipts.Add(directZero);
+        }
         if (r.Damage is { } damageRequest)
         {
             if (damageRequest.MagicScopeId != magic.ScopeId ||
@@ -158,9 +205,16 @@ public static class NativeCombatHealthExecution
         var nextMagic = magic;
         NativeHealthConditionChange? change;
         NativeCombatDamageResult? mitigation = null;
+        NativeCoupDeGracePlan? coup = null;
         if (r.Damage is { } dr)
         {
-            var staged = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, dr, authority);
+            if (r.CoupDeGrace is { } cr)
+            {
+                coup = NativeCoupDeGraceResolution.Plan(catalog, health, cr, coupAuthority!);
+                if (coup.Status != "resolved")
+                    return Fail(coup.Status, coup.Reason ?? "Automatic critical or Fortitude consequence rejected.");
+            }
+            var staged = NativeCombatHealthSettlement.PlanCore(catalog, health, magic, dr, authority, coup);
             if (staged.Status != "resolved" || staged.Health is null || staged.Magic is null)
                 return Fail(staged.Status, staged.Reason ?? "Damage settlement rejected.");
             nextHealth = staged.Health;
@@ -225,7 +279,7 @@ public static class NativeCombatHealthExecution
             frame.Opening.ActorId, target, source, activity, operation, checkpoint.CommandId,
             Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
         var candidate = new NativeCombatHealthExecutionPlan("ready-for-owner-commit", envelope, nextHealth, nextMagic,
-            nextConditions, nextGrapples, advanced.State, mitigation, change);
+            nextConditions, nextGrapples, advanced.State, mitigation, change, CoupDeGrace: coup);
         return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Complete owner authorization and atomic receiving are required.");
     }

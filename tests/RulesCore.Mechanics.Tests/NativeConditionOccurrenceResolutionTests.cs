@@ -375,9 +375,12 @@ public sealed class NativeConditionOccurrenceResolutionTests
 
     private class ExecutionAuthority(bool receive = true, bool allowEvent = true,
         bool allowBreak = true, bool allowMapping = true, bool allowTargetReceive = true,
-        bool allowActivity = false) : INativeMovementAttackExecutionAuthority
+        bool allowActivity = false, bool allowCoup = true) : INativeMovementAttackExecutionAuthority, INativeCoupDeGraceHealthExecutionAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCoupDeGraceRequest r) => allowCoup;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r) => allowCoup;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
         public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
@@ -1030,6 +1033,128 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Advance(new("close-child", e.Revision, "encounter", NativeCombatEventOperation.Close, "child",
             EvidenceId: "closed"));
         Assert.True(e.Stack[^1].NeedsReevaluation);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    public void CoupDeGraceReceivesExactFortitudeDirectZeroAndDependentState(string policy, bool success)
+    {
+        var c = Catalog();
+        var authority = new OffensiveExecutionAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        void Advance(NativeCombatEventCommand command)
+        {
+            var result = NativeCombatEventResolution.Plan(e, command, authority);
+            Assert.Equal("resolved", result.Status);
+            e = result.State!;
+        }
+        Advance(new("open-procedure", e.Revision, "encounter", NativeCombatEventOperation.Open, "procedure",
+            new("procedure", "actor", "coup", NativeCombatEventKind.Activity, "opening")));
+        var paid = NativeOffensiveExecution.Commit(c, actor, e,
+            new(c.RulesetId, c.Fingerprint, new("procedure", actor.Revision, "encounter", "actor", "turn",
+                "coup", NativeCombatActivityKind.FullTurnAction, NativeCombatPayment.PrimaryAction,
+                OffensiveDeclaration: new(NativeOffensiveFullTurnKind.CoupDeGrace, ["target"])),
+                new("pay", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "procedure",
+                    EvidenceId: "paid")), authority);
+        Assert.Equal("ready-for-owner-commit", paid.Status);
+        actor = paid.Activity!; e = paid.Events!;
+        Advance(new("open-child", e.Revision, "encounter", NativeCombatEventOperation.Open, "child",
+            new("child", "actor", "coup", NativeCombatEventKind.Activity, "helpless",
+                ParentId: "procedure", Timing: NativeCombatEventPhase.During)));
+        var child = NativeOffensiveExecution.Commit(c, actor, e,
+            new(c.RulesetId, c.Fingerprint, new("child", actor.Revision, "encounter", "actor", "turn",
+                "coup", NativeCombatActivityKind.IndividualAttack, OffensiveProcedureId: "procedure",
+                OffensiveTargetId: "target"),
+                new("child-cp", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "child",
+                    EvidenceId: "critical")), authority);
+        Assert.Equal("ready-for-owner-commit", child.Status);
+        actor = child.Activity!; e = child.Events!;
+        var grant = child.Grant!;
+        var h = new NativeHealthState("owner", 5, 30, 25, null, false, false, []);
+        var m = Magic(c);
+        var g = new NativeGrappleState("encounter", 2, [new("hold", "target", "b", "hand", true)]);
+        var s = State(c, new("b", "condition.grappled", "hold"), new("b", "condition.pinned", "hold"),
+            O("helpless", "spell"));
+        var current = new NativeCombatHealthExecutionState(h, m, s, g, e, [actor, target]);
+        var hit = new NativeVerifiedDamageRequest("encounter", "damage", "coup", "target", h.OwnerId,
+            h.Revision, c.RulesetId, c.Fingerprint, NativeDamageOriginKind.AutomaticCriticalAttack, 12,
+            DamageModificationPercent: 50, ApplicableDamageReduction: [1],
+            AttackDisposition: NativeDamageAttackDisposition.ResolvedCriticalHit, CriticalEvidenceId: "critical",
+            AutomaticCriticalGrant: grant);
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "fortitude", "target", "coup",
+            c.RulesetId, c.Fingerprint, "fortitude", 15,
+            new("constitution", 2, 0, ExtendedSaveModifier: 2), success ? 11 : 10, null, false, []);
+        var coup = new NativeCoupDeGraceRequest(hit, ZeroConsequenceEventId: success ? null : "direct-zero",
+            VerifiedSave: save);
+        var damage = new NativeCombatHealthSettlementRequest(hit, m.ScopeId, m.Revision, [],
+            OrdinaryZeroPolicyId: success ? null : NativeHealthResolution.OrdinaryDeathSavePolicy,
+            ZeroConditionOccurrenceId: success ? null : "hp");
+        var root = O("unconscious", "hp");
+        var end = new NativeConditionConcentrationEnd("target", "condition.incapacitated", "hp");
+        var consequences = success ? null : new NativeConditionRelationshipRequest(
+            new(new("condition", s.ScopeId, s.Revision, [new(root, true),
+                new(new("b", "condition.grappled", "hold"), false),
+                new(new("b", "condition.pinned", "hold"), false)]), m.ScopeId, m.Revision,
+                [new("end-a", "evidence-a", "a", "commitment", end),
+                 new("end-b", "evidence-b", "b", "commitment", end)]),
+            g.Revision, [new("break", "hold", new(root, "condition.incapacitated"))]);
+        var r = new NativeCombatHealthExecutionRequest(
+            new("checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "child",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            m.ScopeId, m.Revision, s.Revision, g.Revision, Damage: damage, Consequences: consequences, CoupDeGrace: coup);
+        var context = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                h.OwnerId, h.Revision));
+        NativeCombatTargetExecutionPlan Plan(NativeCombatHealthExecutionRequest req,
+            ExecutionAuthority? verifier = null) =>
+            NativeCombatTargetExecution.PlanOrdinary(c, context, 4, current, req, verifier ?? authority);
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        var p = result.Ordinary!;
+        Assert.Equal(15, p.CoupDeGrace!.FortitudeDc);
+        Assert.Equal(success, p.CoupDeGrace.FortitudeSucceeded);
+        Assert.Equal(5, p.Mitigation!.FinalDamage);
+        Assert.Equal(5, p.CoupDeGrace.Damage!.Health!.HitPointsLost);
+        Assert.Equal(success ? 20 : 0, p.Health!.CurrentHitPoints);
+        Assert.Equal(success ? 6L : 7L, p.Health.Revision);
+        Assert.False(p.Health.Dead);
+        Assert.Contains("fortitude", p.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("critical", p.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("child", p.Envelope.NewReceiptIds);
+        if (!success)
+        {
+            Assert.Contains("direct-zero", p.Envelope.NewReceiptIds);
+            Assert.Contains(root, p.Conditions!.Snapshot!.Roots);
+            Assert.Empty(p.Grapples!.Holds);
+            Assert.All(p.Magic!.Occurrences.Where(x => x.Id != "other"),
+                x => Assert.Equal(NativeMagicEffectPhase.Terminated, x.Phase));
+        }
+        else
+        {
+            Assert.Null(p.Conditions);
+            Assert.Single(p.Grapples!.Holds);
+            Assert.Equal(m, p.Magic);
+        }
+        Assert.Equal("adjudication-required", Plan(r with { CoupDeGrace = null }).Status);
+        Assert.Equal("invalid-input", Plan(r with { CoupDeGrace = coup with { VerifiedSave = save with { Dc = 14 } } }).Status);
+        Assert.Equal("invalid-input", Plan(r with { CoupDeGrace = coup with { VerifiedSave = save with { EventId = "damage" } } }).Status);
+        Assert.Equal("unauthorized", Plan(r, new ExecutionAuthority(allowCoup: false)).Status);
+        var denied = Plan(r, new ExecutionAuthority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Ordinary);
+        if (!success) Assert.Equal("adjudication-required", Plan(r with { Consequences = null }).Status);
+        Assert.Equal(25, h.CurrentHitPoints);
+        Assert.False(actor.PrimaryActionAvailable);
+        Assert.Empty(actor.AttackSequences);
+        Assert.Equal(NativeCombatEventPhase.After, p.Events!.Stack[^1].Phase);
     }
 
 }

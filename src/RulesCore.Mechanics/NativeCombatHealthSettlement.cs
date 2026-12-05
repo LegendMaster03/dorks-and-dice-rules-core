@@ -46,7 +46,16 @@ public static class NativeCombatHealthSettlement
 
     public static NativeCombatHealthSettlementPlan PlanDamage(NativeCatalogSnapshot catalog,
         NativeHealthState health, NativeMagicLifecycleSnapshot magic,
-        NativeCombatHealthSettlementRequest request, INativeCombatHealthSettlementAuthority authority)
+        NativeCombatHealthSettlementRequest request, INativeCombatHealthSettlementAuthority authority) =>
+        PlanCore(catalog, health, magic, request, authority, null);
+
+    // Only the exact specialized execution coordinator can supply an
+    // internally computed Coup de Grace plan. No public bypass of ordinary
+    // damage eligibility, and no recomputation of the actual damage.
+    internal static NativeCombatHealthSettlementPlan PlanCore(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeMagicLifecycleSnapshot magic,
+        NativeCombatHealthSettlementRequest request, INativeCombatHealthSettlementAuthority authority,
+        NativeCoupDeGracePlan? coup)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(health);
@@ -61,23 +70,26 @@ public static class NativeCombatHealthSettlement
             return Fail("ruleset-version-mismatch", "Current magical ruleset required.");
         if (r.ExpectedMagicRevision != magic.Revision || damage.ExpectedHealthRevision != health.Revision)
             return Fail("stale-revision", "Health or magical scope changed.");
-        if (damage.Origin == NativeDamageOriginKind.AutomaticCriticalAttack)
+        if ((damage.Origin == NativeDamageOriginKind.AutomaticCriticalAttack) != (coup is not null))
             return Fail("adjudication-required", "Use the specialized automatic-critical procedure and settle its consequences.");
+        if (coup is not null && (coup.Status != "resolved" || coup.Health is null || coup.Damage is null))
+            return Fail("adjudication-required", "Exact settled automatic critical and Fortitude consequences required.");
         if ((r.OrdinaryZeroPolicyId is null) != (r.ZeroConditionOccurrenceId is null) ||
             r.ZeroConditionOccurrenceId is not null && !Id(r.ZeroConditionOccurrenceId))
             return Fail("invalid-input", "Exact ordinary zero-HP condition source required.");
 
-        var staged = NativeVerifiedCombatDamage.Plan(catalog, health, damage, authority);
+        var staged = coup?.Damage ?? NativeVerifiedCombatDamage.Plan(catalog, health, damage, authority);
         if (staged.Status != "resolved" || staged.Health is not { State: { } after } outcome ||
             staged.Mitigation?.FinalDamage is not int dealt)
             return Fail(staged.Status, staged.Reason ?? "Verified damage did not settle.");
         if (outcome.ExcessDamage >= health.MaximumHitPoints ||
             outcome.DamagedAtZero && dealt >= health.MaximumHitPoints)
             return Fail("adjudication-required", "Massive damage or exceptional defeat requires settlement.");
+        bool reachedZero = outcome.ReachedZero || coup?.DirectZero?.ReachedZero == true;
         if ((r.AtZero is not null) != outcome.DamagedAtZero ||
-            (r.OrdinaryZeroPolicyId is not null) != outcome.ReachedZero)
+            (r.OrdinaryZeroPolicyId is not null) != reachedZero)
             return Fail("adjudication-required", "Exact applicable zero-HP procedure required.");
-        if (outcome.ReachedZero && r.OrdinaryZeroPolicyId != NativeHealthResolution.OrdinaryDeathSavePolicy)
+        if (reachedZero && r.OrdinaryZeroPolicyId != NativeHealthResolution.OrdinaryDeathSavePolicy)
             return Fail("unsupported-policy", "Ordinary zero-HP condition policy required.");
         if (outcome.DamagedAtZero && outcome.ExcessDamage == 0)
             return Fail("adjudication-required", "Damage fully absorbed at zero HP requires an explicit trigger ruling.");
@@ -105,7 +117,7 @@ public static class NativeCombatHealthSettlement
                 return Fail(zero.Status, zero.Reason ?? "Damage-at-zero consequence rejected.");
             after = settled;
         }
-        if (outcome.ReachedZero)
+        if (reachedZero)
             condition = new(damage.TargetId, "condition.unconscious", r.ZeroConditionOccurrenceId!, true);
 
         var nextMagic = magic;
@@ -154,6 +166,8 @@ public static class NativeCombatHealthSettlement
             nextMagic = next;
         }
 
-        return new("resolved", after, nextMagic, staged, zero, condition);
+        // Direct reduction is not damage. All concentration basis and
+        // mitigation above use the original damage outcome exclusively.
+        return new("resolved", coup?.Health ?? after, nextMagic, staged, zero, condition);
     }
 }
