@@ -442,7 +442,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
 - Shared operation / remaining settlement dependency: Displacement contest / voluntary movement stop.
 - Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Constant Vigilance hit, ordinary Shove contest and turn-scoped voluntary movement receiving implemented; CI pending. Other entry grant sources and authoritative movement enforcement pending.
 
 ## Battery Strike
 

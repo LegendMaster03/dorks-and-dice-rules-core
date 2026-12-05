@@ -13,7 +13,7 @@ internal enum NativeEquipmentMasteryEffect : byte
     PushContest, PullContest, TripContest, DisarmContest,
     SpeedReduction, NextAttackDisadvantage, NextAttackAgainstTargetAdvantage,
     NextPhysicalCheckDisadvantage, MissDamage, FlatReductionBypass,
-    CriticalThreshold, ReachExtension, FocusedAttackAdvantage, SupplementalCriticalDie, HalfSpeed, PreventReactions
+    CriticalThreshold, ReachExtension, FocusedAttackAdvantage, SupplementalCriticalDie, HalfSpeed, PreventReactions, PreventVoluntaryMovement
 }
 
 internal enum NativeEquipmentMasteryDeadline : byte

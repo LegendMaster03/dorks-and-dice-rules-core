@@ -268,7 +268,7 @@ public sealed partial class NativeEquipmentQualifications
 // Exact effect application observations can be included in the existing
 // NativeTurnBoundaryCommand.Effects. At roll commitment the same owner
 // verifies live observations and receives the consumption handoff.
-internal enum NativeEquipmentTimedUseKind { Speed, Attack, AbilityCheck, SavingThrow, Reaction }
+internal enum NativeEquipmentTimedUseKind { Speed, Attack, AbilityCheck, SavingThrow, Reaction, VoluntaryMovement }
 internal sealed record NativeEquipmentTimedObservation(NativeEquipmentTimedOccurrence Occurrence,
     NativeEffectTimingObservation Timing);
 internal sealed record NativeEquipmentTimedUseRequest(string EncounterId, string EventId,
@@ -287,7 +287,7 @@ internal interface INativeEquipmentTimedUseAuthority : INativeEffectTimingAuthor
 internal sealed record NativeEquipmentTimedUsePlan(string Status,
     bool Advantage = false, bool Disadvantage = false, decimal? Speed = null,
     IReadOnlyList<string>? ConsumedOccurrenceIds = null, IReadOnlyList<string>? ExpiredOccurrenceIds = null,
-    string? Reason = null, bool ReactionsPrevented = false);
+    string? Reason = null, bool ReactionsPrevented = false, bool VoluntaryMovementPrevented = false);
 
 internal static class NativeEquipmentTimedUse
 {
@@ -315,7 +315,7 @@ internal static class NativeEquipmentTimedUse
         var expired = new List<string>();
         bool advantage = false, disadvantage = false;
         int slow = 0;
-        bool halfSpeed = false, reactionsPrevented = false;
+        bool halfSpeed = false, reactionsPrevented = false, movementPrevented = false;
         foreach (var item in r.Effects)
         {
             var o = item.Occurrence;
@@ -332,6 +332,7 @@ internal static class NativeEquipmentTimedUse
                 NativeEquipmentMasteryEffect.FocusedAttackAdvantage => "focused-strike",
                 NativeEquipmentMasteryEffect.HalfSpeed => "hamstring",
                 NativeEquipmentMasteryEffect.PreventReactions => "reeling-blow",
+                NativeEquipmentMasteryEffect.PreventVoluntaryMovement => "pike-wall",
                 _ => null
             };
             if (expectedTrait is null || use.TraitId != "trait.equipment." + expectedTrait ||
@@ -344,9 +345,13 @@ internal static class NativeEquipmentTimedUse
                 (o.Effect is NativeEquipmentMasteryEffect.HalfSpeed or NativeEquipmentMasteryEffect.PreventReactions &&
                     (use.ParentActivationOperationId is null || use.ConstituentStepIndex != 0 ||
                         !Id(use.OriginatingAttackId) || use.OptionalAttackRider || use.OncePerRefresh)) ||
+                (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement &&
+                    (!Id(use.OriginatingAttackId) || use.OptionalAttackRider || use.OncePerRefresh ||
+                        use.ParentActivationOperationId is not null || o.RecipientId == use.ActorId)) ||
                 t.Criteria is not { Count: 1 } || t.Criteria[0] is not
                     { Id: "mastery-deadline", Kind: NativeEffectCriterionKind.TurnBoundary, Boundary: { } boundary } ||
-                boundary.ActorId != use.ActorId || boundary.Phase != (vex || focus
+                boundary.ActorId != (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement ? o.RecipientId : use.ActorId) ||
+                boundary.Phase != (vex || focus || o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement
                     ? NativeEffectBoundaryPhase.End : NativeEffectBoundaryPhase.Start))
                 return Fail("invalid-input", "Effect payload must match its canonical source, recipient and deadline.");
             var timing = NativeEffectTiming.Evaluate(t, item.Timing, authority);
@@ -363,6 +368,8 @@ internal static class NativeEquipmentTimedUse
                 halfSpeed = true;
             else if (o.Effect == NativeEquipmentMasteryEffect.PreventReactions && r.Kind == NativeEquipmentTimedUseKind.Reaction)
                 reactionsPrevented = true;
+            else if (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement && r.Kind == NativeEquipmentTimedUseKind.VoluntaryMovement)
+                movementPrevented = true;
             else if (r.Kind == NativeEquipmentTimedUseKind.Attack &&
                 (vex && r.AttackTargetId == o.RestrictedTargetId || focus && r.HoldingId == use.HoldingId))
             {
@@ -384,6 +391,6 @@ internal static class NativeEquipmentTimedUse
         return new("resolved", advantage, disadvantage,
             r.ApplicableSpeed is decimal speed ? halfSpeed ? speed / 2m : Math.Max(0m, speed - slow) : null,
             Array.AsReadOnly(consumed.ToArray()), Array.AsReadOnly(expired.ToArray()),
-            ReactionsPrevented: reactionsPrevented);
+            ReactionsPrevented: reactionsPrevented, VoluntaryMovementPrevented: movementPrevented);
     }
 }
