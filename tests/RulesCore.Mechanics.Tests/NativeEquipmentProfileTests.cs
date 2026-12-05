@@ -497,6 +497,88 @@ public sealed class NativeEquipmentProfileTests
             engine.ResolveVerifiedItemAttackProfile(trained, net, netRequest).Status);
     }
 
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, "parry", false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "parry", true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, "block", true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "block", true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, "interception", true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "interception", true)]
+    public void EquipmentResponsePaysOnceAndDerivesActualScopedGrant(string policy, string name, bool trained)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var parry = name == "parry";
+        var ally = name == "interception";
+        var training = trained ? engine.Resolve(f.Request(new NativeEquipmentQualificationSource(
+            parry ? "feature.training" : "feature.shield-training", "one"))) : engine.Resolve(f.Request());
+        var item = new NativeVerifiedEquipmentItem(parry ? "sword" : "shield", 4,
+            new NativeCraftingReference(parry ? "item.sword" : "item.test-shield",
+                f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, parry ? 3m : 6m, true);
+        var source = new NativeStandardEquipmentAttackRequest(parry ? "equipment.weapon.sword" : "equipment.shield.test",
+            0, 10, 1);
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var target = ally ? "ally" : "actor";
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("attack", "attacker", "weapon", NativeCombatEventKind.Activity, "opening"),
+            parry ? NativeCombatEventPhase.Before : NativeCombatEventPhase.During,
+            ProvisionalEvidenceId: parry ? null : "hit")]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var context = new NativeEquipmentDefenseContext("actor", "turn", Guid.NewGuid(), "response",
+            "attack", "attacker", target, parry ? NativeEquipmentDefenseWindow.IncomingAttackBeforeOutcome :
+                NativeEquipmentDefenseWindow.PhysicalWeaponHitBeforeDamage, true, true, true, [],
+            ShieldAcBonus: parry ? null : 3, AdjacentAllyInterpositionVerified: ally);
+        var equipment = new NativeEquipmentResponseSource(parry ? NativeEquipmentResponseKind.Parry :
+            ally ? NativeEquipmentResponseKind.Interception : NativeEquipmentResponseKind.Block, source, context,
+            new("encounter", "response", "actor", holds.Revision, [item.HoldingId], ["hand"]), true,
+            ActualShieldStatistics: parry ? null : new(item.HoldingId, item.Revision, 3, -5));
+        var response = new NativeDefensiveResponseRequest("encounter", "response", "open", events.Revision,
+            actor.Revision, "actor", "attacker", target, "attack",
+            parry ? "trait.equipment.parry" : ally ? "trait.equipment.interception" : "ordinary-block",
+            "grant", parry ? "opening" : "hit", parry ? NativeDefensiveEffectKind.AttackArmorClass :
+                NativeDefensiveEffectKind.FlatDamageReduction, parry ? null : "damage", item.HoldingId);
+        var request = new NativeEquipmentResponseBeginRequest(equipment, response);
+        Assert.Equal("unauthorized", engine.BeginEquipmentResponse(actor, events, training, item, holds,
+            request, new TechniqueAttackAuthority(false)).Status);
+        Assert.Equal("unavailable", engine.BeginEquipmentResponse(actor, events, training, item,
+            holds with { Holds = [new("hold", "actor", "other", "hand")] }, request, authority).Status);
+        if (!parry)
+        {
+            Assert.Equal("unresolved-actual-shield-statistics", engine.BeginEquipmentResponse(actor, events, training,
+                item, holds, request with { Equipment = equipment with { ActualShieldStatistics = null } }, authority).Status);
+            Assert.Equal("qualification-required", engine.BeginEquipmentResponse(actor, events, engine.Resolve(f.Request()),
+                item, holds, request, authority).Status);
+        }
+        var begun = engine.BeginEquipmentResponse(actor, events, training, item, holds, request, authority);
+        Assert.Equal("resolved", begun.Status);
+        Assert.Null(begun.Grant);
+        Assert.Null(begun.Use);
+        actor = begun.Activity!;
+        events = begun.Events!;
+        Assert.False(actor.Budget.ReactionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, actor.Budget.BonusActionAvailable);
+        Assert.Equal(parry ? null : 10, begun.Pending!.Candidate.DieSides);
+        var settlement = new NativeEquipmentResponseSettleRequest(begun.Pending, equipment, actor.Revision,
+            "settle", events.Revision, "rolled", parry ? null : 8);
+        NativeEquipmentResponsePlan Settle(NativeEquipmentResponseSettleRequest r) =>
+            engine.SettleEquipmentResponse(actor, events, training, item, holds, r, authority);
+        Assert.Equal("invalid-input", Settle(settlement with { DieFace = 11 }).Status);
+        Assert.Equal("stale-revision", Settle(settlement with { ExpectedActivityRevision = 0 }).Status);
+        var result = Settle(settlement);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(parry ? trained ? 4 : 2 : 11, result.Grant!.Amount);
+        Assert.Equal(target, result.Grant.ProtectedTargetId);
+        Assert.Equal(item.HoldingId, result.Grant.EquipmentOccurrenceId);
+        Assert.Equal(parry ? null : "damage", result.Grant.DamageEventId);
+        Assert.Equal(actor, result.Activity);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(parry && !trained ? null : ally ? "trait.equipment.interception" :
+            parry ? "trait.equipment.quick-parry" : "trait.equipment.bulwark", result.Use?.TraitId);
+        events = result.Events;
+        Assert.Equal("invalid-timing", Settle(settlement with { ExpectedEventRevision = events.Revision }).Status);
+    }
+
     [Fact]
     public void DefensiveMasteryStagesOnlyVerifiedSourceEffects()
     {
@@ -1089,12 +1171,18 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
         public bool Authorizes(NativeCombatEventState e, NativeCombatActivityState a, NativeDefensiveResponseRequest r) => allow;
         public bool Authorizes(NativeCombatEventState e, NativePendingDefensiveResponse p, NativeDefensiveResponseSettlement s) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeEquipmentResponseBeginRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeEquipmentResponseSettleRequest r) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
         public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
