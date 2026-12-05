@@ -958,4 +958,84 @@ public sealed class NativeEquipmentProfileTests
             => new("first-party-001", Catalog.Fingerprint, sources);
         public void Dispose() => Directory.Delete(root, recursive: true);
     }
+
+    private sealed class TechniqueCommitmentAuthority(bool allowEvent = true) : INativeEquipmentTechniqueCommitmentAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allowEvent;
+        public bool Authorizes(NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeStandardEquipmentAttackRequest s, NativeEquipmentTechniqueCommitmentRequest r) => true;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void AdvancedTechniqueCommitsAllCostsAndFixedChildPlanAtomically(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1, NaturalReachFeet: 5);
+        var authority = new TechniqueCommitmentAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var attack = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: [new("extra", 3)]), authority).State!;
+        var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("a", 5), new("a", 5)], []);
+        const string trait = "trait.equipment.battery-strike";
+        NativeCombatEventState Events(string t) => new("encounter", 1,
+            [new(new("declaration", "actor", t, NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.Before)]);
+        var e = Events(trait);
+        var checkpoint = new NativeCombatEventCommand("commit", 1, "encounter",
+            NativeCombatEventOperation.Provisional, "declaration", EvidenceId: "verified");
+        var request = new NativeEquipmentTechniqueCommitmentRequest(trait, ctx, attack.Revision, checkpoint,
+            ["first", "second"], AttackSequenceId: "sequence", BonusPaymentEventId: "bonus");
+        var result = engine.PlanTechniqueCommitment(attack, e, trained, item, source, request, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(2, result.Activity!.AttackSequences[0].Remaining);
+        Assert.False(result.Activity.Budget.BonusActionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, result.Activity.Budget.ReactionAvailable);
+        Assert.Equal(NativeCombatEventPhase.During, result.Events!.Stack[^1].Phase);
+        Assert.Equal(2, result.Children!.Count);
+        Assert.All(result.Children, x => Assert.Equal(result.Technique!.Use!.OperationId, x.ParentOperationId));
+        Assert.Equal(new[] { "first", "second" }, result.Children.Select(x => x.ChildEventId));
+        Assert.Equal("bonus", result.BonusPaymentEventId);
+        Assert.Equal(3, attack.AttackSequences[0].Remaining);
+        Assert.True(attack.Budget.BonusActionAvailable);
+        var spent = NativeCombatActivityResolution.Plan(attack, new("spent", attack.Revision, "encounter", "actor",
+            "turn", "other", NativeCombatActivityKind.BonusActivity, NativeCombatPayment.BonusAction), authority).State!;
+        var denied = engine.PlanTechniqueCommitment(spent, e, trained, item, source,
+            request with { ExpectedActivityRevision = spent.Revision }, authority);
+        Assert.Equal("unavailable", denied.Status);
+        Assert.Null(denied.Activity);
+        Assert.Null(denied.Events);
+        Assert.Null(denied.Children);
+        Assert.Equal(3, spent.AttackSequences[0].Remaining);
+        Assert.Equal("invalid-input", engine.PlanTechniqueCommitment(attack, e, trained, item, source,
+            request with { ChildEventIds = ["first", "bonus"] }, authority).Status);
+        Assert.Equal("mastery-operation-replayed", engine.PlanTechniqueCommitment(attack, e, trained, item, source,
+            request with { Context = ctx with { CommittedUses = [result.Technique!.Use!] } }, authority).Status);
+        var failed = engine.PlanTechniqueCommitment(attack, e, trained, item, source, request,
+            new TechniqueCommitmentAuthority(false));
+        Assert.Equal("unauthorized", failed.Status);
+        Assert.Null(failed.Technique);
+        Assert.Null(failed.Activity);
+        const string whirl = "trait.equipment.whirling-strike";
+        var actionRequest = request with { TraitId = whirl, ExpectedActivityRevision = actor.Revision,
+            Context = ctx with { Targets = [new("a", 5), new("b", 4)] },
+            AttackSequenceId = null, BonusPaymentEventId = null };
+        result = engine.PlanTechniqueCommitment(actor, Events(whirl), trained, item, source, actionRequest, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.Activity!.PrimaryActionAvailable);
+        Assert.True(result.Activity.Budget.BonusActionAvailable);
+        Assert.Empty(result.Activity.AttackSequences);
+        Assert.Equal(2, result.Children!.Count);
+    }
 }
