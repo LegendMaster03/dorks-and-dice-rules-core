@@ -12,9 +12,10 @@ public sealed class NativePhysicalManeuverResolutionTests
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allowed;
         public bool Authorizes(NativePhysicalContestRequest r) => allowed;
     }
-    private static NativeCombatActivityState Activity(bool attack = false)
+    private static NativeCombatActivityState Activity(bool attack = false,
+        string policy = NativeActionBudgetExperiment.Independent)
     {
-        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
         a = NativeCombatActivityResolution.Plan(a, new("start", a.Revision, a.EncounterId, a.ActorId,
             "turn", "initiative", NativeCombatActivityKind.StartTurn), new Authority()).State!;
         return !attack ? a : NativeCombatActivityResolution.Plan(a,
@@ -154,7 +155,8 @@ public sealed class NativePhysicalManeuverResolutionTests
     }
 
     private sealed class SettlementAuthority(bool allowCondition = true, bool allowEvent = true) :
-        INativePhysicalManeuverSettlementAuthority
+        INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
+        INativeCombatTimedAbilityCheckAuthority, INativeCombatTimedRollAuthority
     {
         public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => true;
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand r) => true;
@@ -168,6 +170,32 @@ public sealed class NativePhysicalManeuverResolutionTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState actor, NativeGrappleState g,
             NativeConditionOccurrenceSnapshot s, NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a,
             NativePhysicalManeuverSettlementRequest r) => true;
+        internal NativeManeuverHistoricalEvidence? History { get; set; }
+        internal bool Receive { get; set; } = true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, long revision, NativeCombatEventState e) => true;
+        public NativeManeuverHistoricalEvidence? Load(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativePhysicalManeuverExecutionRequest r) => History;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeGrappleState g, NativeConditionOccurrenceSnapshot s, NativeCombatEventState e,
+            IReadOnlyList<NativeCombatActivityState> activities, long revision, NativePhysicalManeuverExecutionRequest r,
+            NativePhysicalManeuverExecutionPlan p) => Receive;
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r, NativeCombatTimedRollPlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r, NativeCombatTimedContestPlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState? b,
+            NativeCombatEventState e, long revision, NativeCombatTimedAbilityCheckRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState? b,
+            NativeCombatEventState e, long revision, NativeCombatTimedAbilityCheckRequest r, NativeCombatTimedAbilityCheckPlan p) => true;
     }
 
     private static NativeCatalogSnapshot Catalog()
@@ -395,5 +423,130 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.Equal(!overrun, result.Maneuver.ActivityState.PrimaryActionAvailable);
         Assert.Null(result.PassagePosition);
         Assert.Same(g, result.Grapples);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Trip)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble)]
+    public void ActualTimedRollReceivesManeuverWithoutReclaimingHistoricalEvidence(string policy, NativePhysicalManeuverKind kind)
+    {
+        var c = Catalog();
+        bool replace = kind is NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove or NativePhysicalManeuverKind.Reposition;
+        bool coupled = kind is NativePhysicalManeuverKind.BullRush or NativePhysicalManeuverKind.Drag;
+        bool passage = kind is NativePhysicalManeuverKind.Overrun or NativePhysicalManeuverKind.Tumble;
+        bool tumble = kind == NativePhysicalManeuverKind.Tumble;
+        var a = Activity(replace, policy);
+        var b = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var s = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
+        var m = Request(a, kind, tumble ? null : Contest(Enum.Parse<NativePhysicalContestKind>(kind.ToString()))) with {
+            Displacement = coupled ? new(10, 10, false) :
+                kind is NativePhysicalManeuverKind.Shove or NativePhysicalManeuverKind.Reposition ? new(5, 3, true) : null,
+            Follow = coupled ? new("follow", 10, 10, 30) : passage ? new("follow", 5, 10, 30) : null
+        };
+        var e = Events(m);
+        var authority = new SettlementAuthority();
+        NativeCombatTimedActivityScope Scope(string actor) => new(c.RulesetId, c.Fingerprint, actor + "-effects", 0, []);
+        NativeCombatEventCommand RollCheckpoint(string receipt) => new(receipt + "-checkpoint", e.Revision,
+            "encounter", NativeCombatEventOperation.Provisional, m.EventId, EvidenceId: receipt);
+        NativeCombatTimedRollPlan? contact = null;
+        NativeCombatTimedContestPlan? contest = null;
+        NativeCombatTimedAbilityCheckPlan? skill = null;
+        if (kind == NativePhysicalManeuverKind.Trip)
+        {
+            var attack = new NativeVerifiedCombatAttackRequest("encounter", m.EventId, "actor", "target", m.SourceId,
+                c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
+                new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 6, 0,
+                    NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Touch,
+                new Dictionary<string, int>());
+            contact = NativeCombatTimedRoll.Plan(c, a, e, 0,
+                new("actor-effects", 0, "touch", new("encounter", "touch", "actor",
+                    NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"), RollCheckpoint("touch"),
+                    a.Revision, Attack: attack), authority);
+            Assert.Equal("ready-for-owner-commit", contact.Status);
+            Assert.True(contact.Attack!.Attack!.Hit);
+            e = contact.Events!;
+        }
+        string receipt;
+        if (tumble)
+        {
+            receipt = "skill";
+            skill = NativeCombatTimedAbilityCheck.Plan(c, a, e, 0,
+                new(Scope("actor"), new("actor", "dexterity", 13, null, []), m.SourceId, receipt,
+                    a.Revision, 0, RollCheckpoint(receipt), "skill.tumble", new("target", b.Revision, 3)), authority, b);
+            Assert.Equal("ready-for-owner-commit", skill.Status);
+            m = m with { Tumble = skill.Tumble };
+            e = skill.Events!;
+        }
+        else
+        {
+            receipt = "contest-roll";
+            contest = NativeCombatTimedContest.Plan(c, a, b, e, 0, 0,
+                new(m.Contest!, Scope("actor"), Scope("target"),
+                    new("actor", "strength", 18, null, []), new("target", "strength", 8, null, []),
+                    a.Revision, b.Revision, receipt, RollCheckpoint(receipt)), authority);
+            Assert.Equal("ready-for-owner-commit", contest.Status);
+            Assert.True(contest.Contest!.Succeeded);
+            e = contest.Events!;
+        }
+        authority.History = new(contact, contest, skill);
+        var cp = Complete(m) with { ExpectedRevision = e.Revision };
+        var settlement = new NativePhysicalManeuverSettlementRequest(m, cp, s.Revision, g.Revision,
+            ConditionEventId: kind == NativePhysicalManeuverKind.Trip ? "prone" : null,
+            Displacement: replace && kind != NativePhysicalManeuverKind.Trip ?
+                new("encounter", m.EventId, m.ActorId, m.SourceId, m.TargetId, "path", 5, 3, true, 0, 0, [], cp) : null,
+            Coupled: coupled ? new("actor-path", "path", []) : null,
+            Passage: passage ? new("path", []) : null);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 3,
+            new("actor", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                "target", 0));
+        var r = new NativePhysicalManeuverExecutionRequest(mapping, settlement, receipt);
+        NativePhysicalManeuverExecutionPlan Plan(NativePhysicalManeuverExecutionRequest request,
+            NativeCombatEventState? state = null) =>
+            NativePhysicalManeuverExecution.Plan(c, a, b, g, s, state ?? e, [a, b], 3, request, authority);
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.True(result.Settlement!.Maneuver!.Succeeded);
+        Assert.Equal(NativeCombatEventPhase.After, result.Settlement.Events!.Stack[^1].Phase);
+        Assert.DoesNotContain(receipt, result.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("contest", result.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("touch", result.Envelope.NewReceiptIds);
+        Assert.DoesNotContain(result.Envelope.Revisions, x => x.Domain == "timed-effects");
+        Assert.Contains(result.Envelope.Revisions, x => x.Domain == "activity" &&
+            x.OwnerId == "target" && x.ExpectedRevision == x.CandidateRevision);
+        if (replace) Assert.Equal(1, result.Settlement.Maneuver.ActivityState!.AttackSequences[0].Remaining);
+        else Assert.Equal(tumble, result.Settlement.Maneuver.ActivityState!.PrimaryActionAvailable);
+        if (tumble) Assert.DoesNotContain(m.EventId, result.Envelope.NewReceiptIds);
+        else Assert.Contains(m.EventId, result.Envelope.NewReceiptIds);
+        Assert.Equal("invalid-timing", Plan(r with { HistoricalRollReceiptId = "wrong" }).Status);
+        Assert.Equal("reevaluation-required", Plan(r,
+            e with { Stack = [e.Stack[^1] with { NeedsReevaluation = true }] }).Status);
+        Assert.Equal("duplicate-event", Plan(r with { Settlement = settlement with {
+            Resolution = cp with { CommandId = receipt } } }).Status);
+        authority.Receive = false;
+        var denied = Plan(r);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Envelope);
+        Assert.Null(denied.Settlement);
+        authority.Receive = true;
+        Assert.Equal("invalid-timing", Plan(r with { Settlement = settlement with {
+            Resolution = cp with { ExpectedRevision = result.Settlement.Events.Revision } } },
+            result.Settlement.Events).Status);
+        authority.History = null;
+        Assert.Equal("unauthorized", Plan(r).Status);
     }
 }

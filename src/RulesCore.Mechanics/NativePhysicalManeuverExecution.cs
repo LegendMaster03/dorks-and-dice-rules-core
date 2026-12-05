@@ -1,0 +1,182 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+// Historical typed evidence is loaded by the actual receipt owner, never
+// supplied by a browser as permission to replay a timed check.
+internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPlan? Contact = null,
+    NativeCombatTimedContestPlan? Contest = null, NativeCombatTimedAbilityCheckPlan? Tumble = null);
+internal sealed record NativePhysicalManeuverExecutionRequest(NativeCombatTargetContext Target,
+    NativePhysicalManeuverSettlementRequest Settlement, string HistoricalRollReceiptId);
+internal sealed record NativePhysicalManeuverExecutionPlan(string Status,
+    NativeCombatExecutionEnvelope? Envelope = null, NativePhysicalManeuverSettlementPlan? Settlement = null,
+    string? Reason = null);
+
+internal interface INativePhysicalManeuverExecutionAuthority : INativePhysicalManeuverSettlementAuthority,
+    INativeCombatTargetMappingAuthority
+{
+    // Load the actual committed contact/check receipts, including historical
+    // selected dice and applicable consumed effects. Verify their provenance,
+    // complete current eligibility, unconsumed attempt entitlement, and
+    // absence of omitted movement, condition or other dependent consequences.
+    NativeManeuverHistoricalEvidence? Load(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatActivityState target,
+        NativeCombatEventState events, NativePhysicalManeuverExecutionRequest request);
+
+    // Verify all actual persistent revisions, historical receipts, resource
+    // claims and legal position changes. Receive all staged consequences and
+    // consume the attempt entitlement atomically, without claiming roll
+    // receipts again. No production persistence in this predicate.
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeGrappleState grapples,
+        NativeConditionOccurrenceSnapshot conditions, NativeCombatEventState events,
+        IReadOnlyList<NativeCombatActivityState> activities, long mappingRevision,
+        NativePhysicalManeuverExecutionRequest request, NativePhysicalManeuverExecutionPlan candidate);
+}
+
+internal static class NativePhysicalManeuverExecution
+{
+    private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
+    private static NativePhysicalManeuverExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
+
+    internal static NativePhysicalManeuverExecutionPlan Plan(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatActivityState target, NativeGrappleState grapples,
+        NativeConditionOccurrenceSnapshot conditions, NativeCombatEventState events,
+        IReadOnlyList<NativeCombatActivityState> activities, long mappingRevision,
+        NativePhysicalManeuverExecutionRequest request, INativePhysicalManeuverExecutionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(grapples);
+        ArgumentNullException.ThrowIfNull(conditions);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(activities);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (r.Settlement is not { Maneuver: { } m, Resolution: { } cp } settlement ||
+            r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
+                Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
+            m.ActorId != actor.ActorId || m.TargetId != target.ActorId ||
+            binding.TargetId != m.TargetId || m.ActorSizeId != actorBinding.SizeId ||
+            m.TargetSizeId != targetBinding.SizeId || !Id(r.HistoricalRollReceiptId) ||
+            activities.Count > 10000 || activities.Any(a => a is null) ||
+            activities.Select(a => a.ActorId).Distinct(StringComparer.Ordinal).Count() != activities.Count ||
+            activities.Count(a => a == actor) != 1 || activities.Count(a => a == target) != 1)
+            return Fail("invalid-input", "Exact mapped creature, complete current activities and historical maneuver roll required.");
+        if (cp.ExpectedRevision != events.Revision || m.ExpectedActivityRevision != actor.Revision ||
+            settlement.ExpectedConditionRevision != conditions.Revision ||
+            settlement.ExpectedGrappleRevision != grapples.Revision)
+            return Fail("stale-revision", "Current maneuver receiving state changed.");
+        var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events,
+            mappingRevision, authority);
+        if (mapped is not null) return Fail(mapped, "Exact current combatant mapping required.");
+        if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
+            opening.ActivityId != m.EventId || opening.ActorId != actor.ActorId ||
+            opening.SourceId != m.SourceId || opening.Kind != NativeCombatEventKind.Activity ||
+            frame.Phase != NativeCombatEventPhase.During || frame.ProvisionalEvidenceId != r.HistoricalRollReceiptId)
+            return Fail("invalid-timing", "Actual current provisional maneuver roll required.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted maneuver first.");
+        var history = authority.Load(catalog, actor, target, events, r);
+        if (history is null)
+            return Fail("unauthorized", "Actual committed maneuver evidence unavailable.");
+        var historical = new HashSet<string>(StringComparer.Ordinal);
+        bool Read(NativeCombatExecutionEnvelope? e, NativeCombatEventState? prior,
+            string receipt, string? additional = null)
+        {
+            if (e is null || prior is null || e.RulesetId != catalog.RulesetId || e.Fingerprint != catalog.Fingerprint ||
+                e.EncounterId != events.EncounterId || e.ActorId != actor.ActorId || e.TargetId != target.ActorId ||
+                e.SourceId != m.SourceId || e.ActivityId != m.EventId || e.OperationId != receipt ||
+                prior.EncounterId != events.EncounterId || prior.Revision > events.Revision ||
+                prior.Stack?.LastOrDefault() is not { } old || old.Opening != opening ||
+                old.Phase != NativeCombatEventPhase.During || old.ProvisionalEvidenceId != receipt ||
+                e.NewReceiptIds is null || e.NewReceiptIds.Count != (additional is null ? 2 : 3) ||
+                !e.NewReceiptIds.Contains(receipt, StringComparer.Ordinal) ||
+                !e.NewReceiptIds.Contains(e.CheckpointId, StringComparer.Ordinal) ||
+                additional is not null && !e.NewReceiptIds.Contains(additional, StringComparer.Ordinal))
+                return false;
+            return e.NewReceiptIds.All(id => Id(id) && id != m.EventId && historical.Add(id));
+        }
+        string? last = null;
+        if (m.Contact is { } contact)
+        {
+            if (m.Kind != NativePhysicalManeuverKind.Trip ||
+                history.Contact is not { Status: "ready-for-owner-commit", CommittedAttack: { } attack,
+                    Attack: { Status: "resolved", Attack: { Hit: bool hit } } } actual ||
+                attack.EventId != m.EventId || attack.AttackerId != actor.ActorId ||
+                attack.DefenderId != target.ActorId || attack.SourceId != m.SourceId ||
+                attack.AttackerSizeId != m.ActorSizeId || attack.DefenderSizeId != m.TargetSizeId ||
+                attack.AttackKind != "melee" ||
+                attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
+                hit != contact.Hit || !Read(actual.Envelope, actual.Events, contact.EventId))
+                return Fail("invalid-input", "Exact historical ordinary melee Touch contact required.");
+            last = contact.EventId;
+        }
+        else if (history.Contact is not null)
+            return Fail("invalid-input", "Unrelated contact receipt.");
+        if (m.Contest is { } contest)
+        {
+            if (history.Contest is not { Status: "ready-for-owner-commit", CommittedContest: { } actual,
+                    Contest: { Status: "resolved" or "adjudication-required" } } recorded ||
+                actual != contest || recorded.Envelope is not { } ce ||
+                !Read(ce, recorded.Events, ce.OperationId, contest.EventId) ||
+                history.Contact is { Events: { } contactEvents } && recorded.Events!.Revision <= contactEvents.Revision)
+                return Fail("invalid-input", "Exact historical opposed checks required.");
+            last = ce.OperationId;
+        }
+        else if (history.Contest is not null)
+            return Fail("invalid-input", "Unrelated opposed check receipt.");
+        if (m.Tumble is { } tumble)
+        {
+            if (history.Tumble is not { Status: "ready-for-owner-commit", Tumble: { } actual,
+                    PassageCheck: { Status: "resolved" } } recorded || actual != tumble ||
+                !Read(recorded.Envelope, recorded.Events, tumble.EventId))
+                return Fail("invalid-input", "Exact historical Tumble check required.");
+            last = tumble.EventId;
+        }
+        else if (history.Tumble is not null)
+            return Fail("invalid-input", "Unrelated Tumble receipt.");
+        if (last != r.HistoricalRollReceiptId)
+            return Fail("invalid-input", "Latest provisional roll does not match this maneuver.");
+        var result = NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
+            events, activities, settlement, authority);
+        if (result.Status != "resolved" || result.Maneuver is not { ActivityState: { } next } ||
+            result.Events is not { } nextEvents || result.Grapples is not { } nextGrapples)
+            return Fail(result.Status, result.Reason ?? "Maneuver settlement rejected.");
+        // Claim only newly staged attempt/follow/condition/break and terminal
+        // receipts. Historical contact and contest IDs are read dependencies.
+        var references = new HashSet<string>(historical, StringComparer.Ordinal) { opening.EvidenceId };
+        foreach (var id in new[] { opening.TriggerEvidenceId, frame.ReevaluationEvidenceId,
+            m.AttackSequenceId, m.GrantedActionId })
+            if (id is not null) references.Add(id);
+        var receipts = new List<string> { cp.CommandId, cp.EvidenceId! };
+        if (m.Kind != NativePhysicalManeuverKind.Tumble) receipts.Add(m.EventId);
+        else references.Add(m.EventId);
+        if (m.Follow is { } follow) receipts.Add(follow.EventId);
+        foreach (var id in new[] { settlement.ConditionEventId, settlement.Displacement?.ConditionEventId,
+            settlement.Coupled?.ConditionEventId, settlement.Passage?.ConditionEventId })
+            if (id is not null) receipts.Add(id);
+        receipts.AddRange(result.BreakReceiptIds ?? []);
+        if (receipts.Any(id => !Id(id) || references.Contains(id)) ||
+            receipts.Distinct(StringComparer.Ordinal).Count() != receipts.Count)
+            return Fail("duplicate-event", "New maneuver receiving receipts must be distinct from all historical evidence.");
+        var revisions = activities.Select(a => new NativeCombatExecutionRevision("activity", a.ActorId, a.Revision,
+            a.ActorId == actor.ActorId ? next.Revision : a.Revision)).ToList();
+        revisions.AddRange(new NativeCombatExecutionRevision[] {
+            new("events", events.EncounterId, events.Revision, nextEvents.Revision),
+            new("grapples", grapples.EncounterId, grapples.Revision, nextGrapples.Revision),
+            new("conditions", conditions.ScopeId, conditions.Revision,
+                result.Conditions?.Snapshot?.Revision ?? conditions.Revision),
+            new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
+        });
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            events.EncounterId, actor.ActorId, target.ActorId, m.SourceId, m.EventId,
+            m.EventId, cp.CommandId, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
+        var candidate = new NativePhysicalManeuverExecutionPlan("ready-for-owner-commit", envelope, result);
+        return authority.CanReceiveAtomically(catalog, actor, target, grapples, conditions, events,
+            activities, mappingRevision, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Maneuver payment, position, condition and relationship changes require atomic receiving.");
+    }
+}
