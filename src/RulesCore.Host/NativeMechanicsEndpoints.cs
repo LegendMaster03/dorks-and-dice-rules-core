@@ -155,7 +155,7 @@ public static class NativeMechanicsEndpoints
                     startingEquipmentResolution = "authored-grants-only",
                     equipmentQualifications = "authored-scopes-only",
                     inventoryProjection = "occurrence-mass-v1",
-                     equipmentTraining = "proficiency-and-mastery-flags",
+                     equipmentTraining = "numerical-training-level",
                      manufacturingResolution = "manual-competency-subset",
                      harvestingResolution = "type-monster-manual-edits",
                     conditionRollMode = "conditional-subset",
@@ -357,7 +357,7 @@ public static class NativeMechanicsEndpoints
         // Weapon Mastery shares the equipment catalog and re-evaluates
         // caller-asserted proficiency sources; it does NOT authenticate the
         // character's entitlement to those sources or execute combat effects.
-        // A mastery-only bit (2) must not enable effects without proficiency.
+        // Coverage derives a single numerical level from earned grants.
         group.MapPost("/characters/equipment-training",
             (NativeEquipmentTrainingRequest request, NativeCatalogStore store,
                 HttpContext context) =>
@@ -386,7 +386,7 @@ public static class NativeMechanicsEndpoints
                 return Error(400, "invalid_equipment_training_request");
             var engine = new NativeEquipmentQualifications(catalog);
             // The coverage endpoint deliberately accepts source assertions,
-            // not a prior projection or numeric mask supplied by the caller.
+            // not a prior projection or training level supplied by the caller.
             // Re-resolve both grant domains against the same catalog snapshot.
             var training = engine.ResolveTraining(request.Training);
             var coverage = engine.CoversTraining(training, request.EquipmentId);

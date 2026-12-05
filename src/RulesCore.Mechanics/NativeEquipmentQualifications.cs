@@ -21,11 +21,15 @@ public sealed record NativeEquipmentQualificationRequest(
     IReadOnlyDictionary<string, IReadOnlyList<string>>? SelectedChoices = null);
 
 /// <summary>
-/// Every qualifying source contributes independent attribution, including when
-/// several grants result in the same effective Boolean proficiency.
+/// One earned training grant occurrence. Minimum levels establish a floor;
+/// advancement adds levels. Only one of the two amounts may be positive.
 /// </summary>
 public sealed record NativeEquipmentQualificationProvenance(
-    string SourceId, string SourceOccurrenceId, string GrantId);
+    string SourceId, string SourceOccurrenceId, string GrantId,
+    int MinimumLevel = 1, int Advancement = 0)
+{
+    internal bool IsOrdinaryProficiency => MinimumLevel == 1 && Advancement == 0;
+}
 
 /// <summary>One canonical equipment type or group and its originating grants.</summary>
 public sealed record NativeEquipmentQualification(
@@ -48,11 +52,15 @@ public sealed record NativeEquipmentQualificationProjection(
     IReadOnlyList<NativeEquipmentQualificationChoice> RequiredChoices,
     IReadOnlyList<NativeIssue> Issues);
 
-/// <summary>Coverage is intentionally binary; numerical category rules are separate.</summary>
+/// <summary>One effective training level; proficiency and mastery are derived.</summary>
 public sealed record NativeEquipmentCoverage(
-    string Status, bool? Proficient,
+    string Status, int? TrainingLevel,
     IReadOnlyList<NativeEquipmentQualificationProvenance> Provenance,
-    IReadOnlyList<NativeIssue> Issues);
+    IReadOnlyList<NativeIssue> Issues)
+{
+    public bool? Proficient => TrainingLevel is int level ? level >= 1 : null;
+    public int? MasteryLevel => TrainingLevel is int level ? Math.Max(0, level - 1) : null;
+}
 
 /// <summary>
 /// Resolves authored native qualification grants and scoped equipment coverage.
@@ -247,7 +255,7 @@ public sealed partial class NativeEquipmentQualifications
                         // instead of accidentally granting a conditional benefit.
                         if (grant.ValueKind != JsonValueKind.Object ||
                             grant.EnumerateObject().Any(field =>
-                                field.Name is not ("id" or "targetId")))
+                                field.Name is not ("id" or "targetId" or "minimumLevel" or "advancement")))
                         {
                             issues.Add(new("unsupported-equipment-grant", source.SourceId,
                                 "Only unconditional fixed qualification targets are supported."));
@@ -267,7 +275,13 @@ public sealed partial class NativeEquipmentQualifications
                                 "Grant target must be a native equipment type or group."));
                             continue;
                         }
-                        Add(target!, new(source.SourceId, source.OccurrenceId, id!));
+                        if (!TryTrainingAmounts(grant, out var minimum, out var advancement))
+                        {
+                            issues.Add(new("invalid-equipment-training-amount", id!,
+                                "Declare one positive minimum level or advancement; omission means minimum level one."));
+                            continue;
+                        }
+                        Add(target!, new(source.SourceId, source.OccurrenceId, id!, minimum, advancement));
                     }
                 }
             }
@@ -286,7 +300,7 @@ public sealed partial class NativeEquipmentQualifications
             {
                 if (choice.ValueKind != JsonValueKind.Object ||
                     choice.EnumerateObject().Any(field => field.Name is not
-                        ("id" or "count" or "fromCategory" or "selectionKind" or "fromGroupIds" or "fromTypeIds")))
+                        ("id" or "count" or "fromCategory" or "selectionKind" or "fromGroupIds" or "fromTypeIds" or "minimumLevel" or "advancement")))
                 {
                     issues.Add(new("unsupported-equipment-choice", source.SourceId,
                         "Conditional and unrecognized equipment choices are not executable."));
@@ -366,6 +380,12 @@ public sealed partial class NativeEquipmentQualifications
                         }
                     }
                 }
+                if (!TryTrainingAmounts(choice, out var minimum, out var advancement))
+                {
+                    issues.Add(new("invalid-equipment-training-amount", id!,
+                        "A selected target must receive one positive minimum level or advancement."));
+                    continue;
+                }
                 var choiceKey = source.OccurrenceId + "/" + id;
                 seenChoices.Add(choiceKey);
                 var eligible = new SortedSet<string>(StringComparer.Ordinal);
@@ -413,7 +433,7 @@ public sealed partial class NativeEquipmentQualifications
                     continue;
                 }
                 foreach (var selectedId in selected)
-                    Add(selectedId, new(source.SourceId, source.OccurrenceId, id!));
+                    Add(selectedId, new(source.SourceId, source.OccurrenceId, id!, minimum, advancement));
             }
         }
 
@@ -482,7 +502,47 @@ public sealed partial class NativeEquipmentQualifications
                 ]);
             if (covers == true) matches.AddRange(grant.Provenance);
         }
-        return new("resolved", matches.Count != 0, matches, []);
+        return ReduceTraining(matches);
+    }
+
+    private static bool TryTrainingAmounts(JsonElement grant, out int minimum, out int advancement)
+    {
+        minimum = 0;
+        advancement = 0;
+        var hasMinimum = grant.TryGetProperty("minimumLevel", out var rawMinimum);
+        var hasAdvancement = grant.TryGetProperty("advancement", out var rawAdvancement);
+        if (!hasMinimum && !hasAdvancement)
+        {
+            minimum = 1;
+            return true;
+        }
+        if (hasMinimum == hasAdvancement) return false;
+        return hasMinimum
+            ? rawMinimum.ValueKind == JsonValueKind.Number && rawMinimum.TryGetInt32(out minimum) && minimum > 0
+            : rawAdvancement.ValueKind == JsonValueKind.Number && rawAdvancement.TryGetInt32(out advancement) && advancement > 0;
+    }
+
+    /// <summary>Common reducer for a single equipment type. Distinct source
+    /// occurrences accumulate; multiple matching targets or ancestry paths
+    /// for the same grant do not multiply its effect. No gameplay level cap.</summary>
+    private static NativeEquipmentCoverage ReduceTraining(
+        IEnumerable<NativeEquipmentQualificationProvenance> contributions)
+    {
+        var grants = contributions.GroupBy(p => (p.SourceId, p.SourceOccurrenceId, p.GrantId))
+            .Select(g => g.Distinct().ToArray()).ToArray();
+        if (grants.Any(g => g.Length != 1 || g[0].MinimumLevel < 0 || g[0].Advancement < 0 ||
+            (g[0].MinimumLevel > 0) == (g[0].Advancement > 0)))
+            return new("unresolved", null, [], [new("invalid-equipment-training-contribution",
+                "training", "One earned grant cannot specify conflicting or invalid training amounts.")]);
+        var unique = grants.Select(g => g[0]).OrderBy(g => g.SourceId, StringComparer.Ordinal)
+            .ThenBy(g => g.SourceOccurrenceId, StringComparer.Ordinal)
+            .ThenBy(g => g.GrantId, StringComparer.Ordinal).ToArray();
+        var minimum = unique.Select(g => g.MinimumLevel).DefaultIfEmpty(0).Max();
+        long level = minimum + unique.Sum(g => (long)g.Advancement);
+        if (level > int.MaxValue)
+            return new("unresolved", null, [], [new("equipment-training-overflow", "training",
+                "The effective training level exceeds the supported numeric representation.")]);
+        return new("resolved", (int)level, unique, []);
     }
 
     // Re-resolve the exact selected source/benefit/option path from the same

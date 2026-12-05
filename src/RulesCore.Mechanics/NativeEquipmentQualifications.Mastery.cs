@@ -4,18 +4,6 @@ using RulesCore.Content;
 namespace RulesCore.Mechanics;
 
 /// <summary>
-/// A two-bit equipment training state. Mastery alone is an authored entitlement,
-/// not a usable ability: effective mastery requires both bits (value 3).
-/// </summary>
-[Flags]
-public enum NativeEquipmentTrainingFlags : byte
-{
-    None = 0,
-    Proficiency = 1,
-    Mastery = 2
-}
-
-/// <summary>
 /// A mastery source occurrence asserted by the caller. ClassLevel means the
 /// level in the feature's parent Class, not overall character level. The
 /// resolver checks authored feature thresholds, but the caller MUST verify
@@ -49,8 +37,8 @@ public sealed record NativeWeaponMasteryChoice(
     string ChoiceKey, int Count, IReadOnlyList<string> EligibleWeaponTypeIds);
 
 /// <summary>
-/// Proficiency and mastery are separate authored grants over one shared
-/// equipment catalog. Only resolved projections may be used for coverage.
+/// Source intake for equipment grants and currently authored mastery choices.
+/// Coverage reduces both sources into one numerical training level.
 /// </summary>
 public sealed record NativeEquipmentTrainingProjection(
     int ContractVersion, string RulesetId, string Fingerprint, string Status,
@@ -60,29 +48,14 @@ public sealed record NativeEquipmentTrainingProjection(
     IReadOnlyList<NativeIssue> Issues);
 
 /// <summary>
-/// Flags is 0, 1, 2, or 3. A value of 2 represents a mastery entitlement
-/// lacking proficiency and MUST NOT enable its combat effect. Null denotes
-/// unresolved or unavailable coverage, never absence of training.
-/// </summary>
-public sealed record NativeEquipmentTrainingCoverage(
-    string Status, int? Flags,
-    IReadOnlyList<NativeEquipmentQualificationProvenance> ProficiencyProvenance,
-    IReadOnlyList<NativeWeaponMasteryProvenance> MasteryProvenance,
-    IReadOnlyList<NativeIssue> Issues);
-
-/// <summary>
 /// Shared equipment qualification evaluator extended with independent weapon
 /// mastery entitlement resolution. It does not execute attack or mastery effects.
 /// </summary>
 public sealed partial class NativeEquipmentQualifications
 {
-    /// <summary>
-    /// This contract has exactly two bits. Values outside 0..3 are invalid,
-    /// not future capabilities that silently enable current mastery effects.
-    /// </summary>
-    public static bool HasUsableMastery(int flags) =>
-        flags == (int)(NativeEquipmentTrainingFlags.Proficiency |
-            NativeEquipmentTrainingFlags.Mastery);
+    /// <summary>Mastery begins at training level two; individual traits
+    /// still require their authored unlock and applicability conditions.</summary>
+    public static bool HasUsableMastery(int trainingLevel) => trainingLevel >= 2;
 
     public NativeEquipmentTrainingProjection ResolveTraining(NativeEquipmentTrainingRequest request)
     {
@@ -380,25 +353,25 @@ public sealed partial class NativeEquipmentQualifications
     }
 
     /// <summary>
-    /// Resolve a base weapon or explicitly linked native item. The two-bit
-    /// result is a single state, not two separately persisted booleans.
+    /// Resolve a base equipment type or linked item to one numerical level.
+    /// The existing mastery source intake contributes advancement, not a bit.
     /// </summary>
-    public NativeEquipmentTrainingCoverage CoversTraining(
+    public NativeEquipmentCoverage CoversTraining(
         NativeEquipmentTrainingProjection projection, string equipmentId)
     {
         ArgumentNullException.ThrowIfNull(projection);
         if (projection.Status != "resolved" ||
             projection.RulesetId != catalog.RulesetId ||
             projection.Fingerprint != catalog.Fingerprint)
-            return new("unavailable", null, [], [], [
+            return new("unavailable", null, [], [
                 new("equipment-training-unavailable", "training",
                     "A complete native equipment training projection is required.")
             ]);
 
         var proficiency = Covers(projection.Proficiencies, equipmentId);
         if (proficiency.Status != "resolved")
-            return new(proficiency.Status, null, [], [], proficiency.Issues);
-        // The legacy proficiency coverage API already validated the type link.
+            return proficiency;
+        // The common equipment coverage resolver already validated the type link.
         catalog.TryGetById(equipmentId, out var equipment);
         var typeId = equipment!.Category == "item"
             ? Text(equipment.Definition, "equipmentTypeId")! : equipmentId;
@@ -411,19 +384,15 @@ public sealed partial class NativeEquipmentQualifications
                 group?.Category == "equipment-group"
                     ? GroupCovers(mastery.TargetId, typeId) : false;
             if (covered is null)
-                return new("unresolved", null, [], [], [
+                return new("unresolved", null, [], [
                     new("unresolved-weapon-mastery-group", mastery.TargetId,
                         "Mastery group membership could not be resolved.")
                 ]);
             if (covered == true) masteryProvenance.AddRange(mastery.Provenance);
         }
-        var flags = (proficiency.Proficient == true
-            ? (int)NativeEquipmentTrainingFlags.Proficiency : 0) |
-            (masteryProvenance.Count > 0 ? (int)NativeEquipmentTrainingFlags.Mastery : 0);
-        // The (rare) value 2 preserves an authored mastery entitlement
-        // without proficiency; consumers must require value 3 to use mastery.
-        return new("resolved", flags, proficiency.Provenance,
-            masteryProvenance.ToArray(), []);
+        return ReduceTraining(proficiency.Provenance.Concat(
+            masteryProvenance.Select(p => new NativeEquipmentQualificationProvenance(
+                p.SourceId, p.SourceOccurrenceId, p.GrantId, MinimumLevel: 0, Advancement: 1))));
     }
 
     /// <summary>

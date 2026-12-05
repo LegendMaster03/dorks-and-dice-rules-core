@@ -15,7 +15,7 @@ public sealed record NativeCharacterEquipmentComposition(
 /// <summary>
 /// Combine native-qualified occurrences, not item ownership or proficiency
 /// assertions. Only exact duplicate specific-tool grants offer a replacement;
-/// overlapping groups, weapon proficiencies and armor remain binary coverage.
+/// overlapping groups and numerical advancements are not replacement choices.
 /// </summary>
 public static class NativeCharacterEquipmentComposer
 {
@@ -76,7 +76,7 @@ public static class NativeCharacterEquipmentComposer
                     .OrderBy(p => p.SourceOccurrenceId, StringComparer.Ordinal)
                     .ThenBy(p => p.GrantId, StringComparer.Ordinal).ToArray()), StringComparer.Ordinal);
         var baseline = life with { Qualifications = qualifications.Values.ToArray() };
-        var originalTools = qualifications.Values.Where(q => q.EquipmentCategory == "tool" &&
+        var originalTools = qualifications.Values.Where(q => q.EquipmentCategory == "tool" && q.Provenance.Count(p => p.IsOrdinaryProficiency) > 1 &&
             catalog.TryGetById(q.QualificationId, out var type) && type?.Category == "equipment-type").ToArray();
 
         var used = new HashSet<(NativeEquipmentQualificationProvenance Provenance, string Target)>();
@@ -90,9 +90,10 @@ public static class NativeCharacterEquipmentComposer
             resolver.Covers(baseline, id).Proficient == false && !occupied.Contains(id);
         foreach (var original in originalTools.OrderBy(q => q.QualificationId, StringComparer.Ordinal))
         {
+            var ordinary = original.Provenance.Where(p => p.IsOrdinaryProficiency).ToArray();
             var selected = alternatives.Where(a => a.OriginalQualificationId == original.QualificationId &&
-                original.Provenance.Contains(a.Provenance)).ToArray();
-            if (selected.Length >= original.Provenance.Count)
+                ordinary.Contains(a.Provenance)).ToArray();
+            if (selected.Length >= ordinary.Length)
                 return Reject("character-equipment-alternative-excess",
                     "One source must retain the original specific-tool proficiency.");
             foreach (var replacement in selected)
@@ -107,7 +108,7 @@ public static class NativeCharacterEquipmentComposer
             }
             var remaining = original.Provenance.Where(p => !used.Contains((p, original.QualificationId))).ToArray();
             qualifications[original.QualificationId] = original with { Provenance = remaining };
-            foreach (var duplicate in remaining.Skip(1))
+            foreach (var duplicate in remaining.Where(p => p.IsOrdinaryProficiency).Skip(1))
                 required.Add(new(duplicate, original.QualificationId, []));
         }
         if (used.Count != alternatives.Count)

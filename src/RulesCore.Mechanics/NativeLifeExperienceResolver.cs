@@ -327,7 +327,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             else pendingDuplicateSkills.Add(index);
         }
         // The approved specific-tool replacement is an Origin selection,
-        // not a change to binary equipment coverage. Ask the common resolver
+        // not a change to numerical equipment training. Ask the common resolver
         // which canonical individual tool types are not already covered.
         // Broad/narrow weapon overlap never produces a replacement.
         if (equipment.Status == "resolved")
@@ -339,13 +339,14 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 equipmentResolver.Covers(equipment, entity.Id).Proficient == false)
                 .Select(entity => entity.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var qualification in equipment.Qualifications.Where(q =>
-                q.EquipmentCategory == "tool" && q.Provenance.Count > 1 &&
+                q.EquipmentCategory == "tool" && q.Provenance.Count(p => p.IsOrdinaryProficiency) > 1 &&
                 catalog.TryGetById(q.QualificationId, out var type) && type?.Category == "equipment-type"))
             {
-                var provenance = qualification.Provenance
+                var provenance = qualification.Provenance.Where(p => p.IsOrdinaryProficiency)
                     .OrderBy(item => item.SourceId, StringComparer.Ordinal)
                     .ThenBy(item => item.GrantId, StringComparer.Ordinal).ToArray();
-                var retained = new List<NativeEquipmentQualificationProvenance> { provenance[0] };
+                var retained = qualification.Provenance.Where(p => !p.IsOrdinaryProficiency).ToList();
+                retained.Add(provenance[0]);
                 foreach (var extra in provenance.Skip(1))
                 {
                     var key = extra.SourceId + "/equipment/" + extra.GrantId +

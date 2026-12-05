@@ -3698,7 +3698,7 @@ public sealed class NativeMechanicsApiTests
     [Theory]
     [InlineData("PublicOnly", false)]
     [InlineData("PrivateOnly", true)]
-    public async Task EquipmentTrainingEndpointsResolveSourceBasedTwoBitMasks(
+    public async Task EquipmentTrainingEndpointsResolveSourceBasedNumericalLevels(
         string surface, bool privateIngress)
     {
         await using var fixture = new Fixture();
@@ -3707,7 +3707,7 @@ public sealed class NativeMechanicsApiTests
         using var info = await fixture.Client.SendAsync(fixture.Authenticated(
             HttpMethod.Get, prefix + "/ruleset"));
         var metadata = await info.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("proficiency-and-mastery-flags",
+        Assert.Equal("numerical-training-level",
             metadata.GetProperty("capabilities").GetProperty("equipmentTraining").GetString());
         var fingerprint = metadata.GetProperty("fingerprint").GetString();
 
@@ -3743,19 +3743,20 @@ public sealed class NativeMechanicsApiTests
         using var coverageResponse = await fixture.Client.SendAsync(coverageRequest);
         Assert.Equal(HttpStatusCode.OK, coverageResponse.StatusCode);
         var covered = await coverageResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(3, covered.GetProperty("coverage").GetProperty("flags").GetInt32());
-        Assert.Equal("mastered", covered.GetProperty("coverage")
-            .GetProperty("masteryProvenance")[0].GetProperty("sourceOccurrenceId").GetString());
-        Assert.Equal("proficient", covered.GetProperty("coverage")
-            .GetProperty("proficiencyProvenance")[0].GetProperty("sourceOccurrenceId").GetString());
+        Assert.Equal(2, covered.GetProperty("coverage").GetProperty("trainingLevel").GetInt32());
+        var provenance = covered.GetProperty("coverage").GetProperty("provenance").EnumerateArray().ToArray();
+        Assert.Contains(provenance, p => p.GetProperty("sourceOccurrenceId").GetString() == "mastered" &&
+            p.GetProperty("advancement").GetInt32() == 1);
+        Assert.Contains(provenance, p => p.GetProperty("sourceOccurrenceId").GetString() == "proficient" &&
+            p.GetProperty("minimumLevel").GetInt32() == 1);
 
         using var otherRequest = fixture.Authenticated(HttpMethod.Post, coverageUrl,
             JsonContent.Create(new { training, equipmentId = "equipment.weapon.rapier" }));
         using var otherResponse = await fixture.Client.SendAsync(otherRequest);
         var other = await otherResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(0, other.GetProperty("coverage").GetProperty("flags").GetInt32());
+        Assert.Equal(0, other.GetProperty("coverage").GetProperty("trainingLevel").GetInt32());
 
-        // Mastery alone is a valid raw mask (2), but not usable mastery.
+        // One advancement from zero is proficiency, not first mastery.
         var emptyProficiencies = new {
             rulesetId = "first-party-001", fingerprint, sources = Array.Empty<object>()
         };
@@ -3765,7 +3766,7 @@ public sealed class NativeMechanicsApiTests
                 equipmentId = "equipment.weapon.longsword" }));
         using var dormantResponse = await fixture.Client.SendAsync(dormantRequest);
         var dormant = await dormantResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(2, dormant.GetProperty("coverage").GetProperty("flags").GetInt32());
+        Assert.Equal(1, dormant.GetProperty("coverage").GetProperty("trainingLevel").GetInt32());
 
         using var staleRequest = fixture.Authenticated(HttpMethod.Post, url,
             JsonContent.Create(new {

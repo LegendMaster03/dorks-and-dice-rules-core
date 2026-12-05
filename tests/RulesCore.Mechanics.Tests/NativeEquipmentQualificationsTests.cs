@@ -45,26 +45,26 @@ public sealed class NativeEquipmentQualificationsTests
     }
 
     [Fact]
-    public void EquipmentTrainingUsesOneTwoBitMaskAcrossOrdinaryAndMagicItems()
+    public void EquipmentTrainingUsesOneNumericalLevelAcrossOrdinaryAndMagicItems()
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var none = engine.ResolveTraining(new(f.Request(), []));
         Assert.Equal("resolved", none.Status);
-        Assert.Equal(0, engine.CoversTraining(none, "equipment.weapon.longsword").Flags);
+        Assert.Equal(0, engine.CoversTraining(none, "equipment.weapon.longsword").TrainingLevel);
 
         var request = f.Request(new NativeEquipmentQualificationSource("feature.sword", "trained"));
         var basic = engine.CoversTraining(engine.ResolveTraining(new(request, [])),
             "equipment.weapon.longsword");
-        Assert.Equal(1, basic.Flags);
-        Assert.Single(basic.ProficiencyProvenance);
-        Assert.Empty(basic.MasteryProvenance);
+        Assert.Equal(1, basic.TrainingLevel);
+        Assert.Single(basic.Provenance);
+        Assert.Equal(1, basic.Provenance[0].MinimumLevel);
 
         var master = new NativeWeaponMasterySource("feature.fixed-sword-mastery", "mastered");
         var dormant = engine.CoversTraining(engine.ResolveTraining(new(f.Request(), [master])),
             "equipment.weapon.longsword");
-        Assert.Equal(2, dormant.Flags);
-        Assert.False(NativeEquipmentQualifications.HasUsableMastery(dormant.Flags!.Value));
+        Assert.Equal(1, dormant.TrainingLevel);
+        Assert.False(NativeEquipmentQualifications.HasUsableMastery(dormant.TrainingLevel!.Value));
 
         var trained = engine.ResolveTraining(new(request, [master]));
         foreach (var item in new[] { "equipment.weapon.longsword", "item.demo.plain-longsword",
@@ -72,12 +72,13 @@ public sealed class NativeEquipmentQualificationsTests
         {
             var result = engine.CoversTraining(trained, item);
             Assert.Equal("resolved", result.Status);
-            Assert.Equal(3, result.Flags);
-            Assert.Single(result.ProficiencyProvenance);
-            Assert.Single(result.MasteryProvenance);
-            Assert.True(NativeEquipmentQualifications.HasUsableMastery(result.Flags!.Value));
+            Assert.Equal(2, result.TrainingLevel);
+            Assert.Equal(2, result.Provenance.Count);
+            Assert.Single(result.Provenance.Where(p => p.MinimumLevel == 1));
+            Assert.Single(result.Provenance.Where(p => p.Advancement == 1));
+            Assert.True(NativeEquipmentQualifications.HasUsableMastery(result.TrainingLevel!.Value));
         }
-        Assert.Equal(0, engine.CoversTraining(trained, "item.demo.flame-tongue-rapier").Flags);
+        Assert.Equal(0, engine.CoversTraining(trained, "item.demo.flame-tongue-rapier").TrainingLevel);
         Assert.Equal("unresolved",
             engine.CoversTraining(trained, "item.demo.unlinked-longsword").Status);
     }
@@ -125,7 +126,7 @@ public sealed class NativeEquipmentQualificationsTests
             Assert.Equal("resolved", result.Status);
             Assert.Equal(count, result.Masteries.Count);
             foreach (var weapon in chosen)
-                Assert.Equal(3, engine.CoversTraining(result, weapon).Flags);
+                Assert.Equal(2, engine.CoversTraining(result, weapon).TrainingLevel);
         }
         var unearned = engine.ResolveTraining(new(proficiency,
             [new NativeWeaponMasterySource(
@@ -170,9 +171,9 @@ public sealed class NativeEquipmentQualificationsTests
             }
         });
         Assert.Equal("resolved", resolved.Status);
-        Assert.Equal(3, engine.CoversTraining(resolved, "equipment.weapon.longsword").Flags);
-        Assert.Equal(3, engine.CoversTraining(resolved, "equipment.weapon.mace").Flags);
-        Assert.Equal(0, engine.CoversTraining(resolved, "equipment.weapon.rapier").Flags);
+        Assert.Equal(2, engine.CoversTraining(resolved, "equipment.weapon.longsword").TrainingLevel);
+        Assert.Equal(2, engine.CoversTraining(resolved, "equipment.weapon.mace").TrainingLevel);
+        Assert.Equal(0, engine.CoversTraining(resolved, "equipment.weapon.rapier").TrainingLevel);
 
         var stale = engine.ResolveTraining(request with {
             Proficiencies = proficiency with { Fingerprint = "stale" }
@@ -208,11 +209,11 @@ public sealed class NativeEquipmentQualificationsTests
         Assert.Contains(result.Issues, issue => issue.Code == issueCode);
         var coverage = engine.CoversTraining(result, "equipment.weapon.longsword");
         Assert.Equal("unavailable", coverage.Status);
-        Assert.Null(coverage.Flags);
+        Assert.Null(coverage.TrainingLevel);
     }
 
     [Fact]
-    public void FixedFamilyMasteryAndIndividualMasteryOverlapWithoutStacking()
+    public void DistinctFamilyAndIndividualAdvancementsAccumulate()
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -226,23 +227,23 @@ public sealed class NativeEquipmentQualificationsTests
         Assert.Equal(2, training.Masteries.Count);
 
         var longsword = engine.CoversTraining(training, "equipment.weapon.longsword");
-        Assert.Equal(3, longsword.Flags);
-        Assert.Equal(2, longsword.MasteryProvenance.Count);
-        Assert.Single(longsword.ProficiencyProvenance);
+        Assert.Equal(3, longsword.TrainingLevel);
+        Assert.Equal(2, longsword.Provenance.Count(p => p.Advancement == 1));
+        Assert.Single(longsword.Provenance.Where(p => p.MinimumLevel == 1));
 
-        // Family mastery is a common scope, not a bonus level that stacks
-        // when the same weapon has both a family and a specific grant.
+        // The same family grant reaches Rapier once; it lacks the separate
+        // individual advancement earned for Longsword.
         var rapier = engine.CoversTraining(training, "equipment.weapon.rapier");
-        Assert.Equal(3, rapier.Flags);
-        Assert.Single(rapier.MasteryProvenance);
-        Assert.Single(rapier.ProficiencyProvenance);
+        Assert.Equal(2, rapier.TrainingLevel);
+        Assert.Single(rapier.Provenance.Where(p => p.Advancement == 1));
+        Assert.Single(rapier.Provenance.Where(p => p.MinimumLevel == 1));
     }
 
     [Fact]
-    public void MasteryRequiresExactlyTheTwoAuthorizedTrainingBits()
+    public void MasteryBeginsAtTrainingLevelTwo()
     {
         for (var state = -1; state <= 7; state++)
-            Assert.Equal(state == 3, NativeEquipmentQualifications.HasUsableMastery(state));
+            Assert.Equal(state >= 2, NativeEquipmentQualifications.HasUsableMastery(state));
     }
 
     [Fact]
@@ -748,6 +749,56 @@ public sealed class NativeEquipmentQualificationsTests
         Assert.Equal("invalid_trait_reference", error.ReasonCode);
     }
 
+    [Fact]
+    public void NumericalGrantsUseHighestFloorAndDistinctAdvancementsPerType()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var resolved = engine.Resolve(f.Request(
+            new NativeEquipmentQualificationSource("feature.sword", "ordinary"),
+            new NativeEquipmentQualificationSource("feature.training-floor", "floor"),
+            new NativeEquipmentQualificationSource("feature.training-advance", "advance")));
+        Assert.Equal("resolved", resolved.Status);
+        var result = engine.Covers(resolved, "equipment.weapon.longsword");
+        Assert.Equal(5, result.TrainingLevel);
+        Assert.Equal(4, result.MasteryLevel);
+        Assert.True(result.Proficient);
+        Assert.Equal(3, result.Provenance.Count);
+        Assert.Equal(2, engine.Covers(resolved, "equipment.weapon.rapier").TrainingLevel);
+        Assert.Equal(0, engine.Covers(resolved, "equipment.weapon.mace").TrainingLevel);
+    }
+
+    [Fact]
+    public void OneAdvancementSelectedThroughOverlappingGroupsAppliesOnlyOncePerType()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var resolved = engine.Resolve(f.Request(
+            new NativeEquipmentQualificationSource("feature.training-overlap", "choice")) with
+        {
+            SelectedChoices = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["choice/groups"] = ["equipment.group.weapon.martial", "equipment.group.weapon.family.sword"]
+            }
+        });
+        Assert.Equal("resolved", resolved.Status);
+        var result = engine.Covers(resolved, "equipment.weapon.longsword");
+        Assert.Equal(2, result.TrainingLevel);
+        Assert.Single(result.Provenance);
+    }
+
+    [Fact]
+    public void ConflictingMinimumAndAdvancementAreRejected()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var result = engine.Resolve(f.Request(new NativeEquipmentQualificationSource(
+            "feature.training-invalid", "invalid")));
+        Assert.Equal("unavailable", result.Status);
+        Assert.Contains(result.Issues, x => x.Code == "invalid-equipment-training-amount");
+        Assert.Empty(result.Qualifications);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(),
@@ -886,6 +937,15 @@ public sealed class NativeEquipmentQualificationsTests
                     "weaponMasteryGrants":{"fixed":[
                       {"id":"weapon","targetId":"equipment.weapon.longsword",
                        "condition":{"unverified":true}}]}},
+                  {"id":"feature.training-floor","name":"Training Floor","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                    {"id":"floor","targetId":"equipment.group.weapon.family.sword","minimumLevel":2}]}},
+                  {"id":"feature.training-advance","name":"Training Advance","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                    {"id":"advance","targetId":"equipment.weapon.longsword","advancement":3}]}},
+                  {"id":"feature.training-overlap","name":"Training Overlap","kind":"feature","equipmentProficiencyGrants":{"choices":[
+                    {"id":"groups","count":2,"fromCategory":"weapon","selectionKind":"equipment-group",
+                     "fromGroupIds":["equipment.group.weapon.martial","equipment.group.weapon.family.sword"],"advancement":2}]}},
+                  {"id":"feature.training-invalid","name":"Invalid Training","kind":"feature","equipmentProficiencyGrants":{"fixed":[
+                    {"id":"invalid","targetId":"equipment.weapon.longsword","minimumLevel":1,"advancement":1}]}},
                   {"id":"feature.sword-family","name":"Sword Family Training","kind":"feature",
                     "equipmentProficiencyGrants":{"fixed":[
                       {"id":"swords","targetId":"equipment.group.weapon.family.sword"}]}},

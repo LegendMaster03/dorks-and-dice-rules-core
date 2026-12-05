@@ -1,6 +1,6 @@
 # Generic equipment trait inheritance
 
-Status: owner-approved direction; generic pure resolver implemented in this increment. Equipment group/type/item adapter implemented; canonical trait catalog binding implemented; numerical training replacement, handling fact authority and consumer integration remain pending.
+Status: owner-approved direction; generic pure resolver implemented in this increment. Equipment group/type/item adapter implemented; canonical trait catalog binding implemented; numerical level reduction implemented; unified source intake, handling fact authority and consumer integration remain pending.
 
 ## Authoring
 
@@ -32,8 +32,8 @@ No general-purpose rules-expression interpreter, separate property training, sta
 
 ## Development cutover
 
-Owner clarification: the entire system is in development; there is no requirement to preserve existing content. Replace the binary equipment qualification model directly. Do not implement legacy flag migration, dual APIs or compatibility layers solely for current development state. Preserve existing infrastructure where useful, and retain intentional source-edition conversion as a distinct feature. Update active consumers and tests to the new contract rather than retaining superseded behavior.
+Owner clarification: the entire system is in development; there is no requirement to preserve existing content. The binary coverage model is removed directly; numeric training grants now carry either a minimum level or an advancement. Do not implement legacy flag migration, dual APIs or compatibility layers solely for current development state. Preserve existing infrastructure where useful, and retain intentional source-edition conversion as a distinct feature. Update active consumers and tests to the new contract rather than retaining superseded behavior.
 
 ## Open integration
 
-The trusted equipment adapter now projects direct group/type/linked-item grants and shares the ancestor traversal with qualification coverage. Canonical trait definitions are bound to the native snapshot; additional verified property/material sources are inputs. Actual item/handling composition remains pending. No public/private API exposes the adapter yet. Next integrate authoring and validation with the finalized equipment taxonomy, replace binary resolution with numerical training, and connect verified material and handling facts. Author actual trait mechanics and unlocks only after those contracts are available. No existing gameplay traits or source grants are changed by this increment.
+The trusted equipment adapter now projects direct group/type/linked-item grants and shares the ancestor traversal with qualification coverage. Canonical trait definitions are bound to the native snapshot; additional verified property/material sources are inputs. Actual item/handling composition remains pending. No public/private API exposes the adapter yet. Next consolidate source authoring and choice intake, connect numerical coverage to trait projection, and connect verified material and handling facts. Author actual trait mechanics and unlocks only after those contracts are available. No existing gameplay traits or source grants are changed by this increment.
