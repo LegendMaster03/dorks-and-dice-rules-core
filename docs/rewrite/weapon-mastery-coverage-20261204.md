@@ -387,7 +387,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
 - Shared operation / remaining settlement dependency: Verified configuration / Object Interaction cost.
 - Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Incorporated configuration transition and ordinary attack commitment receiving implemented; melee regressions authored, ranged integration coverage and CI pending. Durable authority pending.
 
 ## Pull
 
