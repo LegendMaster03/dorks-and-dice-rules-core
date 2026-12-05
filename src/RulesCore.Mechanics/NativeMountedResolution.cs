@@ -12,7 +12,8 @@ public sealed record NativeMountedMovement(string RiderSizeId, string MountSizeI
     decimal ApplicableSpeed, decimal MovementLimit, decimal OrdinaryTraversalCost = 0,
     bool MountConscious = true, bool RiderHasClimbSpeed = false);
 public sealed record NativeShakeOffSave(string RelationshipId, string EvidenceId,
-    NativeShakeOffAbility Ability, int SaveTotal, bool Braced, bool BracingAdvantageGranted);
+    NativeShakeOffAbility Ability, int? SaveTotal, bool Braced, bool BracingAdvantageGranted,
+    bool AutomaticFailure = false);
 
 public sealed record NativeMountedCommand(string EventId, long ExpectedRevision,
     long ExpectedActivityRevision, string ActorId, string SourceId, NativeMountedOperation Operation,
@@ -47,7 +48,7 @@ public static class NativeMountedResolution
     public static NativeMountedState Initialize(string encounterId) =>
         Id(encounterId) ? new(encounterId, 0, []) : throw new ArgumentException("Encounter identity required.");
 
-    private static bool Valid(NativeMountedState s) =>
+    internal static bool Valid(NativeMountedState s) =>
         Id(s.EncounterId) && s.Revision is >= 0 and < long.MaxValue &&
         s.Relationships is not null && s.Relationships.Count <= Limit &&
         s.Relationships.All(x => x is not null && Id(x.Id) && Id(x.RiderId) && Id(x.MountId) &&
@@ -117,7 +118,7 @@ public static class NativeMountedResolution
             var saves = c.Saves!;
             if (saves.Count != unwanted.Length || saves.Any(s => s is null || !Id(s.RelationshipId) ||
                 !Id(s.EvidenceId) || !Enum.IsDefined(s.Ability) ||
-                s.BracingAdvantageGranted != s.Braced) ||
+                s.BracingAdvantageGranted != s.Braced || s.AutomaticFailure == (s.SaveTotal is not null)) ||
                 saves.Select(s => s.RelationshipId).Distinct(StringComparer.Ordinal).Count() != saves.Count ||
                 saves.Select(s => s.EvidenceId).Distinct(StringComparer.Ordinal).Count() != saves.Count ||
                 unwanted.Any(x => !saves.Any(s => s.RelationshipId == x.Id)))
@@ -127,7 +128,8 @@ public static class NativeMountedResolution
                 return Fail("invalid-input", "Shake Off DC exceeds supported range.");
             dc = (int)value;
             foreach (var relation in unwanted)
-                if (saves.Single(s => s.RelationshipId == relation.Id).SaveTotal < dc)
+                if (saves.Single(s => s.RelationshipId == relation.Id) is { } save &&
+                    (save.AutomaticFailure || save.SaveTotal < dc))
                 {
                     relationships.Remove(relation);
                     removed.Add(new(relation.RiderId, relation.Id, true, true));

@@ -49,7 +49,7 @@ public static class NativeBraceResolution
         deadline is not null && deadline.ActorId == actorId &&
         Id(deadline.OccurrenceId) && deadline.Phase == NativeEffectBoundaryPhase.Start;
 
-    private static bool Valid(NativeBraceState s) =>
+    internal static bool Valid(NativeBraceState s) =>
         Id(s.EncounterId) && Id(s.ActorId) && s.Revision is >= 0 and < long.MaxValue &&
         (s.Occurrence is not { } o || Id(o.Id) && Id(o.SourceId) && Id(o.SupportId) &&
             Enum.IsDefined(o.SupportKind) && o.ActivatedAtSeconds >= 0 &&
