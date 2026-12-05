@@ -1,6 +1,6 @@
 # Equipment taxonomy reconciliation proposal — 2026-12-04
 
-Status: initial identity catalog implemented on development branch; weapon statistics, trait assignments and balance pending. This restores the latest 97-type working repertoire from the owner-supplied end-of-chat transcript. The hierarchy is approved; individual memberships, variant mappings and final mechanical distinctions remain pending. The earlier 82-type proposal is superseded because it prematurely removed retained candidates. This is not a completed working/legacy or supplementary source audit. Starting revision 7f87372ede8dd204f600943b3e95e76305244a46. General Combat head observed bc9acfb3cc93f8b2269d4c8351b6d5937a267e8c (four commits ahead; no catalog overlap).
+Status: initial identity catalog implemented on development branch; weapon statistics, trait assignments and balance pending. This restores the latest 97-type working repertoire from the owner-supplied end-of-chat transcript. The hierarchy is approved; individual memberships, variant mappings and final mechanical distinctions remain pending. The earlier 82-type proposal is superseded because it prematurely removed retained candidates. This is not a completed working/legacy or supplementary source audit. Starting revision 7f87372ede8dd204f600943b3e95e76305244a46. Initial General Combat head observed bc9acfb3cc93f8b2269d4c8351b6d5937a267e8c; subsequent integration review observes 9239e5d6796d2eaf2d8cbfa604edb62f866b2602. Parallel branch changes are not merged here.
 
 ## Verified baseline
 
@@ -45,7 +45,7 @@ Status: initial identity catalog implemented on development branch; weapon stati
 - Previously proposed consolidated names: Bastard Sword and Hand-and-a-Half Sword to Longsword; Bo Staff to Quarterstaff; Kanabo to Tetsubo; Yari to appropriate spear type; Horseman's Pick to War Pick; War Dart to Plumbata where construction matches; Net to Weighted Net. These are the working compatibility proposals, not settled historical equivalences. Do not split Net and Weighted Net or introduce a replacement Pole Pick identity without new justification and approval.
 - Generic source name mappings require explicit defaults: Club/Cudgel, Dagger/Quillon Dagger, Dart/Light Dart, Mace/Flanged Mace, Flail/One-Handed Flail, Spear/War Spear, Sling/Hand Sling, Sickle/Hand Sickle, Whip/Bullwhip, Blowgun/Short Blowgun, Pistol/Flintlock Pistol, Sap/Flat Sap. Preserve stable IDs where appropriate. These mappings remain proposed.
 - Prior differentiation concerns: Hand Sickle/Kama; Flat Sap/Blackjack; War Pick/Heavy War Pick; Glaive/Naginata/Guandao; Scimitar/Saber/Cutlass/Falchion; Longbow/Yumi. Retain until meaningful distinctions are evaluated. Cultural origin alone neither requires nor precludes a separate type.
-- Shields: Buckler, Light Shield, Heavy Shield, Tower Shield. Generic Shield mapping remains pending.
+- Shields: Buckler, Light Shield, Heavy Shield, Tower Shield. Generic Shield is provisionally mapped to Light Shield; confirm during shield design.
 
 ## Direct parent reconciliation — implemented working hierarchy
 
@@ -98,7 +98,7 @@ Independent: taxonomy, compatibility maps, numerical training, mastery profile c
 
 ## Remaining mechanical reconciliation
 
-The first identity-catalog increment implements the proposed hierarchy, direct memberships, all 97 weapons and four shields. Individual classifications can be refined through mechanical authoring; no statistics or mastery effects are implied. Do not reopen the approved hierarchy. Full supplementary/legacy source review and statistics reconciliation still required. Existing qualification implementation uses two-bit flags and will be replaced directly without legacy migration. No universal mastery cap.
+The first identity-catalog increment implements the proposed hierarchy, direct memberships, all 97 weapons and four shields. Individual classifications can be refined through mechanical authoring; no statistics or mastery effects are implied. Do not reopen the approved hierarchy. Full supplementary/legacy source review and statistics reconciliation still required. The old two-bit qualification contract and separate mastery intake have been replaced by unified numerical training without legacy migration. No universal mastery cap.
 
 ## Identity catalog implementation
 
