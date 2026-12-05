@@ -426,21 +426,35 @@ public sealed class NativePhysicalManeuverResolutionTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Trip)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble)]
-    public void ActualTimedRollReceivesManeuverWithoutReclaimingHistoricalEvidence(string policy, NativePhysicalManeuverKind kind)
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Trip, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Trip, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble, true)]
+    public void ActualTimedRollReceivesManeuverWithoutReclaimingHistoricalEvidence(string policy, NativePhysicalManeuverKind kind, bool failed)
     {
         var c = Catalog();
         bool replace = kind is NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove or NativePhysicalManeuverKind.Reposition;
@@ -451,10 +465,13 @@ public sealed class NativePhysicalManeuverResolutionTests
         var b = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
         var g = NativeGrappleResolution.Initialize("encounter");
         var s = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
-        var m = Request(a, kind, tumble ? null : Contest(Enum.Parse<NativePhysicalContestKind>(kind.ToString()))) with {
-            Displacement = coupled ? new(10, 10, false) :
+        bool missedContact = failed && kind == NativePhysicalManeuverKind.Trip;
+        var m = Request(a, kind, tumble || missedContact ? null :
+            Contest(Enum.Parse<NativePhysicalContestKind>(kind.ToString()), failed ? 5 : 18)) with {
+            Contact = kind == NativePhysicalManeuverKind.Trip ? new("touch", !missedContact) : null,
+            Displacement = failed ? null : coupled ? new(10, 10, false) :
                 kind is NativePhysicalManeuverKind.Shove or NativePhysicalManeuverKind.Reposition ? new(5, 3, true) : null,
-            Follow = coupled ? new("follow", 10, 10, 30) : passage ? new("follow", 5, 10, 30) : null
+            Follow = failed ? null : coupled ? new("follow", 10, 10, 30) : passage ? new("follow", 5, 10, 30) : null
         };
         var e = Events(m);
         var authority = new SettlementAuthority();
@@ -469,22 +486,23 @@ public sealed class NativePhysicalManeuverResolutionTests
             var attack = new NativeVerifiedCombatAttackRequest("encounter", m.EventId, "actor", "target", m.SourceId,
                 c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
                 new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 6, 0,
-                    NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Touch,
+                    NativeCombatWeaponQualification.Proficient), missedContact ? 2 : 15, null, NativeDefenseProfile.Touch,
                 new Dictionary<string, int>());
             contact = NativeCombatTimedRoll.Plan(c, a, e, 0,
                 new("actor-effects", 0, "touch", new("encounter", "touch", "actor",
                     NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"), RollCheckpoint("touch"),
                     a.Revision, Attack: attack), authority);
             Assert.Equal("ready-for-owner-commit", contact.Status);
-            Assert.True(contact.Attack!.Attack!.Hit);
+            Assert.Equal(!missedContact, contact.Attack!.Attack!.Hit);
             e = contact.Events!;
         }
         string receipt;
-        if (tumble)
+        if (missedContact) receipt = "touch";
+        else if (tumble)
         {
             receipt = "skill";
             skill = NativeCombatTimedAbilityCheck.Plan(c, a, e, 0,
-                new(Scope("actor"), new("actor", "dexterity", 13, null, []), m.SourceId, receipt,
+                new(Scope("actor"), new("actor", "dexterity", failed ? 12 : 13, null, []), m.SourceId, receipt,
                     a.Revision, 0, RollCheckpoint(receipt), "skill.tumble", new("target", b.Revision, 3)), authority, b);
             Assert.Equal("ready-for-owner-commit", skill.Status);
             m = m with { Tumble = skill.Tumble };
@@ -495,20 +513,20 @@ public sealed class NativePhysicalManeuverResolutionTests
             receipt = "contest-roll";
             contest = NativeCombatTimedContest.Plan(c, a, b, e, 0, 0,
                 new(m.Contest!, Scope("actor"), Scope("target"),
-                    new("actor", "strength", 18, null, []), new("target", "strength", 8, null, []),
+                    new("actor", "strength", failed ? 5 : 18, null, []), new("target", "strength", 8, null, []),
                     a.Revision, b.Revision, receipt, RollCheckpoint(receipt)), authority);
             Assert.Equal("ready-for-owner-commit", contest.Status);
-            Assert.True(contest.Contest!.Succeeded);
+            Assert.Equal(!failed, contest.Contest!.Succeeded);
             e = contest.Events!;
         }
         authority.History = new(contact, contest, skill);
         var cp = Complete(m) with { ExpectedRevision = e.Revision };
         var settlement = new NativePhysicalManeuverSettlementRequest(m, cp, s.Revision, g.Revision,
-            ConditionEventId: kind == NativePhysicalManeuverKind.Trip ? "prone" : null,
-            Displacement: replace && kind != NativePhysicalManeuverKind.Trip ?
+            ConditionEventId: !failed && kind == NativePhysicalManeuverKind.Trip ? "prone" : null,
+            Displacement: !failed && replace && kind != NativePhysicalManeuverKind.Trip ?
                 new("encounter", m.EventId, m.ActorId, m.SourceId, m.TargetId, "path", 5, 3, true, 0, 0, [], cp) : null,
-            Coupled: coupled ? new("actor-path", "path", []) : null,
-            Passage: passage ? new("path", []) : null);
+            Coupled: !failed && coupled ? new("actor-path", "path", []) : null,
+            Passage: !failed && passage ? new("path", []) : null);
         var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 3,
             new("actor", "combatant-model.standard", "size.medium"),
             new("target", "combatant-model.complex", "size.medium"),
@@ -520,7 +538,19 @@ public sealed class NativePhysicalManeuverResolutionTests
             NativePhysicalManeuverExecution.Plan(c, a, b, g, s, state ?? e, [a, b], 3, request, authority);
         var result = Plan(r);
         Assert.Equal("ready-for-owner-commit", result.Status);
-        Assert.True(result.Settlement!.Maneuver!.Succeeded);
+        Assert.Equal(!failed, result.Settlement!.Maneuver!.Succeeded);
+        if (failed)
+        {
+            Assert.Null(result.Settlement.Conditions);
+            Assert.Null(result.Settlement.Position);
+            Assert.Null(result.Settlement.PassagePosition);
+            Assert.Null(result.Settlement.CoupledPosition);
+            Assert.Same(g, result.Settlement.Grapples);
+            Assert.Equal(0m, result.Settlement.Maneuver.ActivityState!.MovementSpent);
+            Assert.Equal(passage, result.Settlement.Maneuver.StopsBeforeOccupiedSpace);
+            Assert.DoesNotContain("follow", result.Envelope!.NewReceiptIds);
+            Assert.DoesNotContain("prone", result.Envelope.NewReceiptIds);
+        }
         Assert.Equal(NativeCombatEventPhase.After, result.Settlement.Events!.Stack[^1].Phase);
         Assert.DoesNotContain(receipt, result.Envelope!.NewReceiptIds);
         Assert.DoesNotContain("contest", result.Envelope.NewReceiptIds);
