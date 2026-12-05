@@ -73,9 +73,9 @@ public sealed class NativeConditionOccurrenceResolutionTests
         var orphan = NativeConditionOccurrenceResolution.Plan(catalog, result.Snapshot!,
             new("orphan", s.ScopeId, 1, [new(O("grappled", "hold-a"), false)]), new Authority());
         Assert.Equal("adjudication-required", orphan.Status);
-        result = Apply(catalog, result.Snapshot!, new(O("pinned", "hold-a"), false));
+        result = Apply(catalog, result.Snapshot!, new NativeConditionOccurrenceChange(O("pinned", "hold-a"), false));
         Assert.Equal(2, result.Snapshot!.Roots.Count);
-        result = Apply(catalog, result.Snapshot, new(O("grappled", "hold-a"), false));
+        result = Apply(catalog, result.Snapshot, new NativeConditionOccurrenceChange(O("grappled", "hold-a"), false));
         Assert.Equal(O("grappled", "hold-b"), Assert.Single(result.Snapshot!.Roots));
     }
     [Fact]
@@ -83,11 +83,11 @@ public sealed class NativeConditionOccurrenceResolutionTests
     {
         var catalog = Catalog();
         var s = State(catalog);
-        var result = Apply(catalog, s, new(O("held", "spell"), true), new(O("dazed", "effect"), true));
+        var result = Apply(catalog, s, new NativeConditionOccurrenceChange(O("held", "spell"), true), new(O("dazed", "effect"), true));
         Assert.Empty(result.ConcentrationEnds!);
         Assert.Contains(result.Contributions!, x => x.EffectiveConditionId == "condition.helpless");
         Assert.DoesNotContain(result.Contributions!, x => x.EffectiveConditionId == "condition.incapacitated");
-        result = Apply(catalog, result.Snapshot!, new(O("nauseated", "nausea"), true));
+        result = Apply(catalog, result.Snapshot!, new NativeConditionOccurrenceChange(O("nauseated", "nausea"), true));
         Assert.Equal("condition.nauseated", Assert.Single(result.ConcentrationEnds!).ConditionId);
     }
     [Fact]
