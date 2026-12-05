@@ -497,7 +497,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Shield attack / displacement / Prone.
 - Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Shared trained shield bash, Push and Prone receiving implemented; CI pending. Durable owner authority pending.
 
 ## Bulwark
 

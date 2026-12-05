@@ -105,6 +105,12 @@ public sealed partial class NativeEquipmentQualifications
             (profile.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
                 profile.Defense != "touch" || attack.DefenseProfile != NativeDefenseProfile.Touch))
             return Fail("adjudication-required", "This receiver is limited to ordinary damaging melee profiles and their authored defense.");
+        if (CategoryOf(r.Source.EquipmentTypeId) == "shield" &&
+            (profile.ProfileId != "bash" || profile.GoverningAbility != "strength" ||
+                profile.DamageType != "bludgeoning" || profile.Defense != "normal" ||
+                profile.Training?.Coverage.TrainingLevel is not >= 1 ||
+                attack.Training.WeaponQualification != NativeCombatWeaponQualification.Proficient))
+            return Fail("qualification-required", "Shield technique requires the verified trained bash profile.");
         if (magic.RulesetId != catalog.RulesetId || magic.Fingerprint != catalog.Fingerprint)
             return Fail("ruleset-version-mismatch", "Current magical catalog required.");
         if (!authority.Authorizes(catalog, activity, events, projection, item, health, magic, r))
