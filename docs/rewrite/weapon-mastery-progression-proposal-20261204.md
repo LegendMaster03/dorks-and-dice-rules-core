@@ -1,6 +1,6 @@
-# Complete initial weapon and shield mastery progression proposal
+# Approved initial weapon and shield mastery progressions
 
-Status: proposals for owner review. All ordinary statistics, Bulk, shared foundational and advanced trait definitions, and initial shield mechanics have prior approval. These assignments are not executable or approved individual unlocks. Rank I, II and III mean numerical training levels 2, 3 and 4. This is an initial three-rank authored coverage target, not a system maximum or a class advancement schedule. Additional ranks and multiple grants at a rank remain supported. No changes to approved ordinary statistics.
+Status: owner-approved initial individual unlock assignments, December 4, 2026. All ordinary statistics, Bulk, shared foundational and advanced trait definitions, and initial shield mechanics have prior approval. Unresolved eligibility and balance dependencies remain open. These assignments are not executable. Rank I, II and III mean numerical training levels 2, 3 and 4. This is an initial three-rank authored coverage target, not a system maximum or a class advancement schedule. Additional ranks and multiple grants at a rank remain supported. No changes to approved ordinary statistics.
 
 | Equipment | Mastery I | Mastery II | Mastery III |
 | --- | --- | --- | --- |
@@ -127,4 +127,4 @@ Status: proposals for owner review. All ordinary statistics, Bulk, shared founda
 
 ## Validation and next work
 
-The table was checked against exact current canonical weapon/shield names, approved trait names, unique per-type grants, and selected profile prerequisites (Versatile, Parry, delivery, reload, range and damage type). These are design/structural checks only, not a complete mechanical test. Final per-attack applicability, authoring IDs and rank assignment approval remain pending. Remaining 60 weapon and 3 shield weights, ammunition details, special control procedures, shield nonproficiency, Simple/Martial assignments and live equipment integration remain open. No runtime changes or compilation tests performed. Do not merge into main without approval.
+The table was checked against exact current canonical weapon/shield names, approved trait names, unique per-type grants, and selected profile prerequisites (Versatile, Parry, delivery, reload, range and damage type). These are design/structural checks only, not a complete mechanical test. Final per-attack applicability, authoring IDs and executable integration remain pending. Remaining 60 weapon and 3 shield weights, ammunition details, special control procedures, shield nonproficiency, Simple/Martial assignments and live equipment integration remain open. No runtime changes or compilation tests performed. Do not merge into main without approval.
