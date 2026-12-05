@@ -1,0 +1,41 @@
+# Combat foundation — dependency and shared interface register
+
+Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a working register, not merge approval. Status distinguishes a calculation or in-process planner from an owning application's authoritative transaction. Last consumer review was at the start of this workstream; consumer implementations have not been re-audited against the new contracts.
+
+## Shared interfaces
+
+| Owner/interface | Required inputs / contract | Remaining blocker / resolution | Readiness |
+|---|---|---|---|
+| Encounter scheduler / NativeCombatActivityResolution, NativeDelayResolution | Stable actor, encounter, logical turn occurrence; explicit budget policy; verified grant and receipt identities | Block/Standard scheduler and original-vs-destination Delay boundaries; atomically persist activity, event receipts and revisions; enforce posture expiration | Planner implemented, host pending |
+| Event owner / NativeCombatEventResolution, NativeCombatMovementResponses | Exact parent/child occurrence, before/during/after, resource commitment, provisional facts | Canonical event dispatcher, reactions and interruption settlement including competing grants and replay protection | Planner implemented, host pending |
+| Effect owner / NativeEffectTiming, NativeReadyResolution | World clock, exact logical boundary, occurrence and evidence; held spell cast identity | Integrate with NativeMagicalPersistence and condition lifecycle; execute expiry/maintenance/Ready payload once | Planner implemented, adapter pending |
+| Attack owner / NativeVerifiedCombatAttack, NativeCombatAttackModifiers | Native source and eligibility; explicit BAB/PM policy, applicable weapon training, actual dice and sizes, complete scoped defense/condition/posture contributions | Native weapon/natural-attack training and exact qualification adapters; condition and roll-mode projection; no caller-claimed facts accepted as authority | Verified calculation implemented, host pending |
+| Health owner / NativeVerifiedCombatDamage, NativeHealthResolution, NativeCriticalResolution | Verified hit/other source, damage grouping, mitigation, exact HP owner and critical evidence; health revision | Fractional rounding, static/rider critical dice, massive damage, direct-zero exceptions; atomically settle damage, zero-HP, concentration, conditions and defeat | Ordinary settlement implemented, edge cases and host pending |
+| Geometry / NativeSpatialResolution, NativePhysicalContests, NativePhysicalManeuverResolution | Effective sizes, occupied space, reach, path, collision, terrain, selected dice | Geometry and movement owner; Trip tie, Reposition size, overlapping terrain costs; use movement checkpoints and verified contact receipts | Arithmetic and ordinary planners implemented |
+| Relationship owner / NativeGrappleResolution, NativeMountedResolution, NativeBraceResolution | Exact hold, occupied limb, mount/support, actor, current position, effect occurrences | Condition provenance/aggregation, actual limb and mount control, cover/perception, falling, movement conflicts, size/anatomy changes | Planner implemented, host pending |
+| Defensive posture / NativeCombatActivityResolution, NativeVerifiedCombatAttack, NativeDefensePostureEffects | Exact sequence and first attempt, next logical start, live posture, current attack/save evidence | Attach to authoritative snapshot and projection; special activation overlap and extensions remain unresolved | Planner and calculation implemented; exact-head CI pending |
+| Equipment workstream / equipment qualifications, taxonomy, mastery and traits | Stable native equipment and grant IDs; actual equipped item, qualification completeness, intended size, grip, ammunition and source-specific grants | Weapon workstream owns detailed taxonomy/traits and training migration. Shared combat owns activity and attack resolution, not invented weapon rules. Coordinate extraction from combat-capabilities rather than concurrent editing | Cross-workstream pending |
+| Objects and components / shared damage arithmetic | Target identity distinct from creature HP, applicable AC/HP/hardness/resistance, source and receipt | Agree minimal receiving interface with crafting/equipment and alternative vitality; no universal object HP or creature damage spillover | Pending |
+
+## Consumer dependency register
+
+| Consumer | Needed capability | Blocking dependency and follow-up | Readiness |
+|---|---|---|---|
+| Block Initiative | Standard/Block turn schedule, resource and reaction state, exact movement and boundary receipts | Integrate scheduler/event owner first, remove duplication of rules; prove ordinary mixed-model encounter, nested reaction, Delay and posture expiration | Blocked for authoritative execution |
+| Character Sheet | Current attack, defenses, qualified weapon, HP/temp HP, conditions, death saves, live resources | Use native projections plus authoritative committed state; no independent combat arithmetic or blind application of candidate snapshots | Partial projection; execution integration pending |
+| Classes, feats and techniques | Attack Action capacity, verified grants, martial procedures, defenses, cost, effect durations | Define applicable source grants and modifiers; remaining Full-Turn procedures and defensive response design; no automatic universal access to specialized technique | Partial |
+| Magic | Shared event timing, Ready, concentration, damage, saving throws, ongoing effects | Bridge to existing magical persistence, verified held-payload lifecycle, save totals, maintenance and mitigation; never duplicate effect/HP ownership | Partial |
+| Bestiary | Exact creature attack profile, natural reach, HP, source-granted reactions and special capabilities | Normalize authored natural attack/qualification context, condition data, attack and defeat exceptions; not all records fill native statblock | Partial |
+| Character Origins | Body/limb/equipment constraints, effective size, movement/senses, origin-granted combat effects | Project actual origin anatomy, specific sourced modifications and trigger effects into shared authority; verify damage-triggered origin features | Partial |
+| Companions/familiars | Own actor identity and budget, independent or controlled turn and grants, target/health | Review source-specific control and shared encounter scheduling; no implicit shared Action or universal companion rules | Review required |
+| Weapons/equipment | Handling, qualification, weapon-specific grants, mastery and attack source details | Coordinate equipment training migration, item identity, interactions/ammunition and individual procedures; no general-combat taxonomy edits | Parallel workstream |
+| Complex encounters | Same schedule/attack/effect/event and physical interactions, explicit targetable components, alternative vitality and defeat | Agree source-defined receiving adapter and transition evidence; no separate Kaiju engine or size/classification equivalence | Shared planner foundation only |
+
+## Remaining acceptance work
+
+1. Complete approved offensive Full-Turn and remaining ordinary procedures without inventing pending training, damage or defense decisions.
+2. Establish one canonical transaction adapter (scope, revisions, event IDs, source authorization, idempotent receipts, resource/effect/position/health commitment). Prefer the existing owning host/persistence contracts; no second combat state authority. Exercise actual event dispatch and mixed initiative rather than a succession of isolated planner tests.
+3. Resolve remaining gameplay decisions and cross-workstream boundaries explicitly; keep blocked source-specific cases fail closed.
+4. Re-audit actual consumer repositories, implement agreed adapters on their own branches, and run integrated acceptance under both initiative modes and both approved-for-testing action policies. Validate class/magic/Origins interoperability, natural and manufactured attacks, Standard/Complex participation, conditions, persistent history and stale/replay handling.
+
+No statement of completed production integration or deployment is made. CI on the mechanics branch alone is not end-to-end consumer acceptance.

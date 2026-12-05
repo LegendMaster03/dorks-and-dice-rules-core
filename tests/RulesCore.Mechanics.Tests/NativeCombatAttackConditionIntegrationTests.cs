@@ -20,6 +20,7 @@ public sealed class NativeCombatAttackConditionIntegrationTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(pkg, "native", "conditions.json"), """
                 {"conditions":[
+                  {"id":"condition.save-hindered","name":"Save Hindered","kind":"condition","effects":[{"type":"roll-mode","appliesTo":"saving-throw","mode":"disadvantage","ability":"dexterity"}]},
                   {"id":"condition.attacker-hindered","name":"Attacker Hindered","kind":"condition",
                    "effects":[{"type":"roll-mode","appliesTo":"attack-roll","mode":"disadvantage"}]},
                   {"id":"condition.attacker-assisted","name":"Attacker Assisted","kind":"condition",
@@ -281,5 +282,40 @@ public sealed class NativeCombatAttackConditionIntegrationTests
             r with { AttackerPosture = attacker with { Mode = NativeDefensePostureMode.Total } }, new AttackAuthority()).Status);
         Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
             r with { DefenderPosture = attacker }, new AttackAuthority()).Status);
+    }
+
+    [Theory]
+    [InlineData("dexterity", NativeRollMode.Advantage)]
+    [InlineData("reflex", NativeRollMode.Advantage)]
+    [InlineData("constitution", NativeRollMode.Normal)]
+    [InlineData("fortitude", NativeRollMode.Normal)]
+    [InlineData("will", NativeRollMode.Normal)]
+    public void TotalDefenseGrantsAdvantageOnlyToDexterityAndReflexSaves(string save, NativeRollMode expected)
+    {
+        using var f = new Fixture();
+        var posture = new NativeDefensePosture("total", "defense", NativeDefensePostureMode.Total,
+            new("actor", "next-turn", NativeEffectBoundaryPhase.Start));
+        var result = NativeDefensePostureEffects.ResolveSaveMode(f.Catalog, "actor", posture, save, []);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.Mode);
+        result = NativeDefensePostureEffects.ResolveSaveMode(f.Catalog, "actor",
+            posture with { Mode = NativeDefensePostureMode.Partial }, save, []);
+        Assert.Equal(NativeRollMode.Normal, result.Mode);
+    }
+
+    [Fact]
+    public void TotalDefenseSaveAdvantageCancelsDisadvantageWithoutErasingRawGrantFlags()
+    {
+        using var f = new Fixture();
+        var posture = new NativeDefensePosture("total", "defense", NativeDefensePostureMode.Total,
+            new("actor", "next-turn", NativeEffectBoundaryPhase.Start));
+        Assert.Equal(NativeRollMode.Normal, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", posture, "dexterity", ["condition.save-hindered"], otherAdvantageGranted: true).Mode);
+        Assert.Equal(NativeRollMode.Normal, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", posture, "reflex", [], otherDisadvantageGranted: true).Mode);
+        Assert.Equal("unsupported", NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", posture, "reflex", [], emphasis: true).Status);
+        Assert.Equal("invalid-input", NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "other", posture, "reflex", []).Status);
     }
 }
