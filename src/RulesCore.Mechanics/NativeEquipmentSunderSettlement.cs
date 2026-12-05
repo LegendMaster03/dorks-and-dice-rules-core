@@ -75,7 +75,8 @@ public sealed partial class NativeEquipmentQualifications
         if (selected.Status != "resolved" || selected.Profile is not { } profile)
             return Fail(selected.Status, "Current attack profile unavailable.");
         if (!SupportedOrdinaryMeleeSource(source, profile) || profile.Training is not { } qualification ||
-            training.WeaponQualification != (qualification.Coverage.Proficient
+            qualification.Coverage.Proficient is not bool proficient ||
+            training.WeaponQualification != (proficient
                 ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient))
             return Fail("qualification-required", "Exact eligible melee profile and qualification required.");
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, r.Occupation, authority);
