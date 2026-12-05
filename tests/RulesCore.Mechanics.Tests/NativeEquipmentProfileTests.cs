@@ -579,6 +579,87 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("invalid-timing", Settle(settlement with { ExpectedEventRevision = events.Revision }).Status);
     }
 
+    [Theory]
+    [InlineData("shield-wall", 1)]
+    [InlineData("nimble-duelist", 1)]
+    [InlineData("fortified-position", 2)]
+    public void PassiveEquipmentDefenseUsesExactLivePostureAndExistingAcCategories(string name, int increase)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one"),
+            new NativeEquipmentQualificationSource("feature.shield-training", "two")));
+        bool shield = name == "shield-wall", nimble = name == "nimble-duelist", fortified = name == "fortified-position";
+        var item = new NativeVerifiedEquipmentItem(shield ? "shield" : "sword", 4,
+            new NativeCraftingReference(shield ? "item.test-shield" : "item.sword",
+                f.Catalog.RulesetId, f.Catalog.Fingerprint), (sbyte)(shield ? 0 : -1), shield ? 6m : 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest(shield ? "equipment.shield.test" : "equipment.weapon.sword",
+            0, 10, 1);
+        var defender = NativeCombatActivityResolution.Initialize("encounter", "defender",
+            NativeActionBudgetExperiment.Independent).State!;
+        if (nimble)
+            defender = defender with { DefensePosture = new("partial", "defense", NativeDefensePostureMode.Partial,
+                new("defender", "next", NativeEffectBoundaryPhase.Start)) };
+        var brace = NativeBraceResolution.Initialize("encounter", "defender");
+        if (fortified)
+            brace = brace with { Occurrence = new("brace", "brace-source", "wall", NativeBraceSupportKind.Surface,
+                0, new("defender", "next", NativeEffectBoundaryPhase.Start)) };
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("attack", "attacker", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "attacker", "defender", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                0, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int> { ["shield"] = shield ? 2 : 0, ["dodge"] = 1 },
+            DefenderPosture: defender.DefensePosture);
+        var context = new NativeEquipmentDefenseContext("defender", "turn", Guid.NewGuid(), "attack", "attack",
+            "attacker", "defender", NativeEquipmentDefenseWindow.IncomingAttackBeforeOutcome, true, true, true, [],
+            MatchingWillingShieldWallAllyVerified: shield, PartialDefenseWithoutShieldVerified: nimble,
+            BraceVerified: fortified, MeleeAttackVerified: true);
+        var entry = new NativePassiveDefenseSource("trait.equipment." + name, item, source, context,
+            new("encounter", "attack", "defender", holds.Revision, [item.HoldingId], ["hand"]));
+        var request = new NativePassiveEquipmentDefenseRequest(attack, defender.Revision, events.Revision,
+            brace.Revision, [entry]);
+        var authority = new TechniqueAttackAuthority();
+        NativePassiveEquipmentDefensePlan Plan(NativePassiveEquipmentDefenseRequest r,
+            NativeCombatActivityState? activity = null, NativeBraceState? liveBrace = null) =>
+            engine.PlanPassiveEquipmentDefense(activity ?? defender, events, trained, holds, liveBrace ?? brace, r, authority);
+        Assert.Equal("unauthorized", engine.PlanPassiveEquipmentDefense(defender, events, trained, holds, brace,
+            request, new TechniqueAttackAuthority(false)).Status);
+        Assert.Equal("invalid-input", Plan(request with { Sources = [entry, entry] }).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedEventRevision = 0 }).Status);
+        if (nimble)
+            Assert.Equal("ineligible", Plan(request with { Attack = attack with { DefenderPosture = null } },
+                defender with { DefensePosture = null }).Status);
+        if (fortified)
+            Assert.Equal("ineligible", Plan(request, liveBrace: brace with { Occurrence = null }).Status);
+        if (shield)
+            Assert.Equal("mastery-defense-trigger-inapplicable", Plan(request with {
+                Sources = [entry with { Context = context with { MatchingWillingShieldWallAllyVerified = false } }] }).Status);
+        var result = Plan(request);
+        Assert.Equal("resolved", result.Status);
+        var grant = result.Grant!;
+        var ordinary = NativeVerifiedCombatAttack.Resolve(f.Catalog, attack, authority);
+        var enhanced = NativeVerifiedCombatAttack.Resolve(f.Catalog, attack with { PassiveEquipmentDefense = grant }, authority);
+        Assert.Equal("resolved", enhanced.Status);
+        Assert.Equal(ordinary.Attack!.ArmorClass + increase, enhanced.Attack!.ArmorClass);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            attack with { PassiveEquipmentDefense = grant with { AttackEventId = "other" } }, authority).Status);
+        if (shield)
+        {
+            var touch = attack with { DefenseProfile = NativeDefenseProfile.Touch };
+            Assert.Equal(NativeVerifiedCombatAttack.Resolve(f.Catalog, touch, authority).Attack!.ArmorClass,
+                NativeVerifiedCombatAttack.Resolve(f.Catalog, touch with { PassiveEquipmentDefense = grant }, authority).Attack!.ArmorClass);
+        }
+        if (nimble)
+        {
+            var squeezed = attack with { PositionFacts = new(DefenderSqueezing: true) };
+            Assert.Equal(NativeVerifiedCombatAttack.Resolve(f.Catalog, squeezed, authority).Attack!.ArmorClass,
+                NativeVerifiedCombatAttack.Resolve(f.Catalog, squeezed with { PassiveEquipmentDefense = grant }, authority).Attack!.ArmorClass);
+        }
+    }
+
     [Fact]
     public void DefensiveMasteryStagesOnlyVerifiedSourceEffects()
     {
@@ -1171,7 +1252,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1183,6 +1264,9 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeEquipmentResponseSettleRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeGrappleState g, NativeBraceState b,
+            NativePassiveEquipmentDefenseRequest r) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
         public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;

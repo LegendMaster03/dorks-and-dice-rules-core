@@ -61,7 +61,8 @@ public sealed record NativeVerifiedCombatAttackRequest(
     NativeDefensePosture? AttackerPosture = null, NativeDefensePosture? DefenderPosture = null,
     NativeOffensiveAttackGrant? OffensiveGrant = null, NativeChargeExposure? DefenderChargeExposure = null,
     NativeFeintAttackGrant? FeintGrant = null, NativeAttackPositionFacts? PositionFacts = null,
-    NativeDefensiveEffectGrant? DefensiveAcGrant = null);
+    NativeDefensiveEffectGrant? DefensiveAcGrant = null,
+    NativePassiveEquipmentDefenseGrant? PassiveEquipmentDefense = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -77,6 +78,8 @@ public interface INativeCombatAttackAuthority
     /// absence and applicable exceptions), exact settled defensive AC grant
     /// and its applicability (including absence, suppression, stacking and
     /// excluded duplicated contributions), condition facts and dice.
+    /// Verify exact passive equipment grant and current source/posture applicability,
+    /// including absence and exclusion from supplied shield/dodge/AC contributions.
     /// Verify that OtherModifiers excludes separately supplied posture penalties. Check replay
     /// and commit associated activity/event/resource/effect transitions at the
     /// owning host. A caller's supplied facts are not proof of authority.</summary>
@@ -121,6 +124,17 @@ public static class NativeVerifiedCombatAttack
             defense.Kind != NativeDefensiveEffectKind.AttackArmorClass || defense.EncounterId != r.EncounterId ||
             defense.AttackEventId != r.EventId || defense.AttackerId != r.AttackerId || defense.ProtectedTargetId != r.DefenderId))
             return new("invalid-input", Reason: "Defensive AC grant must match the exact incoming attack.");
+        if (r.PassiveEquipmentDefense is { } passive &&
+            (passive.EncounterId != r.EncounterId || passive.AttackEventId != r.EventId ||
+                passive.AttackerId != r.AttackerId || passive.DefenderId != r.DefenderId ||
+                passive.ShieldBonus is not (0 or 1) || passive.DodgeBonus is not (0 or 1) ||
+                passive.BraceBonus is not (0 or 2) || passive.ShieldBonus != 0 && passive.DodgeBonus != 0 ||
+                (passive.DodgeBonus == 0 ? passive.PartialDefenseOccurrenceId is not null :
+                    r.DefenderPosture is not { Mode: NativeDefensePostureMode.Partial } partial ||
+                    partial.Id != passive.PartialDefenseOccurrenceId) ||
+                (passive.BraceBonus == 0 ? passive.BraceOccurrenceId is not null :
+                    !Id(passive.BraceOccurrenceId) || r.AttackKind != "melee")))
+            return new("invalid-input", Reason: "Exact incoming attack and applicable passive posture required.");
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
 
@@ -147,6 +161,11 @@ public static class NativeVerifiedCombatAttack
             if (r.DefenderPosture is { } posture)
                 contributions["dodge"] = checked(contributions.GetValueOrDefault("dodge") +
                     (posture.Mode == NativeDefensePostureMode.Partial ? 2 : 4));
+            if (r.PassiveEquipmentDefense is { } equipment)
+            {
+                contributions["shield"] = checked(contributions.GetValueOrDefault("shield") + equipment.ShieldBonus);
+                contributions["dodge"] = checked(contributions.GetValueOrDefault("dodge") + equipment.DodgeBonus);
+            }
         }
         catch (OverflowException)
         {
@@ -161,7 +180,8 @@ public static class NativeVerifiedCombatAttack
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
                 r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
                 r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts),
-            position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0),
+            position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0) +
+                (r.PassiveEquipmentDefense?.BraceBonus ?? 0),
             position.AttackerDisadvantage);
         return new(attack.Status, attack, training, relative, attack.Reason);
     }

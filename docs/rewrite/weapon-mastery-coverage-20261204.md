@@ -365,7 +365,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
 - Shared operation / remaining settlement dependency: Relative Light / no shield / dodge AC.
 - Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Exact attack-scoped passive contribution and shared verified AC receiving implemented; CI pending. Durable authority and consumer wiring pending.
 
 ## Skewer
 
@@ -431,7 +431,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
 - Shared operation / remaining settlement dependency: Posture / melee attack AC.
 - Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Exact attack-scoped passive contribution and shared verified AC receiving implemented; CI pending. Durable authority and consumer wiring pending.
 
 ## Pike Wall
 
@@ -519,7 +519,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
 - Shared operation / remaining settlement dependency: Verified adjacency / nonstacking shield AC.
 - Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Exact attack-scoped passive contribution and shared verified AC receiving implemented; CI pending. Durable authority and consumer wiring pending.
 
 ## Remaining content and shared integration
 
