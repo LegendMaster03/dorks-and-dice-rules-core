@@ -1,3 +1,4 @@
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 
@@ -5,11 +6,28 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeReadyResolutionTests
 {
-    private sealed class Authority(bool allow = true) : INativeReadyAuthority
+    private sealed class Authority(bool allow = true, bool receive = true, bool allowMagic = true) : INativeReadyExecutionAuthority
     {
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => allow;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allow;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allow;
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => allow;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allow;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => allowMagic;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeReadyExecutionState s, long revision,
+            NativeReadyExecutionRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s, long revision,
+            NativeReadyExecutionRequest r, NativeReadyExecutionPlan p) => receive;
+    }
+    private static NativeCatalogSnapshot Catalog()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var root = Path.Combine(dir.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "conditions.json")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        throw new InvalidOperationException("Native catalog not found.");
     }
 
     private static NativeReadyState Ready() =>
@@ -168,4 +186,67 @@ public sealed class NativeReadyResolutionTests
         a = Boundary(a, false);
         Reject(s, a, Prepare(s, a, Preparation()), "invalid-timing");
     }
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void ActualReadySpellReleaseReceivesReactionAndPendingPayloadTogether(string policy)
+    {
+        var c = Catalog();
+        var a = Activity(policy);
+        var s = Ready();
+        var prepared = Apply(s, a, Prepare(s, a, Preparation(NativeReadyActivityKind.Spell)));
+        s = prepared.State!;
+        a = Boundary(prepared.ActivityState!, false);
+        var pending = new NativeMagicEffectOccurrence("pending-payload", "spell.effect", "spell", "source-occurrence",
+            "cast", "actor", [], 2, 2, NativeMagicEffectPhase.Pending, 0, null,
+            [new("hold-concentration", NativeMagicMaintenanceKind.Concentration, "actor", "maintain")],
+            null, null, [], new("observable-trigger", "actor", "payload", "reaction"), "actor");
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [pending], [], []);
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("trigger", "other", "movement", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var current = new NativeReadyExecutionState(s, a, e, magic);
+        var release = Command(s, a, NativeReadyOperation.Execute);
+        var opening = new NativeCombatEventCommand("open-ready", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, release.EventId,
+            new(release.EventId, "actor", "ready", NativeCombatEventKind.Reaction, "ready-trigger",
+                NativeCombatTriggerKind.Event, "trigger", NativeCombatEventPhase.Before, "trigger-fact", release.EventId));
+        var request = new NativeReadyExecutionRequest(new(c.RulesetId, c.Fingerprint, "effects", 4, []),
+            release, opening, magic.Revision,
+            new("activate", magic.Revision, NativeMagicLifecycleEventKind.Trigger, magic.Tick, "actor", "ready-release",
+                TargetId: pending.Id, ActionReceiptId: release.EventId, ActionType: "reaction",
+                ObservableKind: "observable-trigger", EvidenceId: release.EventId));
+        NativeReadyExecutionPlan Plan(NativeReadyExecutionRequest r, Authority? authority = null,
+            NativeReadyExecutionState? state = null) =>
+            NativeReadyExecutionReceiving.Plan(c, state ?? current, 4, r, authority ?? new());
+        var result = Plan(request);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Null(result.Ready!.State!.Preparation);
+        Assert.False(result.Ready.ActivityState!.Budget.ReactionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, result.Ready.ActivityState.Budget.BonusActionAvailable);
+        Assert.Equal("selected-activity", result.Ready.Execution!.ActivityId);
+        Assert.Equal("payload", result.Payload!.PayloadId);
+        Assert.Equal(2, result.Payload.PaidTier);
+        Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(result.Magic!.Occurrences).Phase);
+        Assert.Equal(release.EventId, Assert.Single(result.Magic.Receipts).ConsumedActionId);
+        Assert.Equal(2, result.Events!.Stack.Count);
+        Assert.Equal(NativeCombatEventKind.Reaction, result.Events.Stack[^1].Opening.Kind);
+        Assert.Equal(new[] { release.EventId, "open-ready", "activate" }, result.Envelope!.NewReceiptIds);
+        Assert.Equal("receiver-required", Plan(request with { TriggerPayload = null }).Status);
+        Assert.Equal("invalid-input", Plan(request with { TriggerPayload = request.TriggerPayload! with {
+            ActionReceiptId = "other-reaction" } }).Status);
+        Assert.Equal("unauthorized", Plan(request, new Authority(allowMagic: false)).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedMagicRevision = 1 }).Status);
+        var denied = Plan(request, new Authority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Ready);
+        Assert.Null(denied.Events);
+        Assert.Null(denied.Magic);
+        Assert.Null(denied.Payload);
+        Assert.True(a.Budget.ReactionAvailable);
+        Assert.NotNull(s.Preparation);
+        Assert.Equal(NativeMagicEffectPhase.Pending, pending.Phase);
+        Assert.Equal("invalid-input", Plan(request, state: new(result.Ready.State!, result.Ready.ActivityState!,
+            result.Events!, result.Magic!)).Status);
+    }
+
 }

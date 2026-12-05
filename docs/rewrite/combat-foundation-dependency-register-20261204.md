@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Actual Ready release composes the existing preparation/Reaction procedure with timed restrictions, exact current trigger, nested event and actual pending magical payload Trigger. Retains original cast and paid release evidence, no recast or second Action. Prepared movement checks effective Speed/voluntary restriction, not departure until completed. Both action policies have integrated spell release tests. Exact-head CI required.
+
 - Logical boundary execution binds the existing Ready/Delay/effect/resource planner to the current actual scheduler, event, effect and magic revisions; an expiring held spell receives exact pending cast/concentration and authorized magic expiry, or withholds all candidate changes. Both initiative-mode and action-policy Delay scenarios exercise the composed original-start boundary and late refusal. Scheduler/recurrence receiving remains owner-authorized; exact-head CI required.
 
 - Shared equipment hit receiving: extract exact existing melee and projectile outcome verification without changing legacy terminal settlement, compose one paid delivery/historical timed roll with mapped ordinary health execution and final owner gate. Existing ordinary melee and loaded/loose projectile tests exercise the full chain and late refusal; no duplicate payment, release or effect use. Exact-head CI required.
