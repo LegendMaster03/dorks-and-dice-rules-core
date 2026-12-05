@@ -342,4 +342,27 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal("automatic-critical-required", NativeVerifiedCombatAttack.Resolve(f.Catalog,
             r with { OffensiveGrant = grant with { Kind = NativeOffensiveFullTurnKind.CoupDeGrace } }, new AttackAuthority()).Status);
     }
+
+    [Fact]
+    public void FeintSuppressesOnlyPositiveDexterityAndDodgeForExactMeleeAttempt()
+    {
+        using var f = new Fixture();
+        var r = Verified(f);
+        var grant = new NativeFeintAttackGrant("feint", r.EncounterId, r.AttackerId, r.DefenderId, r.EventId);
+        var defense = new NativeDefensePosture("defense", "source", NativeDefensePostureMode.Total,
+            new(r.DefenderId, "next", NativeEffectBoundaryPhase.Start));
+        var result = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { FeintGrant = grant, DefenderPosture = defense }, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(14, result.Attack!.ArmorClass);
+        Assert.Equal(25, result.Attack.AttackTotal);
+        result = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { FeintGrant = grant, DefenderContributions = new Dictionary<string, int>
+                { ["armor"] = 2, ["dexterity"] = -2, ["dodge"] = 3 } }, new AttackAuthority());
+        Assert.Equal(12, result.Attack!.ArmorClass);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { FeintGrant = grant, AttackKind = "ranged" }, new AttackAuthority()).Status);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { FeintGrant = grant with { AttackEventId = "wrong" } }, new AttackAuthority()).Status);
+    }
 }

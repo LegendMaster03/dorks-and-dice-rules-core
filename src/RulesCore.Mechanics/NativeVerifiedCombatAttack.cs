@@ -80,7 +80,8 @@ public sealed record NativeVerifiedCombatAttackRequest(
     int CriticalThreatMinimum = 20,
     NativeEffectContext? AttackerFacts = null, NativeEffectContext? DefenderFacts = null,
     NativeDefensePosture? AttackerPosture = null, NativeDefensePosture? DefenderPosture = null,
-    NativeOffensiveAttackGrant? OffensiveGrant = null, NativeChargeExposure? DefenderChargeExposure = null);
+    NativeOffensiveAttackGrant? OffensiveGrant = null, NativeChargeExposure? DefenderChargeExposure = null,
+    NativeFeintAttackGrant? FeintGrant = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -90,7 +91,8 @@ public interface INativeCombatAttackAuthority
     /// governing ability, scoped modifiers (without duplication), effective sizes,
     /// defense contributions (excluding separately supplied posture bonuses),
     /// complete current live attacker/defender postures, exact paid offensive grant
-    /// and defender Charge exposure (including verified absence), condition facts and dice.
+    /// and defender Charge exposure (including verified absence), exact consumed
+    /// Feint grant (including verified absence), condition facts and dice.
     /// Verify that OtherModifiers excludes separately supplied posture penalties. Check replay
     /// and commit associated activity/event/resource/effect transitions at the
     /// owning host. A caller's supplied facts are not proof of authority.</summary>
@@ -128,6 +130,9 @@ public static class NativeVerifiedCombatAttack
                 grant.TargetId != r.DefenderId || grant.SourceId != r.SourceId || r.AttackKind != "melee" ||
                 grant.Kind == NativeOffensiveFullTurnKind.WhirlwindAttack && r.Training.Kind != NativeCombatAttackSourceKind.Weapon))
             return new("invalid-input", Reason: "Exact offensive constituent grant and live Charge exposure required.");
+        if (r.FeintGrant is { } feint && (!Id(feint.OccurrenceId) || feint.EncounterId != r.EncounterId ||
+            feint.ActorId != r.AttackerId || feint.TargetId != r.DefenderId || feint.AttackEventId != r.EventId || r.AttackKind != "melee"))
+            return new("invalid-input", Reason: "Feint must authorize this exact melee attack against its target.");
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
 
@@ -155,6 +160,11 @@ public static class NativeVerifiedCombatAttack
         catch (OverflowException)
         {
             return new("invalid-input", Reason: "Defensive posture modifier exceeds supported numeric range.");
+        }
+        if (r.FeintGrant is not null)
+        {
+            contributions["dexterity"] = Math.Min(0, contributions.GetValueOrDefault("dexterity"));
+            contributions["dodge"] = 0;
         }
         var attack = NativeCombatAttackResolver.ResolveWithVerifiedDefenseAdjustment(catalog,
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,

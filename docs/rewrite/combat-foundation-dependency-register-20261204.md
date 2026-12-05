@@ -16,8 +16,10 @@ Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a work
 | Defensive posture / NativeCombatActivityResolution, NativeVerifiedCombatAttack, NativeDefensePostureEffects | Exact sequence and first attempt, next logical start, live posture, current attack/save evidence | Attach to authoritative snapshot and projection; special activation overlap and extensions remain unresolved | Planner and calculation implemented; exact-head CI pending |
 | Equipment workstream / equipment qualifications, taxonomy, mastery and traits | Stable native equipment and grant IDs; actual equipped item, qualification completeness, intended size, grip, ammunition and source-specific grants | Weapon workstream owns detailed taxonomy/traits and training migration. Shared combat owns activity and attack resolution, not invented weapon rules. Coordinate extraction from combat-capabilities rather than concurrent editing | Cross-workstream pending |
 | Objects and components / shared damage arithmetic | Target identity distinct from creature HP, applicable AC/HP/hardness/resistance, source and receipt | Agree minimal receiving interface with crafting/equipment and alternative vitality; no universal object HP or creature damage spillover | Pending |
-
 | Offensive Full-Turn / NativeOffensiveFullTurn, NativeCoupDeGraceResolution | Exact paid procedure and constituent attack receipts, Charge approach/exposure, selected Whirlwind targets, verified Coup critical damage and Fortitude evidence | Source authorization and event checkpoints, interrupted Charge, special extensions and exceptional critical/survival cases; persist with activity and health | Ordinary planner implemented; exact-head CI pending |
+
+| Equipment maneuvers / NativeEquipmentManeuverResolution | Exact held item occurrence, verified grip and rolls, receiver revision, item AC and mitigation | Equipment/object owners must confirm possession and durability receiving adapters; ties, critical and securing rules unresolved | Ordinary attempt and handoff implemented; CI pending |
+| Feint / NativeFeintResolution, NativeVerifiedCombatAttack | Verified Deception and Insight, exact next-end deadline, consumed target-specific attack grant | Tie/stacking ruling, persistence and first-attempt evidence | Ordinary planner implemented; CI pending |
 
 ## Consumer dependency register
 
