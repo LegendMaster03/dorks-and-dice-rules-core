@@ -100,18 +100,16 @@ public static class NativeDefensiveResponseResolution
             return Fail("invalid-timing", "Response requires its exact unresolved incoming attack window.");
         if (!authority.Authorizes(events, activity, r))
             return Fail("unauthorized", "Exact defensive entitlement, trigger and resource not verified.");
-        var paid = NativeCombatActivityResolution.Plan(activity,
+        var commitment = NativeCombatCommitmentResolution.Plan(activity, events,
             new(r.ResponseEventId, activity.Revision, r.EncounterId, r.ReactorId, activity.TurnId,
-                r.SourceId, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction), authority);
-        if (paid.Status != "resolved" || paid.State is not { } nextActivity)
-            return Fail(paid.Status, paid.Reason ?? "Reaction payment rejected.");
-        var opened = NativeCombatEventResolution.Plan(events,
+                r.SourceId, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction),
             new(r.OpenCommandId, events.Revision, r.EncounterId, NativeCombatEventOperation.Open, r.ResponseEventId,
                 Opening: new(r.ResponseEventId, r.ReactorId, r.SourceId, NativeCombatEventKind.Reaction,
                     r.TriggerEvidenceId, NativeCombatTriggerKind.Event, r.AttackEventId, parent.Phase,
-                    r.TriggerEvidenceId, r.GrantOccurrenceId)), authority);
-        if (opened.Status != "resolved" || opened.State is not { } nextEvents)
-            return Fail(opened.Status, opened.Reason ?? "Response event opening rejected.");
+                    r.TriggerEvidenceId, r.GrantOccurrenceId)), authority, authority);
+        if (commitment.Status != "resolved" || commitment.Activity is not { } nextActivity ||
+            commitment.Events is not { } nextEvents)
+            return Fail(commitment.Status, commitment.Reason ?? "Response commitment rejected.");
         return new("resolved", nextEvents, nextActivity, new(r, parent.Phase));
     }
 

@@ -1,13 +1,13 @@
 # Combat foundation — dependency and shared interface register
 
-Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a working register, not merge approval. Status distinguishes a calculation or in-process planner from an owning application's authoritative transaction. Last consumer review was at the start of this workstream; consumer implementations have not been re-audited against the new contracts.
+Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a working register, not merge approval. Status distinguishes a calculation or in-process planner from an owning application's authoritative transaction. Consumer persistence contracts re-reviewed at Character Sheet b14c60f96a3ea2cb015262e3160ce5520ae94ca8 and Block Initiative 3059c66748fcf8582958c63e0b9886626787c374; Site main aa15e85c5edf032275320b20442fe6c09501be5f identified but its authority implementation not yet re-audited. Character Sheet has a root-revision, expected-value and event-receipt transaction for verified native health/rest; Block Initiative has server scheduling and durable browser encounter snapshots, not a cross-service authoritative combat transaction. No consumer changes. Equipment branch compared at b74626c9e3e410c8388a592a740d15a36578bcab; new equipment profile, handling and ammunition stages remain equipment-owned.
 
 ## Shared interfaces
 
 | Owner/interface | Required inputs / contract | Remaining blocker / resolution | Readiness |
 |---|---|---|---|
 | Encounter scheduler / NativeCombatActivityResolution, NativeDelayResolution | Stable actor, encounter, logical turn occurrence; explicit budget policy; verified grant and receipt identities | Block/Standard scheduler and original-vs-destination Delay boundaries; atomically persist activity, event receipts and revisions; enforce posture expiration | Planner implemented, host pending |
-| Event owner / NativeCombatEventResolution, NativeCombatMovementResponses | Exact parent/child occurrence, before/during/after, resource commitment, provisional facts | Canonical event dispatcher, reactions and interruption settlement including competing grants and replay protection | Planner implemented, host pending |
+| Event owner / NativeCombatEventResolution, NativeCombatMovementResponses | Exact parent/child occurrence, before/during/after, resource commitment, provisional facts | Shared activity/checkpoint candidate composition implemented; canonical owner dispatcher, competing grants and persistent replay protection remain | Paired commitment planner implemented, host pending |
 | Effect owner / NativeEffectTiming, NativeReadyResolution | World clock, exact logical boundary, occurrence and evidence; held spell cast identity | Integrate with NativeMagicalPersistence and condition lifecycle; execute expiry/maintenance/Ready payload once | Planner implemented, adapter pending |
 | Attack owner / NativeVerifiedCombatAttack, NativeCombatAttackModifiers | Native source and eligibility; explicit BAB/PM policy, applicable weapon training, actual dice and sizes, complete scoped defense/condition/posture contributions | Native weapon/natural-attack training and exact qualification adapters; condition and roll-mode projection; no caller-claimed facts accepted as authority | Verified calculation implemented, host pending |
 | Health owner / NativeVerifiedCombatDamage, NativeHealthResolution, NativeCriticalResolution | Verified hit/other source, damage grouping, mitigation, exact HP owner and critical evidence; health revision | Fractional rounding, static/rider critical dice, massive damage, direct-zero exceptions; atomically settle damage, zero-HP, concentration, conditions and defeat | Ordinary settlement implemented, edge cases and host pending |
@@ -23,7 +23,7 @@ Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a work
 
 | Handling / NativeHandlingResolution | Exact item occurrence and revision, accessibility and custody, payment or incorporated procedure receipt | Equipment-owner atomic inventory/quantity/position receiving adapter, specific reload/grip/ammo/activation and multi-weapon grants | Ordinary cost planner implemented; CI pending |
 | Attack-relative positioning / NativePositionDefense | Verified squeeze facts, current mount relationship and access evidence | General cover/flanking selection, geometry/senses and exact event checkpoints | Squeeze and mounted cover integrated; CI pending |
-| Reactive defense / NativeDefensiveResponseResolution | Equipment-authorized Parry/Quick Parry, Block/Bulwark/Interpose; exact pending child, paid receipt, AC or grouped DR grant | Source authority, receiver receipts, suppression/stacking and special follow-up; generic defenses deferred | Shared ordinary adapter implemented; CI pending; see combat-reactive-defense-integration-20261204.md |
+| Reactive defense / NativeDefensiveResponseResolution | Equipment-authorized Parry/Quick Parry, Block/Bulwark/Interception; exact pending child, paid receipt, AC or grouped DR grant | Source authority, receiver receipts, suppression/stacking and special follow-up; generic defenses deferred | Shared ordinary adapter implemented; CI pending; see combat-reactive-defense-integration-20261204.md |
 
 ## Consumer dependency register
 
@@ -41,9 +41,15 @@ Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a work
 
 ## Remaining acceptance work
 
-1. Complete approved offensive Full-Turn and remaining ordinary procedures without inventing pending training, damage or defense decisions.
+1. Verify and integrate approved offensive Full-Turn and remaining ordinary procedures without inventing pending training, damage or defense decisions.
 2. Establish one canonical transaction adapter (scope, revisions, event IDs, source authorization, idempotent receipts, resource/effect/position/health commitment). Prefer the existing owning host/persistence contracts; no second combat state authority. Exercise actual event dispatch and mixed initiative rather than a succession of isolated planner tests.
 3. Resolve remaining gameplay decisions and cross-workstream boundaries explicitly; keep blocked source-specific cases fail closed.
 4. Re-audit actual consumer repositories, implement agreed adapters on their own branches, and run integrated acceptance under both initiative modes and both approved-for-testing action policies. Validate class/magic/Origins interoperability, natural and manufactured attacks, Standard/Complex participation, conditions, persistent history and stale/replay handling.
 
 No statement of completed production integration or deployment is made. CI on the mechanics branch alone is not end-to-end consumer acceptance.
+
+## Independent implementation checkpoint
+
+- Baseline d3aa21393f981d2b71395e0748a8a75c44af1ab0: structure passed; native CI host 222/222, mechanics 2557/2559. Missing Close evidence in both defensive response fixtures corrected at 45b3558b2b8b551cdfe52eb9be0e37a0a10b9e9c; retain rejection test. Do not mark exact-head CI green before verification.
+- Native equipment trait identity trait.equipment.interception is canonical; older design notes use Interpose. The generic adapter stays source-neutral, with no target transfer and no new entitlement.
+- Shared activity/event commitment composition now stages two candidates at one verified checkpoint; defensive response Begin consumes this path. Actual receipt persistence, actor/campaign authorization, turn and expiry composition, verified attack/damage/health/magic receiving, spatial and mixed-combatant adapters remain outstanding. No new state authority. Next priority: connect logical turn boundaries and source-specific effect expirations to the existing candidate contract, then exercise verified attacks and ordinary damage with owning receiver contracts.
