@@ -67,6 +67,31 @@ internal interface INativeReadyMaintenanceLossAuthority : INativeReadyAuthority,
         NativeReadyMaintenanceLossRequest request, NativeReadyExecutionPlan candidate);
 }
 
+internal sealed record NativeHeldReadyCastingRequest(NativeReadyPreparationExecutionRequest Preparation,
+    NativeCastingRequest CompleteCast, long ExpectedMagicRevision, NativeMagicLifecycleEvent Establish,
+    NativeCompletedMagicCast FrozenPayload);
+
+internal sealed record NativeHeldReadyCastingPlan(string Status, NativeReadyExecutionPlan? Ready = null,
+    NativeCastingTransition? Casting = null, NativeCompletedMagicCast? FrozenPayload = null, string? Reason = null);
+
+internal interface INativeHeldReadyCastingAuthority : INativeReadyPreparationExecutionAuthority,
+    INativeCastingAuthority, INativeMagicalLifecycleAuthority
+{
+    // Verify actual initiated cast and reserved, not separately consumed,
+    // Action claim, current acquired entitlement and costs, selected payload
+    // definition approval and frozen statistics, holding concentration,
+    // target/trigger policy and any replaced magical commitments.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
+        NativeHeldReadyCastingRequest request);
+    // Receive the casting terminal event, its payment and materials, the
+    // single Ready Action, pending occurrence and exact frozen payload, any
+    // replacements, Ready and combat event together. The historical cast
+    // ID is also the scoped magic establishment receipt, not a second global
+    // event claim. Map all resource/inventory/root before-values in the owner.
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
+        NativeHeldReadyCastingRequest request, NativeHeldReadyCastingPlan candidate);
+}
+
 internal static class NativeReadyExecutionReceiving
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
@@ -201,6 +226,17 @@ internal static class NativeReadyExecutionReceiving
         NativeReadyState ready, NativeCombatActivityState actor, NativeCombatEventState events,
         NativeReadyPreparationExecutionRequest request, INativeReadyPreparationExecutionAuthority authority)
     {
+        var staged = StagePreparation(catalog, ready, actor, events, request, authority, false);
+        if (staged.Status != "ready-for-owner-commit") return staged;
+        return authority.CanReceiveAtomically(catalog, ready, actor, events, request, staged) ? staged :
+            Fail("owner-transaction-unavailable", "Preparation, Action, event and receipts must receive atomically.");
+    }
+
+    private static NativeReadyExecutionPlan StagePreparation(NativeCatalogSnapshot catalog,
+        NativeReadyState ready, NativeCombatActivityState actor, NativeCombatEventState events,
+        NativeReadyPreparationExecutionRequest request, INativeReadyPreparationExecutionAuthority authority,
+        bool heldSpell)
+    {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(ready);
         ArgumentNullException.ThrowIfNull(actor);
@@ -239,16 +275,19 @@ internal static class NativeReadyExecutionReceiving
         if (receipts.Any(id => id == opening.EvidenceId || id == frame.ProvisionalEvidenceId ||
             id == frame.ReevaluationEvidenceId))
             return Fail("duplicate-event", "Preparation receipts must not alias prior event evidence.");
-        if (preparation.Kind == NativeReadyActivityKind.Spell)
-            return Fail("receiver-required", "Held spell preparation requires actual casting and pending magical payload receiving.");
+        if ((preparation.Kind == NativeReadyActivityKind.Spell) != heldSpell)
+            return Fail("receiver-required", "Use the exact ordinary or held-spell preparation receiving path.");
         if (!authority.Authorizes(catalog, ready, actor, events, r))
             return Fail("unauthorized", "Actual preparation eligibility and commitment not verified.");
         var staged = NativeReadyResolution.Plan(ready, actor, prepare, authority);
         if (staged.Status != "resolved" || staged.State is not { } nextReady ||
             staged.ActivityState is not { } nextActor)
             return Fail(staged.Status, staged.Reason ?? "Ready preparation rejected.");
-        if (staged.MagicHandoff is not null || staged.Execution is not null || nextReady.Preparation != preparation)
-            return Fail("invalid-input", "Ordinary preparation must not activate its payload.");
+        if (staged.Execution is not null || nextReady.Preparation != preparation ||
+            (heldSpell
+                ? staged.MagicHandoff is not { Kind: NativeReadyMagicHandoffKind.EstablishHeldPayload }
+                : staged.MagicHandoff is not null))
+            return Fail("invalid-input", "Preparation must retain, not activate, its exact payload.");
         var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
         if (advanced.Status != "resolved" || advanced.State is not { } nextEvents)
             return Fail(advanced.Status, advanced.Reason ?? "Preparation completion rejected.");
@@ -260,9 +299,139 @@ internal static class NativeReadyExecutionReceiving
                 new("ready", actor.ActorId, ready.Revision, nextReady.Revision),
                 new("events", events.EncounterId, events.Revision, nextEvents.Revision)
             }));
-        var candidate = new NativeReadyExecutionPlan("ready-for-owner-commit", envelope, staged, nextEvents);
-        return authority.CanReceiveAtomically(catalog, ready, actor, events, r, candidate) ? candidate :
-            Fail("owner-transaction-unavailable", "Preparation, Action, event and receipts must receive atomically.");
+        return new("ready-for-owner-commit", envelope, staged, nextEvents);
+    }
+
+    // Ordinary one-Action direct cast: initiation is the existing historical
+    // reservation, completion pays the spell and materials at preparation.
+    // Neither effect delivery nor a second casting Action is performed.
+    internal static NativeHeldReadyCastingPlan PlanHeldPreparation(NativeCatalogSnapshot catalog,
+        NativeReadyExecutionState current, NativeHeldReadyCastingRequest request,
+        INativeHeldReadyCastingAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        NativeHeldReadyCastingPlan Reject(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (current is not { Ready: { } ready, Activity: { } actor, Events: { } events, Magic: { } magic } ||
+            !NativeCombatActivityResolution.Valid(actor) || !NativeMagicalPersistence.Valid(magic) ||
+            r.Preparation is not { Prepare: { Operation: NativeReadyOperation.Prepare,
+                Preparation: { Kind: NativeReadyActivityKind.Spell, HeldSpell: { } held } preparation } prepare,
+                Checkpoint: { } cp } p ||
+            r.CompleteCast is not { Phase: NativeCastingPhase.Complete, Identity: { } cast } complete ||
+            complete.ExpectedRevision is < 0 or long.MaxValue ||
+            r.Establish is not { Kind: NativeMagicLifecycleEventKind.Establish, Establishment:
+                { Phase: NativeMagicEffectPhase.Pending, Trigger: { } trigger } pending } establish ||
+            r.FrozenPayload is not { } frozen ||
+            cast.CasterId != actor.ActorId || cast.EncounterId != actor.EncounterId ||
+            cast.EventId != held.CastEventId || establish.EventId != cast.EventId ||
+            pending.CreationEventId != cast.EventId || pending.CasterId != actor.ActorId ||
+            pending.Id != held.PendingOccurrenceId || pending.SourceId != cast.SpellId ||
+            pending.SourceOccurrenceId != cast.OccurrenceId || pending.EffectId != frozen.DefinitionId ||
+            pending.PaidTier != (cast.PaymentRoute == NativeCastingPaymentRoute.AtWill ? null : cast.ActualTier) ||
+            pending.EffectiveMagicalLevel != frozen.EffectiveTier ||
+            pending.CarrierId != actor.ActorId || trigger.EligibleActorId != actor.ActorId ||
+            trigger.ObservableKind != preparation.TriggerDefinitionId || trigger.RequiredActionType != "reaction" ||
+            establish.ActorId != actor.ActorId || establish.Tick != magic.Tick ||
+            establish.EvidenceId != cp.EvidenceId || establish.ActionReceiptId is not null ||
+            frozen.CastId != cast.EventId || frozen.CasterId != cast.CasterId ||
+            frozen.GrantId != cast.GrantId || frozen.SourceOccurrenceId != cast.OccurrenceId ||
+            frozen.SpellId != cast.SpellId || frozen.ActualTier != cast.ActualTier ||
+            frozen.EffectiveTier != cast.ActualTier || frozen.AscendantLevels != 0 ||
+            frozen.TargetAdjustment != NativeMagicTargetAdjustment.None || frozen.InitialAdjustment is not null ||
+            frozen.CharacterLevel is < 1 or > 1000 || frozen.CasterLevel is < 1 or > 1000 ||
+            frozen.CastingAbilityModifier is < -1000000 or > 1000000 ||
+            frozen.AttackBonus is < -1000000 or > 1000000 || frozen.BaseSaveDc is < 0 or > 1000000 ||
+            !new[] { cast.EventId, held.PendingOccurrenceId, held.ConcentrationRequirementId,
+                trigger.PayloadId, prepare.EventId, preparation.ActivityId, cp.CommandId, cp.EvidenceId }.All(Id) ||
+            new[] { cast.EventId, held.PendingOccurrenceId, held.ConcentrationRequirementId,
+                trigger.PayloadId, prepare.EventId, preparation.ActivityId, cp.CommandId, cp.EvidenceId }
+                .Distinct(StringComparer.Ordinal).Count() != 8)
+            return Reject("invalid-input", "Exact ordinary cast, held pending payload, trigger and distinct receipt identities required.");
+        if (p.RulesetId != catalog.RulesetId || p.Fingerprint != catalog.Fingerprint ||
+            cast.RulesetId != catalog.RulesetId || cast.Fingerprint != catalog.Fingerprint ||
+            frozen.RulesetId != catalog.RulesetId || frozen.Fingerprint != catalog.Fingerprint ||
+            magic.RulesetId != catalog.RulesetId || magic.Fingerprint != catalog.Fingerprint)
+            return Reject("ruleset-version-mismatch", "Current native catalog required.");
+        if (r.ExpectedMagicRevision != magic.Revision || establish.ExpectedRevision != magic.Revision ||
+            prepare.ExpectedRevision != ready.Revision || prepare.ExpectedActivityRevision != actor.Revision ||
+            cp.ExpectedRevision != events.Revision)
+            return Reject("stale-revision", "Ready, activity, event or magic changed.");
+        if (pending.Maintenance is not { } maintenance ||
+            !maintenance.Any(m => m is not null && m.Id == held.ConcentrationRequirementId &&
+                m.Kind == NativeMagicMaintenanceKind.Concentration && m.ResponsibleActorId == actor.ActorId))
+            return Reject("invalid-input", "Exact holding concentration is required.");
+        var definition = NativeMagicEffectCandidates.Find(frozen.DefinitionId);
+        if (definition is null || definition.SpellId != cast.SpellId ||
+            cast.ActualTier < definition.MinimumActualTier || cast.ActualTier > definition.MaximumActualTier ||
+            !NativeMagicEffectResolution.MatchesSource(catalog, definition))
+            return Reject("receiver-required", "Exact source-pinned deferred effect definition required.");
+        if (magic.Receipts.Any(x => x.EventId == cast.EventId || x.EventId == prepare.EventId ||
+                x.EventId == cp.CommandId || x.EventId == cp.EvidenceId))
+            return Reject("duplicate-event", "Cast establishment and preparation receipts must be fresh in the magic scope.");
+        if (!authority.Authorizes(catalog, current, r))
+            return Reject("unauthorized", "Actual cast reservation and approved frozen held payload not verified.");
+        var staged = StagePreparation(catalog, ready, actor, events, p, authority, true);
+        if (staged.Status != "ready-for-owner-commit" || staged.Envelope is not { } envelope ||
+            staged.Ready?.MagicHandoff is not { } handoff ||
+            handoff.CastEventId != cast.EventId || handoff.PendingOccurrenceId != pending.Id ||
+            handoff.ConcentrationRequirementId != held.ConcentrationRequirementId)
+            return Reject(staged.Status == "ready-for-owner-commit" ? "invalid-input" : staged.Status,
+                staged.Reason ?? "Exact held preparation rejected.");
+
+        // Load exactly once and re-use the existing lifecycle, including
+        // intrinsic casting compatibility, actual prior event, payment
+        // projection, current conditions and material debit validation.
+        var evidence = authority.Load(complete);
+        if (evidence is null || evidence.Request != complete)
+            return Reject("unauthorized", "Actual current casting evidence required.");
+        if (evidence.CurrentRevision != complete.ExpectedRevision)
+            return Reject("stale-revision", "Casting owner revision changed.");
+        if (evidence.PriorEvent is not { State: NativeCastingEventState.Initiated, SettlementPending: false } prior ||
+            prior.Context.Identity != cast || prior.ActionClaimId != prepare.EventId ||
+            evidence.ActionClaimId != prepare.EventId ||
+            evidence.ActionBudget is not { TimingUnit: "action", AuthorizedUnits: 1 } budget ||
+            budget.Revision != actor.Revision ||
+            evidence.Adjustment is not null || prior.Context.Adjustment is not null ||
+            prior.PaymentClaimId is { } payment &&
+                (envelope.NewReceiptIds.Contains(payment, StringComparer.Ordinal) ||
+                 new[] { cast.EventId, pending.Id, held.ConcentrationRequirementId, trigger.PayloadId,
+                     preparation.ActivityId, prepare.GrantedActionId }.Contains(payment, StringComparer.Ordinal)))
+            return Reject("invalid-input", "One actual unpaid Ready Action reservation and exact casting claims required.");
+        var casting = NativeCastingLifecycle.Resolve(catalog, complete, new ExactCastingEvidence(evidence));
+        if (casting.Status != "resolved" || casting.NextEvent is not { State: NativeCastingEventState.Completed } terminal ||
+            casting.CompletionHandoff is not { } completed ||
+            completed.Context != terminal.Context || terminal.Context.Timing is not { Unit: "action", Count: 1 } ||
+            terminal.Context.EffectiveTier != frozen.EffectiveTier ||
+            terminal.Context.MinimumAccessTier != definition.BaseTier)
+            return Reject(casting.Status == "resolved" ? "invalid-input" : casting.Status,
+                casting.Reason ?? "Exact completed ordinary Action cast required.");
+        var established = NativeMagicalPersistence.Plan(magic, establish, authority);
+        if (established.Status != "resolved" || established.Snapshot is not { } nextMagic ||
+            established.Activation is not null ||
+            nextMagic.Occurrences.SingleOrDefault(x => x.Id == pending.Id) is not { Phase: NativeMagicEffectPhase.Pending })
+            return Reject(established.Status == "resolved" ? "invalid-input" : established.Status,
+                established.Reason ?? "Pending held payload establishment rejected.");
+        // The cast ID identifies its historical reservation and the new
+        // scoped magical creation receipt. Claim the terminal checkpoint,
+        // not the historical cast identity, in the global receipt envelope.
+        var combined = envelope with { Revisions = Array.AsReadOnly(envelope.Revisions.Concat(
+            new NativeCombatExecutionRevision[] {
+                new("casting", actor.ActorId, complete.ExpectedRevision, complete.ExpectedRevision + 1),
+                new("magic", magic.ScopeId, magic.Revision, nextMagic.Revision)
+            }).ToArray()) };
+        var candidate = new NativeHeldReadyCastingPlan("ready-for-owner-commit",
+            staged with { Envelope = combined, Magic = nextMagic }, casting, frozen);
+        return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
+            Reject("owner-transaction-unavailable", "Cast, payment, materials, Ready Action, payload and event must receive atomically.");
+    }
+
+    private sealed class ExactCastingEvidence(NativeCastingEvidence evidence) : INativeCastingAuthority
+    {
+        public NativeCastingEvidence? Load(NativeCastingRequest request) =>
+            request == evidence.Request ? evidence : null;
     }
 
     // The existing damage/condition/voluntary-end owner may stage an exact

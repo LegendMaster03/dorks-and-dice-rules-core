@@ -34,6 +34,12 @@ public sealed class NativeCastingLifecycleTests : IDisposable
                "components":{"v":true},"time":[{"number":1,"unit":"minute"}]},
               {"id":"spell.cantrip","name":"Cantrip","kind":"spell","level":0,
                "components":{"s":true},"time":[{"number":1,"unit":"action"}]},
+              {"id":"spell.fire-bolt","name":"Fire Bolt","kind":"spell","level":0,
+               "components":{"v":true,"s":true},"time":[{"number":1,"unit":"action"}],
+               "source":{"release":"srd-5.2.1","pages":[132]}},
+              {"id":"spell.bless","name":"Bless","kind":"spell","level":1,
+               "components":{"m":{"text":"fixture consumed material","cost":1,"consume":true}},
+               "time":[{"number":1,"unit":"action"}],"source":{"release":"srd-5.2.1","pages":[113]}},
               {"id":"condition.fixture-deaf","name":"Deaf","kind":"condition","effects":[{"type":"sense","sense":"hearing","availability":"none"}]},
               {"id":"condition.fixture-dazed","name":"Dazed","kind":"condition","effects":[{"type":"action-restriction","cannotTake":["action","bonus-action","reaction"]}]},
               {"id":"condition.fixture-held","name":"Held","kind":"condition","effects":[{"type":"speech","availability":"none"},{"type":"action-restriction","prohibited":["physical-action"]}]},
@@ -280,4 +286,131 @@ public sealed class NativeCastingLifecycleTests : IDisposable
     {
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
     }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellSlots, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellPoints, true)]
+    public void HeldReadyPreparationUsesActualCastingCompletionAndSingleAction(
+        string policy, NativeOrdinaryCastingProfile profile, bool atWill)
+    {
+        // Synthetic catalog fixtures exercise canonical lifecycle costs and
+        // source-pinned payload identity; the consumed material is test-only,
+        // not an authored change to Bless.
+        var owner = new HeldAuthority(null);
+        var activity = NativeCombatActivityResolution.Initialize("encounter", "caster", policy).State!;
+        activity = NativeCombatActivityResolution.Plan(activity, new("start-turn", activity.Revision,
+            "encounter", "caster", "turn", "initiative", NativeCombatActivityKind.StartTurn), owner).State!;
+        var ready = NativeReadyResolution.Initialize("encounter", "caster").State!;
+        var prep = new NativeReadyPreparation("prepare", "ready", "selected-activity", NativeReadyActivityKind.Spell,
+            "observable-trigger", new("caster", "next-turn", NativeEffectBoundaryPhase.Start), 10m,
+            new("event", "pending", "concentration"));
+        var start = Request(atWill ? "spell.fire-bolt" : "spell.bless", tier: atWill ? 0 : 2,
+            phase: NativeCastingPhase.Initiate);
+        var evidence = Evidence(start, profile) with {
+            ActionClaimId = prep.Id, ActionBudget = new(prep.Id, "caster", "event", "encounter",
+                activity.Revision, "action", 1)
+        };
+        if (!atWill)
+            evidence = evidence with { Qualification = evidence.Qualification with {
+                Material = evidence.Qualification.Material! with { Debits = [new("diamond", 2, 1)] } } };
+        else evidence = evidence with { Ordinary = null };
+        var initiated = Resolve(start, evidence);
+        Assert.Equal("resolved", initiated.Status);
+        Assert.Null(initiated.CompletionPayment);
+        var complete = start with { Phase = NativeCastingPhase.Complete, ExpectedRevision = 8 };
+        evidence = evidence with { Request = complete, CurrentRevision = 8, PriorEvent = initiated.NextEvent };
+        var events = new NativeCombatEventState("encounter", 0, []);
+        events = NativeCombatEventResolution.Plan(events, new("open-receipt", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, prep.Id, new(prep.Id, "caster", "ready",
+                NativeCombatEventKind.Activity, "open-evidence")), owner).State!;
+        var checkpoint = new NativeCombatEventCommand("complete-receipt", events.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, prep.Id, EvidenceId: "complete-evidence",
+            Outcome: NativeCombatEventOutcome.Completed);
+        var preparation = new NativeReadyPreparationExecutionRequest(catalog.RulesetId, catalog.Fingerprint,
+            new(prep.Id, ready.Revision, activity.Revision, NativeReadyOperation.Prepare, prep), checkpoint);
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 1, [], [], []);
+        var frozen = new NativeCompletedMagicCast(catalog.RulesetId, catalog.Fingerprint, "event", "caster",
+            "grant", "occurrence", start.Identity.SpellId,
+            atWill ? "effect.fire-bolt.srd52.creature.v1" : "effect.bless.srd52.v1",
+            start.Identity.ActualTier, start.Identity.ActualTier, 5, null, 3, 6, 14);
+        var pending = new NativeMagicEffectOccurrence("pending", frozen.DefinitionId, frozen.SpellId, "occurrence",
+            "event", "caster", [], atWill ? null : 2, frozen.EffectiveTier, NativeMagicEffectPhase.Pending, 1, null,
+            [new("concentration", NativeMagicMaintenanceKind.Concentration, "caster", "hold")],
+            null, null, [], new("observable-trigger", "caster", "payload", "reaction"), "caster");
+        var establish = new NativeMagicLifecycleEvent("event", magic.Revision, NativeMagicLifecycleEventKind.Establish,
+            magic.Tick, "caster", "hold-policy", Establishment: pending, Coexistence: NativeMagicCoexistence.Independent,
+            EvidenceId: checkpoint.EvidenceId);
+        var current = new NativeReadyExecutionState(ready, activity, events, magic);
+        var request = new NativeHeldReadyCastingRequest(preparation, complete, magic.Revision, establish, frozen);
+        NativeHeldReadyCastingPlan Plan(NativeHeldReadyCastingRequest r, HeldAuthority? authority = null) =>
+            NativeReadyExecutionReceiving.PlanHeldPreparation(catalog, current, r, authority ?? new(evidence));
+        Assert.Equal("invalid-input", Plan(request with { FrozenPayload = frozen with { ActualTier = 9 } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Establish = establish with {
+            Establishment = pending with { Maintenance = [] } } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedMagicRevision = 1 }).Status);
+        Assert.Equal("invalid-input", Plan(request, new(evidence with { ActionClaimId = "another-action" })).Status);
+        Assert.Equal("invalid-input", Plan(request, new(evidence with {
+            ActionBudget = evidence.ActionBudget! with { Revision = activity.Revision + 1 } })).Status);
+        Assert.Equal("ineligible", Plan(request, new(evidence with {
+            Qualification = evidence.Qualification with { Completion = Denied } })).Status);
+        Assert.Equal("unauthorized", Plan(request, new(evidence, allowMagic: false)).Status);
+        var denied = Plan(request, new(evidence, receive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Ready);
+        Assert.Null(denied.Casting);
+        Assert.Null(denied.FrozenPayload);
+        var result = Plan(request);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.False(result.Ready!.Ready!.ActivityState!.PrimaryActionAvailable);
+        Assert.True(result.Ready.Ready.ActivityState.Budget.ReactionAvailable);
+        Assert.Equal(prep, result.Ready.Ready.State!.Preparation);
+        Assert.Equal(NativeCombatEventPhase.After, Assert.Single(result.Ready.Events!.Stack).Phase);
+        Assert.Equal(NativeCastingEventState.Completed, result.Casting!.NextEvent!.State);
+        Assert.False(result.Casting.Committed);
+        Assert.Equal(frozen, result.FrozenPayload);
+        Assert.Null(result.Ready.Payload);
+        Assert.Equal(NativeMagicEffectPhase.Pending, Assert.Single(result.Ready.Magic!.Occurrences).Phase);
+        Assert.Equal("event", Assert.Single(result.Ready.Magic.Receipts).EventId);
+        Assert.DoesNotContain("event", result.Ready.Envelope!.NewReceiptIds);
+        Assert.Contains(result.Ready.Envelope.Revisions, x => x.Domain == "casting" && x.ExpectedRevision == 8 && x.CandidateRevision == 9);
+        if (atWill)
+        {
+            Assert.Null(result.Casting.CompletionPayment);
+            Assert.Empty(result.Casting.CompletionMaterials!);
+        }
+        else
+        {
+            var mutation = Assert.Single(result.Casting.CompletionPayment!.Mutations);
+            Assert.Equal(profile == NativeOrdinaryCastingProfile.SpellPoints
+                ? new NativeCastingResourceMutation("resource.spell-points", 27, 24)
+                : new NativeCastingResourceMutation("resource.spell-slot.2", 3, 2), mutation);
+            Assert.Equal(new NativeCastingMaterialDebit("diamond", 2, 1), Assert.Single(result.Casting.CompletionMaterials!));
+        }
+        Assert.Equal("stale-revision", NativeReadyExecutionReceiving.PlanHeldPreparation(catalog,
+            new(result.Ready.Ready.State!, result.Ready.Ready.ActivityState!, result.Ready.Events!, result.Ready.Magic!),
+            request, new HeldAuthority(evidence)).Status);
+    }
+
+    private sealed class HeldAuthority(NativeCastingEvidence? evidence, bool receive = true, bool allowMagic = true) :
+        INativeHeldReadyCastingAuthority
+    {
+        public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
+        public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => true;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => allowMagic;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeReadyState s, NativeCombatActivityState a,
+            NativeCombatEventState e, NativeReadyPreparationExecutionRequest r) => true;
+        // Held preparation must use the full combined receiver, never this
+        // narrower ordinary preparation gate.
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyState s, NativeCombatActivityState a,
+            NativeCombatEventState e, NativeReadyPreparationExecutionRequest r, NativeReadyExecutionPlan p) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeReadyExecutionState s, NativeHeldReadyCastingRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s,
+            NativeHeldReadyCastingRequest r, NativeHeldReadyCastingPlan p) => receive;
+    }
+
 }
