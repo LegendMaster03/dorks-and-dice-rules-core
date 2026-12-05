@@ -1540,7 +1540,7 @@ public sealed class NativeEquipmentProfileTests
         var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource(shield ? "feature.shield-training" : "feature.training", "one")));
         var item = new NativeVerifiedEquipmentItem(shield ? "shield" : "sword", 3,
             new NativeCraftingReference(shield ? "item.test-shield" : "item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
-            shield ? 0 : -1, shield ? 6m : 3m, true);
+            (sbyte)(shield ? 0 : -1), shield ? 6m : 3m, true);
         var source = new NativeStandardEquipmentAttackRequest(shield ? "equipment.shield.test" : "equipment.weapon.sword",
             0, 16, 1, NaturalReachFeet: 5);
         var pay = new TechniqueCommitmentAuthority();
