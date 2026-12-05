@@ -64,7 +64,7 @@ public static class NativeGrappleResolution
         return new(encounterId, 0, []);
     }
 
-    private static bool Valid(NativeGrappleState state) =>
+    internal static bool Valid(NativeGrappleState state) =>
         Id(state.EncounterId) && state.Revision is >= 0 and < long.MaxValue &&
         state.Holds is not null && state.Holds.Count <= Limit &&
         state.Holds.All(h => h is not null && Id(h.Id) && Id(h.HolderId) && Id(h.HeldId) &&

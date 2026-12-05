@@ -197,4 +197,89 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Contains(O("prone", "hp"), result.Conditions!.Snapshot!.Roots);
         Assert.Same(ended, result.Magic);
     }
+
+    private sealed class RelationshipAuthority(bool allowBreak = true) : INativeConditionRelationshipAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
+            NativeConditionRelationshipRequest r) => true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => allowBreak;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => false;
+        public bool Authorizes(NativePhysicalContestRequest r) => false;
+    }
+
+    [Fact]
+    public void IncapacitatedHolderBreaksOnlyOutgoingHoldsAndSettlesMagicWithoutPayment()
+    {
+        var catalog = Catalog();
+        var h = new NativeGrappleState("encounter", 2,
+            [new("hold-a", "target", "b", "left", true), new("hold-b", "target", "c", "right"),
+                new("reciprocal", "b", "target", "hand")]);
+        var s = State(catalog, new("b", "condition.grappled", "hold-a"),
+            new("b", "condition.pinned", "hold-a"), new("c", "condition.grappled", "hold-b"),
+            new("target", "condition.grappled", "reciprocal"));
+        var m = Magic(catalog);
+        var activity = NativeCombatActivityResolution.Initialize("encounter", "target",
+            NativeActionBudgetExperiment.Independent).State!;
+        var root = O("unconscious", "hp");
+        var cause = new NativeConditionContribution(root, "condition.incapacitated");
+        var end = new NativeConditionConcentrationEnd("target", "condition.incapacitated", "hp");
+        var cm = new NativeConditionMagicRequest(new("condition", "encounter", 0,
+            [new(root, true), new(new("b", "condition.pinned", "hold-a"), false),
+                new(new("b", "condition.grappled", "hold-a"), false),
+                new(new("c", "condition.grappled", "hold-b"), false)]), m.ScopeId, m.Revision,
+            [new("end-a", "evidence-a", "a", "commitment", end),
+                new("end-b", "evidence-b", "b", "commitment", end)]);
+        var r = new NativeConditionRelationshipRequest(cm, 2,
+            [new("break-a", "hold-a", cause), new("break-b", "hold-b", cause)]);
+        var result = NativeConditionRelationshipSettlement.Plan(catalog, s, m, h, [activity], r,
+            new RelationshipAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("reciprocal", Assert.Single(result.Grapples!.Holds).Id);
+        Assert.Equal(4L, result.Grapples.Revision);
+        Assert.Contains(O("grappled", "reciprocal"), result.Conditions!.Snapshot!.Roots);
+        Assert.DoesNotContain(result.Conditions.Snapshot.Roots, x => x.SourceOccurrenceId is "hold-a" or "hold-b");
+        Assert.Equal(2, result.Magic!.Receipts.Count);
+        Assert.Equal(2, result.BreakReceiptIds!.Count);
+        Assert.Equal(3, h.Holds.Count);
+        Assert.Equal(4, s.Roots.Count);
+        var denied = NativeConditionRelationshipSettlement.Plan(catalog, s, m, h, [activity], r,
+            new RelationshipAuthority(false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Grapples);
+        Assert.Null(denied.Conditions);
+        Assert.Null(denied.Magic);
+        Assert.Equal("adjudication-required", NativeConditionRelationshipSettlement.Plan(catalog, s, m, h,
+            [activity], r with { Breaks = [r.Breaks[0]] }, new RelationshipAuthority()).Status);
+        Assert.Equal("invalid-input", NativeConditionRelationshipSettlement.Plan(catalog, s, m, h,
+            [activity], r with { Breaks = [r.Breaks[0], r.Breaks[1] with { EventId = "end-a" }] },
+            new RelationshipAuthority()).Status);
+        Assert.Equal("stale-revision", NativeConditionRelationshipSettlement.Plan(catalog, s, m, h,
+            [activity], r with { ExpectedGrappleRevision = 1 }, new RelationshipAuthority()).Status);
+    }
+
+    [Fact]
+    public void DazedHolderDoesNotAutomaticallyBreakAndUnrelatedRemovalIsRejected()
+    {
+        var catalog = Catalog();
+        var h = new NativeGrappleState("encounter", 0, [new("hold", "target", "b", "hand")]);
+        var s = State(catalog, new NativeConditionOccurrence("b", "condition.grappled", "hold"));
+        var m = Magic(catalog);
+        var cm = new NativeConditionMagicRequest(new("condition", "encounter", 0,
+            [new(O("dazed", "effect"), true)]), m.ScopeId, m.Revision, []);
+        var r = new NativeConditionRelationshipRequest(cm, 0, []);
+        var result = NativeConditionRelationshipSettlement.Plan(catalog, s, m, h, [], r, new RelationshipAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Same(h, result.Grapples);
+        Assert.Same(m, result.Magic);
+        var bad = r with { ConditionMagic = cm with { Conditions = cm.Conditions with
+            { Changes = [new(O("dazed", "effect"), true), new(new("b", "condition.grappled", "hold"), false)] } } };
+        Assert.Equal("invalid-input", NativeConditionRelationshipSettlement.Plan(catalog, s, m, h,
+            [], bad, new RelationshipAuthority()).Status);
+    }
 }
