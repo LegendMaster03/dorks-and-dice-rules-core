@@ -22,7 +22,7 @@ public sealed class NativeVerifiedCombatDamageTests
             Directory.CreateDirectory(Path.Combine(pkg, "native"));
             File.WriteAllText(Path.Combine(pkg, "manifest.json"),
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
-            File.WriteAllText(Path.Combine(pkg, "native", "conditions.json"), """{"conditions":[]}""");
+            File.WriteAllText(Path.Combine(pkg, "native", "conditions.json"), """{"conditions":[{"id":"condition.fixture","name":"Fixture","kind":"condition","effects":[]}]}""");
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         }
         public NativeVerifiedDamageRequest Request(int damage = 20) =>
