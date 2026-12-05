@@ -1823,7 +1823,7 @@ public sealed class NativeEquipmentProfileTests
     }
 
     private sealed class TimedAuthority(bool allow = true) :
-        INativeEquipmentTimedMasteryAuthority, INativeEquipmentTimedUseAuthority
+        INativeEquipmentTimedMasteryAuthority, INativeEquipmentTimedUseAuthority, INativeEquipmentTimedTechniqueAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allow;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allow;
@@ -1832,6 +1832,9 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
             NativeEquipmentTimedMasteryRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeEquipmentTimedTechniqueRequest r) => allow;
     }
 
     [Theory]
@@ -1889,6 +1892,99 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("unauthorized", denied.Status);
         Assert.Null(denied.Occurrence);
         Assert.Null(denied.Activity);
+    }
+
+    [Theory]
+    [InlineData("hamstring")]
+    [InlineData("reeling-blow")]
+    public void TimedTechniqueReceivesCommittedChildAndExpiresAtWielderNextStart(string name)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1, NaturalReachFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var authority = new TimedAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), pay).State!;
+        var trait = "trait.equipment." + name;
+        var context = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5)], []);
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var paid = engine.PlanTechniqueCommitment(actor, events, training, item, source,
+            new(trait, context, actor.Revision, new("commit", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "declaration", EvidenceId: "paid"), ["child"], "sequence"), pay);
+        Assert.Equal("resolved", paid.Status);
+        actor = paid.Activity!;
+        events = NativeCombatEventResolution.Plan(paid.Events!, new("open-child", paid.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "child", new("child", "actor", trait, NativeCombatEventKind.Activity,
+                "opening-child", ParentId: "declaration", Timing: NativeCombatEventPhase.During)), pay).State!;
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "child", "actor", "target", trait,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", trait, "target", health.OwnerId,
+            health.Revision, f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 7,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
+        var child = paid.Children![0];
+        var actualSource = paid.Technique!.Source! with { DistanceFeet = 5 };
+        var hit = engine.PlanTechniqueAttack(actor, events, training, item, health, magic,
+            new(paid, child, [], [paid.Technique.Use!], actor.Revision, actualSource, attack,
+                new("settle-child", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "child",
+                    EvidenceId: "hit", Outcome: NativeCombatEventOutcome.Completed),
+                new(damage, magic.ScopeId, magic.Revision, [])), new TechniqueAttackAuthority());
+        Assert.Equal("resolved", hit.Status);
+        actor = hit.Activity!;
+        events = NativeCombatEventResolution.Plan(hit.Events!, new("open-outcome", hit.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "outcome", new("outcome", "actor", trait, NativeCombatEventKind.TriggeredEffect,
+                "outcome-evidence", NativeCombatTriggerKind.Event, "child", NativeCombatEventPhase.After, "damage")), pay).State!;
+        var deadline = new NativeEffectBoundary("actor", "next", NativeEffectBoundaryPhase.Start);
+        var request = new NativeEquipmentTimedTechniqueRequest(paid, child, hit, damage,
+            new("actor", "turn", Guid.NewGuid(), "outcome", "child", "target", 0, true, true, true, false,
+                [paid.Technique.Use!]), actualSource, actor.Revision,
+            new("complete", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "outcome",
+                EvidenceId: "done", Outcome: NativeCombatEventOutcome.Completed), "effect", 0, deadline);
+        NativeEquipmentTimedMasteryPlan Settle(NativeEquipmentTimedTechniqueRequest r) =>
+            engine.PlanTimedTechnique(actor, events, training, item, r, authority);
+        Assert.Equal("invalid-input", Settle(request with { Deadline = deadline with { OccurrenceId = "turn" } }).Status);
+        Assert.Equal("invalid-input", Settle(request with { SettledAttack = hit with { Damage = null } }).Status);
+        var result = Settle(request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(actor, result.Activity);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        Assert.Equal(13, hit.Damage!.Health!.CurrentHitPoints);
+        var effect = result.Occurrence!;
+        Assert.Equal("mastery-operation-replayed", Settle(request with { Context = request.Context with {
+            CommittedUses = [paid.Technique.Use!, effect.Use] } }).Status);
+        NativeEquipmentTimedObservation Observe(NativeEquipmentTimedOccurrence o, NativeEffectCriterionState state) =>
+            new(o, new("encounter", "use", 6, [new("mastery-deadline", state, "boundary", deadline)]));
+        var duplicateUse = effect.Use with { OperationId = Guid.NewGuid(), EventId = "second-outcome" };
+        var duplicate = effect with { Use = duplicateUse, Timing = effect.Timing with {
+            Id = "duplicate", SourceOccurrenceId = duplicateUse.EventId, ActivationEventId = duplicateUse.EventId } };
+        var use = new NativeEquipmentTimedUseRequest("encounter", "use", "target",
+            name == "hamstring" ? NativeEquipmentTimedUseKind.Speed : NativeEquipmentTimedUseKind.Reaction,
+            [Observe(effect, NativeEffectCriterionState.Unsatisfied), Observe(duplicate, NativeEffectCriterionState.Unsatisfied)],
+            ApplicableSpeed: name == "hamstring" ? 25 : null);
+        var live = NativeEquipmentTimedUse.Plan(use, authority);
+        Assert.Equal("resolved", live.Status);
+        Assert.Equal(name == "hamstring" ? 12.5m : (decimal?)null, live.Speed);
+        Assert.Equal(name == "reeling-blow", live.ReactionsPrevented);
+        Assert.Empty(live.ConsumedOccurrenceIds!);
+        var expired = NativeEquipmentTimedUse.Plan(use with { Effects = [
+            Observe(effect, NativeEffectCriterionState.Satisfied), Observe(duplicate, NativeEffectCriterionState.Satisfied)] }, authority);
+        Assert.Equal("resolved", expired.Status);
+        Assert.Equal(name == "hamstring" ? 25m : (decimal?)null, expired.Speed);
+        Assert.False(expired.ReactionsPrevented);
+        Assert.Equal(2, expired.ExpiredOccurrenceIds!.Count);
     }
 
     [Fact]
