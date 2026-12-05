@@ -30,8 +30,109 @@ internal interface INativePikeWallAuthority : INativeGrappleEquipmentAuthority,
         NativeGrappleState grapples, NativeBraceState brace, NativePikeWallRequest request);
 }
 
+internal sealed record NativePikeWallExecutionRequest(NativePikeWallRequest Wall,
+    NativeCombatTargetContext Target, string HistoricalRollReceiptId, string EffectOwnerId,
+    long ExpectedEffectRevision);
+internal sealed record NativePikeWallExecutionPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+    NativePikeWallPlan? Wall = null, string? Reason = null);
+internal interface INativePikeWallExecutionAuthority : INativePikeWallAuthority, INativeCombatTargetMappingAuthority
+{
+    // Load the actual already committed opposed check and effect receipts.
+    NativeCombatTimedContestPlan? Load(NativeCatalogSnapshot catalog, NativeCombatActivityState mover,
+        NativeCombatActivityState reactor, NativeCombatEventState events, NativePikeWallExecutionRequest request);
+    // Verify actual formation and committed entry hit, complete current effect
+    // owner and all roots/receipt claims. No write or additional payment here.
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState mover,
+        NativeCombatActivityState reactor, NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeBraceState brace,
+        long mappingRevision, long effectRevision, NativePikeWallExecutionRequest request,
+        NativePikeWallExecutionPlan candidate);
+}
+
 public sealed partial class NativeEquipmentQualifications
 {
+    internal NativePikeWallExecutionPlan PlanPikeWallExecution(NativeCombatActivityState mover,
+        NativeCombatActivityState reactor, NativeCombatEventState events,
+        NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
+        NativeGrappleState grapples, NativeBraceState brace, long mappingRevision, long effectRevision,
+        NativePikeWallExecutionRequest request, INativePikeWallExecutionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativePikeWallExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
+        const string trait = "trait.equipment.pike-wall";
+        var r = request;
+        if (r.Wall is not { Context: { } context, Resolution: { } cp, Contest: { Initiator: { } a, Opponent: { } b } contest } wall ||
+            r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
+                Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
+            binding.TargetId != mover.ActorId || a.ActorId != reactor.ActorId || b.ActorId != mover.ActorId ||
+            a.SizeId != actorBinding.SizeId || b.SizeId != targetBinding.SizeId ||
+            !ValidId(r.HistoricalRollReceiptId) || !ValidId(r.EffectOwnerId) || !ValidId(cp.CommandId) ||
+            !ValidId(cp.EvidenceId) || effectRevision is < 0 or long.MaxValue)
+            return Fail("invalid-input", "Exact mapped Pike Wall participants and effect owner required.");
+        if (r.ExpectedEffectRevision != effectRevision || cp.ExpectedRevision != events.Revision ||
+            wall.ExpectedReactorRevision != reactor.Revision || wall.ExpectedMoverRevision != mover.Revision ||
+            wall.ExpectedBraceRevision != brace.Revision)
+            return Fail("stale-revision", "Current activity, event, formation or effect owner changed.");
+        var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, reactor, mover, events, mappingRevision, authority);
+        if (mapped is not null) return Fail(mapped, "Exact mapped formation participants required.");
+        if (events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != context.EventId ||
+            frame.Opening.ActorId != reactor.ActorId || frame.Opening.SourceId != trait ||
+            frame.Opening.Kind != NativeCombatEventKind.TriggeredEffect || frame.Phase != NativeCombatEventPhase.During ||
+            frame.ProvisionalEvidenceId != r.HistoricalRollReceiptId)
+            return Fail("invalid-timing", "Actual provisional formation contest required.");
+        if (frame.NeedsReevaluation) return Fail("reevaluation-required", "Reevaluate interrupted formation follow-up first.");
+        var history = authority.Load(catalog, mover, reactor, events, r);
+        if (history is null) return Fail("unauthorized", "Actual committed formation contest unavailable.");
+        var verified = NativeHistoricalManeuverRolls.Read(catalog, reactor, mover, events, frame,
+            context.EventId, trait, actorBinding.SizeId, targetBinding.SizeId, r.HistoricalRollReceiptId,
+            null, contest, null, false, new(Contest: history));
+        if (verified.Status != "resolved" || verified.Receipts is not { } historical)
+            return Fail(verified.Status, verified.Reason ?? "Historical formation contest rejected.");
+        var planned = PlanPikeWall(mover, reactor, events, projection, item, grapples, brace, wall, authority);
+        if (planned.Status != "resolved" || planned.Events is not { } next || planned.Use is not { } use ||
+            planned.Contest?.Succeeded is null)
+            return Fail(planned.Status == "resolved" ? "invalid-input" : planned.Status, planned.Reason ?? "Formation follow-up rejected.");
+        void Reference(string? id) { if (id is not null) historical.Add(id); }
+        Reference(item.HoldingId);
+        Reference(wall.Entry.Use.OperationId.ToString("D"));
+        Reference(wall.Entry.AttackEventId);
+        Reference(wall.Attack.Damage?.Damage.EventId);
+        foreach (var current in events.Stack)
+        {
+            Reference(current.Opening.ActivityId);
+            Reference(current.Opening.EvidenceId);
+            Reference(current.Opening.TriggerEvidenceId);
+            Reference(current.Opening.ResourceAuthorizationId);
+            Reference(current.ProvisionalEvidenceId);
+            Reference(current.ResolutionEvidenceId);
+            Reference(current.ReevaluationEvidenceId);
+        }
+        historical.UnionWith(grapples.Holds.Select(x => x.Id));
+        var fresh = new List<string> { use.OperationId.ToString("D"), cp.CommandId, cp.EvidenceId! };
+        if (planned.Occurrence is { } occurrence) fresh.Add(occurrence.Timing.Id);
+        if (fresh.Any(x => !ValidId(x) || historical.Contains(x)) ||
+            fresh.Distinct(StringComparer.Ordinal).Count() != fresh.Count)
+            return Fail("duplicate-event", "New formation receipts must be distinct from historical evidence.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            events.EncounterId, reactor.ActorId, mover.ActorId, trait, context.EventId,
+            use.OperationId.ToString("D"), cp.CommandId, Array.AsReadOnly(fresh.ToArray()),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("activity", reactor.ActorId, reactor.Revision, reactor.Revision),
+                new("activity", mover.ActorId, mover.Revision, mover.Revision),
+                new("events", events.EncounterId, events.Revision, next.Revision),
+                new("equipment-holding", item.HoldingId, item.Revision, item.Revision),
+                new("grapples", grapples.EncounterId, grapples.Revision, grapples.Revision),
+                new("brace", reactor.ActorId, brace.Revision, brace.Revision),
+                new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision),
+                new("timed-effects", r.EffectOwnerId, effectRevision, effectRevision + (planned.Occurrence is null ? 0 : 1))
+            }));
+        var candidate = new NativePikeWallExecutionPlan("ready-for-owner-commit", envelope, planned);
+        return authority.CanReceiveAtomically(catalog, mover, reactor, events, projection, item, grapples,
+            brace, mappingRevision, effectRevision, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Formation use, movement restriction and event require atomic receiving.");
+    }
+
     internal NativePikeWallPlan PlanPikeWall(NativeCombatActivityState mover,
         NativeCombatActivityState reactor, NativeCombatEventState events,
         NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,

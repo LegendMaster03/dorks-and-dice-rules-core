@@ -1121,6 +1121,52 @@ public sealed class NativeEquipmentProfileTests
         Assert.Contains("stop", expired.ExpiredOccurrenceIds!);
         Assert.Equal(0m, mover.MovementSpent);
         Assert.False(reactor.Budget.ReactionAvailable);
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("mover", "combatant-model.complex", "size.medium"),
+            new("mover", "mover", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                health.OwnerId, hit.Damage!.Health!.Revision));
+        foreach (bool success in new[] { true, false })
+        {
+            var c = success ? contest : contest with { Initiator = contest.Initiator with { NaturalFace = 2 } };
+            var aScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "a-effects", 3, []);
+            var bScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "b-effects", 4, []);
+            var history = NativeCombatTimedContest.Plan(f.Catalog, reactor, mover, events, 3, 4,
+                new(c, aScope, bScope, new("actor", "strength", c.Initiator.NaturalFace, null, []),
+                    new("mover", "strength", c.Opponent.NaturalFace, null, []), reactor.Revision, mover.Revision, "wall-roll",
+                    new("wall-roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                        "wall", EvidenceId: "wall-roll")), new TimedContestAuthority());
+            Assert.Equal("ready-for-owner-commit", history.Status);
+            authority.WallHistory = history;
+            var current = history.Events!;
+            var adapted = wall with { Contest = c, EffectOccurrenceId = success ? "stop" : null,
+                Deadline = success ? deadline : null, Resolution = wall.Resolution with { ExpectedRevision = current.Revision } };
+            var execution = new NativePikeWallExecutionRequest(adapted, mapping, "wall-roll", "b-effects", 4);
+            NativePikeWallExecutionPlan Execute(NativePikeWallExecutionRequest r, long rev = 4) =>
+                engine.PlanPikeWallExecution(mover, reactor, current, trained, item, holds, brace, 4, rev, r, authority);
+            var accepted = Execute(execution);
+            Assert.Equal("ready-for-owner-commit", accepted.Status);
+            Assert.Equal(success, accepted.Wall!.Contest!.Succeeded);
+            Assert.Equal(success, accepted.Wall.Occurrence is not null);
+            Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "b-effects", 4, success ? 5 : 4),
+                accepted.Envelope!.Revisions);
+            Assert.DoesNotContain("wall-roll", accepted.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("reaction", accepted.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("damage", accepted.Envelope.NewReceiptIds);
+            Assert.Equal("stale-revision", Execute(execution, 5).Status);
+            Assert.Equal("invalid-input", Execute(execution with { Wall = adapted with {
+                Contest = c with { Initiator = c.Initiator with { NaturalFace = 19 } } } }).Status);
+            Assert.Equal("duplicate-event", Execute(execution with { Wall = adapted with {
+                Resolution = adapted.Resolution with { CommandId = "wall-roll-checkpoint" } } }).Status);
+            authority.WallHistory = null;
+            Assert.Equal("unauthorized", Execute(execution).Status);
+            authority.WallHistory = history;
+            authority.ReceiveWall = false;
+            var refused = Execute(execution);
+            Assert.Equal("owner-transaction-unavailable", refused.Status);
+            Assert.Null(refused.Envelope);
+            Assert.Null(refused.Wall);
+            authority.ReceiveWall = true;
+        }
     }
 
     [Theory]
@@ -1813,7 +1859,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(3, attack.AttackSequences[0].Remaining);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1852,6 +1898,14 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState r,
             NativeCombatEventState e, NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
             NativeGrappleState g, NativeBraceState b, NativePikeWallRequest request) => allow;
+        public NativeCombatTimedContestPlan? WallHistory { get; set; }
+        public bool ReceiveWall { get; set; } = true;
+        public NativeCombatTimedContestPlan? Load(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatActivityState a, NativeCombatEventState e, NativePikeWallExecutionRequest r) => WallHistory;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatActivityState a, NativeCombatEventState e, NativeEquipmentQualificationProjection p,
+            NativeVerifiedEquipmentItem i, NativeGrappleState g, NativeBraceState b, long mapping, long effects,
+            NativePikeWallExecutionRequest r, NativePikeWallExecutionPlan candidate) => allow && ReceiveWall;
         public bool Authorizes(NativeEquipmentMovementUseRequest r) => allow;
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => allow;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allow;
