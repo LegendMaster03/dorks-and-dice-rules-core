@@ -161,10 +161,10 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         // boundary planner. This fixture simulates owner receiving; it does
         // not establish a production scheduler or persistent transaction.
         var accepted = new NativeCombatBoundaryExecutionState(composed.Boundary.Activity!,
-            composed.Boundary.Ready!, composed.Boundary.Delay!, current.Events, composed.Magic);
+            composed.Boundary.Ready!, composed.Boundary.Delay!, current.Events, composed.Magic!);
         long scheduleRevision = 4;
         const long effectRevision = 5;
-        var claimedReceipts = new HashSet<string>(composed.Envelope.NewReceiptIds, StringComparer.Ordinal);
+        var claimedReceipts = new HashSet<string>(composed.Envelope!.NewReceiptIds, StringComparer.Ordinal);
 
         NativeCombatBoundaryExecutionRequest NextRequest(NativeEffectBoundary boundary, string id,
             NativeDelayOperation operation) => request with
@@ -214,7 +214,7 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         var dest = start with { OccurrenceId = "destination" };
         RejectComposed(request, "stale-revision");
         RejectComposed(NextRequest(dest, "premature-destination", NativeDelayOperation.DestinationStart),
-            "invalid-timing");
+            "effects-pending");
         var originalEnd = NextRequest(start with { Phase = NativeEffectBoundaryPhase.End },
             "original-end", NativeDelayOperation.OriginalEnd);
         RejectComposed(originalEnd with { InitiativeMode = block ? NativeDelayInitiativeMode.Standard :
