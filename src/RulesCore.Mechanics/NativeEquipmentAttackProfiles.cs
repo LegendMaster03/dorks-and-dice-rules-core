@@ -44,13 +44,6 @@ public sealed partial class NativeEquipmentQualifications
         if (handling.Status != "resolved") return new(handling.Status, handling);
         if (request.OperatingMode is not null)
             return new("operation-mode-integration-pending", handling);
-        // The existing static finesse/light grant still needs contextual
-        // qualification. Never publish a false resolved training assertion.
-        if (projection.Qualifications.Any(q => q.QualificationId ==
-            "equipment.group.weapon.martial-finesse-or-light") &&
-            CategoryOf(type.Id) == "weapon")
-            return new("conditional-training-integration-pending", handling);
-
         var training = DescribeResolvedEquipment(projection, type.Id, handling.ToFacts());
         if (training.Coverage.Status != "resolved" || training.Traits.Status != "resolved")
             return new("unresolved-equipment-training", handling, training);

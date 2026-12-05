@@ -3,7 +3,7 @@
     "role": "Authoritative native equipment identity, approved base statistics and direct trait grants",
     "reference": "docs/rewrite/weapon-ordinary-completion-proposal-20261204.md",
     "policy": "Only direct group memberships and parent relationships are authored; derive ancestors. Equipment groups and types may grant traits.",
-    "scope": "97 weapons and four shields; approved design data, execution and conditional training integration pending"
+    "scope": "97 weapons and four shields; approved design data and contextual Martial Finesse-or-Light training; effect execution pending"
   },
   "equipmentGroups": [
     {
@@ -61,7 +61,8 @@
       "equipmentCategory": "weapon",
       "parentGroupIds": [
         "equipment.group.weapon.martial"
-      ]
+      ],
+      "membershipCondition": "martial-finesse-or-relative-light"
     },
     {
       "id": "equipment.group.weapon.blade",
@@ -1392,7 +1393,6 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.crossbow",
-        "equipment.group.weapon.martial-finesse-or-light",
         "equipment.group.weapon.martial"
       ],
       "traitGrants": [
@@ -3916,7 +3916,6 @@
       "groupIds": [
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light",
         "equipment.group.weapon.martial"
       ],
       "traitGrants": [
@@ -4022,7 +4021,6 @@
       "groupIds": [
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light",
         "equipment.group.weapon.martial"
       ],
       "traitGrants": [
@@ -4069,7 +4067,6 @@
       "groupIds": [
         "equipment.group.weapon.family.sword",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light",
         "equipment.group.weapon.martial"
       ],
       "traitGrants": [
@@ -4814,7 +4811,6 @@
       "groupIds": [
         "equipment.group.weapon.family.whip",
         "equipment.group.weapon.melee",
-        "equipment.group.weapon.martial-finesse-or-light",
         "equipment.group.weapon.martial"
       ],
       "traitGrants": [

@@ -399,6 +399,15 @@ public sealed partial class NativeEquipmentQualifications
                         "A selected target must receive one positive minimum level or advancement."));
                     continue;
                 }
+                // A contextual scope can be selected as a group, but choosing
+                // a permanent type through that scope needs a separate authored
+                // selection policy. Do not turn current handling into ownership.
+                if (selectionKind == "equipment-type" && groups.Contains(ConditionalMartialGroup))
+                {
+                    issues.Add(new("conditional-equipment-type-choice-unsupported", id!,
+                        "Select a conditional group grant or explicitly author a permanent type choice."));
+                    continue;
+                }
                 var choiceKey = source.OccurrenceId + "/" + id;
                 seenChoices.Add(choiceKey);
                 var eligible = new SortedSet<string>(StringComparer.Ordinal);
@@ -475,7 +484,16 @@ public sealed partial class NativeEquipmentQualifications
     /// Unknown or unsupported links never silently count as nonproficient.
     /// </summary>
     public NativeEquipmentCoverage Covers(
-        NativeEquipmentQualificationProjection projection, string equipmentId)
+        NativeEquipmentQualificationProjection projection, string equipmentId) =>
+        CoversCore(projection, equipmentId, new Dictionary<string, bool>(StringComparer.Ordinal), []);
+
+    private const string ConditionalMartialGroup = "equipment.group.weapon.martial-finesse-or-light";
+
+    // Context is resolved internally. A conditional qualification is an
+    // earned scope, not permanent static membership or a new training track.
+    private NativeEquipmentCoverage CoversCore(
+        NativeEquipmentQualificationProjection projection, string equipmentId,
+        IReadOnlyDictionary<string, bool> facts, IReadOnlyList<NativeTraitGrantSource> extraSources)
     {
         ArgumentNullException.ThrowIfNull(projection);
         if (projection.Status != "resolved" ||
@@ -501,21 +519,45 @@ public sealed partial class NativeEquipmentQualifications
             ]);
 
         var matches = new List<NativeEquipmentQualificationProvenance>();
+        var uncertain = new List<NativeEquipmentQualificationProvenance>();
         foreach (var grant in projection.Qualifications)
         {
             if (CategoryOf(grant.QualificationId) != CategoryOf(typeId)) continue;
+            if (grant.QualificationId == ConditionalMartialGroup)
+            {
+                var martial = GroupCovers("equipment.group.weapon.martial", typeId);
+                if (martial is null) return UnresolvedGroup(grant.QualificationId);
+                if (martial == false) continue;
+                // Training-independent property availability avoids circular
+                // proficiency: a mastery unlock cannot establish its own gate.
+                var light = facts.TryGetValue("equipment.handling.light", out var isLight)
+                    ? (bool?)isLight : null;
+                var ordinary = ResolveEquipmentTraits(equipmentId, 0, facts, extraSources);
+                if (ordinary.Status != "resolved") return UnresolvedGroup(grant.QualificationId);
+                var finesse = ordinary.Traits.SingleOrDefault(t => t.TraitId == "trait.equipment.finesse");
+                if (light == true || finesse?.Status == "available")
+                    matches.AddRange(grant.Provenance);
+                else if (light is null || finesse?.Status == "unresolved")
+                    uncertain.AddRange(grant.Provenance);
+                continue;
+            }
             bool? covers = grant.QualificationId == typeId ? true :
                 catalog.TryGetById(grant.QualificationId, out var group) &&
                 group?.Category == "equipment-group"
                     ? GroupCovers(grant.QualificationId, typeId) : false;
-            if (covers is null)
-                return new("unresolved", null, [], [
-                    new("unresolved-equipment-group", grant.QualificationId,
-                        "The group membership graph is incomplete or cyclic.")
-                ]);
+            if (covers is null) return UnresolvedGroup(grant.QualificationId);
             if (covers == true) matches.AddRange(grant.Provenance);
         }
+        // A duplicate already verified through an unconditional path does
+        // not require another decision; other uncertain provenance fails closed.
+        if (uncertain.Any(p => !matches.Contains(p)))
+            return new("unresolved", null, [], [new("conditional-equipment-training-context-required",
+                ConditionalMartialGroup, "Current relative Light handling or intrinsic Finesse is needed.")]);
         return ReduceTraining(matches);
+
+        static NativeEquipmentCoverage UnresolvedGroup(string id) =>
+            new("unresolved", null, [], [new("unresolved-equipment-group", id,
+                "The group membership or intrinsic property projection is incomplete.")]);
     }
 
     private static bool TryTrainingAmounts(JsonElement grant, out int minimum, out int advancement)

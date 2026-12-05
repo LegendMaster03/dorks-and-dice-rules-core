@@ -48,10 +48,6 @@ public sealed partial class NativeEquipmentQualifications
         NativeEquipmentHandlingFacts handling,
         NativeCraftingExistingItem? craftedItem = null)
     {
-        var coverage = Covers(projection, equipmentId);
-        if (coverage.Status != "resolved")
-            return new(coverage, new("unresolved", [], coverage.Issues));
-
         if (handling is null || !handling.TryResolve(out var facts))
             return Failure("invalid-equipment-handling", "handling");
 
@@ -88,11 +84,19 @@ public sealed partial class NativeEquipmentQualifications
             }
         }
 
+        // Resolve conditional training only after verifying the surviving
+        // property occurrences. The same sources then supply final traits.
+        var coverage = CoversCore(projection, equipmentId, facts, sources);
+        if (coverage.Status != "resolved")
+            return new(coverage, new("unresolved", [], coverage.Issues));
         return new(coverage, ResolveEquipmentTraits(equipmentId, coverage.TrainingLevel, facts, sources));
 
-        NativeEquipmentTrainingProfile Failure(string code, string path) =>
-            new(coverage, new("unresolved", [], [new(code, path,
-                "Current equipment property or handling evidence is incomplete or invalid.")]));
+        NativeEquipmentTrainingProfile Failure(string code, string path)
+        {
+            var issues = new NativeIssue[] { new(code, path,
+                "Current equipment property or handling evidence is incomplete or invalid.") };
+            return new(new("unresolved", null, [], issues), new("unresolved", [], issues));
+        }
     }
 
     // Match the explicit native crafting reference conventions used by the
