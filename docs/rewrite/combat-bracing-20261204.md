@@ -1,0 +1,9 @@
+# Shared bracing posture
+
+NativeBraceResolution composes existing movement payment and effect timing. Bracing requires exact nearby suitable support (surface, object or creature), verified speed and half-Speed movement expenditure. Creature support requires two larger applicable size categories absent scoped exception. No combatant-classification requirement. One live posture per actor; do not silently overwrite it.
+
+The live occurrence provides Speed 0, Advantage on checks and saves against involuntary movement, and a separate first-attack Advantage grant against the exact creature support only. The authority and owning roll evaluator compose this grant with competing roll modes rather than force the final mode. Consume the first-attack grant at the verified attack attempt, without spending extra activity or removing the posture. Surface/object support does not confer a target attack grant. Shake Off uses the applicable live bracing grant, not a size modifier.
+
+Termination uses the shared NativeEffectTiming evaluator with an exact next start occurrence, departure from support, or incapacitation. All three are alternative criteria; missing evidence must not silently establish continuing eligibility for a new attack. Delay retains the original bound deadline. Observe and remove the actual expired occurrence; no refund of movement. The authority must bind observation and event receipts to current time, actual support and source, and enforce Speed 0 in movement projection and resolve leave-support effects from actual position updates. No new global condition, private effect clock, persistent store or endpoint. Movement already spent is retained; ending a posture does not refresh movement. Special permission exceptions, cover, and actual geometry remain owner-settled.
+
+Tests cover costs, size, surface/creature distinction, independent consumption, all termination criteria, missing/wrong evidence and authority.

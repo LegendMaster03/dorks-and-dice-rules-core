@@ -1,0 +1,130 @@
+namespace RulesCore.Mechanics;
+
+public enum NativeCriticalDirection { Success, Failure }
+public enum NativeCriticalRollScope { Attack, AbilityCheck, SavingThrow, Other }
+public enum NativeCriticalOutcome { OrdinaryCritical, EscalationRollRequired, BaseDiceDamage,
+    GmAdjudication, ReduceTargetToZero, ReduceActorToZero }
+
+/// <summary>Exact natural dice for one roll occurrence. Selected initial face
+/// is the real qualifying die, not a modified total. For an expanded attack
+/// threat the actual attack must hit. Scope is explicitly selected by the table.</summary>
+public sealed record NativeCriticalChainRequest(string EncounterId, string RollEventId,
+    string ActorId, NativeCriticalRollScope Scope, bool Enabled, bool ScopeEnabled,
+    int InitialNaturalFace, bool InitialQualifies, int CriticalThreatMinimum,
+    IReadOnlyList<int> EscalationFaces, string? TargetId = null);
+
+public interface INativeCriticalAuthority
+{
+    /// <summary>Verify table option and scope, exact original roll and
+    /// qualification (including expanded attack hit), natural die provenance,
+    /// source-specific threat range, actual straight escalation rolls, current
+    /// participants and non-replay. No reroll or numerical substitution is
+    /// implicitly authorized. Resolve special zero-HP defenses separately.</summary>
+    bool Authorizes(NativeCriticalChainRequest request);
+}
+
+public sealed record NativeCriticalChainResult(string Status, NativeCriticalDirection? Direction = null,
+    int? Tier = null, NativeCriticalOutcome? Outcome = null,
+    string? ZeroHpOwnerId = null, string? Reason = null);
+
+/// <summary>Eligible base damage dice only. Each set contains exactly the
+/// individual natural faces for one additional roll of the base group.
+/// Static modifiers and supplemental dice are not covered by this formula.</summary>
+public sealed record NativeCriticalBaseDice(int Count, int Faces,
+    IReadOnlyList<IReadOnlyList<int>> AdditionalRolls);
+
+public sealed record NativeCriticalBaseDamageResult(string Status, int? BaseDiceSubtotal = null,
+    int? MaximizedBase = null, int? AdditionalDiceTotal = null, string? Reason = null);
+
+public static class NativeCriticalResolution
+{
+    private const int Bound = 100_000;
+    private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
+    private static NativeCriticalChainResult Fail(string status, string reason) => new(status, Reason: reason);
+
+    public static NativeCriticalChainResult Resolve(NativeCriticalChainRequest r, INativeCriticalAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        ArgumentNullException.ThrowIfNull(authority);
+        if (!Id(r.EncounterId) || !Id(r.RollEventId) || !Id(r.ActorId) ||
+            !Enum.IsDefined(r.Scope) || r.InitialNaturalFace is < 1 or > 20 ||
+            r.CriticalThreatMinimum is < 2 or > 20 ||
+            r.EscalationFaces is null || r.EscalationFaces.Count > 2 ||
+            r.EscalationFaces.Any(x => x is < 1 or > 20) ||
+            (r.TargetId is not null && !Id(r.TargetId)) ||
+            (r.Scope == NativeCriticalRollScope.Attack && !Id(r.TargetId)))
+            return Fail("invalid-input", "Invalid exact critical roll evidence.");
+        if (!authority.Authorizes(r))
+            return Fail("unauthorized", "The table policy and actual natural dice were not verified.");
+        if (!r.InitialQualifies || (r.InitialNaturalFace != 1 && r.InitialNaturalFace < r.CriticalThreatMinimum))
+            return Fail("not-critical", "No qualifying initial critical result.");
+
+        var direction = r.InitialNaturalFace == 1 ? NativeCriticalDirection.Failure : NativeCriticalDirection.Success;
+        if (!r.Enabled || !r.ScopeEnabled)
+            return r.EscalationFaces.Count == 0
+                ? new("resolved", direction, 1, NativeCriticalOutcome.OrdinaryCritical)
+                : Fail("invalid-input", "Escalation is not enabled for this roll.");
+
+        int tier = 1;
+        bool allTwenties = r.InitialNaturalFace == 20;
+        bool finished = false;
+        foreach (int face in r.EscalationFaces)
+        {
+            if (finished)
+                return Fail("unexpected-die", "The critical chain already ended.");
+            bool qualifies = direction == NativeCriticalDirection.Success
+                ? face >= r.CriticalThreatMinimum : face == 1;
+            if (!qualifies)
+            {
+                finished = true;
+                continue;
+            }
+            tier++;
+            allTwenties &= face == 20;
+            finished = tier == 3 || direction == NativeCriticalDirection.Success && tier == 2 && !allTwenties;
+        }
+
+        if (!finished)
+            return new("roll-required", direction, tier, NativeCriticalOutcome.EscalationRollRequired);
+
+        if (tier == 3)
+        {
+            if (r.Scope != NativeCriticalRollScope.Attack)
+                return new("adjudication-required", direction, tier, NativeCriticalOutcome.GmAdjudication,
+                    Reason: "Triple consequences outside the ordinary combat attack scope are not finalized.");
+            return direction == NativeCriticalDirection.Success
+                ? new("resolved", direction, tier, NativeCriticalOutcome.ReduceTargetToZero, r.TargetId)
+                : new("resolved", direction, tier, NativeCriticalOutcome.ReduceActorToZero, r.ActorId);
+        }
+
+        return new("resolved", direction, tier,
+            direction == NativeCriticalDirection.Success && r.Scope == NativeCriticalRollScope.Attack
+                ? NativeCriticalOutcome.BaseDiceDamage : NativeCriticalOutcome.GmAdjudication);
+    }
+
+    /// <summary>Pure base-dice subtotal, not final damage and not evidence of
+    /// critical entitlement. The verified chain/attack owner must supply the
+    /// eligible base groups and exact independent dice. No static or rider
+    /// treatment is inferred.</summary>
+    public static NativeCriticalBaseDamageResult CalculateBaseDice(int tier,
+        IReadOnlyList<NativeCriticalBaseDice> groups)
+    {
+        if (tier is < 1 or > 2 || groups is null || groups.Count is < 1 or > 100)
+            return new("invalid-input", Reason: "Single or double critical and eligible base dice required.");
+        long maximum = 0, extra = 0;
+        foreach (var g in groups)
+        {
+            if (g is null || g.Count is < 1 or > Bound || g.Faces is < 2 or > Bound ||
+                g.AdditionalRolls is null || g.AdditionalRolls.Count != tier ||
+                g.AdditionalRolls.Any(set => set is null || set.Count != g.Count ||
+                    set.Any(face => face < 1 || face > g.Faces)))
+                return new("invalid-input", Reason: "Each base group needs the exact additional natural dice for its tier.");
+            maximum += (long)g.Count * g.Faces;
+            foreach (var set in g.AdditionalRolls)
+                extra += set.Sum(x => (long)x);
+            if (maximum + extra > int.MaxValue)
+                return new("invalid-input", Reason: "Base damage exceeds the supported range.");
+        }
+        return new("resolved", (int)(maximum + extra), (int)maximum, (int)extra);
+    }
+}

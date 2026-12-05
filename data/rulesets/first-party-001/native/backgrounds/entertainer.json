@@ -62,7 +62,7 @@
               "equipmentTypeChoiceId": "entertainer-musical-instrument"
             }
           ],
-          "equipmentProficiencyGrants": {
+          "equipmentTrainingGrants": {
             "choices": [
               {
                 "id": "entertainer-musical-instrument",

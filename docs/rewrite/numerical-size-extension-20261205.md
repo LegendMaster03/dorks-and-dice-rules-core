@@ -1,0 +1,9 @@
+# Numerical Size extension — playtest
+
+Size is a signed integer centered on Medium (0). Named labels -4 through +4 are retained for presentation and backward compatibility, not as a gameplay limit. Existing string-based combat boundaries accept the invariant size.index.N encoding; new equipment requests accept an int SizeIndex. This is an incremental compatibility migration, not a rewrite of every existing bestiary, origin, character sheet or external API.
+
+The reference scale is piecewise reciprocal quadratic: q(n) = 1 + n + n²/16, n = |Size|. For Size >= 0 use q(n); otherwise use 1/q(n). Reference linear dimension is 5 feet times the scale. Coefficient 1/16 is a proposed playtest calibration that matches the 5-ft Medium and 30-ft Colossal reference anchors. It is not a universal creature height, Weight, occupied area or reach formula.
+
+Existing named tactical footprints and carrying multipliers are preserved exactly. Extend each endpoint by the ratio of its reference scale and the new Size reference scale. Authored non-square geometry overrides default footprints; no size-derived reach or actual mass. Strength-based handling uses the already merged floor((Strength - 5)/10) formula; Bulk stays independent. Relative size differences retain existing procedure-specific semantics. Numeric overflow fails closed; no nine-category restriction. Larger geometry and weight can be represented in the spatial footprint, reach and load helpers; unrelated movement/settlement bounds and external host migration remain separate.
+
+This extension does not implement vehicles, equipment mounting, celestial movement, orbital physics or scale-specific combat balancing. Very large and very small entities can be represented without new labels. Existing legacy content remains valid. Numerical tests are authored; compilation/test execution is required before acceptance.

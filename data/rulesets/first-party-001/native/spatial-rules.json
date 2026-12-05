@@ -126,7 +126,25 @@
     ],
     "rule": "Size supplies a default combat footprint, not a mandatory body geometry or reach. Creatures can specify their effective occupied space.",
     "modifierPolicy": "Historical 3.x AC and grapple modifiers are preserved for compatibility; applying them as native modifiers requires the applicable approved combat rule, not merely presence in this catalog.",
-    "nonSquareFootprints": true
+    "nonSquareFootprints": true,
+    "relativeSize": {
+      "rule": "Use the difference in ordered size categories of the actual participants; no fixed Medium reference is required. Each interaction defines its own eligibility and numeric consequences. Explicit scoped exceptions may apply. Do not automatically transfer a modifier from one interaction to another.",
+      "grapple": "For opposed grapple checks, the larger participant gains +4 per category of difference; equal sizes receive no modifier. See rule.grapple-procedure."
+    },
+    "physicalManeuverEligibility": {
+      "status": "owner-approved initial playtest design; runtime pending",
+      "maximumTargetCategoriesLarger": {
+        "grapple": 1,
+        "pin": 1,
+        "shove": 1,
+        "bullRush": 1,
+        "trip": 1,
+        "drag": 1
+      },
+      "overrun": "No universal size restriction; its individual procedure determines eligibility and resolution.",
+      "exceptions": "Explicit techniques, magic and creature-specific features may extend eligibility. Scoped effective-size grants apply only to the interactions they authorize.",
+      "boundary": "These are size eligibility limits, not complete physical prerequisites or resolution formulas. No universal +4 modifier outside opposed grapple checks."
+    }
   },
   "reach": {
     "naturalReach": "Defined by the creature or an inherited definition, independently of size; no universal numeric reach inferred here.",
@@ -147,11 +165,39 @@
     "burrowing": "Burrow speed does not universally permit passage through every solid material.",
     "swimming": "Swim speed does not grant breathing underwater.",
     "climbing": "Climb speed does not automatically include specialized surface permissions such as Spider Climb.",
-    "specialPermissions": "Movement through solid objects, unusual materials, occupied areas, and similar exceptions comes from explicit capabilities."
+    "specialPermissions": "Movement through solid objects, unusual materials, occupied areas, and similar exceptions comes from explicit capabilities.",
+    "forcedDisplacement": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "rule": "Forced displacement does not consume displaced creature's movement and does not ordinarily provoke opportunity attacks. Explicit applicable reaction triggers remain possible.",
+      "obstructions": "Solid obstructions stop displacement. Collision does not automatically deal damage and interrupted displacement does not automatically cause Prone.",
+      "hazards": "Apply existing environmental hazard consequences.",
+      "scope": "Shared by martial maneuvers, magic and creature capabilities; does not establish a universal forced movement distance."
+    }
   },
   "positioning": {
-    "squeezing": "Use one native narrow-space/occupied-footprint procedure; special restrictions are ability-specific.",
-    "occupiedSpaces": "Use the approved common size/occupancy framework.",
+    "squeezing": {
+      "status": "owner-approved initial playtest design; runtime pending",
+      "eligibility": "May squeeze through a space accommodating a creature one size category smaller; narrower space requires suitable anatomy or explicit capability. Use physical dimensions when relevant; size categories with identical default footprints do not by themselves establish actual clearance.",
+      "movement": "Twice ordinary movement cost.",
+      "effects": [
+        "Disadvantage on attack rolls.",
+        "Disadvantage on Reflex saving throws.",
+        "Suppress applicable positive Dexterity and dodge AC contributions."
+      ],
+      "exceptions": "Unusual body shapes, flexible anatomy or explicit abilities may change eligibility or effects.",
+      "boundary": "Do not automatically add attacker Advantage for the same defensive impairment. Interaction with other terrain costs and detailed runtime enforcement remain pending."
+    },
+    "occupiedSpaces": {
+      "status": "owner-approved initial playtest design; runtime pending",
+      "passage": {
+        "willing": "Permitted; difficult terrain.",
+        "unwilling": "Permitted as difficult terrain when size categories differ by at least two in either direction; otherwise requires an applicable capability.",
+        "incapacitated": "Permitted as difficult terrain where physically possible.",
+        "exceptions": "Explicit capabilities such as Overrun or Tumble may permit otherwise prohibited passage."
+      },
+      "endMovement": "Ordinarily may not voluntarily end movement in another creature's space. Exceptions include mounted combat, a difference of at least two size categories where physically reasonable, or explicit capabilities.",
+      "boundary": "Passage alone does not inflict damage, displace the other creature or inherently provoke a Reaction; ordinary opportunity rules and individually granted triggers still apply. Physical obstructions remain applicable."
+    },
     "gridIndependence": "Distance and occupied space are game measurements; do not require square-grid-only resolution.",
     "fiveFootStep": "Not restored as a separate universal movement action.",
     "historicalFlightManeuverability": "Not a universal second flight subsystem; represent meaningful limitations as applicable creature features."
@@ -160,5 +206,124 @@
     "existingMonsters": "Preserve current stat-block sizes, speeds, and attack reach during data migration unless explicitly reconciled.",
     "presentation": "Stat-block layout and formatting remain deferred.",
     "runtime": "No executable evaluator is present in the rewrite branch."
+  },
+  "mountedCombat": {
+    "status": "owner-approved initial playtest design; runtime pending",
+    "source": {
+      "title": "Ryoko's Guide to the Yokai Realms — Kaiju Fighting",
+      "publisher": "Loot Tavern",
+      "publicReference": "Kaiju Fighting Lite v1.05",
+      "url": "https://www.patreon.com/posts/ryokos-kaiju-to-141132181",
+      "verification": "Source-derived design approved by owner; official attachment was not accessible during design review. Do not treat this record as an exact source transcription."
+    },
+    "scope": "Generalize size-dependent mounted combat for any qualifying Standard or Complex Combatant. Do not require alternative vitality, vulnerable-area HP, behavior transitions, or special defeat conditions. No separate attachment or anatomical positioning engine is required.",
+    "mountTypes": {
+      "controlled": "Rider directs mount.",
+      "independent": "Mount acts independently while carrying rider.",
+      "unwilling": "Mount does not cooperate with rider; neither participant receives cooperative mounted-combat benefits merely from the relationship."
+    },
+    "eligibility": {
+      "cooperativeMinimumSizeDifference": 1,
+      "unwillingMinimumSizeDifference": 2,
+      "bodyTraversalMinimumSizeDifference": 2,
+      "rule": "Mount must be larger by the applicable number of ordered size categories and physically suitable; explicit features may establish exceptions."
+    },
+    "mountAndDismount": {
+      "movementCost": "half rider's applicable Speed",
+      "rule": "Rider must be within applicable mounting distance. Landing through flight, falling or teleportation can use the same mounting procedure; exact arrival and eligibility edge cases remain pending."
+    },
+    "movement": {
+      "mountMovement": "Riders move with their mounts.",
+      "bodyTraversal": "Rider spends movement to traverse the creature's body. A conscious mount is difficult terrain; a rider with a climbing speed ignores that difficult terrain.",
+      "distance": "DM adjudicates distances between body locations or uses authored statblock details. No mandatory anatomical map.",
+      "falling": "Use ordinary falling rules."
+    },
+    "cover": {
+      "unwillingMountMelee": "Half cover (+2 AC) against the unwilling mount's melee weapon attacks.",
+      "externalAttacks": "Ordinary cover determined by physical obstruction.",
+      "inaccessiblePosition": "Total cover against a particular mount attack where the rider's position is inaccessible to it, subject to DM adjudication; do not grant universal total cover."
+    },
+    "shakeOff": {
+      "availability": "Ordinary combat capability for creatures carrying unwanted riders, not dependent on Complex Combatant classification.",
+      "cost": "bonus-action",
+      "targets": "All unwanted riders.",
+      "resolution": "Each affected rider chooses a Strength or Dexterity saving throw.",
+      "failure": "Dismount and fall Prone; apply ordinary falling consequences where relevant.",
+      "success": "Remain mounted.",
+      "dc": "8 + mount's proficiency modifier + mount's Strength modifier.",
+      "relativeSize": "No additional relative size modifier to the saving throw.",
+      "bracing": "A braced rider receives Advantage on this saving throw under the existing bracing rule.",
+      "awareness": "The mount does not need to know the presence or precise position of each individual rider to use this general physical activity."
+    },
+    "pending": [
+      "Detailed mounting distance, landing, movement, reach, falling and unusual physical eligibility cases.",
+      "Runtime execution, action and event integration, source conversion and playtesting.",
+      "Integrate the approved Shake Off DC and rider-detection rules with native saves, perception and event resolution."
+    ],
+    "riderDetection": {
+      "rule": "Use ordinary perception and applicable senses (including touch, sight and hearing). Mounting does not automatically grant awareness of every rider. Explicit creature abilities may grant automatic detection.",
+      "shakeOff": "Shake Off may affect unwanted riders without individually locating them."
+    }
+  },
+  "bracing": {
+    "status": "owner-approved initial playtest design; runtime pending",
+    "cost": "half applicable Speed in movement",
+    "requirement": "Suitable nearby surface, object, or sufficiently large creature.",
+    "minimumCreatureSizeDifference": 2,
+    "duration": "Until the start of the bracing creature's next turn.",
+    "effects": [
+      "Speed becomes 0.",
+      "Advantage on checks and saving throws against involuntary movement.",
+      "Advantage on the first attack against the creature used for bracing, when the support is a creature."
+    ],
+    "earlyTermination": [
+      "Leaving the supporting surface",
+      "Becoming Incapacitated"
+    ],
+    "exceptions": "Explicit abilities may modify eligibility or effects.",
+    "scope": "General capability, not limited to mounted combat or Complex Combatants.",
+    "boundary": "Integrate with native action costs, duration and effect rules. No additional size-independent combat bonuses inferred."
+  },
+  "equipmentSizing": {
+    "status": "owner-approved initial design; equipment-specific scaling and runtime pending",
+    "sizeIdentity": "Distinguish the physical size of an item from the creature size for which the item was designed. Physical compatibility is independent of proficiency, mastery and specialization.",
+    "weaponHandling": {
+      "relativeIntendedWielderSize": {
+        "twoOrMoreSmaller": "Individual adjudication.",
+        "oneSmaller": "Reduce hand requirement where physically appropriate.",
+        "same": "Ordinary weapon properties.",
+        "oneLarger": "Increase hand requirement where physically appropriate.",
+        "twoOrMoreLarger": "Ordinarily unusable without explicit capability."
+      },
+      "damage": "Retain the actual item's damage characteristics when changing wielders. Dimensions, damage dice, reach and handling requirements are properties of the appropriately sized weapon definition; do not universally double damage dice per size category.",
+      "deferred": "Numerical handling penalties, detailed damage and material scaling, equipment-specific exceptions and runtime."
+    },
+    "armor": "Must fit actual size and relevant anatomy.",
+    "shields": "Adjacent size categories may be accommodated where physically usable.",
+    "clothing": "Must fit unless adjustable or adaptable.",
+    "magic": "Follow applicable resizing or adaptation rules.",
+    "constructMounts": "Use applicable component and mounting requirements."
+  },
+  "carryingCapacity": {
+    "status": "owner-approved initial baseline; runtime pending",
+    "unit": "pounds",
+    "formula": "15 × Strength score × applicable size multiplier",
+    "sizeMultipliers": {
+      "fine": 0.125,
+      "diminutive": 0.25,
+      "tiny": 0.5,
+      "small": 1,
+      "medium": 1,
+      "large": 2,
+      "huge": 4,
+      "gargantuan": 8,
+      "colossal": 16
+    },
+    "pushDragLiftMaximum": "Twice carrying capacity.",
+    "aboveCarryCapacity": "When pushing or dragging a weight above carrying capacity but within twice that capacity, Speed is limited to 5 feet. Lifting within that limit does not imply ability to transport it normally.",
+    "aboveMaximum": "Requires assistance or an applicable capability.",
+    "exceptions": "Scoped features such as Powerful Build can modify the applicable multiplier without changing actual creature size.",
+    "grappleBoundary": "Use the approved size-based grapple movement cost when moving a resisting grappled creature, without requiring a weight calculation for ordinary dragging. Apply carrying capacity when actually lifting or supporting the creature's weight.",
+    "pending": "Detailed encumbrance rules, equipment and creature weights, special anatomy, rounding and runtime integration."
   }
 }

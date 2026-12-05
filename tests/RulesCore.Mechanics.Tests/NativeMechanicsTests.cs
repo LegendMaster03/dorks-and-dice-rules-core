@@ -22,7 +22,11 @@ public sealed class NativeMechanicsTests
         Assert.Equal("class-a", child.ClassOccurrenceId);
         Assert.Equal(3, child.AcquisitionLevel);
         Assert.Equal("future-improvement", child.Kind);
-        Assert.True(Assert.Single(final.Inventory!.Items).EquipmentCoverage!.Proficient);
+        var coverage = Assert.Single(final.Inventory!.Items).EquipmentCoverage!;
+        Assert.True(coverage.Proficient);
+        Assert.Null(coverage.TrainingLevel);
+        Assert.Equal(1, coverage.EstablishedTrainingLevel);
+        Assert.Null(coverage.MasteryLevel);
         Assert.Equal(child.Id, Assert.Single(final.EarnedClassEquipment!.Qualifications).Provenance.Single().SourceId);
         var spell = Assert.Single(final.EarnedSpellAcquisitionGrants!);
         Assert.Equal(child.Id, spell.SourceId);
@@ -1201,7 +1205,7 @@ public sealed class NativeMechanicsTests
                     [
                       {"id":"feature.future.parent","name":"Parent","kind":"future-choice","parentClass":"class.demo","classLevel":1},
                       {"id":"feature.future.improvement","name":"Improvement","kind":"future-improvement","parentClass":"class.demo","classLevel":3,"parentFeatureId":"feature.future.parent",
-                       "definition":{"equipmentProficiencyGrants":{"fixed":[{"id":"weapon","targetId":"equipment.weapon.future-sword"}]},
+                       "definition":{"equipmentTrainingGrants":{"fixed":[{"id":"weapon","targetId":"equipment.weapon.future-sword"}]},
                          "mechanics":{"spellAcquisition":{"target":"selected-class-repertoire","targetClassId":"class.demo","acquisitionClassLevel":3,"grantOccurrenceKey":"future-bonus","opportunities":{"acquireSpells":1}}},
                          "actionPresentation":{"kind":"activity","limitedUse":false,"unresolvedReason":"Manual"}}},
                       {"id":"feature.future.orphan","name":"Orphan","kind":"future-improvement","parentClass":"class.demo","classLevel":3,"parentFeatureId":"feature.future.missing"},

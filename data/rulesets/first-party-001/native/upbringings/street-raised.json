@@ -60,7 +60,7 @@
               "equipmentTypeId": "equipment.tool.thieves-tools"
             }
           ],
-          "equipmentProficiencyGrants": {
+          "equipmentTrainingGrants": {
             "fixed": [
               {
                 "id": "street-raised-thieves-tools",

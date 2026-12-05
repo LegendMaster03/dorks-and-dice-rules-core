@@ -1,0 +1,360 @@
+{
+  "id": "rule.combat-capabilities",
+  "name": "Unified Martial Combat Capabilities",
+  "kind": "rule",
+  "status": "approved-design; individual-procedures-and-runtime-pending",
+  "scope": "Ordinary combat maneuvers, Weapon Mastery and learned martial techniques",
+  "approvedDecisions": {
+    "unifiedSystem": "One native capability system encompasses ordinary maneuvers, Weapon Mastery and learned martial techniques; supersedes separate-system architecture.",
+    "access": "Ordinary availability, unlocked equipment mastery traits, class features, feats and other explicitly authored sources may authorize shared combat capabilities. No separate generic martial specialization progression is required.",
+    "specialization": [
+      "equipment category",
+      "equipment family",
+      "individual equipment type"
+    ],
+    "composition": "Acquisition, activation, eligibility, cost, resolution, outcome, duration, frequency and stacking are independently authored. Related applications may share a family without identical procedures.",
+    "progression": "Equipment mastery uses the approved numerical equipment training level and per-type trait unlocks; no independent property-tree progression, learned-technique selection track, or automatic mastery or attack count from BAB or PM. Class-specific grant schedules and weapon unlock assignments remain pending.",
+    "categories": "Control, offense, defense and handling are organizational categories only.",
+    "crossSystem": "Reuse authoritative damage, condition, movement, equipment, crafting and magic operations; do not duplicate underlying systems.",
+    "combos": "Cooperative combo attacks remain a distinct optional collaborative procedure; share underlying operations and retain established initiative compatibility.",
+    "ordinaryCombat": "Ordinary Attack Action and approved action economy remain independently usable; advanced training is not required for ordinary play.",
+    "sourceConversion": "Preserve distinct mechanics and provenance; consolidate only genuinely equivalent procedures. Source examples are not native grants.",
+    "equipmentTraining": {
+      "status": "owner-approved design; runtime and content migration pending",
+      "trainingLevel": {
+        "minimum": 0,
+        "untrained": 0,
+        "proficient": 1,
+        "firstMastery": 2,
+        "displayedMastery": "max(0, trainingLevel - 1)",
+        "qualification": "Training level >= 1 is proficient; >= 2 has mastery. Equipment without mastery content may still use proficiency."
+      },
+      "grants": {
+        "scope": "Reuse canonical equipment types and authored equipment groups, including weapon families and broader categories. A category/family advancement grants its level increment to every member type; no separate category mastery track.",
+        "composition": "Each distinct earned advancement applies once to each matching type regardless of overlapping membership paths. Independent advancement grants are cumulative; minimum proficiency grants are noncumulative floors, not implicit advancement. Retain grant provenance. Resolve effective training per type.",
+        "itemIdentity": "Use resolved item equipmentTypeId; item variants inherit the base type's mastery progression. Added effects and resolved properties remain independent; evaluate applicable trait prerequisites against the actual item and attack configuration. Exceptional alternative qualifications and changing forms require explicit resolution."
+      },
+      "masteryProfiles": {
+        "rule": "Each equipment type declares its mastery progression as level-indexed references to reusable mastery traits. The same trait may occur at different unlock levels on different types. Category, family and property scopes may support authoring/reuse without separate player-facing progression tracks.",
+        "traits": "A shared trait defines mechanics once and references existing combat operations, with explicitly authored eligibility, costs, triggers, effects and stacking. Multiple references do not inherently grant repeated effects. Classes, feats and items may reference the same capabilities independently of mastery.",
+        "presentation": "Present each weapon type's complete ordered mastery profile, with displayed mastery levels offset by one from internal training levels; show ordinary proficiency separately as appropriate.",
+        "boundary": "No blanket transfer of a learned trait to every other qualifying weapon; use the effective training level and authored profile of the equipment actually used. No independent technique-choice system unless subsequently approved.",
+        "reconciliationPolicy": "Audit for ordinary combat and expanded Reaction/action economy overlap before assigning traits. Eliminate redundant standalone mastery entries and reuse existing operations and authorization mechanisms. Generic timing or trigger changes without meaningful equipment-specific benefits should be evaluated as ordinary combat, class, subclass or feat grants rather than automatically retained as mastery. Framework support alone is not authorization; do not silently grant or remove a tactical option. Keep equipment-dependent extensions when they provide a distinct benefit. Preserve prior approved procedures; individual audit dispositions are owner-approved as reconciliation decisions, including their explicitly conditional candidates and unresolved dependencies; approval does not authorize unfinished procedures or new Reaction triggers.",
+        "reconciliationAudit": {
+          "status": "owner-approved dispositions; individual mechanical definitions and unlocks pending",
+          "reference": "docs/rewrite/weapon-mastery-trait-reconciliation-20261204.md",
+          "boundary": "Remove redundant standalone generic reactive mastery candidates, retain existing shared operations and approved ordinary permissions, and defer unapproved generic trigger grants to ordinary combat/class/feat authoring. Retained equipment-specific candidates require final procedure and unlock authoring."
+        }
+      },
+      "classIdentity": "Keep equipment-dependent mastery extensive; reserve class-defining and broadly applicable non-equipment abilities for classes, subclasses, feats or explicit ordinary combat rules. Nick remains a Rogue feature candidate rather than an approved universal or mastery grant.",
+      "migration": "Replace existing two-bit proficiency/mastery entitlement projection with numerical training contract in a versioned migration; do not reinterpret legacy bit values. Preserve valid source entitlements and unresolved states; exact migration and grant resolution policy to be designed/tested.",
+      "taxonomyExpansion": {
+        "status": "owner-approved expansion direction and hierarchical nonexclusive classifications; exact final weapon catalog, membership reconciliation, source mappings and statistics pending",
+        "reference": "docs/rewrite/weapon-taxonomy-expansion-20261204.md",
+        "firearms": {
+          "parent": "Firearms",
+          "subgroups": {
+            "Black Powder Firearms": [
+              "Flintlock Pistol",
+              "Musket"
+            ],
+            "Modern Firearms": [
+              "Revolver",
+              "Semiautomatic Pistol",
+              "Hunting Rifle",
+              "Automatic Rifle",
+              "Shotgun"
+            ],
+            "Energy Weapons": [
+              "Laser Pistol",
+              "Laser Rifle",
+              "Antimatter Rifle"
+            ]
+          },
+          "scope": "Subgroups use existing equipment group membership and transitive parent groups. Broad grants intentionally cover descendants; use narrower groups for technology-restricted class or setting grants. Additional cross-cutting groups such as Handguns or Rifles are optional future authoring, not separate training tracks. Firearms is a child of Projectile Weapons; all three firearm subgroups inherit that membership.",
+          "boundary": "Energy Weapons are a proposed game taxonomy grouping, not a claim that real energy weapons are conventional firearms. No technological weapon statistics or mastery unlocks approved by group placement.",
+          "parentGroup": "Projectile Weapons"
+        },
+        "hierarchy": {
+          "status": "owner-approved design; exact individual memberships and conditional groups pending",
+          "model": "Use existing groupIds and parentGroupIds as a directed acyclic graph; equipment types may belong directly to multiple groups, and groups may have multiple parents. Resolve transitive membership, deduplicating each grant per equipment type. No mechanically primary or secondary family, separate tags, or tracked group levels.",
+          "parentGroups": {
+            "Blades": [
+              "Swords",
+              "Daggers"
+            ],
+            "Impact Weapons": [
+              "Clubs",
+              "Hammers",
+              "Maces",
+              "Saps"
+            ],
+            "Hafted Weapons": [
+              "Axes",
+              "Hammers",
+              "Picks",
+              "Maces"
+            ],
+            "Polearms": [
+              "Bladed Polearms"
+            ],
+            "Flexible Weapons": [
+              "Flails",
+              "Whips"
+            ],
+            "Thrown Weapons": [
+              "Darts",
+              "Thrown Blades",
+              "Thrown Impact Weapons"
+            ],
+            "Projectile Weapons": [
+              "Bows",
+              "Crossbows",
+              "Blowguns",
+              "Slings",
+              "Firearms"
+            ],
+            "Firearms": [
+              "Black Powder Firearms",
+              "Modern Firearms",
+              "Energy Weapons"
+            ]
+          },
+          "conditionalGroups": "Pole Hammers and Pole Picks may be introduced if useful; individual qualifying spear, hammer and pick types may belong directly to Polearms. Do not classify the entire Spears family as Polearms. Ranged Weapons is a proposed broader group spanning Projectile Weapons and Thrown Weapons; reconcile against existing ranged-weapon category and melee weapons with thrown profiles before assigning training grants.",
+          "boundary": "Physical properties (Heavy, Reach, Two-Handed, Finesse) are distinct from equipment classifications. Broad training grants include all descendants intentionally. Existing proficiency grants must not be silently broadened during migration. Exact group identifiers and type memberships require reconciliation."
+        }
+      }
+    }
+  },
+  "researchReferences": [
+    {
+      "title": "D&D 3.5e Special Attacks",
+      "url": "https://www.d20srd.org/srd/combat/specialAttacks.htm"
+    },
+    {
+      "title": "Pathfinder 1e Combat Maneuvers",
+      "url": "https://legacy.aonprd.com/coreRulebook/combat.html"
+    },
+    {
+      "title": "D&D 2024 Weapon Mastery",
+      "url": "https://www.dndbeyond.com/sources/dnd/br-2024/equipment"
+    },
+    {
+      "title": "Bombuku’s Notebook of Knowhow",
+      "publisher": "Loot Tavern Publishing",
+      "edition": "1st edition, April 2025",
+      "pages": "11–43",
+      "notes": "Twelve property-based technique trees and eleven distinct Superior Strikes; comparative research only."
+    }
+  ],
+  "pendingDecisions": [
+    "Finalize expanded weapon taxonomy and nonexclusive group memberships, compatibility mappings, canonical reusable trait definitions and per-equipment-type mastery unlock profiles using the owner-approved hierarchy and redundancy audit; resolve conditional trait candidates and dependencies before assigning unlocks.",
+    "Class/feat advancement grant schedules, broad versus narrow grant balance, exact grant composition and migration edge cases.",
+    "Parry, Block, Interpose, Riposte, Protection, Interception, weapon handling, individual Dirty Trick/Cleave and mastery procedures, martial DC/Superior Strike resources and object damage dependency remain pending to the extent not already approved.",
+    "Stacking and trigger arbitration, resource limits, balance and source conversion.",
+    "Authoritative runtime execution and consumer integration."
+  ],
+  "implementationBoundary": "Approved design records only. Equipment training level and reusable per-type mastery traits supersede separate mastery entitlement/selection and property-tree progression as target architecture. No new executable or selectable traits, runtime changes, migration or class advancement schedule. Preserve previously approved ordinary and specialized procedures; proposals do not become approved merely by being catalog candidates.",
+  "approvedProcedures": {
+    "grapple": {
+      "ruleId": "rule.grapple-procedure",
+      "status": "approved ordinary procedure; runtime and edge cases pending"
+    },
+    "trip": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Target within applicable melee reach and no more than one size category larger unless specifically authorized.",
+      "contact": "Melee Touch Attack; on miss, attempt fails.",
+      "resolution": {
+        "attacker": "d20 + Strength modifier + relative size modifier + other applicable modifiers",
+        "defender": "d20 + higher of Strength or Dexterity modifier + relative size modifier + other applicable modifiers",
+        "relativeSize": "Larger participant receives +4 per size category of difference; equal sizes receive zero.",
+        "bab": "No automatic BAB or proficiency modifier on opposed check; initial touch attack accounts for combat accuracy."
+      },
+      "outcome": "Apply existing Prone condition on successful opposed check; no inherent damage.",
+      "pending": "Explicit opposed-check tie rule, individual physical prerequisites, counter-trip or specific exceptions, and integration."
+    },
+    "displacement": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "sharedResolution": {
+        "participants": "Each rolls d20 + Strength modifier + applicable relative size modifier + other applicable modifiers.",
+        "relativeSize": "Larger participant receives +4 per category of difference; equal sizes receive zero.",
+        "bab": "No automatic BAB or proficiency modifier.",
+        "contact": "No preceding Touch Attack; resolve the physical contest directly.",
+        "success": "Attacker exceeds defender's result; ties preserve existing state."
+      },
+      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove, Bull Rush or Drag. Reposition shares this whole-body-control limit provisionally; explicit confirmation remains pending.",
+      "procedures": {
+        "shove": {
+          "cost": "Replace one eligible attack.",
+          "outcome": "Displace target 5 feet away from attacker; attacker may follow using ordinary movement."
+        },
+        "bullRush": {
+          "cost": "Action and applicable movement.",
+          "requirement": "Move toward target and have sufficient remaining movement to follow.",
+          "outcome": "Drive target backward and follow; 5 feet plus 5 feet for every full 5 points of margin of success; limited by available movement, terrain and obstructions."
+        },
+        "drag": {
+          "cost": "Action and applicable movement.",
+          "outcome": "Pull target while moving with it; 5 feet plus 5 feet per full 5 points of margin of success; limited by movement and obstructions. No established or resulting Grapple required. Existing grapple movement remains independently available."
+        },
+        "reposition": {
+          "cost": "Replace one eligible attack.",
+          "outcome": "Move target 5 feet to a nearby legal position, including lateral movement; attacker movement optional. Does not establish or maintain a Grapple by itself."
+        }
+      },
+      "pending": "Exact contact, path, follow movement cost and physical clearance details; explicit confirmation of Reposition size limit; runtime integration."
+    },
+    "passage": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "overrun": {
+        "cost": "Action and applicable movement.",
+        "resolution": {
+          "participants": "Each rolls d20 + Strength modifier + applicable relative size modifier + other applicable modifiers.",
+          "relativeSize": "Larger participant receives +4 per category of difference; equal sizes receive zero.",
+          "bab": "No automatic BAB or proficiency modifier.",
+          "contact": "No preceding Touch Attack; resolve the physical contest directly.",
+          "success": "Attacker exceeds defender's result; ties preserve existing state."
+        },
+        "outcome": "On success, pass through otherwise prohibited occupied space where physically possible. On failure, movement stops before entering that space. No universal size restriction or inherent damage."
+      },
+      "tumble": {
+        "cost": "Applicable movement.",
+        "resolution": "Dexterity-based Tumble skill check against DC 10 + defender's Reflex saving throw modifier. No relative size modifier. Success on meeting or exceeding DC.",
+        "eligibility": "Physical clearance.",
+        "outcome": "On success, pass through otherwise prohibited occupied space. On failure, movement stops before entering that space. No inherent damage."
+      },
+      "boundary": "Neither automatically prevents ordinary opportunity attacks or specifically granted movement reactions. Ordinary occupancy and movement rules remain in effect."
+    },
+    "disarm": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Accessible held item within reach; no universal creature size restriction. Natural weapons and integrated construct components are not ordinarily eligible. Secured items require overcoming the securing mechanism.",
+      "resolution": "Opposed attack rolls using applicable attack modifiers, including ability and weapon proficiency treatment under native attack rules. Defender has Advantage for two-handed grip and Disadvantage for loosely held item; applicable specific capabilities may modify resolution.",
+      "success": "Target releases item; armed attacker causes item to drop, unarmed attacker may take possession if physically capable.",
+      "failure": "Target retains item.",
+      "damage": "None.",
+      "pending": "Exact defense attack profile for nonweapon items, tie rule, critical handling, item landing and secured-item procedures."
+    },
+    "sunder": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Accessible equipment within applicable reach; no universal creature size restriction.",
+      "resolution": "Attack against the selected item; on hit apply damage to item using shared object damage system, not creature HP.",
+      "dependency": "Object AC, HP, durability, material hardness and resistance, damage/broken/destroyed states, repair; complete resolution pending equipment/object system."
+    },
+    "feint": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Opponent capable of perceiving and reacting to deception.",
+      "resolution": "Attacker Deception opposed by defender Insight. No relative size modifier.",
+      "success": "Suppress applicable positive Dexterity and dodge AC contributions against attacker's next melee attack, not full Flat-Footed condition.",
+      "duration": "Until that attack is attempted or end of attacker's next turn, whichever comes first.",
+      "failure": "No effect.",
+      "pending": "Explicit tie and repeated-feint stacking rules."
+    },
+    "dirtyTrick": {
+      "status": "owner-approved family architecture; individual procedures pending",
+      "rule": "No universal selectable condition maneuver. Define each capability's prerequisites, cost, resistance, duration and removal; reuse existing conditions.",
+      "candidates": {
+        "distract": "Impair attention or defensive reactions.",
+        "obscureVision": "Dazzled or Blinded depending on method.",
+        "entangle": "Impair movement using suitable equipment.",
+        "hamper": "Temporarily interfere with movement.",
+        "disrupt": "Interfere with ongoing activity via an applicable trigger."
+      }
+    },
+    "charge": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Full-Turn Action.",
+      "movement": "Move directly toward target at least 10 feet, up to twice applicable Speed; direct unobstructed path. No difficult terrain unless explicitly permitted. No movement after attack.",
+      "attack": "One melee attack after approach, +2 to attack roll. Additional attacks only when expressly authorized.",
+      "defensivePenalty": "-2 AC until start of actor's next turn.",
+      "extensions": "Pounce, mounted charge and specialized capabilities may extend as authored.",
+      "boundary": "Movement expressly permitted as exception to Full-Turn Action; no ordinary Extra Attack capacity."
+    },
+    "cleave": {
+      "status": "owner-approved family and access design; full specialized procedures pending",
+      "access": "Not universal; applicable weapon mastery, learned technique, feat or class feature.",
+      "variants": {
+        "cleave": {
+          "trigger": "Qualifying melee hit.",
+          "outcome": "Additional individual attack against nearby target.",
+          "access": "Weapon mastery or learned technique."
+        },
+        "finishingCleave": {
+          "trigger": "Reduce a creature to 0 HP with qualifying melee attack.",
+          "outcome": "Additional individual attack against nearby target.",
+          "access": "Learned technique or feat."
+        },
+        "greatCleave": {
+          "trigger": "Qualifying finishing attack.",
+          "outcome": "Further Cleave attacks under specifically defined restrictions.",
+          "access": "Learned technique or feat."
+        },
+        "sweepingStrike": {
+          "trigger": "Qualifying melee hit.",
+          "outcome": "Transfer defined portion of existing attack damage to nearby target.",
+          "access": "Weapon mastery or learned technique."
+        }
+      },
+      "boundary": "Additional individual attacks are not Attack Actions; no automatic Extra Attack. Names provisional; frequency, targeting, damage and chaining details remain pending."
+    },
+    "whirlwindAttack": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Learned martial technique.",
+      "cost": "Full-Turn Action.",
+      "targets": "Selected eligible creatures within applicable weapon melee reach.",
+      "resolution": "Separate ordinary weapon attack and damage against each selected creature; at most one attack per target.",
+      "boundary": "No automatic Extra Attack, no fixed total attack count beyond eligible targets. Exceptional reach, additional attack triggers and damage riders require playtesting."
+    },
+    "coupDeGrace": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Full-Turn Action.",
+      "eligibility": "Helpless target, suitable attack and physical access.",
+      "resolution": "Automatic hit and critical hit using native critical damage rules. Target makes Fortitude save at DC 10 + damage dealt.",
+      "failure": "Reduce target to 0 HP; ordinary death/dying and explicit survival mechanics remain applicable. Not automatic death.",
+      "pending": "Playtest DC scaling, interaction with optional natural-roll escalation, exact attack eligibility and immunity cases."
+    },
+    "throw": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "cost": "Replace one eligible attack.",
+      "eligibility": "Existing grapple established by actor.",
+      "resolution": "Opposed grapple check.",
+      "success": "Displace target up to 5 feet, apply Prone and end selected hold.",
+      "failure": "Existing hold remains.",
+      "damage": "None inherently; ordinary fall and environmental hazards apply."
+    },
+    "defensiveFighting": {
+      "status": "owner-approved initial playtest procedure; runtime pending",
+      "access": "Ordinary capability.",
+      "rule": "One defensive posture with two mutually exclusive activation options; consolidates historical Fighting Defensively, Total Defense, and ordinary 5e Dodge Action. Do not stack modes.",
+      "duration": "Until start of actor's next turn.",
+      "modes": {
+        "partialDefense": {
+          "cost": "Modify Attack Action, declare before its first attack.",
+          "attackPenalty": -4,
+          "dodgeACBonus": 2,
+          "scope": "Attack penalty applies to attacks during the posture, including offensive Reactions.",
+          "savingThrows": "Unchanged."
+        },
+        "totalDefense": {
+          "cost": "Action.",
+          "attackRestriction": "No attacks during duration, including attacks granted by additional Actions or Reactions.",
+          "dodgeACBonus": 4,
+          "savingThrows": "Advantage on Dexterity and Reflex saving throws."
+        }
+      },
+      "shared": "Movement and eligible nonoffensive Reactions remain available. Dodge AC contributions are lost when applicable Dexterity defenses are denied. Other restrictions and resource policies still apply.",
+      "extensions": "Specific features such as Combat Expertise may modify the tradeoff; no unrestricted conversion of attack bonus to AC.",
+      "pending": "Runtime authorization, activation overlap/earlier attacks and exceptional feature interactions; balance testing."
+    }
+  }
+}

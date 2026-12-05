@@ -259,7 +259,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                     var choice = Select(new(path, "benefit-option", 1, optionIds));
                     if (choice is not { Count: 1 })
                     {
-                        if (options.Any(option => option.TryGetProperty("equipmentProficiencyGrants", out _)))
+                        if (options.Any(option => option.TryGetProperty("equipmentTrainingGrants", out _)))
                             equipmentPathsComplete = false;
                         var submitted = proposal.Selections?.GetValueOrDefault(path) ?? [];
                         foreach (var possible in options)
@@ -270,7 +270,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                     var optionId = choice[0];
                     var option = options.Single(x => Text(x, "id") == optionId);
                     selectedPaths.Add(new(source.SourceId, source.OccurrenceId, benefitId!, optionId));
-                    if (option.TryGetProperty("equipmentProficiencyGrants", out _))
+                    if (option.TryGetProperty("equipmentTrainingGrants", out _))
                         branches.Add(new(benefitId!, optionId));
                     var children = Array(option, "benefits");
                     for (var i = 0; i < children.Length; i++)
@@ -282,7 +282,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 }
                 else Benefit(source, benefitId!, null, path, benefit);
             }
-            if (entity.Definition.TryGetProperty("equipmentProficiencyGrants", out _) || branches.Count != 0)
+            if (entity.Definition.TryGetProperty("equipmentTrainingGrants", out _) || branches.Count != 0)
             {
                 equipmentSources.Add(new(entity.Id, source.OccurrenceId));
                 activeEquipment.Add(source.OccurrenceId, branches);
@@ -337,7 +337,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             else pendingDuplicateSkills.Add(index);
         }
         // The approved specific-tool replacement is an Origin selection,
-        // not a change to binary equipment coverage. Ask the common resolver
+        // not a change to numerical equipment training. Ask the common resolver
         // which canonical individual tool types are not already covered.
         // Broad/narrow weapon overlap never produces a replacement.
         if (equipment.Status == "resolved")
@@ -349,13 +349,14 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 equipmentResolver.Covers(equipment, entity.Id).Proficient == false)
                 .Select(entity => entity.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var qualification in equipment.Qualifications.Where(q =>
-                q.EquipmentCategory == "tool" && q.Provenance.Count > 1 &&
+                q.EquipmentCategory == "tool" && q.Provenance.Count(p => p.IsOrdinaryProficiency) > 1 &&
                 catalog.TryGetById(q.QualificationId, out var type) && type?.Category == "equipment-type"))
             {
-                var provenance = qualification.Provenance
+                var provenance = qualification.Provenance.Where(p => p.IsOrdinaryProficiency)
                     .OrderBy(item => item.SourceId, StringComparer.Ordinal)
                     .ThenBy(item => item.GrantId, StringComparer.Ordinal).ToArray();
-                var retained = new List<NativeEquipmentQualificationProvenance> { provenance[0] };
+                var retained = qualification.Provenance.Where(p => !p.IsOrdinaryProficiency).ToList();
+                retained.Add(provenance[0]);
                 foreach (var extra in provenance.Skip(1))
                 {
                     var key = extra.SourceId + "/equipment/" + extra.GrantId +
@@ -627,7 +628,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                         "Vehicle operator training remains separate from equipment proficiency.");
                 }
                 // Other equipment training is interpreted exactly once from
-                // its root or selected nested equipmentProficiencyGrants.
+                // its root or selected nested equipmentTrainingGrants.
                 return;
             }
             if (Text(benefit, "skill") is string scopedSkill && benefit.TryGetProperty("scope", out _))

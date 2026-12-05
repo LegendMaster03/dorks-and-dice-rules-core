@@ -107,7 +107,7 @@
     "Native grant execution of vehicle categories, equipment identity, and duplicate training remain part of later integration and corpus-wide review.",
     "Navigator's Tools proficiency replaces the retired Navigation rank grant; Water Vehicles remains separate."
   ],
-  "equipmentProficiencyGrants": {
+  "equipmentTrainingGrants": {
     "fixed": [
       {
         "id": "sailor-navigation",

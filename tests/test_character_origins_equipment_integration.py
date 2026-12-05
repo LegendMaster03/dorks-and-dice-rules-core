@@ -88,7 +88,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         known = {**self.equipment_types, **self.equipment_groups}
         for record in (*self.backgrounds.values(), *self.upbringings.values()):
             for node in visit(record):
-                grant = node.get("equipmentProficiencyGrants")
+                grant = node.get("equipmentTrainingGrants")
                 if not grant:
                     continue
                 with self.subTest(origin=record["id"], node=node.get("id")):
@@ -124,7 +124,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
 
     def test_fixed_criminal_thieves_tools_and_type_specific_gaming_choice(self):
         criminal = self.backgrounds["background.criminal"]
-        grant = criminal["equipmentProficiencyGrants"]
+        grant = criminal["equipmentTrainingGrants"]
         self.assertEqual(
             [{"id": "criminal-thieves-tools", "targetId": "equipment.tool.thieves-tools"}],
             grant["fixed"])
@@ -155,7 +155,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
                 record = self.backgrounds[source_id]
                 self.assertEqual("qualification-training",
                                  benefit(record, grant_id)["grantType"])
-                choices = [x for x in record["equipmentProficiencyGrants"]["choices"]
+                choices = [x for x in record["equipmentTrainingGrants"]["choices"]
                            if x["id"] == grant_id]
                 self.assertEqual(1, len(choices))
                 choice = choices[0]
@@ -183,12 +183,12 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
                 self.assertEqual("benefit-choice", outer["grantType"])
                 self.assertEqual(1, outer["choiceCount"])
                 self.assertEqual(number, len(outer["options"]))
-                self.assertNotIn("equipmentProficiencyGrants", record,
+                self.assertNotIn("equipmentTrainingGrants", record,
                                  "Mixed options can not grant equipment unconditionally")
                 matching = [x for x in outer["options"]
-                            if "equipmentProficiencyGrants" in x]
+                            if "equipmentTrainingGrants" in x]
                 self.assertEqual([equipment_option], [x["id"] for x in matching])
-                nested = matching[0]["equipmentProficiencyGrants"]
+                nested = matching[0]["equipmentTrainingGrants"]
                 if target_id.startswith("equipment.group."):
                     self.assertEqual(1, len(nested["choices"]))
                     self.assertEqual([target_id], nested["choices"][0]["fromGroupIds"])
@@ -222,7 +222,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         self.assertEqual("equipment.tool.navigators-tools", nav["equipmentTypeId"])
         self.assertNotIn("competencyTraining", nav)
         self.assertEqual([{"id": "guild-merchant-navigator-tools", "targetId": "equipment.tool.navigators-tools"}],
-                         options["navigator-tools"]["equipmentProficiencyGrants"]["fixed"])
+                         options["navigator-tools"]["equipmentTrainingGrants"]["fixed"])
         self.assertNotIn("extraLanguages", nav)
 
         language = self.assert_single(
@@ -233,8 +233,8 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         self.assertNotIn("competency", language)
         self.assertNotIn("competencyTraining", language)
 
-        self.assertNotIn("equipmentProficiencyGrants", options["additional-trade-language"])
-        self.assertNotIn("equipmentProficiencyGrants", merchant)
+        self.assertNotIn("equipmentTrainingGrants", options["additional-trade-language"])
+        self.assertNotIn("equipmentTrainingGrants", merchant)
         self.assertNotIn("weaponMasteryGrants", merchant)
 
     def test_ordinary_competencies_do_not_imply_separate_tool_grants(self):
@@ -247,7 +247,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
                 trained = benefit(record, trained_id)
                 self.assertEqual("competency-training", trained["grantType"])
                 self.assertIn(trained["competency"], self.competencies)
-                self.assertNotIn("equipmentProficiencyGrants", record)
+                self.assertNotIn("equipmentTrainingGrants", record)
 
     def test_elf_cultural_weapon_training_uses_canonical_base_types(self):
         """Inherited Elf upbringing grants apply by weapon type, not family.
@@ -264,7 +264,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         for name, benefit_id, weapon_names in cases:
             with self.subTest(upbringing=name):
                 origin = load("upbringings/" + name + ".json")
-                grant = origin["equipmentProficiencyGrants"]
+                grant = origin["equipmentTrainingGrants"]
                 self.assertNotIn("choices", grant)
                 self.assertEqual(
                     {"equipment.weapon." + x for x in weapon_names},
@@ -323,7 +323,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
                          disguise["ordinaryItemOptions"])
         self.assertEqual({"mundane": True}, disguise["itemRequirements"])
         self.assertNotIn("equipmentTypeChoiceId", disguise)
-        self.assertNotIn("equipmentProficiencyGrants", options["disguise-kit"])
+        self.assertNotIn("equipmentTrainingGrants", options["disguise-kit"])
         disguise_training = self.assert_single(options["disguise-kit"]["benefits"])
         self.assertEqual("competency.disguise", disguise_training["competency"])
         self.assertEqual({"ranks": 1, "proficient": False},
@@ -332,7 +332,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         instrument = next(x for x in branches
                           if x["whenOptionId"] == "musical-instrument")
         grant = self.assert_single(options["musical-instrument"][
-            "equipmentProficiencyGrants"]["choices"])
+            "equipmentTrainingGrants"]["choices"])
         self.assertEqual("entertainer-musical-instrument", grant["id"])
         self.assertEqual(grant["id"], instrument["equipmentTypeChoiceId"])
         training = self.assert_single(options["musical-instrument"]["benefits"])
@@ -345,7 +345,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         self.assertEqual({"sameBaseEquipmentTypeAsChoice": True,
                           "mundane": True}, instrument["itemRequirements"])
         self.assertNotIn("ordinaryItemOptions", instrument)
-        self.assertNotIn("equipmentProficiencyGrants", entertainer)
+        self.assertNotIn("equipmentTrainingGrants", entertainer)
         self.assertNotIn("weaponMasteryGrants", entertainer)
         self.assertNotIn("itemId", item)
 
@@ -371,7 +371,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
                 self.assertNotIn("equipmentTypeId", training)
                 self.assertNotIn("competencyTraining", training)
                 self.assertNotIn("weaponMasteryGrants", origin)
-                equipment = origin.get("equipmentProficiencyGrants", {})
+                equipment = origin.get("equipmentTrainingGrants", {})
                 for group in equipment.get("fixed", []):
                     self.assertNotIn("vehicle", group["targetId"])
                 for choice in equipment.get("choices", []):
@@ -389,7 +389,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         self.assertEqual("qualification-training", arena["grantType"])
         self.assertEqual("weapon", arena["qualificationCategory"])
         self.assertEqual(1, arena["choiceCount"])
-        grant = gladiator["equipmentProficiencyGrants"]
+        grant = gladiator["equipmentTrainingGrants"]
         self.assertNotIn("fixed", grant)
         choice = self.assert_single(grant["choices"])
         self.assertEqual("arena-weapon", choice["id"])

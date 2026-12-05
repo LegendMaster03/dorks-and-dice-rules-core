@@ -1,0 +1,613 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+// One actual ordinary projectile release, committed before hit settlement.
+// Its receipt is retained by the existing event/inventory owner. Neither
+// a missed attack nor a later rejected consequence repeats expenditure.
+internal sealed record NativeProjectileTechniqueEvidence(NativeEquipmentTechniqueCommitmentPlan Commitment,
+    NativeEquipmentTechniqueChild Child, IReadOnlyList<string> SettledChildEventIds,
+    IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses);
+
+// A second target's delivery receipt identifies the already-expended
+// projectile, never an additional ammunition debit.
+internal sealed record NativeProjectileSharedDelivery(string PriorAttackEventId,
+    Guid PhysicalOperationId, Guid ContinuationOperationId);
+internal sealed record NativeProjectileContinuationRequest(NativeProjectileTechniqueEvidence Technique,
+    NativeProjectileReleaseReceipt PriorRelease, NativeProjectileHitPlan PriorOutcome,
+    decimal DistanceFeet, Guid ContinuationOperationId, long ExpectedActivityRevision,
+    NativeCombatEventCommand Checkpoint);
+
+internal sealed record NativeProjectileReleaseRequest(string TargetId,
+    NativeStandardEquipmentAttackRequest Source, NativeEquipmentAmmunitionContext Ammunition,
+    NativeCombatActivityCommand Commitment, NativeCombatEventCommand Checkpoint,
+    NativeGrappleEquipmentUse Occupation, bool UseSpeedLoader = false, bool UseSteadyLoader = false,
+    NativeProjectileTechniqueEvidence? Technique = null);
+// The inventory owner releases exactly one physical weapon occurrence,
+// splitting a stack if necessary. No landing, destruction or recovery rule
+// is inferred. The owner commits this handoff with the paid attack.
+internal sealed record NativeThrownWeaponRelease(Guid OperationId, string HoldingId,
+    long ExpectedHoldingRevision, string ReleasedOccurrenceId);
+internal sealed record NativeThrownReleaseRequest(string TargetId,
+    NativeStandardEquipmentAttackRequest Source, NativeCombatActivityCommand Commitment,
+    NativeCombatEventCommand Checkpoint, NativeGrappleEquipmentUse Occupation,
+    NativeThrownWeaponRelease Weapon, NativeEntanglingEligibility? Entangling = null,
+    NativeProjectileTechniqueEvidence? Technique = null);
+
+// Anatomy and scoped exceptions are independently verified by the owner.
+// Size uses the canonical signed index, not a fixed set of named categories.
+internal sealed record NativeEntanglingEligibility(string TargetSizeId, bool SuitableAnatomy,
+    bool VerifiedSizeException = false);
+internal sealed record NativeEntanglingRelease(int WielderSizeIndex, NativeEntanglingEligibility Eligibility);
+internal sealed record NativeEntanglingBinding(string EncounterId, string AttackEventId, string WielderId,
+    string TargetId, string ReleasedOccurrenceId, Guid ReleaseOperationId, int EscapeDc);
+internal sealed record NativeEntanglingOutcomeRequest(NativeProjectileReleaseReceipt Release,
+    long ExpectedActivityRevision, long ExpectedConditionRevision, NativeVerifiedCombatAttackRequest Attack,
+    NativeCombatEventCommand Resolution, string? ConditionEventId = null);
+internal sealed record NativeEntanglingOutcomePlan(string Status, NativeCombatEventState? Events = null,
+    NativeVerifiedCombatAttackResult? Attack = null, NativeConditionOccurrencePlan? Conditions = null,
+    NativeEntanglingBinding? Binding = null, Guid? ConsumedReleaseOperationId = null, string? Reason = null);
+
+internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string ActorId,
+    string AttackEventId, string SourceId, string TargetId, string ReleaseEvidenceId,
+    string ReleaseCommandId, string ProfileId, string Defense, string? DamageType,
+    NativeEquipmentAmmunitionCandidate? Ammunition, decimal? NormalRangeFeet = null,
+    NativeEquipmentTechniqueChild? Child = null, NativeProjectileSharedDelivery? SharedDelivery = null,
+    NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null);
+internal sealed record NativeProjectileReleasePlan(string Status,
+    NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
+    NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
+internal sealed record NativeProjectileHitRequest(NativeProjectileReleaseReceipt Release,
+    long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest Attack,
+    NativeCombatEventCommand Resolution, NativeCombatHealthSettlementRequest? Damage = null,
+    NativeTechniqueAbilityDamage? AbilityDamage = null);
+internal sealed record NativeProjectileHitPlan(string Status,
+    NativeCombatEventState? Events = null, NativeVerifiedCombatAttackResult? Attack = null,
+    NativeCombatHealthSettlementPlan? Damage = null, Guid? ConsumedReleaseOperationId = null,
+    string? Reason = null, NativeEquipmentTechniqueChild? ConsumedChild = null);
+
+internal interface INativeEquipmentProjectileAuthority : INativeGrappleEquipmentAuthority,
+    INativeCombatHealthSettlementAuthority, INativeCombatEventAuthority
+{
+    // Verify exact actual loaded state/supply and grip, complete current
+    // occupation facts, logical refresh, ordinary attack entitlement,
+    // selected source and target, range, cover and physical release
+    // prerequisites; no observed hit/roll yet. Commit ammunition, activity,
+    // event and unique release receipt atomically at the owning checkpoint.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples,
+        NativeProjectileReleaseRequest request, NativeEquipmentAmmunitionCandidate ammunition);
+
+    // Verify the actual committed first release and terminal child receipt,
+    // exact remaining delivery geometry (including no intervening barrier),
+    // complete technique history, actual projectile continuity and unique
+    // second-target receipt. No additional item, hand or ammunition debit.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeProjectileContinuationRequest request);
+
+    // Verify the actual committed, still-unconsumed release receipt (not a
+    // staged candidate), current target/roll and source snapshot at release,
+    // complete ranged modifiers, damage composition and dependent effects.
+    // The projectile has already left the source; do not require the item
+    // still be held or consume ammunition/payment again. Commit the terminal
+    // result and receipt consumption exactly once.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeHealthState health, NativeMagicLifecycleSnapshot magic,
+        NativeProjectileHitRequest request);
+}
+
+internal interface INativeEquipmentThrownAuthority : INativeEquipmentProjectileAuthority
+{
+    // Verify the exact item, grip, target, geometry, physical release and
+    // one available unit, including any necessary stack split and custody
+    // transition. Commit the handoff, applicable slot or exact already-paid
+    // child, event and receipt atomically.
+    // Outcome authority must verify the actual release, not current grip.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeThrownReleaseRequest request);
+}
+
+internal interface INativeEntanglingOutcomeAuthority : INativeCombatAttackAuthority,
+    INativeCombatEventAuthority, INativeConditionOccurrenceAuthority
+{
+    // Verify the actual unconsumed release, source and original training,
+    // current target/anatomy/geometry and size exception, dice and applicable
+    // modifiers, condition immunity and exact released equipment occurrence.
+    // Commit event, condition, custody binding and consumed receipt together.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeConditionOccurrenceSnapshot conditions,
+        NativeEntanglingOutcomeRequest request);
+}
+
+public sealed partial class NativeEquipmentQualifications
+{
+    private static bool EntanglingSizeEligible(int wielder, NativeEntanglingEligibility eligibility) =>
+        eligibility.SuitableAnatomy && NativeCombatSize.Index(eligibility.TargetSizeId) is int target &&
+        (eligibility.VerifiedSizeException || (long)target - wielder <= 1);
+
+    internal NativeEntanglingOutcomePlan PlanEntanglingOutcome(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeConditionOccurrenceSnapshot conditions,
+        NativeEntanglingOutcomeRequest request, INativeEntanglingOutcomeAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(conditions);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeEntanglingOutcomePlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (!NativeCombatActivityResolution.Valid(actor) || actor.EncounterId != events.EncounterId ||
+            conditions.ScopeId != actor.EncounterId || conditions.Roots is null ||
+            r.Release is not { Entangling: { } control, ThrownWeapon: { } weapon } release ||
+            release.Ammunition is not null || release.SharedDelivery is not null || release.Child is not null ||
+            release.DamageType is not null || release.Defense != "touch" || release.ProfileId != "entangle" ||
+            release.EncounterId != actor.EncounterId || release.ActorId != actor.ActorId ||
+            !ValidId(release.AttackEventId) || !ValidId(release.SourceId) || !ValidId(release.TargetId) ||
+            release.TargetId == actor.ActorId || !ValidId(release.ReleaseCommandId) ||
+            !ValidId(release.ReleaseEvidenceId) || weapon.OperationId == Guid.Empty ||
+            !ValidId(weapon.HoldingId) || weapon.ExpectedHoldingRevision < 0 || !ValidId(weapon.ReleasedOccurrenceId) ||
+            control.Eligibility is null || !EntanglingSizeEligible(control.WielderSizeIndex, control.Eligibility) ||
+            r.Attack is not { } attack || attack.EncounterId != actor.EncounterId ||
+            attack.EventId != release.AttackEventId || attack.AttackerId != actor.ActorId ||
+            attack.DefenderId != release.TargetId || attack.SourceId != release.SourceId ||
+            attack.AttackKind != "ranged" || attack.DefenseProfile != NativeDefenseProfile.Touch ||
+            attack.Training is not { Kind: NativeCombatAttackSourceKind.Weapon } || attack.OffensiveGrant is not null ||
+            NativeCombatSize.Index(attack.AttackerSizeId) != control.WielderSizeIndex ||
+            NativeCombatSize.Index(attack.DefenderSizeId) != NativeCombatSize.Index(control.Eligibility.TargetSizeId) ||
+            r.Resolution is not { Operation: NativeCombatEventOperation.Resolve, Outcome: NativeCombatEventOutcome.Completed } checkpoint ||
+            checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != release.AttackEventId ||
+            !ValidId(checkpoint.CommandId))
+            return Fail("invalid-input", "Exact committed nondamaging Touch attack and applicable control evidence required.");
+        if (actor.Revision != r.ExpectedActivityRevision || events.Revision != checkpoint.ExpectedRevision ||
+            conditions.Revision != r.ExpectedConditionRevision)
+            return Fail("stale-revision", "Activity, event or condition state changed.");
+        if (conditions.RulesetId != catalog.RulesetId || conditions.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native condition catalog required.");
+        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } frame ||
+            frame.Opening.ActivityId != release.AttackEventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != release.SourceId || frame.Opening.Kind != NativeCombatEventKind.Activity)
+            return Fail("invalid-timing", "Only the exact released unresolved control attack can settle.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (new[] { release.AttackEventId, release.ReleaseCommandId, release.ReleaseEvidenceId,
+            checkpoint.CommandId }.Any(x => !ids.Add(x)) ||
+            r.ConditionEventId is not null && (!ValidId(r.ConditionEventId) || !ids.Add(r.ConditionEventId)))
+            return Fail("invalid-input", "Distinct release, outcome and condition receipts required.");
+        if (!authority.Authorizes(catalog, actor, events, conditions, r))
+            return Fail("unauthorized", "Actual committed control release and consequences not verified.");
+        var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
+        if (rolled.Status != "resolved" || rolled.Attack?.Hit is not bool hit)
+            return Fail(rolled.Status, rolled.Reason ?? "Control attack unresolved; exceptional critical behavior is not inferred.");
+        if (hit != (r.ConditionEventId is not null))
+            return Fail("invalid-input", "Only a successful control hit applies an exact condition occurrence.");
+        NativeConditionOccurrencePlan? received = null;
+        NativeEntanglingBinding? binding = null;
+        if (hit)
+        {
+            if (rolled.Training?.ProficiencyModifier is not int pm || pm < 0 || pm > int.MaxValue - 10)
+                return Fail("invalid-input", "Original verified proficiency modifier required.");
+            received = NativeConditionOccurrenceResolution.Plan(catalog, conditions,
+                new(r.ConditionEventId!, conditions.ScopeId, conditions.Revision,
+                    [new NativeConditionOccurrenceChange(new(release.TargetId, "condition.entangled", release.AttackEventId), true)]),
+                authority);
+            if (received.Status != "resolved" || received.Snapshot is null)
+                return Fail(received.Status, received.Reason ?? "Entangled receiving rejected.");
+            binding = new(actor.EncounterId, release.AttackEventId, actor.ActorId, release.TargetId,
+                weapon.ReleasedOccurrenceId, weapon.OperationId, 10 + pm);
+        }
+        var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+        if (advanced.Status != "resolved" || advanced.State is null)
+            return Fail(advanced.Status, advanced.Reason ?? "Control completion rejected.");
+        return new("resolved", advanced.State, rolled, received, binding, weapon.OperationId);
+    }
+
+    internal NativeProjectileReleasePlan PlanThrownRelease(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeThrownReleaseRequest request,
+        INativeEquipmentThrownAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(projection);
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(grapples);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeProjectileReleasePlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        bool constituent = r.Technique is not null;
+        if (!NativeCombatActivityResolution.Valid(actor) || actor.EncounterId != events.EncounterId ||
+            actor.EncounterId != grapples.EncounterId || !ValidId(r.TargetId) || r.TargetId == actor.ActorId ||
+            r.Source is not { DistanceFeet: >= 0 } source ||
+            CategoryOf(source.EquipmentTypeId) != "weapon" ||
+            r.Commitment is not { Kind: NativeCombatActivityKind.IndividualAttack } pay ||
+            (constituent ? pay.Payment != NativeCombatPayment.None || pay.AttackSequenceId is not null ||
+                r.Entangling is not null : pay.Payment != NativeCombatPayment.AttackSlot || !ValidId(pay.AttackSequenceId)) ||
+            pay.EncounterId != actor.EncounterId ||
+            pay.ActorId != actor.ActorId || pay.TurnId != actor.TurnId || !ValidId(pay.EventId) ||
+            !ValidId(pay.SourceId) || pay.OffensiveProcedureId is not null || pay.OffensiveTargetId is not null ||
+            r.Checkpoint is not { Operation: NativeCombatEventOperation.Provisional } checkpoint ||
+            checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != pay.EventId ||
+            !ValidId(checkpoint.CommandId) || !ValidId(checkpoint.EvidenceId) ||
+            new[] { pay.EventId, checkpoint.CommandId, checkpoint.EvidenceId }.Distinct(StringComparer.Ordinal).Count() != 3 ||
+            r.Weapon is not { } weapon || weapon.OperationId == Guid.Empty ||
+            !ValidId(weapon.HoldingId) || weapon.HoldingId != item.HoldingId ||
+            weapon.ExpectedHoldingRevision < 0 || !ValidId(weapon.ReleasedOccurrenceId) ||
+            r.Occupation is not { } occupation || occupation.EncounterId != actor.EncounterId ||
+            occupation.EventId != pay.EventId || occupation.ActorId != actor.ActorId ||
+            occupation.HoldingIds is null || !occupation.HoldingIds.Contains(item.HoldingId, StringComparer.Ordinal) ||
+            occupation.LimbIds is null || occupation.LimbIds.Count < source.HandsUsed)
+            return Fail("invalid-input", "Exact ordinary thrown attack and single physical release required.");
+        if (actor.Revision != pay.ExpectedRevision || events.Revision != checkpoint.ExpectedRevision ||
+            weapon.ExpectedHoldingRevision != item.Revision)
+            return Fail("stale-revision", "Activity, event or holding state changed.");
+        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.Before } frame ||
+            frame.Opening.ActivityId != pay.EventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != pay.SourceId || frame.Opening.Kind != NativeCombatEventKind.Activity)
+            return Fail("invalid-timing", "Release only in the exact unresolved Before window.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
+        NativeStandardEquipmentAttackResult profile;
+        NativeEquipmentTechniqueChild? child = null;
+        bool control = false;
+        if (r.Technique is { } technique)
+        {
+            var checkedChild = ValidateTechniqueChild(actor, events, projection, item, technique.Commitment,
+                technique.Child, technique.SettledChildEventIds, technique.CommittedUses, pay.ExpectedRevision,
+                source, checkpoint, projectileRelease: true);
+            if (checkedChild.Status != "resolved" || checkedChild.Profile is not { } current)
+                return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
+            child = technique.Child;
+            if (child.TraitId is not ("trait.equipment.hamstring" or "trait.equipment.reeling-blow") ||
+                child.ChildEventId != pay.EventId || child.TraitId != pay.SourceId ||
+                child.StepIndex != 0 || child.HoldingRevision != item.Revision ||
+                child.Step.TargetId != r.TargetId || child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
+                child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null ||
+                child.Step.OmitPositiveAbilityDamage ||
+                technique.CommittedUses.Any(x => x.OperationId == weapon.OperationId))
+                return Fail("invalid-input", "Exact paid damaging thrown child and distinct release operation required.");
+            profile = current;
+        }
+        else
+        {
+            var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
+            if (selected.Status is not ("resolved" or "control-effect-integration-pending") ||
+                selected.Profile is not { } current)
+                return Fail(selected.Status, "Current thrown profile unavailable.");
+            profile = current;
+            control = selected.Status == "control-effect-integration-pending";
+        }
+        if (profile.Delivery != "thrown" || profile.Ammunition is not null ||
+            profile.ProfileId is not { } profileId || profile.DistanceBand != "normal" ||
+            (control ? profile.EffectTraitId != "trait.equipment.entangling" || profileId != "entangle" ||
+                profile.Defense != "touch" || profile.DamageType is not null || r.Entangling is null
+                : profile.EffectTraitId is not null || profile.DamageType is null ||
+                profile.Defense is not ("normal" or "touch") || r.Entangling is not null))
+            return Fail("adjudication-required", "Only approved normal-range damaging or Entangled Touch delivery is integrated.");
+        if (r.Entangling is { } eligibility && !EntanglingSizeEligible(source.SizeIndex, eligibility))
+            return Fail("ineligible", "Control target requires suitable anatomy and applicable size eligibility.");
+        var damageType = profile.DamageType;
+        var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, occupation, authority);
+        if (available.Status != "resolved")
+            return Fail(available.Status, available.Reason ?? "Required equipment or limbs unavailable.");
+        if (!authority.Authorizes(catalog, actor, events, projection, item, grapples, r))
+            return Fail("unauthorized", "Actual single weapon release and commitment not verified.");
+        var committed = NativeCombatCommitmentResolution.Plan(actor, events, pay, checkpoint, authority, authority);
+        if (committed.Status != "resolved" || committed.Activity is null || committed.Events is null)
+            return Fail(committed.Status, committed.Reason ?? "Ordinary attack commitment rejected.");
+        return new("resolved", committed.Activity, committed.Events,
+            new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
+                checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType,
+                null, profile.NormalRangeFeet, Child: child, ThrownWeapon: weapon,
+                Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null));
+    }
+
+    internal NativeProjectileReleasePlan PlanProjectileRelease(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples,
+        NativeProjectileReleaseRequest request, INativeEquipmentProjectileAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(projection);
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(grapples);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeProjectileReleasePlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        bool constituent = r.Technique is not null;
+        if (!NativeCombatActivityResolution.Valid(actor) || actor.EncounterId != events.EncounterId ||
+            actor.EncounterId != grapples.EncounterId || !ValidId(r.TargetId) || r.TargetId == actor.ActorId ||
+            r.Source is not { DistanceFeet: >= 0 } ||
+            r.Commitment is not { Kind: NativeCombatActivityKind.IndividualAttack } pay ||
+            (constituent ? pay.Payment != NativeCombatPayment.None || pay.AttackSequenceId is not null ||
+                r.UseSpeedLoader || r.UseSteadyLoader
+                : pay.Payment != NativeCombatPayment.AttackSlot || !ValidId(pay.AttackSequenceId)) ||
+            pay.EncounterId != actor.EncounterId || pay.ActorId != actor.ActorId ||
+            pay.TurnId != actor.TurnId ||
+            !ValidId(pay.EventId) || !ValidId(pay.SourceId) ||
+            pay.OffensiveProcedureId is not null || pay.OffensiveTargetId is not null ||
+            r.Checkpoint is not { Operation: NativeCombatEventOperation.Provisional } checkpoint ||
+            checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != pay.EventId ||
+            !ValidId(checkpoint.CommandId) || !ValidId(checkpoint.EvidenceId) ||
+            new[] { pay.EventId, checkpoint.CommandId, checkpoint.EvidenceId }.Distinct(StringComparer.Ordinal).Count() != 3 ||
+            r.Ammunition is not { } context || context.ActorId != actor.ActorId ||
+            context.AttackEventId != pay.EventId ||
+            r.Occupation is not { } occupation || occupation.EncounterId != actor.EncounterId ||
+            occupation.EventId != pay.EventId || occupation.ActorId != actor.ActorId ||
+            occupation.HoldingIds is null || !occupation.HoldingIds.Contains(item.HoldingId, StringComparer.Ordinal) ||
+            occupation.LimbIds is null || occupation.LimbIds.Count < r.Source.HandsUsed)
+            return Fail("invalid-input", "Exact ordinary paid projectile release and occupation evidence required.");
+        if (actor.Revision != pay.ExpectedRevision || events.Revision != checkpoint.ExpectedRevision)
+            return Fail("stale-revision", "Activity or event state changed.");
+        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.Before } frame ||
+            frame.Opening.ActivityId != pay.EventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != pay.SourceId || frame.Opening.Kind != NativeCombatEventKind.Activity)
+            return Fail("invalid-timing", "Release only in the exact unresolved Before window.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
+
+        NativeStandardEquipmentAttackResult profile;
+        NativeEquipmentTechniqueChild? child = null;
+        if (r.Technique is { } technique)
+        {
+            var checkedChild = ValidateTechniqueChild(actor, events, projection, item, technique.Commitment,
+                technique.Child, technique.SettledChildEventIds, technique.CommittedUses, pay.ExpectedRevision,
+                r.Source, checkpoint, projectileRelease: true);
+            if (checkedChild.Status != "resolved" || checkedChild.Profile is not { } current)
+                return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
+            child = technique.Child;
+            if (child.TraitId is not ("trait.equipment.hail-of-ammunition" or "trait.equipment.piercing-shot" or
+                "trait.equipment.hamstring" or "trait.equipment.reeling-blow") ||
+                child.ChildEventId != pay.EventId || child.TraitId != pay.SourceId ||
+                child.Step.TargetId != r.TargetId || child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
+                child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null ||
+                child.Step.OmitPositiveAbilityDamage)
+                return Fail("adjudication-required", "Use the exact authorized independent projectile child.");
+            if (technique.CommittedUses.Any(x => x.OperationId == context.OperationId))
+                return Fail("invalid-ammunition-context", "Ammunition expenditure identity must be distinct from mastery receipts.");
+            profile = current;
+        }
+        else
+        {
+            var selected = ResolveVerifiedItemAttackProfile(projection, item, r.Source);
+            if (selected.Status != "resolved" || selected.Profile is not { } current)
+                return Fail(selected.Status, "Current projectile profile unavailable.");
+            profile = current;
+        }
+        if (profile.Delivery != "projectile" || profile.Ammunition is null ||
+            profile.EffectTraitId is not null || profile.ProfileId is not { } profileId ||
+            profile.DamageType is not { } damageType || profile.Defense is not ("normal" or "touch"))
+            return Fail("adjudication-required", "Use a specialized nonordinary delivery receiver.");
+        if (profile.DistanceBand != "normal")
+            return Fail("adjudication-required", "Long-range roll modifier receiving is not integrated here.");
+        var ammunition = StageAmmunition(projection, item, r.Source, context,
+            r.UseSpeedLoader ? NativeEquipmentAmmunitionOperation.SpeedLoadAndFire :
+                NativeEquipmentAmmunitionOperation.Fire, useSteadyLoader: r.UseSteadyLoader);
+        if (ammunition.Status != "staged" || ammunition.Before is null || ammunition.After is null ||
+            ammunition.ProjectilesExpended <= 0 || !ammunition.RequiresAttackCommitment ||
+            ammunition.AttackEventId != pay.EventId || ammunition.ProfileId != profileId ||
+            child?.TraitId == "trait.equipment.piercing-shot" && ammunition.ProjectilesExpended != 1)
+            return Fail(ammunition.Status == "staged" ? "invalid-input" : ammunition.Status,
+                "Exact ordinary projectile expenditure unavailable.");
+        if (ammunition.SupplyBefore is { } supply &&
+            !occupation.HoldingIds.Contains(supply.HoldingId, StringComparer.Ordinal))
+            return Fail("invalid-input", "Include the actual ammunition supply in occupation evidence.");
+        var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, occupation, authority);
+        if (available.Status != "resolved")
+            return Fail(available.Status, available.Reason ?? "Required equipment or limbs unavailable.");
+        if (!authority.Authorizes(catalog, actor, events, projection, item, grapples, r, ammunition))
+            return Fail("unauthorized", "Actual source, release and complete expenditure not verified.");
+        var committed = NativeCombatCommitmentResolution.Plan(actor, events, pay, checkpoint, authority, authority);
+        if (committed.Status != "resolved" || committed.Activity is null || committed.Events is null)
+            return Fail(committed.Status, committed.Reason ?? "Ordinary attack commitment rejected.");
+        return new("resolved", committed.Activity, committed.Events,
+            new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
+                checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType, ammunition,
+                profile.NormalRangeFeet, child));
+    }
+
+
+    internal NativeProjectileReleasePlan PlanProjectileContinuation(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeProjectileContinuationRequest request,
+        INativeEquipmentProjectileAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeProjectileReleasePlan Fail(string status, string reason) => new(status, Reason: reason);
+        const string trait = "trait.equipment.piercing-shot";
+        var r = request;
+        if (r.Technique is not { } technique || r.Checkpoint is not { } checkpoint ||
+            r.PriorRelease is not { Child: { } first, Ammunition: { } spent } original ||
+            r.PriorOutcome is not { Status: "resolved", ConsumedChild: { } consumed,
+                Attack: { Attack: { Hit: bool } }, Events: { } priorEvents } outcome ||
+            original.SharedDelivery is not null || original.ThrownWeapon is not null || original.Entangling is not null || original.EncounterId != actor.EncounterId ||
+            original.ActorId != actor.ActorId || original.SourceId != trait ||
+            spent.Status != "staged" || spent.ProjectilesExpended != 1 ||
+            !spent.RequiresAttackCommitment || spent.OperationId == Guid.Empty ||
+            spent.AttackEventId != original.AttackEventId || spent.ActorId != actor.ActorId ||
+            spent.ProfileId != original.ProfileId || spent.Before is null || spent.After is null ||
+            outcome.ConsumedReleaseOperationId != spent.OperationId || consumed != first ||
+            priorEvents.EncounterId != actor.EncounterId ||
+            priorEvents.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.After,
+                Outcome: NativeCombatEventOutcome.Completed } firstFrame ||
+            firstFrame.Opening.ActivityId != original.AttackEventId ||
+            firstFrame.Opening.ActorId != actor.ActorId || firstFrame.Opening.SourceId != trait ||
+            original.NormalRangeFeet is not decimal normal || normal <= 0 ||
+            original.Defense is not ("normal" or "touch") || !ValidId(original.DamageType) ||
+            r.DistanceFeet < 0 || r.DistanceFeet > normal ||
+            r.ContinuationOperationId == Guid.Empty || r.ContinuationOperationId == spent.OperationId ||
+            !ValidId(checkpoint.CommandId) || !ValidId(checkpoint.EvidenceId))
+            return Fail("invalid-input", "Exact committed single projectile, first terminal receipt and normal-range continuation required.");
+        var envelope = ValidateTechniqueChildEnvelope(actor, events, technique.Commitment, technique.Child,
+            technique.SettledChildEventIds, technique.CommittedUses, r.ExpectedActivityRevision, checkpoint, true);
+        if (envelope.Status != "resolved")
+            return Fail(envelope.Status, envelope.Reason ?? "Constituent validation rejected.");
+        var child = technique.Child;
+        if (technique.Commitment.Children is not { Count: 2 } children || children[0] != first ||
+            child.StepIndex != 1 || child.TraitId != trait || first.TraitId != trait ||
+            first.StepIndex != 0 || first.Step.SharesPriorProjectile ||
+            first.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
+            child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
+            !child.Step.SharesPriorProjectile || !child.Step.OmitPositiveAbilityDamage ||
+            child.Step.IncomingDamageCap is not null || original.AttackEventId != first.ChildEventId ||
+            original.TargetId != first.Step.TargetId || child.Step.TargetId == original.TargetId ||
+            child.Step.ProfileId != original.ProfileId || first.Step.ProfileId != original.ProfileId ||
+            technique.Commitment.Technique!.Source!.DamageType != original.DamageType ||
+            technique.CommittedUses.Any(x => x.OperationId == r.ContinuationOperationId))
+            return Fail("invalid-input", "Only the exact second aligned Piercing Shot target shares the original projectile.");
+        if (new[] { child.DeclarationEventId, first.ChildEventId, child.ChildEventId, original.ReleaseCommandId,
+            original.ReleaseEvidenceId, checkpoint.CommandId, checkpoint.EvidenceId }.Distinct(StringComparer.Ordinal).Count() != 7)
+            return Fail("invalid-input", "Distinct delivery and continuation receipts required.");
+        if (!authority.Authorizes(catalog, actor, events, r))
+            return Fail("unauthorized", "Actual prior projectile, first outcome and unobstructed continuation not verified.");
+        // Mark the separate attack attempt under the already paid parent.
+        // The projectile is already in flight; do not stage ammunition again.
+        var committed = NativeCombatCommitmentResolution.Plan(actor, events,
+            new(child.ChildEventId, actor.Revision, actor.EncounterId, actor.ActorId,
+                actor.TurnId, trait, NativeCombatActivityKind.IndividualAttack), checkpoint, authority, authority);
+        if (committed.Status != "resolved" || committed.Activity is null || committed.Events is null)
+            return Fail(committed.Status, committed.Reason ?? "Continuation commitment rejected.");
+        return new("resolved", committed.Activity, committed.Events,
+            new(actor.EncounterId, actor.ActorId, child.ChildEventId, trait, child.Step.TargetId,
+                checkpoint.EvidenceId!, checkpoint.CommandId, original.ProfileId, original.Defense, original.DamageType,
+                null, normal, child, new(first.ChildEventId, spent.OperationId, r.ContinuationOperationId)));
+    }
+
+    internal NativeProjectileHitPlan PlanProjectileHit(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeHealthState health, NativeMagicLifecycleSnapshot magic,
+        NativeProjectileHitRequest request, INativeEquipmentProjectileAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(health);
+        ArgumentNullException.ThrowIfNull(magic);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeProjectileHitPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (!NativeCombatActivityResolution.Valid(actor) || !NativeHealthResolution.Valid(health) ||
+            !NativeMagicalPersistence.Valid(magic) || actor.EncounterId != events.EncounterId ||
+            r.Release is not { } release || release.EncounterId != actor.EncounterId ||
+            release.ActorId != actor.ActorId || !ValidId(release.AttackEventId) || !ValidId(release.SourceId) ||
+            !ValidId(release.TargetId) || release.TargetId == actor.ActorId || !ValidId(release.ProfileId) ||
+            !ValidId(release.ReleaseEvidenceId) || !ValidId(release.ReleaseCommandId) || !ValidId(release.DamageType) ||
+            release.Defense is not ("normal" or "touch") || release.Entangling is not null ||
+            (release.Child is { } child && (child.ChildEventId != release.AttackEventId ||
+                child.ActorId != release.ActorId || child.TraitId != release.SourceId ||
+                child.Step.TargetId != release.TargetId || child.Step.ProfileId != release.ProfileId ||
+                child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
+                child.Step.IncomingDamageCap is not null ||
+                child.Step.SharesPriorProjectile != (release.SharedDelivery is not null))) ||
+            r.Attack is not { } attack || attack.EncounterId != actor.EncounterId ||
+            attack.EventId != release.AttackEventId || attack.AttackerId != actor.ActorId ||
+            attack.DefenderId != release.TargetId || attack.SourceId != release.SourceId ||
+            attack.AttackKind != "ranged" || attack.Training?.Kind != NativeCombatAttackSourceKind.Weapon ||
+            attack.OffensiveGrant is not null ||
+            (release.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
+                attack.DefenseProfile != NativeDefenseProfile.Touch) ||
+            r.Resolution is not { Operation: NativeCombatEventOperation.Resolve, Outcome: NativeCombatEventOutcome.Completed } checkpoint ||
+            checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != release.AttackEventId ||
+            !ValidId(checkpoint.CommandId))
+            return Fail("invalid-input", "Exact committed projectile release and matching attack required.");
+        Guid operationId;
+        if (release.ThrownWeapon is { } thrown)
+        {
+            if (release.Ammunition is not null || release.SharedDelivery is not null ||
+                (release.Child is { } thrownChild && (thrownChild.TraitId is not
+                    ("trait.equipment.hamstring" or "trait.equipment.reeling-blow") ||
+                    thrownChild.StepIndex != 0 || thrownChild.Step.OmitPositiveAbilityDamage ||
+                    thrownChild.HoldingId != thrown.HoldingId ||
+                    thrownChild.HoldingRevision != thrown.ExpectedHoldingRevision ||
+                    thrownChild.ParentOperationId == thrown.OperationId)) ||
+                thrown.OperationId == Guid.Empty || !ValidId(thrown.HoldingId) ||
+                thrown.ExpectedHoldingRevision < 0 || !ValidId(thrown.ReleasedOccurrenceId))
+                return Fail("invalid-input", "Thrown delivery requires exactly one physical weapon release and any exact authorized damaging child.");
+            operationId = thrown.OperationId;
+        }
+        else if (release.SharedDelivery is { } shared)
+        {
+            if (release.Ammunition is not null ||
+                release.Child is not { TraitId: "trait.equipment.piercing-shot", StepIndex: 1,
+                    Step: { SharesPriorProjectile: true, OmitPositiveAbilityDamage: true } } ||
+                !ValidId(shared.PriorAttackEventId) || shared.PriorAttackEventId == release.AttackEventId ||
+                shared.PhysicalOperationId == Guid.Empty || shared.ContinuationOperationId == Guid.Empty ||
+                shared.PhysicalOperationId == shared.ContinuationOperationId)
+                return Fail("invalid-input", "Exact separate second-target receipt required, without ammunition debit.");
+            operationId = shared.ContinuationOperationId;
+        }
+        else
+        {
+            if (release.Ammunition is not { Status: "staged", ProjectilesExpended: > 0,
+                    RequiresAttackCommitment: true, Before: { }, After: { } } ammunition ||
+                ammunition.OperationId == Guid.Empty || ammunition.ActorId != release.ActorId ||
+                ammunition.AttackEventId != release.AttackEventId || ammunition.ProfileId != release.ProfileId)
+                return Fail("invalid-input", "Exact committed ammunition release required.");
+            operationId = ammunition.OperationId;
+        }
+        if (actor.Revision != r.ExpectedActivityRevision || events.Revision != checkpoint.ExpectedRevision)
+            return Fail("stale-revision", "Activity or event state changed.");
+        if (magic.RulesetId != catalog.RulesetId || magic.Fingerprint != catalog.Fingerprint ||
+            attack.RulesetId != catalog.RulesetId || attack.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } frame ||
+            frame.Opening.ActivityId != release.AttackEventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != release.SourceId || frame.Opening.Kind != NativeCombatEventKind.Activity ||
+            release.Child is { } constituentChild && frame.Opening.ParentId != constituentChild.DeclarationEventId)
+            return Fail("invalid-timing", "Only the exact released unresolved projectile attack can settle.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted attack before outcome settlement.");
+        // A later authorized provisional checkpoint may replace the release
+        // evidence (e.g. before damage). The owner retains the actual release
+        // receipt independently of the event's latest provisional evidence.
+        var receipts = new HashSet<string>(StringComparer.Ordinal);
+        if (new[] { release.AttackEventId, release.ReleaseCommandId, release.ReleaseEvidenceId,
+                checkpoint.CommandId }.Any(x => !receipts.Add(x)))
+            return Fail("invalid-input", "Distinct release and resolution receipts required.");
+        if (!authority.Authorizes(catalog, actor, events, health, magic, r))
+            return Fail("unauthorized", "Actual committed release and complete hit consequences not verified.");
+        var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
+        if (rolled.Status is not ("resolved" or "critical-resolution-required") || rolled.Attack?.Hit is not bool hit)
+            return Fail(rolled.Status, rolled.Reason ?? "Attack unresolved.");
+        NativeCombatHealthSettlementPlan? damage = null;
+        if (hit)
+        {
+            if (r.Damage is not { Damage: { } d })
+                return Fail("damage-required", "Receive exact verified hit damage.");
+            if (d.Origin != NativeDamageOriginKind.Attack || d.Attack != attack ||
+                !ValidId(d.EventId) || !receipts.Add(d.EventId))
+                return Fail("invalid-input", "Damage must match the released attack and use a distinct receipt.");
+            if (release.Child?.Step.OmitPositiveAbilityDamage == true)
+            {
+                if (rolled.Status != "resolved")
+                    return Fail("adjudication-required", "Critical damage with omitted ability contribution needs verified composition.");
+                if (r.AbilityDamage is not { } ability || ability.DamageBeforeAbility < 0 ||
+                    ability.AppliedAbilityModifier != Math.Min(0, attack.Training.AbilityModifier) ||
+                    (long)ability.DamageBeforeAbility + ability.AppliedAbilityModifier != d.IncomingDamage)
+                    return Fail("invalid-input", "Omit only positive governing ability damage on the second target.");
+            }
+            else if (r.AbilityDamage is not null)
+                return Fail("invalid-input", "No omission-specific damage composition on this attack.");
+            damage = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, r.Damage, authority);
+            if (damage.Status != "resolved" || damage.Health is null || damage.Magic is null)
+                return Fail(damage.Status, damage.Reason ?? "Hit consequences unresolved.");
+        }
+        else
+        {
+            if (rolled.Status != "resolved")
+                return Fail("critical-resolution-required", "Critical failure requires separate settlement.");
+            if (r.Damage is not null || r.AbilityDamage is not null)
+                return Fail("invalid-input", "A missed projectile does not authorize hit damage.");
+        }
+        var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+        if (advanced.Status != "resolved" || advanced.State is null)
+            return Fail(advanced.Status, advanced.Reason ?? "Projectile completion rejected.");
+        return new("resolved", advanced.State, rolled, damage, operationId, ConsumedChild: release.Child);
+    }
+}

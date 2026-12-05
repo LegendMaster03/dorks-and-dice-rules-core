@@ -1,0 +1,13 @@
+# Verified native attack composition — initial playtest
+
+Status: shared in-process verified attack calculation. No new endpoint, default progression policy, character grant, or damage mutation.
+
+NativeCombatSize exposes the nine ordered native size IDs and a signed category difference. Each procedure must define its own numeric application; the helper does not imply a universal size bonus, reach, or maneuver eligibility.
+
+NativeCombatAttackModifiers uses the existing explicit four-point-v1 progression evaluator. Weapon attacks use BAB + applicable ability + other scoped modifiers when proficient, BAB - PM + ability + other when nonproficient. Unknown qualification fails closed; partial known-source coverage cannot prove nonproficiency. Spell attacks use BAB + applicable ability + other and no weapon qualification penalty. The authority verifies the actual governing ability and independently approved modifiers without double counting. No natural-attack or other specialized training formula is inferred, no automatic BAB/PM stacking, no attack capacity derived from BAB, and no new class schedule. Existing spell and character projection paths are unchanged.
+
+NativeVerifiedCombatAttack requires exact encounter/event/source/participant and current catalog identity; the authority verifies actual attack, resource, source, dice, effective sizes, conditions and other facts. It computes attack bonus from verified training and substitutes the defender's size contribution with attacker ordinal minus defender ordinal in a copied dictionary before calling the existing native condition/defense/roll pipeline. All four profiles receive the same size substitution. Intrinsic Base AC remains unchanged. Scoped exceptions are authoritative effective-size facts only for this interaction; attack delivery-specific exceptions remain open. The original experimental attack-check preview remains backward-compatible and does not claim authoritative relative-size handling.
+
+The result reports training and relative size separately from the attack outcome. Critical candidates remain unresolved pending the applicable critical procedure; no hit-point mutation, damage inference, universal refund or resource settlement follows from this result. The host must commit activity/event transitions and verified consequences atomically; no permissive authority is installed.
+
+Tests cover all four profiles, equal and unequal sizes, condition composition, no persistent contribution mutation, weapon/nonweapon training, explicit playtest selection, unknown qualification, overflow and authority rejection.
