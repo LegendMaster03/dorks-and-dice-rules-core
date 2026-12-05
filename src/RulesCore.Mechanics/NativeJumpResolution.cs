@@ -77,7 +77,8 @@ public sealed partial class NativeEquipmentQualifications
             mover.EncounterId != events.EncounterId || grapples.EncounterId != events.EncounterId ||
             r.Geometry is not { } geometry || !ValidId(geometry.PositionOwnerId) ||
             positionRevision is < 0 or long.MaxValue ||
-            r.Movement is not { Movement: { } move, Checkpoint: { EvidenceId: { } operation } cp, Departure: { } departure } ||
+            r.Movement is not { Movement: { } move, Checkpoint: { EvidenceId: { } operation } cp,
+                Departure: { } departure, Scope: { } scope } ||
             move.Kind != NativeCombatActivityKind.Move || move.Payment != NativeCombatPayment.None ||
             move.SourceId != rule || move.ActorId != mover.ActorId ||
             move.MovementCost < r.AttemptedFeet || departure.Cause != NativeCombatMovementCause.OwnMovementOrAction ||
@@ -87,7 +88,7 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-input", "Exact completed ordinary jump, current position and actual prior run-up required.");
         if (geometry.ExpectedPositionRevision != positionRevision || r.ExpectedGrappleRevision != grapples.Revision ||
             move.ExpectedRevision != mover.Revision || cp.ExpectedRevision != events.Revision ||
-            r.Movement.Scope.ExpectedEffectRevision != effectRevision)
+            scope.ExpectedEffectRevision != effectRevision)
             return Fail("stale-revision", "Current jump, activity, relationship, position or effects changed.");
         if (events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != move.EventId ||
             frame.Opening.ActorId != mover.ActorId || frame.Opening.SourceId != rule ||
@@ -161,8 +162,16 @@ public sealed partial class NativeEquipmentQualifications
                 return new("adjudication-required", AutomaticDistanceFeet: automatic, ExceptionalCheckDc: dc,
                     Reason: "Failed-jump consequences and Reflex integration remain unresolved; retain the actual check.");
         }
-        else if (r.HistoricalCheckReceiptId is not null)
-            return Fail("invalid-input", "An automatic jump does not consume an exceptional check.");
+        else
+        {
+            if (r.HistoricalCheckReceiptId is not null)
+                return Fail("invalid-input", "An automatic jump does not consume an exceptional check.");
+            // One completed leap per jump activity; a new ordinary movement
+            // segment requires its own activity and actual run-up/geometry.
+            // Exceptional jumps use the actual check checkpoint above.
+            if (frame.Phase != NativeCombatEventPhase.Before)
+                return Fail("invalid-timing", "An automatic jump requires its unresolved pre-movement window.");
+        }
         if (!geometry.ClearanceVerified || !geometry.StableLandingVerified || geometry.AdditionalConsequencesRequired)
             return new("adjudication-required", AutomaticDistanceFeet: automatic, ExceptionalCheckDc: dc,
                 Reason: "Unresolved clearance, landing or additional consequences require their actual receiving procedure.");

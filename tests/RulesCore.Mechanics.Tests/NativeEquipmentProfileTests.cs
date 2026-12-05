@@ -6232,6 +6232,25 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(mover.Budget, result.Movement.Activity.Budget);
         Assert.Contains(new NativeCombatExecutionRevision("position", "positions", 5, 6), result.Envelope!.Revisions);
         Assert.DoesNotContain("run-segment", result.Envelope.NewReceiptIds);
+        var committed = result.Movement!;
+        var repeated = request with { Geometry = geometry with { ExpectedPositionRevision = 6 }, AttemptedFeet = 4,
+            Movement = movement with { Movement = movement.Movement with {
+                ExpectedRevision = committed.Activity!.Revision, MovementCost = 4 },
+                Checkpoint = movement.Checkpoint with { ExpectedRevision = committed.Events!.Revision,
+                    EvidenceId = "another-segment", CommandId = "another-commit" },
+                Departure = movement.Departure with { EvidenceId = "another-segment" } } };
+        Assert.Equal("invalid-timing", engine.PlanJumpExecution(committed.Activity!, committed.Events!, holds,
+            6, 4, repeated, authority).Status);
+        foreach (var (kind, feet, runUp, expected) in new (NativeJumpKind, decimal, NativeJumpRunUp?, decimal)[] {
+            (NativeJumpKind.Long, 8m, null, 8m), (NativeJumpKind.High, 6m, geometry.RunUp, 6m),
+            (NativeJumpKind.High, 3m, null, 3m) })
+        {
+            var jump = Plan(request with { Kind = kind, AttemptedFeet = feet, Geometry = geometry with { RunUp = runUp },
+                Movement = movement with { Movement = movement.Movement with { MovementCost = feet } } });
+            Assert.Equal("ready-for-owner-commit", jump.Status);
+            Assert.Equal(expected, jump.AutomaticDistanceFeet);
+            Assert.Equal(10m + feet, jump.Movement!.Activity!.MovementSpent);
+        }
         Assert.Equal("stale-revision", Plan(request, pos: 6).Status);
         Assert.Equal("invalid-input", Plan(request with { Movement = movement with {
             Movement = movement.Movement with { MovementCost = 15 } } }).Status);
