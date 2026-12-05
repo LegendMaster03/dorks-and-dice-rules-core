@@ -4348,7 +4348,7 @@ public sealed class NativeEquipmentProfileTests
             if (hit)
             {
                 contest = new("encounter", "contest", "trip", NativePhysicalContestKind.Trip,
-                    new("actor", "size.medium", 3, 0, 18), new("target", "size.medium", 0, 0, 8));
+                    new("actor", "size.medium", 18, 3, 0, 0), new("target", "size.medium", 8, 0, 0, 0));
                 var aScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "a-effects", 3, []);
                 var bScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "b-effects", 4, []);
                 opposed = NativeCombatTimedContest.Plan(f.Catalog, actor, target, events, 3, 4,
