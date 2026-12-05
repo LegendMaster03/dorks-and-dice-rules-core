@@ -1584,7 +1584,8 @@ public sealed class NativeEquipmentProfileTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(native, "skills.json"), """
                 {"skills":[{"id":"skill.tumble","name":"Tumble","kind":"skill","defaultAbility":"dexterity"},
-                    {"id":"skill.insight","name":"Insight","kind":"skill","defaultAbility":"wisdom"}]}
+                    {"id":"skill.insight","name":"Insight","kind":"skill","defaultAbility":"wisdom"},
+                    {"id":"skill.jump","name":"Jump","kind":"skill","defaultAbility":"strength"}]}
                 """);
             File.WriteAllText(Path.Combine(native, "equipment.json"), """
             {
@@ -6005,8 +6006,24 @@ public sealed class NativeEquipmentProfileTests
     }
 
     private sealed class TimedActivityAuthority(bool receive = true, bool allowEvent = true,
-        bool allowEffects = true, bool allowMovement = true) : INativeCombatTimedActivityAuthority
+        bool allowEffects = true, bool allowMovement = true) : INativeJumpExecutionAuthority
     {
+        public NativeJumpCheckHistory? JumpHistory { get; set; }
+        public bool ReceiveJump { get; set; } = true;
+        public bool Authorizes(NativeGrappleState s, NativeGrappleEquipmentUse r) => allowMovement;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => allowMovement;
+        public bool Authorizes(NativePhysicalContestRequest r) => allowMovement;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => allowMovement;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState s, NativeConditionOccurrenceSnapshot conditions,
+            NativeCombatActivityState a, NativeGrappleEquipmentLossRequest r) => allowMovement;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeGrappleState g, long position, long effects, NativeJumpExecutionRequest r) => allowMovement;
+        public NativeJumpCheckHistory? LoadCheck(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, NativeJumpExecutionRequest r) => JumpHistory;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeGrappleState g, long position, long effects, NativeJumpExecutionRequest r,
+            NativeJumpExecutionPlan candidate) => receive && ReceiveJump;
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => allowEffects;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allowEffects;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
@@ -6042,6 +6059,128 @@ public sealed class NativeEquipmentProfileTests
         return new(new(use, effect, recipient, null, magnitude, timing, footprint),
             new("encounter", observation, 6, [new("mastery-deadline", expired ? NativeEffectCriterionState.Satisfied :
                 NativeEffectCriterionState.Unsatisfied, "boundary", boundary)]));
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void JumpUsesOrdinaryMovementAndHistoricalExceptionalCheckWithScopedPoleExtension(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("pole", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1);
+        var authority = new TimedActivityAuthority();
+        var mover = NativeCombatActivityResolution.Initialize("encounter", "mover", policy).State!;
+        mover = NativeCombatActivityResolution.Plan(mover, new("start", mover.Revision, "encounter",
+            "mover", "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var runEvents = new NativeCombatEventState("encounter", 1,
+            [new(new("run", "mover", "movement", NativeCombatEventKind.Activity, "run-opening"), NativeCombatEventPhase.Before)]);
+        var runScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "effects", 4, []);
+        var run = NativeCombatTimedActivity.PlanMovement(f.Catalog, mover, runEvents, 4,
+            new(runScope, new("run", mover.Revision, "encounter", "mover", "turn", "movement",
+                NativeCombatActivityKind.Move, MovementCost: 10, MovementLimit: 30),
+                new("run-commit", runEvents.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "run", EvidenceId: "run-segment"), 30,
+                new(NativeCombatMovementCause.OwnMovementOrAction, "run-segment", [])), authority);
+        Assert.Equal("ready-for-owner-commit", run.Status);
+        mover = run.Activity!;
+        const string rule = "rule.jumping";
+        var e = new NativeCombatEventState("encounter", 4,
+            [new(new("jump", "mover", rule, NativeCombatEventKind.Activity, "jump-opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var movement = new NativeCombatTimedMovementRequest(runScope,
+            new("jump", mover.Revision, "encounter", "mover", "turn", rule, NativeCombatActivityKind.Move,
+                MovementCost: 16, MovementLimit: 30),
+            new("commit", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "jump", EvidenceId: "jump-segment"),
+            30, new(NativeCombatMovementCause.OwnMovementOrAction, "jump-segment", []));
+        var geometry = new NativeJumpGeometry("positions", 5, true, true, new("run-segment", 10));
+        var request = new NativeJumpExecutionRequest(NativeJumpKind.Long, 16, 16, geometry, movement, holds.Revision);
+        NativeJumpExecutionPlan Plan(NativeJumpExecutionRequest r, NativeCombatEventState? current = null,
+            NativeGrappleState? g = null, long pos = 5) =>
+            engine.PlanJumpExecution(mover, current ?? e, g ?? holds, pos, 4, r, authority);
+        var result = Plan(request);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(16m, result.AutomaticDistanceFeet);
+        Assert.Equal(26m, result.Movement!.Activity!.MovementSpent);
+        Assert.Equal(mover.Budget, result.Movement.Activity.Budget);
+        Assert.Contains(new NativeCombatExecutionRevision("position", "positions", 5, 6), result.Envelope!.Revisions);
+        Assert.DoesNotContain("run-segment", result.Envelope.NewReceiptIds);
+        Assert.Equal("stale-revision", Plan(request, pos: 6).Status);
+        Assert.Equal("invalid-input", Plan(request with { Movement = movement with {
+            Movement = movement.Movement with { MovementCost = 15 } } }).Status);
+        Assert.Equal("adjudication-required", Plan(request with { Geometry = geometry with { StableLandingVerified = false } }).Status);
+        Assert.Equal("check-required", Plan(request with { Geometry = geometry with { RunUp = null } }).Status);
+        Assert.Equal(8m, NativeJumpResolution.Distance(NativeJumpKind.Long, 16, 9, 8).AutomaticDistanceFeet);
+        Assert.Equal(18m, NativeJumpResolution.Distance(NativeJumpKind.Long, 16, 0, 9).ExceptionalCheckDc);
+        Assert.Equal(6m, NativeJumpResolution.Distance(NativeJumpKind.High, 16, 10, 6).AutomaticDistanceFeet);
+        Assert.Equal(28m, NativeJumpResolution.Distance(NativeJumpKind.High, 16, 10, 7).ExceptionalCheckDc);
+        Assert.Equal(32m, NativeJumpResolution.Distance(NativeJumpKind.High, 16, 0, 4).ExceptionalCheckDc);
+        Assert.Equal("adjudication-required", NativeJumpResolution.Distance(NativeJumpKind.High, 14, 0, 2).Status);
+        Assert.Equal(0m, NativeJumpResolution.Distance(NativeJumpKind.High, 1, 10, 1).AutomaticDistanceFeet);
+
+        var pole = new NativeJumpPoleSource(trained, item, source,
+            new("mover", "turn", Guid.NewGuid(), "jump", NativeEquipmentOperationalWindow.Jump, true, [],
+                OrdinaryJumpPrerequisitesVerified: true),
+            new("encounter", "jump", "mover", holds.Revision, ["pole"], ["hand"]));
+        var extended = request with { AttemptedFeet = 20, Pole = pole, Movement = movement with {
+            Movement = movement.Movement with { MovementCost = 20 } } };
+        var vaulted = Plan(extended);
+        Assert.Equal("ready-for-owner-commit", vaulted.Status);
+        Assert.Equal(21m, vaulted.AutomaticDistanceFeet);
+        Assert.Equal(30m, vaulted.Movement!.Activity!.MovementSpent);
+        Assert.Contains(new NativeCombatExecutionRevision("equipment-holding", "pole", 3, 3), vaulted.Envelope!.Revisions);
+        Assert.Equal("check-required", Plan(extended with { Pole = null }).Status);
+        Assert.Equal("unavailable", Plan(extended, g: holds with { Holds = [
+            new("occupied", "mover", "other", "hand")] }).Status);
+        Assert.Equal("unavailable", Plan(extended with { Movement = extended.Movement with {
+            Scope = runScope with { Effects = [] }, Movement = extended.Movement.Movement with { MovementCost = 21 } } }).Status);
+        var wall = TimedActivityEffect("wall", "pike-wall", NativeEquipmentMasteryEffect.PreventVoluntaryMovement, "mover", "jump-segment");
+        Assert.Equal("ineligible", Plan(extended with { Movement = extended.Movement with {
+            Scope = runScope with { Effects = [wall] } } }).Status);
+
+        var exceptional = extended with { Pole = null, AttemptedFeet = 18, Movement = movement with {
+            Movement = movement.Movement with { MovementCost = 18 } } };
+        foreach (bool success in new[] { true, false })
+        {
+            var check = new NativeCombatTimedAbilityCheckRequest(runScope,
+                new("mover", "strength", success ? 15 : 8, null, []), rule, "check-roll", mover.Revision, 3,
+                new("check-commit", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "jump", EvidenceId: "check-roll"),
+                SkillId: "skill.jump");
+            var actual = NativeCombatTimedAbilityCheck.Plan(f.Catalog, mover, e, 4, check, new TimedAbilityCheckAuthority());
+            Assert.Equal("ready-for-owner-commit", actual.Status);
+            authority.JumpHistory = new(check, actual);
+            var current = actual.Events!;
+            var adapted = exceptional with { HistoricalCheckReceiptId = "check-roll", Movement = exceptional.Movement with {
+                Checkpoint = exceptional.Movement.Checkpoint with { ExpectedRevision = current.Revision } } };
+            var received = Plan(adapted, current);
+            Assert.Equal(success ? "ready-for-owner-commit" : "adjudication-required", received.Status);
+            Assert.Equal(18m, received.ExceptionalCheckDc);
+            if (success)
+            {
+                Assert.Equal(28m, received.Movement!.Activity!.MovementSpent);
+                Assert.DoesNotContain("check-roll", received.Envelope!.NewReceiptIds);
+                Assert.DoesNotContain("check-commit", received.Envelope.NewReceiptIds);
+                Assert.Equal("duplicate-event", Plan(adapted with { Movement = adapted.Movement with {
+                    Checkpoint = adapted.Movement.Checkpoint with { CommandId = "check-commit" } } }, current).Status);
+                authority.ReceiveJump = false;
+                var refused = Plan(adapted, current);
+                Assert.Equal("owner-transaction-unavailable", refused.Status);
+                Assert.Null(refused.Envelope);
+                authority.ReceiveJump = true;
+            }
+            else
+            {
+                Assert.Null(received.Envelope);
+                Assert.Null(received.Movement);
+            }
+            authority.JumpHistory = null;
+            Assert.Equal("unauthorized", Plan(adapted, current).Status);
+        }
+        Assert.Equal(10m, mover.MovementSpent);
+        Assert.Equal(NativeCombatEventPhase.Before, e.Stack[0].Phase);
     }
 
     [Theory]
