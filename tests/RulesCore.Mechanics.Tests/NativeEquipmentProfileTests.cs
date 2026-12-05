@@ -1371,4 +1371,122 @@ public sealed class NativeEquipmentProfileTests
         else Assert.Equal("invalid-input", engine.PlanRiderContest(actor, e, trained, item, g, s, [],
             request with { Displacement = d with { RequestedDistance = 10 } }, authority).Status);
     }
+
+    private sealed class TimedAuthority(bool allow = true) :
+        INativeEquipmentTimedMasteryAuthority, INativeEquipmentTimedUseAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allow;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allow;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allow;
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeEquipmentTimedMasteryRequest r) => allow;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void FocusedStrikePaysBonusActionAndConsumesOnlyExactWeaponBeforeLogicalEnd(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1, NaturalReachFeet: 5);
+        var authority = new TimedAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        const string trait = "trait.equipment.focused-strike";
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("focus", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var context = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "focus", null, null,
+            NativeEquipmentMasteryPhase.BeforeFocusedAttack, true, []);
+        var deadline = new NativeEffectBoundary("actor", "turn", NativeEffectBoundaryPhase.End);
+        var r = new NativeEquipmentTimedMasteryRequest(trait, context, source, actor.Revision,
+            new("complete", 1, "encounter", NativeCombatEventOperation.Resolve, "focus",
+                EvidenceId: "prepared", Outcome: NativeCombatEventOutcome.Completed), "effect", 12, deadline);
+        var result = engine.PlanTimedMastery(actor, e, trained, item, r, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.Activity!.Budget.BonusActionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, result.Activity.Budget.ReactionAvailable);
+        Assert.True(result.Activity.PrimaryActionAvailable);
+        var o = result.Occurrence!;
+        Assert.Equal(deadline, Assert.Single(o.Timing.Criteria).Boundary);
+        Assert.Equal("actor", o.RecipientId);
+        NativeEquipmentTimedObservation Observe(NativeEffectCriterionState state) => new(o,
+            new("encounter", "attack", 12, [new("mastery-deadline", state, "boundary", deadline)]));
+        var use = new NativeEquipmentTimedUseRequest("encounter", "attack", "actor",
+            NativeEquipmentTimedUseKind.Attack, [Observe(NativeEffectCriterionState.Unsatisfied)],
+            AttackTargetId: "target", HoldingId: "sword");
+        var applied = NativeEquipmentTimedUse.Plan(use, authority);
+        Assert.Equal("resolved", applied.Status);
+        Assert.True(applied.Advantage);
+        Assert.Equal("effect", Assert.Single(applied.ConsumedOccurrenceIds!));
+        applied = NativeEquipmentTimedUse.Plan(use with { HoldingId = "another" }, authority);
+        Assert.False(applied.Advantage);
+        Assert.Empty(applied.ConsumedOccurrenceIds!);
+        applied = NativeEquipmentTimedUse.Plan(use with { Effects = [Observe(NativeEffectCriterionState.Satisfied)] }, authority);
+        Assert.False(applied.Advantage);
+        Assert.Equal("effect", Assert.Single(applied.ExpiredOccurrenceIds!));
+        Assert.Equal("evidence-required", NativeEquipmentTimedUse.Plan(use with
+            { Effects = [Observe(NativeEffectCriterionState.Unknown)] }, authority).Status);
+        Assert.Equal("invalid-input", engine.PlanTimedMastery(actor, e, trained, item,
+            r with { Deadline = deadline with { OccurrenceId = "later" } }, authority).Status);
+        var denied = engine.PlanTimedMastery(actor, e, trained, item, r, new TimedAuthority(false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Occurrence);
+        Assert.Null(denied.Activity);
+    }
+
+    [Fact]
+    public void TimedRidersKeepExactRecipientScopeAndNonadditiveSlow()
+    {
+        var authority = new TimedAuthority();
+        NativeEquipmentTimedObservation Effect(string id, string trait, NativeEquipmentMasteryEffect effect,
+            string wielder, string recipient, string? target = null, int? magnitude = null)
+        {
+            var deadline = new NativeEffectBoundary(wielder, "next", trait == "vex"
+                ? NativeEffectBoundaryPhase.End : NativeEffectBoundaryPhase.Start);
+            var use = new NativeEquipmentMasteryUse(Guid.NewGuid(), wielder, "turn", "trait.equipment." + trait,
+                "apply-" + id, "sword", 3, "original-" + id, true, true);
+            var timing = new NativeEffectTimingOccurrence(id, "encounter", use.TraitId, use.EventId, recipient,
+                use.EventId, 0, [new("mastery-deadline", NativeEffectCriterionKind.TurnBoundary, Boundary: deadline)]);
+            return new(new(use, effect, recipient, target, magnitude, timing),
+                new("encounter", "use", 6, [new("mastery-deadline", NativeEffectCriterionState.Unsatisfied,
+                    "before", deadline)]));
+        }
+        var slow = Effect("slow-one", "slow", NativeEquipmentMasteryEffect.SpeedReduction, "a", "target", magnitude: 10);
+        var slowTwo = Effect("slow-two", "slow", NativeEquipmentMasteryEffect.SpeedReduction, "b", "target", magnitude: 10);
+        var sap = Effect("sap", "sap", NativeEquipmentMasteryEffect.NextAttackDisadvantage, "a", "target");
+        var vex = Effect("vex", "vex", NativeEquipmentMasteryEffect.NextAttackAgainstTargetAdvantage, "target", "target", "a");
+        var concuss = Effect("concuss", "concussive-blow", NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage, "a", "target");
+        var effects = new[] { slow, slowTwo, sap, vex, concuss };
+        var r = new NativeEquipmentTimedUseRequest("encounter", "use", "target", NativeEquipmentTimedUseKind.Speed,
+            effects, ApplicableSpeed: 25);
+        var result = NativeEquipmentTimedUse.Plan(r, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(15m, result.Speed);
+        Assert.Empty(result.ConsumedOccurrenceIds!);
+        Assert.Equal(0m, NativeEquipmentTimedUse.Plan(r with { ApplicableSpeed = 5 }, authority).Speed);
+        var attack = r with { Kind = NativeEquipmentTimedUseKind.Attack, ApplicableSpeed = null, AttackTargetId = "a" };
+        result = NativeEquipmentTimedUse.Plan(attack, authority);
+        Assert.True(result.Advantage);
+        Assert.True(result.Disadvantage);
+        Assert.Equal(new[] { "sap", "vex" }, result.ConsumedOccurrenceIds);
+        result = NativeEquipmentTimedUse.Plan(attack with { AttackTargetId = "b" }, authority);
+        Assert.False(result.Advantage);
+        Assert.True(result.Disadvantage);
+        Assert.Equal("sap", Assert.Single(result.ConsumedOccurrenceIds!));
+        var check = r with { Kind = NativeEquipmentTimedUseKind.AbilityCheck, ApplicableSpeed = null, Ability = "strength" };
+        result = NativeEquipmentTimedUse.Plan(check, authority);
+        Assert.True(result.Disadvantage);
+        Assert.Equal("concuss", Assert.Single(result.ConsumedOccurrenceIds!));
+        result = NativeEquipmentTimedUse.Plan(check with { Kind = NativeEquipmentTimedUseKind.SavingThrow }, authority);
+        Assert.False(result.Disadvantage);
+        Assert.Empty(result.ConsumedOccurrenceIds!);
+        Assert.Equal("unauthorized", NativeEquipmentTimedUse.Plan(attack, new TimedAuthority(false)).Status);
+    }
 }
