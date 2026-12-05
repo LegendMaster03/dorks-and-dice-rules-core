@@ -6,10 +6,17 @@ internal enum NativeEquipmentTechniqueStepKind : byte
 }
 
 internal sealed record NativeEquipmentTechniqueTarget(string TargetId, decimal DistanceFeet);
+// Evidence supplied by the shared activity owner: the exact distinct ordinary
+// opportunities belong to this same current Action, remain unspent, and may
+// be committed together. The equipment adapter does not own that budget.
+internal sealed record NativeEquipmentOrdinaryAttackCommitment(
+    string AttackActionId, IReadOnlyList<string> OpportunityIds, bool Verified);
+
 internal sealed record NativeEquipmentTechniqueStep(
     string TargetId, NativeEquipmentTechniqueStepKind Kind, string ProfileId,
     bool OmitPositiveAbilityDamage = false, int? MaximumDisplacementFeet = null,
-    bool SharesPriorProjectile = false, int? IncomingDamageCap = null);
+    bool SharesPriorProjectile = false, int? IncomingDamageCap = null,
+    NativeEquipmentDamageDice? UnescalatedSupplementalDiceOnHit = null, string? SupplementalDamageType = null);
 
 internal sealed record NativeEquipmentTechniqueContext(
     string ActorId, string TurnRefreshId, Guid OperationId, string EventId,
@@ -19,7 +26,8 @@ internal sealed record NativeEquipmentTechniqueContext(
     string? OriginalTargetId = null, bool OriginalHitVerified = false,
     bool AdjacentToOriginalTargetVerified = false, bool AlignedDeliveryVerified = false,
     bool OriginalOrdinaryZeroHpDamageVerified = false, int? ExcessHpDamage = null,
-    decimal? DistanceFromOriginalTargetFeet = null);
+    decimal? DistanceFromOriginalTargetFeet = null,
+    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null);
 
 // RequiredActivity refers to a single existing shared commitment, not an
 // Attack Action. ExtraAttackCapacity is never inherited by these steps.
@@ -29,23 +37,28 @@ internal sealed record NativeEquipmentTechniqueCandidate(
     string Status, NativeEquipmentMasteryUse? Use = null,
     string? RequiredActivity = null, bool RequiresBonusAction = false,
     IReadOnlyList<NativeEquipmentTechniqueStep>? Steps = null,
-    NativeStandardEquipmentAttackRequest? Source = null);
+    NativeStandardEquipmentAttackRequest? Source = null,
+    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null);
 
 internal enum NativeEquipmentTechniqueOutcomeEffect : byte
 {
-    HalfSpeed, PreventReactions, PushContest, PushAndProneContest, WeaponGrappleContest
+    HalfSpeed, PreventReactions, PushContest, PushAndProneContest, WeaponGrappleContest,
+    NextAttackDisadvantageUntilVoluntaryDeparture
 }
 
 internal sealed record NativeEquipmentTechniqueOutcomeContext(
     string ActorId, string TurnRefreshId, Guid OperationId, string EventId,
     string AttackEventId, string TargetId, int StepIndex,
     bool ExactCommittedPlanAndAttackVerified, bool Hit, bool DamagingHit,
-    bool FirstBatteryHitVerified, IReadOnlyList<NativeEquipmentMasteryUse>? CommittedUses);
+    bool FirstBatteryHitVerified, IReadOnlyList<NativeEquipmentMasteryUse>? CommittedUses,
+    bool OrdinaryMissVerified = false, bool TargetAwareOfAttackVerified = false,
+    string? VerifiedTargetFootprintId = null);
 
 internal sealed record NativeEquipmentTechniqueOutcomeCandidate(
     string Status, NativeEquipmentMasteryUse? Use = null,
     NativeEquipmentTechniqueOutcomeEffect? Effect = null, string? TargetId = null,
-    int? Magnitude = null, NativeEquipmentMasteryDeadline Deadline = NativeEquipmentMasteryDeadline.None);
+    int? Magnitude = null, NativeEquipmentMasteryDeadline Deadline = NativeEquipmentMasteryDeadline.None,
+    string? ReleaseFootprintId = null);
 
 public sealed partial class NativeEquipmentQualifications
 {
@@ -106,8 +119,25 @@ public sealed partial class NativeEquipmentQualifications
         int? displacement = null, cap = null;
         int omitAfter = int.MaxValue;
         bool sharedProjectile = false;
+        NativeEquipmentDamageDice? supplemental = null;
+        NativeEquipmentOrdinaryAttackCommitment? commitment = null;
+        bool VerifyOrdinaryCommitment(int count) =>
+            context.OrdinaryAttackCommitment is { Verified: true } payment &&
+            ValidId(payment.AttackActionId) && payment.OpportunityIds is { } ids &&
+            ids.Count == count && ids.All(ValidId) &&
+            ids.Distinct(StringComparer.Ordinal).Count() == count;
         switch (name)
         {
+            case "concentrated-shot" when projectile && damage && withinRange && count == 1 &&
+                profile.Dice is { } dice && VerifyOrdinaryCommitment(2):
+                supplemental = dice;
+                commitment = context.OrdinaryAttackCommitment;
+                activity = "replace-two-ordinary-attacks";
+                break;
+            case "suppressive-shot" when projectile && damage && withinNormal && count == 1 &&
+                VerifyOrdinaryCommitment(1):
+                commitment = context.OrdinaryAttackCommitment;
+                break;
             case "battery-strike" when melee && damage && withinReach && count == 2 && !distinct:
                 bonus = true;
                 break;
@@ -171,12 +201,16 @@ public sealed partial class NativeEquipmentQualifications
         if (usage != "available") return Fail(usage);
         var steps = context.Targets.Select((t, i) => new NativeEquipmentTechniqueStep(
             t.TargetId, kind, profileId, i > omitAfter, displacement,
-            sharedProjectile && i > 0, cap)).ToArray();
+            sharedProjectile && i > 0, cap, supplemental,
+            supplemental is not null ? profile.DamageType : null)).ToArray();
         // Preserve the exact declared grip, selected profile, ability and
         // damage choice rather than reselecting defaults at each child.
         var declaredSource = source with { ProfileId = profileId, Ability = profile.GoverningAbility,
             DamageType = profile.DamageType, DistanceFeet = null };
-        return new("staged", use, activity, bonus, steps, declaredSource);
+        // Copy the evidence list so the returned plan retains the exact selected costs.
+        var payment = commitment is null ? null : commitment with
+            { OpportunityIds = commitment.OpportunityIds.ToArray() };
+        return new("staged", use, activity, bonus, steps, declaredSource, payment);
     }
 
     // For techniques that modify a constituent outcome, bind the previously
@@ -189,7 +223,10 @@ public sealed partial class NativeEquipmentQualifications
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(context);
         NativeEquipmentTechniqueOutcomeCandidate Fail(string status) => new(status);
-        if (!context.ExactCommittedPlanAndAttackVerified || !context.Hit ||
+        bool suppression = plan.Use?.TraitId == "trait.equipment.suppressive-shot";
+        if (!context.ExactCommittedPlanAndAttackVerified ||
+            (!context.Hit && !(suppression && context.OrdinaryMissVerified)) ||
+            (context.OrdinaryMissVerified && (context.Hit || context.DamagingHit)) ||
             !ValidId(context.ActorId) || !ValidId(context.TurnRefreshId) ||
             !ValidId(context.EventId) || !ValidId(context.AttackEventId) ||
             !ValidId(context.TargetId) || context.OperationId == Guid.Empty ||
@@ -206,6 +243,11 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("unverified-technique-outcome");
         var effect = activation.TraitId switch
         {
+            "trait.equipment.suppressive-shot" when context.StepIndex == 0 &&
+                context.TargetAwareOfAttackVerified && ValidId(context.VerifiedTargetFootprintId) &&
+                plan.OrdinaryAttackCommitment is { Verified: true } paid &&
+                paid.OpportunityIds.Count == 1
+                => NativeEquipmentTechniqueOutcomeEffect.NextAttackDisadvantageUntilVoluntaryDeparture,
             "trait.equipment.battery-strike" when context.StepIndex == 1 && context.FirstBatteryHitVerified
                 => NativeEquipmentTechniqueOutcomeEffect.PushContest,
             "trait.equipment.hamstring" when context.DamagingHit
@@ -229,7 +271,9 @@ public sealed partial class NativeEquipmentQualifications
             effect is NativeEquipmentTechniqueOutcomeEffect.PushContest or
                 NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest ? 5 : null,
             effect is NativeEquipmentTechniqueOutcomeEffect.HalfSpeed or
-                NativeEquipmentTechniqueOutcomeEffect.PreventReactions
-                ? NativeEquipmentMasteryDeadline.WielderNextStart : NativeEquipmentMasteryDeadline.None);
+                NativeEquipmentTechniqueOutcomeEffect.PreventReactions or
+                NativeEquipmentTechniqueOutcomeEffect.NextAttackDisadvantageUntilVoluntaryDeparture
+                ? NativeEquipmentMasteryDeadline.WielderNextStart : NativeEquipmentMasteryDeadline.None,
+            suppression ? context.VerifiedTargetFootprintId : null);
     }
 }

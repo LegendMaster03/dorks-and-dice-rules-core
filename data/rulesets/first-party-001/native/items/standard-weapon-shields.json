@@ -589,7 +589,7 @@
   },
   {
     "id": "baseitem.revolver",
-    "name": "Revolver",
+    "name": "Cartridge Revolver",
     "kind": "item",
     "inventoryCategory": "weapon",
     "equipmentTypeId": "equipment.weapon.revolver",
@@ -613,7 +613,7 @@
   },
   {
     "id": "baseitem.hunting-rifle",
-    "name": "Hunting Rifle",
+    "name": "Bolt-Action Rifle",
     "kind": "item",
     "inventoryCategory": "weapon",
     "equipmentTypeId": "equipment.weapon.hunting-rifle",
@@ -957,6 +957,54 @@
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "equipment.weapon.battering-ram",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.blunderbuss",
+    "name": "Blunderbuss",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blunderbuss",
+    "weight": 5,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blunderbuss",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.blackpowder-pistol",
+    "name": "Double-Barreled Pistol",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blackpowder-pistol",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blackpowder-pistol",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.blackpowder-revolver",
+    "name": "Percussion Revolver",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blackpowder-revolver",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blackpowder-revolver",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.blackpowder-rifle",
+    "name": "Long Rifle",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blackpowder-rifle",
+    "weight": 8,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blackpowder-rifle",
     "status": "inventory-facts-only"
   }
 ]
