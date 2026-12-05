@@ -1,0 +1,9 @@
+# Shared condition occurrence receiving
+
+NativeConditionOccurrenceResolution composes exact independent applications into an existing owner's candidate snapshot, not a new condition database. Identity is (target, condition, source occurrence). Unconditional canonical appliesConditions links expand with root provenance, cycle detection and bounded coverage. Consumers use distinct effective condition IDs for ordinary nonstacking numeric evaluation, retaining individual contributions for source-relative predicates.
+
+Pinned requires a separately active Grappled root from the exact same hold, not a derived Grappled contribution or another pinner. Removing Pin preserves Grappled; removing the hold requires removing its Pin in the same batch. Unconscious removal promotes its authored persistent Prone child to a root under the original source. Standing needs its own authorized ending event. Other independent conditions remain.
+
+Existing health and grapple/physical maneuver condition handoffs convert without changing those contracts. On-apply drop-held-objects and explicit concentration-end effects, including inherited Incapacitated, are source handoffs, not inventory or magical writes. Held and Dazed do not imply concentration loss; Nauseated does. Owner verifies complete root coverage, immunity/suppression, source, timing, actual linked relationship, dependent consequences and receipts. Commit all owning transitions together. No new mutation API or permissive authority.
+
+Conditional inheritance (Panicked/Cowering), leveled Exhaustion, unsupported roots, source-relative aggregation and actual inventory/magic receiving remain deferred. Unsupported roots fail closed, including when present in the input snapshot. Tests exercise the actual native catalog, source-specific health and grapple receiving, maintenance distinctions and invalid/unauthorized operations.
