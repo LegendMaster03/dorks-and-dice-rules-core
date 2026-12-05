@@ -61,6 +61,7 @@ public sealed partial class NativeEquipmentQualifications
             attack.AttackerId != actor.ActorId || attack.DefenderId != target.TargetId ||
             damage.Attack != attack || !ValidId(damage.EventId) ||
             (r.Melee is not null && r.Melee.Receipt is null) ||
+            (r.Melee?.Receipt?.Precision is not null && r.Melee.HistoricalPrecisionRollReceiptId != r.RollReceiptId) ||
             (r.Projectile is not null && r.Projectile.Release is null))
             return Fail("invalid-input", "Exact committed hit and damage evidence required.");
         if (mappingRevision != r.ExpectedMappingRevision || mappingRevision != context.ExpectedMappingRevision)

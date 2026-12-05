@@ -1859,8 +1859,12 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(3, attack.AttackSequences[0].Remaining);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority, INativePrecisionMeleeRollAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority, INativePrecisionMeleeRollAuthority, INativePrecisionMeleeOutcomeAuthority
     {
+        public NativePrecisionMeleeRollPlan? PrecisionHistory { get; set; }
+        public NativePrecisionMeleeRollPlan? LoadPrecisionRoll(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeMeleeOutcomeRequest r) => PrecisionHistory;
         public bool ReceivePrecision { get; set; } = true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeEquipmentPrecisionCommitmentRequest r) => allow;
@@ -4212,7 +4216,11 @@ public sealed class NativeEquipmentProfileTests
             Attack: hit, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
         var terminal = new NativeMeleeOutcomeRequest(paid.Receipt, actor.Revision, source, occupation, hit,
             new("complete", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
-                EvidenceId: "damage-settled", Outcome: NativeCombatEventOutcome.Completed), new(damage, magic.ScopeId, magic.Revision, []));
+                EvidenceId: "damage-settled", Outcome: NativeCombatEventOutcome.Completed), new(damage, magic.ScopeId, magic.Revision, []), "roll");
+        Assert.Equal("unauthorized", engine.PlanMeleeOutcome(actor, e, trained, item, holds, health, magic, terminal, execute).Status);
+        execute.PrecisionHistory = actual;
+        Assert.Equal("invalid-timing", engine.PlanMeleeOutcome(actor, e, trained, item, holds, health, magic,
+            terminal with { HistoricalPrecisionRollReceiptId = "paid" }, execute).Status);
         Assert.Equal("invalid-input", engine.PlanMeleeOutcome(actor, e, trained, item, holds, health, magic,
             terminal with { Attack = hit with { CriticalThreatMinimum = 20 } }, execute).Status);
         var resolved = engine.PlanMeleeOutcome(actor, e, trained, item, holds, health, magic, terminal, execute);
@@ -4492,6 +4500,18 @@ public sealed class NativeEquipmentProfileTests
         NativeDisarmingStrikeDefensePlan Roll(NativeDisarmingStrikeDefenseRequest r) =>
             engine.PlanDisarmingStrikeDefense(actor, target, e, 4, 7, 3, r, authority);
         var defenseRequest = DefenseRequest(request);
+        // A defender-only next-attack effect must be consumed on the actual
+        // defending roll; no new attacker roll or effect-owner claim.
+        var sap = TimedActivityEffect("defense-sap", "sap", NativeEquipmentMasteryEffect.NextAttackDisadvantage,
+            "target", "defender-roll");
+        var affected = Roll(defenseRequest with {
+            Rider = request with { Defense = defense with { SecondDie = 8 } },
+            DefenderScope = defenseRequest.DefenderScope with { Effects = [sap] } });
+        Assert.Equal("ready-for-owner-commit", affected.Status);
+        Assert.True(affected.Defense!.DisadvantageGranted);
+        Assert.Contains("defense-sap", affected.Effects!.ConsumedOccurrenceIds!);
+        Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "defender-effects", 3, 4),
+            affected.Envelope!.Revisions);
         var history = Roll(defenseRequest);
         Assert.Equal("ready-for-owner-commit", history.Status);
         Assert.Equal(new[] { "defender-roll", "roll", "roll-checkpoint" }, history.Envelope!.NewReceiptIds);
