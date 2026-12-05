@@ -2614,8 +2614,16 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(rejected.Events);
     }
 
-    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestAuthority, INativeEquipmentFollowUpExecutionAuthority
+    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestExecutionAuthority, INativeEquipmentFollowUpExecutionAuthority
     {
+        public NativeManeuverHistoricalEvidence? ChildHistory { get; set; }
+        public NativeManeuverHistoricalEvidence? Load(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeEquipmentTechniqueContestExecutionRequest r) => ChildHistory;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeEquipmentQualificationProjection p,
+            NativeVerifiedEquipmentItem i, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            IReadOnlyList<NativeCombatActivityState> activities, long mapping, long? position,
+            NativeEquipmentTechniqueContestExecutionRequest r, NativeEquipmentTechniqueContestExecutionPlan candidate) => Receive;
         public NativeCombatTimedContestPlan? History { get; set; }
         public bool Receive { get; set; } = true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
@@ -2928,6 +2936,8 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal("invalid-input", engine.PlanTechniqueContest(actor, e, trained, item, g, s, [],
                 request with { Displacement = d with { RequestedDistance = 15 } },
                 new TechniqueContestAuthority()).Status);
+        VerifyTechniqueContestExecution(f.Catalog, engine, actor, e, trained, item, g, s, request, true);
+        VerifyTechniqueContestExecution(f.Catalog, engine, actor, e, trained, item, g, s, miss, false);
     }
 
     private sealed class RiderContestAuthority(bool allowCondition = true) : INativeEquipmentRiderContestExecutionAuthority, INativeEquipmentRedirectStrikeAuthority
@@ -4372,8 +4382,10 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.Events);
     }
 
-    [Fact]
-    public void WrapOccupiesActualWeaponAndHandsAndUsesOrdinaryHoldLifecycle()
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void WrapOccupiesActualWeaponAndHandsAndUsesOrdinaryHoldLifecycle(string policy)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -4382,7 +4394,7 @@ public sealed class NativeEquipmentProfileTests
             new NativeCraftingReference("item.flexible-test", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
         var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.flexible-test", 0, 10, 1, NaturalReachFeet: 5);
         var pay = new TechniqueCommitmentAuthority();
-        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
             "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
         const string trait = "trait.equipment.wrap";
@@ -4469,6 +4481,86 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(a, ended.ActivityState);
         Assert.Equal(new NativeGrappleConditionChange("target", "condition.grappled", "child", false),
             Assert.Single(ended.Conditions!));
+        VerifyTechniqueContestExecution(f.Catalog, engine, actor, e, trained, item, g, s, request, true);
+        VerifyTechniqueContestExecution(f.Catalog, engine, actor, e, trained, item, g, s,
+            request with { Contact = new("touch", false), Contest = null, ConditionEventId = null }, false);
+        VerifyTechniqueContestExecution(f.Catalog, engine, actor, e, trained, item, g, s,
+            request with { Contest = contest with { Initiator = contest.Initiator with { NaturalFace = 8 } },
+                ConditionEventId = null }, false);
+    }
+
+    private static void VerifyTechniqueContestExecution(NativeCatalogSnapshot catalog, NativeEquipmentQualifications engine,
+        NativeCombatActivityState actor, NativeCombatEventState events, NativeEquipmentQualificationProjection training,
+        NativeVerifiedEquipmentItem item, NativeGrappleState holds, NativeConditionOccurrenceSnapshot conditions,
+        NativeEquipmentTechniqueContestRequest request, bool success)
+    {
+        var child = request.Child;
+        var target = NativeCombatActivityResolution.Initialize("encounter", child.Step.TargetId, actor.Budget.PolicyId).State!;
+        var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "roster", 4,
+            new(actor.ActorId, "combatant-model.standard", request.ActorSizeId),
+            new(target.ActorId, "combatant-model.complex", request.TargetSizeId),
+            new(target.ActorId, target.ActorId, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                "target-health", 2));
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", child.ChildEventId, actor.ActorId, target.ActorId,
+            child.TraitId, catalog.RulesetId, catalog.Fingerprint, "melee", request.ActorSizeId, request.TargetSizeId,
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), request.Contact.Hit ? 15 : 2, null,
+            NativeDefenseProfile.Touch, new Dictionary<string, int>());
+        var contact = NativeCombatTimedRoll.Plan(catalog, actor, events, 3,
+            new("a-effects", 3, request.Contact.EventId,
+                new("encounter", request.Contact.EventId, actor.ActorId, NativeEquipmentTimedUseKind.Attack,
+                    [], AttackTargetId: target.ActorId, HoldingId: item.HoldingId),
+                new("contact-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    child.ChildEventId, EvidenceId: request.Contact.EventId), actor.Revision, Attack: attack), new TimedRollAuthority());
+        Assert.Equal("ready-for-owner-commit", contact.Status);
+        Assert.Equal(request.Contact.Hit, contact.Attack!.Attack!.Hit);
+        var current = contact.Events!;
+        NativeCombatTimedContestPlan? opposed = null;
+        string roll = request.Contact.EventId;
+        if (request.Contest is { } c)
+        {
+            var aScope = new NativeCombatTimedActivityScope(catalog.RulesetId, catalog.Fingerprint, "a-effects", 3, []);
+            var bScope = new NativeCombatTimedActivityScope(catalog.RulesetId, catalog.Fingerprint, "b-effects", 4, []);
+            roll = "contest-roll";
+            opposed = NativeCombatTimedContest.Plan(catalog, actor, target, current, 3, 4,
+                new(c, aScope, bScope, new(actor.ActorId, "strength", c.Initiator.NaturalFace, null, []),
+                    new(target.ActorId, "strength", c.Opponent.NaturalFace, null, []), actor.Revision, target.Revision,
+                    roll, new("contest-checkpoint", current.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                        child.ChildEventId, EvidenceId: roll)), new TimedContestAuthority());
+            Assert.Equal("ready-for-owner-commit", opposed.Status);
+            current = opposed.Events!;
+        }
+        var cp = request.Resolution with { ExpectedRevision = current.Revision };
+        var adapted = request with { Resolution = cp,
+            Displacement = request.Displacement is { } d ? d with { Resolution = cp } : null };
+        var displacement = adapted.Displacement is not null;
+        var execution = new NativeEquipmentTechniqueContestExecutionRequest(mapping, target.Revision, roll, adapted,
+            displacement ? "positions" : null, displacement ? 5L : null);
+        var authority = new TechniqueContestAuthority { ChildHistory = new(contact, opposed) };
+        NativeEquipmentTechniqueContestExecutionPlan Execute(NativeEquipmentTechniqueContestExecutionRequest r) =>
+            engine.PlanTechniqueContestExecution(actor, target, current, training, item, holds, conditions,
+                [actor, target], 4, displacement ? 5L : null, r, authority);
+        var accepted = Execute(execution);
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.Equal(success, accepted.Settlement!.Succeeded);
+        Assert.Equal(child, accepted.Settlement.ConsumedChild);
+        Assert.Equal(actor.Budget, accepted.Settlement.Activity!.Budget);
+        Assert.Equal(actor.AttackSequences.Select(x => x.Remaining),
+            accepted.Settlement.Activity.AttackSequences.Select(x => x.Remaining));
+        Assert.DoesNotContain(request.Contact.EventId, accepted.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("contest", accepted.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("contest-roll", accepted.Envelope.NewReceiptIds);
+        Assert.Equal("invalid-timing", Execute(execution with { HistoricalRollReceiptId = "wrong" }).Status);
+        Assert.Equal("invalid-input", Execute(execution with { Child = adapted with {
+            Contact = adapted.Contact with { Hit = !adapted.Contact.Hit } } }).Status);
+        authority.ChildHistory = null;
+        Assert.Equal("unauthorized", Execute(execution).Status);
+        authority.ChildHistory = new(contact, opposed);
+        authority.Receive = false;
+        var refused = Execute(execution);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Envelope);
+        Assert.Null(refused.Settlement);
     }
 
     private sealed class SkewerAuthority(bool allowCondition = true) : INativeEquipmentSkewerAuthority
