@@ -20,6 +20,9 @@ public sealed class NativeCombatAttackConditionIntegrationTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(pkg, "native", "conditions.json"), """
                 {"conditions":[
+                  {"id":"condition.fear-a","name":"Fear A","kind":"condition","effects":[{"type":"roll-modifier","appliesTo":"saving-throw","operation":"add","value":-2,"nonStackingGroup":"fear"}]},
+                  {"id":"condition.fear-b","name":"Fear B","kind":"condition","effects":[{"type":"roll-modifier","appliesTo":"saving-throw","operation":"add","value":-2,"nonStackingGroup":"fear"}]},
+                  {"id":"condition.auto-fail","name":"Automatic Failure","kind":"condition","effects":[{"type":"saving-throw","ability":"dexterity","result":"automatic-failure"}]},
                   {"id":"condition.save-hindered","name":"Save Hindered","kind":"condition","effects":[{"type":"roll-mode","appliesTo":"saving-throw","mode":"disadvantage","ability":"dexterity"}]},
                   {"id":"condition.attacker-hindered","name":"Attacker Hindered","kind":"condition",
                    "effects":[{"type":"roll-mode","appliesTo":"attack-roll","mode":"disadvantage"}]},
@@ -449,5 +452,80 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal(17, NativeVerifiedCombatAttack.Resolve(f.Catalog, r, new AttackAuthority()).Attack!.ArmorClass);
         Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
             r with { DefensiveAcGrant = grant with { AttackEventId = "another" } }, new AttackAuthority()).Status);
+    }
+
+    private sealed class SaveAuthority(bool allow = true) : INativeSavingThrowAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => allow;
+    }
+    private static NativeVerifiedSavingThrowRequest Save(Fixture f, string id = "dexterity") =>
+        new("encounter", "save-event", "target", "source", f.Catalog.RulesetId, f.Catalog.Fingerprint, id, 15,
+            id == "reflex" ? new("dexterity", 3, 1, ExtendedSaveModifier: 2) :
+                new("dexterity", 3, 1, true, NativeProficiencyPlaytest.PolicyId, [new("class", 36)]),
+            9, null, false, []);
+
+    [Fact]
+    public void AbilityAndExtendedSavesUseIndependentTrainingAndSharedAbility()
+    {
+        using var f = new Fixture();
+        var ability = Save(f);
+        var extended = Save(f, "reflex");
+        var a = NativeVerifiedSavingThrow.Resolve(f.Catalog, ability, new SaveAuthority());
+        var b = NativeVerifiedSavingThrow.Resolve(f.Catalog, extended, new SaveAuthority());
+        Assert.Equal("resolved", a.Status);
+        Assert.Equal(18, a.Total);
+        Assert.True(a.Succeeded);
+        Assert.Equal(15, b.Total);
+        Assert.True(b.Succeeded);
+        var untrained = NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            ability with { Training = ability.Training with { Proficient = false } }, new SaveAuthority());
+        Assert.Equal(13, untrained.Total);
+        Assert.False(untrained.Succeeded);
+        Assert.Equal("invalid-input", NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            extended with { Training = ability.Training }, new SaveAuthority()).Status);
+    }
+
+    [Fact]
+    public void SaveConditionEffectsRespectExactIdentityAndNonstackingGroup()
+    {
+        using var f = new Fixture();
+        var r = Save(f) with { ConditionIds = ["condition.fear-a", "condition.fear-b", "condition.save-hindered"],
+            SecondDie = 4 };
+        var result = NativeVerifiedSavingThrow.Resolve(f.Catalog, r, new SaveAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(NativeRollMode.Disadvantage, result.Mode);
+        Assert.Equal(11, result.Total);
+        Assert.False(result.Succeeded);
+        var cancelled = NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            r with { AdvantageGranted = true, SecondDie = null }, new SaveAuthority());
+        Assert.Equal(NativeRollMode.Normal, cancelled.Mode);
+        Assert.Equal(16, cancelled.Total);
+        var automatic = NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            r with { ConditionIds = ["condition.auto-fail"], FirstDie = null, SecondDie = null }, new SaveAuthority());
+        Assert.Equal("resolved", automatic.Status);
+        Assert.True(automatic.AutomaticFailure);
+        Assert.False(automatic.Succeeded);
+        Assert.Null(automatic.NaturalFace);
+        var reflex = NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            Save(f, "reflex") with { ConditionIds = ["condition.auto-fail"] }, new SaveAuthority());
+        Assert.Equal("resolved", reflex.Status);
+        Assert.False(reflex.AutomaticFailure);
+        Assert.Equal(15, reflex.Total);
+    }
+
+    [Fact]
+    public void SaveRejectsUnknownEvidenceAndDoesNotInventCriticalOutcome()
+    {
+        using var f = new Fixture();
+        var r = Save(f);
+        Assert.Equal("unauthorized", NativeVerifiedSavingThrow.Resolve(f.Catalog, r, new SaveAuthority(false)).Status);
+        Assert.Equal("unsupported", NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            r with { ConditionIds = ["condition.unknown"] }, new SaveAuthority()).Status);
+        var critical = NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            r with { FirstDie = 20, CriticalExtremesEnabled = true }, new SaveAuthority());
+        Assert.Equal("critical-resolution-required", critical.Status);
+        Assert.Null(critical.Succeeded);
+        Assert.Equal("reroll-required", NativeVerifiedSavingThrow.Resolve(f.Catalog,
+            r with { FirstDie = 1, SecondDie = 20, Emphasis = true }, new SaveAuthority()).Status);
     }
 }
