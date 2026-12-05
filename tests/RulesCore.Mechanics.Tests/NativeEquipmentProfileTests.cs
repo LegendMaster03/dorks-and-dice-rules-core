@@ -1041,7 +1041,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1056,6 +1056,9 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeHealthState h,
             NativeMagicLifecycleSnapshot m, NativeEquipmentTechniqueAttackRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeHealthState h,
+            NativeMagicLifecycleSnapshot m, NativeEquipmentGrazeRequest r) => allow;
     }
 
     [Fact]
@@ -1488,5 +1491,79 @@ public sealed class NativeEquipmentProfileTests
         Assert.False(result.Disadvantage);
         Assert.Empty(result.ConsumedOccurrenceIds!);
         Assert.Equal("unauthorized", NativeEquipmentTimedUse.Plan(attack, new TimedAuthority(false)).Status);
+    }
+
+    [Fact]
+    public void GrazeReceivesOnlyOrdinaryMissDamageWithoutHitOrAdditionalPayment()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("attack", actor.Revision, "encounter", "actor",
+            "turn", "weapon", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot,
+            AttackSequenceId: "sequence"), pay).State!;
+        const string trait = "trait.equipment.graze";
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 2, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var h = new NativeHealthState("owner", 5, 30, 20, new("temporary", 1), false, false, []);
+        var m = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", trait, "target", h.OwnerId, h.Revision,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Other, 3,
+            ApplicableDamageReduction: [1]);
+        var e = new NativeCombatEventState("encounter", 4, [new(
+            new("attack", "actor", "weapon", NativeCombatEventKind.Activity, "opening"),
+            NativeCombatEventPhase.After, Outcome: NativeCombatEventOutcome.Completed, ResolutionEvidenceId: "miss")]);
+        e = NativeCombatEventResolution.Plan(e, new("open-rider", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "rider", new("rider", "actor", trait, NativeCombatEventKind.TriggeredEffect,
+                "rider-evidence", NativeCombatTriggerKind.Event, "attack", NativeCombatEventPhase.After, "miss")), pay).State!;
+        var ctx = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "rider", "attack", "target",
+            NativeEquipmentMasteryPhase.SettledOrdinaryMiss, true, [], GoverningAbilityModifier: 3);
+        var request = new NativeEquipmentGrazeRequest(ctx, source, actor.Revision, attack,
+            new("complete", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "rider",
+                EvidenceId: "grazed", Outcome: NativeCombatEventOutcome.Completed),
+            new(damage, m.ScopeId, m.Revision, []), "slashing");
+        NativeEquipmentGrazePlan Plan(NativeEquipmentGrazeRequest r) =>
+            engine.PlanGraze(actor, e, trained, item, h, m, r, authority);
+        var result = Plan(request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("attack", result.Use!.OriginatingAttackId);
+        Assert.True(result.Use.OptionalAttackRider);
+        Assert.Null(result.Damage!.Damage!.Attack);
+        Assert.Equal(2, result.Damage.Damage.Mitigation!.FinalDamage);
+        Assert.Equal(19, result.Damage.Health!.CurrentHitPoints);
+        Assert.Null(result.Damage.Health.TemporaryHitPoints);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        Assert.Equal(20, h.CurrentHitPoints);
+        Assert.Equal("invalid-input", Plan(request with { MissedAttack = attack with { FirstDie = 15 } }).Status);
+        Assert.Equal("critical-resolution-required", Plan(request with { MissedAttack = attack with { FirstDie = 1 } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { DamageType = "piercing" }).Status);
+        Assert.Equal("invalid-input", Plan(request with
+            { Damage = request.Damage with { Damage = damage with { IncomingDamage = 4 } } }).Status);
+        Assert.Equal("invalid-input", Plan(request with
+            { Context = ctx with { GoverningAbilityModifier = 2 } }).Status);
+        Assert.Equal("mastery-operation-replayed", Plan(request with
+            { Context = ctx with { CommittedUses = [result.Use] } }).Status);
+        Assert.Equal("mastery-rider-suppressed", Plan(request with
+            { Context = ctx with { ConstituentAttack = true } }).Status);
+        var rejected = engine.PlanGraze(actor, e, trained, item, h, m, request, new TechniqueAttackAuthority(false));
+        Assert.Equal("unauthorized", rejected.Status);
+        Assert.Null(rejected.Damage);
+        Assert.Null(rejected.Events);
+        Assert.Null(rejected.Use);
     }
 }
