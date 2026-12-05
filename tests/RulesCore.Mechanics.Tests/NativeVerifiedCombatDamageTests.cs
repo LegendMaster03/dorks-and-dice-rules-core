@@ -493,4 +493,83 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Null(critical.Health);
         Assert.Null(critical.Damage);
     }
+
+    private sealed class MovementAttackAuthority(bool allow = true) : INativeMovementAttackSettlementAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot m, NativeMagicConcentrationDamageEvidence e) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot m, NativeMagicLifecycleEvent e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan d) => true;
+        public bool Authorizes(NativeCombatEventState e, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeMovementAttackSettlementRequest r) => allow;
+    }
+    [Theory]
+    [InlineData(15, true)]
+    [InlineData(5, false)]
+    public void MovementAttackSettlesExactChildWithoutAnotherAction(int die, bool hit)
+    {
+        using var f = new Fixture();
+        var h = Health(12, 7);
+        var m = Magic(f);
+        var reactor = NativeCombatActivityResolution.Initialize("encounter", "attacker",
+            NativeActionBudgetExperiment.Independent).State!;
+        var mover = NativeCombatActivityResolution.Initialize("encounter", "target",
+            NativeActionBudgetExperiment.Independent).State!;
+        var e = new NativeCombatEventState("encounter", 5,
+            [new(new("move", "target", "movement", NativeCombatEventKind.Activity, "path"),
+                NativeCombatEventPhase.Before),
+             new(new("reaction", "attacker", "source", NativeCombatEventKind.Reaction, "checkpoint",
+                NativeCombatTriggerKind.Event, "move", NativeCombatEventPhase.Before, "trigger", "resource"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "reaction-open"),
+             new(new("attack-event", "attacker", "source", NativeCombatEventKind.Activity, "attack-evidence",
+                ParentId: "reaction", Timing: NativeCombatEventPhase.During), NativeCombatEventPhase.Before)]);
+        var attack = f.Attack(die);
+        var grant = new NativeMovementAttackGrant("encounter", "move", "checkpoint", "reaction",
+            "attacker", "target", "source");
+        var damage = Settlement(f, 10) with { Damage = f.Request(10) with
+            { Origin = NativeDamageOriginKind.Attack, Attack = attack,
+                AttackDisposition = NativeDamageAttackDisposition.OrdinaryHit } };
+        var command = new NativeMovementAttackSettlementRequest(grant, reactor.Revision, mover.Revision,
+            attack, new("resolve-attack", e.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                "attack-event", EvidenceId: "attack-result", Outcome: NativeCombatEventOutcome.Completed),
+            hit ? damage : null);
+        var result = NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, e, h, m, command,
+            new MovementAttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(hit, result.Attack!.Attack!.Hit);
+        Assert.Equal(grant, result.ConsumedGrant);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        if (hit)
+        {
+            Assert.Equal(9, result.Damage!.Health!.CurrentHitPoints);
+            Assert.Null(result.Damage.Health.TemporaryHitPoints);
+        }
+        else Assert.Null(result.Damage);
+        Assert.Equal(12, h.CurrentHitPoints);
+        Assert.Equal(NativeCombatEventPhase.Before, e.Stack[^1].Phase);
+        var denied = NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, e, h, m, command,
+            new MovementAttackAuthority(false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.ConsumedGrant);
+        Assert.Null(denied.Events);
+        Assert.Null(denied.Damage);
+        Assert.Equal("invalid-input", NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, e, h, m,
+            command with { Attack = attack with { DefenderId = "other" } }, new MovementAttackAuthority()).Status);
+        Assert.Equal("stale-revision", NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, e, h, m,
+            command with { ExpectedMoverRevision = mover.Revision + 1 }, new MovementAttackAuthority()).Status);
+        Assert.Equal("invalid-input", NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, e, h, m,
+            command with { Attack = attack with { AttackKind = "ranged" } }, new MovementAttackAuthority()).Status);
+        Assert.Equal(hit ? "damage-required" : "invalid-input",
+            NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, e, h, m,
+                command with { Damage = hit ? null : damage }, new MovementAttackAuthority()).Status);
+        Assert.Equal("invalid-timing", NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, result.Events, h, m,
+            command with { Resolution = command.Resolution with { ExpectedRevision = result.Events.Revision } },
+            new MovementAttackAuthority()).Status);
+    }
 }
