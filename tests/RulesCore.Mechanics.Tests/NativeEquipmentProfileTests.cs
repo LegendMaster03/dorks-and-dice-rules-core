@@ -967,6 +967,106 @@ public sealed class NativeEquipmentProfileTests
             Context = context with { OperationId = Guid.NewGuid(), CommittedUses = [result.Use] } } }).Status);
     }
 
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void ConstantVigilanceBindsActualEntryToOnePaidMeleeAttack(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var authority = new TechniqueAttackAuthority();
+        const string trait = "trait.equipment.constant-vigilance";
+        var mover = NativeCombatActivityResolution.Initialize("encounter", "mover", policy).State!;
+        mover = NativeCombatActivityResolution.Plan(mover, new("start", mover.Revision, "encounter", "mover",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var reactor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("move", "mover", "movement", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var context = new NativeEquipmentOperationalContext("actor", "refresh", Guid.NewGuid(), "reaction",
+            NativeEquipmentOperationalWindow.MovementEntry, true, [], AttackEventId: "attack",
+            TargetId: "mover", ActualMovementEntryVerified: true);
+        var response = new NativeCombatMovementResponseRequest("encounter", "move", "checkpoint", "entry",
+            NativeCombatMovementResponseKind.AuthoredMovementReaction, NativeCombatMovementCause.OwnMovementOrAction,
+            false, true, true, true, false, AuthoredGrantId: trait, AuthoredTriggerSatisfied: true,
+            AuthoredTiming: NativeCombatEventPhase.Before);
+        var pay = new NativeCombatActivityCommand("reaction", reactor.Revision, "encounter", "actor",
+            reactor.TurnId, trait, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction);
+        var opening = new NativeCombatEventCommand("open-reaction", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "reaction", new("reaction", "actor", trait, NativeCombatEventKind.Reaction,
+                "checkpoint", NativeCombatTriggerKind.Event, "move", NativeCombatEventPhase.Before, "entry", "resource"));
+        var request = new NativeConstantVigilanceRequest(context, source,
+            new("encounter", "reaction", "actor", holds.Revision, ["sword"], ["hand"]),
+            new(response, mover.Revision, pay, opening));
+        NativeConstantVigilancePlan Begin(NativeConstantVigilanceRequest r) =>
+            engine.BeginConstantVigilance(mover, reactor, events, trained, item, holds, r, authority);
+        Assert.Equal("not-triggered", Begin(request with { Interruption = request.Interruption with {
+            Response = response with { WithinReachBefore = true } } }).Status);
+        Assert.Equal("not-triggered", Begin(request with { Interruption = request.Interruption with {
+            Response = response with { Cause = NativeCombatMovementCause.Teleportation } } }).Status);
+        Assert.Equal("unauthorized", engine.BeginConstantVigilance(mover, reactor, events, trained, item, holds,
+            request, new TechniqueAttackAuthority(false)).Status);
+        Assert.Equal("unavailable", engine.BeginConstantVigilance(mover, reactor, events, trained, item,
+            holds with { Holds = [new("hold", "actor", "other", "hand")] }, request, authority).Status);
+        var begun = Begin(request);
+        Assert.Equal("resolved", begun.Status);
+        Assert.False(begun.Reactor!.Budget.ReactionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, begun.Reactor.Budget.BonusActionAvailable);
+        Assert.Equal(0m, mover.MovementSpent);
+        Assert.Equal("mastery-operation-replayed", Begin(request with { Context = context with {
+            CommittedUses = [begun.Receipt!.Use] } }).Status);
+        reactor = begun.Reactor;
+        events = begun.Events!;
+        NativeCombatEventState Advance(NativeCombatEventCommand command)
+        {
+            var result = NativeCombatEventResolution.Plan(events, command, authority);
+            Assert.Equal("resolved", result.Status);
+            return result.State!;
+        }
+        events = Advance(new("reaction-ready", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+            "reaction", EvidenceId: "paid"));
+        events = Advance(new("open-attack", events.Revision, "encounter", NativeCombatEventOperation.Open,
+            "attack", new("attack", "actor", trait, NativeCombatEventKind.Activity, "attack-evidence",
+                ParentId: "reaction", Timing: NativeCombatEventPhase.During)));
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "mover", trait,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
+                NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", trait, "mover", health.OwnerId,
+            health.Revision, f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 4,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
+        var settlement = new NativeMovementAttackSettlementRequest(begun.Receipt!.Attack, reactor.Revision, mover.Revision,
+            attack, new("complete-attack", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed), new(damage, magic.ScopeId, magic.Revision, []));
+        var attackRequest = new NativeConstantVigilanceAttackRequest(begun.Receipt, source,
+            new("encounter", "attack", "actor", holds.Revision, ["sword"], ["hand"]), settlement);
+        NativeMovementAttackSettlementPlan Settle(NativeConstantVigilanceAttackRequest r) =>
+            engine.PlanConstantVigilanceAttack(mover, reactor, events, trained, item, holds, health, magic, r, authority);
+        Assert.Equal("invalid-input", Settle(attackRequest with { Settlement = settlement with {
+            Attack = attack with { EventId = "other" } } }).Status);
+        var miss = Settle(attackRequest with { Settlement = settlement with {
+            Attack = attack with { FirstDie = 2 }, Damage = null } });
+        Assert.Equal("resolved", miss.Status);
+        Assert.False(miss.Attack!.Attack!.Hit);
+        Assert.Null(miss.Damage);
+        var hit = Settle(attackRequest);
+        Assert.Equal("resolved", hit.Status);
+        Assert.Equal(16, hit.Damage!.Health!.CurrentHitPoints);
+        Assert.Equal(begun.Receipt.Attack, hit.ConsumedGrant);
+        Assert.False(reactor.Budget.ReactionAvailable);
+        Assert.Equal(0m, mover.MovementSpent);
+        events = hit.Events!;
+        Assert.Equal("invalid-timing", Settle(attackRequest with { Settlement = settlement with {
+            Resolution = settlement.Resolution with { ExpectedRevision = events.Revision } } }).Status);
+    }
+
     [Fact]
     public void OperationalMasteryRespectsTimingAndExistingStateOwners()
     {
@@ -1380,7 +1480,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1402,6 +1502,20 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeFlexibleWeaponryRequest r) => allow;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatMovementResponseRequest c) => allow;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeMovementInterruptionRequest c) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState r, NativeCombatActivityState m,
+            NativeCombatEventState e, NativeHealthState h, NativeMagicLifecycleSnapshot magic,
+            NativeMovementAttackSettlementRequest request) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeGrappleState g, NativeConstantVigilanceRequest request) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeGrappleState g, NativeHealthState h, NativeMagicLifecycleSnapshot magic,
+            NativeConstantVigilanceAttackRequest request) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
         public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
