@@ -1041,7 +1041,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1059,6 +1059,9 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeHealthState h,
             NativeMagicLifecycleSnapshot m, NativeEquipmentGrazeRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeHealthState h,
+            NativeMagicLifecycleSnapshot m, NativeEquipmentWeakSpotRequest r, NativeCombatHealthSettlementRequest adjusted) => allow;
     }
 
     [Fact]
@@ -1565,5 +1568,80 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(rejected.Damage);
         Assert.Null(rejected.Events);
         Assert.Null(rejected.Use);
+    }
+
+    [Theory]
+    [InlineData(50, 3)]
+    [InlineData(100, 0)]
+    public void WeakSpotIgnoresOnlyEligibleFlatReductionWithoutChangingPercentOrHitDamage(int percent, int final)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("attack", actor.Revision, "encounter", "actor",
+            "turn", "weapon", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot,
+            AttackSequenceId: "sequence"), pay).State!;
+        const string trait = "trait.equipment.weak-spot";
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var h = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var m = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "weapon", "target", h.OwnerId, h.Revision,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 10, percent, [2, 3],
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
+        var e = new NativeCombatEventState("encounter", 4, [new(
+            new("attack", "actor", "weapon", NativeCombatEventKind.Activity, "opening"),
+            NativeCombatEventPhase.During, ProvisionalEvidenceId: "hit")]);
+        e = NativeCombatEventResolution.Plan(e, new("open-rider", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "rider", new("rider", "actor", trait, NativeCombatEventKind.TriggeredEffect,
+                "rider-evidence", NativeCombatTriggerKind.Event, "attack", NativeCombatEventPhase.During, "hit")), pay).State!;
+        var ctx = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "rider", "attack", "target",
+            NativeEquipmentMasteryPhase.HitBeforeMitigation, true, []);
+        var request = new NativeEquipmentWeakSpotRequest(ctx, source, actor.Revision,
+            new("complete", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "rider",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            new(damage, m.ScopeId, m.Revision, []), [2, 1]);
+        NativeEquipmentWeakSpotPlan Plan(NativeEquipmentWeakSpotRequest r) =>
+            engine.PlanWeakSpot(actor, e, trained, item, h, m, r, authority);
+        var result = Plan(request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(3, result.BypassedReduction);
+        Assert.True(result.Use!.OptionalAttackRider);
+        Assert.True(result.Damage!.Damage!.Attack!.Attack!.Hit);
+        Assert.Equal(final, result.Damage.Damage.Mitigation!.FinalDamage);
+        Assert.Equal(20 - final, result.Damage.Health!.CurrentHitPoints);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(NativeCombatEventPhase.During, result.Events.Stack[^2].Phase);
+        Assert.Equal(new[] { 2, 3 }, damage.ApplicableDamageReduction);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        Assert.Equal(20, h.CurrentHitPoints);
+        Assert.Equal("invalid-input", Plan(request with { FlatBypass = [2, 2] }).Status);
+        Assert.Equal("invalid-input", Plan(request with { FlatBypass = [3, 0] }).Status);
+        Assert.Equal("invalid-input", Plan(request with { FlatBypass = [3] }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Damage = request.Damage with
+            { Damage = damage with { Attack = attack with { FirstDie = 2 } } } }).Status);
+        Assert.Equal("mastery-operation-replayed", Plan(request with
+            { Context = ctx with { CommittedUses = [result.Use] } }).Status);
+        Assert.Equal("mastery-rider-suppressed", Plan(request with
+            { Context = ctx with { ConstituentAttack = true } }).Status);
+        var rejected = engine.PlanWeakSpot(actor, e, trained, item, h, m, request, new TechniqueAttackAuthority(false));
+        Assert.Equal("unauthorized", rejected.Status);
+        Assert.Null(rejected.Damage);
+        Assert.Null(rejected.Use);
+        Assert.Null(rejected.Events);
     }
 }
