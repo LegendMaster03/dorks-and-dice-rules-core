@@ -3,7 +3,7 @@
     "role": "Authoritative native equipment identity, approved base statistics and direct trait grants",
     "reference": "docs/rewrite/weapon-ordinary-completion-proposal-20261204.md",
     "policy": "Only direct group memberships and parent relationships are authored; derive ancestors. Equipment groups and types may grant traits.",
-    "scope": "101 weapons and four shields; approved design data plus supplementary blackpowder playtest calibration; contextual Martial Finesse-or-Light training; effect execution pending"
+    "scope": "101 weapons and four shields; native ordinary firearm playtest calibration and contextual Martial Finesse-or-Light training; effect execution pending"
   },
   "equipmentGroups": [
     {
@@ -475,6 +475,33 @@
       "equipmentCategory": "tool",
       "parentGroupIds": [
         "equipment.group.tool.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.handgun",
+      "name": "Handguns",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.firearm"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.long-gun",
+      "name": "Long Guns",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.firearm"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.scattergun",
+      "name": "Scatterguns",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.firearm"
       ]
     }
   ],
@@ -4956,7 +4983,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.handgun"
       ],
       "traitGrants": [
         {
@@ -5019,7 +5047,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun"
       ],
       "traitGrants": [
         {
@@ -5082,7 +5111,9 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun",
+        "equipment.group.weapon.scattergun"
       ],
       "traitGrants": [
         {
@@ -5134,8 +5165,7 @@
           "rangeFeet": {
             "normal": 20,
             "maximum": 60
-          },
-          "minimumHands": 2
+          }
         }
       ]
     },
@@ -5146,7 +5176,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.handgun"
       ],
       "traitGrants": [
         {
@@ -5167,7 +5198,7 @@
           "traitId": "trait.equipment.reload"
         }
       ],
-      "bulk": -1,
+      "bulk": -2,
       "weight": 2,
       "weightUnit": "lb",
       "ammunition": {
@@ -5209,7 +5240,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.handgun"
       ],
       "traitGrants": [
         {
@@ -5272,7 +5304,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.black-powder-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun"
       ],
       "traitGrants": [
         {
@@ -5324,8 +5357,7 @@
           "rangeFeet": {
             "normal": 120,
             "maximum": 480
-          },
-          "minimumHands": 2
+          }
         }
       ]
     },
@@ -5336,7 +5368,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.handgun"
       ],
       "traitGrants": [
         {
@@ -5365,13 +5398,17 @@
       "weight": 3,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.modern-firearm-supply",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "object-interaction"
+          "cost": "object-interaction",
+          "capacity": 3,
+          "quantity": 3,
+          "minimumHands": 2
         }
       },
       "sound": {
-        "status": "audible-distance-pending"
+        "audibleDistanceFeet": 500
       },
       "attackProfiles": [
         {
@@ -5399,7 +5436,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.handgun"
       ],
       "traitGrants": [
         {
@@ -5428,13 +5466,17 @@
       "weight": 3,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.modern-firearm-supply",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "object-interaction"
+          "cost": "object-interaction",
+          "capacity": 4,
+          "quantity": 4,
+          "minimumHands": 2
         }
       },
       "sound": {
-        "status": "audible-distance-pending"
+        "audibleDistanceFeet": 500
       },
       "attackProfiles": [
         {
@@ -5462,7 +5504,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun"
       ],
       "traitGrants": [
         {
@@ -5491,13 +5534,17 @@
       "weight": 8,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.modern-firearm-supply",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "object-interaction"
+          "cost": "object-interaction",
+          "capacity": 2,
+          "quantity": 2,
+          "minimumHands": 2
         }
       },
       "sound": {
-        "status": "audible-distance-pending"
+        "audibleDistanceFeet": 1000
       },
       "attackProfiles": [
         {
@@ -5525,7 +5572,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun"
       ],
       "traitGrants": [
         {
@@ -5554,13 +5602,17 @@
       "weight": 9,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.modern-firearm-supply",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "object-interaction"
+          "cost": "object-interaction",
+          "capacity": 6,
+          "quantity": 6,
+          "minimumHands": 2
         }
       },
       "sound": {
-        "status": "audible-distance-pending"
+        "audibleDistanceFeet": 1000
       },
       "attackProfiles": [
         {
@@ -5588,7 +5640,9 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.modern-firearm",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun",
+        "equipment.group.weapon.scattergun"
       ],
       "traitGrants": [
         {
@@ -5617,13 +5671,17 @@
       "weight": 8,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.modern-firearm-supply",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "object-interaction"
+          "cost": "object-interaction",
+          "capacity": 2,
+          "quantity": 2,
+          "minimumHands": 2
         }
       },
       "sound": {
-        "status": "audible-distance-pending"
+        "audibleDistanceFeet": 1000
       },
       "attackProfiles": [
         {
@@ -5651,7 +5709,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.energy-weapon",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.handgun"
       ],
       "traitGrants": [
         {
@@ -5677,9 +5736,13 @@
       "weight": 3,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.energy-charge",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "object-interaction"
+          "cost": "object-interaction",
+          "capacity": 4,
+          "quantity": 4,
+          "minimumHands": 2
         }
       },
       "attackProfiles": [
@@ -5708,7 +5771,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.energy-weapon",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun"
       ],
       "traitGrants": [
         {
@@ -5734,9 +5798,13 @@
       "weight": 8,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.energy-charge",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "object-interaction"
+          "cost": "object-interaction",
+          "capacity": 3,
+          "quantity": 3,
+          "minimumHands": 2
         }
       },
       "attackProfiles": [
@@ -5765,7 +5833,8 @@
       "equipmentCategory": "weapon",
       "groupIds": [
         "equipment.group.weapon.family.energy-weapon",
-        "equipment.group.weapon.martial"
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.long-gun"
       ],
       "traitGrants": [
         {
@@ -5791,9 +5860,13 @@
       "weight": 12,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.antimatter-charge",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "extended"
+          "cost": "action",
+          "capacity": 2,
+          "quantity": 2,
+          "minimumHands": 2
         }
       },
       "attackProfiles": [

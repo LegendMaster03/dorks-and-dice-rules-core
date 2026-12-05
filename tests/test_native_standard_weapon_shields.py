@@ -72,6 +72,59 @@ class StandardWeaponShieldTests(unittest.TestCase):
                 self.assertTrue(any(item.get("equipmentTypeId") == weapon["id"]
                                     for item in items))
 
+    def test_firearm_form_groups_and_resource_contract(self):
+        catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
+        groups = {g["id"]: g for g in catalog["equipmentGroups"]}
+        items = {i["id"]: i for path in (ROOT / "items").glob("*.json")
+                 for i in json.loads(path.read_text())}
+        prefix = "equipment.group.weapon."
+        firearms = prefix + "firearm"
+        forms = {"handgun", "long-gun", "scattergun"}
+        for form in forms:
+            group = groups[prefix + form]
+            self.assertEqual([firearms], group["parentGroupIds"])
+            self.assertNotIn("traitGrants", group)
+            self.assertNotIn("handlingPolicy", group)
+        for weapon in catalog["equipmentTypes"]:
+            memberships = set(weapon.get("groupIds", []))
+            tech = memberships & {prefix + "family." + s for s in (
+                "black-powder-firearm", "modern-firearm", "energy-weapon")}
+            if not tech:
+                continue
+            with self.subTest(weapon=weapon["id"]):
+                self.assertEqual(1, len(tech))
+                self.assertEqual(1, len(memberships & {
+                    prefix + "handgun", prefix + "long-gun"}))
+                self.assertEqual(weapon["id"] in {
+                    "equipment.weapon.blunderbuss", "equipment.weapon.shotgun"},
+                    prefix + "scattergun" in memberships)
+                for profile in weapon["attackProfiles"]:
+                    self.assertNotIn("minimumHands", profile)
+                ammo = weapon["ammunition"]
+                reload = ammo["replenishment"]
+                self.assertNotIn("status", ammo)
+                self.assertEqual("ammunition", items[ammo["itemId"]]["inventoryCategory"])
+                self.assertEqual(1, ammo["perAttack"])
+                self.assertGreaterEqual(reload["capacity"], ammo["perAttack"])
+                self.assertGreaterEqual(reload["quantity"], 1)
+                self.assertLessEqual(reload["quantity"], reload["capacity"])
+                self.assertEqual(2, reload["minimumHands"])
+                if prefix + "family.black-powder-firearm" in tech:
+                    self.assertEqual("baseitem.firearm-bullet", ammo["itemId"])
+                    self.assertEqual("action", reload["cost"])
+                elif prefix + "family.modern-firearm" in tech:
+                    self.assertEqual("baseitem.modern-firearm-supply", ammo["itemId"])
+                    self.assertEqual("object-interaction", reload["cost"])
+                    self.assertGreater(weapon["sound"]["audibleDistanceFeet"], 0)
+                elif weapon["id"] == "equipment.weapon.antimatter-rifle":
+                    self.assertEqual("baseitem.antimatter-charge", ammo["itemId"])
+                    self.assertEqual("action", reload["cost"])
+                else:
+                    self.assertEqual("baseitem.energy-charge", ammo["itemId"])
+                    self.assertEqual("object-interaction", reload["cost"])
+                if weapon["id"] == "equipment.weapon.blackpowder-pistol":
+                    self.assertEqual(-2, weapon["bulk"])
+
     def test_approved_firearm_display_names_match_item_links(self):
         catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
         types = {t["id"]: t for t in catalog["equipmentTypes"]}

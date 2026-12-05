@@ -523,7 +523,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 ## Remaining content and shared integration
 
-- Fifteen of 25 projectile types have authored ammunition preparation/replenishment parameters (six integrated and nine separate). Two blowguns require operating configuration facts; eight modern/energy setting-specific ranged weapons lack capacity/resource authoring. Do not infer those values. Steady Loader is deliberately unavailable without its explicit construction fact. The prior provisional partial reload behavior is unchanged.
+- Twenty-three of 25 projectile types have authored ammunition preparation/replenishment parameters (six integrated and seventeen separate), including all fourteen firearms. Two blowguns require operating configuration facts. Steady Loader is deliberately unavailable without its explicit construction fact. The prior provisional partial reload behavior is unchanged.
 - Mounted/close-range Lance and remote Harpoon tether procedures remain pending. The approved ordinary Harpoon melee and thrown profiles are no longer blocked by the remote-tether dependency. Actual alterations that replace base attack profiles or change material-derived properties require approved composition rules; current adapters fail closed. Sling and Warhammer source-backed inventory mass remains unresolved; Slingshot and Tetherhook remain unrelated/unlinked inventory identities outside the approved 101-type catalog.
 - General Combat must consume verified equipment profiles and candidates, settle activity payment, grip/configuration transitions, inventory revision and expenditure, exact attack receipts, damage/critical/DR, scoped effects, formation/geometry, movement, opposed contests, object durability, and interruption. Do not independently authorize these operations inside equipment adapters. Commit usage receipts only with successful authoritative activation. Untrained-shield attack penalty composition is still pending shared combat policy.
 - Reconcile the numerical training contract with the parallel branch's legacy binary training implementation and overlapping source/tests/API documentation before integration. No merge or changes to General Combat or main are part of this checkpoint.
@@ -544,3 +544,7 @@ Regression cases were added in the existing focused fixture. Full compilation, r
 ## December 5 supplementary blackpowder increment
 
 Four additional weapon types and item links; totals: 48 groups, 101 weapons (21 Simple and 80 Martial), four shields, 119 attack profiles, 47 mastery definitions, 315 derived mastery grants. See `weapon-blackpowder-playtest-20261205.md` for calibration decisions and verification limits. Original checkpoint tests remain historical.
+
+## December 5 full firearm ordinary increment
+
+51 groups, 101 weapons, four shields, 119 attack profiles, 47 mastery definitions and 315 derived mastery grants. All 14 firearm resource profiles authored; modern and energy resource mass/price and authoritative settlement remain unresolved. See `firearm-ordinary-authoring-20261205.md`. No new mastery effects or changed mastery grants.
