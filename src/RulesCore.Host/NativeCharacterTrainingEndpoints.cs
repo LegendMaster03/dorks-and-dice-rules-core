@@ -103,9 +103,22 @@ public static class NativeCharacterTrainingEndpoints
                 verified.CompetencyAlternatives, verified.DuplicatePolicy, context.RequestAborted, verified.Bard);
             // Equipment aggregation is an independent supported subset.
             // An omitted source list is not evidence of zero equipment grants.
+            if (verified.OtherEquipmentSources is not null &&
+                (result.Projection is not { EarnedClassEquipment.Status: "resolved" } verifiedProjection ||
+                 verifiedProjection.RequiredChoices.Any(key =>
+                    (verifiedProjection.ClassDecisionTracks ?? []).Any(track => track.RequiredChoiceKeys.Contains(key)))))
+                return Error(422, "character_equipment_class_sources_unresolved");
             var equipment = verified.OtherEquipmentSources is null ? null :
                 NativeCharacterEquipmentComposer.Compose(catalog, earned.Equipment,
-                    verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements);
+                    verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements,
+                    result.Projection?.EarnedClassEquipment);
+            if (result.Projection is { } equipmentCharacter && equipment is { Status: "resolved", Equipment: { } composedEquipment })
+                result = result with { Projection = equipmentCharacter with
+                {
+                    EffectiveEquipment = equipment with { CoverageScope = "composed" },
+                    Inventory = NativeInventoryResolver.WithVerifiedEquipmentCoverage(catalog,
+                        equipmentCharacter.Inventory, composedEquipment)
+                } };
             // Derive all supported progression views from the same native
             // character projection. No client-supplied level, separate rank
             // spending, HP mutation or resource initialization is implied.
@@ -116,7 +129,17 @@ public static class NativeCharacterTrainingEndpoints
             var spellAccess = result.Projection is { } spellCharacter
                 ? NativeCharacterSpellAccess.FromVerifiedProjection(catalog, verified.Primary,
                     spellCharacter, verified.VerifiedOrigin,
-                    result.Bard?.MethodGrant is { } grant ? [grant] : []) : null;
+                    result.Bard?.MethodGrant is { } grant ? [grant] : [],
+                    // A source-training projection is not a class-level receipt
+                    // producer. Only the verified Bard binding supplied by
+                    // this provider can establish its bound additional grants.
+                    result.Bard?.MethodGrant is { } bound &&
+                        !spellCharacter.RequiredChoices.Any(key => (spellCharacter.ClassDecisionTracks ?? [])
+                            .Any(track => track.RequiredChoiceKeys.Contains(key)))
+                        ? spellCharacter.EarnedSpellAcquisitionGrants?.Where(g =>
+                            g.TargetClassId == bound.TargetClassId &&
+                            g.TargetOccurrenceId == bound.TargetOccurrenceId).ToArray()
+                        : null) : null;
 
             // A requested advancement is a detached transaction plan, never
             // an implicit reset. Use the same resolved character progression

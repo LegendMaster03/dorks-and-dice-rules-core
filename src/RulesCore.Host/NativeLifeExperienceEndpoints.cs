@@ -100,30 +100,9 @@ public static class NativeLifeExperienceEndpoints
                     (request.Proposal.BackgroundId.Length > 0) != saved.BackgroundSelectionId.HasValue ||
                     saved.UpbringingSelectionId == saved.BackgroundSelectionId)
                     return Error(400, "invalid_saved_life_experience_sources");
-                var resolver = new NativeLifeExperienceResolver(catalog);
-                var sources = resolver.Resolve(new(request.Proposal.UpbringingId, request.Proposal.BackgroundId),
-                    resolveIndependentTraining: true).Sources;
-                if (sources.Count is < 1 or > 17 ||
-                    sources.Count(source => source.SourceId == request.Proposal.UpbringingId && !source.Inherited) !=
-                        (saved.UpbringingSelectionId.HasValue ? 1 : 0) ||
-                    sources.Count(source => source.SourceId == request.Proposal.BackgroundId && !source.Inherited) !=
-                        (saved.BackgroundSelectionId.HasValue ? 1 : 0))
-                    return Error(422, "life_experience_sources_unresolved");
-                var occurrences = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var source in sources)
-                {
-                    var selection = source.SourceId == request.Proposal.BackgroundId
-                        ? saved.BackgroundSelectionId : saved.UpbringingSelectionId;
-                    if (selection is not Guid selectedId)
-                        return Error(422, "life_experience_sources_unresolved");
-                    var occurrence = "life:" + Convert.ToHexStringLower(SHA256.HashData(
-                        Encoding.UTF8.GetBytes(selectedId.ToString("D") + ":" + source.SourceId)));
-                    if (!occurrences.TryAdd(source.SourceId, occurrence))
-                        return Error(422, "life_experience_sources_unresolved");
-                }
-                var evaluated = resolver.Resolve(request.Proposal,
-                    new NativeLifeExperienceAuthorization(occurrences, SavedSourceContext.Instance),
-                    resolveIndependentTraining: true);
+                var evaluated = NativeSavedLifeExperienceSources.Resolve(catalog,
+                    new(request.Proposal, saved.UpbringingSelectionId, saved.BackgroundSelectionId));
+                if (evaluated is null) return Error(422, "life_experience_sources_unresolved");
                 return Results.Ok(new
                 {
                     contractVersion = 1, rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
@@ -184,25 +163,6 @@ public static class NativeLifeExperienceEndpoints
                 checkEventId = request.CheckEventId, committed = false, result
             }, statusCode: result.Status == "resolved" ? 200 : 422);
         });
-    }
-
-    private sealed class SavedSourceContext : INativeLifeExperienceContextAuthority
-    {
-        public static readonly SavedSourceContext Instance = new();
-        public bool AuthorizesChoice(NativeLifeExperienceSource source, NativeLifeExperienceChoice choice,
-            string optionId) =>
-            // The selected craft is itself the player's declaration of their
-            // guild trade. The native finite category and count are already
-            // checked by the resolver. No separate proof of a fictional trade
-            // is needed to grant this ordinary rank. Other contextual effects,
-            // languages, and inventory remain outside this bounded read.
-            source.SourceId == "background.guild-artisan" &&
-            choice.Key == "background.guild-artisan/guild-artisan-trade" &&
-            choice.Kind == "competency" &&
-            choice.ContextConstraint == "appropriate-to-character-guild-trade" &&
-            choice.OptionIds.Contains(optionId, StringComparer.Ordinal);
-        public NativeLifeExperienceItemProof? VerifyItem(NativeLifeExperienceSource source,
-            NativeLifeExperienceItemIntent intent) => null;
     }
 
     private static IResult Error(int status, string code) =>

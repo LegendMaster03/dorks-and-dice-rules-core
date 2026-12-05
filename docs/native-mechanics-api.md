@@ -263,9 +263,67 @@ The reference branch was reconciled with the Painting and Singing specialization
 
 Self-review: projections now withhold current-use values before published advancement thresholds, distinguish nonselectable options, guard malformed authored rows and primitive input bounds, and return actual selectable level values for non-contiguous class progressions. Private HTTP coverage includes the latest Painting/Singing specialization-to-feature relationships and a malformed authored record.
 
+
+### Earned class projection and acquisition extensions
+
+Verified class bindings can emit hierarchical `grantedFeatures`. The native feature ID and kind are authoritative classification; `sourceId` is the class, `classOccurrenceId` scopes the grant, `parentFeatureId` references another earned feature in that occurrence, and `acquisitionLevel` is the level at which the feature becomes available. Optional `acquisitionDecisionId` and `decisionAcquisitionLevel` identify the originating verified decision; an automatic improvement can become available later than that decision. Consumers must validate parent identity and occurrence and must not infer execution support from descriptive presentation.
+
+`earnedClassEquipment` replaces the specialization-specific projection. It is resolved by the shared qualification resolver against earned feature sources. The verified training composition endpoint combines this projection with independent Life Experience and other source qualifications using the existing duplicate and binary coverage rules. A missing independent source list does not establish complete effective equipment coverage.
+
+`spell-acquisition-grants` is an opaque decision outcome containing `grants`, an array of native spell acquisition grant occurrences. Each occurrence carries source, stable grant occurrence ID, target class/occurrence and acquisition level. Its selected-class-repertoire catalog grant explicitly declares `targetClassId`, `acquisitionClassLevel`, an optional stable `grantOccurrenceKey`, and authored opportunities. Core resolves acquisition-time tier and additional finite known repertoire capacity for explicitly class-bound grants. Existing external opportunities without class-bound capacity metadata retain their original capacity semantics; consumers replay the committed decision rather than derive entitlements from selected feature names. Patisserie retains its original occurrence identity and two additional spells.
+
+Historical advancement receipts are immutable. Missing required Specialization choices remain `specialization-history-review-required`; retroactive decision authorization and reconciliation of previously recorded Specializations lacking the new acquisition-grant outcome require a dedicated historical repair operation. Do not fabricate receipts or automatically choose a specialization. These changes do not implement missing gameplay executors.
+
+
+### Generic ordinary class feature projection
+
+An ordinary class progression row's `featureGrants` provides the earned class occurrence and first acquisition milestone for a feature. A new feature category must explicitly declare matching `parentClass` and `classLevel` to enter this projection. An optional root `parentFeatureId` references another earned feature in the same class occurrence at the same or an earlier level; missing, cross-occurrence, and cyclic ancestry is rejected before actions and associated grants are projected. Existing recurring identities (for example ASI) retain their first acquisition milestone in the descriptive presentation; separate occurrence-scoped choices remain unchanged.
+
+The shared earned equipment and additional spell acquisition adapters now also run on ordinary progression, not only the verified artistic binding. These are calculated grant descriptions, not ownership or receipt evidence. When a class requires signed acquisition, the binding composes its earned feature set with the ordinary result. Only the current class occurrence's newly earned acquisition grants may enter that level's signed decision. Additional opportunities from future ordinary classes still require a verified receipt producer before they are spendable. Equipment choices, entry-mode class qualifications, Origin, Life Experience, and other acquired sources still require independently verified complete composition. Unresolved equipment choices must not be mistaken for empty qualifications or authorize a negative proficiency claim.
+
+
+### Historical additional acquisition grant verification
+
+Restoration and subsequent signed class advancement compare the current occurrence's derived additional spell grants to the independently accepted decision outcomes at their actual acquisition milestones. A missing decision returns `spell-acquisition-history-review-required`; conflicting or malformed grant outcomes return `history-invalid`. Existing receipts are neither rewritten nor supplemented by this read/plan operation. Repair requires a separately authorized historical review that records the old evidence, approved new selection or entitlement, and atomic migration event without replacing the original class-level receipt or resurrecting consumed opportunities. There is no such repair endpoint in this assignment.
+
 Class reference controls optionally return `help` with published prerequisite context. Cooking and Painting technique toggles resolve the current technique record, display its level and competency requirement, and distinguish hypothetical level availability from actual ownership/training. The consumer must not derive eligibility from help text. Existing clients may ignore this additive field.
 
+
+### Ordinary equipment qualification composition
+
+The ordinary projection accepts optional `classEquipmentSelections` (native occurrence/choice key to selected type/group IDs), `savedLifeExperiences` (saved Upbringing and Background selection identities plus their authored proposal), and `equipmentAlternatives` (exact duplicate specific-tool replacement decisions). These are preview inputs, not proofs of ownership or grant assertions. The owning Sheet service supplies saved inputs under the current character revision; Core independently derives the native source occurrences and validates authored choices. Initial class and later-class entry modes are derived from ordered advancement records.
+
+`earnedClassEquipment` remains the feature-grant projection. `effectiveEquipment` composes class-entry, earned class-feature and resolved saved Life Experience qualifications through the existing common duplicate reducer. Its `coverageScope: known-sources` and `status: partial` explicitly withhold complete negative proficiency conclusions. `establishedEquipment` carries the supported positive non-tool subset even while independent class-entry choices or duplicate tool choices are unresolved. `sourceChoices` and `requiredChoices` identify unresolved authoring and duplicate decisions. The public qualification resolver retains its all-or-nothing semantics. Ordinary source-local calculations do not certify inventory acquisition or arbitrary Origin/feat/other earned sources.
+
+The independently authorized complete training endpoint continues to compose verified other sources, Life Experiences and earned class features once. Only a resolved complete equipment composition can expose `coverageScope: composed` and authoritative negative coverage. An unresolved decision-bearing class or unavailable feature qualification projection must not certify complete equipment. Category-specific check/attack/armor penalties and Weapon Mastery remain separate.
+
+
+The ordinary `equipmentDuplicateSelections` map uses Core-issued stable duplicate choice keys. The Core composer derives the precise source occurrence, original qualification, and eligible replacement from the currently established source set. Stale or conflicting alternatives are rejected without introducing a new grant; the underlying established non-tool coverage remains available. `duplicateChoiceOptions` retains the active choice definitions for editing resolved selections. The existing exact-provenance alternative input and the keyed input are mutually exclusive.
+
+
+### Feature execution dependencies and action provenance
+
+Earned feature descriptors optionally carry `executionDependencies: [{key, reason}]`, an explicit list of known unresolved integration requirements, independent of acquisition state. Missing metadata is not proof that execution is automated. The generic reader supports root or nested definitions and fails closed on malformed dependency metadata. Bard automatic level-6 specialization improvements now identify their actual shared turn, attack, rest, painting, or performance execution dependencies without changing any gameplay values.
+
+Native action candidates optionally carry `featureGrant` (classId, classOccurrenceId, acquisitionLevel, acquisitionDecisionId, decisionAcquisitionLevel) copied from the same authoritative earned-feature descriptor. This remains separate from an inventory item's `sourceOccurrenceId`. The action consumer must validate the provenance against the matching earned feature. Neither field authorizes execution.
+
+
+Class-feature equipment grants may also have ordinary counted equipment choices. The same `classEquipmentSelections` map covers both class-entry occurrences and earned feature grant occurrences (the latter use their existing provenance occurrence identity). Each choice in `effectiveEquipment.sourceChoices` identifies its native source and occurrence, legal candidates, and Core-validated status/selected IDs. A missing counted choice does not erase unrelated fixed grants; invalid or stale input does not authorize a qualification. The ordinary path does not modify accepted class-level decision receipts.
+
 Class reference presentation metadata is additive: `availabilityMessage` identifies an unavailable authored preview's next published level or nonselectability; `groups[].cards[].activityId` relates a calculated card to its authored activity in the same record; `tables[].detailOnly` indicates a secondary exact data table. The consumer preserves fallback authored content when preview data is unavailable. Pact records may publish `referenceSummary` as a concise editorial directory summary, without replacing their full mechanical description.
+
+
+### Receipt-backed automatic class progression
+
+An ordinary class may opt into the existing signed acquisition boundary by declaring `definition.verifiedFeatureAcquisition: "automatic-progression-v1"`. Core advertises a decision track at every authored level, not just the first extra grant milestone. This policy covers automatic progression and catalog-defined class-bound additional spell acquisition grants; bespoke elective class mechanics still require a Core evaluator. The owner submits no additional choices to this evaluator. The detached plan records `automatic-class-progression` (class ID, occurrence ID, level) at every earned level and `spell-acquisition-grants` only at the actual acquisition milestone. Restore validates the complete receipt chain and compares prior grant outcomes to the current catalog. Missing or conflicting history fails closed. No change to existing published class policies, no inferred grants, no new Sheet class-specific consumer. Simultaneous decision tracks remain unsupported and are not merged numerically.
+
+For a feature listed directly in an ordinary progression row, a valid class-bound `selected-class-repertoire` definition is not an ordinary `granting-class-repertoire` opportunity. Its separate receipt-derived occurrence is required; the direct progression row neither awards the grant early nor counts it twice. Malformed scope remains unavailable.
+
+### Self-review corrections
+
+Ordinary equipment projections retain independently established fixed and valid selected qualifications when saved selections are invalid or obsolete; structural source errors and the public complete resolver remain fail-closed. Invalid recomposition clears prior per-item coverage instead of falling back to an earlier class-only result. Automatic receipt planning rejects unavailable authored feature definitions. The independently verified source-training endpoint does not use descriptive automatic feature-grant previews as additional spell entitlement evidence.
+
+An explicitly authored but unsupported `verifiedFeatureAcquisition` policy must not silently become ordinary unverified progression. Malformed attained feature grant lists invalidate class-derived results. An automatic acquisition plan also rejects an absent referenced native feature rather than issuing an incomplete permanent receipt.
 
 ### Four-point proficiency progression playtest
 

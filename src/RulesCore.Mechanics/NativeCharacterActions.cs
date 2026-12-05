@@ -8,7 +8,14 @@ public sealed record NativeCharacterAction(
     string ActionKey, string DisplayName, string Kind, string State,
     string SourceConceptKey, string? SourceOccurrenceId = null,
     string? ActionType = null, bool LimitedUse = false,
-    string? Description = null, string? UnresolvedReason = null);
+    string? Description = null, string? UnresolvedReason = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeActionFeatureGrant? FeatureGrant = null);
+
+/// <summary>Occurrence-bound provenance of the already earned feature.
+/// This is not an action execution receipt.</summary>
+public sealed record NativeActionFeatureGrant(string ClassId, string ClassOccurrenceId,
+    int AcquisitionLevel, string? AcquisitionDecisionId, int? DecisionAcquisitionLevel);
 
 /// <summary>Coverage is independent of the ordinary numeric character projection.</summary>
 public sealed record NativeCharacterActionProjection(
@@ -21,7 +28,7 @@ public sealed record NativeCharacterActionProjection(
 internal static class NativeCharacterActions
 {
     internal static NativeCharacterActionProjection Project(NativeCatalogSnapshot catalog,
-        IEnumerable<string> earnedFeatures, IReadOnlyList<NativeInventoryOccurrenceInput>? occurrences,
+        IEnumerable<NativeGrantedFeaturePresentation> earnedFeatures, IReadOnlyList<NativeInventoryOccurrenceInput>? occurrences,
         NativeInventoryProjection? inventory)
     {
         var actions = new List<NativeCharacterAction>();
@@ -31,10 +38,16 @@ internal static class NativeCharacterActions
                 "Native action composition is limited to authored progression grants and equipped weapon candidates. Effective combat, spell, anatomy and resource execution are not fully projected.")
         };
 
-        foreach (var id in earnedFeatures.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        foreach (var grant in earnedFeatures.DistinctBy(f => f.Id).OrderBy(f => f.Id, StringComparer.Ordinal))
         {
-            if (!catalog.TryGetById(id, out var feature) || feature is null ||
-                feature.Category is not ("classFeature" or "subclassFeature" or "artistic-expression" or "artistic-technique" or "artistic-specialization" or "artistic-specialization-feature"))
+            var id = grant.Id;
+            var provenance = grant.SourceId is { Length: > 0 } classId &&
+                grant.ClassOccurrenceId is { Length: > 0 } occurrence && grant.AcquisitionLevel is int level
+                ? new NativeActionFeatureGrant(classId, occurrence, level,
+                    grant.AcquisitionDecisionId, grant.DecisionAcquisitionLevel) : null;
+            // The supplied IDs are already earned by the projector/binding.
+            // An authored presentation is opt-in, independent of feature kind.
+            if (!catalog.TryGetById(id, out var feature) || feature is null)
                 continue;
             var body = feature.Definition.TryGetProperty("definition", out var nested) &&
                 nested.ValueKind == JsonValueKind.Object ? nested : feature.Definition;
@@ -76,7 +89,8 @@ internal static class NativeCharacterActions
                 }
                 actions.Add(new("feature:" + id + (suffix is null ? "" : ":" + suffix),
                     name, kind, "partial", id, ActionType: type, LimitedUse: limited.GetBoolean(),
-                    Description: Text(action, "description") ?? Text(body, "description"), UnresolvedReason: reason));
+                    Description: Text(action, "description") ?? Text(body, "description"), UnresolvedReason: reason,
+                    FeatureGrant: provenance));
             }
         }
 

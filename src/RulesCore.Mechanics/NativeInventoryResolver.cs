@@ -13,7 +13,14 @@ public sealed record NativeInventoryOccurrenceInput(
 public sealed record NativeInventoryItemProjection(
     string OccurrenceId, string? DefinitionId, string? EquipmentTypeId,
     string? EquipmentCategory, decimal? UnitWeightPounds, bool? RequiresAttunement,
-    bool? EffectiveCarried, string Status, string? InventoryCategory = null);
+    bool? EffectiveCarried, string Status, string? InventoryCategory = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeInventoryEquipmentCoverage? EquipmentCoverage = null);
+
+/// <summary>Binary proficiency coverage, not an attack/defense modifier or mastery.
+/// Partial source coverage never establishes a negative result.</summary>
+public sealed record NativeInventoryEquipmentCoverage(string Scope, string Status, bool? Proficient,
+    IReadOnlyList<NativeEquipmentQualificationProvenance> Provenance);
 
 public sealed record NativeInventoryProjection(
     string Status, IReadOnlyList<NativeInventoryItemProjection> Items,
@@ -23,6 +30,49 @@ public sealed record NativeInventoryProjection(
 /// permission check, crafting persistence adapter, or equipment effect engine.</summary>
 public static class NativeInventoryResolver
 {
+    // Only internal verified projection paths supply earned qualification sets.
+    internal static NativeInventoryProjection? WithEquipmentCoverage(NativeCatalogSnapshot catalog,
+        NativeInventoryProjection? inventory, NativeEquipmentQualificationProjection? qualifications,
+        bool complete, string partialScope = "earned-class-features")
+    {
+        if (inventory is null || inventory.Status == "invalid" || qualifications is null ||
+            (qualifications.Status != "resolved" && (complete || qualifications.Status != "partial")) ||
+            qualifications.RulesetId != catalog.RulesetId ||
+            qualifications.Fingerprint != catalog.Fingerprint)
+            return inventory is null ? null : inventory with
+            {
+                // A later composition may invalidate an earlier projection.
+                // Never leave its positive coverage attached to these items.
+                Items = inventory.Items.Select(item => item with { EquipmentCoverage = null }).ToArray()
+            };
+        var resolver = new NativeEquipmentQualifications(catalog);
+        return inventory with
+        {
+            Items = inventory.Items.Select(item =>
+            {
+                if (item.EquipmentTypeId is not string type || item.EquipmentCategory is not
+                    ("weapon" or "armor" or "shield" or "tool")) return item;
+                // Only the positive subset is usable from a partial source set.
+                var coverage = resolver.Covers(qualifications with { Status = "resolved" }, type);
+                // Duplicate specific-tool alternatives may replace an earned
+                // source's target. Do not assert effective coverage until
+                // the whole-character composer resolves those alternatives.
+                var known = coverage.Status == "resolved" &&
+                    (complete || coverage.Proficient == true && item.EquipmentCategory != "tool");
+                return item with { EquipmentCoverage = new(
+                    complete ? "composed" : partialScope,
+                    known ? "resolved" : "unresolved", known ? coverage.Proficient : null,
+                    known ? coverage.Provenance : []) };
+            }).ToArray()
+        };
+    }
+
+    /// <summary>Trusted in-process adapter for a complete independently
+    /// composed equipment result. Not a public request or authority check.</summary>
+    public static NativeInventoryProjection? WithVerifiedEquipmentCoverage(NativeCatalogSnapshot catalog,
+        NativeInventoryProjection? inventory, NativeEquipmentQualificationProjection qualifications) =>
+        WithEquipmentCoverage(catalog, inventory, qualifications, true);
+
     public static NativeInventoryProjection Project(NativeCatalogSnapshot catalog,
         IReadOnlyList<NativeInventoryOccurrenceInput> occurrences)
     {
