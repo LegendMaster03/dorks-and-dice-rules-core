@@ -535,8 +535,11 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.Equal("invalid-timing", Plan(r with { HistoricalRollReceiptId = "wrong" }).Status);
         Assert.Equal("reevaluation-required", Plan(r,
             e with { Stack = [e.Stack[^1] with { NeedsReevaluation = true }] }).Status);
+        var aliasedCheckpoint = cp with { CommandId = receipt + "-checkpoint" };
         Assert.Equal("duplicate-event", Plan(r with { Settlement = settlement with {
-            Resolution = cp with { CommandId = receipt + "-checkpoint" } } }).Status);
+            Resolution = aliasedCheckpoint,
+            Displacement = settlement.Displacement is { } d ? d with { Resolution = aliasedCheckpoint } : null
+        } }).Status);
         authority.Receive = false;
         var denied = Plan(r);
         Assert.Equal("owner-transaction-unavailable", denied.Status);
