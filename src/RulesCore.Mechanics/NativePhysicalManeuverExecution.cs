@@ -5,9 +5,11 @@ namespace RulesCore.Mechanics;
 // Historical typed evidence is loaded by the actual receipt owner, never
 // supplied by a browser as permission to replay a timed check.
 internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPlan? Contact = null,
-    NativeCombatTimedContestPlan? Contest = null, NativeCombatTimedAbilityCheckPlan? Tumble = null);
+    NativeCombatTimedContestPlan? Contest = null, NativeCombatTimedAbilityCheckPlan? Tumble = null,
+    NativeManeuverPrecisionContactPlan? PrecisionContact = null);
 internal sealed record NativePhysicalManeuverExecutionRequest(NativeCombatTargetContext Target,
-    NativePhysicalManeuverSettlementRequest Settlement, string HistoricalRollReceiptId);
+    NativePhysicalManeuverSettlementRequest Settlement, string HistoricalRollReceiptId,
+    NativeManeuverPrecisionSource? Precision = null);
 internal sealed record NativePhysicalManeuverExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativePhysicalManeuverSettlementPlan? Settlement = null,
     string? Reason = null);
@@ -87,6 +89,31 @@ internal static class NativePhysicalManeuverExecution
             m.Contact, m.Contest, m.Tumble, m.Kind == NativePhysicalManeuverKind.Trip, history);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical roll evidence rejected.");
+        if (r.Precision is { } precision)
+        {
+            if (m.Kind != NativePhysicalManeuverKind.Trip || m.Contact is null ||
+                authority is not INativeManeuverPrecisionAuthority precisionAuthority ||
+                history.PrecisionContact is not { Status: "ready-for-owner-commit", Envelope: { } receipt,
+                    Contact: { } contact, Grant: { } grant } precise ||
+                contact != history.Contact || precise.AttackSequenceId != m.AttackSequenceId ||
+                precision.Precision?.Grants is not { Count: 1 } || precision.Precision.Grants[0] != grant ||
+                receipt.RulesetId != catalog.RulesetId || receipt.Fingerprint != catalog.Fingerprint ||
+                receipt.EncounterId != events.EncounterId || receipt.ActorId != actor.ActorId ||
+                receipt.TargetId != target.ActorId || receipt.SourceId != m.SourceId ||
+                receipt.ActivityId != m.EventId || receipt.OperationId != m.Contact.EventId ||
+                receipt.CheckpointId != contact.Envelope?.CheckpointId ||
+                receipt.NewReceiptIds is not { Count: 2 } ||
+                !receipt.NewReceiptIds.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { receipt.OperationId, receipt.CheckpointId }))
+                return Fail("invalid-input", "Exact historical scoped Trip contact and original opportunity required.");
+            var live = new NativeEquipmentQualifications(catalog).VerifyManeuverPrecision(actor, events, grapples,
+                m.EventId, m.TargetId, precision, precisionAuthority, true);
+            if (live.Status != "resolved") return Fail(live.Status, live.Reason ?? "Current scoped maneuver reach rejected.");
+            historical.Add(grant.Use.EventId);
+            historical.Add(grant.Use.OperationId.ToString("D"));
+            historical.Add(grant.Use.HoldingId);
+        }
+        else if (history.PrecisionContact is not null)
+            return Fail("invalid-input", "Historical scoped contact requires its exact precision source.");
         var result = NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
             events, activities, settlement, authority);
         if (result.Status != "resolved" || result.Maneuver is not { ActivityState: { } next } ||
@@ -118,6 +145,8 @@ internal static class NativePhysicalManeuverExecution
                 result.Conditions?.Snapshot?.Revision ?? conditions.Revision),
             new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
         });
+        if (r.Precision is { } held)
+            revisions.Add(new("equipment-holding", held.Item.HoldingId, held.Item.Revision, held.Item.Revision));
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             events.EncounterId, actor.ActorId, target.ActorId, m.SourceId, m.EventId,
             m.EventId, cp.CommandId, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));

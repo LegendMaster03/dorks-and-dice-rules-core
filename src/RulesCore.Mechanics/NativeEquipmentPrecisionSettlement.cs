@@ -485,3 +485,100 @@ public sealed partial class NativeEquipmentQualifications
             ? candidate : Fail("owner-transaction-unavailable", "Actual released precision roll requires atomic receiving.");
     }
 }
+
+internal sealed record NativeManeuverPrecisionSource(NativeEquipmentQualificationProjection Projection,
+    NativeVerifiedEquipmentItem Item, NativeStandardEquipmentAttackRequest Source,
+    NativeEquipmentPrecisionEvidence Precision, NativeGrappleEquipmentUse Occupation);
+internal sealed record NativeManeuverPrecisionContactRequest(NativeCombatTargetContext Target,
+    long ExpectedTargetRevision, string AttackSequenceId, NativeManeuverPrecisionSource Source,
+    NativeCombatTimedRollRequest Roll);
+internal sealed record NativeManeuverPrecisionContactPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+    NativeCombatTimedRollPlan? Contact = null, NativeEquipmentPrecisionGrant? Grant = null,
+    string? AttackSequenceId = null, string? Reason = null);
+internal interface INativeManeuverPrecisionAuthority : INativeEquipmentPrecisionAuthority,
+    INativeGrappleEquipmentAuthority, INativeCombatTimedRollAuthority, INativeCombatTargetMappingAuthority
+{
+    // Verify the actual weapon-mediated ordinary Trip entitlement, including
+    // complete original declaration history, live geometry and occupation.
+    // The contact is not a damaging ordinary attack or a second payment.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeGrappleState grapples,
+        long mappingRevision, long effectRevision, NativeManeuverPrecisionContactRequest request);
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeGrappleState grapples,
+        long mappingRevision, long effectRevision, NativeManeuverPrecisionContactRequest request,
+        NativeManeuverPrecisionContactPlan candidate);
+}
+
+public sealed partial class NativeEquipmentQualifications
+{
+    internal NativeEquipmentPrecisionApplicationPlan VerifyManeuverPrecision(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeGrappleState grapples, string procedure, string target,
+        NativeManeuverPrecisionSource source, INativeManeuverPrecisionAuthority authority, bool committedWindow)
+    {
+        static NativeEquipmentPrecisionApplicationPlan Fail(string status, string reason) => new(status, Reason: reason);
+        if (source is not { Precision: { Grants: { Count: 1 } } precision,
+                Item: { } item, Source: { } selected, Occupation: { } occupation } ||
+            precision.Grants[0]?.Use?.TraitId != LongTetherTrait ||
+            occupation.EncounterId != actor.EncounterId || occupation.ActorId != actor.ActorId ||
+            occupation.EventId != procedure || occupation.HoldingIds?.Contains(item.HoldingId, StringComparer.Ordinal) != true ||
+            occupation.LimbIds is null || occupation.LimbIds.Count < selected.HandsUsed)
+            return Fail("invalid-input", "Exact declared melee maneuver source and occupation required.");
+        var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, occupation, authority);
+        if (available.Status != "resolved") return Fail(available.Status, available.Reason ?? "Maneuver source unavailable.");
+        return ApplyPrecisionCore(actor, events, source.Projection, item,
+            new(procedure, target, true, selected, actor.Revision, events.Revision,
+                precision.CommittedUses, precision.Grants), authority, committedWindow: committedWindow);
+    }
+
+    internal NativeManeuverPrecisionContactPlan PlanManeuverPrecisionContact(NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeGrappleState grapples,
+        long mappingRevision, long effectRevision, NativeManeuverPrecisionContactRequest request,
+        INativeManeuverPrecisionAuthority authority)
+    {
+        static NativeManeuverPrecisionContactPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
+                Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
+            binding.TargetId != target.ActorId || actor.ActorId == target.ActorId ||
+            r.Source is not { Item: { } item } ||
+            r.Roll is not { Attack: { } attack, Save: null, Checkpoint: { } cp, Effects: { } effects } roll ||
+            attack.AttackerId != actor.ActorId || attack.DefenderId != target.ActorId ||
+            attack.AttackerSizeId != actorBinding.SizeId || attack.DefenderSizeId != targetBinding.SizeId ||
+            attack.AttackKind != "melee" || attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
+            attack.Training?.Kind != NativeCombatAttackSourceKind.Weapon || attack.OffensiveGrant is not null ||
+            effects.HoldingId != item.HoldingId || !ValidId(r.AttackSequenceId) ||
+            !actor.AttackSequences.Any(x => x.Id == r.AttackSequenceId && x.Remaining > 0))
+            return Fail("invalid-input", "Exact eligible weapon-mediated contact and available attack opportunity required.");
+        if (r.ExpectedTargetRevision != target.Revision || roll.ExpectedActivityRevision != actor.Revision ||
+            cp.ExpectedRevision != events.Revision)
+            return Fail("stale-revision", "Current participants or event changed.");
+        var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events, mappingRevision, authority);
+        if (mapped is not null) return Fail(mapped, "Exact mapped contact participants required.");
+        var eligible = VerifyManeuverPrecision(actor, events, grapples, attack.EventId, target.ActorId, r.Source, authority, false);
+        if (eligible.Status != "resolved") return Fail(eligible.Status, eligible.Reason ?? "Maneuver reach rejected.");
+        var grant = r.Source.Precision.Grants[0];
+        var prior = new HashSet<string>(StringComparer.Ordinal) { attack.EventId, grant.Use.EventId,
+            grant.Use.OperationId.ToString("D"), item.HoldingId, r.AttackSequenceId };
+        var frame = events.Stack[^1];
+        prior.Add(frame.Opening.EvidenceId);
+        if (frame.ReevaluationEvidenceId is { } reevaluation) prior.Add(reevaluation);
+        if (prior.Contains(roll.RollReceiptId) || prior.Contains(cp.CommandId))
+            return Fail("duplicate-event", "Contact receipts cannot alias declaration or attack opportunity.");
+        if (!authority.Authorizes(catalog, actor, target, events, grapples, mappingRevision, effectRevision, r))
+            return Fail("unauthorized", "Actual weapon-mediated Trip and complete contact evidence not verified.");
+        var timed = NativeCombatTimedRoll.Plan(catalog, actor, events, effectRevision, roll, authority);
+        if (timed.Status != "ready-for-owner-commit" || timed.Envelope is not { } envelope)
+            return Fail(timed.Status, timed.Reason ?? "Actual maneuver contact rejected.");
+        var revisions = envelope.Revisions.Concat(new NativeCombatExecutionRevision[] {
+            new("activity", target.ActorId, target.Revision, target.Revision),
+            new("equipment-holding", item.HoldingId, item.Revision, item.Revision),
+            new("grapples", grapples.EncounterId, grapples.Revision, grapples.Revision),
+            new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
+        }).ToArray();
+        envelope = envelope with { Revisions = Array.AsReadOnly(revisions) };
+        var candidate = new NativeManeuverPrecisionContactPlan("ready-for-owner-commit", envelope, timed, grant, r.AttackSequenceId);
+        return authority.CanReceiveAtomically(catalog, actor, target, events, grapples, mappingRevision, effectRevision, r, candidate)
+            ? candidate : Fail("owner-transaction-unavailable", "Actual scoped maneuver contact requires atomic receiving.");
+    }
+}
