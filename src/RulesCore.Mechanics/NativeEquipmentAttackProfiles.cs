@@ -149,10 +149,37 @@ public sealed partial class NativeEquipmentQualifications
             if (!TryObject(type.Definition, "ammunition", out var ammo))
                 return new("unresolved-ammunition", handling, training);
             ammunition = ammo;
-            if (status == "resolved" && (Text(ammo, "status") is not null ||
-                !TryObject(ammo, "replenishment", out var replenishment) ||
-                Text(replenishment, "status") is not null))
-                status = "ammunition-integration-pending";
+            if (!TryObject(ammo, "replenishment", out var replenishment))
+                return new("invalid-ammunition-profile", handling, training);
+            if (Text(ammo, "status") is not null || Text(replenishment, "status") is not null)
+            {
+                if (status == "resolved") status = "ammunition-integration-pending";
+            }
+            else
+            {
+                var ammunitionId = Text(ammo, "itemId");
+                var cost = Text(replenishment, "cost");
+                if (!ValidId(ammunitionId) ||
+                    !catalog.TryGetById(ammunitionId!, out var ammunitionType) ||
+                    ammunitionType?.Category != "item" ||
+                    Number(ammo, "perAttack") is not int consumption || consumption < 1 ||
+                    cost is not ("integrated" or "object-interaction" or "action" or "extended") ||
+                    Number(replenishment, "minimumHands") is not int preparationHands ||
+                    preparationHands < 1)
+                    return new("invalid-ammunition-profile", handling, training);
+                if (cost == "integrated")
+                {
+                    // Integrated replenishment is part of this attack's operation,
+                    // distinct from holding/firing minimums. A separately reloaded
+                    // weapon can be fired with fewer hands than its reload requires.
+                    if (request.HandsUsed < preparationHands)
+                        return new("insufficient-ammunition-hands", handling, training);
+                }
+                else if (Number(replenishment, "capacity") is not int capacity || capacity < consumption ||
+                    Number(replenishment, "quantity") is not int quantity || quantity < 1 ||
+                    quantity > capacity)
+                    return new("invalid-ammunition-profile", handling, training);
+            }
         }
         if (status == "resolved" && effect is not null)
             status = "control-effect-integration-pending";

@@ -32,7 +32,7 @@ public sealed class NativeEquipmentProfileTests
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var untrained = engine.Resolve(f.Request());
-        var trained = engine.Resolve(f.Request(new("feature.training", "one")));
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
         var sword = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
             NaturalReachFeet: 5, DistanceFeet: 5);
         Assert.Equal(new NativeEquipmentDamageDice(1, 8),
@@ -62,7 +62,7 @@ public sealed class NativeEquipmentProfileTests
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
-        var trained = engine.Resolve(f.Request(new("feature.training", "one")));
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
         var bow = new NativeStandardEquipmentAttackRequest("equipment.weapon.bow", 0, 18, 2,
             DistanceFeet: 120);
         var result = engine.ResolveStandardAttackProfile(trained, bow);
@@ -120,6 +120,25 @@ public sealed class NativeEquipmentProfileTests
             { ProfileId = "melee", OperatingMode = "combined", HandsUsed = 2 }).Status);
     }
 
+    [Fact]
+    public void IntegratedAmmunitionRequiresPreparationHandsButSeparateReloadDoesNot()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request());
+        var sling = new NativeStandardEquipmentAttackRequest("equipment.weapon.sling", 0, 10, 1);
+        Assert.Equal("insufficient-ammunition-hands",
+            engine.ResolveStandardAttackProfile(projection, sling).Status);
+        Assert.Equal("resolved",
+            engine.ResolveStandardAttackProfile(projection, sling with { HandsUsed = 2 }).Status);
+        var crossbow = engine.ResolveStandardAttackProfile(projection,
+            new("equipment.weapon.crossbow", 0, 10, 1));
+        Assert.Equal("resolved", crossbow.Status);
+        Assert.Equal(1, crossbow.Handling!.RequiredHands);
+        // Reference resolution does not assert a loaded bolt or authorize reloading.
+        Assert.NotNull(crossbow.Ammunition);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
@@ -141,10 +160,12 @@ public sealed class NativeEquipmentProfileTests
               "equipmentTypes":[
                 {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
                 {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
+                {"id":"equipment.weapon.sling","name":"Sling","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":-2,"weight":0.25,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
+                {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
                 {"id":"equipment.weapon.conflict","name":"Conflict","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb"},
                 {"id":"equipment.weapon.override","name":"Override","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
                 {"id":"equipment.weapon.net","name":"Net","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.entangling"}],"attackProfiles":[{"id":"entangle","delivery":"thrown","governingAbility":"strength","defense":"touch","rangeFeet":{"normal":5,"maximum":15},"effectTraitId":"trait.equipment.entangling"}]},
-                {"id":"equipment.weapon.mixed","name":"Mixed","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":4,"weightUnit":"lb","operationRequirements":[{"mode":"combined","minimumHands":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"]},{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120},"minimumHands":2}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated"}}}
+                {"id":"equipment.weapon.mixed","name":"Mixed","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":4,"weightUnit":"lb","operationRequirements":[{"mode":"combined","minimumHands":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"]},{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120},"minimumHands":2}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}}
               ]
             }
             """);
