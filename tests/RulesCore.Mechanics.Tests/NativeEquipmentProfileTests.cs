@@ -211,6 +211,110 @@ public sealed class NativeEquipmentProfileTests
             { Definition = item.Definition with { Revision = "stale" } }, request).Status);
     }
 
+    [Fact]
+    public void AmmunitionStagesIntegratedSupplyOrSeparateLoadedExpenditure()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request());
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
+        var item = new NativeVerifiedEquipmentItem("bow", 2, Ref("item.bow"), 0, 2m, true);
+        var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.bow", 0, 10, 2,
+            DistanceFeet: 20);
+        var shot = engine.StageAmmunition(training, item, request, context, NativeEquipmentAmmunitionOperation.Fire);
+        Assert.Equal("staged", shot.Status);
+        Assert.Equal(1L, shot.SupplyConsumed);
+        Assert.Equal(1, shot.ProjectilesExpended);
+        Assert.Equal(0, shot.After!.LoadedQuantity);
+        Assert.True(shot.RequiresAttackCommitment);
+        Assert.Null(shot.ReloadCost);
+        Assert.Equal("unresolved-ammunition-supply", engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { AvailableQuantity = 0 } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("unresolved-ammunition-supply", engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { Definition = Ref("item.other-ammunition") } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("unresolved-ammunition-supply", engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { StandardInterchangeableUnitsVerified = false } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+
+        item = new("crossbow", 3, Ref("item.crossbow"), -1, 3m, true);
+        context = context with { Loaded = new(item.HoldingId, item.Revision, item.Definition, null, 0) };
+        request = new("equipment.weapon.crossbow", 0, 10, 1);
+        Assert.Equal("ammunition-not-loaded", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Reload).Status);
+        var load = engine.StageAmmunition(training, item, request with { HandsUsed = 2 },
+            context, NativeEquipmentAmmunitionOperation.Reload);
+        Assert.Equal("staged", load.Status);
+        Assert.Equal("object-interaction", load.ReloadCost);
+        Assert.Equal(1L, load.SupplyConsumed);
+        Assert.Equal(0, load.ProjectilesExpended);
+        Assert.False(load.RequiresAttackCommitment);
+        Assert.Equal(1, load.After!.LoadedQuantity);
+        // Simulate owner committing the load, then use its new revision.
+        item = item with { Revision = 4 };
+        context = context with { Loaded = load.After with { HoldingRevision = 4 },
+            Supply = null, OperationId = Guid.NewGuid() };
+        shot = engine.StageAmmunition(training, item, request, context, NativeEquipmentAmmunitionOperation.Fire);
+        Assert.Equal("staged", shot.Status);
+        Assert.Equal(0L, shot.SupplyConsumed);
+        Assert.Equal(1, shot.ProjectilesExpended);
+        Assert.Null(shot.After!.LoadedDefinition);
+        Assert.Equal("invalid-ammunition-context", engine.StageAmmunition(training, item, request,
+            context with { OperationAlreadyCommitted = true }, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("invalid-ammunition-context", engine.StageAmmunition(training, item, request,
+            context with { Loaded = context.Loaded with { HoldingRevision = 3 } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+    }
+
+    [Fact]
+    public void ReloadMasteryUsesBaselineCostAndActorRefreshWithoutChaining()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("crossbow", 1, Ref("item.crossbow"), -1, 3m, true);
+        var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
+        var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply, SpeedLoaderUsed: false);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 2);
+        var shot = engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.SpeedLoadAndFire);
+        Assert.Equal("staged", shot.Status);
+        Assert.Equal("integrated", shot.ReloadCost);
+        Assert.Equal("trait.equipment.speed-loader", shot.ConsumedTraitId);
+        Assert.Equal(1L, shot.SupplyConsumed);
+        Assert.Equal(1, shot.ProjectilesExpended);
+        Assert.Equal(0, shot.After!.LoadedQuantity);
+        Assert.Equal("speed-loader-unavailable", engine.StageAmmunition(training, item, request,
+            context with { SpeedLoaderUsed = true }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("speed-loader-unavailable", engine.StageAmmunition(training, item, request,
+            context with { SpeedLoaderUsed = null }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item,
+            request with { HandsUsed = 1 }, context, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        item = new("other", 1, Ref("item.action-loader"), 0, 3m, true);
+        request = request with { EquipmentTypeId = "equipment.weapon.action-loader" };
+        context = context with { Loaded = new(item.HoldingId, item.Revision, item.Definition, null, 0) };
+        var rapid = engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.Reload, useRapidReload: true);
+        Assert.Equal("staged", rapid.Status);
+        Assert.Equal("object-interaction", rapid.ReloadCost);
+        Assert.Equal(2L, rapid.SupplyConsumed);
+        Assert.Equal(2, rapid.After!.LoadedQuantity);
+        Assert.Equal("speed-loader-inapplicable", engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("rapid-reload-inapplicable", engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.SpeedLoadAndFire, useRapidReload: true).Status);
+        var partial = engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { AvailableQuantity = 1 } },
+            NativeEquipmentAmmunitionOperation.Reload);
+        Assert.Equal("staged", partial.Status);
+        Assert.Equal(1, partial.After!.LoadedQuantity);
+        Assert.Equal("action", partial.ReloadCost);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
@@ -235,7 +339,8 @@ public sealed class NativeEquipmentProfileTests
                 {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
                 {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.sling","name":"Sling","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":-2,"weight":0.25,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
-                {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
+                {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"traitGrants":[{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2}],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
+                {"id":"equipment.weapon.action-loader","name":"Test Action Loader","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"traitGrants":[{"traitId":"trait.equipment.rapid-reload","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2}],"bulk":0,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"action","capacity":2,"quantity":2,"minimumHands":2}}},
                 {"id":"equipment.weapon.finesse","name":"Finesse","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.finesse"}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","alternativeAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"]}]},
                 {"id":"equipment.weapon.conflict","name":"Conflict","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb"},
                 {"id":"equipment.weapon.override","name":"Override","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
@@ -246,6 +351,8 @@ public sealed class NativeEquipmentProfileTests
             """);
             File.WriteAllText(Path.Combine(native, "traits.json"), """
             [
+              {"id":"trait.equipment.speed-loader","name":"Speed Loader","kind":"trait"},
+              {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait"},
               {"id":"trait.equipment.finesse","name":"Finesse","kind":"trait"},
               {"id":"feature.conditional","name":"Conditional Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"scope","targetId":"equipment.group.weapon.martial-finesse-or-light","minimumLevel":1}]}},
               {"id":"trait.equipment.versatile","name":"Versatile","kind":"trait"},
@@ -254,6 +361,10 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.entangling","name":"Entangling","kind":"trait"},
               {"id":"item.sword","name":"Sword","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.sword"},
               {"id":"item.modified-sword","name":"Modified Sword","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.sword","attackProfiles":[]},
+              {"id":"item.bow","name":"Bow","kind":"item","equipmentTypeId":"equipment.weapon.bow"},
+              {"id":"item.crossbow","name":"Crossbow","kind":"item","equipmentTypeId":"equipment.weapon.crossbow"},
+              {"id":"item.action-loader","name":"Action Loader","kind":"item","equipmentTypeId":"equipment.weapon.action-loader"},
+              {"id":"item.other-ammunition","name":"Other Ammunition","kind":"item"},
               {"id":"item.arrow","name":"Arrow","kind":"item"},
               {"id":"feature.training","name":"Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.weapon.all","minimumLevel":2}]}}
             ]
