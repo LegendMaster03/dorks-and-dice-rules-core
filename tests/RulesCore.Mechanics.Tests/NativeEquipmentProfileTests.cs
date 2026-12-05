@@ -2848,7 +2848,7 @@ public sealed class NativeEquipmentProfileTests
             "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
             "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
-            AttackCapacityGrants: [new("extra", 1)]), authority).State!;
+            AttackCapacityGrants: [new("extra", 2)]), authority).State!;
         var holds = NativeGrappleResolution.Initialize("encounter");
         var h = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
         var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
@@ -2933,6 +2933,19 @@ public sealed class NativeEquipmentProfileTests
             recipient = NativeCombatActivityResolution.Plan(recipient, new("target-start", recipient.Revision, "encounter",
                 "target", "target-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
         var recipientId = recipient.ActorId;
+        if (name is "sap" or "vex")
+        {
+            if (!vex)
+                recipient = NativeCombatActivityResolution.Plan(recipient, new("target-sequence", recipient.Revision,
+                    "encounter", recipientId, recipient.TurnId, "attack", NativeCombatActivityKind.BeginAttackAction,
+                    NativeCombatPayment.PrimaryAction), authority).State!;
+            var paid = NativeCombatActivityResolution.Plan(recipient, new("use", recipient.Revision, "encounter",
+                recipientId, recipient.TurnId, "follow-up", NativeCombatActivityKind.IndividualAttack,
+                NativeCombatPayment.AttackSlot, AttackSequenceId: vex ? "sequence" : "target-sequence"), authority);
+            Assert.Equal("resolved", paid.Status);
+            recipient = paid.State!;
+            Assert.Equal(0, recipient.AttackSequences[0].Remaining);
+        }
         var useEvent = NativeCombatEventResolution.Plan(closed.State!, new("open-use", closed.State!.Revision, "encounter",
             NativeCombatEventOperation.Open, "use", new("use", recipientId, "follow-up", NativeCombatEventKind.Activity,
                 "use-opening")), authority).State!;
