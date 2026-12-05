@@ -407,6 +407,70 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(NativeEquipmentMasteryDeadline.WielderCurrentEnd, focus.Deadline);
     }
 
+    [Fact]
+    public void DefensiveMasteryStagesOnlyVerifiedSourceEffects()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one"),
+            new NativeEquipmentQualificationSource("feature.shield-training", "two")));
+        var sword = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            -1, 3m, true);
+        var shield = new NativeVerifiedEquipmentItem("shield", 4,
+            new NativeCraftingReference("item.test-shield", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            0, 6m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var incoming = new NativeEquipmentDefenseContext("actor", "turn", Guid.NewGuid(), "event",
+            "incoming", "attacker", "actor", NativeEquipmentDefenseWindow.IncomingAttackBeforeOutcome,
+            true, true, true, []);
+        NativeEquipmentDefenseCandidate Stage(string name, NativeEquipmentDefenseContext facts, bool useShield = false) =>
+            engine.StageDefensiveMastery(trained, useShield ? shield : sword,
+                useShield ? source with { EquipmentTypeId = "equipment.shield.test" } : source,
+                "trait.equipment." + name, facts);
+        var parry = Stage("quick-parry", incoming);
+        Assert.Equal("staged", parry.Status);
+        Assert.Equal(4, parry.Amount);
+        Assert.Equal("reaction", parry.RequiredActivity);
+        Assert.False(parry.Use!.OptionalAttackRider);
+        Assert.Equal("mastery-operation-replayed", Stage("quick-parry",
+            incoming with { CommittedUses = [parry.Use] }).Status);
+        Assert.Equal("mastery-defense-trigger-inapplicable", Stage("quick-parry",
+            incoming with { MeleeWeaponAttack = false }).Status);
+        Assert.Equal("invalid-defense-context", Stage("quick-parry",
+            incoming with { SourceAndEventVerified = false }).Status);
+        var nimble = Stage("nimble-duelist", incoming with { PartialDefenseWithoutShieldVerified = true });
+        Assert.Equal(NativeEquipmentDefenseEffect.DodgeArmorClass, nimble.Effect);
+        Assert.Equal(1, nimble.Amount);
+        Assert.Null(nimble.Use);
+        Assert.Equal(2, Stage("fortified-position", incoming with { BraceVerified = true }).Amount);
+        var hit = incoming with { Window = NativeEquipmentDefenseWindow.PhysicalWeaponHitBeforeDamage,
+            ShieldAcBonus = 2 };
+        var block = Stage("bulwark", hit, true);
+        Assert.Equal(10, block.DieSides);
+        Assert.Equal(2, block.Amount);
+        Assert.Equal("reaction", block.RequiredActivity);
+        Assert.Equal("mastery-defense-trigger-inapplicable", Stage("bulwark", incoming, true).Status);
+        var ally = hit with { ProtectedTargetId = "ally", AdjacentAllyInterpositionVerified = true };
+        var interception = Stage("interception", ally, true);
+        Assert.Equal(10, interception.DieSides);
+        Assert.Equal("ally", interception.TargetId);
+        Assert.Equal("mastery-defense-trigger-inapplicable", Stage("interception",
+            ally with { AdjacentAllyInterpositionVerified = false }, true).Status);
+        var wall = Stage("shield-wall", incoming with { MatchingWillingShieldWallAllyVerified = true }, true);
+        Assert.Equal(1, wall.Amount);
+        Assert.Null(wall.RequiredActivity);
+        var redirect = Stage("redirect-strike", hit with { Window = NativeEquipmentDefenseWindow.OwnBlockSettled,
+            OwnBlockReducedMeleeDamageToZeroVerified = true, AttackerWithinRepositionReachVerified = true }, true);
+        Assert.Equal(NativeEquipmentDefenseEffect.RepositionContest, redirect.Effect);
+        Assert.Equal("attacker", redirect.TargetId);
+        Assert.Equal(5, redirect.Amount);
+        Assert.Null(redirect.RequiredActivity);
+        Assert.Equal("mastery-trait-unavailable", engine.StageDefensiveMastery(engine.Resolve(f.Request()),
+            sword, source, "trait.equipment.quick-parry", incoming).Status);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
@@ -421,6 +485,7 @@ public sealed class NativeEquipmentProfileTests
             File.WriteAllText(Path.Combine(native, "equipment.json"), """
             {
               "equipmentGroups": [
+                {"id":"equipment.group.shield.all","name":"Shields","kind":"equipment-group","equipmentCategory":"shield","handlingPolicy":{"light":1,"normal":1,"heavy":1,"excessive":null}},
                 {"id":"equipment.group.weapon.all","name":"Weapons","kind":"equipment-group","equipmentCategory":"weapon","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
                 {"id":"equipment.group.weapon.martial","name":"Martial","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"]},
                 {"id":"equipment.group.weapon.martial-finesse-or-light","name":"Conditional Martial","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.martial"],"membershipCondition":"martial-finesse-or-relative-light"},
@@ -428,7 +493,8 @@ public sealed class NativeEquipmentProfileTests
                 {"id":"equipment.group.weapon.other","name":"Other","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"],"handlingPolicy":{"light":1,"normal":2,"heavy":2,"excessive":null}}
               ],
               "equipmentTypes":[
-                {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2},{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.sap","requiredTrainingLevel":2},{"traitId":"trait.equipment.vex","requiredTrainingLevel":2},{"traitId":"trait.equipment.graze","requiredTrainingLevel":2},{"traitId":"trait.equipment.weak-spot","requiredTrainingLevel":2},{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.long-tether","requiredTrainingLevel":2},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.push","requiredTrainingLevel":2},{"traitId":"trait.equipment.vicious-strike","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
+                {"id":"equipment.shield.test","name":"Test Shield","kind":"equipment-type","equipmentCategory":"shield","groupIds":["equipment.group.shield.all"],"bulk":0,"weight":6,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.bulwark","requiredTrainingLevel":2},{"traitId":"trait.equipment.interception","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.redirect-strike","requiredTrainingLevel":2}],"attackProfiles":[{"id":"bash","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
+                {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2},{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.sap","requiredTrainingLevel":2},{"traitId":"trait.equipment.vex","requiredTrainingLevel":2},{"traitId":"trait.equipment.graze","requiredTrainingLevel":2},{"traitId":"trait.equipment.weak-spot","requiredTrainingLevel":2},{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.long-tether","requiredTrainingLevel":2},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.push","requiredTrainingLevel":2},{"traitId":"trait.equipment.vicious-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.parry"},{"traitId":"trait.equipment.quick-parry","requiredTrainingLevel":2},{"traitId":"trait.equipment.nimble-duelist","requiredTrainingLevel":2},{"traitId":"trait.equipment.fortified-position","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
                 {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.sling","name":"Sling","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":-2,"weight":0.25,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"traitGrants":[{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2}],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
@@ -444,6 +510,16 @@ public sealed class NativeEquipmentProfileTests
             File.WriteAllText(Path.Combine(native, "traits.json"), """
             [
               {"id":"trait.equipment.speed-loader","name":"Speed Loader","kind":"trait"},
+              {"id":"trait.equipment.parry","name":"Parry","kind":"trait","traitCategory":"equipment-property"},
+              {"id":"trait.equipment.quick-parry","name":"quick-parry","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.nimble-duelist","name":"nimble-duelist","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.fortified-position","name":"fortified-position","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.bulwark","name":"bulwark","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.interception","name":"interception","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shield-wall","name":"shield-wall","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.redirect-strike","name":"redirect-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"item.test-shield","name":"Test Shield","kind":"item","equipmentTypeId":"equipment.shield.test"},
+              {"id":"feature.shield-training","name":"Shield Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":2}]}},
               {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait"},
               {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery"},
