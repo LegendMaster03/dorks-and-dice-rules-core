@@ -329,4 +329,71 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.Null(result.CoupledPosition);
         Assert.Same(g, result.Grapples);
     }
+
+    [Theory]
+    [InlineData(NativePhysicalManeuverKind.Overrun)]
+    [InlineData(NativePhysicalManeuverKind.Tumble)]
+    public void PassageUsesExactActorPathAndRetainsOnlyApplicableHolds(NativePhysicalManeuverKind kind)
+    {
+        var c = Catalog();
+        var a = Activity();
+        var g = new NativeGrappleState("encounter", 0,
+            [new("hold", "third", "actor", "hand"), new("unrelated", "third", "target", "other")]);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0,
+            [new("actor", "condition.grappled", "hold"), new("target", "condition.grappled", "unrelated")]);
+        var third = NativeCombatActivityResolution.Initialize("encounter", "third",
+            NativeActionBudgetExperiment.Independent).State!;
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target",
+            NativeActionBudgetExperiment.Independent).State!;
+        bool overrun = kind == NativePhysicalManeuverKind.Overrun;
+        // Authority verifies actual permission to move despite the hold,
+        // clearance, legal endpoint and already-completed approach.
+        var m = Request(a, kind, overrun ? Contest(NativePhysicalContestKind.Overrun) : null) with
+        {
+            Tumble = overrun ? null : new("skill", 13, 3),
+            Follow = new("pass", 5, 10, 30)
+        };
+        var e = Events(m);
+        var through = new NativePassageManeuverEvidence("path",
+            [new("hold", 5, 5, 10, 5, "reach", "break")], "remove");
+        var r = new NativePhysicalManeuverSettlementRequest(m, Complete(m), 0, 0, Passage: through);
+        var result = NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [a, target, third], r, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Maneuver!.PassageAuthorized);
+        Assert.Equal(10m, result.Maneuver.ActivityState!.MovementSpent);
+        Assert.Equal(!overrun, result.Maneuver.ActivityState.PrimaryActionAvailable);
+        Assert.Equal("actor", result.PassagePosition!.ActorId);
+        Assert.Equal("target", result.PassagePosition.OccupantId);
+        Assert.Equal(5m, result.PassagePosition.Movement.Distance);
+        Assert.Equal(NativeCombatMovementCause.OwnMovementOrAction, result.PassagePosition.Cause);
+        Assert.Null(result.Position);
+        Assert.Equal("unrelated", Assert.Single(result.Grapples!.Holds).Id);
+        Assert.Equal("unrelated", Assert.Single(result.Conditions!.Snapshot!.Roots).SourceOccurrenceId);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(0m, target.MovementSpent);
+        Assert.Equal("invalid-input", NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [a, target, third],
+            r with { Passage = null }, new SettlementAuthority()).Status);
+        Assert.Equal("adjudication-required", NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [a, target, third],
+            r with { Passage = through with { HoldReach = [] } }, new SettlementAuthority()).Status);
+        Assert.Equal("reevaluation-required", NativePhysicalManeuverSettlement.Plan(c, a, g, s,
+            e with { Stack = [e.Stack[0] with { NeedsReevaluation = true }] }, [a, target, third], r,
+            new SettlementAuthority()).Status);
+        var denied = NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [a, target, third], r,
+            new SettlementAuthority(allowEvent: false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.PassagePosition);
+        Assert.Null(denied.Maneuver);
+        Assert.Null(denied.Grapples);
+        var fail = m with { Contest = overrun ? Contest(NativePhysicalContestKind.Overrun, 8) : null,
+            Tumble = overrun ? null : new("skill", 12, 3), Follow = null };
+        result = NativePhysicalManeuverSettlement.Plan(c, a, g, s, Events(fail), [a, target, third],
+            new(fail, Complete(fail), 0, 0), new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Maneuver!.StopsBeforeOccupiedSpace);
+        Assert.False(result.Maneuver.PassageAuthorized);
+        Assert.Equal(0m, result.Maneuver.ActivityState!.MovementSpent);
+        Assert.Equal(!overrun, result.Maneuver.ActivityState.PrimaryActionAvailable);
+        Assert.Null(result.PassagePosition);
+        Assert.Same(g, result.Grapples);
+    }
 }

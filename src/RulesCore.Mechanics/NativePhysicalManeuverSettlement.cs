@@ -8,13 +8,22 @@ namespace RulesCore.Mechanics;
 public sealed record NativePhysicalManeuverSettlementRequest(NativePhysicalManeuverRequest Maneuver,
     NativeCombatEventCommand Resolution, long ExpectedConditionRevision, long ExpectedGrappleRevision,
     string? ConditionEventId = null, NativeForcedDisplacementRequest? Displacement = null,
-    NativeCoupledManeuverEvidence? Coupled = null);
+    NativeCoupledManeuverEvidence? Coupled = null, NativePassageManeuverEvidence? Passage = null);
 
 public sealed record NativeCoupledManeuverEvidence(string? ActorPathEvidenceId, string TargetPathEvidenceId,
     IReadOnlyList<NativeDisplacementHoldReach> HoldReach, string? ConditionEventId = null);
 public sealed record NativeCoupledManeuverPosition(string ActorId, NativeManeuverMovement? ActorMovement,
     string? ActorPathEvidenceId, NativeForcedDisplacementPosition Target,
     NativeCombatMovementCause ActorCause = NativeCombatMovementCause.OwnMovementOrAction);
+
+/// <summary>Exact through-space path, with all affected hold reach facts.
+/// The authority verifies actual clearance, cost, legal endpoint and all
+/// movement responses; successful passage alone is not ending permission.</summary>
+public sealed record NativePassageManeuverEvidence(string PathEvidenceId,
+    IReadOnlyList<NativeDisplacementHoldReach> HoldReach, string? ConditionEventId = null);
+public sealed record NativePassageManeuverPosition(string ActorId, string OccupantId,
+    NativeManeuverMovement Movement, string PathEvidenceId,
+    NativeCombatMovementCause Cause = NativeCombatMovementCause.OwnMovementOrAction);
 
 public interface INativePhysicalManeuverSettlementAuthority : INativePhysicalManeuverAuthority,
     INativeForcedDisplacementAuthority
@@ -34,10 +43,11 @@ public sealed record NativePhysicalManeuverSettlementPlan(string Status,
     NativePhysicalManeuverPlan? Maneuver = null, NativeCombatEventState? Events = null,
     NativeGrappleState? Grapples = null, NativeConditionOccurrencePlan? Conditions = null,
     NativeForcedDisplacementPosition? Position = null, IReadOnlyList<string>? BreakReceiptIds = null,
-    string? Reason = null, NativeCoupledManeuverPosition? CoupledPosition = null);
+    string? Reason = null, NativeCoupledManeuverPosition? CoupledPosition = null,
+    NativePassageManeuverPosition? PassagePosition = null);
 
-/// <summary>Compose attack replacement or coupled maneuver, condition and
-/// verified displacement procedures. No geometry engine, counterattack,
+/// <summary>Compose attack replacements, coupled maneuvers, passage,
+/// conditions and verified movement procedures. No geometry engine, counterattack,
 /// equipment rider or separate persistence.</summary>
 public static class NativePhysicalManeuverSettlement
 {
@@ -84,11 +94,15 @@ public static class NativePhysicalManeuverSettlement
             r.ExpectedConditionRevision != conditions.Revision || checkpoint.ExpectedRevision != events.Revision)
             return Fail("stale-revision", "Maneuver receiving state changed.");
         bool coupled = m.Kind is NativePhysicalManeuverKind.BullRush or NativePhysicalManeuverKind.Drag;
-        if ((!coupled && m.Kind is not (NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove or
-            NativePhysicalManeuverKind.Reposition)) || m.Approach is not null || !coupled && m.Follow is not null)
-            return Fail("adjudication-required", "Passage and separate approach/follow segments need their own receiving procedure.");
-        if (coupled ? r.Displacement is not null : r.Coupled is not null)
-            return Fail("invalid-input", "Use the correct single-target or coupled displacement receiver.");
+        bool passage = m.Kind is NativePhysicalManeuverKind.Overrun or NativePhysicalManeuverKind.Tumble;
+        if ((!coupled && !passage && m.Kind is not (NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove or
+            NativePhysicalManeuverKind.Reposition)) || m.Approach is not null ||
+            !coupled && !passage && m.Follow is not null)
+            return Fail("adjudication-required", "Separate approach/follow segments must be committed independently.");
+        if (coupled && (r.Displacement is not null || r.Passage is not null) ||
+            passage && (r.Displacement is not null || r.Coupled is not null) ||
+            !coupled && !passage && (r.Coupled is not null || r.Passage is not null))
+            return Fail("invalid-input", "Use the receiver matching the exact maneuver.");
         if (events.Stack?.LastOrDefault() is not { } current ||
             current.Opening.ActivityId != m.EventId || current.Opening.ActorId != m.ActorId ||
             current.Opening.SourceId != m.SourceId || current.Opening.Kind != NativeCombatEventKind.Activity ||
@@ -100,6 +114,7 @@ public static class NativePhysicalManeuverSettlement
         var receipts = new HashSet<string>(StringComparer.Ordinal) { m.EventId, checkpoint.CommandId };
         if (m.Contact is { } contact && (!Id(contact.EventId) || !receipts.Add(contact.EventId)) ||
             m.Contest is { } contest && (!Id(contest.EventId) || !receipts.Add(contest.EventId)) ||
+            m.Tumble is { } tumble && (!Id(tumble.EventId) || !receipts.Add(tumble.EventId)) ||
             m.Follow is { } follow && (!Id(follow.EventId) || !receipts.Add(follow.EventId)) ||
             r.ConditionEventId is not null && (!Id(r.ConditionEventId) || !receipts.Add(r.ConditionEventId)))
             return Fail("invalid-input", "Maneuver, contact, contest and receiving receipts must be distinct.");
@@ -110,8 +125,29 @@ public static class NativePhysicalManeuverSettlement
         if (planned.Status != "resolved" || planned.ActivityState is null || planned.Succeeded is null)
             return Fail(planned.Status, planned.Reason ?? "Maneuver unresolved.");
         if ((planned.Condition is not null) != (r.ConditionEventId is not null) ||
-            (planned.Displacement is not null) != (r.Displacement is not null || r.Coupled is not null))
+            (planned.Displacement is not null) != (r.Displacement is not null || r.Coupled is not null) ||
+            planned.PassageAuthorized != (r.Passage is not null))
             return Fail("invalid-input", "Receive exactly the condition or displacement produced by the maneuver.");
+
+        if (r.Passage is { } through)
+        {
+            if (m.Follow is not { } movement || !Id(through.PathEvidenceId) ||
+                through.PathEvidenceId != checkpoint.EvidenceId)
+                return Fail("invalid-input", "Exact successful through-space movement and path required.");
+            var stagedActivities = activities.Where(x => x.ActorId != actor.ActorId)
+                .Append(planned.ActivityState).ToArray();
+            var reach = NativeForcedDisplacementSettlement.PlanReachBreaks(catalog, grapples, conditions,
+                stagedActivities, new HashSet<string>(StringComparer.Ordinal) { m.ActorId },
+                true, m.SourceId, through.HoldReach, through.ConditionEventId, receipts, authority, authority);
+            if (reach.Status != "resolved" || reach.Grapples is null)
+                return Fail(reach.Status, reach.Reason ?? "Passage reach settlement rejected.");
+            var settled = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+            if (settled.Status != "resolved" || settled.State is null)
+                return Fail(settled.Status, settled.Reason ?? "Passage event completion rejected.");
+            return new("resolved", planned, settled.State, reach.Grapples, reach.Conditions,
+                BreakReceiptIds: reach.Receipts,
+                PassagePosition: new(m.ActorId, m.TargetId, movement, through.PathEvidenceId));
+        }
 
         if (r.Coupled is { } joint)
         {
