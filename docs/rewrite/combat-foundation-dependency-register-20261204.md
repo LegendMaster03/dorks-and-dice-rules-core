@@ -2,6 +2,9 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Suppressive Shot revision `3cb0472c`: all three workflows passed, 220 host + 2,772 mechanics, 825 Python and Docker. Both firearm technique receiving paths are now verified in-process.
+- Execution consolidation: shared `NativeCombatExecutionEnvelope` and first typed `NativeCombatHealthExecution` compose existing health, magic, condition, grapple and event planners into one candidate, with exact original revisions, cross-planner receipt uniqueness and final owner atomic-receiving gate. Re-audited Site, Character Sheet and Block Initiative at their pinned main revisions; see `combat-execution-owner-contract-20261205.md`. No public mutation or new persistence. Exact-head CI required.
+
 - Combined merge `50de0636`: structure, review catalogs, release build and all 2,982 C# tests passed; Python 823/824 passed. Native/working validation rejected two new trait status strings beginning with `provisional`. The selected native playtest definitions now use `selected-for-playtest` with explicit shared-settlement and balance-review pending markers. This records selection, not final gameplay approval or executable authority. No validator exemption; regression added. Exact-head validation required.
 
 - General Combat parent `f7c0411a3c528297edc2b05908210e0d29a25f68`: Sunder qualification compilation fixed; all three validation workflows passed. Historical earlier statuses below are not exact-head CI claims.

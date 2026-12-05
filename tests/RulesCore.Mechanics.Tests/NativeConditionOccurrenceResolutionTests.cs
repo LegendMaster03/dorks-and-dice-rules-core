@@ -372,4 +372,171 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal("stale-revision", NativeForcedDisplacementSettlement.Plan(c, g, s, e, [],
             r with { ExpectedConditionRevision = 1 }, new DisplacementAuthority()).Status);
     }
+
+    private sealed class ExecutionAuthority(bool receive = true, bool allowEvent = true,
+        bool allowBreak = true) : INativeCombatHealthExecutionAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicConcentrationDamageEvidence r) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r,
+            NativeHealthResult p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
+            NativeConditionRelationshipRequest r) => true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => allowBreak;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand r) => false;
+        public bool Authorizes(NativePhysicalContestRequest r) => false;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => allowEvent;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => receive;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void HealthExecutionReceivesZeroConditionMagicAndHoldsAsOneCandidate(string policy)
+    {
+        var c = Catalog();
+        var h = new NativeHealthState("health-owner", 5, 30, 5, null, false, false, []);
+        var m = Magic(c);
+        var g = new NativeGrappleState("encounter", 2,
+            [new("hold", "target", "b", "hand", true), new("incoming", "b", "target", "hand")]);
+        var s = State(c, new("b", "condition.grappled", "hold"), new("b", "condition.pinned", "hold"),
+            O("grappled", "incoming"), O("helpless", "spell"));
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var e = new NativeCombatEventState("encounter", 4,
+            [new(new("attack", "attacker", "weapon", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "hit")]);
+        var current = new NativeCombatHealthExecutionState(h, m, s, g, e, [actor]);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "attacker", "target", "weapon",
+            c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var damage = new NativeCombatHealthSettlementRequest(
+            new("encounter", "damage", "weapon", "target", h.OwnerId, h.Revision, c.RulesetId,
+                c.Fingerprint, NativeDamageOriginKind.Attack, 8, Attack: attack,
+                AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), m.ScopeId, m.Revision, [],
+            OrdinaryZeroPolicyId: NativeHealthResolution.OrdinaryDeathSavePolicy, ZeroConditionOccurrenceId: "hp");
+        var root = O("unconscious", "hp");
+        var end = new NativeConditionConcentrationEnd("target", "condition.incapacitated", "hp");
+        var consequences = new NativeConditionRelationshipRequest(
+            new(new("condition", s.ScopeId, s.Revision, [new(root, true),
+                new(new("b", "condition.grappled", "hold"), false),
+                new(new("b", "condition.pinned", "hold"), false)]), m.ScopeId, m.Revision,
+                [new("end-a", "evidence-a", "a", "commitment", end),
+                 new("end-b", "evidence-b", "b", "commitment", end)]),
+            g.Revision, [new("break", "hold", new(root, "condition.incapacitated"))]);
+        var r = new NativeCombatHealthExecutionRequest(
+            new("checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            m.ScopeId, m.Revision, s.Revision, g.Revision, Damage: damage, Consequences: consequences);
+        NativeCombatHealthExecutionPlan Plan(NativeCombatHealthExecutionRequest request,
+            ExecutionAuthority? authority = null, NativeCombatHealthExecutionState? state = null) =>
+            NativeCombatHealthExecution.Plan(c, state ?? current, request, authority ?? new());
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(0, result.Health!.CurrentHitPoints);
+        Assert.False(result.Health.Dead);
+        Assert.Contains(root, result.Conditions!.Snapshot!.Roots);
+        Assert.Contains(O("helpless", "spell"), result.Conditions.Snapshot.Roots);
+        Assert.Equal("drop-held-objects", Assert.Single(result.Conditions.OnApply!).EventKind);
+        Assert.Equal("incoming", Assert.Single(result.Grapples!.Holds).Id);
+        Assert.Equal(NativeMagicEffectPhase.Active, result.Magic!.Occurrences.Single(x => x.Id == "other").Phase);
+        Assert.All(result.Magic.Occurrences.Where(x => x.Id != "other"),
+            x => Assert.Equal(NativeMagicEffectPhase.Terminated, x.Phase));
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal("attack", result.Envelope!.ActivityId);
+        Assert.Equal("damage", result.Envelope.OperationId);
+        Assert.Equal("attacker", result.Envelope.ActorId);
+        Assert.Equal("target", result.Envelope.TargetId);
+        Assert.Equal(c.Fingerprint, result.Envelope.Fingerprint);
+        Assert.Equal(new[] { "damage", "checkpoint", "condition", "end-a", "end-b", "break" },
+            result.Envelope.NewReceiptIds);
+        Assert.Equal(new NativeCombatExecutionRevision("health", h.OwnerId, h.Revision, result.Health.Revision),
+            result.Envelope.Revisions.Single(x => x.Domain == "health"));
+        Assert.Equal(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+            result.Envelope.Revisions.Single(x => x.Domain == "activity"));
+
+        void Rejected(string expected, NativeCombatHealthExecutionPlan rejected)
+        {
+            Assert.Equal(expected, rejected.Status);
+            Assert.Null(rejected.Envelope);
+            Assert.Null(rejected.Health);
+            Assert.Null(rejected.Magic);
+            Assert.Null(rejected.Conditions);
+            Assert.Null(rejected.Grapples);
+            Assert.Null(rejected.Events);
+        }
+        Rejected("adjudication-required", Plan(r with { Consequences = null }));
+        Rejected("owner-transaction-unavailable", Plan(r, new ExecutionAuthority(receive: false)));
+        Rejected("unauthorized", Plan(r, new ExecutionAuthority(allowEvent: false)));
+        Rejected("unauthorized", Plan(r, new ExecutionAuthority(allowBreak: false)));
+        Rejected("stale-revision", Plan(r with { ExpectedConditionRevision = 1 }));
+        Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "end-a" } }));
+        Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "attack" } }));
+        Rejected("invalid-input", Plan(r with { Consequences = consequences with {
+            ConditionMagic = consequences.ConditionMagic with {
+                Conditions = consequences.ConditionMagic.Conditions with { Changes =
+                    [.. consequences.ConditionMagic.Conditions.Changes, new(O("prone", "unrelated"), true)] }
+            } } }));
+        Rejected("adjudication-required", Plan(r with { Consequences = consequences with {
+            ConditionMagic = consequences.ConditionMagic with { Terminations = [consequences.ConditionMagic.Terminations[0]] }
+        } }));
+        Rejected("stale-revision", Plan(r, state: current with { Health = result.Health }));
+        Assert.Equal(5, h.CurrentHitPoints);
+        Assert.Equal(2, g.Holds.Count);
+        Assert.Equal(4, s.Roots.Count);
+        Assert.Equal(NativeMagicEffectPhase.Active, m.Occurrences[0].Phase);
+        Assert.Equal(NativeCombatEventPhase.During, e.Stack[^1].Phase);
+    }
+
+    [Fact]
+    public void HealthExecutionRecoveryPreservesIndependentSourcesAndPersistentProne()
+    {
+        var c = Catalog();
+        var h = new NativeHealthState("health-owner", 5, 30, 0, null, false, false, []);
+        var m = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var s = State(c, O("unconscious", "hp"), O("helpless", "spell"));
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var e = new NativeCombatEventState("encounter", 2,
+            [new(new("heal", "healer", "healing-source", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var current = new NativeCombatHealthExecutionState(h, m, s, g, e, []);
+        var recovery = new NativeCombatRecoveryRequest("encounter", "target", h.OwnerId, "healing-source",
+            c.RulesetId, c.Fingerprint, new("heal", h.Revision, NativeHealthOperation.Heal, 4), "hp");
+        var cm = new NativeConditionMagicRequest(new("condition", s.ScopeId, s.Revision,
+            [new(O("unconscious", "hp"), false)]), m.ScopeId, m.Revision, []);
+        var r = new NativeCombatHealthExecutionRequest(new("checkpoint", e.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "heal", EvidenceId: "healed",
+            Outcome: NativeCombatEventOutcome.Completed), m.ScopeId, m.Revision, s.Revision, g.Revision,
+            Recovery: recovery, Consequences: new(cm, g.Revision, []));
+        var result = NativeCombatHealthExecution.Plan(c, current, r, new ExecutionAuthority());
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(4, result.Health!.CurrentHitPoints);
+        Assert.Contains(O("prone", "hp"), result.Conditions!.Snapshot!.Roots);
+        Assert.Contains(O("helpless", "spell"), result.Conditions.Snapshot.Roots);
+        Assert.DoesNotContain(O("unconscious", "hp"), result.Conditions.Snapshot.Roots);
+        Assert.Same(m, result.Magic);
+        Assert.Same(g, result.Grapples);
+        Assert.Equal("healer", result.Envelope!.ActorId);
+        Assert.Equal("target", result.Envelope.TargetId);
+        var wrong = NativeCombatHealthExecution.Plan(c, current, r with { Consequences = r.Consequences! with {
+            ConditionMagic = cm with { Conditions = cm.Conditions with { Changes = [new(O("helpless", "spell"), false)] } }
+        } }, new ExecutionAuthority());
+        Assert.Equal("invalid-input", wrong.Status);
+        Assert.Null(wrong.Health);
+        Assert.Null(wrong.Envelope);
+        Assert.Equal(0, h.CurrentHitPoints);
+        Assert.Contains(O("unconscious", "hp"), s.Roots);
+    }
 }

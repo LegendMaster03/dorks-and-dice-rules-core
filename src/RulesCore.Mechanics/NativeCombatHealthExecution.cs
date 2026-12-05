@@ -1,0 +1,232 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+/// <summary>Native state revisions in the complete read/write set. The owner
+/// binds these to actual persistent aggregate revisions and before-values.
+/// Equal revisions mean a read dependency, not permission to rewrite it.</summary>
+public sealed record NativeCombatExecutionRevision(string Domain, string OwnerId,
+    long ExpectedRevision, long CandidateRevision);
+
+/// <summary>Exact operation correlation for a trusted owner receiver. New
+/// receipts are claimed only when the entire transaction commits; the activity
+/// is a reference to its existing event, not a second action entitlement.
+/// This envelope is not authentication, a durable receipt, or a public command.</summary>
+public sealed record NativeCombatExecutionEnvelope(string RulesetId, string Fingerprint,
+    string EncounterId, string ActorId, string TargetId, string SourceId,
+    string ActivityId, string OperationId, string CheckpointId,
+    IReadOnlyList<string> NewReceiptIds, IReadOnlyList<NativeCombatExecutionRevision> Revisions);
+
+/// <summary>Existing owner snapshots, not an aggregate or a new state store.</summary>
+public sealed record NativeCombatHealthExecutionState(NativeHealthState Health,
+    NativeMagicLifecycleSnapshot Magic, NativeConditionOccurrenceSnapshot Conditions,
+    NativeGrappleState Grapples, NativeCombatEventState Events,
+    IReadOnlyList<NativeCombatActivityState> Activities);
+
+/// <summary>Exactly one ordinary health procedure at its current event
+/// checkpoint. Consequences bind to the original owner revisions; the
+/// coordinator alone advances the intermediate magical revision after damage.
+/// No resource payment, source entitlement or exceptional vitality is inferred.</summary>
+public sealed record NativeCombatHealthExecutionRequest(
+    NativeCombatEventCommand Checkpoint, string MagicScopeId, long ExpectedMagicRevision,
+    long ExpectedConditionRevision, long ExpectedGrappleRevision,
+    NativeCombatHealthSettlementRequest? Damage = null, NativeCombatRecoveryRequest? Recovery = null,
+    NativeConditionRelationshipRequest? Consequences = null);
+
+public sealed record NativeCombatHealthExecutionPlan(string Status,
+    NativeCombatExecutionEnvelope? Envelope = null,
+    NativeHealthState? Health = null, NativeMagicLifecycleSnapshot? Magic = null,
+    NativeConditionOccurrencePlan? Conditions = null, NativeGrappleState? Grapples = null,
+    NativeCombatEventState? Events = null, NativeCombatDamageResult? Mitigation = null,
+    NativeHealthConditionChange? HealthCondition = null, string? Reason = null);
+
+public interface INativeCombatHealthExecutionAuthority : INativeCombatHealthSettlementAuthority,
+    INativeCombatRecoveryAuthority, INativeConditionRelationshipAuthority, INativeCombatEventAuthority
+{
+    /// <summary>Verify the authenticated actor/campaign/target and exact source
+    /// entitlement; complete current snapshots, original event and policy,
+    /// all global receipt claims and persistent root revisions. Verify that
+    /// all required state replacements and remaining on-apply/inventory,
+    /// position, payload and source-specific consequences can be received
+    /// atomically by their actual owners. If any owner cannot participate,
+    /// return false. This method authorizes a candidate only; it writes
+    /// nothing. The receiver must recheck the complete read set, atomically
+    /// apply all changes and claim new receipts, or reject without mutation.</summary>
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatHealthExecutionState current,
+        NativeCombatHealthExecutionRequest request, NativeCombatHealthExecutionPlan candidate);
+}
+
+/// <summary>Reference composition of the existing health, condition, magic,
+/// relationship and event planners. No partial candidate survives rejection.
+/// Only a successful owning transaction may report committed execution.</summary>
+public static class NativeCombatHealthExecution
+{
+    private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
+    private static NativeCombatHealthExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
+
+    public static NativeCombatHealthExecutionPlan Plan(NativeCatalogSnapshot catalog,
+        NativeCombatHealthExecutionState current, NativeCombatHealthExecutionRequest request,
+        INativeCombatHealthExecutionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (current is not { Health: { } health, Magic: { } magic, Conditions: { } conditions,
+                Grapples: { } grapples, Events: { } events, Activities: { } activities } ||
+            !NativeHealthResolution.Valid(health) || !NativeMagicalPersistence.Valid(magic) ||
+            !NativeGrappleResolution.Valid(grapples) || !Id(conditions.ScopeId) ||
+            conditions.ScopeId != grapples.EncounterId || conditions.ScopeId != events.EncounterId ||
+            !Id(r.MagicScopeId) || magic.ScopeId != r.MagicScopeId ||
+            conditions.Revision is < 0 or long.MaxValue || conditions.Roots is null ||
+            activities.Count > 10000 || activities.Any(a => a is null ||
+                !NativeCombatActivityResolution.Valid(a) || a.EncounterId != events.EncounterId) ||
+            activities.Select(a => a.ActorId).Distinct(StringComparer.Ordinal).Count() != activities.Count ||
+            (r.Damage is null) == (r.Recovery is null) ||
+            r.Checkpoint is not { } checkpoint || checkpoint.EncounterId != events.EncounterId ||
+            (checkpoint.Operation != NativeCombatEventOperation.Provisional &&
+                !(checkpoint.Operation == NativeCombatEventOperation.Resolve &&
+                    checkpoint.Outcome == NativeCombatEventOutcome.Completed)))
+            return Fail("invalid-input", "Exact current owner snapshots and one ordinary health procedure required.");
+        if (conditions.RulesetId != catalog.RulesetId || conditions.Fingerprint != catalog.Fingerprint ||
+            magic.RulesetId != catalog.RulesetId || magic.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "One current native catalog required.");
+        if (r.ExpectedMagicRevision != magic.Revision || r.ExpectedConditionRevision != conditions.Revision ||
+            r.ExpectedGrappleRevision != grapples.Revision || checkpoint.ExpectedRevision != events.Revision)
+            return Fail("stale-revision", "A participating owner snapshot changed.");
+
+        var damage = r.Damage?.Damage;
+        var recovery = r.Recovery;
+        if (r.Damage is not null && damage is null || recovery is not null && recovery.Health is null)
+            return Fail("invalid-input", "Exact health command required.");
+        string encounter = damage?.EncounterId ?? recovery!.EncounterId;
+        string target = damage?.TargetId ?? recovery!.TargetId;
+        string source = damage?.SourceId ?? recovery!.SourceId;
+        string operation = damage?.EventId ?? recovery!.Health.EventId;
+        string activity = damage?.Attack?.EventId ?? operation;
+        if (encounter != events.EncounterId || !Id(target) || !Id(source) || !Id(operation) ||
+            checkpoint.ActivityId != activity ||
+            events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != activity ||
+            frame.Opening.SourceId != source || frame.Phase == NativeCombatEventPhase.After ||
+            damage?.Attack is { } attack && frame.Opening.ActorId != attack.AttackerId)
+            return Fail("invalid-timing", "Exact current source activity and health operation required.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate the current activity before settlement.");
+
+        // Cross-planner receipt namespace. A prior attack or death-save
+        // boundary is a reference, not a newly consumed receipt here.
+        var receipts = new List<string> { operation, checkpoint.CommandId };
+        var references = new List<string>();
+        if (activity != operation) references.Add(activity);
+        if (recovery?.BoundaryReceiptId is { } boundary) references.Add(boundary);
+        if (r.Damage is { } damageRequest)
+        {
+            if (damageRequest.MagicScopeId != magic.ScopeId ||
+                damageRequest.ExpectedMagicRevision != magic.Revision || damageRequest.Concentration is null ||
+                damageRequest.Concentration.Any(x => x?.Evidence is null))
+                return Fail("invalid-input", "Damage and execution must use the same original magic snapshot.");
+            if (damageRequest.AtZero is { } atZero) receipts.Add(atZero.EventId);
+            foreach (var check in damageRequest.Concentration)
+            {
+                receipts.Add(check.Evidence.EventId);
+                receipts.Add(check.Evidence.SaveEventId);
+            }
+        }
+        if (r.Consequences is { } dependent)
+        {
+            if (dependent.ConditionMagic is not { Conditions: { } conditionCommand,
+                    Terminations: { } terminations } || dependent.Breaks is null ||
+                terminations.Any(x => x is null) || dependent.Breaks.Any(x => x is null) ||
+                conditionCommand.ScopeId != conditions.ScopeId ||
+                conditionCommand.ExpectedRevision != conditions.Revision ||
+                dependent.ConditionMagic.MagicScopeId != magic.ScopeId ||
+                dependent.ConditionMagic.ExpectedMagicRevision != magic.Revision ||
+                dependent.ExpectedGrappleRevision != grapples.Revision)
+                return Fail("invalid-input", "Consequences must bind to the same original snapshots.");
+            receipts.Add(conditionCommand.EventId);
+            receipts.AddRange(terminations.Select(x => x.EventId));
+            receipts.AddRange(dependent.Breaks.Select(x => x.EventId));
+        }
+        if (receipts.Any(x => !Id(x)) || receipts.Distinct(StringComparer.Ordinal).Count() != receipts.Count ||
+            references.Any(x => !Id(x) || receipts.Contains(x, StringComparer.Ordinal)))
+            return Fail("invalid-input", "New receipt identities must be distinct from each other and prior references.");
+        if (magic.Receipts.Any(x => receipts.Contains(x.EventId, StringComparer.Ordinal)))
+            return Fail("duplicate-event", "A claimed receipt already exists in the magical scope.");
+
+        NativeHealthState nextHealth;
+        var nextMagic = magic;
+        NativeHealthConditionChange? change;
+        NativeCombatDamageResult? mitigation = null;
+        if (r.Damage is { } dr)
+        {
+            var staged = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, dr, authority);
+            if (staged.Status != "resolved" || staged.Health is null || staged.Magic is null)
+                return Fail(staged.Status, staged.Reason ?? "Damage settlement rejected.");
+            nextHealth = staged.Health;
+            nextMagic = staged.Magic;
+            change = staged.Condition;
+            mitigation = staged.Damage?.Mitigation;
+        }
+        else
+        {
+            var staged = NativeCombatRecoverySettlement.Plan(catalog, health, recovery!, authority);
+            if (staged.Status != "resolved" || staged.Health?.State is not { } after)
+                return Fail(staged.Status, staged.Reason ?? "Recovery settlement rejected.");
+            nextHealth = after;
+            change = staged.Condition;
+        }
+
+        NativeConditionOccurrencePlan? nextConditions = null;
+        var nextGrapples = grapples;
+        if ((change is null) != (r.Consequences is null))
+            return Fail("adjudication-required", "Receive the exact health-derived condition and all linked consequences, or none.");
+        if (change is not null && r.Consequences is { } consequences)
+        {
+            var cm = consequences.ConditionMagic;
+            var expected = new HashSet<NativeConditionOccurrenceChange> { NativeConditionOccurrenceChange.From(change) };
+            foreach (var br in consequences.Breaks)
+            {
+                var hold = grapples.Holds.SingleOrDefault(x => x.Id == br.HoldId);
+                if (hold is null || !change.Add || hold.HolderId != change.TargetId)
+                    return Fail("invalid-input", "Only an exact health-derived automatic hold break is eligible.");
+                expected.Add(new(new(hold.HeldId, "condition.grappled", hold.Id), false));
+                if (hold.Pinned) expected.Add(new(new(hold.HeldId, "condition.pinned", hold.Id), false));
+            }
+            if (cm.Conditions.Changes is not { } changes || changes.Count != expected.Count || !expected.SetEquals(changes))
+                return Fail("invalid-input", "Receive only the exact HP-derived condition and linked hold roots.");
+            // Evaluate condition-driven termination against the result of
+            // damage-driven maintenance, never the original magic twice.
+            var settled = NativeConditionRelationshipSettlement.Plan(catalog, conditions, nextMagic, grapples,
+                activities, consequences with { ConditionMagic = cm with { ExpectedMagicRevision = nextMagic.Revision } },
+                authority);
+            if (settled.Status != "resolved" || settled.Conditions?.Snapshot is null ||
+                settled.Magic is null || settled.Grapples is null)
+                return Fail(settled.Status, settled.Reason ?? "Dependent condition/relationship settlement rejected.");
+            nextConditions = settled.Conditions;
+            nextMagic = settled.Magic;
+            nextGrapples = settled.Grapples;
+        }
+
+        var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+        if (advanced.Status != "resolved" || advanced.State is null)
+            return Fail(advanced.Status, advanced.Reason ?? "Event checkpoint rejected.");
+        var revisions = new List<NativeCombatExecutionRevision>
+        {
+            new("health", health.OwnerId, health.Revision, nextHealth.Revision),
+            new("magic", magic.ScopeId, magic.Revision, nextMagic.Revision),
+            new("conditions", conditions.ScopeId, conditions.Revision, nextConditions?.Snapshot?.Revision ?? conditions.Revision),
+            new("grapples", grapples.EncounterId, grapples.Revision, nextGrapples.Revision),
+            new("events", events.EncounterId, events.Revision, advanced.State.Revision)
+        };
+        revisions.AddRange(activities.Select(a => new NativeCombatExecutionRevision("activity", a.ActorId,
+            a.Revision, a.Revision)));
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint, encounter,
+            frame.Opening.ActorId, target, source, activity, operation, checkpoint.CommandId,
+            Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
+        var candidate = new NativeCombatHealthExecutionPlan("ready-for-owner-commit", envelope, nextHealth, nextMagic,
+            nextConditions, nextGrapples, advanced.State, mitigation, change);
+        return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Complete owner authorization and atomic receiving are required.");
+    }
+}
