@@ -2463,9 +2463,9 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeEntanglingEscapeMethod.Strength)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeEntanglingEscapeMethod.EscapeArtist)]
-    public void EntanglingEscapeSpendsActionAndReleasesOnlyExactBinding(string policy, NativeEntanglingEscapeMethod method)
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void EntanglingEscapeSpendsActionAndReleasesOnlyExactBinding(string policy, bool escapeArtist)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -2485,7 +2485,7 @@ public sealed class NativeEquipmentProfileTests
                 NativeCombatActivityKind.Action, NativeCombatPayment.PrimaryAction),
             new("resolve", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "escape",
                 EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed),
-            new("check", "target", method, 13));
+            new("check", "target", escapeArtist ? NativeEntanglingEscapeMethod.EscapeArtist : NativeEntanglingEscapeMethod.Strength, 13));
         NativeEntanglingEscapePlan Settle(NativeEntanglingEscapeRequest r) =>
             engine.PlanEntanglingEscape(actor, events, conditions, r, authority);
         Assert.Equal("stale-revision", Settle(request with { ExpectedConditionRevision = 3 }).Status);
