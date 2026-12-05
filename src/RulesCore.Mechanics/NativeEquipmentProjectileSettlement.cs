@@ -57,10 +57,16 @@ internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string
 internal sealed record NativeProjectileReleasePlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
+// Independently verified ordinary grouped damage (including any already
+// resolved critical base composition) excludes the separately rolled
+// Concentrated Shot dice. The ability contribution is supplied exactly once;
+// neither a new critical formula nor another mitigation application is used.
+internal sealed record NativeConcentratedShotDamage(int OrdinaryDamageBeforeAbility,
+    int AppliedAbilityModifier, string DamageType, IReadOnlyList<int> SupplementalFaces);
 internal sealed record NativeProjectileHitRequest(NativeProjectileReleaseReceipt Release,
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest Attack,
     NativeCombatEventCommand Resolution, NativeCombatHealthSettlementRequest? Damage = null,
-    NativeTechniqueAbilityDamage? AbilityDamage = null);
+    NativeTechniqueAbilityDamage? AbilityDamage = null, NativeConcentratedShotDamage? ConcentratedDamage = null);
 internal sealed record NativeProjectileHitPlan(string Status,
     NativeCombatEventState? Events = null, NativeVerifiedCombatAttackResult? Attack = null,
     NativeCombatHealthSettlementPlan? Damage = null, Guid? ConsumedReleaseOperationId = null,
@@ -89,6 +95,11 @@ internal interface INativeEquipmentProjectileAuthority : INativeGrappleEquipment
     // Verify the actual committed, still-unconsumed release receipt (not a
     // staged candidate), current target/roll and source snapshot at release,
     // complete ranged modifiers, damage composition and dependent effects.
+    // For Concentrated Shot verify the actual ordinary component, including
+    // independently resolved critical composition when applicable, one governing
+    // ability modifier, actual supplemental rolls and exact typed grouping.
+    // No supplemental die may occur in the ordinary subtotal, critical chain,
+    // maximization or other rider. Constituent rider/recursion exclusion applies.
     // The projectile has already left the source; do not require the item
     // still be held or consume ammunition/payment again. Commit the terminal
     // result and receipt consumption exactly once.
@@ -362,12 +373,23 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
             child = technique.Child;
             if (child.TraitId is not ("trait.equipment.hail-of-ammunition" or "trait.equipment.piercing-shot" or
-                "trait.equipment.hamstring" or "trait.equipment.reeling-blow") ||
+                "trait.equipment.hamstring" or "trait.equipment.reeling-blow" or "trait.equipment.concentrated-shot") ||
                 child.ChildEventId != pay.EventId || child.TraitId != pay.SourceId ||
                 child.Step.TargetId != r.TargetId || child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
                 child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null ||
                 child.Step.OmitPositiveAbilityDamage)
                 return Fail("adjudication-required", "Use the exact authorized independent projectile child.");
+            if (child.TraitId == "trait.equipment.concentrated-shot" &&
+                (child.StepIndex != 0 || technique.Commitment.Children is not { Count: 1 } ||
+                 technique.Commitment.Technique?.OrdinaryAttackCommitment is not
+                    { Verified: true, OpportunityIds: { Count: 2 } } ||
+                 current.Dice is not { Count: > 0, Sides: > 0 } baseDice ||
+                 child.Step.UnescalatedSupplementalDiceOnHit != baseDice ||
+                 child.Step.SupplementalDamageType != current.DamageType))
+                return Fail("invalid-input", "Exact paid single attack and current selected base dice required.");
+            if (child.TraitId != "trait.equipment.concentrated-shot" &&
+                (child.Step.UnescalatedSupplementalDiceOnHit is not null || child.Step.SupplementalDamageType is not null))
+                return Fail("invalid-input", "Unexpected supplemental component on this constituent.");
             if (technique.CommittedUses.Any(x => x.OperationId == context.OperationId))
                 return Fail("invalid-ammunition-context", "Ammunition expenditure identity must be distinct from mastery receipts.");
             profile = current;
@@ -516,6 +538,17 @@ public sealed partial class NativeEquipmentQualifications
             checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != release.AttackEventId ||
             !ValidId(checkpoint.CommandId))
             return Fail("invalid-input", "Exact committed projectile release and matching attack required.");
+        bool concentrated = release.Child?.TraitId == "trait.equipment.concentrated-shot";
+        if (concentrated)
+        {
+            if (release.Child is not { StepIndex: 0, Step: { OmitPositiveAbilityDamage: false,
+                UnescalatedSupplementalDiceOnHit: { Count: > 0, Sides: > 0 }, SupplementalDamageType: { } type } } ||
+                type != release.DamageType || release.SharedDelivery is not null || release.ThrownWeapon is not null)
+                return Fail("invalid-input", "Exact single concentrated projectile and supplemental component required.");
+        }
+        else if (r.ConcentratedDamage is not null || release.Child?.Step.UnescalatedSupplementalDiceOnHit is not null ||
+            release.Child?.Step.SupplementalDamageType is not null)
+            return Fail("invalid-input", "Supplemental composition belongs only to Concentrated Shot.");
         Guid operationId;
         if (release.ThrownWeapon is { } thrown)
         {
@@ -583,7 +616,20 @@ public sealed partial class NativeEquipmentQualifications
             if (d.Origin != NativeDamageOriginKind.Attack || d.Attack != attack ||
                 !ValidId(d.EventId) || !receipts.Add(d.EventId))
                 return Fail("invalid-input", "Damage must match the released attack and use a distinct receipt.");
-            if (release.Child?.Step.OmitPositiveAbilityDamage == true)
+            if (concentrated)
+            {
+                var dice = release.Child!.Step.UnescalatedSupplementalDiceOnHit!;
+                if (r.AbilityDamage is not null || r.ConcentratedDamage is not { } composition ||
+                    composition.OrdinaryDamageBeforeAbility < 0 ||
+                    composition.AppliedAbilityModifier != attack.Training.AbilityModifier ||
+                    composition.DamageType != release.DamageType ||
+                    composition.SupplementalFaces is not { } faces || faces.Count != dice.Count ||
+                    faces.Any(face => face < 1 || face > dice.Sides) ||
+                    (long)composition.OrdinaryDamageBeforeAbility + composition.AppliedAbilityModifier +
+                        faces.Sum(face => (long)face) != d.IncomingDamage)
+                    return Fail("invalid-input", "Supply one separately rolled base dice set, exact ordinary component and one ability modifier.");
+            }
+            else if (release.Child?.Step.OmitPositiveAbilityDamage == true)
             {
                 if (rolled.Status != "resolved")
                     return Fail("adjudication-required", "Critical damage with omitted ability contribution needs verified composition.");
@@ -602,7 +648,7 @@ public sealed partial class NativeEquipmentQualifications
         {
             if (rolled.Status != "resolved")
                 return Fail("critical-resolution-required", "Critical failure requires separate settlement.");
-            if (r.Damage is not null || r.AbilityDamage is not null)
+            if (r.Damage is not null || r.AbilityDamage is not null || r.ConcentratedDamage is not null)
                 return Fail("invalid-input", "A missed projectile does not authorize hit damage.");
         }
         var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
