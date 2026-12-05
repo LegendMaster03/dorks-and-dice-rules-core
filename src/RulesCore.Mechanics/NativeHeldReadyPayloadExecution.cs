@@ -8,11 +8,16 @@ internal sealed record NativeHeldReadyPayloadRequest(NativeCombatTargetContext T
     long ExpectedReadyRevision, long ExpectedMagicRevision, NativeReadyPreparation Preparation,
     NativeReadyExecution Execution, NativeMagicActivation Activation,
     NativeMagicLifecycleEvent HistoricalTrigger, NativeCompletedMagicCast FrozenPayload,
-    NativeMagicTarget Delivery, NativeCombatEventCommand Checkpoint, string? HistoricalRollReceiptId = null);
+    NativeMagicTarget Delivery, NativeCombatEventCommand Checkpoint, string? HistoricalRollReceiptId = null,
+    NativeHeldReadyHealthReceiving? HealthReceiving = null);
+
+internal sealed record NativeHeldReadyHealthReceiving(NativeCombatHealthExecutionState State,
+    NativeCombatHealthExecutionRequest Request, NativeVerifiedSavingThrowRequest? Save = null);
 
 internal sealed record NativeHeldReadyPayloadPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeMagicEffectResult? Effect = null, NativeHealthState? Health = null,
-    NativeCombatEventState? Events = null, string? Reason = null);
+    NativeCombatEventState? Events = null, string? Reason = null,
+    NativeCombatHealthExecutionPlan? HealthExecution = null);
 
 internal interface INativeHeldReadyPayloadAuthority : INativeCombatTargetMappingAuthority,
     INativeMagicEffectAuthority, INativeHealthAuthority, INativeMagicalLifecycleAuthority, INativeCombatEventAuthority
@@ -32,15 +37,23 @@ internal interface INativeHeldReadyPayloadAuthority : INativeCombatTargetMapping
         NativeHeldReadyPayloadPlan candidate);
 }
 
+internal interface INativeHeldReadyPayloadHealthAuthority : INativeHeldReadyPayloadAuthority,
+    INativeCombatHealthExecutionAuthority
+{
+    // The shared health authority verifies actual complete typed grouping,
+    // mitigation, condition, maintenance and relationship consequences.
+    // Its ordinary atomic gate is necessary, not sufficient: the outer
+    // held-delivery gate must also consume the original spell entitlement.
+}
+
 internal static class NativeHeldReadyPayloadExecution
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
     private static NativeHeldReadyPayloadPlan Fail(string status, string reason) => new(status, Reason: reason);
 
-    // Bounded single-target no-effect and ordinary nonzero-HP healing /
-    // temporary HP delivery. Damage, recovery from zero and persistent
-    // effects require complete specialized/shared receiving, not a generic
-    // write of the effect resolver's proposals.
+    // Single-target ordinary spell delivery. Damage and healing from zero
+    // use the shared health/condition/magic/relationship owner contract.
+    // Persistent effects and critical outcomes require their own receiving.
     internal static NativeHeldReadyPayloadPlan Plan(NativeCatalogSnapshot catalog,
         NativeReadyExecutionState current, NativeCombatActivityState target, long mappingRevision,
         NativeHeldReadyPayloadRequest request, INativeHeldReadyPayloadAuthority authority)
@@ -146,6 +159,102 @@ internal static class NativeHeldReadyPayloadExecution
         var nextHealth = health;
         if (effect.Persistent.Count != 0)
             return Fail("receiver-required", "Persistent effects require their complete magical lifecycle receiver.");
+        // The actual source-pinned effect result, not a claimed damage or
+        // heal amount, determines whether the complete shared health path
+        // must receive the spell. Never settle both paths or advance twice.
+        if (outcome.Outcomes is { Count: 1 } &&
+            outcome.Outcomes[0] is { } resolved &&
+            (resolved.Kind == NativeMagicOutcomeKind.Damage ||
+                resolved.Kind == NativeMagicOutcomeKind.Heal && resolved.HealthResult?.RecoveredFromZero == true))
+        {
+            if (r.HealthReceiving is not { State: { } hs, Request: { } hr } receiving ||
+                authority is not INativeHeldReadyPayloadHealthAuthority shared)
+                return Fail("receiver-required", "Actual complete shared health and consequence receiver required.");
+            if (hs.Health != health || hs.Magic != magic || hs.Events != events ||
+                hs.Activities is null || hs.Activities.Any(a => a is null) ||
+                hs.Activities.Count(a => a == actor) != 1 || hs.Activities.Count(a => a == target) != 1 ||
+                hr.Checkpoint != cp || hr.CoupDeGrace is not null)
+                return Fail("invalid-input", "Shared health receiving must bind the same exact owner snapshots and release.");
+            if (resolved.Kind == NativeMagicOutcomeKind.Damage)
+            {
+                if (hr.Damage?.Damage is not { } dr || hr.Recovery is not null ||
+                    dr.TargetId != delivery.TargetId || dr.HealthOwnerId != health.OwnerId ||
+                    dr.SourceId != preparation.SourceId || dr.IncomingDamage != resolved.Amount)
+                    return Fail("invalid-input", "Exact resolved spell damage grouping and source required.");
+                // Attack-origin damage retains all applicable attack/defense
+                // and mitigation rules. A save-based spell is not an attack.
+                if (definition.Delivery == NativeMagicDelivery.Attack)
+                {
+                    if (dr.Origin != NativeDamageOriginKind.Attack ||
+                        dr.AttackDisposition != NativeDamageAttackDisposition.OrdinaryHit ||
+                        dr.Attack is not { Training.Kind: NativeCombatAttackSourceKind.Spell } attack ||
+                        receiving.Save is not null || attack.EventId != cp.ActivityId ||
+                        attack.AttackerId != actor.ActorId || attack.DefenderId != target.ActorId ||
+                        attack.AttackerSizeId != r.Target.Actor.SizeId ||
+                        attack.DefenderSizeId != r.Target.TargetCombatant.SizeId ||
+                        attack.FirstDie != delivery.DefenseRoll?.First ||
+                        attack.SecondDie != delivery.DefenseRoll?.Second)
+                        return Fail("invalid-input", "Exact historical native spell attack required.");
+                    var actual = NativeVerifiedCombatAttack.Resolve(catalog, attack, shared);
+                    if (actual.Status != "resolved" || actual.Attack is not { Hit: true } hit ||
+                        hit.NaturalDie != outcome.SelectedRoll || hit.AttackTotal != outcome.Total ||
+                        hit.ArmorClass != outcome.Defense || hit.RollMode != delivery.DefenseRoll?.Mode)
+                        return Fail("receiver-required", "Actual ordinary native attack must agree with the spell delivery; critical or conflicting outcomes need adjudication.");
+                }
+                else if (definition.Delivery == NativeMagicDelivery.Save)
+                {
+                    if (dr.Origin != NativeDamageOriginKind.Other || dr.Attack is not null ||
+                        receiving.Save is not { } save || save.EventId != cp.ActivityId ||
+                        save.EncounterId != actor.EncounterId || save.ActorId != target.ActorId ||
+                        save.SourceId != preparation.SourceId || save.Dc != outcome.Defense ||
+                        save.SaveId != definition.Save?.ToString().ToLowerInvariant() ||
+                        save.FirstDie != delivery.DefenseRoll?.First || save.SecondDie != delivery.DefenseRoll?.Second)
+                        return Fail("invalid-input", "Exact historical native saving throw required.");
+                    var actual = NativeVerifiedSavingThrow.Resolve(catalog, save, shared);
+                    if (actual.Status != "resolved" || actual.Succeeded is not bool succeeded ||
+                        actual.NaturalFace != outcome.SelectedRoll || actual.Total != outcome.Total ||
+                        actual.Mode != delivery.DefenseRoll?.Mode ||
+                        (outcome.DeliveryOutcome == "partial" && !succeeded) ||
+                        (outcome.DeliveryOutcome == "full" && succeeded &&
+                            definition.SaveSuccess != NativeMagicSuccessEffect.Full))
+                        return Fail("receiver-required", "Actual ordinary native save must agree with the spell delivery.");
+                }
+                else return Fail("receiver-required", "Unsupported spell damage delivery.");
+            }
+            else if (hr.Recovery is not { } recovery || hr.Damage is not null || receiving.Save is not null ||
+                definition.Delivery != NativeMagicDelivery.Automatic ||
+                recovery.Health != resolved.HealthCommand || recovery.SourceId != preparation.SourceId ||
+                recovery.TargetId != delivery.TargetId || recovery.HealthOwnerId != health.OwnerId)
+                return Fail("invalid-input", "Exact resolved healing and ordinary zero-HP source required.");
+
+            var settled = NativeCombatHealthExecution.PlanSpellOutcome(catalog, hs, hr, resolved, shared);
+            if (settled.Status != "ready-for-owner-commit" || settled.Envelope is not { } received ||
+                settled.Health is not { } afterHealth || settled.Events is not { } afterEvents)
+                return Fail(settled.Status, settled.Reason ?? "Complete spell health consequences rejected.");
+            if (resolved.Kind == NativeMagicOutcomeKind.Heal && afterHealth != resolved.HealthResult?.State)
+                return Fail("invalid-input", "Shared recovery must match the resolved spell healing candidate.");
+            if (received.NewReceiptIds.Count(id => id == cp.CommandId) != 1 ||
+                received.NewReceiptIds.Any(id => id != cp.CommandId &&
+                    (receipts.Contains(id, StringComparer.Ordinal) || references.Contains(id, StringComparer.Ordinal))) ||
+                received.Revisions.Any(x => x.Domain is "ready" or "target-mapping"))
+                return Fail("duplicate-event", "Shared health receipts must not alias prior delivery evidence.");
+            var mergedReceipts = receipts.Concat(received.NewReceiptIds.Where(id => id != cp.CommandId)).ToArray();
+            if (mergedReceipts.Distinct(StringComparer.Ordinal).Count() != mergedReceipts.Length)
+                return Fail("duplicate-event", "Combined spell receipt identities must be unique.");
+            var merged = received with {
+                NewReceiptIds = Array.AsReadOnly(mergedReceipts),
+                Revisions = Array.AsReadOnly(received.Revisions.Concat(new NativeCombatExecutionRevision[] {
+                    new("ready", actor.ActorId, ready.Revision, ready.Revision),
+                    new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
+                }).ToArray())
+            };
+            var combined = new NativeHeldReadyPayloadPlan("ready-for-owner-commit", merged, effect,
+                afterHealth, afterEvents, HealthExecution: settled with { Envelope = merged });
+            return authority.CanReceiveAtomically(catalog, current, target, mappingRevision, r, combined) ? combined :
+                Fail("owner-transaction-unavailable", "Spell entitlement and all health consequences must receive atomically.");
+        }
+        if (r.HealthReceiving is not null)
+            return Fail("invalid-input", "Unrelated health receiving supplied for this spell outcome.");
         if (outcome.DeliveryOutcome == "negated" && outcome.Outcomes.Count == 0)
         {
             // Successful save, ordinary miss, or independently verified
@@ -156,8 +265,6 @@ internal static class NativeHeldReadyPayloadExecution
             outcome.Outcomes[0] is { Kind: NativeMagicOutcomeKind.Heal or NativeMagicOutcomeKind.TemporaryHitPoints,
                 HealthCommand: { } command, HealthResult: { State: { } after } healthResult })
         {
-            if (healthResult.RecoveredFromZero)
-                return Fail("receiver-required", "Recovery from zero requires exact condition and relationship receiving.");
             if (health.CurrentHitPoints == 0)
                 return Fail("receiver-required", "Zero-HP effects require their exact ordinary or specialized consequence receiver.");
             if (!Id(command.EventId) || references.Contains(command.EventId, StringComparer.Ordinal) ||
@@ -168,7 +275,7 @@ internal static class NativeHeldReadyPayloadExecution
             nextHealth = after;
         }
         else
-            return Fail("receiver-required", "Damage and other effects require their complete source-specific consequence receiver.");
+            return Fail("receiver-required", "Other effects require their complete source-specific consequence receiver.");
         var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
         if (advanced.Status != "resolved" || advanced.State is not { } nextEvents)
             return Fail(advanced.Status, advanced.Reason ?? "Terminal delivery checkpoint rejected.");

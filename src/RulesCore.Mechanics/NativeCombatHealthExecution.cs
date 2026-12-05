@@ -80,7 +80,41 @@ public static class NativeCombatHealthExecution
 
     public static NativeCombatHealthExecutionPlan Plan(NativeCatalogSnapshot catalog,
         NativeCombatHealthExecutionState current, NativeCombatHealthExecutionRequest request,
-        INativeCombatHealthExecutionAuthority authority)
+        INativeCombatHealthExecutionAuthority authority) =>
+        PlanCore(catalog, current, request, authority, null);
+
+    // Only a typed, internally resolved spell outcome may link a distinct
+    // health operation to its already-paid spell delivery activity. Public
+    // ordinary health commands retain the original activity identity check.
+    internal static NativeCombatHealthExecutionPlan PlanSpellOutcome(NativeCatalogSnapshot catalog,
+        NativeCombatHealthExecutionState current, NativeCombatHealthExecutionRequest request,
+        NativeMagicOutcome outcome, INativeCombatHealthExecutionAuthority authority)
+    {
+        if (outcome is null || request is null || request.Checkpoint is not { Operation: NativeCombatEventOperation.Resolve,
+                Outcome: NativeCombatEventOutcome.Completed } checkpoint || !Id(checkpoint.ActivityId) ||
+            request.CoupDeGrace is not null ||
+            !(outcome.Kind switch
+            {
+                NativeMagicOutcomeKind.Damage => request.Recovery is null &&
+                    request.Damage?.Damage is { } damage && damage.TargetId == outcome.TargetId &&
+                    outcome.Amount == damage.IncomingDamage &&
+                    (damage.Origin == NativeDamageOriginKind.Other ||
+                        damage.Origin == NativeDamageOriginKind.Attack &&
+                        damage.Attack?.EventId == checkpoint.ActivityId &&
+                        damage.AttackDisposition == NativeDamageAttackDisposition.OrdinaryHit),
+                NativeMagicOutcomeKind.Heal => request.Damage is null &&
+                    request.Recovery is { } recovery && recovery.TargetId == outcome.TargetId &&
+                    outcome.HealthCommand is { Operation: NativeHealthOperation.Heal } command &&
+                    recovery.Health == command,
+                _ => false
+            }))
+            return Fail("invalid-input", "Exact resolved ordinary spell health outcome required.");
+        return PlanCore(catalog, current, request, authority, checkpoint.ActivityId);
+    }
+
+    private static NativeCombatHealthExecutionPlan PlanCore(NativeCatalogSnapshot catalog,
+        NativeCombatHealthExecutionState current, NativeCombatHealthExecutionRequest request,
+        INativeCombatHealthExecutionAuthority authority, string? linkedSpellActivity)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(current);
@@ -121,7 +155,7 @@ public static class NativeCombatHealthExecution
         var automatic = damage?.AutomaticCriticalGrant;
         if ((automatic is not null) != (r.CoupDeGrace is not null))
             return Fail("adjudication-required", "Automatic critical damage requires its exact specialized consequence procedure.");
-        string activity = damage?.Attack?.EventId ?? automatic?.EventId ?? operation;
+        string activity = damage?.Attack?.EventId ?? automatic?.EventId ?? linkedSpellActivity ?? operation;
         if (encounter != events.EncounterId || !Id(target) || !Id(source) || !Id(operation) ||
             checkpoint.ActivityId != activity ||
             events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != activity ||
