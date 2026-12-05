@@ -1870,7 +1870,10 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
         Assert.Equal(0, actor.AttackSequences[0].Remaining);
         Assert.Equal(40, h.CurrentHitPoints);
-        Assert.Equal("invalid-input", Plan(request with { SupplementalFace = 9 }).Status);
+        // Flex makes this one-handed versatile profile a d10. Nine is
+        // a valid face, but the resulting 50% mitigation needs a rounding rule.
+        Assert.Equal("rounding-unresolved", Plan(request with { SupplementalFace = 9 }).Status);
+        Assert.Equal("invalid-input", Plan(request with { SupplementalFace = 11 }).Status);
         Assert.Equal("invalid-input", Plan(request with { SupplementalDamageType = "piercing" }).Status);
         Assert.Equal("invalid-input", Plan(request with { SupplementalRollId = "damage" }).Status);
         Assert.Equal("invalid-input", Plan(request with { Critical = chain with { InitialNaturalFace = 19 } }).Status);
