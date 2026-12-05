@@ -1,0 +1,112 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+public enum NativeDamageOriginKind { Attack, Other }
+public enum NativeDamageAttackDisposition { OrdinaryHit, OrdinaryMiss, ResolvedCriticalHit, ResolvedCriticalMiss }
+
+/// <summary>A single verified damage application. The owner determines the
+/// correct mitigation grouping and exact source-scoped non-bypassed DR.
+/// No universal grouping of damage types, dice or separate hits is implied.</summary>
+public sealed record NativeVerifiedDamageRequest(string EncounterId, string EventId,
+    string SourceId, string TargetId, string HealthOwnerId, long ExpectedHealthRevision,
+    string RulesetId, string Fingerprint, NativeDamageOriginKind Origin,
+    int IncomingDamage, int DamageModificationPercent = 0,
+    IReadOnlyList<int>? ApplicableDamageReduction = null,
+    NativeVerifiedCombatAttackRequest? Attack = null,
+    NativeDamageAttackDisposition? AttackDisposition = null,
+    string? CriticalEvidenceId = null);
+
+public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, INativeHealthAuthority
+{
+    /// <summary>Verify actual current health owner/target mapping, event and
+    /// source identity, non-replay, actual damage dice and typed grouping,
+    /// percentage and applicable non-bypassed DR, damage eligibility, exact
+    /// attack settlement and any critical outcome evidence. The ordinary HP
+    /// pathway must be applicable to this target. Commit all staged transitions
+    /// (including zero-HP and damage-triggered consequences) atomically.</summary>
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health, NativeVerifiedDamageRequest request);
+}
+
+public sealed record NativeVerifiedDamagePlan(string Status,
+    NativeVerifiedCombatAttackResult? Attack = null,
+    NativeCombatDamageResult? Mitigation = null, NativeHealthResult? Health = null,
+    string? Reason = null);
+
+/// <summary>Links the existing attack, mitigation and health evaluators.
+/// No critical arithmetic, fractional rounding, death, or automatic spillover
+/// into a different vitality pool is invented.</summary>
+public static class NativeVerifiedCombatDamage
+{
+    private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
+    public static NativeVerifiedDamagePlan Plan(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeVerifiedDamageRequest request, INativeCombatDamageAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(health);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return new("ruleset-version-mismatch", Reason: "Current native catalog required.");
+        if (!NativeHealthResolution.Valid(health) || !Id(r.EncounterId) || !Id(r.EventId) ||
+            !Id(r.SourceId) || !Id(r.TargetId) || !Id(r.HealthOwnerId) ||
+            r.HealthOwnerId != health.OwnerId || !Enum.IsDefined(r.Origin) ||
+            r.IncomingDamage < 0 || r.DamageModificationPercent is < -100 or > 100 ||
+            (r.ApplicableDamageReduction?.Count ?? 0) > 100 ||
+            (r.ApplicableDamageReduction?.Any(v => v < 0) ?? false) ||
+            (r.Origin == NativeDamageOriginKind.Attack
+                ? r.Attack is null || r.AttackDisposition is not { } d || !Enum.IsDefined(d)
+                : r.Attack is not null || r.AttackDisposition is not null || r.CriticalEvidenceId is not null))
+            return new("invalid-input", Reason: "Invalid damage source, target, health owner or attack evidence.");
+        if (r.ExpectedHealthRevision != health.Revision)
+            return new("stale-revision", Reason: "Current health state changed.");
+        if (r.Attack is { } a &&
+            (a.EncounterId != r.EncounterId || a.DefenderId != r.TargetId || a.SourceId != r.SourceId ||
+             a.RulesetId != r.RulesetId || a.Fingerprint != r.Fingerprint ||
+             (r.AttackDisposition is NativeDamageAttackDisposition.ResolvedCriticalHit or NativeDamageAttackDisposition.ResolvedCriticalMiss
+                ? !Id(r.CriticalEvidenceId) : r.CriticalEvidenceId is not null)))
+            return new("invalid-input", Reason: "Damage must refer to the exact attack and applicable critical evidence.");
+        if (!authority.Authorizes(catalog, health, r))
+            return new("unauthorized", Reason: "Exact current damage source and settlement not verified.");
+
+        NativeVerifiedCombatAttackResult? attack = null;
+        if (r.Attack is not null)
+        {
+            attack = NativeVerifiedCombatAttack.Resolve(catalog, r.Attack, authority);
+            if (attack.Status == "resolved" && attack.Attack?.Hit is bool hit)
+            {
+                if (r.AttackDisposition != (hit ? NativeDamageAttackDisposition.OrdinaryHit :
+                    NativeDamageAttackDisposition.OrdinaryMiss))
+                    return new("invalid-input", attack, Reason: "Claimed disposition conflicts with resolved attack.");
+                if (!hit)
+                    return new("miss", attack, Reason: "An ordinary miss does not authorize this damage.");
+            }
+            else if (attack.Status == "critical-resolution-required")
+            {
+                if (r.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalMiss &&
+                    attack.Attack?.Hit == false)
+                    return new("miss", attack, Reason: "Critical failure does not authorize damage to this target.");
+                if (r.AttackDisposition != NativeDamageAttackDisposition.ResolvedCriticalHit ||
+                    attack.Attack?.Hit != true)
+                    return new("critical-resolution-required", attack,
+                        Reason: "Resolve the applicable critical outcome before damage.");
+            }
+            else
+                return new(attack.Status, attack, Reason: attack.Reason);
+        }
+
+        var mitigation = NativeCombatDamageResolver.Resolve(new(r.RulesetId, r.Fingerprint,
+            r.IncomingDamage, r.DamageModificationPercent, r.ApplicableDamageReduction));
+        if (mitigation.Status != "resolved" || mitigation.FinalDamage is not int damage)
+            return new(mitigation.Status, attack, mitigation, Reason: mitigation.Reason);
+
+        // No preview HP proposal: the shared health owner applies the
+        // actual temporary HP grant and reports exact zero-HP handoffs.
+        var applied = NativeHealthResolution.Apply(health, new(r.EventId, health.Revision,
+            NativeHealthOperation.ApplyDamage, damage), authority);
+        if (applied.Status != "resolved")
+            return new(applied.Status, attack, mitigation, Reason: applied.Reason);
+        return new("resolved", attack, mitigation, applied);
+    }
+}
