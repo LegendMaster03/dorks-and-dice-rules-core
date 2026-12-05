@@ -1,3 +1,4 @@
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 
@@ -150,5 +151,117 @@ public sealed class NativePhysicalManeuverResolutionTests
         Reject(a, r with { TargetSizeId = "size.huge" }, "adjudication-required");
         Reject(a, r with { Contest = Contest(NativePhysicalContestKind.Shove) }, "invalid-input");
         Reject(a, r with { Follow = new(r.EventId, 5, 5, 30) }, "invalid-input");
+    }
+
+    private sealed class SettlementAuthority(bool allowCondition = true, bool allowEvent = true) :
+        INativePhysicalManeuverSettlementAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => true;
+        public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand r) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => allowEvent;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => allowCondition;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a, NativeForcedDisplacementRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState actor, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a,
+            NativePhysicalManeuverSettlementRequest r) => true;
+    }
+
+    private static NativeCatalogSnapshot Catalog()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var root = Path.Combine(dir.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "conditions.json")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        throw new InvalidOperationException("Native catalog unavailable.");
+    }
+    private static NativeCombatEventState Events(NativePhysicalManeuverRequest r) =>
+        new("encounter", 2, [new(new(r.EventId, r.ActorId, r.SourceId, NativeCombatEventKind.Activity, "opening"),
+            NativeCombatEventPhase.Before)]);
+    private static NativeCombatEventCommand Complete(NativePhysicalManeuverRequest r) =>
+        new("complete", 2, "encounter", NativeCombatEventOperation.Resolve, r.EventId,
+            EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TripReceivesOnlyActualProneAndCommitsOneReplacement(bool hit)
+    {
+        var c = Catalog();
+        var a = Activity(true);
+        var g = new NativeGrappleState("encounter", 0, []);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0,
+            [new("target", "condition.prone", "independent")]);
+        var m = Request(a, NativePhysicalManeuverKind.Trip, hit ? Contest(NativePhysicalContestKind.Trip) : null)
+            with { Contact = new("touch", hit) };
+        var e = Events(m);
+        var r = new NativePhysicalManeuverSettlementRequest(m, Complete(m), 0, 0,
+            ConditionEventId: hit ? "apply-prone" : null);
+        var result = NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [], r, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(1, result.Maneuver!.ActivityState!.AttackSequences[0].Remaining);
+        Assert.Equal(hit, result.Maneuver.Succeeded);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        if (hit)
+        {
+            Assert.Equal(2, result.Conditions!.Snapshot!.Roots.Count);
+            Assert.Contains(new NativeConditionOccurrence("target", "condition.prone", m.EventId),
+                result.Conditions.Snapshot.Roots);
+        }
+        else Assert.Null(result.Conditions);
+        Assert.Single(s.Roots);
+        Assert.Equal(2, a.AttackSequences[0].Remaining);
+        var denied = NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [], r,
+            new SettlementAuthority(allowEvent: false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Maneuver);
+        Assert.Null(denied.Conditions);
+        Assert.Null(denied.Events);
+        Assert.Equal("invalid-input", NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [],
+            r with { ConditionEventId = hit ? null : "invented-prone" }, new SettlementAuthority()).Status);
+    }
+
+    [Theory]
+    [InlineData(NativePhysicalManeuverKind.Shove, NativePhysicalContestKind.Shove)]
+    [InlineData(NativePhysicalManeuverKind.Reposition, NativePhysicalContestKind.Reposition)]
+    public void DisplacingReplacementReceivesExactPathAndHoldBreak(
+        NativePhysicalManeuverKind kind, NativePhysicalContestKind contest)
+    {
+        var c = Catalog();
+        var a = Activity(true);
+        var g = new NativeGrappleState("encounter", 0, [new("hold", "actor", "target", "hand", true)]);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0,
+            [new("target", "condition.grappled", "hold"), new("target", "condition.pinned", "hold")]);
+        var m = Request(a, kind, Contest(contest)) with { Displacement = new(5, 3, true) };
+        var e = Events(m);
+        var checkpoint = Complete(m);
+        var d = new NativeForcedDisplacementRequest("encounter", m.EventId, m.ActorId, m.SourceId, m.TargetId,
+            "path", 5, 3, true, 0, 0, [new("hold", 5, 5, 8, 5, "reach", "break")],
+            checkpoint, "remove-hold-conditions");
+        var r = new NativePhysicalManeuverSettlementRequest(m, checkpoint, 0, 0, Displacement: d);
+        var result = NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [a], r, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(3m, result.Position!.Distance);
+        Assert.Empty(result.Grapples!.Holds);
+        Assert.Empty(result.Conditions!.Snapshot!.Roots);
+        Assert.Equal(1, result.Maneuver!.ActivityState!.AttackSequences[0].Remaining);
+        Assert.Equal(0m, result.Maneuver.ActivityState.MovementSpent);
+        Assert.Equal("break", Assert.Single(result.BreakReceiptIds!));
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal("invalid-input", NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [a],
+            r with { Displacement = d with { ClearDistance = 5 } }, new SettlementAuthority()).Status);
+        Assert.Equal("reevaluation-required", NativePhysicalManeuverSettlement.Plan(c, a, g, s,
+            e with { Stack = [e.Stack[0] with { NeedsReevaluation = true }] }, [a], r, new SettlementAuthority()).Status);
+        var rejected = NativePhysicalManeuverSettlement.Plan(c, a, g, s, e, [a], r,
+            new SettlementAuthority(allowCondition: false));
+        Assert.Equal("unauthorized", rejected.Status);
+        Assert.Null(rejected.Maneuver);
+        Assert.Null(rejected.Position);
+        Assert.Null(rejected.Grapples);
     }
 }
