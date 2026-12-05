@@ -1001,7 +1001,7 @@ public sealed class NativeEquipmentProfileTests
             ]
             """);
             File.WriteAllText(Path.Combine(native, "conditions.json"),
-                """{"conditions":[{"id":"condition.prone","name":"Prone","kind":"condition","effects":[]},{"id":"condition.grappled","name":"Grappled","kind":"condition","effects":[]}]}""");
+                """{"conditions":[{"id":"condition.prone","name":"Prone","kind":"condition","effects":[]},{"id":"condition.grappled","name":"Grappled","kind":"condition","effects":[]},{"id":"condition.entangled","name":"Entangled","kind":"condition","effects":[]}]}""");
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         }
         public NativeEquipmentQualificationRequest Request(params NativeEquipmentQualificationSource[] sources)
@@ -1089,7 +1089,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1134,6 +1134,8 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeThrownReleaseRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeConditionOccurrenceSnapshot s, NativeEntanglingOutcomeRequest r) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeMeleeCommitmentRequest r) => allow;
@@ -2456,6 +2458,82 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.BreakReceiptId);
         Assert.Equal(3, g.Holds.Count);
         Assert.Equal(3, s.Roots.Count);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void EntanglingControlBindsExactReleasedWeaponAndIndependentCondition(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("net", 3,
+            new NativeCraftingReference("item.net", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.net", 0, 10, 1,
+            ProfileId: "entangle", DistanceFeet: 5);
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), authority).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("throw", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var request = new NativeThrownReleaseRequest("target", source,
+            new("throw", actor.Revision, "encounter", "actor", "turn", "weapon",
+                NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+            new("release", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "throw", EvidenceId: "released"),
+            new("encounter", "throw", "actor", holds.Revision, ["net"], ["left"]),
+            new(Guid.NewGuid(), "net", item.Revision, "physical-net"), new("size.large", true));
+        NativeProjectileReleasePlan Begin(NativeThrownReleaseRequest r) =>
+            engine.PlanThrownRelease(actor, events, training, item, holds, r, authority);
+        Assert.Equal("ineligible", Begin(request with { Entangling = new("size.huge", true) }).Status);
+        Assert.Equal("ineligible", Begin(request with { Entangling = new("size.medium", false) }).Status);
+        Assert.Equal("adjudication-required", Begin(request with { Entangling = null }).Status);
+        var released = Begin(request);
+        Assert.Equal("resolved", released.Status);
+        actor = released.Activity!;
+        events = released.Events!;
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        Assert.Null(released.Receipt!.DamageType);
+        Assert.Null(released.Receipt.Ammunition);
+        var other = new NativeConditionOccurrence("target", "condition.entangled", "other-source");
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId,
+            f.Catalog.Fingerprint, 1, [other]);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "throw", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.large",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                0, 0, NativeCombatWeaponQualification.Proficient), 2, null, NativeDefenseProfile.Touch,
+            new Dictionary<string, int>());
+        var outcome = new NativeEntanglingOutcomeRequest(released.Receipt, actor.Revision, conditions.Revision, attack,
+            new("complete", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "throw",
+                EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed));
+        NativeEntanglingOutcomePlan Settle(NativeEntanglingOutcomeRequest r) =>
+            engine.PlanEntanglingOutcome(actor, events, conditions, r, authority);
+        var miss = Settle(outcome);
+        Assert.Equal("resolved", miss.Status);
+        Assert.False(miss.Attack!.Attack!.Hit);
+        Assert.Null(miss.Binding);
+        Assert.Null(miss.Conditions);
+        Assert.Equal(request.Weapon.OperationId, miss.ConsumedReleaseOperationId);
+        var hit = outcome with { Attack = attack with { FirstDie = 15 }, ConditionEventId = "condition-event" };
+        Assert.Equal("invalid-input", Settle(hit with { ConditionEventId = null }).Status);
+        Assert.Equal("invalid-input", Settle(hit with { Attack = hit.Attack with { DefenseProfile = NativeDefenseProfile.Normal } }).Status);
+        Assert.Equal("stale-revision", Settle(hit with { ExpectedConditionRevision = 0 }).Status);
+        var settled = Settle(hit);
+        Assert.Equal("resolved", settled.Status);
+        Assert.Equal(12, settled.Binding!.EscapeDc);
+        Assert.Equal("physical-net", settled.Binding.ReleasedOccurrenceId);
+        Assert.Contains(other, settled.Conditions!.Snapshot!.Roots);
+        Assert.Contains(new NativeConditionOccurrence("target", "condition.entangled", "throw"), settled.Conditions.Snapshot.Roots);
+        Assert.Equal(2, settled.Conditions.Snapshot.Roots.Count);
+        Assert.Equal(request.Weapon.OperationId, settled.ConsumedReleaseOperationId);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        events = settled.Events!;
+        Assert.Equal("invalid-timing", Settle(hit with { Resolution = hit.Resolution with {
+            ExpectedRevision = events.Revision } }).Status);
     }
 
     [Theory]

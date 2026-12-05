@@ -31,14 +31,28 @@ internal sealed record NativeThrownWeaponRelease(Guid OperationId, string Holdin
 internal sealed record NativeThrownReleaseRequest(string TargetId,
     NativeStandardEquipmentAttackRequest Source, NativeCombatActivityCommand Commitment,
     NativeCombatEventCommand Checkpoint, NativeGrappleEquipmentUse Occupation,
-    NativeThrownWeaponRelease Weapon);
+    NativeThrownWeaponRelease Weapon, NativeEntanglingEligibility? Entangling = null);
+
+// Anatomy and scoped exceptions are independently verified by the owner.
+// Size uses the canonical signed index, not a fixed set of named categories.
+internal sealed record NativeEntanglingEligibility(string TargetSizeId, bool SuitableAnatomy,
+    bool VerifiedSizeException = false);
+internal sealed record NativeEntanglingRelease(int WielderSizeIndex, NativeEntanglingEligibility Eligibility);
+internal sealed record NativeEntanglingBinding(string EncounterId, string AttackEventId, string WielderId,
+    string TargetId, string ReleasedOccurrenceId, Guid ReleaseOperationId, int EscapeDc);
+internal sealed record NativeEntanglingOutcomeRequest(NativeProjectileReleaseReceipt Release,
+    long ExpectedActivityRevision, long ExpectedConditionRevision, NativeVerifiedCombatAttackRequest Attack,
+    NativeCombatEventCommand Resolution, string? ConditionEventId = null);
+internal sealed record NativeEntanglingOutcomePlan(string Status, NativeCombatEventState? Events = null,
+    NativeVerifiedCombatAttackResult? Attack = null, NativeConditionOccurrencePlan? Conditions = null,
+    NativeEntanglingBinding? Binding = null, Guid? ConsumedReleaseOperationId = null, string? Reason = null);
 
 internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string ActorId,
     string AttackEventId, string SourceId, string TargetId, string ReleaseEvidenceId,
-    string ReleaseCommandId, string ProfileId, string Defense, string DamageType,
+    string ReleaseCommandId, string ProfileId, string Defense, string? DamageType,
     NativeEquipmentAmmunitionCandidate? Ammunition, decimal? NormalRangeFeet = null,
     NativeEquipmentTechniqueChild? Child = null, NativeProjectileSharedDelivery? SharedDelivery = null,
-    NativeThrownWeaponRelease? ThrownWeapon = null);
+    NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null);
 internal sealed record NativeProjectileReleasePlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
@@ -93,8 +107,101 @@ internal interface INativeEquipmentThrownAuthority : INativeEquipmentProjectileA
         NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeThrownReleaseRequest request);
 }
 
+internal interface INativeEntanglingOutcomeAuthority : INativeCombatAttackAuthority,
+    INativeCombatEventAuthority, INativeConditionOccurrenceAuthority
+{
+    // Verify the actual unconsumed release, source and original training,
+    // current target/anatomy/geometry and size exception, dice and applicable
+    // modifiers, condition immunity and exact released equipment occurrence.
+    // Commit event, condition, custody binding and consumed receipt together.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeConditionOccurrenceSnapshot conditions,
+        NativeEntanglingOutcomeRequest request);
+}
+
 public sealed partial class NativeEquipmentQualifications
 {
+    private static bool EntanglingSizeEligible(int wielder, NativeEntanglingEligibility eligibility) =>
+        eligibility.SuitableAnatomy && NativeCombatSize.Index(eligibility.TargetSizeId) is int target &&
+        (eligibility.VerifiedSizeException || (long)target - wielder <= 1);
+
+    internal NativeEntanglingOutcomePlan PlanEntanglingOutcome(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeConditionOccurrenceSnapshot conditions,
+        NativeEntanglingOutcomeRequest request, INativeEntanglingOutcomeAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(conditions);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeEntanglingOutcomePlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (!NativeCombatActivityResolution.Valid(actor) || actor.EncounterId != events.EncounterId ||
+            conditions.ScopeId != actor.EncounterId || conditions.Roots is null ||
+            r.Release is not { Entangling: { } control, ThrownWeapon: { } weapon } release ||
+            release.Ammunition is not null || release.SharedDelivery is not null || release.Child is not null ||
+            release.DamageType is not null || release.Defense != "touch" || release.ProfileId != "entangle" ||
+            release.EncounterId != actor.EncounterId || release.ActorId != actor.ActorId ||
+            !ValidId(release.AttackEventId) || !ValidId(release.SourceId) || !ValidId(release.TargetId) ||
+            release.TargetId == actor.ActorId || !ValidId(release.ReleaseCommandId) ||
+            !ValidId(release.ReleaseEvidenceId) || weapon.OperationId == Guid.Empty ||
+            !ValidId(weapon.HoldingId) || weapon.ExpectedHoldingRevision < 0 || !ValidId(weapon.ReleasedOccurrenceId) ||
+            control.Eligibility is null || !EntanglingSizeEligible(control.WielderSizeIndex, control.Eligibility) ||
+            r.Attack is not { } attack || attack.EncounterId != actor.EncounterId ||
+            attack.EventId != release.AttackEventId || attack.AttackerId != actor.ActorId ||
+            attack.DefenderId != release.TargetId || attack.SourceId != release.SourceId ||
+            attack.AttackKind != "ranged" || attack.DefenseProfile != NativeDefenseProfile.Touch ||
+            attack.Training is not { Kind: NativeCombatAttackSourceKind.Weapon } || attack.OffensiveGrant is not null ||
+            NativeCombatSize.Index(attack.AttackerSizeId) != control.WielderSizeIndex ||
+            NativeCombatSize.Index(attack.DefenderSizeId) != NativeCombatSize.Index(control.Eligibility.TargetSizeId) ||
+            r.Resolution is not { Operation: NativeCombatEventOperation.Resolve, Outcome: NativeCombatEventOutcome.Completed } checkpoint ||
+            checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != release.AttackEventId ||
+            !ValidId(checkpoint.CommandId))
+            return Fail("invalid-input", "Exact committed nondamaging Touch attack and applicable control evidence required.");
+        if (actor.Revision != r.ExpectedActivityRevision || events.Revision != checkpoint.ExpectedRevision ||
+            conditions.Revision != r.ExpectedConditionRevision)
+            return Fail("stale-revision", "Activity, event or condition state changed.");
+        if (conditions.RulesetId != catalog.RulesetId || conditions.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native condition catalog required.");
+        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } frame ||
+            frame.Opening.ActivityId != release.AttackEventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != release.SourceId || frame.Opening.Kind != NativeCombatEventKind.Activity)
+            return Fail("invalid-timing", "Only the exact released unresolved control attack can settle.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (new[] { release.AttackEventId, release.ReleaseCommandId, release.ReleaseEvidenceId,
+            checkpoint.CommandId }.Any(x => !ids.Add(x)) ||
+            r.ConditionEventId is not null && (!ValidId(r.ConditionEventId) || !ids.Add(r.ConditionEventId)))
+            return Fail("invalid-input", "Distinct release, outcome and condition receipts required.");
+        if (!authority.Authorizes(catalog, actor, events, conditions, r))
+            return Fail("unauthorized", "Actual committed control release and consequences not verified.");
+        var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
+        if (rolled.Status != "resolved" || rolled.Attack?.Hit is not bool hit)
+            return Fail(rolled.Status, rolled.Reason ?? "Control attack unresolved; exceptional critical behavior is not inferred.");
+        if (hit != (r.ConditionEventId is not null))
+            return Fail("invalid-input", "Only a successful control hit applies an exact condition occurrence.");
+        NativeConditionOccurrencePlan? received = null;
+        NativeEntanglingBinding? binding = null;
+        if (hit)
+        {
+            if (rolled.Training?.ProficiencyModifier is not int pm || pm < 0 || pm > int.MaxValue - 10)
+                return Fail("invalid-input", "Original verified proficiency modifier required.");
+            received = NativeConditionOccurrenceResolution.Plan(catalog, conditions,
+                new(r.ConditionEventId!, conditions.ScopeId, conditions.Revision,
+                    [new NativeConditionOccurrenceChange(new(release.TargetId, "condition.entangled", release.AttackEventId), true)]),
+                authority);
+            if (received.Status != "resolved" || received.Snapshot is null)
+                return Fail(received.Status, received.Reason ?? "Entangled receiving rejected.");
+            binding = new(actor.EncounterId, release.AttackEventId, actor.ActorId, release.TargetId,
+                weapon.ReleasedOccurrenceId, weapon.OperationId, 10 + pm);
+        }
+        var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+        if (advanced.Status != "resolved" || advanced.State is null)
+            return Fail(advanced.Status, advanced.Reason ?? "Control completion rejected.");
+        return new("resolved", advanced.State, rolled, received, binding, weapon.OperationId);
+    }
+
     internal NativeProjectileReleasePlan PlanThrownRelease(NativeCombatActivityState actor,
         NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
         NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeThrownReleaseRequest request,
@@ -139,12 +246,19 @@ public sealed partial class NativeEquipmentQualifications
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
         var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
-        if (selected.Status != "resolved" || selected.Profile is not { } profile)
+        if (selected.Status is not ("resolved" or "control-effect-integration-pending") || selected.Profile is not { } profile)
             return Fail(selected.Status, "Current thrown profile unavailable.");
-        if (profile.Delivery != "thrown" || profile.EffectTraitId is not null || profile.Ammunition is not null ||
-            profile.ProfileId is not { } profileId || profile.DamageType is not { } damageType ||
-            profile.Defense is not ("normal" or "touch") || profile.DistanceBand != "normal")
-            return Fail("adjudication-required", "Only ordinary damaging normal-range thrown delivery is integrated.");
+        bool control = selected.Status == "control-effect-integration-pending";
+        if (profile.Delivery != "thrown" || profile.Ammunition is not null ||
+            profile.ProfileId is not { } profileId || profile.DistanceBand != "normal" ||
+            (control ? profile.EffectTraitId != "trait.equipment.entangling" || profileId != "entangle" ||
+                profile.Defense != "touch" || profile.DamageType is not null || r.Entangling is null
+                : profile.EffectTraitId is not null || profile.DamageType is null ||
+                profile.Defense is not ("normal" or "touch") || r.Entangling is not null))
+            return Fail("adjudication-required", "Only approved normal-range damaging or Entangled Touch delivery is integrated.");
+        if (r.Entangling is { } eligibility && !EntanglingSizeEligible(source.SizeIndex, eligibility))
+            return Fail("ineligible", "Control target requires suitable anatomy and applicable size eligibility.");
+        var damageType = profile.DamageType;
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, occupation, authority);
         if (available.Status != "resolved")
             return Fail(available.Status, available.Reason ?? "Required equipment or limbs unavailable.");
@@ -156,7 +270,8 @@ public sealed partial class NativeEquipmentQualifications
         return new("resolved", committed.Activity, committed.Events,
             new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType,
-                null, profile.NormalRangeFeet, ThrownWeapon: weapon));
+                null, profile.NormalRangeFeet, ThrownWeapon: weapon,
+                Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null));
     }
 
     internal NativeProjectileReleasePlan PlanProjectileRelease(NativeCombatActivityState actor,
@@ -280,7 +395,7 @@ public sealed partial class NativeEquipmentQualifications
             r.PriorRelease is not { Child: { } first, Ammunition: { } spent } original ||
             r.PriorOutcome is not { Status: "resolved", ConsumedChild: { } consumed,
                 Attack: { Attack: { Hit: bool } }, Events: { } priorEvents } outcome ||
-            original.SharedDelivery is not null || original.ThrownWeapon is not null || original.EncounterId != actor.EncounterId ||
+            original.SharedDelivery is not null || original.ThrownWeapon is not null || original.Entangling is not null || original.EncounterId != actor.EncounterId ||
             original.ActorId != actor.ActorId || original.SourceId != trait ||
             spent.Status != "staged" || spent.ProjectilesExpended != 1 ||
             !spent.RequiresAttackCommitment || spent.OperationId == Guid.Empty ||
@@ -351,7 +466,7 @@ public sealed partial class NativeEquipmentQualifications
             release.ActorId != actor.ActorId || !ValidId(release.AttackEventId) || !ValidId(release.SourceId) ||
             !ValidId(release.TargetId) || release.TargetId == actor.ActorId || !ValidId(release.ProfileId) ||
             !ValidId(release.ReleaseEvidenceId) || !ValidId(release.ReleaseCommandId) || !ValidId(release.DamageType) ||
-            release.Defense is not ("normal" or "touch") ||
+            release.Defense is not ("normal" or "touch") || release.Entangling is not null ||
             (release.Child is { } child && (child.ChildEventId != release.AttackEventId ||
                 child.ActorId != release.ActorId || child.TraitId != release.SourceId ||
                 child.Step.TargetId != release.TargetId || child.Step.ProfileId != release.ProfileId ||
