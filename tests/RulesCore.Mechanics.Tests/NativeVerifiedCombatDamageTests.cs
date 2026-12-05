@@ -6,8 +6,9 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeVerifiedCombatDamageTests
 {
-    private sealed class Authority(bool damage = true, bool attack = true, bool health = true) : INativeCoupDeGraceAuthority
+    private sealed class Authority(bool damage = true, bool attack = true, bool health = true) : INativeCoupDeGraceAuthority, INativeSavingThrowAuthority
     {
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedSavingThrowRequest request) => attack;
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState state, NativeVerifiedDamageRequest request) => damage;
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState state, NativeCoupDeGraceRequest request) => damage && attack;
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => attack;
@@ -243,8 +244,9 @@ public sealed class NativeVerifiedCombatDamageTests
     }
 
     private sealed class SettlementAuthority(bool allowSettlement = true, bool allowMagic = true,
-        bool allowZero = true) : INativeCombatHealthSettlementAuthority
+        bool allowZero = true, bool allowSave = true) : INativeCombatHealthSettlementAuthority
     {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => allowSave;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeHealthState h, NativeHealthCommand c) =>
@@ -324,10 +326,14 @@ public sealed class NativeVerifiedCombatDamageTests
         var policy = new NativeMagicConcentrationDamagePolicy("fixture-rule", "constitution", "fixture-mitigated", 2, 10, null);
         var evidence = new NativeMagicConcentrationDamageEvidence("concentration", "save-evidence", "effect", "commitment",
             "target", "damage-event", 10, policy, "save", "constitution", 10, success);
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "save", "target", policy.RuleId,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "constitution", 10,
+            new("constitution", 1, 0, false, NativeProficiencyPlaytest.PolicyId, []),
+            success ? 9 : 8, null, false, []);
         var command = Settlement(f, 30) with
         {
             Damage = f.Request(30) with { DamageModificationPercent = 50, ApplicableDamageReduction = [5] },
-            Concentration = [new(NativeCombatDamageBasis.MitigatedDamage, evidence)]
+            Concentration = [new(NativeCombatDamageBasis.MitigatedDamage, evidence, save)]
         };
         var result = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic, command, new SettlementAuthority());
         Assert.Equal("resolved", result.Status);
@@ -343,13 +349,27 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Null(rejected.Magic);
         Assert.Null(rejected.Damage);
         Assert.Equal("invalid-input", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
-            command with { Concentration = [new(NativeCombatDamageBasis.OrdinaryHpLost, evidence)] },
+            command with { Concentration = [new(NativeCombatDamageBasis.OrdinaryHpLost, evidence, save)] },
             new SettlementAuthority()).Status);
         Assert.Equal("invalid-input", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
-            command with { Concentration = [new(NativeCombatDamageBasis.MitigatedDamage, evidence with { DamageEventId = "other" })] },
+            command with { Concentration = [new(NativeCombatDamageBasis.MitigatedDamage, evidence with { DamageEventId = "other" }, save)] },
             new SettlementAuthority()).Status);
         Assert.Equal("stale-revision", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
             command with { ExpectedMagicRevision = 1 }, new SettlementAuthority()).Status);
+        var contradiction = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Concentration = [new(NativeCombatDamageBasis.MitigatedDamage,
+                evidence with { SaveSucceeded = !success }, save)] }, new SettlementAuthority());
+        Assert.Equal("invalid-input", contradiction.Status);
+        Assert.Null(contradiction.Health);
+        Assert.Null(contradiction.Magic);
+        Assert.Equal("invalid-input", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Concentration = [new(NativeCombatDamageBasis.MitigatedDamage,
+                evidence, save with { Dc = 9 })] }, new SettlementAuthority()).Status);
+        Assert.Equal("unauthorized", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command, new SettlementAuthority(allowSave: false)).Status);
+        Assert.Equal("critical-resolution-required", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Concentration = [new(NativeCombatDamageBasis.MitigatedDamage, evidence,
+                save with { FirstDie = 20, CriticalExtremesEnabled = true })] }, new SettlementAuthority()).Status);
     }
 
     private sealed class RecoveryAuthority(bool allow = true) : INativeCombatRecoveryAuthority
@@ -437,5 +457,40 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Null(result.Condition);
         Assert.Equal("dead", NativeCombatRecoverySettlement.Plan(f.Catalog, h with { Dead = true }, c,
             new RecoveryAuthority()).Status);
+    }
+
+    [Theory]
+    [InlineData(11, true)]
+    [InlineData(10, false)]
+    public void CoupDeGraceDerivesFortitudeFromSharedSaveAndExactMitigatedDc(int die, bool success)
+    {
+        using var f = new Fixture();
+        var h = Health(25, 0);
+        var damage = Coup(f) with { DamageModificationPercent = 50, ApplicableDamageReduction = [1] };
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "save", "target", damage.SourceId,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "fortitude", 15,
+            new("constitution", 2, 0, ExtendedSaveModifier: 2), die, null, false, []);
+        var request = new NativeCoupDeGraceRequest(damage, ZeroConsequenceEventId: success ? null : "direct-zero",
+            VerifiedSave: save);
+        var result = NativeCoupDeGraceResolution.Plan(f.Catalog, h, request, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(15, result.FortitudeDc);
+        Assert.Equal(success, result.FortitudeSucceeded);
+        Assert.Equal(success ? 20 : 0, result.Health!.CurrentHitPoints);
+        Assert.Equal(25, h.CurrentHitPoints);
+        var wrong = NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            request with { VerifiedSave = save with { Dc = 14 } }, new Authority());
+        Assert.Equal("invalid-input", wrong.Status);
+        Assert.Null(wrong.Health);
+        Assert.Null(wrong.Damage);
+        Assert.Equal("invalid-input", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            request with { VerifiedSave = save with { SaveId = "constitution" } }, new Authority()).Status);
+        Assert.Equal("invalid-input", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            request with { Save = new("other-save", 15) }, new Authority()).Status);
+        var critical = NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            request with { VerifiedSave = save with { FirstDie = 20, CriticalExtremesEnabled = true } }, new Authority());
+        Assert.Equal("critical-resolution-required", critical.Status);
+        Assert.Null(critical.Health);
+        Assert.Null(critical.Damage);
     }
 }

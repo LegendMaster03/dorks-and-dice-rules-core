@@ -8,7 +8,8 @@ public sealed record NativeCoupDeGraceSave(string EventId, int FortitudeTotal);
 /// subsequent Fortitude evidence. The health owner stages all consequences
 /// using the same ordinary HP state, never a second attack or damage pool.</summary>
 public sealed record NativeCoupDeGraceRequest(NativeVerifiedDamageRequest Damage,
-    NativeCoupDeGraceSave? Save = null, string? ZeroConsequenceEventId = null);
+    NativeCoupDeGraceSave? Save = null, string? ZeroConsequenceEventId = null,
+    NativeVerifiedSavingThrowRequest? VerifiedSave = null);
 
 public interface INativeCoupDeGraceAuthority : INativeCombatDamageAuthority
 {
@@ -40,11 +41,15 @@ public static class NativeCoupDeGraceResolution
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(authority);
         var r = request;
+        var saveEventId = r.VerifiedSave?.EventId ?? r.Save?.EventId;
+        if (r.Save is not null && r.VerifiedSave is not null)
+            return Fail("invalid-input", "Use one Fortitude evidence pathway, not both.");
         if (r.Damage is not { } damage || damage.Origin != NativeDamageOriginKind.AutomaticCriticalAttack ||
             damage.AutomaticCriticalGrant is not { Kind: NativeOffensiveFullTurnKind.CoupDeGrace } grant ||
-            (r.Save is { } save && (!Id(save.EventId) || save.EventId == damage.EventId || save.EventId == grant.EventId)) ||
-            (r.ZeroConsequenceEventId is not null && (!Id(r.ZeroConsequenceEventId) || r.Save is null ||
-                r.ZeroConsequenceEventId == r.Save.EventId || r.ZeroConsequenceEventId == damage.EventId ||
+            ((r.Save is not null || r.VerifiedSave is not null) &&
+                (!Id(saveEventId) || saveEventId == damage.EventId || saveEventId == grant.EventId)) ||
+            (r.ZeroConsequenceEventId is not null && (!Id(r.ZeroConsequenceEventId) || saveEventId is null ||
+                r.ZeroConsequenceEventId == saveEventId || r.ZeroConsequenceEventId == damage.EventId ||
                 r.ZeroConsequenceEventId == grant.EventId)))
             return Fail("invalid-input", "Exact automatic critical damage and distinct consequence receipts required.");
         if (!authority.Authorizes(catalog, health, r))
@@ -63,9 +68,28 @@ public static class NativeCoupDeGraceResolution
         long dcLong = 10L + dealt;
         if (dcLong > int.MaxValue) return Fail("invalid-input", "Fortitude DC exceeds supported range.");
         int dc = (int)dcLong;
-        if (r.Save is null)
+        bool success;
+        if (r.VerifiedSave is { } verified)
+        {
+            if (verified.EncounterId != damage.EncounterId || verified.ActorId != damage.TargetId ||
+                verified.SourceId != damage.SourceId || verified.SaveId != "fortitude" || verified.Dc != dc)
+                return Fail("invalid-input", "Fortitude save must match the exact damage procedure and derived DC.", dc);
+            if (authority is not INativeSavingThrowAuthority saveAuthority)
+                return Fail("unauthorized", "Shared saving throw authority required.", dc);
+            var result = NativeVerifiedSavingThrow.Resolve(catalog, verified, saveAuthority);
+            if (result.Status != "resolved" || result.Succeeded is not bool succeeded)
+                return Fail(result.Status, result.Reason ?? "Fortitude save unresolved.", dc);
+            success = succeeded;
+        }
+        else if (r.Save is { } external)
+        {
+            // Existing receipt adapter for independently resolved external
+            // saves. INativeCoupDeGraceAuthority must verify exact receipt,
+            // Fortitude identity, roll, modifiers, critical scope and DC.
+            success = external.FortitudeTotal >= dc;
+        }
+        else
             return Fail("fortitude-save-required", "Resolve the target's verified Fortitude save.", dc);
-        bool success = r.Save.FortitudeTotal >= dc;
         bool needsZero = !success && after.CurrentHitPoints > 0;
         if (needsZero != (r.ZeroConsequenceEventId is not null))
             return Fail("invalid-input", "Supply a distinct direct-zero receipt only when required.", dc);

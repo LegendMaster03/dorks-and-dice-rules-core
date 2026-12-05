@@ -5,7 +5,7 @@ namespace RulesCore.Mechanics;
 public enum NativeCombatDamageBasis { MitigatedDamage, OrdinaryHpLost, TemporaryAndOrdinaryHpLost }
 public sealed record NativeDamageAtZeroEvidence(string EventId, string PolicyId, bool Critical);
 public sealed record NativeCombatConcentrationCheck(NativeCombatDamageBasis Basis,
-    NativeMagicConcentrationDamageEvidence Evidence);
+    NativeMagicConcentrationDamageEvidence Evidence, NativeVerifiedSavingThrowRequest Save);
 public sealed record NativeHealthConditionChange(string TargetId, string ConditionId,
     string SourceOccurrenceId, bool Add);
 
@@ -19,7 +19,7 @@ public sealed record NativeCombatHealthSettlementRequest(NativeVerifiedDamageReq
     string? OrdinaryZeroPolicyId = null, string? ZeroConditionOccurrenceId = null);
 
 public interface INativeCombatHealthSettlementAuthority : INativeCombatDamageAuthority,
-    INativeMagicConcentrationAuthority, INativeMagicalLifecycleAuthority
+    INativeMagicConcentrationAuthority, INativeMagicalLifecycleAuthority, INativeSavingThrowAuthority
 {
     /// <summary>Verify current magic scope and target/maintainer mapping,
     /// exact source, ordinary HP policy, all damage/condition/maintenance
@@ -128,6 +128,23 @@ public static class NativeCombatHealthSettlement
             };
             if (basis is not > 0 || evidence.Damage != basis)
                 return Fail("invalid-input", "Damage basis must match the verified settlement.");
+            // Bind the calculation to the actual damage, policy and save
+            // receipt, rather than accepting a separately asserted result.
+            if (check.Save is not { } save || evidence.Policy is not { } policy ||
+                save.EncounterId != damage.EncounterId || save.EventId != evidence.SaveEventId ||
+                save.ActorId != evidence.MaintainerId || save.SourceId != policy.RuleId ||
+                save.SaveId != evidence.SaveIdentity || save.Dc != evidence.SaveDc)
+                return Fail("invalid-input", "Concentration requires the exact linked saving throw.");
+            var quote = NativeMagicConcentration.Quote(policy, basis.Value);
+            if (quote.Status != "resolved")
+                return Fail(quote.Status, quote.Reason ?? "Concentration policy unresolved.");
+            if (save.SaveId != quote.SavingThrowId || save.Dc != quote.Dc)
+                return Fail("invalid-input", "Save identity and DC must match the damage policy.");
+            var resolvedSave = NativeVerifiedSavingThrow.Resolve(catalog, save, authority);
+            if (resolvedSave.Status != "resolved" || resolvedSave.Succeeded is not bool succeeded)
+                return Fail(resolvedSave.Status, resolvedSave.Reason ?? "Concentration save unresolved.");
+            if (evidence.SaveSucceeded != succeeded)
+                return Fail("invalid-input", "Concentration evidence contradicts the verified save.");
             var concentration = NativeMagicConcentration.Plan(nextMagic, evidence, authority);
             if (concentration.Status != "resolved" || concentration.Event is not { } lifecycle)
                 return Fail(concentration.Status, concentration.Reason ?? "Concentration settlement rejected.");
