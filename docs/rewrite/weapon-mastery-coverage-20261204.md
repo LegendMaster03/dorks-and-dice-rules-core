@@ -35,7 +35,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Ordinary damage / timed half Speed.
 - Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
-- Status: Melee child and timed outcome receiving implemented; CI pending. Ranged constituent coverage and durable consumer authority pending.
+- Status: Melee and normal-range projectile timed outcome receiving implemented; new CI pending. Thrown constituents, long-range policy and durable authority pending.
 
 ## Flex
 
@@ -178,7 +178,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Ordinary damage / timed Reaction suppression.
 - Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
-- Status: Melee child and timed outcome receiving implemented; CI pending. Ranged constituent coverage and durable consumer authority pending.
+- Status: Melee and normal-range projectile timed outcome receiving implemented; new CI pending. Thrown constituents, long-range policy and durable authority pending.
 
 ## Focused Strike
 

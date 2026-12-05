@@ -330,12 +330,13 @@ public sealed partial class NativeEquipmentQualifications
             if (checkedChild.Status != "resolved" || checkedChild.Profile is not { } current)
                 return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
             child = technique.Child;
-            if (child.TraitId is not ("trait.equipment.hail-of-ammunition" or "trait.equipment.piercing-shot") ||
+            if (child.TraitId is not ("trait.equipment.hail-of-ammunition" or "trait.equipment.piercing-shot" or
+                "trait.equipment.hamstring" or "trait.equipment.reeling-blow") ||
                 child.ChildEventId != pay.EventId || child.TraitId != pay.SourceId ||
                 child.Step.TargetId != r.TargetId || child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
                 child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null ||
                 child.Step.OmitPositiveAbilityDamage)
-                return Fail("adjudication-required", "Use the exact independent projectile or first Piercing Shot child.");
+                return Fail("adjudication-required", "Use the exact authorized independent projectile child.");
             if (technique.CommittedUses.Any(x => x.OperationId == context.OperationId))
                 return Fail("invalid-ammunition-context", "Ammunition expenditure identity must be distinct from mastery receipts.");
             profile = current;

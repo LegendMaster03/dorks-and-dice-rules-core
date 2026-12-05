@@ -29,19 +29,23 @@ internal sealed record NativeEquipmentTimedMasteryPlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeEquipmentTimedOccurrence? Occurrence = null, string? Reason = null);
 
-// The child settlement is historical evidence, never a new damage request.
-// Ranged projectile and thrown constituents have distinct release receipts;
-// this initial adapter accepts the ordinary melee child path.
+// Child settlements and releases are historical evidence, never new
+// damage or inventory requests. For a projectile, the item argument is the
+// actual historical holding at release, not a claim of continued custody.
+internal sealed record NativeTimedProjectileEvidence(NativeProjectileReleaseReceipt Release,
+    NativeProjectileHitPlan Settlement);
 internal sealed record NativeEquipmentTimedTechniqueRequest(
     NativeEquipmentTechniqueCommitmentPlan Commitment, NativeEquipmentTechniqueChild Child,
-    NativeEquipmentTechniqueAttackPlan SettledAttack, NativeVerifiedDamageRequest OriginatingDamage,
+    NativeEquipmentTechniqueAttackPlan? SettledAttack, NativeVerifiedDamageRequest OriginatingDamage,
     NativeEquipmentTechniqueOutcomeContext Context, NativeStandardEquipmentAttackRequest Source,
     long ExpectedActivityRevision, NativeCombatEventCommand Resolution,
-    string EffectOccurrenceId, decimal ActivatedAtSeconds, NativeEffectBoundary Deadline);
+    string EffectOccurrenceId, decimal ActivatedAtSeconds, NativeEffectBoundary Deadline,
+    NativeTimedProjectileEvidence? Projectile = null);
 internal interface INativeEquipmentTimedTechniqueAuthority : INativeCombatEventAuthority
 {
     // Verify exact actual committed declaration, consumed child and historical
-    // damaging hit trigger, source/profile continuity, complete use history,
+    // damaging hit trigger, source/profile continuity, actual historical
+    // release and consumed expenditure where applicable, complete use history,
     // next logical start (including Delay), clock and unique occurrence.
     // Commit use, event and effect with the existing effect owner; no second
     // attack, damage, condition or action resource transition.
@@ -65,6 +69,9 @@ public sealed partial class NativeEquipmentQualifications
         ArgumentNullException.ThrowIfNull(authority);
         static NativeEquipmentTimedMasteryPlan Fail(string status, string reason) => new(status, Reason: reason);
         var r = request;
+        bool ranged = r.Projectile is not null;
+        if (ranged == (r.SettledAttack is not null))
+            return Fail("invalid-input", "Exactly one committed melee or projectile settlement required.");
         if (!NativeCombatActivityResolution.Valid(actor) || actor.EncounterId != events.EncounterId ||
             r.Commitment is not { Status: "resolved", Technique: { Status: "staged", Use: { } activation,
                 Source: { } declared, Steps: { Count: 1 } steps, RequiredActivity: "replace-attack",
@@ -81,17 +88,17 @@ public sealed partial class NativeEquipmentQualifications
             r.Context is not { Hit: true, DamagingHit: true, StepIndex: 0 } context ||
             context.ActorId != actor.ActorId || context.AttackEventId != child.ChildEventId ||
             context.TargetId != child.Step.TargetId ||
-            r.SettledAttack is not { Status: "resolved", ConsumedChild: { } consumed,
+            (!ranged && (r.SettledAttack is not { Status: "resolved", ConsumedChild: { } consumed,
                 Attack: { Attack: { Hit: true } }, Damage: { Status: "resolved", Damage: { Status: "resolved",
                     Attack: { Attack: { Hit: true } }, Health: { State: { } }, Mitigation: { FinalDamage: int } } } } ||
-            consumed != child ||
+                consumed != child)) ||
             r.OriginatingDamage is not { Origin: NativeDamageOriginKind.Attack, Attack: { } attack } damage ||
             damage.AttackDisposition is not (NativeDamageAttackDisposition.OrdinaryHit or NativeDamageAttackDisposition.ResolvedCriticalHit) ||
             damage.EncounterId != actor.EncounterId || attack.EncounterId != actor.EncounterId ||
             attack.EventId != child.ChildEventId || attack.AttackerId != actor.ActorId ||
             attack.DefenderId != context.TargetId || damage.TargetId != context.TargetId ||
             attack.SourceId != child.TraitId || damage.SourceId != child.TraitId ||
-            attack.AttackKind != "melee" || attack.Training?.Kind != NativeCombatAttackSourceKind.Weapon ||
+            attack.AttackKind != (ranged ? "ranged" : "melee") || attack.Training?.Kind != NativeCombatAttackSourceKind.Weapon ||
             r.Source is null || r.Source.DistanceFeet is null or < 0 ||
             (r.Source with { DistanceFeet = null }) != declared ||
             r.Resolution is not { Operation: NativeCombatEventOperation.Resolve,
@@ -101,7 +108,27 @@ public sealed partial class NativeEquipmentQualifications
             r.Deadline is not { Phase: NativeEffectBoundaryPhase.Start } deadline ||
             deadline.ActorId != actor.ActorId || !ValidId(deadline.OccurrenceId) ||
             deadline.OccurrenceId == actor.TurnId)
-            return Fail("invalid-input", "Exact paid melee child, damaging hit and next wielder start required.");
+            return Fail("invalid-input", "Exact paid child, damaging hit and next wielder start required.");
+        if (ranged && (r.Projectile is not { Release: { Child: { } releasedChild,
+                Ammunition: { Status: "staged", Before: { } before, After: { },
+                    ProjectilesExpended: > 0, RequiresAttackCommitment: true } ammo } release,
+                Settlement: { Status: "resolved", ConsumedChild: { } settledChild,
+                    Attack: { Attack: { Hit: true } }, Damage: { Status: "resolved", Damage: { Status: "resolved",
+                        Attack: { Attack: { Hit: true } }, Health: { State: { } }, Mitigation: { FinalDamage: int } } } } outcome } ||
+            releasedChild != child || settledChild != child || outcome.ConsumedReleaseOperationId != ammo.OperationId ||
+            ammo.OperationId == Guid.Empty || ammo.OperationId == activation.OperationId ||
+            ammo.AttackEventId != child.ChildEventId || ammo.ActorId != actor.ActorId ||
+            ammo.ProfileId != child.Step.ProfileId || before.HoldingId != item.HoldingId ||
+            before.HoldingRevision != item.Revision || before.WeaponDefinition != item.Definition ||
+            release.EncounterId != actor.EncounterId || release.ActorId != actor.ActorId ||
+            release.AttackEventId != child.ChildEventId || release.SourceId != child.TraitId ||
+            release.TargetId != child.Step.TargetId || release.ProfileId != child.Step.ProfileId ||
+            !ValidId(release.DamageType) || release.Defense is not ("normal" or "touch") ||
+            attack.DefenseProfile != (release.Defense == "normal" ? NativeDefenseProfile.Normal : NativeDefenseProfile.Touch) ||
+            release.NormalRangeFeet is not > 0 || r.Source.DistanceFeet > release.NormalRangeFeet ||
+            release.SharedDelivery is not null || release.ThrownWeapon is not null || release.Entangling is not null ||
+            child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null || child.Step.OmitPositiveAbilityDamage))
+            return Fail("invalid-input", "Exact committed independent projectile expenditure and settled hit required.");
         if (attack.RulesetId != catalog.RulesetId || attack.Fingerprint != catalog.Fingerprint ||
             damage.RulesetId != catalog.RulesetId || damage.Fingerprint != catalog.Fingerprint)
             return Fail("ruleset-version-mismatch", "Current native catalog required.");
@@ -124,6 +151,9 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("reevaluation-required", "Reevaluate interrupted outcome first.");
         var receipts = new[] { child.DeclarationEventId, child.ChildEventId, damage.EventId,
             context.EventId, checkpoint.CommandId, r.EffectOccurrenceId };
+        if (r.Projectile is { } rangedEvidence)
+            receipts = receipts.Concat(new[] { rangedEvidence.Release.ReleaseCommandId,
+                rangedEvidence.Release.ReleaseEvidenceId }).ToArray();
         if (receipts.Any(x => !ValidId(x)) || receipts.Distinct(StringComparer.Ordinal).Count() != receipts.Length)
             return Fail("invalid-input", "Distinct attack, damage, outcome and effect receipts required.");
         if (!authority.Authorizes(catalog, actor, events, projection, item, r))
@@ -139,8 +169,11 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-input", "Exact authored timed outcome required.");
         var live = ResolveVerifiedItemAttackProfile(projection, item, r.Source);
         if (live.Status != "resolved" || live.Profile is not { } profile)
-            return Fail(live.Status, "Current melee profile unavailable.");
-        if (profile.Delivery != "melee" || profile.ProfileId != child.Step.ProfileId ||
+            return Fail(live.Status, "Verified attack profile unavailable.");
+        if (profile.Delivery != (ranged ? "projectile" : "melee") || profile.ProfileId != child.Step.ProfileId ||
+            (r.Projectile is { } evidence && (profile.DistanceBand != "normal" ||
+                profile.DamageType != evidence.Release.DamageType || profile.Defense != evidence.Release.Defense ||
+                profile.NormalRangeFeet != evidence.Release.NormalRangeFeet)) ||
             profile.Training?.Traits.Traits.Any(x => x.TraitId == child.TraitId && x.Status == "available") != true)
             return Fail("ineligible", "Exact eligible source required.");
         var timing = new NativeEffectTimingOccurrence(r.EffectOccurrenceId, actor.EncounterId, child.TraitId,

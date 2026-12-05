@@ -1365,7 +1365,7 @@ public sealed class NativeEquipmentProfileTests
                 {"id":"equipment.weapon.flexible-test","name":"Flexible Test","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.flexible"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.pull","requiredTrainingLevel":2},{"traitId":"trait.equipment.topple","requiredTrainingLevel":2},{"traitId":"trait.equipment.disarming-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.concussive-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.wrap","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
                 {"id":"equipment.shield.test","name":"Test Shield","kind":"equipment-type","equipmentCategory":"shield","groupIds":["equipment.group.shield.all"],"bulk":0,"weight":6,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.bulwark","requiredTrainingLevel":2},{"traitId":"trait.equipment.interception","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.redirect-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-slam","requiredTrainingLevel":2}],"shieldStatistics":{"acBonus":2,"speedAdjustmentFeet":0},"attackProfiles":[{"id":"bash","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
                 {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2},{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.sap","requiredTrainingLevel":2},{"traitId":"trait.equipment.vex","requiredTrainingLevel":2},{"traitId":"trait.equipment.graze","requiredTrainingLevel":2},{"traitId":"trait.equipment.weak-spot","requiredTrainingLevel":2},{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.long-tether","requiredTrainingLevel":2},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.push","requiredTrainingLevel":2},{"traitId":"trait.equipment.vicious-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.parry"},{"traitId":"trait.equipment.quick-parry","requiredTrainingLevel":2},{"traitId":"trait.equipment.nimble-duelist","requiredTrainingLevel":2},{"traitId":"trait.equipment.fortified-position","requiredTrainingLevel":2},{"traitId":"trait.equipment.battery-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.flurry","requiredTrainingLevel":2},{"traitId":"trait.equipment.hamstring","requiredTrainingLevel":2},{"traitId":"trait.equipment.reeling-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.skewer","requiredTrainingLevel":2},{"traitId":"trait.equipment.cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.heavy-cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.whirling-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shockwave","requiredTrainingLevel":2},{"traitId":"trait.equipment.sweeping-trip","requiredTrainingLevel":2},{"traitId":"trait.equipment.quick-draw","requiredTrainingLevel":2},{"traitId":"trait.equipment.constant-vigilance","requiredTrainingLevel":2},{"traitId":"trait.equipment.pike-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.pole-vaulter","requiredTrainingLevel":2},{"traitId":"trait.equipment.shattered-steel","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
-                {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2},{"traitId":"trait.equipment.hail-of-ammunition","requiredTrainingLevel":2},{"traitId":"trait.equipment.piercing-shot","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
+                {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2},{"traitId":"trait.equipment.hail-of-ammunition","requiredTrainingLevel":2},{"traitId":"trait.equipment.piercing-shot","requiredTrainingLevel":2},{"traitId":"trait.equipment.hamstring","requiredTrainingLevel":2},{"traitId":"trait.equipment.reeling-blow","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.sling","name":"Sling","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":-2,"weight":0.25,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"traitGrants":[{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.close-quarters-combat","requiredTrainingLevel":2}],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
                 {"id":"equipment.weapon.action-loader","name":"Test Action Loader","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"traitGrants":[{"traitId":"trait.equipment.rapid-reload","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2}],"bulk":0,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"action","capacity":2,"quantity":2,"minimumHands":2,"steadyLoaderMinimumHands":1}}},
@@ -2524,16 +2524,20 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData("hamstring")]
-    [InlineData("reeling-blow")]
-    public void TimedTechniqueReceivesCommittedChildAndExpiresAtWielderNextStart(string name)
+    [InlineData("hamstring", false)]
+    [InlineData("reeling-blow", false)]
+    [InlineData("hamstring", true)]
+    [InlineData("reeling-blow", true)]
+    public void TimedTechniqueReceivesCommittedChildAndExpiresAtWielderNextStart(string name, bool ranged)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
-        var item = new NativeVerifiedEquipmentItem("sword", 3,
-            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
-        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1, NaturalReachFeet: 5);
+        var item = new NativeVerifiedEquipmentItem(ranged ? "bow" : "sword", 3,
+            new NativeCraftingReference(ranged ? "item.bow" : "item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            (sbyte)(ranged ? 0 : -1), ranged ? 2m : 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest(ranged ? "equipment.weapon.bow" : "equipment.weapon.sword",
+            0, 16, ranged ? 2 : 1, NaturalReachFeet: 5);
         var pay = new TechniqueCommitmentAuthority();
         var authority = new TimedAuthority();
         var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
@@ -2557,7 +2561,7 @@ public sealed class NativeEquipmentProfileTests
         var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
         var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "child", "actor", "target", trait,
-            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, ranged ? "ranged" : "melee", "size.medium", "size.medium",
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
                 3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
             new Dictionary<string, int>());
@@ -2566,14 +2570,51 @@ public sealed class NativeEquipmentProfileTests
             Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
         var child = paid.Children![0];
         var actualSource = paid.Technique!.Source! with { DistanceFeet = 5 };
-        var hit = engine.PlanTechniqueAttack(actor, events, training, item, health, magic,
-            new(paid, child, [], [paid.Technique.Use!], actor.Revision, actualSource, attack,
-                new("settle-child", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "child",
-                    EvidenceId: "hit", Outcome: NativeCombatEventOutcome.Completed),
-                new(damage, magic.ScopeId, magic.Revision, [])), new TechniqueAttackAuthority());
-        Assert.Equal("resolved", hit.Status);
-        actor = hit.Activity!;
-        events = NativeCombatEventResolution.Plan(hit.Events!, new("open-outcome", hit.Events!.Revision, "encounter",
+        NativeEquipmentTechniqueAttackPlan? hit = null;
+        NativeTimedProjectileEvidence? evidence = null;
+        NativeCombatHealthSettlementPlan settled;
+        var attackAuthority = new TechniqueAttackAuthority();
+        if (ranged)
+        {
+            var holds = NativeGrappleResolution.Initialize("encounter");
+            var ammo = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+                new(item.HoldingId, item.Revision, item.Definition, null, 0),
+                new("supply", 1, new("item.arrow", f.Catalog.RulesetId, f.Catalog.Fingerprint), 3, true),
+                AttackEventId: "child");
+            var released = engine.PlanProjectileRelease(actor, events, training, item, holds,
+                new("target", actualSource, ammo, new("child", actor.Revision, "encounter", "actor", "turn",
+                    trait, NativeCombatActivityKind.IndividualAttack),
+                    new("release", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                        "child", EvidenceId: "fired"), new("encounter", "child", "actor", holds.Revision,
+                        ["bow", "supply"], ["left", "right"]),
+                    Technique: new(paid, child, [], [paid.Technique.Use!])), attackAuthority);
+            Assert.Equal("resolved", released.Status);
+            Assert.Equal(1L, released.Receipt!.Ammunition!.SupplyConsumed);
+            actor = released.Activity!;
+            events = released.Events!;
+            var received = engine.PlanProjectileHit(actor, events, health, magic,
+                new(released.Receipt, actor.Revision, attack,
+                    new("settle-child", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "child",
+                        EvidenceId: "hit", Outcome: NativeCombatEventOutcome.Completed),
+                    new(damage, magic.ScopeId, magic.Revision, [])), attackAuthority);
+            Assert.Equal("resolved", received.Status);
+            evidence = new(released.Receipt, received);
+            settled = received.Damage!;
+            events = received.Events!;
+        }
+        else
+        {
+            hit = engine.PlanTechniqueAttack(actor, events, training, item, health, magic,
+                new(paid, child, [], [paid.Technique.Use!], actor.Revision, actualSource, attack,
+                    new("settle-child", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "child",
+                        EvidenceId: "hit", Outcome: NativeCombatEventOutcome.Completed),
+                    new(damage, magic.ScopeId, magic.Revision, [])), attackAuthority);
+            Assert.Equal("resolved", hit.Status);
+            actor = hit.Activity!;
+            settled = hit.Damage!;
+            events = hit.Events!;
+        }
+        events = NativeCombatEventResolution.Plan(events, new("open-outcome", events.Revision, "encounter",
             NativeCombatEventOperation.Open, "outcome", new("outcome", "actor", trait, NativeCombatEventKind.TriggeredEffect,
                 "outcome-evidence", NativeCombatTriggerKind.Event, "child", NativeCombatEventPhase.After, "damage")), pay).State!;
         var deadline = new NativeEffectBoundary("actor", "next", NativeEffectBoundaryPhase.Start);
@@ -2581,16 +2622,23 @@ public sealed class NativeEquipmentProfileTests
             new("actor", "turn", Guid.NewGuid(), "outcome", "child", "target", 0, true, true, true, false,
                 [paid.Technique.Use!]), actualSource, actor.Revision,
             new("complete", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "outcome",
-                EvidenceId: "done", Outcome: NativeCombatEventOutcome.Completed), "effect", 0, deadline);
+                EvidenceId: "done", Outcome: NativeCombatEventOutcome.Completed), "effect", 0, deadline, evidence);
         NativeEquipmentTimedMasteryPlan Settle(NativeEquipmentTimedTechniqueRequest r) =>
             engine.PlanTimedTechnique(actor, events, training, item, r, authority);
         Assert.Equal("invalid-input", Settle(request with { Deadline = deadline with { OccurrenceId = "turn" } }).Status);
-        Assert.Equal("invalid-input", Settle(request with { SettledAttack = hit with { Damage = null } }).Status);
+        if (ranged)
+        {
+            Assert.Equal("invalid-input", Settle(request with { Projectile = evidence! with {
+                Settlement = evidence!.Settlement with { ConsumedReleaseOperationId = Guid.NewGuid() } } }).Status);
+            Assert.Equal("invalid-input", Settle(request with { Projectile = evidence! with {
+                Settlement = evidence!.Settlement with { Damage = null } } }).Status);
+        }
+        else Assert.Equal("invalid-input", Settle(request with { SettledAttack = hit! with { Damage = null } }).Status);
         var result = Settle(request);
         Assert.Equal("resolved", result.Status);
         Assert.Equal(actor, result.Activity);
         Assert.Equal(0, actor.AttackSequences[0].Remaining);
-        Assert.Equal(13, hit.Damage!.Health!.CurrentHitPoints);
+        Assert.Equal(13, settled.Health!.CurrentHitPoints);
         var effect = result.Occurrence!;
         Assert.Equal("mastery-operation-replayed", Settle(request with { Context = request.Context with {
             CommittedUses = [paid.Technique.Use!, effect.Use] } }).Status);
