@@ -45,7 +45,11 @@ public static class NativeCombatAttackResolver
          "dodge", "size", "deflection"], StringComparer.Ordinal);
 
     public static NativeCombatAttackResult Resolve(
-        NativeCatalogSnapshot catalog, NativeCombatAttackRequest request)
+        NativeCatalogSnapshot catalog, NativeCombatAttackRequest request) =>
+        ResolveWithVerifiedDefenseAdjustment(catalog, request, 0);
+
+    internal static NativeCombatAttackResult ResolveWithVerifiedDefenseAdjustment(
+        NativeCatalogSnapshot catalog, NativeCombatAttackRequest request, int defenseAdjustment)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (request is null)
@@ -126,7 +130,10 @@ public static class NativeCombatAttackResolver
                 ? NativeRollMode.Normal
                 : advantageous ? NativeRollMode.Advantage : NativeRollMode.Disadvantage;
 
-        return Check(defense.Result.Value.Value, request.AttackBonus, mode,
+        int effectiveAc;
+        try { effectiveAc = checked(defense.Result.Value.Value + defenseAdjustment); }
+        catch (OverflowException) { return Failure("invalid-input", "Armor Class exceeds the supported numeric range."); }
+        return Check(effectiveAc, request.AttackBonus, mode,
             request.FirstDie, request.SecondDie, request.CriticalThreatMinimum);
     }
 

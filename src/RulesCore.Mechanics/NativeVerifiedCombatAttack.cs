@@ -79,7 +79,8 @@ public sealed record NativeVerifiedCombatAttackRequest(
     NativeRollMode BaseRollMode = NativeRollMode.Normal,
     int CriticalThreatMinimum = 20,
     NativeEffectContext? AttackerFacts = null, NativeEffectContext? DefenderFacts = null,
-    NativeDefensePosture? AttackerPosture = null, NativeDefensePosture? DefenderPosture = null);
+    NativeDefensePosture? AttackerPosture = null, NativeDefensePosture? DefenderPosture = null,
+    NativeOffensiveAttackGrant? OffensiveGrant = null, NativeChargeExposure? DefenderChargeExposure = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -88,7 +89,8 @@ public interface INativeCombatAttackAuthority
     /// progression policy and cumulative grants, actual weapon qualification,
     /// governing ability, scoped modifiers (without duplication), effective sizes,
     /// defense contributions (excluding separately supplied posture bonuses),
-    /// complete current live attacker/defender postures, condition facts and actual dice.
+    /// complete current live attacker/defender postures, exact paid offensive grant
+    /// and defender Charge exposure (including verified absence), condition facts and dice.
     /// Verify that OtherModifiers excludes separately supplied posture penalties. Check replay
     /// and commit associated activity/event/resource/effect transitions at the
     /// owning host. A caller's supplied facts are not proof of authority.</summary>
@@ -120,11 +122,19 @@ public static class NativeVerifiedCombatAttack
         if (!NativeCombatActivityResolution.ValidPosture(r.AttackerPosture, r.AttackerId) ||
             !NativeCombatActivityResolution.ValidPosture(r.DefenderPosture, r.DefenderId))
             return new("invalid-input", Reason: "Invalid defensive posture occurrence.");
+        if (!NativeOffensiveFullTurn.ValidExposure(r.DefenderChargeExposure, r.DefenderId) ||
+            r.OffensiveGrant is { } grant && (!NativeOffensiveFullTurn.ValidGrant(grant) ||
+                grant.EncounterId != r.EncounterId || grant.EventId != r.EventId || grant.ActorId != r.AttackerId ||
+                grant.TargetId != r.DefenderId || grant.SourceId != r.SourceId || r.AttackKind != "melee" ||
+                grant.Kind == NativeOffensiveFullTurnKind.WhirlwindAttack && r.Training.Kind != NativeCombatAttackSourceKind.Weapon))
+            return new("invalid-input", Reason: "Exact offensive constituent grant and live Charge exposure required.");
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
 
         if (r.AttackerPosture?.Mode == NativeDefensePostureMode.Total)
             return new("incompatible-activity", Reason: "Total Defense prohibits the attack.");
+        if (r.OffensiveGrant?.Kind == NativeOffensiveFullTurnKind.CoupDeGrace)
+            return new("automatic-critical-required", Reason: "Coup de Grace uses its verified automatic critical path, not a natural attack roll.");
         var training = NativeCombatAttackModifiers.Resolve(r.Training);
         if (training.Status != "resolved" || training.AttackBonus is not int bonus)
             return new(training.Status, Training: training, Reason: training.Reason);
@@ -136,7 +146,8 @@ public static class NativeVerifiedCombatAttack
         };
         try
         {
-            bonus = checked(bonus + (r.AttackerPosture?.Mode == NativeDefensePostureMode.Partial ? -4 : 0));
+            bonus = checked(bonus + (r.AttackerPosture?.Mode == NativeDefensePostureMode.Partial ? -4 : 0) +
+                (r.OffensiveGrant?.Kind == NativeOffensiveFullTurnKind.Charge ? 2 : 0));
             if (r.DefenderPosture is { } posture)
                 contributions["dodge"] = checked(contributions.GetValueOrDefault("dodge") +
                     (posture.Mode == NativeDefensePostureMode.Partial ? 2 : 4));
@@ -145,10 +156,11 @@ public static class NativeVerifiedCombatAttack
         {
             return new("invalid-input", Reason: "Defensive posture modifier exceeds supported numeric range.");
         }
-        var attack = NativeCombatAttackResolver.Resolve(catalog,
+        var attack = NativeCombatAttackResolver.ResolveWithVerifiedDefenseAdjustment(catalog,
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
                 r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
-                r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts));
+                r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts),
+            r.DefenderChargeExposure is null ? 0 : -2);
         return new(attack.Status, attack, training, relative, attack.Reason);
     }
 }

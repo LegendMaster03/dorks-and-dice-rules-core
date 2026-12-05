@@ -12,7 +12,7 @@ public enum NativeCombatActivityKind
 {
     StartTurn, EndTurn, Action, BonusActivity, Reaction, BeginAttackAction,
     IndividualAttack, ReplaceAttack, FullTurnAction, Move, Dash, ObjectInteraction, FreeActivity, Disengage,
-    PartialDefense, TotalDefense, ExpireDefense
+    PartialDefense, TotalDefense, ExpireDefense, ExpireChargeExposure
 }
 
 public enum NativeCombatPayment
@@ -40,7 +40,8 @@ public sealed record NativeCombatActivityState(string EncounterId, string ActorI
     bool ObjectInteractionAvailable, decimal MovementSpent, int DashCount,
     NativeCombatTurnActivity Activities, NativeCombatTurnActivity? FullTurnAllowed,
     IReadOnlyList<NativeCombatAttackSequence> AttackSequences, bool Disengaged = false,
-    NativeDefensePosture? DefensePosture = null, bool AttackAttemptedThisTurn = false);
+    NativeDefensePosture? DefensePosture = null, bool AttackAttemptedThisTurn = false,
+    NativeOffensiveFullTurnOccurrence? OffensiveFullTurn = null, NativeChargeExposure? ChargeExposure = null);
 
 /// <summary>Exact authorized activity and payment, not a client entitlement.
 /// AttackCapacityGrants are the verified applicable occurrences for this
@@ -58,7 +59,10 @@ public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRe
     string? GrantedActionId = null,
     NativeCombatTurnActivity FullTurnAllowed =
         NativeCombatTurnActivity.ObjectInteraction | NativeCombatTurnActivity.FreeActivity,
-    NativeEffectBoundary? DefenseDeadline = null, string? DefenseAttackSequenceId = null);
+    NativeEffectBoundary? DefenseDeadline = null, string? DefenseAttackSequenceId = null,
+    NativeOffensiveFullTurnDeclaration? OffensiveDeclaration = null,
+    string? OffensiveProcedureId = null, string? OffensiveTargetId = null,
+    NativeChargeApproach? ChargeApproach = null, NativeEffectBoundary? ChargeExposureDeadline = null);
 
 public interface INativeCombatActivityAuthority
 {
@@ -71,7 +75,8 @@ public interface INativeCombatActivityAuthority
 }
 
 public sealed record NativeCombatActivityPlan(string Status,
-    NativeCombatActivityState? State = null, string? Reason = null);
+    NativeCombatActivityState? State = null, string? Reason = null,
+    NativeOffensiveAttackGrant? OffensiveAttack = null);
 
 /// <summary>Bounded resource settlement for verified activities. Does not
 /// generate permissions, order initiative, resolve effects, or decide refunds.</summary>
@@ -137,7 +142,11 @@ public static class NativeCombatActivityResolution
         (s.Budget.PolicyId != NativeActionBudgetExperiment.SharedEndTurn ||
             s.Budget.BonusActionAvailable == s.Budget.ReactionAvailable) &&
         s.MovementSpent is >= 0 and <= Bound && s.DashCount is >= 0 and <= Bound &&
-        ValidPosture(s.DefensePosture, s.ActorId) && FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
+        ValidPosture(s.DefensePosture, s.ActorId) &&
+        NativeOffensiveFullTurn.ValidOccurrence(s.OffensiveFullTurn, s.ActorId) &&
+        NativeOffensiveFullTurn.ValidExposure(s.ChargeExposure, s.ActorId) &&
+        (s.OffensiveFullTurn is null || s.Budget.OnTurn && s.FullTurnAllowed is not null &&
+            !s.PrimaryActionAvailable && s.AttackSequences.Count == 0) && FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
         s.AttackSequences is not null && s.AttackSequences.Count <= MaxSequences &&
         s.AttackSequences.All(x => x is not null && Id(x.Id) && x.Remaining is >= 0 and <= Bound) &&
         s.AttackSequences.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == s.AttackSequences.Count &&
@@ -159,6 +168,14 @@ public static class NativeCombatActivityResolution
             !FlagsValid(c.FullTurnAllowed) ||
             (c.Kind != NativeCombatActivityKind.FullTurnAction && c.FullTurnAllowed != DefaultFullTurnAllowed) ||
             (c.Kind != NativeCombatActivityKind.BeginAttackAction && c.AttackCapacityGrants is not null) ||
+            (c.OffensiveDeclaration is not null && (c.Kind != NativeCombatActivityKind.FullTurnAction ||
+                !NativeOffensiveFullTurn.ValidDeclaration(c.OffensiveDeclaration, c.ActorId) || c.FullTurnAllowed != DefaultFullTurnAllowed)) ||
+            (c.OffensiveProcedureId is not null && (!Id(c.OffensiveProcedureId) ||
+                c.Kind is not (NativeCombatActivityKind.IndividualAttack or NativeCombatActivityKind.Move))) ||
+            (c.OffensiveTargetId is not null && (!Id(c.OffensiveTargetId) || c.Kind != NativeCombatActivityKind.IndividualAttack || c.OffensiveProcedureId is null)) ||
+            (c.ChargeApproach is not null && (c.Kind != NativeCombatActivityKind.Move || c.OffensiveProcedureId is null)) ||
+            (c.Kind == NativeCombatActivityKind.ExpireChargeExposure
+                ? !NativeOffensiveFullTurn.DeadlineValid(c.ChargeExposureDeadline, c.ActorId) : c.ChargeExposureDeadline is not null) ||
             (c.Kind is NativeCombatActivityKind.PartialDefense or NativeCombatActivityKind.TotalDefense or NativeCombatActivityKind.ExpireDefense
                 ? c.DefenseDeadline is null || c.DefenseDeadline.ActorId != c.ActorId ||
                     !Id(c.DefenseDeadline.OccurrenceId) || c.DefenseDeadline.Phase != NativeEffectBoundaryPhase.Start
@@ -175,9 +192,9 @@ public static class NativeCombatActivityResolution
         if (!authority.Authorizes(state, c))
             return Fail("unauthorized", "The host did not verify the exact activity and current snapshot.");
 
-        NativeCombatActivityPlan Commit(NativeCombatActivityState next) =>
+        NativeCombatActivityPlan Commit(NativeCombatActivityState next, NativeOffensiveAttackGrant? attack = null) =>
             new("resolved", next with { Revision = state.Revision + 1,
-                AttackSequences = Array.AsReadOnly(next.AttackSequences.ToArray()) });
+                AttackSequences = Array.AsReadOnly(next.AttackSequences.ToArray()) }, OffensiveAttack: attack);
 
         // Expiration is an explicit verified logical boundary receipt, including
         // the original deadline of a delayed turn. It spends no action.
@@ -188,10 +205,19 @@ public static class NativeCombatActivityResolution
                 return Fail("invalid-timing", "The exact live posture and bound start occurrence are required.");
             return Commit(state with { DefensePosture = null });
         }
+        if (c.Kind == NativeCombatActivityKind.ExpireChargeExposure)
+        {
+            if (c.Payment != NativeCombatPayment.None || c.TurnId != state.TurnId ||
+                state.ChargeExposure is not { } exposure || exposure.Deadline != c.ChargeExposureDeadline || exposure.SourceId != c.SourceId)
+                return Fail("invalid-timing", "Exact live Charge exposure and bound start occurrence required.");
+            return Commit(state with { ChargeExposure = null });
+        }
         if (c.Kind == NativeCombatActivityKind.StartTurn)
         {
             if (c.Payment != NativeCombatPayment.None || !Id(c.TurnId) || state.Budget.OnTurn)
                 return Fail("invalid-timing", "Start a distinct authorized turn while off turn.");
+            if (state.ChargeExposure?.Deadline.OccurrenceId == c.TurnId)
+                return Fail("expiration-required", "Settle the bound Charge exposure before starting this turn.");
             if (state.DefensePosture?.Deadline.OccurrenceId == c.TurnId)
                 return Fail("expiration-required", "Settle the bound defensive posture before starting this turn.");
             var result = NativeActionBudgetExperiment.Resolve(state.Budget.PolicyId,
@@ -212,14 +238,14 @@ public static class NativeCombatActivityResolution
             return result.Status == "resolved" && result.State is { } ended
                 ? Commit(state with { Budget = ended, TurnId = null, PrimaryActionAvailable = false,
                     ObjectInteractionAvailable = false, MovementSpent = 0, DashCount = 0,
-                    Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null, Disengaged = false, AttackAttemptedThisTurn = false,
+                    Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null, Disengaged = false, AttackAttemptedThisTurn = false, OffensiveFullTurn = null,
                     AttackSequences = Array.Empty<NativeCombatAttackSequence>() })
                 : Fail(result.Status, result.Reason ?? "End turn rejected.");
         }
 
         bool attackAttempt = c.Kind is NativeCombatActivityKind.IndividualAttack or NativeCombatActivityKind.ReplaceAttack;
         if (state.DefensePosture?.Mode == NativeDefensePostureMode.Total &&
-            (attackAttempt || c.Kind == NativeCombatActivityKind.BeginAttackAction))
+            (attackAttempt || c.Kind == NativeCombatActivityKind.BeginAttackAction || c.OffensiveDeclaration is not null))
             return Fail("incompatible-activity", "Total Defense prohibits attacks and attack replacements until its deadline.");
         if (c.Kind is NativeCombatActivityKind.PartialDefense or NativeCombatActivityKind.TotalDefense)
         {
@@ -236,6 +262,41 @@ public static class NativeCombatActivityResolution
             if (state.AttackAttemptedThisTurn)
                 return Fail("adjudication-required", "Activation after an earlier attack in this turn is not finalized.");
         }
+
+        bool chargeMovement = false;
+        NativeOffensiveAttackGrant? offensiveAttack = null;
+        if (c.OffensiveDeclaration is { } declaration &&
+            (state.AttackAttemptedThisTurn || state.AttackSequences.Count != 0 ||
+             declaration.Kind == NativeOffensiveFullTurnKind.Charge &&
+                (declaration.ChargeDeadline!.OccurrenceId == state.TurnId || state.ChargeExposure is not null)))
+            return Fail("incompatible-activity", "Earlier attack or unresolved Charge exposure prevents this commitment.");
+        if (state.OffensiveFullTurn is { } offensive && (attackAttempt || c.Kind == NativeCombatActivityKind.Move))
+        {
+            if (c.OffensiveProcedureId != offensive.Id || c.SourceId != offensive.SourceId)
+                return Fail("incompatible-activity", "Only exact constituent activities of the committed offensive Full-Turn procedure are permitted.");
+            if (c.Kind == NativeCombatActivityKind.Move)
+            {
+                if (offensive.Declaration.Kind != NativeOffensiveFullTurnKind.Charge || offensive.ApproachCompleted ||
+                    offensive.AttemptedTargetIds.Count != 0 || c.ChargeApproach is not { } approach ||
+                    !approach.DirectTowardTarget || !approach.Unobstructed ||
+                    approach.DifficultTerrain && !approach.VerifiedTerrainException ||
+                    approach.Distance < 10 || approach.Distance > 2 * offensive.Declaration.ChargeSpeed!.Value ||
+                    c.MovementLimit != 2 * offensive.Declaration.ChargeSpeed.Value)
+                    return Fail("ineligible", "Charge requires one verified direct unobstructed approach of 10 feet to twice Speed before attacking.");
+                chargeMovement = true;
+            }
+            else
+            {
+                if (c.Kind != NativeCombatActivityKind.IndividualAttack || c.Payment != NativeCombatPayment.None ||
+                    !Id(c.OffensiveTargetId) || !offensive.Declaration.TargetIds.Contains(c.OffensiveTargetId!, StringComparer.Ordinal) ||
+                    offensive.AttemptedTargetIds.Contains(c.OffensiveTargetId!, StringComparer.Ordinal) ||
+                    offensive.Declaration.Kind == NativeOffensiveFullTurnKind.Charge && !offensive.ApproachCompleted)
+                    return Fail("ineligible", "Exact unused constituent attack target and completed prerequisite required.");
+                offensiveAttack = new(offensive.Id, state.EncounterId, c.EventId, state.ActorId, c.OffensiveTargetId!, c.SourceId, offensive.Declaration.Kind);
+            }
+        }
+        else if (c.OffensiveProcedureId is not null)
+            return Fail("invalid-input", "No matching committed offensive Full-Turn procedure.");
 
         bool ActionPayment() => c.Payment is NativeCombatPayment.PrimaryAction or NativeCombatPayment.GrantedAction;
         var validPayment = c.Kind switch
@@ -283,7 +344,8 @@ public static class NativeCombatActivityResolution
             _ => NativeCombatTurnActivity.None
         };
 
-        if (state.Budget.OnTurn && state.FullTurnAllowed is { } allowed && (flags & ~allowed) != 0)
+        if (state.Budget.OnTurn && state.FullTurnAllowed is { } allowed &&
+            (flags & ~(allowed | (chargeMovement ? NativeCombatTurnActivity.Movement : NativeCombatTurnActivity.None))) != 0)
             return Fail("incompatible-activity", "The Full-Turn Action restricts this activity.");
         if (c.Kind == NativeCombatActivityKind.FullTurnAction &&
             (state.FullTurnAllowed is not null || (state.Activities & ~c.FullTurnAllowed) != 0))
@@ -343,6 +405,12 @@ public static class NativeCombatActivityResolution
                 if (state.MovementSpent + c.MovementCost > c.MovementLimit)
                     return Fail("unavailable", "The applicable movement allowance is insufficient.");
                 next = next with { MovementSpent = state.MovementSpent + c.MovementCost };
+                if (chargeMovement)
+                {
+                    var charge = state.OffensiveFullTurn!;
+                    next = next with { OffensiveFullTurn = charge with { ApproachCompleted = true },
+                        ChargeExposure = new(charge.Id, charge.SourceId, charge.Declaration.ChargeDeadline!) };
+                }
                 break;
             case NativeCombatActivityKind.Dash:
                 if (state.DashCount == Bound)
@@ -360,11 +428,17 @@ public static class NativeCombatActivityResolution
                 break;
             case NativeCombatActivityKind.FullTurnAction:
                 next = next with { FullTurnAllowed = c.FullTurnAllowed };
+                if (c.OffensiveDeclaration is { } d)
+                    next = next with { OffensiveFullTurn = new(c.EventId, c.SourceId,
+                        d with { TargetIds = Array.AsReadOnly(d.TargetIds.ToArray()) }, false, Array.Empty<string>()) };
                 break;
         }
+        if (offensiveAttack is not null)
+            next = next with { OffensiveFullTurn = state.OffensiveFullTurn! with
+                { AttemptedTargetIds = Array.AsReadOnly(state.OffensiveFullTurn!.AttemptedTargetIds.Append(offensiveAttack.TargetId).ToArray()) } };
         if (state.Budget.OnTurn)
             next = next with { Activities = state.Activities | flags,
                 AttackAttemptedThisTurn = state.AttackAttemptedThisTurn || attackAttempt };
-        return Commit(next);
+        return Commit(next, offensiveAttack);
     }
 }
