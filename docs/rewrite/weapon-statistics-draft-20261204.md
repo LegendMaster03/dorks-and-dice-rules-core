@@ -1,6 +1,6 @@
-# Draft complete weapon statistics — first balance pass
+# Approved complete weapon statistics — first balance pass
 
-Status: proposal only. Approved Bulk and previously approved reference statistics remain authoritative design decisions. New numerical assignments and special profiles in this table require owner review. No executable content, class schedule, new training grants, or mastery unlocks.
+Status: owner-approved initial playtest calibration. The 97 authored base attack statistics and Bulk assignments are approved. Unresolved special procedures, remaining weights, exact ammunition details, and balance flags remain open; this is not approval of unstated mechanics. No executable content, class schedule, new training grants, or mastery unlocks.
 
 All rows describe fictional game statistics for standard Medium-designed weapons. The normal/maximum ranges are game calibration values, not real-world performance specifications. B/P/S denote Bludgeoning/Piercing/Slashing. F = Finesse, V = Versatile (voluntary two-handed melee benefit), A = Adaptable damage type, I = Impact. A +n is extra melee reach in feet; no extension where omitted. A thrown row also has a melee profile with the listed damage unless marked thrown only; projectile rows have no implicit melee profile. Alternate profiles are explicit; all attacks use approved governing ability defaults unless separately authored. A dash indicates no additional property or no range extension. Existing Weight values are carried from native inventory facts; missing Weight is unresolved, not zero. These source-derived weights are not an approved final balance pass.
 
@@ -111,6 +111,6 @@ All rows describe fictional game statistics for standard Medium-designed weapons
 - Pike +10 ft reach and reach-equipped flexible weapons require spatial/reaction testing.
 - Net and Bolas do not have an approved automatic condition or grapple grant. Harpoon tether, mounted Lance, and close-range restrictions require explicit procedures; no source-edition permission imported. No automatic boomerang return.
 - Kusarigama, Staff Sling, Hoopak, Double-Bladed Scimitar require exact mode and configuration contracts. Their combined-operation mastery benefits are not authored yet.
-- Firearm and energy game damage/ranges are provisional setting-tier calibration; ammunition capacity, replenishment quantity, loudness, energy resource types, damage type mapping, and any special attack modes remain pending. Do not infer real weapon operating specifications. No new area or automatic-fire procedure assumed.
+- Firearm and energy game damage/ranges are approved initial setting-tier calibration; ammunition capacity, replenishment quantity, loudness, energy resource types, damage type mapping, and any special attack modes remain pending. Do not infer real weapon operating specifications. No new area or automatic-fire procedure assumed.
 - Simple/Martial labels, remaining weights, pricing, ammunition IDs, loading hands, precise attack profile IDs, shield defense and mastery assignments remain separate review. Impact remains dependent on shared object damage. Ordinary Parry and high-reach combinations need defense/reaction balance testing.
 - Verify current General Combat contract and full C# tests during integrated implementation; this draft does not modify runtime.
