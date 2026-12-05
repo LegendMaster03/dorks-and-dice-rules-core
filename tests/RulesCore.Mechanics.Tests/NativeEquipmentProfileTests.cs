@@ -1771,7 +1771,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(3, attack.AttackSequences[0].Remaining);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallAuthority, INativeEquipmentMovementUseAuthority, INativeEquipmentSunderAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallAuthority, INativeEquipmentMovementUseAuthority, INativeEquipmentSunderAuthority, INativeEquipmentHitExecutionAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1868,6 +1868,28 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeHealthState h, NativeMagicLifecycleSnapshot m, NativeMeleeOutcomeRequest r) => allow;
+        public bool AllowHitReceive { get; set; } = true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeEquipmentHitExecutionRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeEquipmentHitExecutionRequest r, NativeEquipmentHitExecutionPlan p) => allow && AllowHitReceive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r,
+            NativeHealthResult p) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
+            NativeConditionRelationshipRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatHealthExecutionState s, NativeCombatHealthExecutionRequest r,
+            NativeCombatHealthExecutionPlan p) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
+            long revision, NativeCombatSpecializedDamageRequest r) => allow;
     }
 
     [Theory]
@@ -2035,6 +2057,41 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(0, actor.AttackSequences[0].Remaining);
         Assert.Equal(20, health.CurrentHitPoints);
         Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+
+        // Use the actual paid commitment and actual timed roll receiver.
+        var rollAuthority = new TimedRollAuthority();
+        var roll = NativeCombatTimedRoll.Plan(f.Catalog, actor, events, 4,
+            new("effects", 4, "roll", new("encounter", "roll", "actor", NativeEquipmentTimedUseKind.Attack,
+                [], AttackTargetId: "target", HoldingId: "sword"),
+                new("roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "second", EvidenceId: "roll"), actor.Revision, Attack: hit.Attack), rollAuthority);
+        Assert.Equal("ready-for-owner-commit", roll.Status);
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var context = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                health.OwnerId, health.Revision));
+        var current = new NativeCombatHealthExecutionState(health, magic,
+            new("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []), holds, roll.Events!, [actor, target]);
+        var composed = new NativeEquipmentHitExecutionRequest(context, 4, "roll", Melee: hit with {
+            Attack = roll.CommittedAttack!, Resolution = hit.Resolution with { ExpectedRevision = roll.Events!.Revision },
+            Damage = damage with { Damage = damage.Damage with { Attack = roll.CommittedAttack } } });
+        var received = engine.PlanHitExecution(current, 4, composed, authority, trained, item);
+        Assert.Equal("ready-for-owner-commit", received.Status);
+        Assert.Equal(14, received.Health!.Health!.CurrentHitPoints);
+        Assert.Equal("commit-second", received.ConsumedMeleeCommitmentId);
+        Assert.Null(received.ConsumedReleaseOperationId);
+        Assert.Equal(new NativeCombatExecutionRevision("equipment-holding", "sword", 3, 3),
+            received.Health.Envelope!.Revisions.Single(x => x.Domain == "equipment-holding"));
+        Assert.DoesNotContain("roll", received.Health.Envelope.NewReceiptIds);
+        Assert.Equal("invalid-timing", engine.PlanHitExecution(current, 4, composed with { RollReceiptId = "wrong" },
+            authority, trained, item).Status);
+        authority.AllowHitReceive = false;
+        var denied = engine.PlanHitExecution(current, 4, composed, authority, trained, item);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Health);
+        Assert.Null(denied.ConsumedMeleeCommitmentId);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
     }
 
     [Theory]
@@ -4076,6 +4133,37 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("unauthorized", denied.Status);
         Assert.Null(denied.ConsumedReleaseOperationId);
         Assert.Null(denied.Events);
+
+        var roll = NativeCombatTimedRoll.Plan(f.Catalog, launched.Activity, launched.Events, 4,
+            new("effects", 4, "roll", new("encounter", "roll", "actor", NativeEquipmentTimedUseKind.Attack,
+                [], AttackTargetId: "target", HoldingId: item.HoldingId),
+                new("roll-checkpoint", launched.Events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "shot", EvidenceId: "roll"), launched.Activity.Revision, Attack: hit), new TimedRollAuthority());
+        Assert.Equal("ready-for-owner-commit", roll.Status);
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", actor.Budget.PolicyId).State!;
+        var context = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.complex", "size.medium"), new("target", "combatant-model.standard", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                health.OwnerId, health.Revision));
+        var current = new NativeCombatHealthExecutionState(health, magic,
+            new("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []), grapples, roll.Events!, [launched.Activity, target]);
+        var composed = new NativeEquipmentHitExecutionRequest(context, 4, "roll", Projectile: request with {
+            Attack = roll.CommittedAttack!, Resolution = request.Resolution with { ExpectedRevision = roll.Events!.Revision },
+            Damage = damage with { Damage = damage.Damage with { Attack = roll.CommittedAttack } } });
+        var received = engine.PlanHitExecution(current, 4, composed, authority);
+        Assert.Equal("ready-for-owner-commit", received.Status);
+        Assert.Equal(14, received.Health!.Health!.CurrentHitPoints);
+        Assert.Equal(ammunition.OperationId, received.ConsumedReleaseOperationId);
+        Assert.Null(received.ConsumedMeleeCommitmentId);
+        Assert.DoesNotContain("release", received.Health.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("roll", received.Health.Envelope.NewReceiptIds);
+        Assert.Equal(0, launched.Activity.AttackSequences[0].Remaining);
+        Assert.Equal(1, launched.Receipt.Ammunition.ProjectilesExpended);
+        authority.AllowHitReceive = false;
+        var rejected = engine.PlanHitExecution(current, 4, composed, authority);
+        Assert.Equal("owner-transaction-unavailable", rejected.Status);
+        Assert.Null(rejected.Health);
+        Assert.Null(rejected.ConsumedReleaseOperationId);
     }
 
     [Theory]

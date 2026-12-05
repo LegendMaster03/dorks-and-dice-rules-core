@@ -125,7 +125,7 @@ public sealed partial class NativeEquipmentQualifications
                 source, profile.ProfileId!, profile.Defense!, profile.DamageType!));
     }
 
-    internal NativeMeleeOutcomePlan PlanMeleeOutcome(NativeCombatActivityState actor,
+    internal NativeMeleeOutcomePlan VerifyMeleeOutcome(NativeCombatActivityState actor,
         NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
         NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeHealthState health,
         NativeMagicLifecycleSnapshot magic, NativeMeleeOutcomeRequest request,
@@ -200,7 +200,6 @@ public sealed partial class NativeEquipmentQualifications
         var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
         if (rolled.Status is not ("resolved" or "critical-resolution-required") || rolled.Attack?.Hit is not bool hit)
             return Fail(rolled.Status, rolled.Reason ?? "Attack unresolved.");
-        NativeCombatHealthSettlementPlan? damage = null;
         if (hit)
         {
             if (r.Damage is not { Damage: { } d })
@@ -208,9 +207,6 @@ public sealed partial class NativeEquipmentQualifications
             if (d.Origin != NativeDamageOriginKind.Attack || d.Attack != attack ||
                 !ValidId(d.EventId) || !receipts.Add(d.EventId))
                 return Fail("invalid-input", "Damage must match the exact attack and use a distinct receipt.");
-            damage = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, r.Damage, authority);
-            if (damage.Status != "resolved" || damage.Health is null || damage.Magic is null)
-                return Fail(damage.Status, damage.Reason ?? "Hit consequences unresolved.");
         }
         else
         {
@@ -219,9 +215,27 @@ public sealed partial class NativeEquipmentQualifications
             if (r.Damage is not null)
                 return Fail("invalid-input", "Ordinary miss does not authorize hit damage.");
         }
-        var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+        return new("verified", Attack: rolled, ConsumedCommitmentId: receipt.CommandId);
+    }
+
+    internal NativeMeleeOutcomePlan PlanMeleeOutcome(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeHealthState health,
+        NativeMagicLifecycleSnapshot magic, NativeMeleeOutcomeRequest request,
+        INativeEquipmentMeleeAuthority authority)
+    {
+        var verified = VerifyMeleeOutcome(actor, events, projection, item, grapples, health, magic, request, authority);
+        if (verified.Status != "verified") return verified;
+        NativeCombatHealthSettlementPlan? damage = null;
+        if (request.Damage is { } dr)
+        {
+            damage = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, dr, authority);
+            if (damage.Status != "resolved" || damage.Health is null || damage.Magic is null)
+                return new(damage.Status, Reason: damage.Reason ?? "Hit consequences unresolved.");
+        }
+        var advanced = NativeCombatEventResolution.Plan(events, request.Resolution, authority);
         if (advanced.Status != "resolved" || advanced.State is null)
-            return Fail(advanced.Status, advanced.Reason ?? "Melee completion rejected.");
-        return new("resolved", advanced.State, rolled, damage, receipt.CommandId);
+            return new(advanced.Status, Reason: advanced.Reason ?? "Melee completion rejected.");
+        return new("resolved", advanced.State, verified.Attack, damage, verified.ConsumedCommitmentId);
     }
 }

@@ -508,7 +508,7 @@ public sealed partial class NativeEquipmentQualifications
                 null, normal, child, new(first.ChildEventId, spent.OperationId, r.ContinuationOperationId)));
     }
 
-    internal NativeProjectileHitPlan PlanProjectileHit(NativeCombatActivityState actor,
+    internal NativeProjectileHitPlan VerifyProjectileHit(NativeCombatActivityState actor,
         NativeCombatEventState events, NativeHealthState health, NativeMagicLifecycleSnapshot magic,
         NativeProjectileHitRequest request, INativeEquipmentProjectileAuthority authority)
     {
@@ -614,7 +614,6 @@ public sealed partial class NativeEquipmentQualifications
         var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
         if (rolled.Status is not ("resolved" or "critical-resolution-required") || rolled.Attack?.Hit is not bool hit)
             return Fail(rolled.Status, rolled.Reason ?? "Attack unresolved.");
-        NativeCombatHealthSettlementPlan? damage = null;
         if (hit)
         {
             if (r.Damage is not { Damage: { } d })
@@ -646,9 +645,6 @@ public sealed partial class NativeEquipmentQualifications
             }
             else if (r.AbilityDamage is not null)
                 return Fail("invalid-input", "No omission-specific damage composition on this attack.");
-            damage = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, r.Damage, authority);
-            if (damage.Status != "resolved" || damage.Health is null || damage.Magic is null)
-                return Fail(damage.Status, damage.Reason ?? "Hit consequences unresolved.");
         }
         else
         {
@@ -657,9 +653,26 @@ public sealed partial class NativeEquipmentQualifications
             if (r.Damage is not null || r.AbilityDamage is not null || r.ConcentratedDamage is not null)
                 return Fail("invalid-input", "A missed projectile does not authorize hit damage.");
         }
-        var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+        return new("verified", Attack: rolled, ConsumedReleaseOperationId: operationId, ConsumedChild: release.Child);
+    }
+
+    internal NativeProjectileHitPlan PlanProjectileHit(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeHealthState health, NativeMagicLifecycleSnapshot magic,
+        NativeProjectileHitRequest request, INativeEquipmentProjectileAuthority authority)
+    {
+        var verified = VerifyProjectileHit(actor, events, health, magic, request, authority);
+        if (verified.Status != "verified") return verified;
+        NativeCombatHealthSettlementPlan? damage = null;
+        if (request.Damage is { } dr)
+        {
+            damage = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, dr, authority);
+            if (damage.Status != "resolved" || damage.Health is null || damage.Magic is null)
+                return new(damage.Status, Reason: damage.Reason ?? "Hit consequences unresolved.");
+        }
+        var advanced = NativeCombatEventResolution.Plan(events, request.Resolution, authority);
         if (advanced.Status != "resolved" || advanced.State is null)
-            return Fail(advanced.Status, advanced.Reason ?? "Projectile completion rejected.");
-        return new("resolved", advanced.State, rolled, damage, operationId, ConsumedChild: release.Child);
+            return new(advanced.Status, Reason: advanced.Reason ?? "Projectile completion rejected.");
+        return new("resolved", advanced.State, verified.Attack, damage, verified.ConsumedReleaseOperationId,
+            ConsumedChild: verified.ConsumedChild);
     }
 }
