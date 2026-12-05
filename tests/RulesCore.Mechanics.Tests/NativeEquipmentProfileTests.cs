@@ -2616,8 +2616,10 @@ public sealed class NativeEquipmentProfileTests
         VerifyCompletedTechnique(f.Catalog, engine, result.Activity!, committed, result.Events!, attack: result);
     }
 
-    [Fact]
-    public void TechniqueChildUsesPaidPlanAndSettlesExactAttackWithoutExtraSlot()
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void TechniqueChildUsesPaidPlanAndSettlesExactAttackWithoutExtraSlot(string policy)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -2627,7 +2629,7 @@ public sealed class NativeEquipmentProfileTests
         var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1, NaturalReachFeet: 5);
         var payAuthority = new TechniqueCommitmentAuthority();
         var authority = new TechniqueAttackAuthority();
-        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
             "turn", "initiative", NativeCombatActivityKind.StartTurn), payAuthority).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
@@ -2656,7 +2658,7 @@ public sealed class NativeEquipmentProfileTests
         }
         NativeCombatEventState Open(NativeCombatEventState e, string id) =>
             Advance(e, new("open-" + id, e.Revision, "encounter", NativeCombatEventOperation.Open, id,
-                new(id, "actor", trait, NativeCombatEventKind.Activity, "attack-evidence",
+                new(id, "actor", trait, NativeCombatEventKind.Activity, "attack-evidence-" + id,
                     ParentId: "declaration", Timing: NativeCombatEventPhase.During)));
         NativeVerifiedCombatAttackRequest Attack(string id, string target, int die) =>
             new("encounter", id, "actor", target, trait, f.Catalog.RulesetId, f.Catalog.Fingerprint,
@@ -2678,6 +2680,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(result.Damage);
         Assert.Equal(first, result.ConsumedChild);
         Assert.Equal(2, result.Activity!.AttackSequences[0].Remaining);
+        var firstTerminal = result;
         actor = result.Activity;
         events = Advance(result.Events!, new("close-first", result.Events!.Revision, "encounter",
             NativeCombatEventOperation.Close, "first", EvidenceId: "closed"));
@@ -2720,6 +2723,25 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(rejected.Activity);
         Assert.Null(rejected.Damage);
         Assert.Null(rejected.Events);
+        var secondTerminal = result;
+        actor = result.Activity!;
+        events = Advance(result.Events!, new("close-second", result.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Close, "second", EvidenceId: "closed-second"));
+        events = Advance(events, new("reevaluate-second", events.Revision, "encounter",
+            NativeCombatEventOperation.Reevaluate, "declaration", EvidenceId: "current-second",
+            Reevaluation: NativeCombatReevaluation.Continue));
+        var third = paid.Children[2];
+        events = Open(events, third.ChildEventId);
+        var final = engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            new(paid, third, ["first", "second"], [paid.Technique.Use!], actor.Revision,
+                declared with { DistanceFeet = 3 }, Attack("third", "c", 2), Resolve(events, "third")), authority);
+        Assert.Equal("resolved", final.Status);
+        Assert.False(final.Attack!.Attack!.Hit);
+        Assert.Equal(2, final.Activity!.AttackSequences[0].Remaining);
+        Assert.False(final.Activity.Budget.BonusActionAvailable);
+        VerifyCompletedTechnique(f.Catalog, engine, final.Activity!, paid, final.Events!, attack: final,
+            prefix: [new(first, firstTerminal.Events!.Stack[^1], "close-first", "closed", Attack: firstTerminal),
+                new(second, secondTerminal.Events!.Stack[^1], "close-second", "closed-second", Attack: secondTerminal)]);
     }
 
     private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestExecutionAuthority, INativeEquipmentFollowUpExecutionAuthority
@@ -4946,6 +4968,9 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("owner-transaction-unavailable", refused.Status);
         Assert.Null(refused.Envelope);
         Assert.Null(refused.Settlement);
+        if (child.TraitId == "trait.equipment.wrap")
+            VerifyCompletedTechnique(catalog, engine, accepted.Settlement!.Activity!, request.Commitment,
+                accepted.Settlement.Events!, contest: accepted.Settlement);
     }
 
     private sealed class SkewerAuthority(bool allowCondition = true) : INativeEquipmentSkewerAuthority
