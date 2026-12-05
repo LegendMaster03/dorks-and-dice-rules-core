@@ -43,18 +43,6 @@ public static class NativeBardCookingSpecializations
         ordinaryCount is < 1 or > 20 ? null : eligibleAttackAction && Earned(source, FastFoodId, FastImprovement)
             ? Math.Max(2, ordinaryCount) : ordinaryCount;
 
-    // Only verified acquired specialization occurrences may expand the finite
-    // repertoire. The shared acquisition resolver still validates the actual
-    // source definition, opportunity, method and acquisition-time tier.
-    internal static int BonusSpellCapacity(NativeAdvancement track, IReadOnlyList<NativeSpellAcquisitionGrantOccurrence> grants)
-    {
-        var found = grants.Where(g => g.SourceId == PatisserieId && g.TargetOccurrenceId == track.OccurrenceId).ToArray();
-        if (found.Length == 0) return 0;
-        return found.Length == 1 && track.ClassId == "class.bard" && track.Level >= 3 &&
-            found[0].TargetClassId == track.ClassId && found[0].GrantedAtClassLevel == 3 &&
-            found[0].GrantOccurrenceId == track.OccurrenceId + ":artistic-specialization:3" ? 2 : -1;
-    }
-
     public static NativePatisserieRecoveryResult Recover(NativeBardCulinarySource source, NativeOrdinaryCastingResources ordinary,
         NativePatisserieRecoveryCommand command, INativeCookingSpecializationAuthority authority)
     {

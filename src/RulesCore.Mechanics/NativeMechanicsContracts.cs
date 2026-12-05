@@ -43,7 +43,13 @@ public sealed record NativeCharacterRequest(
     IReadOnlyList<NativeCharacterSkillModifierGrant>? EarnedSkillModifiers = null,
     NativeOriginHitPointContribution? OriginHitPointContribution = null,
     IReadOnlyList<NativeInventoryOccurrenceInput>? InventoryOccurrences = null,
-    IReadOnlyList<NativeLearnedSpellSelection>? LearnedSpellSelections = null);
+    IReadOnlyList<NativeLearnedSpellSelection>? LearnedSpellSelections = null,
+    // Owner-held selections of authored class-entry equipment choices.
+    // These are inputs to a preview, not independently verified grants.
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? ClassEquipmentSelections = null,
+    IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
+    NativeSavedLifeExperienceInput? SavedLifeExperiences = null,
+    IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null,
@@ -83,9 +89,11 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeClassDecisionTrack>? ClassDecisionTracks = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeEquipmentQualificationProjection? EarnedSpecializationEquipment = null,
+    NativeEquipmentQualificationProjection? EarnedClassEquipment = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? EarnedSpellAcquisitionGrants = null);
+    IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? EarnedSpellAcquisitionGrants = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeCharacterEquipmentComposition? EffectiveEquipment = null);
 
 /// <summary>Core-owned scope of a class requiring immutable earned decisions.
 /// RequiredChoiceKeys identify ordinary projection placeholders superseded
@@ -120,7 +128,20 @@ public sealed record NativeClassSkillChoice(string Key, string ClassId, string O
 /// <summary>Descriptive native grants, not an assertion that their effects are automated.</summary>
 public sealed record NativeGrantedFeaturePresentation(
     string Id, string Name, string Kind, string? SourceId,
-    int? AcquisitionLevel, string? Description);
+    int? AcquisitionLevel, string? Description,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ParentFeatureId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ClassOccurrenceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? AcquisitionDecisionId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? DecisionAcquisitionLevel = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeFeatureExecutionDependency>? ExecutionDependencies = null);
+
+/// <summary>Known unresolved execution dependency, not an acquisition gate.</summary>
+public sealed record NativeFeatureExecutionDependency(string Key, string Reason);
 
 public sealed record NativeAbilityImprovementOption(string Value, string DisplayName);
 public sealed record NativeAbilityImprovementChoice(string Key, string ClassId, int ClassLevel,

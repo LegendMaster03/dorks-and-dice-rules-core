@@ -22,7 +22,12 @@ public sealed record NativeSpellAcquisitionOpportunity(string Id, string ClassId
 /// decisions and receipts. The canonical definition supplies opportunities.</summary>
 public sealed record NativeSpellAcquisitionGrantOccurrence(string SourceId,
     string GrantOccurrenceId, string TargetClassId, string TargetOccurrenceId,
-    int GrantedAtClassLevel);
+    int GrantedAtClassLevel)
+{
+    public const string DecisionId = "spell-acquisition-grants";
+}
+/// <summary>Multiple grants may be earned by one verified class decision.</summary>
+public sealed record NativeSpellAcquisitionGrantDecision(IReadOnlyList<NativeSpellAcquisitionGrantOccurrence> Grants);
 /// <summary>Independently verified actual grant of a reusable method to one
 /// repertoire. The catalog, not this receipt, supplies the method identities.
 /// No public character projection accepts this record as entitlement evidence.</summary>
@@ -231,8 +236,8 @@ public static class NativeSpellAcquisition
                 .Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray();
             if (additional.Any(g => g.TargetClassId != track.ClassId || g.GrantedAtClassLevel > track.Level))
                 return AccessFail("additional-grant-target-mismatch");
-            if (NativeBardCookingSpecializations.BonusSpellCapacity(track, additional) < 0)
-                return AccessFail("patisserie-grant-invalid");
+            if (NativeEarnedSpellAcquisitionGrants.BonusCapacity(catalog, track, additional) is null)
+                return AccessFail("additional-grant-invalid");
             var authored = Opportunities(catalog, definition, track, additional);
             foreach (var grant in additional) resolvedAdditional.Add(grant.GrantOccurrenceId);
             if (authored is null) return AccessFail("acquisition-opportunity-definition-invalid");
@@ -347,8 +352,18 @@ public static class NativeSpellAcquisition
                     mechanics.ValueKind != JsonValueKind.Object ||
                     !mechanics.TryGetProperty("spellAcquisition", out var featureGrant))
                     continue;
-                if (featureGrant.ValueKind != JsonValueKind.Object ||
-                    Text(featureGrant, "target") != "granting-class-repertoire" ||
+                if (featureGrant.ValueKind != JsonValueKind.Object) return null;
+                if (Text(featureGrant, "target") == "selected-class-repertoire")
+                {
+                    // Only the verified additional-grant state below may
+                    // create an opportunity for this receipt-bound feature.
+                    // The ordinary row alone must not award it a second time.
+                    if (!NativeEarnedSpellAcquisitionGrants.IsReceiptBoundProgressionGrant(
+                        feature.Definition, featureGrant, source, track.ClassId, level))
+                        return null;
+                    continue;
+                }
+                if (Text(featureGrant, "target") != "granting-class-repertoire" ||
                     !featureGrant.TryGetProperty("opportunities", out var counts) ||
                     !Add(counts, source, level, tier, source))
                     return null;

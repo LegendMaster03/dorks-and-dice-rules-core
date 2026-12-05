@@ -45,6 +45,115 @@ public sealed class NativeEquipmentQualificationsTests
     }
 
     [Fact]
+    public void InvalidOrObsoleteSelectionsDoNotEraseIndependentEstablishedQualifications()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var request = f.Request(new NativeEquipmentQualificationSource("feature.sword", "fixed"),
+            new NativeEquipmentQualificationSource("feature.two-weapons", "choice")) with
+        {
+            SelectedChoices = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["choice/weapons"] = ["equipment.weapon.mace", "equipment.weapon.mace"],
+                ["choice/obsolete"] = ["equipment.weapon.mace"]
+            }
+        };
+        var strict = resolver.Resolve(request);
+        Assert.Equal("unavailable", strict.Status);
+        Assert.Empty(strict.Qualifications);
+        var partial = resolver.ResolveEstablished(request);
+        Assert.Equal("partial", partial.Status);
+        Assert.Equal("equipment.weapon.longsword", Assert.Single(partial.Qualifications).QualificationId);
+        Assert.Equal("invalid", Assert.Single(partial.RequiredChoices).Status);
+        Assert.Contains(partial.Issues, i => i.Code == "unexpected-equipment-selection");
+
+        var valid = request with { SelectedChoices = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["choice/weapons"] = ["equipment.weapon.mace", "equipment.weapon.longsword"],
+            ["choice/obsolete"] = ["equipment.weapon.mace"]
+        } };
+        var withObsolete = resolver.ResolveEstablished(valid);
+        Assert.Equal("partial", withObsolete.Status);
+        Assert.Equal("resolved", Assert.Single(withObsolete.RequiredChoices).Status);
+        Assert.Equal(2, withObsolete.Qualifications.Count);
+        Assert.Empty(resolver.Resolve(valid).Qualifications);
+
+        var malformed = request with { Sources = [..request.Sources,
+            new NativeEquipmentQualificationSource("feature.invalid-choice", "malformed")] };
+        Assert.Equal("unavailable", resolver.ResolveEstablished(malformed).Status);
+        Assert.Empty(resolver.ResolveEstablished(malformed).Qualifications);
+    }
+
+    [Fact]
+    public void InvalidRecompositionClearsPreviousInventoryCoverage()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var grant = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.sword", "earned")));
+        NativeInventoryProjection inventory = new("resolved", [
+            new("sword", "item.demo.plain-longsword", "equipment.weapon.longsword", "weapon", 3, false, true, "resolved")
+        ], null, []);
+        var before = NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, inventory, grant, false)!;
+        Assert.True(before.Items[0].EquipmentCoverage!.Proficient);
+        Assert.Null(NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, before, null, false)!.Items[0].EquipmentCoverage);
+        Assert.Null(NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, before,
+            grant with { Status = "invalid" }, false)!.Items[0].EquipmentCoverage);
+    }
+
+    [Fact]
+    public void InventoryCoverageDistinguishesEarnedPositiveFromCompleteNegative()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var grant = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.sword", "earned")));
+        NativeInventoryProjection inventory = new("resolved", [
+            new("sword", "item.demo.plain-longsword", "equipment.weapon.longsword", "weapon", 3, false, true, "resolved"),
+            new("mace", null, "equipment.weapon.mace", "weapon", 1, false, true, "resolved"),
+            new("tool", null, "equipment.tool.thieves-tools", "tool", 1, false, true, "resolved"),
+            new("custom", null, null, null, null, null, true, "partial")
+        ], null, []);
+        var partial = NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, inventory, grant, false)!;
+        Assert.True(partial.Items[0].EquipmentCoverage!.Proficient);
+        Assert.Single(partial.Items[0].EquipmentCoverage!.Provenance);
+        Assert.Null(partial.Items[1].EquipmentCoverage!.Proficient);
+        Assert.Null(partial.Items[2].EquipmentCoverage!.Proficient);
+        Assert.Null(partial.Items[3].EquipmentCoverage);
+        var complete = NativeInventoryResolver.WithVerifiedEquipmentCoverage(f.Catalog, inventory, grant)!;
+        Assert.False(complete.Items[1].EquipmentCoverage!.Proficient);
+        Assert.Equal("composed", complete.Items[1].EquipmentCoverage!.Scope);
+        Assert.Null(NativeInventoryResolver.WithEquipmentCoverage(f.Catalog, inventory,
+            grant with { Fingerprint = "stale" }, false)!.Items[0].EquipmentCoverage);
+    }
+
+    [Fact]
+    public void KnownCompositionRetainsOverlappingBinarySourcesWithoutClaimingCompleteCoverage()
+    {
+        using var f = new Fixture();
+        var resolver = new NativeEquipmentQualifications(f.Catalog);
+        var life = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("class.barbarian", "life")));
+        var feature = resolver.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.sword", "feature")));
+        var result = NativeCharacterEquipmentComposer.ComposeKnown(f.Catalog, life, null, [], null, feature);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal("known-sources", result.CoverageScope);
+        Assert.Null(result.Equipment);
+        var established = Assert.IsType<NativeEquipmentQualificationProjection>(result.EstablishedEquipment);
+        Assert.Equal("partial", established.Status);
+        Assert.Equal(2, resolver.Covers(established with { Status = "resolved" }, "equipment.weapon.longsword").Provenance.Count);
+        Assert.Equal("unavailable", resolver.Covers(established, "equipment.weapon.longsword").Status);
+        var inventory = NativeInventoryResolver.WithEquipmentCoverage(f.Catalog,
+            new("resolved", [
+                new("sword", "item.demo.plain-longsword", "equipment.weapon.longsword", "weapon", 3, false, true, "resolved"),
+                new("armor", null, "equipment.armor.chain-mail", "armor", 1, false, true, "resolved")
+            ], null, []), established, false, "known-sources")!;
+        Assert.True(inventory.Items[0].EquipmentCoverage!.Proficient);
+        Assert.Equal(2, inventory.Items[0].EquipmentCoverage!.Provenance.Count);
+        Assert.Null(inventory.Items[1].EquipmentCoverage!.Proficient);
+        var replay = NativeCharacterEquipmentComposer.ComposeKnown(f.Catalog, life, null, [], null, life);
+        Assert.Equal("invalid", replay.Status);
+        Assert.Null(replay.EstablishedEquipment);
+    }
+
+    [Fact]
     public void EquipmentTrainingUsesOneTwoBitMaskAcrossOrdinaryAndMagicItems()
     {
         using var f = new Fixture();

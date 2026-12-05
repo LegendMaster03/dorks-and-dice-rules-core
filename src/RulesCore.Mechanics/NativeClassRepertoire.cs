@@ -36,7 +36,7 @@ public static class NativeClassRepertoire
     internal static NativeClassRepertoirePreview ProjectWithVerifiedMethods(NativeCatalogSnapshot catalog,
         NativeCharacterRequest request, NativeCharacterProjection character,
         NativeAdvancement track, IReadOnlyList<NativeLearnedSpellSelection> selections,
-        IReadOnlyList<NativeCastingMethodGrantOccurrence> grants, int verifiedBonusLeveledSpells = 0)
+        IReadOnlyList<NativeCastingMethodGrantOccurrence> grants, int verifiedBonusLeveledSpells = 0, int verifiedBonusCantrips = 0)
     {
         NativeClassRepertoirePreview Fail(string reason) =>
             new(track.ClassId, track.OccurrenceId, "unresolved", null, null, null, null,
@@ -130,10 +130,13 @@ public static class NativeClassRepertoire
             (cantrips is not (>= 0 and <= 4096) || spells is not (>= 0 and <= 4096)))
             return Fail("class-repertoire-limits-unresolved");
 
-        if (verifiedBonusLeveledSpells is < 0 or > 2 || verifiedBonusLeveledSpells != 0 &&
-            (track.ClassId != "class.bard" || track.Level < 3 || knowledge != "known" || spells is null || spells > 4094))
+        if (verifiedBonusLeveledSpells is < 0 or > 4096 || verifiedBonusCantrips is < 0 or > 4096 ||
+            (verifiedBonusLeveledSpells != 0 || verifiedBonusCantrips != 0) &&
+            (knowledge != "known" || spells is null || cantrips is null ||
+             spells > 4096 - verifiedBonusLeveledSpells || cantrips > 4096 - verifiedBonusCantrips))
             return Fail("class-repertoire-bonus-invalid");
         if (spells is int limit) spells = limit + verifiedBonusLeveledSpells;
+        if (cantrips is int cantripLimit) cantrips = cantripLimit + verifiedBonusCantrips;
         var ids = new List<string>();
         if (Text(casting, "repertoire") == "explicit")
         {

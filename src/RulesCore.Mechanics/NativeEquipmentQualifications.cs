@@ -36,7 +36,15 @@ public sealed record NativeEquipmentQualification(
 /// A counted choice whose candidates come exclusively from the active native catalog.
 /// </summary>
 public sealed record NativeEquipmentQualificationChoice(
-    string ChoiceKey, int Count, IReadOnlyList<string> EligibleQualificationIds);
+    string ChoiceKey, int Count, IReadOnlyList<string> EligibleQualificationIds,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? SourceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? SourceOccurrenceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Status = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? SelectedQualificationIds = null);
 
 /// <summary>
 /// A complete grant result only when Status is resolved. Unavailable and
@@ -75,6 +83,12 @@ public sealed partial class NativeEquipmentQualifications
     public NativeEquipmentQualificationProjection Resolve(NativeEquipmentQualificationRequest request) =>
         ResolveCore(request, null);
 
+    // Read-only established subset. Missing choices do not erase unrelated
+    // fixed grants, but an invalid selection never contributes qualifications.
+    // The public complete resolver retains its all-or-nothing contract.
+    internal NativeEquipmentQualificationProjection ResolveEstablished(NativeEquipmentQualificationRequest request) =>
+        ResolveCore(request, null, allowMissingChoices: true);
+
     // Only the native Life Experiences evaluator calls this internal path, after
     // validating the outer source-local choices. No public request accepts branch
     // paths or raw equipment grant blocks as proof of an earned qualification.
@@ -85,7 +99,8 @@ public sealed partial class NativeEquipmentQualifications
 
     private NativeEquipmentQualificationProjection ResolveCore(
         NativeEquipmentQualificationRequest request,
-        IReadOnlyDictionary<string, IReadOnlyList<NativeLifeExperienceEquipmentBranch>>? selectedBranches)
+        IReadOnlyDictionary<string, IReadOnlyList<NativeLifeExperienceEquipmentBranch>>? selectedBranches,
+        bool allowMissingChoices = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var issues = new List<NativeIssue>();
@@ -106,16 +121,24 @@ public sealed partial class NativeEquipmentQualifications
 
         NativeEquipmentQualificationProjection Finish(string status)
         {
-            // Never publish a partial character when a source is malformed or
-            // an entitlement remains unselected.
-            NativeEquipmentQualification[] output = status == "resolved"
+            // The public resolver remains all-or-nothing. In the ordinary
+            // established subset, invalid/stale selections are not grants,
+            // but must not erase unrelated valid fixed or selected grants.
+            // Structural source/definition errors still withhold the set.
+            bool selectionOnly = allowMissingChoices && status == "unavailable" &&
+                issues.All(i => i.Code is "invalid-equipment-selection" or "unexpected-equipment-selection");
+            bool partial = allowMissingChoices && (status == "needs-choices" || selectionOnly);
+            NativeEquipmentQualification[] output = status == "resolved" || partial
                 ? awarded.Select(pair => new NativeEquipmentQualification(pair.Key,
                     CategoryOf(pair.Key)!,
                     (IReadOnlyList<NativeEquipmentQualificationProvenance>)pair.Value.ToArray()))
                     .ToArray()
                 : [];
-            return new(1, catalog.RulesetId, catalog.Fingerprint, status, output,
-                required.ToArray(), issues.ToArray());
+            return new(1, catalog.RulesetId, catalog.Fingerprint,
+                partial ? "partial" : status, output,
+                required.Select(choice => allowMissingChoices && !partial && status != "resolved" &&
+                    choice.Status == "resolved" ? choice with { Status = "source-unavailable", SelectedQualificationIds = null } : choice)
+                    .ToArray(), issues.ToArray());
         }
 
         if (request.RulesetId != catalog.RulesetId ||
@@ -398,9 +421,21 @@ public sealed partial class NativeEquipmentQualifications
                 if (eligible.Count < count)
                     issues.Add(new("equipment-choice-options-unavailable", choiceKey,
                         "The native equipment catalog has too few verified eligible options."));
-                required.Add(new(choiceKey, count.Value, eligible.ToArray()));
+                var choiceDescriptor = new NativeEquipmentQualificationChoice(choiceKey, count.Value, eligible.ToArray(),
+                    allowMissingChoices ? source.SourceId : null, allowMissingChoices ? source.OccurrenceId : null,
+                    allowMissingChoices ? "incomplete" : null);
+                required.Add(choiceDescriptor);
                 if (request.SelectedChoices?.TryGetValue(choiceKey, out var selected) != true)
                 {
+                    needsChoices = true;
+                    continue;
+                }
+                if (allowMissingChoices && selected is not null && selected.Count < count.Value &&
+                    selected.Distinct(StringComparer.Ordinal).Count() == selected.Count &&
+                    selected.All(eligible.Contains))
+                {
+                    // A partially configured counted choice grants nothing
+                    // from that choice until all its selections are valid.
                     needsChoices = true;
                     continue;
                 }
@@ -410,8 +445,13 @@ public sealed partial class NativeEquipmentQualifications
                 {
                     issues.Add(new("invalid-equipment-selection", choiceKey,
                         "Selections must be distinct eligible qualifications of the required count."));
+                    if (allowMissingChoices) required[^1] = choiceDescriptor with { Status = "invalid" };
                     continue;
                 }
+                if (allowMissingChoices) required[^1] = choiceDescriptor with
+                {
+                    Status = "resolved", SelectedQualificationIds = selected.ToArray()
+                };
                 foreach (var selectedId in selected)
                     Add(selectedId, new(source.SourceId, source.OccurrenceId, id!));
             }
