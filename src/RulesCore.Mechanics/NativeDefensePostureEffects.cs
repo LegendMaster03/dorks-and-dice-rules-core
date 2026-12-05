@@ -12,7 +12,7 @@ public static class NativeDefensePostureEffects
         string actorId, NativeDefensePosture? posture, string saveId,
         IReadOnlyList<string> conditionIds, NativeEffectContext? facts = null,
         bool otherAdvantageGranted = false, bool otherDisadvantageGranted = false,
-        bool emphasis = false)
+        bool emphasis = false, bool verifiedSqueezing = false)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(conditionIds);
@@ -26,7 +26,8 @@ public static class NativeDefensePostureEffects
             new("saving-throw", "affected-creature", saveId), facts,
             otherAdvantageGranted || posture?.Mode == NativeDefensePostureMode.Total &&
                 saveId is "dexterity" or "reflex",
-            otherDisadvantageGranted, out var advantage, out var disadvantage);
+            otherDisadvantageGranted || verifiedSqueezing && saveId == "reflex",
+            out var advantage, out var disadvantage);
         if (result.Status != "resolved" || !emphasis) return result;
         return advantage || disadvantage
             ? new("unsupported", null, [new("roll-mode-unsupported", "saving-throw",

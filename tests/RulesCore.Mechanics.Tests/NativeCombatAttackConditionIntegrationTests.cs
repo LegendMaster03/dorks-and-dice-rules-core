@@ -365,4 +365,71 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
             r with { FeintGrant = grant with { AttackEventId = "wrong" } }, new AttackAuthority()).Status);
     }
+
+    [Fact]
+    public void SqueezingUsesSeparateAttackAndDefenseGrantsAndPreservesCancellation()
+    {
+        using var f = new Fixture();
+        var r = Verified(f);
+        var defender = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = new(DefenderSqueezing: true) }, new AttackAuthority());
+        Assert.Equal("resolved", defender.Status);
+        Assert.Equal(14, defender.Attack!.ArmorClass);
+        Assert.Equal(NativeRollMode.Normal, defender.Attack.RollMode);
+        var attacker = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = new(AttackerSqueezing: true), SecondDie = 5 }, new AttackAuthority());
+        Assert.Equal(NativeRollMode.Disadvantage, attacker.Attack!.RollMode);
+        Assert.Equal(5, attacker.Attack.NaturalDie);
+        var cancelled = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = new(AttackerSqueezing: true), BaseRollMode = NativeRollMode.Advantage }, new AttackAuthority());
+        Assert.Equal(NativeRollMode.Normal, cancelled.Attack!.RollMode);
+        Assert.Equal(NativeRollMode.Disadvantage, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", null, "reflex", [], verifiedSqueezing: true).Mode);
+        Assert.Equal(NativeRollMode.Normal, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", null, "dexterity", [], verifiedSqueezing: true).Mode);
+        var posture = new NativeDefensePosture("defense", "source", NativeDefensePostureMode.Total,
+            new("actor", "next", NativeEffectBoundaryPhase.Start));
+        Assert.Equal(NativeRollMode.Normal, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", posture, "reflex", [], verifiedSqueezing: true).Mode);
+    }
+
+    [Theory]
+    [InlineData(NativeDefenseProfile.Normal, 19)]
+    [InlineData(NativeDefenseProfile.Touch, 17)]
+    [InlineData(NativeDefenseProfile.FlatFooted, 16)]
+    [InlineData(NativeDefenseProfile.TouchFlatFooted, 14)]
+    public void UnwillingMountMeleeWeaponHalfCoverIsNotDodge(NativeDefenseProfile profile, int expectedAc)
+    {
+        using var f = new Fixture();
+        var r = Verified(f, profile);
+        var mounted = new NativeMountedRelationship("mounted", r.DefenderId, r.AttackerId, NativeMountType.Unwilling);
+        var result = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = new(DefenderMountedRelationship: mounted, MountAttackCanReachRider: true) }, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expectedAc, result.Attack!.ArmorClass);
+    }
+
+    [Fact]
+    public void MountedCoverDependsOnActualAttackerAttackKindAndAccessibility()
+    {
+        using var f = new Fixture();
+        var r = Verified(f);
+        var mount = new NativeMountedRelationship("mounted", r.DefenderId, r.AttackerId, NativeMountType.Unwilling);
+        var facts = new NativeAttackPositionFacts(DefenderMountedRelationship: mount, MountAttackCanReachRider: true);
+        var authority = new AttackAuthority();
+        Assert.Equal("total-cover", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { FirstDie = 20, PositionFacts = facts with { MountAttackCanReachRider = false } }, authority).Status);
+        Assert.Equal("evidence-required", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = facts with { MountAttackCanReachRider = null } }, authority).Status);
+        Assert.Equal("adjudication-required", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = facts with { AdditionalCoverApplies = true } }, authority).Status);
+        Assert.Equal(17, NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { AttackKind = "ranged", PositionFacts = facts }, authority).Attack!.ArmorClass);
+        Assert.Equal(17, NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = facts with { DefenderMountedRelationship = mount with { Type = NativeMountType.Controlled } } }, authority).Attack!.ArmorClass);
+        Assert.Equal(17, NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = new(DefenderMountedRelationship: mount with { MountId = "other" }) }, authority).Attack!.ArmorClass);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { PositionFacts = facts with { DefenderMountedRelationship = mount with { RiderId = "wrong" } } }, authority).Status);
+    }
 }

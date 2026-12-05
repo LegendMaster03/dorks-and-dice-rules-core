@@ -21,6 +21,9 @@ Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a work
 | Equipment maneuvers / NativeEquipmentManeuverResolution | Exact held item occurrence, verified grip and rolls, receiver revision, item AC and mitigation | Equipment/object owners must confirm possession and durability receiving adapters; ties, critical and securing rules unresolved | Ordinary attempt and handoff implemented; CI pending |
 | Feint / NativeFeintResolution, NativeVerifiedCombatAttack | Verified Deception and Insight, exact next-end deadline, consumed target-specific attack grant | Tie/stacking ruling, persistence and first-attempt evidence | Ordinary planner implemented; CI pending |
 
+| Handling / NativeHandlingResolution | Exact item occurrence and revision, accessibility and custody, payment or incorporated procedure receipt | Equipment-owner atomic inventory/quantity/position receiving adapter, specific reload/grip/ammo/activation and multi-weapon grants | Ordinary cost planner implemented; CI pending |
+| Attack-relative positioning / NativePositionDefense | Verified squeeze facts, current mount relationship and access evidence | General cover/flanking selection, geometry/senses and exact event checkpoints | Squeeze and mounted cover integrated; CI pending |
+
 ## Consumer dependency register
 
 | Consumer | Needed capability | Blocking dependency and follow-up | Readiness |

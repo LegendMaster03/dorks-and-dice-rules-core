@@ -49,7 +49,8 @@ public static class NativeCombatAttackResolver
         ResolveWithVerifiedDefenseAdjustment(catalog, request, 0);
 
     internal static NativeCombatAttackResult ResolveWithVerifiedDefenseAdjustment(
-        NativeCatalogSnapshot catalog, NativeCombatAttackRequest request, int defenseAdjustment)
+        NativeCatalogSnapshot catalog, NativeCombatAttackRequest request, int defenseAdjustment,
+        bool verifiedAttackerDisadvantage = false)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (request is null)
@@ -118,7 +119,7 @@ public static class NativeCombatAttackResolver
         var advantageous = request.BaseRollMode == NativeRollMode.Advantage ||
             attackerAdvantage || defenderAdvantage;
         var disadvantageous = request.BaseRollMode == NativeRollMode.Disadvantage ||
-            attackerDisadvantage || defenderDisadvantage;
+            attackerDisadvantage || defenderDisadvantage || verifiedAttackerDisadvantage;
         if (request.BaseRollMode == NativeRollMode.Emphasis &&
             (advantageous || disadvantageous))
             return Failure("unsupported",

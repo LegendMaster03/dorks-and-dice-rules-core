@@ -81,7 +81,7 @@ public sealed record NativeVerifiedCombatAttackRequest(
     NativeEffectContext? AttackerFacts = null, NativeEffectContext? DefenderFacts = null,
     NativeDefensePosture? AttackerPosture = null, NativeDefensePosture? DefenderPosture = null,
     NativeOffensiveAttackGrant? OffensiveGrant = null, NativeChargeExposure? DefenderChargeExposure = null,
-    NativeFeintAttackGrant? FeintGrant = null);
+    NativeFeintAttackGrant? FeintGrant = null, NativeAttackPositionFacts? PositionFacts = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -92,7 +92,9 @@ public interface INativeCombatAttackAuthority
     /// defense contributions (excluding separately supplied posture bonuses),
     /// complete current live attacker/defender postures, exact paid offensive grant
     /// and defender Charge exposure (including verified absence), exact consumed
-    /// Feint grant (including verified absence), condition facts and dice.
+    /// Feint grant (including verified absence), exact current position facts,
+    /// actual mounted relationship, cover/access and squeezing (including verified
+    /// absence and applicable exceptions), condition facts and dice.
     /// Verify that OtherModifiers excludes separately supplied posture penalties. Check replay
     /// and commit associated activity/event/resource/effect transitions at the
     /// owning host. A caller's supplied facts are not proof of authority.</summary>
@@ -140,6 +142,9 @@ public static class NativeVerifiedCombatAttack
             return new("incompatible-activity", Reason: "Total Defense prohibits the attack.");
         if (r.OffensiveGrant?.Kind == NativeOffensiveFullTurnKind.CoupDeGrace)
             return new("automatic-critical-required", Reason: "Coup de Grace uses its verified automatic critical path, not a natural attack roll.");
+        var position = NativePositionDefense.Resolve(r);
+        if (position.Status != "resolved")
+            return new(position.Status, Reason: position.Reason);
         var training = NativeCombatAttackModifiers.Resolve(r.Training);
         if (training.Status != "resolved" || training.AttackBonus is not int bonus)
             return new(training.Status, Training: training, Reason: training.Reason);
@@ -161,7 +166,7 @@ public static class NativeVerifiedCombatAttack
         {
             return new("invalid-input", Reason: "Defensive posture modifier exceeds supported numeric range.");
         }
-        if (r.FeintGrant is not null)
+        if (r.FeintGrant is not null || position.SuppressDefenderDexterityAndDodge)
         {
             contributions["dexterity"] = Math.Min(0, contributions.GetValueOrDefault("dexterity"));
             contributions["dodge"] = 0;
@@ -170,7 +175,8 @@ public static class NativeVerifiedCombatAttack
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
                 r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
                 r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts),
-            r.DefenderChargeExposure is null ? 0 : -2);
+            position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2),
+            position.AttackerDisadvantage);
         return new(attack.Status, attack, training, relative, attack.Reason);
     }
 }
