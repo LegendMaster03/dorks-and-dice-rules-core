@@ -1,3 +1,4 @@
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 

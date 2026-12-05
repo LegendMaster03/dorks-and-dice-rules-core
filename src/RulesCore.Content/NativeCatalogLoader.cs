@@ -112,6 +112,7 @@ public static class NativeCatalogLoader
             (resolvedEntities, traitReferences) = ResolveOriginTraitReferences(entities);
             ValidateConditionReferences(resolvedEntities);
             ValidateEquipmentReferences(resolvedEntities);
+            NativeTraitGrantCatalog.Validate(resolvedEntities);
         }
         ValidateCatalogReferences(resolvedEntities);
         ValidateImportedSource(manifestRoot, resolvedEntities);

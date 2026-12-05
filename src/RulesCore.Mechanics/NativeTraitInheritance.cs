@@ -1,14 +1,6 @@
+using RulesCore.Content;
+
 namespace RulesCore.Mechanics;
-
-/// <summary>One direct trait grant. Conditions are positive facts evaluated by
-/// the owning mechanics, not new physical rules or a client-supplied entitlement.</summary>
-public sealed record NativeTraitGrant(string TraitId, int RequiredTrainingLevel = 0,
-    IReadOnlyList<string>? RequiredFactIds = null);
-
-/// <summary>Inheritance links for a canonical trait. Its mechanical effect is
-/// defined by the owning system, not duplicated in this projection.</summary>
-public sealed record NativeTraitInheritanceDefinition(string TraitId,
-    IReadOnlyList<NativeTraitGrant> TraitGrants);
 
 /// <summary>Direct grants from an independently verified source occurrence.
 /// Equipment groups, types, properties, materials and modifications use this

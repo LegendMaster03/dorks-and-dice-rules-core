@@ -712,14 +712,8 @@ public sealed class NativeEquipmentQualificationsTests
     {
         using var f = new Fixture(traitFixture: true);
         var engine = new NativeEquipmentQualifications(f.Catalog);
-        var definitions = new NativeTraitInheritanceDefinition[]
-        {
-            new("trait.shared", [new("trait.advanced", 3)]),
-            new("trait.advanced", []), new("trait.direct", []),
-            new("trait.item", []), new("trait.property", [])
-        };
         var result = engine.ResolveEquipmentTraits("item.demo.plus-one-longsword", 2,
-            definitions, new Dictionary<string, bool> { ["two-handed"] = true },
+            new Dictionary<string, bool> { ["two-handed"] = true },
             [new("property", "verified-grip", [new("trait.property", 2, ["two-handed"])])]);
         Assert.Equal("resolved", result.Status);
         Assert.Single(result.Traits.Single(t => t.TraitId == "trait.shared").Routes);
@@ -728,7 +722,7 @@ public sealed class NativeEquipmentQualificationsTests
         Assert.Equal("available", result.Traits.Single(t => t.TraitId == "trait.item").Status);
         Assert.Equal("available", result.Traits.Single(t => t.TraitId == "trait.property").Status);
         Assert.Equal("unresolved", engine.ResolveEquipmentTraits("item.demo.unlinked-longsword",
-            2, definitions, new Dictionary<string, bool>()).Status);
+            2, new Dictionary<string, bool>()).Status);
     }
 
     [Fact]
@@ -736,9 +730,22 @@ public sealed class NativeEquipmentQualificationsTests
     {
         using var f = new Fixture(traitFixture: true);
         var result = new NativeEquipmentQualifications(f.Catalog).ResolveEquipmentTraits(
-            "equipment.weapon.longsword", 2, [], new Dictionary<string, bool>());
+            "equipment.weapon.longsword", 2, new Dictionary<string, bool>(),
+            [new("property", "verified", [new("trait.missing")])]);
         Assert.Equal("unresolved", result.Status);
         Assert.Empty(result.Traits);
+    }
+
+    [Theory]
+    [InlineData("trait-unknown")]
+    [InlineData("trait-cycle")]
+    public void CatalogRejectsInvalidCanonicalTraitGraphs(string invalid)
+    {
+        var error = Assert.Throws<NativeCatalogLoadException>(() =>
+        {
+            using var fixture = new Fixture(invalid, traitFixture: true);
+        });
+        Assert.Equal("invalid_trait_reference", error.ReasonCode);
     }
 
     private sealed class Fixture : IDisposable
@@ -964,6 +971,22 @@ public sealed class NativeEquipmentQualificationsTests
                 """);
             if (traitFixture)
             {
+                var traitJson = """
+                    [
+                      {"id":"trait.shared","name":"Shared","kind":"trait","traitGrants":[{"traitId":"trait.advanced","requiredTrainingLevel":3}]},
+                      {"id":"trait.advanced","name":"Advanced","kind":"trait"},
+                      {"id":"trait.direct","name":"Direct","kind":"trait"},
+                      {"id":"trait.item","name":"Item","kind":"trait"},
+                      {"id":"trait.property","name":"Property","kind":"trait"}
+                    ]
+                    """;
+                if (invalid == "trait-unknown")
+                    traitJson = traitJson.Replace("trait.advanced", "trait.missing", StringComparison.Ordinal)
+                        .Replace("\"id\":\"trait.missing\"", "\"id\":\"trait.advanced\"", StringComparison.Ordinal);
+                if (invalid == "trait-cycle")
+                    traitJson = traitJson.Replace("\"traitId\":\"trait.advanced\"",
+                        "\"traitId\":\"trait.shared\"", StringComparison.Ordinal);
+                File.WriteAllText(Path.Combine(native, "traits.json"), traitJson);
                 var path = Path.Combine(native, "sources.json");
                 var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
                 var item = json["definitions"]!.AsArray().Single(n =>
