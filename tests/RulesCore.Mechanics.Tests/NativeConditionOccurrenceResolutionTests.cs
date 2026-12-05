@@ -374,7 +374,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
     }
 
     private sealed class ExecutionAuthority(bool receive = true, bool allowEvent = true,
-        bool allowBreak = true) : INativeCombatHealthExecutionAuthority
+        bool allowBreak = true, bool allowMapping = true, bool allowTargetReceive = true) : INativeCombatTargetExecutionAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
@@ -399,6 +399,14 @@ public sealed class NativeConditionOccurrenceResolutionTests
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => allowEvent;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
             NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => allowMapping;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatHealthExecutionState s, NativeCombatHealthExecutionRequest r,
+            NativeCombatHealthExecutionPlan p) => allowTargetReceive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
+            long revision, NativeCombatSpecializedDamageRequest r) => allowMapping;
     }
 
     [Theory]
@@ -538,5 +546,120 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Null(wrong.Envelope);
         Assert.Equal(0, h.CurrentHitPoints);
         Assert.Contains(O("unconscious", "hp"), s.Roots);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void MixedCombatantsReceiveOrdinaryDamageThroughTheSameHealthAndEventContract(string policy, bool reverse)
+    {
+        var c = Catalog();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "a", policy).State!;
+        var b = NativeCombatActivityResolution.Initialize("encounter", "b", policy).State!;
+        var h = new NativeHealthState("b-health", 5, 30, 20, null, false, false, []);
+        var m = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var s = State(c);
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var e = new NativeCombatEventState("encounter", 2,
+            [new(new("attack", "a", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.During,
+                ProvisionalEvidenceId: "hit")]);
+        var state = new NativeCombatHealthExecutionState(h, m, s, g, e, [a, b]);
+        // A huge/above-named Standard and a Medium Complex combatant use
+        // the same shared encounter without a classification-derived grant.
+        var standard = "combatant-model.standard";
+        var complex = "combatant-model.complex";
+        var context = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("a", reverse ? complex : standard, reverse ? "size.medium" : "size.index.6"),
+            new("b", reverse ? standard : complex, reverse ? "size.index.6" : "size.medium"),
+            new("b", "b", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth, h.OwnerId, h.Revision));
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "a", "b", "weapon",
+            c.RulesetId, c.Fingerprint, "melee", context.Actor.SizeId, context.TargetCombatant.SizeId,
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                50, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var damage = new NativeCombatHealthSettlementRequest(
+            new("encounter", "damage", "weapon", "b", h.OwnerId, h.Revision, c.RulesetId, c.Fingerprint,
+                NativeDamageOriginKind.Attack, 8, Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit),
+            m.ScopeId, m.Revision, []);
+        var request = new NativeCombatHealthExecutionRequest(
+            new("checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            m.ScopeId, m.Revision, s.Revision, g.Revision, Damage: damage);
+        NativeCombatTargetExecutionPlan Plan(NativeCombatTargetContext ctx, ExecutionAuthority? authority = null,
+            long rev = 4) => NativeCombatTargetExecution.PlanOrdinary(c, ctx, rev, state, request, authority ?? new());
+        var result = Plan(context);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(12, result.Ordinary!.Health!.CurrentHitPoints);
+        Assert.Equal("b", result.Ordinary.Envelope!.TargetId);
+        Assert.Equal(new NativeCombatExecutionRevision("target-mapping", "roster", 4, 4),
+            result.Ordinary.Envelope.Revisions.Single(x => x.Domain == "target-mapping"));
+        Assert.Equal(NativeCombatEventPhase.After, result.Ordinary.Events!.Stack[^1].Phase);
+        Assert.Null(result.Specialized);
+        Assert.Equal(20, h.CurrentHitPoints);
+        Assert.Equal("stale-revision", Plan(context, rev: 5).Status);
+        Assert.Equal("unauthorized", Plan(context, new ExecutionAuthority(allowMapping: false)).Status);
+        var denied = Plan(context, new ExecutionAuthority(allowTargetReceive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Ordinary);
+        Assert.Equal("invalid-input", Plan(context with { Target = context.Target with { TargetId = "component" } }).Status);
+        var alternative = context with { Target = context.Target with {
+            ReceiverKind = NativeCombatDamageReceiverKind.SourceSpecific, ProcedureId = "authored-vitality"
+        } };
+        var unavailable = Plan(alternative);
+        Assert.Equal("receiver-required", unavailable.Status);
+        Assert.Null(unavailable.Ordinary);
+        Assert.Null(unavailable.Specialized);
+        Assert.Equal(NativeCombatEventPhase.During, e.Stack[^1].Phase);
+    }
+
+    [Fact]
+    public void ComponentDamageHandoffPreservesExactTargetAndDoesNotAdvanceOrInventVitality()
+    {
+        var c = Catalog();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "a", NativeActionBudgetExperiment.Independent).State!;
+        var b = NativeCombatActivityResolution.Initialize("encounter", "b", NativeActionBudgetExperiment.Independent).State!;
+        var e = new NativeCombatEventState("encounter", 2,
+            [new(new("attack", "a", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.During,
+                ProvisionalEvidenceId: "hit")]);
+        var context = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("a", "combatant-model.standard", "size.medium"),
+            new("b", "combatant-model.complex", "size.medium"),
+            new("device", "b", NativeCombatTargetKind.Component, NativeCombatDamageReceiverKind.SourceSpecific,
+                "device-owner", 7, "authored-device-receiver"));
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "a", "device", "weapon",
+            c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var request = new NativeCombatSpecializedDamageRequest("damage", "weapon", "device",
+            new(c.RulesetId, c.Fingerprint, 20, 50, [3]),
+            new("checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed), attack);
+        NativeCombatTargetExecutionPlan Plan(NativeCombatSpecializedDamageRequest r,
+            NativeCombatTargetContext? ctx = null, long rev = 7, ExecutionAuthority? authority = null) =>
+            NativeCombatTargetExecution.PrepareSpecializedDamage(c, ctx ?? context, 4, a, b, e, rev, r, authority ?? new());
+        var result = Plan(request);
+        Assert.Equal("receiver-required", result.Status);
+        Assert.Null(result.Ordinary);
+        Assert.Equal(7, result.Specialized!.Mitigation.FinalDamage);
+        Assert.Null(result.Specialized.Mitigation.ProposedHitPoints);
+        Assert.Equal("device", result.Specialized.Context.Target.TargetId);
+        Assert.Equal("b", result.Specialized.Context.Target.CombatantId);
+        Assert.Equal("authored-device-receiver", result.Specialized.Context.Target.ProcedureId);
+        Assert.Equal(new NativeCombatExecutionRevision("specialized-receiver", "device-owner", 7, 7),
+            result.Specialized.ReadDependencies.Single(x => x.Domain == "specialized-receiver"));
+        Assert.All(result.Specialized.ReadDependencies, x => Assert.Equal(x.ExpectedRevision, x.CandidateRevision));
+        Assert.Equal("invalid-input", Plan(request with { Attack = attack with { DefenderId = "b" } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Damage = request.Damage with {
+            CurrentHitPoints = 4, MaximumHitPoints = 10 } }).Status);
+        Assert.Equal("rounding-unresolved", Plan(request with { Damage = request.Damage with { IncomingDamage = 3 } }).Status);
+        Assert.Equal("critical-resolution-required", Plan(request with { Attack = attack with { FirstDie = 20 } }).Status);
+        Assert.Equal("stale-revision", Plan(request, rev: 8).Status);
+        Assert.Null(Plan(request, authority: new ExecutionAuthority(allowMapping: false)).Specialized);
+        Assert.Equal("invalid-input", Plan(request, context with { Target = context.Target with {
+            ReceiverKind = NativeCombatDamageReceiverKind.OrdinaryHealth, ProcedureId = null } }).Status);
+        Assert.Equal("invalid-input", Plan(request, context with { Target = context.Target with { ProcedureId = null } }).Status);
+        Assert.Equal(NativeCombatEventPhase.During, e.Stack[^1].Phase);
+        Assert.Equal(2, e.Revision);
     }
 }

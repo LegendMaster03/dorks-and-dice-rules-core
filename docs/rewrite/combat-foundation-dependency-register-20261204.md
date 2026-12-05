@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Standalone check/Tumble revision `6aef0f6` passed all three workflows. Mixed-combatant receiving now binds explicitly verified participant classification and independent numerical Size, actual creature/component target, receiver identity/revision and shared encounter mapping. Ordinary HP delegates unchanged to composed health execution; specialized damage receives shared ordinary hit/mitigation evidence as a noncommitting explicit procedure handoff. No inferred legacy classification, new capability schema, component vitality/behavior/defeat rule or alternate engine. Exact-head CI required.
+
 - Standalone ability/skill check receiving reuses the timed opposed-check roll selection, independently verified ordinary modifiers and exact provisional check receipts. Optional Tumble evidence binds Dexterity-based native skill, exact occupant/read revision and current Reflex, retaining the existing passage check result without authorizing movement. Disarm/Sunder are attack rolls, not physical ability checks. No new training, skill or attempt cost policy. Exact-head CI required.
 
 - Timed movement/Reaction revision `3dcf279`: all three workflows passed (220 host, 2,782 mechanics, 825 Python, Docker). Timed physical contest receiving now composes both actual governing ability checks, independent roll-mode grants and verified selected faces into the existing contest arithmetic, one provisional checkpoint and exact effect-owner read/write set. Genuine tied Trip rolls retain unresolved consequence while consuming next-check effects. No new attempt payment, tie ruling or skill formula. Exact-head CI required.

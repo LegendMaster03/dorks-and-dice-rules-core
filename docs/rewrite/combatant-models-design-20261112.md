@@ -55,3 +55,7 @@ These decisions generalize mechanical ideas without incorporating Loot Tavern's 
 8. Only after design approval, implement validation, runtime resolution, conversion from source statblocks, consumer APIs and tests in defined slices.
 
 **Implementation policy:** Progressively update authoritative native JSON as decisions are approved. Keep unapproved decisions visibly unresolved. Do not infer that a record is runnable merely because it is stored under `native/`.
+
+## Shared runtime receiving increment — 2026-12-05
+
+The first shared runtime slice now binds verified participant identity, classification independent of Size, actual target identity (including explicitly authored components), exact receiver owner/revision and existing encounter mapping. Ordinary HP delegates to the same verified health/condition/magic/relationship/event composition for both classifications. Source-specific damage has a noncommitting handoff carrying exact target and shared mitigation/ordinary attack evidence; the actual authored receiver must settle the source-specific damage and all applicable behavior/defeat/other consequences before the original event commits. No statblock selector or capability serialization is decided, no individual creature migrated, no new scheduler, vitality store, universal component damage, phase or defeat behavior. Remaining schema and source-specific procedure decisions above remain unresolved. See combat-execution-owner-contract-20261205.md.
