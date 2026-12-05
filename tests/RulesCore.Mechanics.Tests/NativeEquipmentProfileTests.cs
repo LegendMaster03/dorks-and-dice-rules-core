@@ -4012,15 +4012,34 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.Events);
     }
 
-    private sealed class DisarmingStrikeAuthority(bool allow = true) : INativeDisarmingStrikeAuthority
+    private sealed class DisarmingStrikeAuthority(bool allow = true) : INativeDisarmingStrikeExecutionAuthority
     {
+        public bool Receive { get; set; } = true;
+        public bool ReceiveCondition { get; set; } = true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeDisarmingStrikeRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => allow;
+        public bool Authorizes(NativeGrappleState s, NativeGrappleEquipmentUse r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState s, NativeConditionOccurrenceSnapshot conditions,
+            NativeCombatActivityState a, NativeGrappleEquipmentLossRequest r) => allow;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => allow;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand r) => false;
+        public bool Authorizes(NativePhysicalContestRequest r) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => allow && ReceiveCondition;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeEquipmentQualificationProjection p,
+            NativeVerifiedEquipmentItem i, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            long mapping, long holding, NativeDisarmingStrikeExecutionRequest r, NativeDisarmingStrikeExecutionPlan candidate) =>
+            allow && Receive;
     }
 
-    [Fact]
-    public void DisarmingStrikeReusesCommittedAttackTotalAndDropsExactHeldOccurrenceWithoutAdditionalCost()
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void DisarmingStrikeReusesCommittedAttackTotalAndDropsExactHeldOccurrenceWithoutAdditionalCost(string policy)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -4032,7 +4051,7 @@ public sealed class NativeEquipmentProfileTests
             "equipment.weapon.flexible-test", 0, 10, 1,
             NaturalReachFeet: 5, DistanceFeet: 5);
         var pay = new TechniqueCommitmentAuthority();
-        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
             "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
@@ -4102,6 +4121,62 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("invalid-input", Plan(request with { PossessionEventId = "damage" }).Status);
         Assert.Equal("mastery-operation-replayed", Plan(request with { Context = ctx with { CommittedUses = [result.Use] } }).Status);
         Assert.Equal("mastery-rider-suppressed", Plan(request with { Context = ctx with { ConstituentAttack = true } }).Status);
+
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                h.OwnerId, settled.Health.Revision));
+        var weapon = new NativeGrappleWeaponBinding("held-item", 7, "melee", "trait.equipment.wrap", ["left"]);
+        var grapples = new NativeGrappleState("encounter", 4, [
+            new("hold", "target", "other", null, Weapon: weapon),
+            new("independent", "third", "other", "right")]);
+        var roots = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 2, [
+            new("other", "condition.grappled", "hold"),
+            new("other", "condition.grappled", "independent")]);
+        var loss = new NativeGrappleEquipmentLossRequest("encounter", "drop", trait, 4, 2,
+            new("held-item", 7, "target", ["left"]), new("held-item", 8, null, []), "break", "condition");
+        var execution = new NativeDisarmingStrikeExecutionRequest(request, mapping, target.Revision, 4, 2, loss);
+        NativeDisarmingStrikeExecutionPlan Execute(NativeDisarmingStrikeExecutionRequest r, long revision = 7) =>
+            engine.PlanDisarmingStrikeExecution(actor, target, e, trained, item, grapples, roots, 4, revision, r, authority);
+        var received = Execute(execution);
+        Assert.Equal("ready-for-owner-commit", received.Status);
+        Assert.Equal("drop", received.Rider!.Possession!.EventId);
+        Assert.Equal("independent", Assert.Single(received.Loss!.Grapples!.Holds).Id);
+        Assert.Equal(new NativeConditionOccurrence("other", "condition.grappled", "independent"),
+            Assert.Single(received.Loss.Conditions!.Snapshot!.Roots));
+        Assert.Contains(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+            received.Envelope!.Revisions);
+        Assert.Contains(new NativeCombatExecutionRevision("holding", "held-item", 7, 8), received.Envelope.Revisions);
+        Assert.DoesNotContain("attack", received.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("damage", received.Envelope.NewReceiptIds);
+        Assert.Contains("break", received.Envelope.NewReceiptIds);
+        Assert.Contains("condition", received.Envelope.NewReceiptIds);
+        var unsuccessful = Execute(execution with { Rider = failed, Loss = null });
+        Assert.Equal("ready-for-owner-commit", unsuccessful.Status);
+        Assert.False(unsuccessful.Rider!.Contest!.Succeeded);
+        Assert.Null(unsuccessful.Loss);
+        Assert.Contains(new NativeCombatExecutionRevision("holding", "held-item", 7, 7), unsuccessful.Envelope!.Revisions);
+        Assert.Equal("invalid-input", Execute(execution with { Loss = null }).Status);
+        Assert.Equal("invalid-input", Execute(execution with { Loss = loss with { BreakEventId = null } }).Status);
+        Assert.Equal("invalid-input", Execute(execution with { Loss = loss with { After = loss.After with { HoldingId = "wrong" } } }).Status);
+        Assert.Equal("duplicate-event", Execute(execution with { Loss = loss with { ConditionEventId = "damage" } }).Status);
+        Assert.Equal("stale-revision", Execute(execution, 8).Status);
+        Assert.Equal("stale-revision", Execute(execution with { ExpectedConditionRevision = 1 }).Status);
+        authority.ReceiveCondition = false;
+        var conditionDenied = Execute(execution);
+        Assert.Equal("unauthorized", conditionDenied.Status);
+        Assert.Null(conditionDenied.Rider);
+        Assert.Null(conditionDenied.Loss);
+        authority.ReceiveCondition = true;
+        authority.Receive = false;
+        var refused = Execute(execution);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Envelope);
+        Assert.Null(refused.Rider);
+        Assert.Null(refused.Loss);
+        Assert.Equal(2, grapples.Holds.Count);
+        Assert.Equal(2, roots.Roots.Count);
         var denied = engine.PlanDisarmingStrike(actor, e, trained, item, request, new DisarmingStrikeAuthority(false));
         Assert.Equal("unauthorized", denied.Status);
         Assert.Null(denied.Use);
