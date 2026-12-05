@@ -1,6 +1,6 @@
 # Weapon handling design
 
-Status: owner-approved handling direction and Strength thresholds, December 4, 2026. Individual group policies, precise size limits, item baseline assignments and runtime implementation remain pending.
+Status: owner-approved Bulk-based handling, independent Weight, signed storage, and Strength thresholds, December 4, 2026. Individual group policies, Bulk assignments and runtime implementation remain pending.
 
 ## Design goals
 
@@ -8,16 +8,27 @@ Keep the tabletop calculation short, discrete and reproducible without software.
 
 ## Approved handling model
 
-Each weapon has a baseline Light, Normal or Heavy handling category for its intended wielder size. Adjust for the relative size of the weapon and the wielder by one category per size difference. An item intended for a larger wielder becomes harder to handle; one intended for a smaller wielder becomes easier to handle.
+Creature size and equipment Bulk share a signed numerical scale centered on Medium (0). Creature size indices are Fine -4, Diminutive -3, Tiny -2, Small -1, Medium 0, Large 1, Huge 2, Gargantuan 3, and Colossal 4. Equipment Bulk is an independently authored abstract measure of handling difficulty, incorporating size, weight, construction and balance. It is not a physical weight, creature footprint, or intended wielder size.
 
-Apply a Strength adjustment:
-- Strength 7 or lower: one category heavier.
-- Strength 8–17: unchanged.
-- Strength 18 or higher: one category lighter.
+Bulk and creature size index use signed 8-bit integers (C# sbyte). Strength handling adjustment also fits sbyte; use promoted int arithmetic for intermediate differences to avoid overflow. Use a byte-backed enum for the derived handling category.
 
-The resolved handling category, rather than an independently assigned universal Two-Handed property, determines operating requirements through weapon group rules. Inherent mechanism limitations are represented by group rules, with specific weapon overrides where justified. Multiple conflicting inherited rules must be resolved explicitly; no arbitrary parent ordering.
+Effective handling capacity = creature size index + Strength adjustment.
+- Strength 7 or lower: -1 capacity.
+- Strength 8–17: 0 capacity adjustment.
+- Strength 18 or higher: +1 capacity.
 
-Light is the lowest ordinary handling category; beyond Heavy is ordinarily unusable. Resolve handling when equipment, wielder size or Strength changes, not during every attack. Do not introduce continuous mass/Strength ratios or exact dimension calculations as part of ordinary handling. Actual weight remains relevant to inventory and crafting. Exceptional material adjustments remain a candidate, not an approved numeric rule.
+Relative Bulk = equipment Bulk - effective handling capacity.
+
+| Relative Bulk | Handling |
+| --- | --- |
+| -1 or lower | Light |
+| 0 | Normal |
+| 1 | Heavy |
+| 2 or higher | Excessive (ordinarily unusable) |
+
+The resolved handling category determines operating requirements through weapon group rules, rather than a universal separately assigned Two-Handed property. Inherent mechanism limitations are represented by group rules, with specific weapon overrides where justified. Multiple conflicting inherited rules must be resolved explicitly; no arbitrary parent ordering.
+
+Resolve handling when equipment, creature size or Strength changes, not during each attack. Bulk and Weight are independent equipment statistics. Weight remains measured in pounds for inventory, carrying capacity, encumbrance and physical load. Materials, construction and modifications may alter either or both where authored. Neither statistic automatically determines the other. There is no quadratic or exponential conversion from physical weight to Bulk, no universal weight-based handling table, and no additional intended-wielder-size adjustment to the already authored Bulk. Physical clearance and actual dimensions are distinct concerns. The signed category index is not a statement that physical spatial size grows linearly.
 
 ## Illustrative group rules
 
@@ -36,10 +47,9 @@ Light crossbow operation refers to the relative handling category, not solely th
 
 ## Open decisions
 
-- Maximum allowable relative size difference, independently of the Strength adjustment.
-- Boundary ordering for combined adjustments beyond the ordinary handling range, including whether high Strength can compensate for an otherwise oversized weapon.
-- Complete group-specific operation policies, exceptions, loading requirements, and each type's baseline handling.
-- Handling adjustments from exceptional material/construction and unusual anatomy.
+- Whether exceptional physical geometry requires an independent usability restriction beyond the resolved Bulk and group rules.
+- Complete group-specific operation policies, exceptions, loading requirements, and each type's authored Bulk.
+- Specific Bulk and Weight changes from exceptional material/construction, and unusual anatomy.
 - Exact ordinary weapon property definitions, attack and damage statistics, mastery effects and unlock ranks.
 
 The existing verified handling fact adapter and trait inheritance contract will consume these resolved characteristics. Do not infer handling eligibility from a source-edition label or grant traits from a claimed client fact. No runtime mechanics or content statistics are changed by this approval record.
