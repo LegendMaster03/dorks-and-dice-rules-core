@@ -10,7 +10,8 @@ internal enum NativeEquipmentAmmunitionOperation : byte { Fire, Reload, SpeedLoa
 
 internal sealed record NativeEquipmentLoadedState(
     string HoldingId, long HoldingRevision, NativeCraftingReference WeaponDefinition,
-    NativeCraftingReference? LoadedDefinition, int LoadedQuantity);
+    NativeCraftingReference? LoadedDefinition, int LoadedQuantity,
+    bool StandardInterchangeableUnitsVerified = false);
 
 internal sealed record NativeEquipmentAmmunitionSupply(
     string HoldingId, long Revision, NativeCraftingReference Definition,
@@ -33,7 +34,8 @@ internal sealed record NativeEquipmentAmmunitionCandidate(
     long SupplyConsumed = 0, int ProjectilesExpended = 0,
     string? ReloadCost = null, bool RequiresAttackCommitment = false,
     string? ConsumedTraitId = null,
-    NativeEquipmentMasteryUse? MasteryUse = null, bool SteadyLoaderApplied = false);
+    NativeEquipmentMasteryUse? MasteryUse = null, bool SteadyLoaderApplied = false,
+    string? AttackEventId = null, string? ProfileId = null);
 
 public sealed partial class NativeEquipmentQualifications
 {
@@ -61,6 +63,9 @@ public sealed partial class NativeEquipmentQualifications
             loaded.WeaponDefinition != item.Definition || loaded.LoadedQuantity < 0 ||
             (loaded.LoadedQuantity == 0) != (loaded.LoadedDefinition is null))
             return Fail("invalid-ammunition-context");
+
+        if (operation != NativeEquipmentAmmunitionOperation.Reload && !ValidId(context.AttackEventId))
+            return Fail("ammunition-attack-evidence-required");
 
         // Reload does not require a target or a chosen attack outcome. It
         // still needs an actual usable projectile configuration.
@@ -91,7 +96,8 @@ public sealed partial class NativeEquipmentQualifications
         int quantity = integrated ? 0 : Number(reload, "quantity") ?? -1;
         if ((!integrated && (capacity < perAttack || quantity < 1 || quantity > capacity)) ||
             loaded.LoadedQuantity > capacity ||
-            (loaded.LoadedDefinition is { } reference && !Compatible(reference)))
+            (loaded.LoadedDefinition is { } reference &&
+                (!Compatible(reference) || !loaded.StandardInterchangeableUnitsVerified)))
             return Fail("invalid-loaded-ammunition");
 
         int transfer = 0, spent = 0;
@@ -145,11 +151,9 @@ public sealed partial class NativeEquipmentQualifications
                 // discounted cost. No chaining or refresh by weapon swap.
                 if (baseline != "object-interaction" || !Available(speedLoader))
                     return Fail("speed-loader-inapplicable");
-                if (!ValidId(context.AttackEventId))
-                    return Fail("mastery-attack-evidence-required");
                 masteryUse = new(context.OperationId, context.ActorId, context.TurnRefreshId,
                     speedLoader, context.AttackEventId!, item.HoldingId, item.Revision,
-                    context.AttackEventId, OncePerRefresh: true);
+                    context.AttackEventId, OncePerRefresh: true, ProfileId: profile.ProfileId);
                 var usage = NativeEquipmentMasteryUsage.Check(masteryUse, context.CommittedMasteryUses);
                 if (usage != "available") return Fail(usage);
                 if (request.HandsUsed < preparationHands)
@@ -179,12 +183,14 @@ public sealed partial class NativeEquipmentQualifications
         var after = loaded with
         {
             LoadedQuantity = nextLoaded,
-            LoadedDefinition = nextLoaded > 0 ? expectedAmmo : null
+            LoadedDefinition = nextLoaded > 0 ? expectedAmmo : null,
+            StandardInterchangeableUnitsVerified = nextLoaded > 0
         };
         // Before and after share the expected revision: the state owner
         // assigns the next revision only on successful atomic commitment.
         return new("staged", context.OperationId, context.ActorId, context.TurnRefreshId,
             loaded, after, transfer > 0 ? context.Supply : null, transfer, spent,
-            cost, attack, consumedTrait, masteryUse, useSteadyLoader);
+            cost, attack, consumedTrait, masteryUse, useSteadyLoader,
+            attack ? context.AttackEventId : null, profile.ProfileId);
     }
 }

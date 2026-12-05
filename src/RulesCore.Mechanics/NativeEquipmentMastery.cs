@@ -63,7 +63,8 @@ public sealed partial class NativeEquipmentQualifications
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(request);
         NativeEquipmentMasteryCandidate Fail(string status) => new(status);
-        if (!context.SourceEventAndEligibilityVerified || !ValidId(context.ActorId) ||
+        if (!context.SourceEventAndEligibilityVerified || request.DistanceFeet is < 0 ||
+            !ValidId(context.ActorId) ||
             !ValidId(context.TurnRefreshId) || !ValidId(context.EventId) ||
             context.OperationId == Guid.Empty || !Enum.IsDefined(context.Phase) ||
             !ValidId(traitId) || !catalog.TryGetById(traitId, out var trait) ||
@@ -77,7 +78,24 @@ public sealed partial class NativeEquipmentQualifications
             NativeEquipmentMasteryPhase.BeforeFocusedAttack or NativeEquipmentMasteryPhase.BeforeManeuverEligibility
             ? request with { DistanceFeet = null } : request;
         var resolved = ResolveVerifiedItemAttackProfile(projection, item, sourceRequest);
-        if (resolved.Status != "resolved" || resolved.Profile is not { } profile)
+        if (resolved.Profile is not { } profile)
+            return Fail(resolved.Status);
+        // A non-damaging control attack may be the subject of Focused
+        // Strike preparation. This does not resolve or authorize Entangle.
+        bool controlPreparation = traitId == "trait.equipment.focused-strike" &&
+            context.Phase == NativeEquipmentMasteryPhase.BeforeFocusedAttack &&
+            resolved.Status == "control-effect-integration-pending" && profile.EffectTraitId is not null;
+        // Reuse an already committed, exact attack-scoped reach extension.
+        // The standard profile remains unextended; later effects must not
+        // reject an otherwise verified attack merely for using Long Tether.
+        bool extendedReach = resolved.Status == "out-of-range" && profile.Delivery == "melee" &&
+            profile.ReachFeet is decimal reach && request.DistanceFeet is decimal distance &&
+            distance > reach && distance - reach <= 5 &&
+            context.CommittedUses?.Any(x => x.TraitId == "trait.equipment.long-tether" &&
+                x.ActorId == context.ActorId && x.OriginatingAttackId == context.OriginatingAttackId &&
+                x.OriginatingAttackId is not null && x.HoldingId == item.HoldingId &&
+                x.HoldingRevision == item.Revision && x.ProfileId == profile.ProfileId) == true;
+        if (resolved.Status != "resolved" && !controlPreparation && !extendedReach)
             return Fail(resolved.Status);
         if (profile.Training?.Traits.Traits.Any(t =>
             t.TraitId == traitId && t.Status == "available") != true)
@@ -98,7 +116,7 @@ public sealed partial class NativeEquipmentQualifications
 
         var use = new NativeEquipmentMasteryUse(context.OperationId, context.ActorId,
             context.TurnRefreshId, traitId, context.EventId, item.HoldingId, item.Revision,
-            context.OriginatingAttackId, rider, once);
+            context.OriginatingAttackId, rider, once, ProfileId: profile.ProfileId);
         var usage = NativeEquipmentMasteryUsage.Check(use, context.CommittedUses);
         if (usage != "available") return Fail(usage);
 
@@ -150,7 +168,9 @@ public sealed partial class NativeEquipmentQualifications
                 return Stage(NativeEquipmentMasteryEffect.CriticalThreshold, context.TargetId,
                     Math.Min(19, context.ExistingCriticalThreshold.Value));
             case "long-tether" when (context.Phase is NativeEquipmentMasteryPhase.BeforeAttackEligibility or
-                NativeEquipmentMasteryPhase.BeforeManeuverEligibility) && melee:
+                NativeEquipmentMasteryPhase.BeforeManeuverEligibility) && melee &&
+                (request.DistanceFeet is null || (profile.ReachFeet is decimal baseReach &&
+                    request.DistanceFeet.Value - baseReach <= 5)):
                 return Stage(NativeEquipmentMasteryEffect.ReachExtension, context.TargetId, 5);
             case "focused-strike" when context.Phase == NativeEquipmentMasteryPhase.BeforeFocusedAttack:
                 return Stage(NativeEquipmentMasteryEffect.FocusedAttackAdvantage, context.ActorId,

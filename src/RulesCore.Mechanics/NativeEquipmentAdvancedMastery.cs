@@ -28,7 +28,8 @@ internal sealed record NativeEquipmentTechniqueContext(
 internal sealed record NativeEquipmentTechniqueCandidate(
     string Status, NativeEquipmentMasteryUse? Use = null,
     string? RequiredActivity = null, bool RequiresBonusAction = false,
-    IReadOnlyList<NativeEquipmentTechniqueStep>? Steps = null);
+    IReadOnlyList<NativeEquipmentTechniqueStep>? Steps = null,
+    NativeStandardEquipmentAttackRequest? Source = null);
 
 internal enum NativeEquipmentTechniqueOutcomeEffect : byte
 {
@@ -165,13 +166,17 @@ public sealed partial class NativeEquipmentQualifications
         // Heavy Cleave additionally share the optional rider limit.
         var use = new NativeEquipmentMasteryUse(context.OperationId, context.ActorId,
             context.TurnRefreshId, traitId, context.EventId, item.HoldingId, item.Revision,
-            context.OriginatingAttackId, rider, OncePerRefresh: true);
+            context.OriginatingAttackId, rider, OncePerRefresh: true, ProfileId: profileId);
         var usage = NativeEquipmentMasteryUsage.Check(use, context.CommittedUses);
         if (usage != "available") return Fail(usage);
         var steps = context.Targets.Select((t, i) => new NativeEquipmentTechniqueStep(
             t.TargetId, kind, profileId, i > omitAfter, displacement,
             sharedProjectile && i > 0, cap)).ToArray();
-        return new("staged", use, activity, bonus, steps);
+        // Preserve the exact declared grip, selected profile, ability and
+        // damage choice rather than reselecting defaults at each child.
+        var declaredSource = source with { ProfileId = profileId, Ability = profile.GoverningAbility,
+            DamageType = profile.DamageType, DistanceFeet = null };
+        return new("staged", use, activity, bonus, steps, declaredSource);
     }
 
     // For techniques that modify a constituent outcome, bind the previously
@@ -190,9 +195,13 @@ public sealed partial class NativeEquipmentQualifications
             !ValidId(context.TargetId) || context.OperationId == Guid.Empty ||
             plan.Status != "staged" || plan.Use is not { } activation ||
             activation.ActorId != context.ActorId || activation.TurnRefreshId != context.TurnRefreshId ||
-            context.CommittedUses?.Contains(activation) != true || plan.Steps is not { } steps ||
+            !activation.OncePerRefresh || activation.ParentActivationOperationId is not null ||
+            plan.Source is not { } source || source.ProfileId != activation.ProfileId ||
+            !ValidId(source.ProfileId) || context.CommittedUses?.Contains(activation) != true ||
+            plan.Steps is not { } steps ||
             context.StepIndex < 0 || context.StepIndex >= steps.Count ||
             steps[context.StepIndex].Kind != NativeEquipmentTechniqueStepKind.Attack ||
+            steps[context.StepIndex].ProfileId != source.ProfileId ||
             steps[context.StepIndex].TargetId != context.TargetId)
             return Fail("unverified-technique-outcome");
         var effect = activation.TraitId switch
@@ -212,14 +221,10 @@ public sealed partial class NativeEquipmentQualifications
         if (effect is null) return Fail("mastery-technique-outcome-inapplicable");
         var use = new NativeEquipmentMasteryUse(context.OperationId, context.ActorId,
             context.TurnRefreshId, activation.TraitId, context.EventId, activation.HoldingId,
-            activation.HoldingRevision, context.AttackEventId);
+            activation.HoldingRevision, context.AttackEventId, ProfileId: source.ProfileId,
+            ParentActivationOperationId: activation.OperationId, ConstituentStepIndex: context.StepIndex);
         var usage = NativeEquipmentMasteryUsage.Check(use, context.CommittedUses);
         if (usage != "available") return Fail(usage);
-        // One verified follow-up for this exact constituent attack even if
-        // the caller changes operation or effect event identifiers.
-        if (context.CommittedUses!.Any(x => x.ActorId == use.ActorId &&
-            x.TraitId == use.TraitId && x.OriginatingAttackId == context.AttackEventId))
-            return Fail("mastery-technique-outcome-already-used");
         return new("staged", use, effect, context.TargetId,
             effect is NativeEquipmentTechniqueOutcomeEffect.PushContest or
                 NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest ? 5 : null,
