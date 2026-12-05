@@ -283,13 +283,30 @@ public sealed class NativeMountedResolutionTests
         var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "mapping", 4,
             new("rider", "combatant-model.standard", "size.medium"), new("mount", "combatant-model.complex", "size.huge"),
             new("mount", "mount", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth, "mount", 0));
+        var events = new NativeCombatEventState("encounter", 0, []);
         NativeMountedExecutionPlan Execute(NativeMountedCommand command)
         {
-            var e = Event(command);
-            var r = new NativeMountedExecutionRequest(new(command, Complete(command), []), [mapping], 0, 0,
-                new("position-owner", s.Revision, [new("rider", "relation", "path", true,
+            var prefix = command.EventId;
+            var opened = NativeCombatEventResolution.Plan(events,
+                new(prefix + "-open", events.Revision, "encounter", NativeCombatEventOperation.Open, prefix,
+                    Opening: new(prefix, command.ActorId, command.SourceId, NativeCombatEventKind.Activity, prefix + "-opening")),
+                authority);
+            Assert.Equal("resolved", opened.Status);
+            events = opened.State!;
+            var checkpoint = new NativeCombatEventCommand(prefix + "-complete", events.Revision, "encounter",
+                NativeCombatEventOperation.Resolve, prefix, EvidenceId: prefix + "-settled",
+                Outcome: NativeCombatEventOutcome.Completed);
+            var r = new NativeMountedExecutionRequest(new(command, checkpoint, []), [mapping], 0, 0,
+                new("position-owner", s.Revision, [new("rider", "relation", prefix + "-path", true,
                     NativeCombatMovementCause.OwnMovementOrAction)], []));
-            return NativeMountedExecution.Plan(catalog, s, a, e, g, conditions, [a, b], 4, r, authority);
+            var result = NativeMountedExecution.Plan(catalog, s, a, events, g, conditions, [a, b], 4, r, authority);
+            Assert.Equal("ready-for-owner-commit", result.Status);
+            events = result.Mounted!.Events!;
+            var closed = NativeCombatEventResolution.Plan(events,
+                new(prefix + "-close", events.Revision, "encounter", NativeCombatEventOperation.Close, prefix), authority);
+            Assert.Equal("resolved", closed.Status);
+            events = closed.State!;
+            return result;
         }
         var mount = Execute(Mount(s, a, NativeMountType.Unwilling) with { BodyLocationId = "back" });
         Assert.Equal("ready-for-owner-commit", mount.Status);

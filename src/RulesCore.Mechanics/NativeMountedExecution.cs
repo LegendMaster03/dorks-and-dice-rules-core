@@ -83,12 +83,13 @@ internal static class NativeMountedExecution
                 m.MountSizeId != mapping.TargetCombatant.SizeId))
                 return Fail("invalid-input", "Actual mapped rider and mount sizes required.");
         }
-        if (saves.Any(x => x is null || !activities.Contains(x.RiderActivity)))
+        if (saves.Count > 10000 || saves.Any(x => x is null || x.Save is null || x.Brace is null ||
+            x.RiderActivity is null || !activities.Contains(x.RiderActivity)))
             return Fail("invalid-input", "Each save must bind the current actual rider activity.");
         if (events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != command.EventId ||
             frame.Opening.ActorId != actor.ActorId || frame.Opening.SourceId != command.SourceId ||
-            frame.Opening.Kind != NativeCombatEventKind.Activity || frame.Phase == NativeCombatEventPhase.After)
-            return Fail("invalid-timing", "Exact unresolved mounted activity required.");
+            frame.Opening.Kind != NativeCombatEventKind.Activity || frame.Phase != NativeCombatEventPhase.Before)
+            return Fail("invalid-timing", "Exact unresolved mounted activity before its combined settlement required.");
         if (frame.NeedsReevaluation) return Fail("reevaluation-required", "Reevaluate interrupted mounted activity first.");
         var refs = new HashSet<string>(StringComparer.Ordinal) { frame.Opening.EvidenceId };
         refs.UnionWith(mounted.Relationships.Select(x => x.Id));
