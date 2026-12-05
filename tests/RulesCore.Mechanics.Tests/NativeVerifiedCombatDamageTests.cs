@@ -241,4 +241,114 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Equal("invalid-input", NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
             f.Request() with { DefensiveDamageGrant = grant }, new Authority()).Status);
     }
+
+    private sealed class SettlementAuthority(bool allowSettlement = true, bool allowMagic = true,
+        bool allowZero = true) : INativeCombatHealthSettlementAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand c) =>
+            c.Operation != NativeHealthOperation.RecordDamageAtZero || allowZero;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicConcentrationDamageEvidence e) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => allowMagic;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan d) => allowSettlement;
+    }
+
+    private static NativeMagicLifecycleSnapshot Magic(Fixture f, bool concentrating = false) =>
+        new(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic-scope", 2, 1,
+            concentrating ? [new("effect", "spell.fixture", "source", "grant", "create", "target", ["recipient"],
+                2, 2, NativeMagicEffectPhase.Active, 0, 10,
+                [new("commitment", NativeMagicMaintenanceKind.Concentration, "target", "fixture-maintenance")],
+                null, null, [])] : [], [], []);
+
+    private static NativeCombatHealthSettlementRequest Settlement(Fixture f, int damage) =>
+        new(f.Request(damage), "magic-scope", 2, []);
+
+    [Fact]
+    public void SettlementStagesDamageAtZeroAndUnstableFailureTogether()
+    {
+        using var f = new Fixture();
+        var health = Health(0, 2) with { StableAtZero = true };
+        var magic = Magic(f);
+        var command = Settlement(f, 5) with
+            { AtZero = new("zero-event", NativeHealthResolution.OrdinaryDeathSavePolicy, false) };
+        var result = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic, command, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(0, result.Health!.CurrentHitPoints);
+        Assert.Null(result.Health.TemporaryHitPoints);
+        Assert.Equal(1, result.Health.DeathSaveFailures);
+        Assert.False(result.Health.StableAtZero);
+        Assert.Equal(health.Revision + 2, result.Health.Revision);
+        Assert.Null(result.Condition);
+        Assert.True(health.StableAtZero);
+        Assert.Equal("adjudication-required", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { AtZero = null }, new SettlementAuthority()).Status);
+        Assert.Equal("adjudication-required", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Damage = command.Damage with { IncomingDamage = 1 } }, new SettlementAuthority()).Status);
+        var denied = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic, command,
+            new SettlementAuthority(allowZero: false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Health);
+        Assert.Null(denied.Magic);
+        Assert.Null(denied.Damage);
+    }
+
+    [Fact]
+    public void ReachingZeroStagesExactConditionWithoutInventingDeathOrExtraFailure()
+    {
+        using var f = new Fixture();
+        var health = Health(5, 0);
+        var magic = Magic(f);
+        var command = Settlement(f, 8) with { OrdinaryZeroPolicyId = NativeHealthResolution.OrdinaryDeathSavePolicy,
+            ZeroConditionOccurrenceId = "zero-unconscious" };
+        var result = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic, command, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(0, result.Health!.CurrentHitPoints);
+        Assert.False(result.Health.Dead);
+        Assert.Equal(0, result.Health.DeathSaveFailures);
+        Assert.Null(result.ZeroConsequence);
+        Assert.Equal(new NativeHealthConditionChange("target", "condition.unconscious", "zero-unconscious", true), result.Condition);
+        Assert.Equal("adjudication-required", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Damage = command.Damage with { IncomingDamage = 100 } }, new SettlementAuthority()).Status);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DamageAndExactConcentrationSaveSettleThroughExistingMagicOwner(bool success)
+    {
+        using var f = new Fixture();
+        var health = Health(25, 7);
+        var magic = Magic(f, true);
+        var policy = new NativeMagicConcentrationDamagePolicy("fixture-rule", "constitution", "fixture-mitigated", 2, 10, null);
+        var evidence = new NativeMagicConcentrationDamageEvidence("concentration", "save-evidence", "effect", "commitment",
+            "target", "damage-event", 10, policy, "save", "constitution", 10, success);
+        var command = Settlement(f, 30) with
+        {
+            Damage = f.Request(30) with { DamageModificationPercent = 50, ApplicableDamageReduction = [5] },
+            Concentration = [new(NativeCombatDamageBasis.MitigatedDamage, evidence)]
+        };
+        var result = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic, command, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(22, result.Health!.CurrentHitPoints);
+        Assert.Equal(success ? NativeMagicEffectPhase.Active : NativeMagicEffectPhase.Terminated,
+            Assert.Single(result.Magic!.Occurrences).Phase);
+        Assert.Equal("concentration", Assert.Single(result.Magic.Receipts).EventId);
+        Assert.Equal(NativeMagicEffectPhase.Active, Assert.Single(magic.Occurrences).Phase);
+        var rejected = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic, command,
+            new SettlementAuthority(allowMagic: false));
+        Assert.Equal("unauthorized", rejected.Status);
+        Assert.Null(rejected.Health);
+        Assert.Null(rejected.Magic);
+        Assert.Null(rejected.Damage);
+        Assert.Equal("invalid-input", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Concentration = [new(NativeCombatDamageBasis.OrdinaryHpLost, evidence)] },
+            new SettlementAuthority()).Status);
+        Assert.Equal("invalid-input", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Concentration = [new(NativeCombatDamageBasis.MitigatedDamage, evidence with { DamageEventId = "other" })] },
+            new SettlementAuthority()).Status);
+        Assert.Equal("stale-revision", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { ExpectedMagicRevision = 1 }, new SettlementAuthority()).Status);
+    }
 }
