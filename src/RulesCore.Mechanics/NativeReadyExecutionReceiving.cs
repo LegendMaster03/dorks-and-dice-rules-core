@@ -35,6 +35,21 @@ internal interface INativeReadyExecutionAuthority : INativeReadyAuthority,
         long effectRevision, NativeReadyExecutionRequest request, NativeReadyExecutionPlan candidate);
 }
 
+internal sealed record NativeReadyPreparationExecutionRequest(string RulesetId, string Fingerprint,
+    NativeReadyCommand Prepare, NativeCombatEventCommand Checkpoint);
+
+internal interface INativeReadyPreparationExecutionAuthority : INativeReadyAuthority, INativeCombatEventAuthority
+{
+    // Verify the actual selected payload/trigger/next-start deadline, current
+    // prerequisites, source, ordinary or granted Action entitlement, exact
+    // unpaid preparation event and non-replay. No held spell cast or payment
+    // is inferred from this ordinary non-spell preparation.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeReadyState ready, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeReadyPreparationExecutionRequest request);
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeReadyState ready, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeReadyPreparationExecutionRequest request, NativeReadyExecutionPlan candidate);
+}
+
 internal static class NativeReadyExecutionReceiving
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
@@ -160,5 +175,76 @@ internal static class NativeReadyExecutionReceiving
             advanced.State, nextMagic, activation, effects);
         return authority.CanReceiveAtomically(catalog, current, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Ready, Reaction, effects, nested event and payload must receive atomically.");
+    }
+
+    // Ordinary non-spell preparation settles the existing Ready and Action
+    // planner at the actual preparation event. Spell establishment must
+    // compose the existing casting and magic owners rather than be inferred.
+    internal static NativeReadyExecutionPlan PlanPreparation(NativeCatalogSnapshot catalog,
+        NativeReadyState ready, NativeCombatActivityState actor, NativeCombatEventState events,
+        NativeReadyPreparationExecutionRequest request, INativeReadyPreparationExecutionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(ready);
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (!NativeCombatActivityResolution.Valid(actor) ||
+            ready.EncounterId != actor.EncounterId || ready.ActorId != actor.ActorId ||
+            events.EncounterId != actor.EncounterId ||
+            r.Prepare is not { Operation: NativeReadyOperation.Prepare, Preparation: { } preparation } prepare ||
+            !NativeReadyResolution.ValidPreparation(preparation, actor.ActorId) ||
+            preparation.Id != prepare.EventId ||
+            r.Checkpoint is not { Operation: NativeCombatEventOperation.Resolve,
+                Outcome: NativeCombatEventOutcome.Completed } cp ||
+            cp.EncounterId != actor.EncounterId || cp.ActivityId != prepare.EventId ||
+            new[] { prepare.EventId, preparation.ActivityId, cp.CommandId, cp.EvidenceId }.Any(id => !Id(id)) ||
+            new[] { prepare.EventId, preparation.ActivityId, cp.CommandId, cp.EvidenceId }
+                .Distinct(StringComparer.Ordinal).Count() != 4 ||
+            prepare.GrantedActionId is { } grant &&
+                new[] { prepare.EventId, preparation.ActivityId, cp.CommandId, cp.EvidenceId }.Contains(grant, StringComparer.Ordinal))
+            return Fail("invalid-input", "Exact preparation, selected payload and distinct completion checkpoint required.");
+        if (prepare.ExpectedRevision != ready.Revision || prepare.ExpectedActivityRevision != actor.Revision ||
+            cp.ExpectedRevision != events.Revision)
+            return Fail("stale-revision", "Ready, activity or event changed.");
+        if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
+            opening.ActivityId != prepare.EventId || opening.ActorId != actor.ActorId ||
+            opening.SourceId != preparation.SourceId || opening.Kind != NativeCombatEventKind.Activity ||
+            frame.Phase == NativeCombatEventPhase.After)
+            return Fail("invalid-timing", "Exact current unresolved preparation event required.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate the interrupted preparation first.");
+        var receipts = new[] { prepare.EventId, cp.CommandId, cp.EvidenceId! };
+        if (receipts.Any(id => id == opening.EvidenceId || id == frame.ProvisionalEvidenceId ||
+            id == frame.ReevaluationEvidenceId))
+            return Fail("duplicate-event", "Preparation receipts must not alias prior event evidence.");
+        if (preparation.Kind == NativeReadyActivityKind.Spell)
+            return Fail("receiver-required", "Held spell preparation requires actual casting and pending magical payload receiving.");
+        if (!authority.Authorizes(catalog, ready, actor, events, r))
+            return Fail("unauthorized", "Actual preparation eligibility and commitment not verified.");
+        var staged = NativeReadyResolution.Plan(ready, actor, prepare, authority);
+        if (staged.Status != "resolved" || staged.State is not { } nextReady ||
+            staged.ActivityState is not { } nextActor)
+            return Fail(staged.Status, staged.Reason ?? "Ready preparation rejected.");
+        if (staged.MagicHandoff is not null || staged.Execution is not null || nextReady.Preparation != preparation)
+            return Fail("invalid-input", "Ordinary preparation must not activate its payload.");
+        var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
+        if (advanced.Status != "resolved" || advanced.State is not { } nextEvents)
+            return Fail(advanced.Status, advanced.Reason ?? "Preparation completion rejected.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            actor.EncounterId, actor.ActorId, actor.ActorId, preparation.SourceId, prepare.EventId,
+            prepare.EventId, cp.CommandId, Array.AsReadOnly(receipts),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("activity", actor.ActorId, actor.Revision, nextActor.Revision),
+                new("ready", actor.ActorId, ready.Revision, nextReady.Revision),
+                new("events", events.EncounterId, events.Revision, nextEvents.Revision)
+            }));
+        var candidate = new NativeReadyExecutionPlan("ready-for-owner-commit", envelope, staged, nextEvents);
+        return authority.CanReceiveAtomically(catalog, ready, actor, events, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Preparation, Action, event and receipts must receive atomically.");
     }
 }

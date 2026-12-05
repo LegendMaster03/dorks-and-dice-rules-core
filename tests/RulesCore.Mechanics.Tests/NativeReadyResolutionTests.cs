@@ -6,7 +6,8 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeReadyResolutionTests
 {
-    private sealed class Authority(bool allow = true, bool receive = true, bool allowMagic = true) : INativeReadyExecutionAuthority
+    private sealed class Authority(bool allow = true, bool receive = true, bool allowMagic = true) :
+        INativeReadyExecutionAuthority, INativeReadyPreparationExecutionAuthority
     {
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => allow;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allow;
@@ -18,6 +19,10 @@ public sealed class NativeReadyResolutionTests
             NativeReadyExecutionRequest r) => allow;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s, long revision,
             NativeReadyExecutionRequest r, NativeReadyExecutionPlan p) => receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeReadyState s, NativeCombatActivityState a,
+            NativeCombatEventState e, NativeReadyPreparationExecutionRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyState s, NativeCombatActivityState a,
+            NativeCombatEventState e, NativeReadyPreparationExecutionRequest r, NativeReadyExecutionPlan p) => receive;
     }
     private static NativeCatalogSnapshot Catalog()
     {
@@ -247,6 +252,91 @@ public sealed class NativeReadyResolutionTests
         Assert.Equal(NativeMagicEffectPhase.Pending, pending.Phase);
         Assert.Equal("invalid-input", Plan(request, state: new(result.Ready.State!, result.Ready.ActivityState!,
             result.Events!, result.Magic!)).Status);
+    }
+
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeReadyActivityKind.Action)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeReadyActivityKind.Action)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeReadyActivityKind.BonusActivity)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeReadyActivityKind.BonusActivity)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeReadyActivityKind.Movement)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeReadyActivityKind.Movement)]
+    public void ActualOrdinaryReadyPreparationAndReleaseReceiveSeparatePaidCheckpoints(
+        string policy, NativeReadyActivityKind kind)
+    {
+        var c = Catalog();
+        var a = Activity(policy);
+        var s = Ready();
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        void Advance(NativeCombatEventCommand command)
+        {
+            var result = NativeCombatEventResolution.Plan(e, command, new Authority());
+            Assert.Equal("resolved", result.Status);
+            e = result.State!;
+        }
+        Advance(new("open-prep", e.Revision, "encounter", NativeCombatEventOperation.Open, "prepare",
+            new("prepare", "actor", "ready", NativeCombatEventKind.Activity, "prep-opening")));
+        var p = Preparation(kind);
+        var request = new NativeReadyPreparationExecutionRequest(c.RulesetId, c.Fingerprint, Prepare(s, a, p),
+            new("settle-prep", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "prepare",
+                EvidenceId: "prep-settled", Outcome: NativeCombatEventOutcome.Completed));
+        NativeReadyExecutionPlan Plan(NativeReadyPreparationExecutionRequest r, Authority? authority = null) =>
+            NativeReadyExecutionReceiving.PlanPreparation(c, s, a, e, r, authority ?? new());
+        Assert.Equal("stale-revision", Plan(request with {
+            Prepare = request.Prepare with { ExpectedActivityRevision = a.Revision + 1 } }).Status);
+        Assert.Equal("invalid-input", Plan(request with {
+            Checkpoint = request.Checkpoint with { EvidenceId = "selected-activity" } }).Status);
+        Assert.Equal("duplicate-event", Plan(request with {
+            Checkpoint = request.Checkpoint with { EvidenceId = "prep-opening" } }).Status);
+        Assert.Equal("receiver-required", Plan(request with {
+            Prepare = Prepare(s, a, Preparation(NativeReadyActivityKind.Spell)) }).Status);
+        Assert.Equal("unsupported-policy", Plan(request with {
+            Prepare = Prepare(s, a, Preparation(NativeReadyActivityKind.FullTurnAction)) }).Status);
+        Assert.Equal("unauthorized", Plan(request, new Authority(allow: false)).Status);
+        var denied = Plan(request, new Authority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Envelope);
+        Assert.Null(denied.Ready);
+        Assert.Null(denied.Events);
+        Assert.True(a.PrimaryActionAvailable);
+        Assert.Null(s.Preparation);
+        var prepared = Plan(request);
+        Assert.Equal("ready-for-owner-commit", prepared.Status);
+        Assert.Equal(p, prepared.Ready!.State!.Preparation);
+        Assert.Null(prepared.Ready.Execution);
+        Assert.Null(prepared.Payload);
+        Assert.False(prepared.Ready.ActivityState!.PrimaryActionAvailable);
+        Assert.True(prepared.Ready.ActivityState.Budget.ReactionAvailable);
+        Assert.Equal(new[] { "prepare", "settle-prep", "prep-settled" }, prepared.Envelope!.NewReceiptIds);
+        s = prepared.Ready.State!; a = prepared.Ready.ActivityState!; e = prepared.Events!;
+        Assert.Equal("stale-revision", Plan(request).Status);
+        Advance(new("close-prep", e.Revision, "encounter", NativeCombatEventOperation.Close, "prepare",
+            EvidenceId: "prep-closed"));
+        a = Boundary(a, false);
+        Advance(new("open-trigger", e.Revision, "encounter", NativeCombatEventOperation.Open, "trigger",
+            new("trigger", "other", "movement", NativeCombatEventKind.Activity, "trigger-opening")));
+        var release = Command(s, a, NativeReadyOperation.Execute);
+        if (kind == NativeReadyActivityKind.Movement)
+            release = release with { MovementCost = 20, ApplicableSpeed = 30 };
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var current = new NativeReadyExecutionState(s, a, e, magic);
+        var released = NativeReadyExecutionReceiving.Plan(c, current, 4,
+            new(new(c.RulesetId, c.Fingerprint, "effects", 4, []), release,
+                new("open-ready", e.Revision, "encounter", NativeCombatEventOperation.Open, release.EventId,
+                    new(release.EventId, "actor", "ready", NativeCombatEventKind.Reaction, "ready-trigger",
+                        NativeCombatTriggerKind.Event, "trigger", NativeCombatEventPhase.Before, "trigger-fact", release.EventId)),
+                magic.Revision, UnmodifiedSpeed: kind == NativeReadyActivityKind.Movement ? 30m : null), new Authority());
+        Assert.Equal("ready-for-owner-commit", released.Status);
+        Assert.Null(released.Ready!.State!.Preparation);
+        Assert.Equal(kind, released.Ready.Execution!.Kind);
+        Assert.Equal("selected-activity", released.Ready.Execution.ActivityId);
+        Assert.False(released.Ready.ActivityState!.Budget.ReactionAvailable);
+        Assert.False(released.Ready.ActivityState.PrimaryActionAvailable);
+        Assert.Empty(released.Ready.ActivityState.AttackSequences);
+        Assert.Equal(0m, released.Ready.ActivityState.MovementSpent);
+        Assert.Equal(magic, released.Magic);
+        Assert.Equal(2, released.Events!.Stack.Count);
     }
 
 }
