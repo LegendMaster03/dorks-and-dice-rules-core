@@ -6,7 +6,7 @@ namespace RulesCore.Mechanics;
 // timing occurrence. No independent turn clock, condition, or state store.
 internal sealed record NativeEquipmentTimedOccurrence(NativeEquipmentMasteryUse Use,
     NativeEquipmentMasteryEffect Effect, string RecipientId, string? RestrictedTargetId,
-    int? Magnitude, NativeEffectTimingOccurrence Timing);
+    int? Magnitude, NativeEffectTimingOccurrence Timing, string? ReleaseFootprintId = null);
 internal sealed record NativeEquipmentTimedMasteryRequest(string TraitId,
     NativeEquipmentMasteryContext Context, NativeStandardEquipmentAttackRequest Source,
     long ExpectedActivityRevision, NativeCombatEventCommand Resolution,
@@ -54,8 +54,138 @@ internal interface INativeEquipmentTimedTechniqueAuthority : INativeCombatEventA
         NativeVerifiedEquipmentItem item, NativeEquipmentTimedTechniqueRequest request);
 }
 
+// Suppression receives an ordinary terminal projectile outcome, including a
+// miss without a damage receipt. Use the same existing effect/event owner.
+internal sealed record NativeEquipmentSuppressionRequest(
+    NativeEquipmentTechniqueCommitmentPlan Commitment, NativeEquipmentTechniqueChild Child,
+    NativeTimedProjectileEvidence Projectile, NativeEquipmentTechniqueOutcomeContext Context,
+    NativeStandardEquipmentAttackRequest Source, long ExpectedActivityRevision,
+    NativeCombatEventCommand Resolution, string EffectOccurrenceId,
+    decimal ActivatedAtSeconds, NativeEffectBoundary Deadline);
+internal interface INativeEquipmentSuppressionAuthority : INativeCombatEventAuthority
+{
+    // Verify actual committed declaration, historical release and exact
+    // consumed terminal ordinary hit/miss, source, target awareness and actual
+    // occupied footprint at the outcome; complete history, effect identity,
+    // next logical start and clock. Atomically commit the outcome receipt and
+    // timed occurrence with the existing owner. No second payment or damage.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem historicalItem, NativeEquipmentSuppressionRequest request);
+}
+
 public sealed partial class NativeEquipmentQualifications
 {
+    internal NativeEquipmentTimedMasteryPlan PlanSuppression(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeEquipmentSuppressionRequest request,
+        INativeEquipmentSuppressionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(projection);
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeEquipmentTimedMasteryPlan Fail(string status, string reason) => new(status, Reason: reason);
+        const string trait = "trait.equipment.suppressive-shot";
+        var r = request;
+        if (!NativeCombatActivityResolution.Valid(actor) || actor.EncounterId != events.EncounterId ||
+            r.Commitment is not { Status: "resolved", Technique: { Status: "staged", Use: { } activation,
+                RequiredActivity: "replace-attack", RequiresBonusAction: false, Source: { } declared,
+                Steps: { Count: 1 } steps, OrdinaryAttackCommitment: { Verified: true, OpportunityIds: { Count: 1 } } },
+                Children: { Count: 1 } children } ||
+            activation.TraitId != trait || activation.ActorId != actor.ActorId ||
+            r.Child is not { } child || children[0] != child || child.Step != steps[0] ||
+            child.StepIndex != 0 || child.TraitId != trait || child.ActorId != actor.ActorId ||
+            child.ParentOperationId != activation.OperationId || child.DeclarationEventId != activation.EventId ||
+            child.HoldingId != activation.HoldingId || child.HoldingRevision != activation.HoldingRevision ||
+            child.HoldingId != item.HoldingId || child.HoldingRevision > item.Revision ||
+            child.Step.ProfileId != activation.ProfileId || child.Step.ProfileId != declared.ProfileId ||
+            child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack || child.Step.SharesPriorProjectile ||
+            child.Step.OmitPositiveAbilityDamage || child.Step.IncomingDamageCap is not null ||
+            child.Step.UnescalatedSupplementalDiceOnHit is not null || child.Step.SupplementalDamageType is not null ||
+            r.Projectile is not { Release: { Child: { } releasedChild, Ammunition: { Status: "staged",
+                Before: { } before, After: { }, ProjectilesExpended: > 0, RequiresAttackCommitment: true } ammo } release,
+                Settlement: { Status: "resolved", ConsumedChild: { } settledChild,
+                    Attack: { Status: "resolved", Attack: { Hit: bool hit } }, Events: { } settledEvents } outcome } ||
+            releasedChild != child || settledChild != child || release.EncounterId != actor.EncounterId ||
+            release.ActorId != actor.ActorId || release.SourceId != trait || release.AttackEventId != child.ChildEventId ||
+            release.TargetId != child.Step.TargetId || release.ProfileId != child.Step.ProfileId ||
+            release.ThrownWeapon is not null || release.Entangling is not null || release.SharedDelivery is not null ||
+            ammo.OperationId == Guid.Empty || ammo.OperationId == activation.OperationId ||
+            outcome.ConsumedReleaseOperationId != ammo.OperationId || ammo.ActorId != actor.ActorId ||
+            ammo.AttackEventId != child.ChildEventId || ammo.ProfileId != release.ProfileId ||
+            before.HoldingId != item.HoldingId || before.HoldingRevision != item.Revision ||
+            before.WeaponDefinition != item.Definition ||
+            (hit ? outcome.Damage is not { Status: "resolved", Health: { }, Magic: { } } : outcome.Damage is not null) ||
+            settledEvents.EncounterId != actor.EncounterId || settledEvents.Revision >= events.Revision ||
+            settledEvents.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.After,
+                Outcome: NativeCombatEventOutcome.Completed, ResolutionEvidenceId: { } terminalEvidence } terminal ||
+            terminal.Opening.ActivityId != child.ChildEventId || terminal.Opening.ActorId != actor.ActorId ||
+            terminal.Opening.SourceId != trait || terminal.Opening.ParentId != child.DeclarationEventId ||
+            !ValidId(terminalEvidence) ||
+            r.Context is not { StepIndex: 0 } context || context.ActorId != actor.ActorId ||
+            context.AttackEventId != child.ChildEventId || context.TargetId != child.Step.TargetId ||
+            context.Hit != hit || context.OrdinaryMissVerified == hit || !hit && context.DamagingHit ||
+            r.Source is not { DistanceFeet: >= 0 } || (r.Source with { DistanceFeet = null }) != declared ||
+            release.NormalRangeFeet is not > 0 || r.Source.DistanceFeet > release.NormalRangeFeet ||
+            r.Resolution is not { Operation: NativeCombatEventOperation.Resolve,
+                Outcome: NativeCombatEventOutcome.Completed } checkpoint ||
+            checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != context.EventId ||
+            r.Deadline is not { Phase: NativeEffectBoundaryPhase.Start } deadline ||
+            deadline.ActorId != actor.ActorId || !ValidId(deadline.OccurrenceId) ||
+            deadline.OccurrenceId == actor.TurnId || r.ActivatedAtSeconds < 0)
+            return Fail("invalid-input", "Exact committed ordinary projectile outcome and next wielder start required.");
+        if (actor.Revision != r.ExpectedActivityRevision || events.Revision != checkpoint.ExpectedRevision)
+            return Fail("stale-revision", "Current activity or event state changed.");
+        if (events.Stack is not { Count: >= 3 } ||
+            events.Stack[^3] is not { Phase: NativeCombatEventPhase.During } declaration ||
+            declaration.Opening.ActivityId != child.DeclarationEventId ||
+            declaration.Opening.ActorId != actor.ActorId || declaration.Opening.SourceId != trait ||
+            events.Stack[^2] is not { Phase: NativeCombatEventPhase.After, Outcome: NativeCombatEventOutcome.Completed } parent ||
+            parent.Opening != terminal.Opening || parent.ResolutionEvidenceId != terminalEvidence ||
+            events.Stack[^1] is not { } frame || frame.Opening.ActivityId != context.EventId ||
+            frame.Opening.ActorId != actor.ActorId || frame.Opening.SourceId != trait ||
+            frame.Opening.Kind != NativeCombatEventKind.TriggeredEffect ||
+            frame.Opening.ParentId != child.ChildEventId || frame.Opening.Timing != NativeCombatEventPhase.After ||
+            frame.Opening.TriggerEvidenceId != terminalEvidence || frame.Phase == NativeCombatEventPhase.After)
+            return Fail("invalid-timing", "Exact triggered outcome must follow its terminal child.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted suppression first.");
+        var receipts = new[] { child.DeclarationEventId, child.ChildEventId, release.ReleaseCommandId,
+            release.ReleaseEvidenceId, terminalEvidence, context.EventId, checkpoint.CommandId, r.EffectOccurrenceId };
+        if (receipts.Any(x => !ValidId(x)) || receipts.Distinct(StringComparer.Ordinal).Count() != receipts.Length)
+            return Fail("invalid-input", "Distinct release, terminal, outcome and effect receipts required.");
+        if (!authority.Authorizes(catalog, actor, events, projection, item, r))
+            return Fail("unauthorized", "Actual ordinary outcome, awareness, footprint and deadline not verified.");
+        var staged = StageTechniqueOutcome(r.Commitment.Technique!, context);
+        if (staged.Status != "staged" || staged.Use is not { } use)
+            return Fail(staged.Status, "Suppression outcome rejected.");
+        if (staged.Effect != NativeEquipmentTechniqueOutcomeEffect.NextAttackDisadvantageUntilVoluntaryDeparture ||
+            staged.TargetId != context.TargetId || staged.Deadline != NativeEquipmentMasteryDeadline.WielderNextStart ||
+            !ValidId(staged.ReleaseFootprintId))
+            return Fail("invalid-input", "Exact scoped suppression outcome required.");
+        var selected = ResolveVerifiedItemAttackProfile(projection, item, r.Source);
+        if (selected.Status != "resolved" || selected.Profile is not { } profile)
+            return Fail(selected.Status, "Historical release profile unavailable.");
+        if (profile.Delivery != "projectile" || profile.ProfileId != release.ProfileId ||
+            profile.DamageType != release.DamageType || profile.Defense != release.Defense ||
+            profile.NormalRangeFeet != release.NormalRangeFeet || profile.DistanceBand != "normal" ||
+            profile.Training?.Traits.Traits.Any(x => x.TraitId == trait && x.Status == "available") != true)
+            return Fail("ineligible", "Exact eligible historical source required.");
+        var timing = new NativeEffectTimingOccurrence(r.EffectOccurrenceId, actor.EncounterId, trait,
+            use.EventId, context.TargetId, use.EventId, r.ActivatedAtSeconds,
+            [new("mastery-deadline", NativeEffectCriterionKind.TurnBoundary, Boundary: deadline)]);
+        var occurrence = new NativeEquipmentTimedOccurrence(use,
+            NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture,
+            context.TargetId, null, null, timing, staged.ReleaseFootprintId);
+        var completed = NativeCombatEventResolution.Plan(events, checkpoint, authority);
+        if (completed.Status != "resolved" || completed.State is null)
+            return Fail(completed.Status, completed.Reason ?? "Effect completion rejected.");
+        return new("resolved", actor, completed.State, occurrence);
+    }
+
     internal NativeEquipmentTimedMasteryPlan PlanTimedTechnique(NativeCombatActivityState actor,
         NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
         NativeVerifiedEquipmentItem item, NativeEquipmentTimedTechniqueRequest request,
@@ -309,20 +439,27 @@ public sealed partial class NativeEquipmentQualifications
 // Exact effect application observations can be included in the existing
 // NativeTurnBoundaryCommand.Effects. At roll commitment the same owner
 // verifies live observations and receives the consumption handoff.
-internal enum NativeEquipmentTimedUseKind { Speed, Attack, AbilityCheck, SavingThrow, Reaction, VoluntaryMovement }
+internal enum NativeEquipmentTimedUseKind { Speed, Attack, AbilityCheck, SavingThrow, Reaction, VoluntaryMovement, MovementDeparture }
+// Actual completed movement segment and its verified vacated original
+// footprints, not a planned path, pre-movement guard or a coordinate inference.
+internal sealed record NativeEquipmentMovementDeparture(NativeCombatMovementCause Cause,
+    string EvidenceId, IReadOnlyList<string> VacatedFootprintIds);
 internal sealed record NativeEquipmentTimedObservation(NativeEquipmentTimedOccurrence Occurrence,
     NativeEffectTimingObservation Timing);
 internal sealed record NativeEquipmentTimedUseRequest(string EncounterId, string EventId,
     string ActorId, NativeEquipmentTimedUseKind Kind, IReadOnlyList<NativeEquipmentTimedObservation> Effects,
     string? AttackTargetId = null, string? HoldingId = null, string? Ability = null,
-    decimal? ApplicableSpeed = null);
+    decimal? ApplicableSpeed = null, NativeEquipmentMovementDeparture? Departure = null);
 internal interface INativeEquipmentTimedUseAuthority : INativeEffectTimingAuthority
 {
     // Verify exact current live occurrences and complete coverage, actual
     // eligible roll commitment (not a preview), scope/actor/holding identity
     // and continuity, actual Speed before Slow, and unique consumption.
     // Commit the roll and all consumed occurrences together, even if the
-    // supplied Advantage/Disadvantage cancel. No effect refresh on switching.
+    // supplied Advantage/Disadvantage cancel. A MovementDeparture verifies
+    // actual completed legal movement, exact cause and complete original
+    // footprints vacated; commit consumption with movement, not a preview.
+    // No effect refresh on switching.
     bool Authorizes(NativeEquipmentTimedUseRequest request);
 }
 internal sealed record NativeEquipmentTimedUsePlan(string Status,
@@ -348,7 +485,12 @@ internal static class NativeEquipmentTimedUse
                 r.HoldingId is not null && !Id(r.HoldingId) : r.AttackTargetId is not null || r.HoldingId is not null) ||
             (r.Kind is NativeEquipmentTimedUseKind.AbilityCheck or NativeEquipmentTimedUseKind.SavingThrow
                 ? !Id(r.Ability) : r.Ability is not null) ||
-            (r.Kind == NativeEquipmentTimedUseKind.Speed ? r.ApplicableSpeed is null or < 0 : r.ApplicableSpeed is not null))
+            (r.Kind == NativeEquipmentTimedUseKind.Speed ? r.ApplicableSpeed is null or < 0 : r.ApplicableSpeed is not null) ||
+            (r.Kind == NativeEquipmentTimedUseKind.MovementDeparture
+                ? r.Departure is not { } departure || !Enum.IsDefined(departure.Cause) ||
+                    !Id(departure.EvidenceId) || departure.VacatedFootprintIds is not { Count: <= 4096 } footprints ||
+                    footprints.Any(id => !Id(id)) || footprints.Distinct(StringComparer.Ordinal).Count() != footprints.Count
+                : r.Departure is not null))
             return Fail("invalid-input", "Exact use event, applicable context and distinct live occurrences required.");
         if (!authority.Authorizes(r))
             return Fail("unauthorized", "Complete effect and use evidence not verified.");
@@ -364,6 +506,7 @@ internal static class NativeEquipmentTimedUse
             var t = o.Timing;
             bool vex = o.Effect == NativeEquipmentMasteryEffect.NextAttackAgainstTargetAdvantage;
             bool focus = o.Effect == NativeEquipmentMasteryEffect.FocusedAttackAdvantage;
+            bool suppression = o.Effect == NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture;
             var expectedTrait = o.Effect switch
             {
                 NativeEquipmentMasteryEffect.SpeedReduction => "slow",
@@ -374,6 +517,7 @@ internal static class NativeEquipmentTimedUse
                 NativeEquipmentMasteryEffect.HalfSpeed => "hamstring",
                 NativeEquipmentMasteryEffect.PreventReactions => "reeling-blow",
                 NativeEquipmentMasteryEffect.PreventVoluntaryMovement => "pike-wall",
+                NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture => "suppressive-shot",
                 _ => null
             };
             if (expectedTrait is null || use.TraitId != "trait.equipment." + expectedTrait ||
@@ -383,7 +527,9 @@ internal static class NativeEquipmentTimedUse
                 (vex || focus) && o.RecipientId != use.ActorId ||
                 (vex ? !Id(o.RestrictedTargetId) : o.RestrictedTargetId is not null) ||
                 (o.Effect == NativeEquipmentMasteryEffect.SpeedReduction ? o.Magnitude != 10 : o.Magnitude is not null) ||
-                (o.Effect is NativeEquipmentMasteryEffect.HalfSpeed or NativeEquipmentMasteryEffect.PreventReactions &&
+                (suppression ? !Id(o.ReleaseFootprintId) || o.RecipientId == use.ActorId : o.ReleaseFootprintId is not null) ||
+                (o.Effect is NativeEquipmentMasteryEffect.HalfSpeed or NativeEquipmentMasteryEffect.PreventReactions or
+                    NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture &&
                     (use.ParentActivationOperationId is null || use.ConstituentStepIndex != 0 ||
                         !Id(use.OriginatingAttackId) || use.OptionalAttackRider || use.OncePerRefresh)) ||
                 (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement &&
@@ -417,7 +563,12 @@ internal static class NativeEquipmentTimedUse
                 advantage = true;
                 consumed.Add(t.Id);
             }
-            else if (r.Kind == NativeEquipmentTimedUseKind.Attack && o.Effect == NativeEquipmentMasteryEffect.NextAttackDisadvantage ||
+            else if (suppression && r.Kind == NativeEquipmentTimedUseKind.MovementDeparture &&
+                r.Departure is { Cause: NativeCombatMovementCause.OwnMovementOrAction } moved &&
+                moved.VacatedFootprintIds.Contains(o.ReleaseFootprintId!, StringComparer.Ordinal))
+                consumed.Add(t.Id);
+            else if (r.Kind == NativeEquipmentTimedUseKind.Attack &&
+                (o.Effect == NativeEquipmentMasteryEffect.NextAttackDisadvantage || suppression) ||
                 r.Kind == NativeEquipmentTimedUseKind.AbilityCheck && r.Ability is "strength" or "dexterity" &&
                 o.Effect == NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage)
             {

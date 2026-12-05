@@ -373,7 +373,8 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
             child = technique.Child;
             if (child.TraitId is not ("trait.equipment.hail-of-ammunition" or "trait.equipment.piercing-shot" or
-                "trait.equipment.hamstring" or "trait.equipment.reeling-blow" or "trait.equipment.concentrated-shot") ||
+                "trait.equipment.hamstring" or "trait.equipment.reeling-blow" or "trait.equipment.concentrated-shot" or
+                "trait.equipment.suppressive-shot") ||
                 child.ChildEventId != pay.EventId || child.TraitId != pay.SourceId ||
                 child.Step.TargetId != r.TargetId || child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
                 child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null ||
@@ -387,6 +388,11 @@ public sealed partial class NativeEquipmentQualifications
                  child.Step.UnescalatedSupplementalDiceOnHit != baseDice ||
                  child.Step.SupplementalDamageType != current.DamageType))
                 return Fail("invalid-input", "Exact paid single attack and current selected base dice required.");
+            if (child.TraitId == "trait.equipment.suppressive-shot" &&
+                (child.StepIndex != 0 || technique.Commitment.Children is not { Count: 1 } ||
+                 technique.Commitment.Technique?.OrdinaryAttackCommitment is not
+                    { Verified: true, OpportunityIds: { Count: 1 } }))
+                return Fail("invalid-input", "Exact paid single ordinary suppression attack required.");
             if (child.TraitId != "trait.equipment.concentrated-shot" &&
                 (child.Step.UnescalatedSupplementalDiceOnHit is not null || child.Step.SupplementalDamageType is not null))
                 return Fail("invalid-input", "Unexpected supplemental component on this constituent.");
