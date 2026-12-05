@@ -10,7 +10,7 @@ The common existing qualification source parser now accepts the amounts on fixed
 
 Only duplicate ordinary specific-tool minimum-one grants qualify for the existing alternate-tool choice. Numerical advancements and higher floors are never converted into a different tool proficiency.
 
-Trait inheritance consumes effective training for the item type. Activation and specific trait unlock requirements remain separate from training level. The current increment does not authorize new combat effects, class schedules, or handling rules.
+The equipment-training coverage response also returns a derived catalog trait projection from the same effective training level. It supplies no handling or material fact assertions; conditional applicability may remain unresolved. Trusted actual-item composition can supply verified facts through the internal resolver. Trait inheritance consumes effective training for the item type. Activation and specific trait unlock requirements remain separate from training level. The current increment does not authorize new combat effects, class schedules, or handling rules.
 
 Example (current source parser):
 ```json
@@ -20,4 +20,4 @@ Example (current source parser):
 ]}}
 ```
 
-The earlier equipment-qualification-contract.md describes the superseded binary design; this document and equipment-trait-inheritance-contract.md govern the new development contract.
+The equipment-qualification-contract.md describes the shared identity and selection contract. This document and equipment-trait-inheritance-contract.md govern current numerical training and trait inheritance.

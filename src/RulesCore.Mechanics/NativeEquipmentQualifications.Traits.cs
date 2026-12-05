@@ -3,8 +3,25 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
+/// <summary>A derived reference projection, not an authorization to execute effects.</summary>
+public sealed record NativeEquipmentTrainingProfile(
+    NativeEquipmentCoverage Coverage, NativeTraitInheritanceResult Traits);
+
 public sealed partial class NativeEquipmentQualifications
 {
+    /// <summary>Resolve training and the catalog-derived trait progression
+    /// together. No caller-supplied handling or material facts are accepted.</summary>
+    public NativeEquipmentTrainingProfile DescribeTraining(
+        NativeEquipmentTrainingProjection projection, string equipmentId)
+    {
+        var coverage = CoversTraining(projection, equipmentId);
+        var traits = coverage.Status == "resolved"
+            ? ResolveEquipmentTraits(equipmentId, coverage.TrainingLevel,
+                new Dictionary<string, bool>(StringComparer.Ordinal))
+            : new NativeTraitInheritanceResult("unresolved", [], coverage.Issues);
+        return new(coverage, traits);
+    }
+
     // One traversal for qualification coverage and trait sourcing. A validated
     // snapshot has an acyclic graph; the visited set deduplicates shared ancestors.
     private HashSet<string>? ResolveDirectGroupClosure(string typeId)

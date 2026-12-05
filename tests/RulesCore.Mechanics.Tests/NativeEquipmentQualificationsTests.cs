@@ -799,6 +799,28 @@ public sealed class NativeEquipmentQualificationsTests
         Assert.Empty(result.Qualifications);
     }
 
+    [Fact]
+    public void NumericalTrainingProfileResolvesInheritedTraitsFromEarnedGrants()
+    {
+        using var f = new Fixture(traitFixture: true);
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var request = f.Request(
+            new NativeEquipmentQualificationSource("feature.sword", "ordinary"),
+            new NativeEquipmentQualificationSource("feature.training-advance", "advance"));
+        var profile = engine.DescribeTraining(engine.ResolveTraining(new(request, [])),
+            "item.demo.plus-one-longsword");
+        Assert.Equal(4, profile.Coverage.TrainingLevel);
+        Assert.Equal("available", profile.Traits.Traits.Single(t => t.TraitId == "trait.shared").Status);
+        Assert.Equal("available", profile.Traits.Traits.Single(t => t.TraitId == "trait.advanced").Status);
+        var untrained = engine.DescribeTraining(engine.ResolveTraining(new(f.Request(), [])),
+            "item.demo.plus-one-longsword");
+        Assert.Equal("locked", untrained.Traits.Traits.Single(t => t.TraitId == "trait.shared").Status);
+        var stale = engine.DescribeTraining(engine.ResolveTraining(new(request with { Fingerprint = "stale" }, [])),
+            "item.demo.plus-one-longsword");
+        Assert.Equal("unresolved", stale.Traits.Status);
+        Assert.Empty(stale.Traits.Traits);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(),

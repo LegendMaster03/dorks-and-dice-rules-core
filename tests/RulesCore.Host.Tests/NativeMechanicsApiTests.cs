@@ -3744,6 +3744,7 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(HttpStatusCode.OK, coverageResponse.StatusCode);
         var covered = await coverageResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(2, covered.GetProperty("coverage").GetProperty("trainingLevel").GetInt32());
+        Assert.Equal("resolved", covered.GetProperty("traits").GetProperty("status").GetString());
         var provenance = covered.GetProperty("coverage").GetProperty("provenance").EnumerateArray().ToArray();
         Assert.Contains(provenance, p => p.GetProperty("sourceOccurrenceId").GetString() == "mastered" &&
             p.GetProperty("advancement").GetInt32() == 1);

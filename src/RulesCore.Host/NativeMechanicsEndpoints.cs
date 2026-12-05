@@ -389,13 +389,15 @@ public static class NativeMechanicsEndpoints
             // not a prior projection or training level supplied by the caller.
             // Re-resolve both grant domains against the same catalog snapshot.
             var training = engine.ResolveTraining(request.Training);
-            var coverage = engine.CoversTraining(training, request.EquipmentId);
+            var profile = engine.DescribeTraining(training, request.EquipmentId);
+            var coverage = profile.Coverage;
+            var traits = profile.Traits;
             Timing(context, "native-equipment-training-coverage", start);
             return training.Status == "invalid"
-                ? Results.Json(new { training, coverage },
+                ? Results.Json(new { training, coverage, traits },
                     statusCode: training.Proficiencies.Issues.Any(issue =>
                         issue.Code == "ruleset-version-mismatch") ? 409 : 400)
-                : Results.Ok(new { training, coverage });
+                : Results.Ok(new { training, coverage, traits });
         });
 
         group.MapPost("/advancements/eligibility", (NativeEligibilityRequest request,
