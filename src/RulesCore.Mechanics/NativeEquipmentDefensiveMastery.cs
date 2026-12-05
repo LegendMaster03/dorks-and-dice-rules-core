@@ -5,6 +5,8 @@ internal enum NativeEquipmentDefenseWindow : byte
     IncomingAttackBeforeOutcome, PhysicalWeaponHitBeforeDamage, OwnBlockSettled
 }
 
+internal enum NativeEquipmentOrdinaryDefense : byte { Parry, Block }
+
 internal enum NativeEquipmentDefenseEffect : byte
 {
     ReactionArmorClass, ReactionFlatReduction, ShieldArmorClass, DodgeArmorClass,
@@ -25,7 +27,7 @@ internal sealed record NativeEquipmentDefenseContext(
     bool MatchingWillingShieldWallAllyVerified = false,
     bool PartialDefenseWithoutShieldVerified = false, bool BraceVerified = false,
     bool OwnBlockReducedMeleeDamageToZeroVerified = false,
-    bool AttackerWithinRepositionReachVerified = false);
+    bool AttackerWithinRepositionReachVerified = false, bool MeleeAttackVerified = false);
 
 internal sealed record NativeEquipmentDefenseCandidate(
     string Status, NativeEquipmentDefenseEffect? Effect = null,
@@ -42,7 +44,26 @@ public sealed partial class NativeEquipmentQualifications
     internal NativeEquipmentDefenseCandidate StageDefensiveMastery(
         NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
         NativeStandardEquipmentAttackRequest source, string traitId,
+        NativeEquipmentDefenseContext context) =>
+        StageEquipmentDefense(projection, item, source, traitId, context, ordinary: false);
+
+    // Ordinary Parry/Block are source-specific entitlements, not universal
+    // reactions. An unlocked improvement applies to the same paid response.
+    internal NativeEquipmentDefenseCandidate StageOrdinaryEquipmentDefense(
+        NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
+        NativeStandardEquipmentAttackRequest source, NativeEquipmentOrdinaryDefense defense,
         NativeEquipmentDefenseContext context)
+    {
+        if (!Enum.IsDefined(defense)) return new("invalid-defense-context");
+        return StageEquipmentDefense(projection, item, source,
+            defense == NativeEquipmentOrdinaryDefense.Parry ? "trait.equipment.parry" : "ordinary-block",
+            context, ordinary: true);
+    }
+
+    private NativeEquipmentDefenseCandidate StageEquipmentDefense(
+        NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
+        NativeStandardEquipmentAttackRequest source, string traitId,
+        NativeEquipmentDefenseContext context, bool ordinary)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(item);
@@ -53,35 +74,38 @@ public sealed partial class NativeEquipmentQualifications
             !ValidId(context.AttackEventId) || !ValidId(context.AttackerId) ||
             !ValidId(context.ProtectedTargetId) || context.ActorId == context.AttackerId ||
             context.OperationId == Guid.Empty || !Enum.IsDefined(context.Window) ||
-            !ValidId(traitId) || !catalog.TryGetById(traitId, out var trait) ||
-            trait?.Category != "trait" || Text(trait.Definition, "traitCategory") != "equipment-mastery")
+            !ValidId(traitId) || (!ordinary &&
+                (!catalog.TryGetById(traitId, out var trait) ||
+                trait?.Category != "trait" || Text(trait.Definition, "traitCategory") != "equipment-mastery")))
             return Fail("invalid-defense-context");
 
-        // Incoming attack distance is not the defender's attack distance.
-        // Resolve the actual held item's melee/bash configuration without
-        // imposing an outgoing attack range check or paying an attack slot.
+        // Resolve actual handling and training without requiring an
+        // outgoing target, range, natural reach, ammunition or attack.
         var shield = CategoryOf(source.EquipmentTypeId) == "shield";
-        var resolved = ResolveVerifiedItemAttackProfile(projection, item,
-            source with { DistanceFeet = null, ProfileId = shield ? "bash" : source.ProfileId });
-        if (resolved.Status != "resolved" || resolved.Profile is not { } profile)
+        var resolved = ResolveVerifiedItemHandling(projection, item,
+            source with { DistanceFeet = null, ProfileId = shield ? null : source.ProfileId });
+        if (resolved.Status != "resolved" || resolved.Training is not { } training)
             return Fail(resolved.Status);
-        bool Available(string id) => profile.Training?.Traits.Traits.Any(t =>
-            t.TraitId == id && t.Status == "available") == true;
-        if (!Available(traitId)) return Fail("mastery-trait-unavailable");
+        bool Available(string id) => training.Traits.Traits.Any(t =>
+            t.TraitId == id && t.Status == "available");
+        if (!ordinary && !Available(traitId)) return Fail("mastery-trait-unavailable");
+        bool meleeSource = !shield && catalog.TryGetById(source.EquipmentTypeId, out var type) &&
+            type is not null && TrySelectedProfile(type.Definition, source.ProfileId, out var selected) &&
+            Text(selected, "delivery") == "melee";
 
         bool self = context.ActorId == context.ProtectedTargetId;
         bool beforeOutcome = context.Window == NativeEquipmentDefenseWindow.IncomingAttackBeforeOutcome;
         bool beforeDamage = context.Window == NativeEquipmentDefenseWindow.PhysicalWeaponHitBeforeDamage;
         bool shieldHit = shield && beforeDamage && context.PhysicalWeaponAttack &&
             context.ShieldAcBonus is >= 0 and <= 1_000_000;
-        bool meleeSource = !shield && profile.Delivery == "melee";
         NativeEquipmentDefenseCandidate Stage(NativeEquipmentDefenseEffect effect, string target,
-            int amount, int? die = null, bool reaction = false, bool activated = false)
+            int amount, int? die = null, bool reaction = false, bool activated = false,
+            string? improvement = null)
         {
             NativeEquipmentMasteryUse? use = null;
             if (activated)
             {
-                use = new(context.OperationId, context.ActorId, context.TurnRefreshId, traitId,
+                use = new(context.OperationId, context.ActorId, context.TurnRefreshId, improvement ?? traitId,
                     context.EventId, item.HoldingId, item.Revision, context.AttackEventId);
                 var usage = NativeEquipmentMasteryUsage.Check(use, context.CommittedUses);
                 if (usage != "available") return Fail(usage);
@@ -92,6 +116,17 @@ public sealed partial class NativeEquipmentQualifications
 
         switch (traitId)
         {
+            case "trait.equipment.parry" when ordinary && meleeSource && self && beforeOutcome &&
+                context.MeleeWeaponAttack && Available("trait.equipment.parry"):
+                bool quick = Available("trait.equipment.quick-parry");
+                return Stage(NativeEquipmentDefenseEffect.ReactionArmorClass, context.ActorId,
+                    quick ? 4 : 2, reaction: true, activated: quick,
+                    improvement: "trait.equipment.quick-parry");
+            case "ordinary-block" when ordinary && shieldHit && self && training.Coverage.Proficient == true:
+                bool bulwark = Available("trait.equipment.bulwark");
+                return Stage(NativeEquipmentDefenseEffect.ReactionFlatReduction, context.ActorId,
+                    context.ShieldAcBonus!.Value, bulwark ? 10 : 6, reaction: true, activated: bulwark,
+                    improvement: "trait.equipment.bulwark");
             case "trait.equipment.quick-parry" when meleeSource && self && beforeOutcome &&
                 context.MeleeWeaponAttack && Available("trait.equipment.parry"):
                 return Stage(NativeEquipmentDefenseEffect.ReactionArmorClass, context.ActorId, 4,
@@ -108,12 +143,12 @@ public sealed partial class NativeEquipmentQualifications
             case "trait.equipment.shield-wall" when shield && self && beforeOutcome &&
                 context.MatchingWillingShieldWallAllyVerified:
                 return Stage(NativeEquipmentDefenseEffect.ShieldArmorClass, context.ActorId, 1);
-            case "trait.equipment.nimble-duelist" when meleeSource && self && beforeOutcome &&
-                profile.Handling?.Handling == NativeEquipmentHandlingCategory.Light &&
+            case "trait.equipment.nimble-duelist" when !shield && self && beforeOutcome &&
+                resolved.Handling?.Handling == NativeEquipmentHandlingCategory.Light &&
                 context.PartialDefenseWithoutShieldVerified:
                 return Stage(NativeEquipmentDefenseEffect.DodgeArmorClass, context.ActorId, 1);
             case "trait.equipment.fortified-position" when meleeSource && self && beforeOutcome &&
-                context.BraceVerified && context.MeleeWeaponAttack:
+                context.BraceVerified && (context.MeleeAttackVerified || context.MeleeWeaponAttack):
                 return Stage(NativeEquipmentDefenseEffect.BraceArmorClass, context.ActorId, 2);
             case "trait.equipment.redirect-strike" when shield && self &&
                 context.Window == NativeEquipmentDefenseWindow.OwnBlockSettled &&
