@@ -2614,8 +2614,23 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(rejected.Events);
     }
 
-    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestAuthority, INativeBatteryStrikeAuthority, INativeShieldSlamAuthority
+    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestAuthority, INativeEquipmentFollowUpExecutionAuthority
     {
+        public NativeCombatTimedContestPlan? History { get; set; }
+        public bool Receive { get; set; } = true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => true;
+        public NativeCombatTimedContestPlan? Load(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeEquipmentFollowUpExecutionRequest r) => History;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeEquipmentQualificationProjection p,
+            NativeVerifiedEquipmentItem i, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            IReadOnlyList<NativeCombatActivityState> activities, long mapping, long? position,
+            NativeEquipmentFollowUpExecutionRequest r, NativeEquipmentFollowUpExecutionPlan candidate) => Receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> activities,
+            NativeEquipmentRedirectStrikeRequest r) => true;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => true;
@@ -2639,9 +2654,11 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PushTechniquesReceiveCommittedHitsAndConsequencesWithoutAnotherPayment(bool shield)
+    [InlineData(false, NativeActionBudgetExperiment.Independent)]
+    [InlineData(false, NativeActionBudgetExperiment.SharedEndTurn)]
+    [InlineData(true, NativeActionBudgetExperiment.Independent)]
+    [InlineData(true, NativeActionBudgetExperiment.SharedEndTurn)]
+    public void PushTechniquesReceiveCommittedHitsAndConsequencesWithoutAnotherPayment(bool shield, string policy)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -2655,7 +2672,7 @@ public sealed class NativeEquipmentProfileTests
         var hitAuthority = new TechniqueAttackAuthority();
         var authority = new TechniqueContestAuthority();
         string trait = shield ? "trait.equipment.shield-slam" : "trait.equipment.battery-strike";
-        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
             "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
@@ -2774,6 +2791,18 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
         Assert.Equal("mastery-operation-replayed", Settle(request with { Context = request.Context with {
             CommittedUses = [paid.Technique.Use!, result.Use!] } }).Status);
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                health.OwnerId, health.Revision));
+        foreach (bool success in new[] { true, false })
+        {
+            var follow = success ? request : request with { Contest = contest with {
+                Initiator = contest.Initiator with { NaturalFace = 2 } }, Displacement = null };
+            VerifyFollowUp(f.Catalog, engine, actor, target, events, training, item, holds, conditions, mapping,
+                follow.Contest, success, shield ? null : follow, shield ? ShieldRequest(follow) : null, null, authority);
+        }
     }
 
     [Theory]
@@ -3029,6 +3058,83 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
         Assert.Equal("mastery-operation-replayed", Settle(request with { Context = request.Context with {
             CommittedUses = [block.Use!, result.Use!] } }).Status);
+        var target = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("attacker", "combatant-model.complex", "size.medium"),
+            new("attacker", "attacker", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                "attacker-health", 2));
+        foreach (bool success in new[] { true, false })
+        {
+            var follow = success ? request : request with { Contest = contest with {
+                Initiator = contest.Initiator with { NaturalFace = 2 } }, Displacement = null };
+            VerifyFollowUp(f.Catalog, engine, actor, target, events, training, item, holds, conditions, mapping,
+                follow.Contest, success, null, null, follow, new TechniqueContestAuthority());
+        }
+    }
+
+    private static void VerifyFollowUp(NativeCatalogSnapshot catalog, NativeEquipmentQualifications engine,
+        NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
+        NativeEquipmentQualificationProjection training, NativeVerifiedEquipmentItem item, NativeGrappleState holds,
+        NativeConditionOccurrenceSnapshot conditions, NativeCombatTargetContext mapping, NativePhysicalContestRequest contest,
+        bool success, NativeBatteryStrikeRequest? battery, NativeShieldSlamRequest? slam,
+        NativeEquipmentRedirectStrikeRequest? redirect, TechniqueContestAuthority authority)
+    {
+        var aScope = new NativeCombatTimedActivityScope(catalog.RulesetId, catalog.Fingerprint, "a-effects", 3, []);
+        var bScope = new NativeCombatTimedActivityScope(catalog.RulesetId, catalog.Fingerprint, "b-effects", 4, []);
+        var history = NativeCombatTimedContest.Plan(catalog, actor, target, events, 3, 4,
+            new(contest, aScope, bScope, new(actor.ActorId, "strength", contest.Initiator.NaturalFace, null, []),
+                new(target.ActorId, "strength", contest.Opponent.NaturalFace, null, []), actor.Revision, target.Revision,
+                "roll", new("roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "outcome", EvidenceId: "roll")), new TimedContestAuthority());
+        Assert.Equal("ready-for-owner-commit", history.Status);
+        authority.History = history;
+        var current = history.Events!;
+        var cp = (battery?.Resolution ?? slam?.Resolution ?? redirect!.Resolution) with { ExpectedRevision = current.Revision };
+        NativeEquipmentFollowUpExecutionRequest Request(NativeCombatEventCommand checkpoint) =>
+            new(mapping, target.Revision, "roll", success ? "positions" : null, success ? 5L : null,
+                battery is null ? null : battery with { Resolution = checkpoint,
+                    Displacement = battery.Displacement is { } bd ? bd with { Resolution = checkpoint } : null },
+                slam is null ? null : slam with { Resolution = checkpoint,
+                    Displacement = slam.Displacement is { } sd ? sd with { Resolution = checkpoint } : null },
+                redirect is null ? null : redirect with { Resolution = checkpoint,
+                    Displacement = redirect.Displacement is { } rd ? rd with { Resolution = checkpoint } : null });
+        NativeEquipmentFollowUpExecutionPlan Execute(NativeEquipmentFollowUpExecutionRequest r, long? position = null) =>
+            engine.PlanFollowUpExecution(actor, target, current, training, item, holds, conditions,
+                [actor, target], 4, position ?? (success ? 5L : null), r, authority);
+        var request = Request(cp);
+        var accepted = Execute(request);
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.Equal(success, (accepted.Push?.Contest ?? accepted.Redirect?.Contest)!.Succeeded);
+        Assert.Contains(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+            accepted.Envelope!.Revisions);
+        Assert.DoesNotContain("roll", accepted.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("contest", accepted.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("roll-checkpoint", accepted.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("damage", accepted.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("damage-second", accepted.Envelope.NewReceiptIds);
+        if (success)
+        {
+            Assert.Contains(new NativeCombatExecutionRevision("position", "positions", 5, 6), accepted.Envelope.Revisions);
+            Assert.Equal("stale-revision", Execute(request, 6).Status);
+            if (slam is not null)
+            {
+                Assert.NotNull(accepted.Push!.Prone);
+                Assert.Contains("prone", accepted.Envelope.NewReceiptIds);
+            }
+        }
+        else Assert.DoesNotContain(accepted.Envelope.Revisions, x => x.Domain == "position");
+        Assert.Equal("invalid-timing", Execute(request with { HistoricalRollReceiptId = "wrong" }).Status);
+        Assert.Equal("duplicate-event", Execute(Request(cp with { CommandId = "roll-checkpoint" })).Status);
+        authority.History = null;
+        Assert.Equal("unauthorized", Execute(request).Status);
+        authority.History = history;
+        authority.Receive = false;
+        var refused = Execute(request);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Envelope);
+        Assert.Null(refused.Push);
+        Assert.Null(refused.Redirect);
+        authority.Receive = true;
     }
 
     [Theory]
