@@ -5171,6 +5171,11 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("invalid-child-order", Finish(request with { Children = [history[1], history[0]] }).Status);
         Assert.Equal("invalid-input", Finish(request with { Children = [
             history[0], history[1] with { Projectile = terminal with { ConsumedReleaseOperationId = null } }] }).Status);
+        Assert.Equal("invalid-input", Finish(request with { Children = [
+            history[0], history[1] with { Projectile = terminal with { ConsumedReleaseOperationId = Guid.Empty } }] }).Status);
+        Assert.Equal("duplicate-event", Finish(request with { Children = [
+            history[0], history[1] with { Projectile = terminal with {
+                ConsumedReleaseOperationId = missed.ConsumedReleaseOperationId } }] }).Status);
         Assert.Equal("duplicate-event", Finish(request with { Checkpoint = request.Checkpoint with {
             EvidenceId = "closed-first" } }).Status);
         authority.ReceiveTechniqueCompletion = false;

@@ -107,6 +107,9 @@ public sealed partial class NativeEquipmentQualifications
         foreach (var id in new[] { opening.EvidenceId, frame.ProvisionalEvidenceId,
             frame.ResolutionEvidenceId, frame.ReevaluationEvidenceId })
             if (id is not null) historical.Add(id);
+        // A shared physical projectile may have multiple deliveries, but each
+        // constituent must consume its own nonempty release/continuation receipt.
+        var projectileDeliveries = new HashSet<Guid>();
         long lastRevision = committedEvents.Revision;
         for (int i = 0; i < children.Count; i++)
         {
@@ -135,7 +138,13 @@ public sealed partial class NativeEquipmentQualifications
                     ConsumedReleaseOperationId: not null, Attack: { Attack: { Hit: bool projectileHit } } } p,
                     Contest: null } && shot == child &&
                 (projectileHit ? p.Damage is { Status: "resolved" } : p.Damage is null))
+            {
+                if (p.ConsumedReleaseOperationId == Guid.Empty)
+                    return Fail("invalid-input", "Exact nonempty projectile delivery receipt required.");
+                if (!projectileDeliveries.Add(p.ConsumedReleaseOperationId!.Value))
+                    return Fail("duplicate-event", "Projectile delivery receipt cannot complete multiple constituents.");
                 settled = p.Events;
+            }
             else if (!attackStep && receipt is { Attack: null, Projectile: null,
                 Contest: { Status: "resolved", ConsumedChild: { } contested, Succeeded: not null } c } && contested == child)
                 settled = c.Events;
