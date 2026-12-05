@@ -17,10 +17,19 @@ public sealed record NativeInventoryItemProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeInventoryEquipmentCoverage? EquipmentCoverage = null);
 
-/// <summary>Binary proficiency coverage, not an attack/defense modifier or mastery.
-/// Partial source coverage never establishes a negative result.</summary>
+/// <summary>Numerical equipment coverage, not an attack/defense modifier.
+/// A known-source subset establishes only a lower bound, not an exact level
+/// or a negative result. The proficiency flag remains a derived convenience.</summary>
 public sealed record NativeInventoryEquipmentCoverage(string Scope, string Status, bool? Proficient,
-    IReadOnlyList<NativeEquipmentQualificationProvenance> Provenance);
+    IReadOnlyList<NativeEquipmentQualificationProvenance> Provenance,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? TrainingLevel = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? EstablishedTrainingLevel = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? MasteryLevel => TrainingLevel is int level ? Math.Max(0, level - 1) : null;
+}
 
 public sealed record NativeInventoryProjection(
     string Status, IReadOnlyList<NativeInventoryItemProjection> Items,
@@ -62,7 +71,9 @@ public static class NativeInventoryResolver
                 return item with { EquipmentCoverage = new(
                     complete ? "composed" : partialScope,
                     known ? "resolved" : "unresolved", known ? coverage.Proficient : null,
-                    known ? coverage.Provenance : []) };
+                    known ? coverage.Provenance : [],
+                    TrainingLevel: known && complete ? coverage.TrainingLevel : null,
+                    EstablishedTrainingLevel: known && !complete ? coverage.TrainingLevel : null) };
             }).ToArray()
         };
     }

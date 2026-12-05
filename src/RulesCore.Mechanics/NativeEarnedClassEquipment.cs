@@ -17,13 +17,14 @@ internal static class NativeEarnedClassEquipment
             if (!catalog.TryGetById(feature.Id, out var entity) || entity is null)
                 return Invalid();
             var definition = entity.Definition;
-            if (!definition.TryGetProperty("equipmentProficiencyGrants", out _) &&
+            if (!definition.TryGetProperty("equipmentTrainingGrants", out _) &&
                 !(definition.TryGetProperty("definition", out var nested) && nested.ValueKind == JsonValueKind.Object &&
-                    nested.TryGetProperty("equipmentProficiencyGrants", out _)))
+                    nested.TryGetProperty("equipmentTrainingGrants", out _)))
                 continue;
             if (string.IsNullOrWhiteSpace(feature.ClassOccurrenceId) || feature.AcquisitionLevel is not (>= 1 and <= 20))
                 return Invalid();
-            sources.Add(new(feature.Id, feature.ClassOccurrenceId + ":" + feature.Id + ":" + feature.AcquisitionLevel));
+            sources.Add(new(feature.Id, feature.ClassOccurrenceId + ":" + feature.Id + ":" + feature.AcquisitionLevel,
+                ClassLevel: feature.AcquisitionLevel));
         }
         return new NativeEquipmentQualifications(catalog).ResolveEstablished(new(catalog.RulesetId, catalog.Fingerprint,
             sources, SelectSourceChoices(sources, selections)));

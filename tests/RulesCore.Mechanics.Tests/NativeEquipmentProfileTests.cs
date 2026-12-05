@@ -1,0 +1,961 @@
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeEquipmentProfileTests
+{
+    [Theory]
+    [InlineData(-4, 7, -5)]
+    [InlineData(0, 7, -1)]
+    [InlineData(0, 8, 0)]
+    [InlineData(0, 17, 0)]
+    [InlineData(0, 18, 1)]
+    [InlineData(4, 18, 5)]
+    public void CapacityUsesSignedOrdinalAndStrengthThresholds(int size, int strength, int capacity)
+        => Assert.Equal(capacity, NativeEquipmentHandling.Capacity((sbyte)size, strength));
+
+    [Theory]
+    [InlineData(-132, NativeEquipmentHandlingCategory.Light)]
+    [InlineData(-1, NativeEquipmentHandlingCategory.Light)]
+    [InlineData(0, NativeEquipmentHandlingCategory.Normal)]
+    [InlineData(1, NativeEquipmentHandlingCategory.Heavy)]
+    [InlineData(2, NativeEquipmentHandlingCategory.Excessive)]
+    [InlineData(132, NativeEquipmentHandlingCategory.Excessive)]
+    public void HandlingCategoriesDoNotOverflow(int relative, NativeEquipmentHandlingCategory expected)
+        => Assert.Equal(expected, NativeEquipmentHandling.Classify(relative));
+
+    [Fact]
+    public void StandardProfilesResolveGripAndMasteryWithoutChangingIntrinsicDamage()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var untrained = engine.Resolve(f.Request());
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var sword = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 8),
+            engine.ResolveStandardAttackProfile(untrained, sword).Dice);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 10),
+            engine.ResolveStandardAttackProfile(untrained, sword with { HandsUsed = 2 }).Dice);
+        Assert.True(engine.ResolveStandardAttackProfile(trained, sword).VersatileBenefit);
+        var small = engine.ResolveStandardAttackProfile(trained, sword with
+            { SizeIndex = -1, HandsUsed = 2 });
+        Assert.Equal(NativeEquipmentHandlingCategory.Heavy, small.Handling!.Handling);
+        Assert.False(small.VersatileBenefit);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 8), small.Dice);
+        Assert.Equal("insufficient-hands",
+            engine.ResolveStandardAttackProfile(trained, sword with { SizeIndex = -1 }).Status);
+        Assert.Equal("unusable",
+            engine.ResolveStandardAttackProfile(trained, sword with { SizeIndex = -2 }).Status);
+        Assert.Equal("invalid-attack-ability",
+            engine.ResolveStandardAttackProfile(trained, sword with { Ability = "dexterity" }).Status);
+        Assert.Equal("piercing",
+            engine.ResolveStandardAttackProfile(trained, sword with { DamageType = "piercing" }).DamageType);
+        Assert.Equal("out-of-range",
+            engine.ResolveStandardAttackProfile(trained, sword with { DistanceFeet = 6 }).Status);
+    }
+
+    [Fact]
+    public void InheritedBowPolicyAndRangeDoNotDependOnStrengthScaling()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var bow = new NativeStandardEquipmentAttackRequest("equipment.weapon.bow", 0, 18, 2,
+            DistanceFeet: 120);
+        var result = engine.ResolveStandardAttackProfile(trained, bow);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(NativeEquipmentHandlingCategory.Light, result.Handling!.Handling);
+        Assert.Equal(2, result.Handling.RequiredHands);
+        Assert.Equal(120m, result.NormalRangeFeet);
+        Assert.Equal(320m, result.MaximumRangeFeet);
+        Assert.Equal("normal", result.DistanceBand);
+        Assert.Equal("insufficient-hands",
+            engine.ResolveStandardAttackProfile(trained, bow with { HandsUsed = 1 }).Status);
+        Assert.Equal("unusable",
+            engine.ResolveStandardAttackProfile(trained, bow with { SizeIndex = -4 }).Status);
+    }
+
+    [Fact]
+    public void ConflictingPoliciesFailClosedAndTypeOverrideWins()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        Assert.Equal("unresolved-handling-policy",
+            engine.AssessStandardHandling("equipment.weapon.conflict", 0, 10, 2).Status);
+        var explicitType = engine.AssessStandardHandling("equipment.weapon.override", 0, 10, 1);
+        Assert.Equal("resolved", explicitType.Status);
+        Assert.Equal(1, explicitType.RequiredHands);
+        Assert.Equal("invalid-equipment-handling",
+            engine.AssessStandardHandling("equipment.weapon.sword", 5, 10, 1).Status);
+        Assert.Null(NativeEquipmentHandling.Capacity(0, -1));
+    }
+
+    [Fact]
+    public void ProfileMinimumsAndNonDamagingControlRemainDistinct()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request());
+        var net = engine.ResolveStandardAttackProfile(projection, new("equipment.weapon.net",
+            0, 10, 1, DistanceFeet: 10));
+        Assert.Equal("control-effect-integration-pending", net.Status);
+        Assert.Equal("touch", net.Defense);
+        Assert.Equal("long", net.DistanceBand);
+        Assert.Null(net.Dice);
+        Assert.Null(net.FlatDamage);
+        Assert.Equal("trait.equipment.entangling", net.EffectTraitId);
+        var mixed = new NativeStandardEquipmentAttackRequest("equipment.weapon.mixed", 0, 10, 1,
+            NaturalReachFeet: 5);
+        Assert.Equal("unresolved-attack-profile",
+            engine.ResolveStandardAttackProfile(projection, mixed).Status);
+        Assert.Equal("insufficient-hands",
+            engine.ResolveStandardAttackProfile(projection, mixed with { ProfileId = "projectile" }).Status);
+        Assert.Equal("resolved",
+            engine.ResolveStandardAttackProfile(projection, mixed with { ProfileId = "melee" }).Status);
+        Assert.Equal("operation-mode-integration-pending",
+            engine.ResolveStandardAttackProfile(projection, mixed with
+            { ProfileId = "melee", OperatingMode = "combined", HandsUsed = 2 }).Status);
+    }
+
+    [Fact]
+    public void IntegratedAmmunitionRequiresPreparationHandsButSeparateReloadDoesNot()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request());
+        var sling = new NativeStandardEquipmentAttackRequest("equipment.weapon.sling", 0, 10, 1);
+        Assert.Equal("insufficient-ammunition-hands",
+            engine.ResolveStandardAttackProfile(projection, sling).Status);
+        Assert.Equal("resolved",
+            engine.ResolveStandardAttackProfile(projection, sling with { HandsUsed = 2 }).Status);
+        var crossbow = engine.ResolveStandardAttackProfile(projection,
+            new("equipment.weapon.crossbow", 0, 10, 1));
+        Assert.Equal("resolved", crossbow.Status);
+        Assert.Equal(1, crossbow.Handling!.RequiredHands);
+        // Reference resolution does not assert a loaded bolt or authorize reloading.
+        Assert.NotNull(crossbow.Ammunition);
+    }
+
+    [Fact]
+    public void ConditionalMartialTrainingUsesActualRelativeLightOrIntrinsicFinesse()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.conditional", "one")));
+        Assert.Equal("resolved", projection.Status);
+        Assert.Null(engine.Covers(projection, "equipment.weapon.sword").TrainingLevel);
+        Assert.Equal(1, engine.Covers(projection, "equipment.weapon.finesse").TrainingLevel);
+        Assert.Equal(0, engine.Covers(projection, "equipment.weapon.sling").TrainingLevel);
+        var sword = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        Assert.Equal(0, engine.ResolveStandardAttackProfile(projection, sword).Training!.Coverage.TrainingLevel);
+        Assert.Equal(1, engine.ResolveStandardAttackProfile(projection,
+            sword with { Strength = 18 }).Training!.Coverage.TrainingLevel);
+        var crossbow = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 1);
+        Assert.Equal(1, engine.ResolveStandardAttackProfile(projection, crossbow).Training!.Coverage.TrainingLevel);
+        Assert.Equal(0, engine.ResolveStandardAttackProfile(projection,
+            crossbow with { SizeIndex = -1, HandsUsed = 2 }).Training!.Coverage.TrainingLevel);
+        Assert.Equal(1, engine.ResolveStandardAttackProfile(projection,
+            sword with { EquipmentTypeId = "equipment.weapon.finesse", Ability = "dexterity" })
+            .Training!.Coverage.TrainingLevel);
+    }
+
+    [Fact]
+    public void ActualItemPhysicalCompositionAndRetainedTraitsUseOneTrainingResolution()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.conditional", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("holding", 3, Ref("item.sword"), -1, 4m, true);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var result = engine.ResolveVerifiedItemAttackProfile(projection, item, request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("holding", result.HoldingId);
+        Assert.Equal(3L, result.Revision);
+        Assert.Equal((sbyte)-1, result.Profile!.Handling!.Bulk);
+        Assert.Equal(3m, result.Profile.Handling.StandardWeightPounds);
+        Assert.Equal(4m, result.Profile.Handling.ActualWeightPounds);
+        Assert.Equal(1, result.Profile.Training!.Coverage.TrainingLevel);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 8), result.Profile.Dice);
+        var normal = engine.ResolveVerifiedItemAttackProfile(projection, item with { Bulk = 0 }, request);
+        Assert.Equal(0, normal.Profile!.Training!.Coverage.TrainingLevel);
+
+        var product = new NativeCraftingProduct("product", item.Definition, 1,
+            NativeCraftingProductKind.Final,
+            [new NativeCraftingProperty("retained-finesse", Ref("trait.equipment.finesse"), "forge")], []);
+        var crafted = new NativeCraftingExistingItem(item.HoldingId, item.Revision, product);
+        var enhanced = item with { Bulk = 0, CraftedItem = crafted };
+        var finesse = engine.ResolveVerifiedItemAttackProfile(projection, enhanced,
+            request with { Ability = "dexterity" });
+        Assert.Equal("resolved", finesse.Status);
+        Assert.Equal(1, finesse.Profile!.Training!.Coverage.TrainingLevel);
+        Assert.Equal("dexterity", finesse.Profile.GoverningAbility);
+        var lost = engine.ResolveVerifiedItemAttackProfile(projection,
+            enhanced with { CraftedItem = crafted with { Product = product with { Properties = [] } } },
+            request);
+        Assert.Equal(0, lost.Profile!.Training!.Coverage.TrainingLevel);
+
+        Assert.Equal("unresolved-actual-equipment-holding",
+            engine.ResolveVerifiedItemAttackProfile(projection, enhanced with { Revision = 4 }, request).Status);
+        Assert.Equal("equipment-profile-composition-pending",
+            engine.ResolveVerifiedItemAttackProfile(projection, item with { BaseProfilesAndPolicyVerified = false }, request).Status);
+        Assert.Equal("equipment-profile-composition-pending",
+            engine.ResolveVerifiedItemAttackProfile(projection, item with { Definition = Ref("item.modified-sword") }, request).Status);
+        Assert.Equal("unresolved-actual-equipment",
+            engine.ResolveVerifiedItemAttackProfile(projection, item with
+            { Definition = item.Definition with { Revision = "stale" } }, request).Status);
+    }
+
+    [Fact]
+    public void AmmunitionStagesIntegratedSupplyOrSeparateLoadedExpenditure()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request());
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
+        var item = new NativeVerifiedEquipmentItem("bow", 2, Ref("item.bow"), 0, 2m, true);
+        var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply, AttackEventId: "bow-attack");
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.bow", 0, 10, 2,
+            DistanceFeet: 20);
+        var shot = engine.StageAmmunition(training, item, request, context, NativeEquipmentAmmunitionOperation.Fire);
+        Assert.Equal("staged", shot.Status);
+        Assert.Equal(1L, shot.SupplyConsumed);
+        Assert.Equal(1, shot.ProjectilesExpended);
+        Assert.Equal(0, shot.After!.LoadedQuantity);
+        Assert.True(shot.RequiresAttackCommitment);
+        Assert.Null(shot.ReloadCost);
+        Assert.Equal("bow-attack", shot.AttackEventId);
+        Assert.Equal("projectile", shot.ProfileId);
+        Assert.Equal("ammunition-attack-evidence-required", engine.StageAmmunition(training, item, request,
+            context with { AttackEventId = null }, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("unresolved-ammunition-supply", engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { AvailableQuantity = 0 } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("unresolved-ammunition-supply", engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { Definition = Ref("item.other-ammunition") } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("unresolved-ammunition-supply", engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { StandardInterchangeableUnitsVerified = false } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+
+        item = new("crossbow", 3, Ref("item.crossbow"), -1, 3m, true);
+        context = context with { Loaded = new(item.HoldingId, item.Revision, item.Definition, null, 0) };
+        request = new("equipment.weapon.crossbow", 0, 10, 1);
+        Assert.Equal("ammunition-not-loaded", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Reload).Status);
+        var load = engine.StageAmmunition(training, item, request with { HandsUsed = 2 },
+            context, NativeEquipmentAmmunitionOperation.Reload);
+        Assert.Equal("staged", load.Status);
+        Assert.Equal("object-interaction", load.ReloadCost);
+        Assert.Equal(1L, load.SupplyConsumed);
+        Assert.Equal(0, load.ProjectilesExpended);
+        Assert.False(load.RequiresAttackCommitment);
+        Assert.Equal(1, load.After!.LoadedQuantity);
+        Assert.True(load.After.StandardInterchangeableUnitsVerified);
+        Assert.Null(load.AttackEventId);
+        // Simulate owner committing the load, then use its new revision.
+        item = item with { Revision = 4 };
+        context = context with { Loaded = load.After with { HoldingRevision = 4 },
+            Supply = null, OperationId = Guid.NewGuid(), AttackEventId = "crossbow-attack" };
+        Assert.Equal("invalid-loaded-ammunition", engine.StageAmmunition(training, item, request,
+            context with { Loaded = context.Loaded with { StandardInterchangeableUnitsVerified = false } },
+            NativeEquipmentAmmunitionOperation.Fire).Status);
+        shot = engine.StageAmmunition(training, item, request, context, NativeEquipmentAmmunitionOperation.Fire);
+        Assert.Equal("staged", shot.Status);
+        Assert.Equal(0L, shot.SupplyConsumed);
+        Assert.Equal(1, shot.ProjectilesExpended);
+        Assert.Null(shot.After!.LoadedDefinition);
+        Assert.False(shot.After.StandardInterchangeableUnitsVerified);
+        Assert.Equal("invalid-ammunition-context", engine.StageAmmunition(training, item, request,
+            context with { OperationAlreadyCommitted = true }, NativeEquipmentAmmunitionOperation.Fire).Status);
+        Assert.Equal("invalid-ammunition-context", engine.StageAmmunition(training, item, request,
+            context with { Loaded = context.Loaded with { HoldingRevision = 3 } }, NativeEquipmentAmmunitionOperation.Fire).Status);
+    }
+
+    [Fact]
+    public void ReloadMasteryUsesBaselineCostAndActorRefreshWithoutChaining()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("crossbow", 1, Ref("item.crossbow"), -1, 3m, true);
+        var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
+        var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply, CommittedMasteryUses: [], AttackEventId: "attack");
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 2);
+        var shot = engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.SpeedLoadAndFire);
+        Assert.Equal("staged", shot.Status);
+        Assert.Equal("integrated", shot.ReloadCost);
+        Assert.Equal("trait.equipment.speed-loader", shot.ConsumedTraitId);
+        Assert.Equal(1L, shot.SupplyConsumed);
+        Assert.Equal(1, shot.ProjectilesExpended);
+        Assert.Equal(0, shot.After!.LoadedQuantity);
+        Assert.NotNull(shot.MasteryUse);
+        Assert.Equal("mastery-refresh-use-exhausted", engine.StageAmmunition(training, item, request,
+            context with { OperationId = Guid.NewGuid(), AttackEventId = "another-attack",
+                CommittedMasteryUses = [shot.MasteryUse!] }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("mastery-usage-evidence-required", engine.StageAmmunition(training, item, request,
+            context with { CommittedMasteryUses = null }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("mastery-operation-replayed", engine.StageAmmunition(training, item, request,
+            context with { CommittedMasteryUses = [shot.MasteryUse!] }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item,
+            request with { HandsUsed = 1 }, context, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        item = new("other", 1, Ref("item.action-loader"), 0, 3m, true);
+        request = request with { EquipmentTypeId = "equipment.weapon.action-loader" };
+        context = context with { Loaded = new(item.HoldingId, item.Revision, item.Definition, null, 0) };
+        var rapid = engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.Reload, useRapidReload: true);
+        Assert.Equal("staged", rapid.Status);
+        Assert.Equal("object-interaction", rapid.ReloadCost);
+        Assert.Equal(2L, rapid.SupplyConsumed);
+        Assert.Equal(2, rapid.After!.LoadedQuantity);
+        Assert.Equal("speed-loader-inapplicable", engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("rapid-reload-inapplicable", engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.SpeedLoadAndFire, useRapidReload: true).Status);
+        var partial = engine.StageAmmunition(training, item, request,
+            context with { Supply = supply with { AvailableQuantity = 1 } },
+            NativeEquipmentAmmunitionOperation.Reload);
+        Assert.Equal("staged", partial.Status);
+        Assert.Equal(1, partial.After!.LoadedQuantity);
+        Assert.Equal("action", partial.ReloadCost);
+    }
+
+    [Fact]
+    public void MasteryReceiptsAreActorWideAndRidersShareOriginatingAttack()
+    {
+        var prior = new NativeEquipmentMasteryUse(Guid.NewGuid(), "actor", "turn", "trait.equipment.slow",
+            "event-1", "sword", 1, "attack-1", true, true);
+        var other = prior with { OperationId = Guid.NewGuid(), HoldingId = "other", EventId = "event-2",
+            OriginatingAttackId = "attack-2" };
+        Assert.Equal("mastery-refresh-use-exhausted", NativeEquipmentMasteryUsage.Check(other, [prior]));
+        Assert.Equal("mastery-attack-rider-already-used", NativeEquipmentMasteryUsage.Check(
+            other with { TraitId = "trait.equipment.sap", OriginatingAttackId = "attack-1" }, [prior]));
+        Assert.Equal("available", NativeEquipmentMasteryUsage.Check(
+            other with { TurnRefreshId = "next-turn" }, [prior]));
+        Assert.Equal("available", NativeEquipmentMasteryUsage.Check(
+            other with { ActorId = "another" }, [prior]));
+        Assert.Equal("mastery-operation-replayed", NativeEquipmentMasteryUsage.Check(prior, [prior]));
+        Assert.Equal("mastery-usage-evidence-required", NativeEquipmentMasteryUsage.Check(other, null));
+        Assert.Equal("mastery-event-already-used", NativeEquipmentMasteryUsage.Check(
+            other with { OncePerRefresh = false, OptionalAttackRider = false, EventId = "event-1" }, [prior]));
+        var critical = prior with { TraitId = "trait.equipment.vicious-strike",
+            OncePerRefresh = false, OptionalAttackRider = false };
+        Assert.Equal("mastery-attack-effect-already-used", NativeEquipmentMasteryUsage.Check(
+            critical with { OperationId = Guid.NewGuid(), EventId = "different-effect" }, [critical]));
+        Assert.Equal("available", NativeEquipmentMasteryUsage.Check(
+            critical with { OperationId = Guid.NewGuid(), EventId = "different-effect",
+                OriginatingAttackId = "another-attack" }, [critical]));
+        Assert.Equal("mastery-usage-evidence-required", NativeEquipmentMasteryUsage.Check(
+            other, [prior, prior]));
+    }
+
+    [Fact]
+    public void MasteryStagesExactRiderEffectsWithoutExecutingCombat()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            0, 3m, true);
+        var attack = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var evidence = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "event",
+            "attack", "target", NativeEquipmentMasteryPhase.SettledDamagingHit, true, []);
+        NativeEquipmentMasteryCandidate Stage(string trait, NativeEquipmentMasteryContext? context = null,
+            NativeStandardEquipmentAttackRequest? selected = null) =>
+            engine.StageMastery(trained, item, selected ?? attack, "trait.equipment." + trait, context ?? evidence);
+        var slow = Stage("slow");
+        Assert.Equal("staged", slow.Status);
+        Assert.Equal(NativeEquipmentMasteryEffect.SpeedReduction, slow.Effect);
+        Assert.Equal(10, slow.Magnitude);
+        Assert.Equal(NativeEquipmentMasteryDeadline.WielderNextStart, slow.Deadline);
+        Assert.Equal("target", slow.TargetId);
+        Assert.True(slow.Use!.OptionalAttackRider);
+        Assert.Equal("sword", slow.Use.HoldingId);
+        Assert.Equal(3L, slow.Use.HoldingRevision);
+        Assert.Equal("mastery-attack-rider-already-used", Stage("sap", evidence with
+            { OperationId = Guid.NewGuid(), CommittedUses = [slow.Use] }).Status);
+        Assert.Equal("mastery-rider-suppressed", Stage("slow",
+            evidence with { ConstituentAttack = true }).Status);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("slow",
+            evidence with { Phase = NativeEquipmentMasteryPhase.HitBeforeMitigation }).Status);
+        Assert.Equal(NativeEquipmentMasteryEffect.PushContest, Stage("push").Effect);
+        Assert.Equal(NativeEquipmentMasteryEffect.NextAttackDisadvantage, Stage("sap").Effect);
+        Assert.Equal(NativeEquipmentMasteryDeadline.WielderNextEnd, Stage("vex").Deadline);
+        Assert.Equal("mastery-trait-unavailable", engine.StageMastery(engine.Resolve(f.Request()),
+            item, attack, "trait.equipment.slow", evidence).Status);
+        Assert.Equal("invalid-mastery-context", Stage("slow",
+            evidence with { SourceEventAndEligibilityVerified = false }).Status);
+
+        var miss = evidence with { Phase = NativeEquipmentMasteryPhase.SettledOrdinaryMiss,
+            GoverningAbilityModifier = 3 };
+        var graze = Stage("graze", miss);
+        Assert.Equal(NativeEquipmentMasteryEffect.MissDamage, graze.Effect);
+        Assert.Equal(3, graze.Magnitude);
+        Assert.Equal("slashing", graze.DamageType);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("graze", miss with
+            { GoverningAbilityModifier = -1 }).Status);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("graze", evidence).Status);
+
+        var beforeDamage = evidence with { Phase = NativeEquipmentMasteryPhase.HitBeforeMitigation };
+        Assert.Equal(3, Stage("weak-spot", beforeDamage).Magnitude);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("weak-spot", evidence).Status);
+        Assert.Equal(10, Stage("vicious-strike", beforeDamage with { QualifyingCritical = true }).Magnitude);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("vicious-strike", beforeDamage).Status);
+
+        var beforeRoll = evidence with { Phase = NativeEquipmentMasteryPhase.BeforeAttackRoll,
+            ExistingCriticalThreshold = 20 };
+        Assert.Equal(19, Stage("deadeye", beforeRoll).Magnitude);
+        Assert.Equal(18, Stage("deadeye", beforeRoll with { ExistingCriticalThreshold = 18 }).Magnitude);
+        var extension = Stage("long-tether", evidence with
+            { Phase = NativeEquipmentMasteryPhase.BeforeAttackEligibility }, attack with { DistanceFeet = 10 });
+        Assert.Equal(5, extension.Magnitude);
+        Assert.Equal(NativeEquipmentMasteryEffect.ReachExtension, extension.Effect);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("long-tether", evidence with
+            { Phase = NativeEquipmentMasteryPhase.BeforeAttackEligibility }, attack with { DistanceFeet = 11 }).Status);
+        var extendedHit = evidence with { OperationId = Guid.NewGuid(), EventId = "after-hit",
+            CommittedUses = [extension.Use!] };
+        Assert.Equal("staged", Stage("slow", extendedHit, attack with { DistanceFeet = 10 }).Status);
+        Assert.Equal("out-of-range", Stage("slow", extendedHit with { CommittedUses = [] },
+            attack with { DistanceFeet = 10 }).Status);
+        Assert.Equal("out-of-range", Stage("slow", extendedHit with { CommittedUses =
+            [extension.Use! with { ProfileId = "different" }] }, attack with { DistanceFeet = 10 }).Status);
+        var maneuver = Stage("long-tether", evidence with
+            { Phase = NativeEquipmentMasteryPhase.BeforeManeuverEligibility, OriginatingAttackId = null });
+        Assert.Equal(5, maneuver.Magnitude);
+        var focus = Stage("focused-strike", evidence with
+            { Phase = NativeEquipmentMasteryPhase.BeforeFocusedAttack, OriginatingAttackId = null, TargetId = null });
+        Assert.Equal("bonus-action", focus.RequiredActivity);
+        Assert.Equal(NativeEquipmentMasteryDeadline.WielderCurrentEnd, focus.Deadline);
+        var net = new NativeVerifiedEquipmentItem("net", 1,
+            new NativeCraftingReference("item.net", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var netRequest = new NativeStandardEquipmentAttackRequest("equipment.weapon.net", 0, 10, 1);
+        var netFocus = engine.StageMastery(trained, net, netRequest, "trait.equipment.focused-strike",
+            evidence with { Phase = NativeEquipmentMasteryPhase.BeforeFocusedAttack,
+                OriginatingAttackId = null, TargetId = null });
+        Assert.Equal("staged", netFocus.Status);
+        Assert.Equal("entangle", netFocus.ProfileId);
+        Assert.Equal("control-effect-integration-pending",
+            engine.ResolveVerifiedItemAttackProfile(trained, net, netRequest).Status);
+    }
+
+    [Fact]
+    public void DefensiveMasteryStagesOnlyVerifiedSourceEffects()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one"),
+            new NativeEquipmentQualificationSource("feature.shield-training", "two")));
+        var sword = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            -1, 3m, true);
+        var shield = new NativeVerifiedEquipmentItem("shield", 4,
+            new NativeCraftingReference("item.test-shield", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            0, 6m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var incoming = new NativeEquipmentDefenseContext("actor", "turn", Guid.NewGuid(), "event",
+            "incoming", "attacker", "actor", NativeEquipmentDefenseWindow.IncomingAttackBeforeOutcome,
+            true, true, true, []);
+        NativeEquipmentDefenseCandidate Stage(string name, NativeEquipmentDefenseContext facts, bool useShield = false) =>
+            engine.StageDefensiveMastery(trained, useShield ? shield : sword,
+                useShield ? source with { EquipmentTypeId = "equipment.shield.test" } : source,
+                "trait.equipment." + name, facts);
+        var parry = Stage("quick-parry", incoming);
+        Assert.Equal("staged", parry.Status);
+        Assert.Equal(4, parry.Amount);
+        Assert.Equal("reaction", parry.RequiredActivity);
+        Assert.False(parry.Use!.OptionalAttackRider);
+        Assert.Equal("mastery-operation-replayed", Stage("quick-parry",
+            incoming with { CommittedUses = [parry.Use] }).Status);
+        Assert.Equal("mastery-defense-trigger-inapplicable", Stage("quick-parry",
+            incoming with { MeleeWeaponAttack = false }).Status);
+        Assert.Equal("invalid-defense-context", Stage("quick-parry",
+            incoming with { SourceAndEventVerified = false }).Status);
+        var nimble = Stage("nimble-duelist", incoming with { PartialDefenseWithoutShieldVerified = true });
+        Assert.Equal(NativeEquipmentDefenseEffect.DodgeArmorClass, nimble.Effect);
+        Assert.Equal(1, nimble.Amount);
+        Assert.Null(nimble.Use);
+        Assert.Equal(2, Stage("fortified-position", incoming with { BraceVerified = true }).Amount);
+        var hit = incoming with { Window = NativeEquipmentDefenseWindow.PhysicalWeaponHitBeforeDamage,
+            ShieldAcBonus = 2 };
+        var block = Stage("bulwark", hit, true);
+        Assert.Equal(10, block.DieSides);
+        Assert.Equal(2, block.Amount);
+        Assert.Equal("reaction", block.RequiredActivity);
+        Assert.Equal("mastery-defense-trigger-inapplicable", Stage("bulwark", incoming, true).Status);
+        var ally = hit with { ProtectedTargetId = "ally", AdjacentAllyInterpositionVerified = true };
+        var interception = Stage("interception", ally, true);
+        Assert.Equal(10, interception.DieSides);
+        Assert.Equal("ally", interception.TargetId);
+        Assert.Equal("mastery-defense-trigger-inapplicable", Stage("interception",
+            ally with { AdjacentAllyInterpositionVerified = false }, true).Status);
+        var wall = Stage("shield-wall", incoming with { MatchingWillingShieldWallAllyVerified = true }, true);
+        Assert.Equal(1, wall.Amount);
+        Assert.Null(wall.RequiredActivity);
+        var redirect = Stage("redirect-strike", hit with { Window = NativeEquipmentDefenseWindow.OwnBlockSettled,
+            OwnBlockReducedMeleeDamageToZeroVerified = true, AttackerWithinRepositionReachVerified = true }, true);
+        Assert.Equal(NativeEquipmentDefenseEffect.RepositionContest, redirect.Effect);
+        Assert.Equal("attacker", redirect.TargetId);
+        Assert.Equal(5, redirect.Amount);
+        Assert.Null(redirect.RequiredActivity);
+        Assert.Equal("mastery-trait-unavailable", engine.StageDefensiveMastery(engine.Resolve(f.Request()),
+            sword, source, "trait.equipment.quick-parry", incoming).Status);
+    }
+
+    [Fact]
+    public void AdvancedMasteryStagesFixedTechniquesAndExactFollowUps()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var a = new NativeEquipmentTechniqueTarget("a", 5);
+        var b = new NativeEquipmentTechniqueTarget("b", 4);
+        var c = new NativeEquipmentTechniqueTarget("c", 3);
+        var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [a, a], []);
+        NativeEquipmentTechniqueCandidate Stage(string name, NativeEquipmentTechniqueContext evidence) =>
+            engine.StageAdvancedMastery(trained, item, source, "trait.equipment." + name, evidence);
+        var battery = Stage("battery-strike", ctx);
+        Assert.Equal("staged", battery.Status);
+        Assert.Equal("replace-attack", battery.RequiredActivity);
+        Assert.True(battery.RequiresBonusAction);
+        Assert.Equal(2, battery.Steps!.Count);
+        Assert.Equal("mastery-technique-trigger-inapplicable", Stage("battery-strike",
+            ctx with { Targets = [a, b] }).Status);
+        Assert.Equal("mastery-recursion-suppressed", Stage("battery-strike",
+            ctx with { ConstituentAttack = true }).Status);
+        Assert.Equal("mastery-refresh-use-exhausted", Stage("battery-strike", ctx with
+            { EventId = "another", OperationId = Guid.NewGuid(), CommittedUses = [battery.Use!] }).Status);
+        var outcome = new NativeEquipmentTechniqueOutcomeContext("actor", "turn", Guid.NewGuid(),
+            "outcome", "second-attack", "a", 1, true, true, true, true, [battery.Use!]);
+        var push = NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome);
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.PushContest, push.Effect);
+        Assert.Equal(5, push.Magnitude);
+        Assert.Equal(battery.Use!.OperationId, push.Use!.ParentActivationOperationId);
+        Assert.Equal(1, push.Use.ConstituentStepIndex);
+        Assert.Equal("melee", battery.Source!.ProfileId);
+        Assert.Equal("strength", battery.Source.Ability);
+        Assert.Equal("slashing", battery.Source.DamageType);
+        Assert.Equal("mastery-technique-step-already-used",
+            NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome with
+            { OperationId = Guid.NewGuid(), EventId = "different-effect", AttackEventId = "different-child",
+                CommittedUses = [battery.Use!, push.Use!] }).Status);
+        Assert.Equal("mastery-technique-outcome-inapplicable",
+            NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome with
+            { FirstBatteryHitVerified = false }).Status);
+        Assert.Equal("unverified-technique-outcome",
+            NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome with
+            { TargetId = "b" }).Status);
+        var flurry = Stage("flurry", ctx with { Targets = [a, b, c] });
+        Assert.Equal(3, flurry.Steps!.Count);
+        Assert.False(flurry.Steps[0].OmitPositiveAbilityDamage);
+        Assert.True(flurry.Steps[1].OmitPositiveAbilityDamage);
+        Assert.True(flurry.Steps[2].OmitPositiveAbilityDamage);
+        var whirl = Stage("whirling-strike", ctx with { Targets = [a, b, c] });
+        Assert.Equal("action", whirl.RequiredActivity);
+        Assert.False(whirl.RequiresBonusAction);
+        Assert.Equal("mastery-technique-trigger-inapplicable",
+            Stage("whirling-strike", ctx with { Targets = [a, a] }).Status);
+        var shock = Stage("shockwave", ctx with { Targets = [a, b, c] });
+        Assert.All(shock.Steps!, s =>
+        {
+            Assert.Equal(NativeEquipmentTechniqueStepKind.DisplacementContest, s.Kind);
+            Assert.Equal(10, s.MaximumDisplacementFeet);
+        });
+        var trip = Stage("sweeping-trip", ctx with { Targets = [a, b] });
+        Assert.All(trip.Steps!, s => Assert.Equal(NativeEquipmentTechniqueStepKind.TripContest, s.Kind));
+        var hamstring = Stage("hamstring", ctx with { Targets = [a] });
+        var slow = NativeEquipmentQualifications.StageTechniqueOutcome(hamstring, outcome with
+            { StepIndex = 0, CommittedUses = [hamstring.Use!] });
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.HalfSpeed, slow.Effect);
+        Assert.Equal(NativeEquipmentMasteryDeadline.WielderNextStart, slow.Deadline);
+        var cleaveContext = ctx with { Targets = [b], OriginatingAttackId = "original",
+            OriginalTargetId = "a", OriginalHitVerified = true, AdjacentToOriginalTargetVerified = true,
+            DistanceFromOriginalTargetFeet = 5 };
+        var cleave = Stage("cleave", cleaveContext);
+        Assert.Null(cleave.RequiredActivity);
+        Assert.True(cleave.Use!.OptionalAttackRider);
+        Assert.True(cleave.Steps![0].OmitPositiveAbilityDamage);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("cleave", cleaveContext with
+            { DistanceFromOriginalTargetFeet = 6 }).Status);
+        Assert.Equal("mastery-technique-trigger-inapplicable", Stage("heavy-cleave", cleaveContext).Status);
+        var heavy = Stage("heavy-cleave", cleaveContext with
+            { OriginalOrdinaryZeroHpDamageVerified = true, ExcessHpDamage = 7 });
+        Assert.Equal(NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack, heavy.Steps![0].Kind);
+        Assert.Equal(7, heavy.Steps[0].IncomingDamageCap);
+    }
+
+    [Fact]
+    public void ProjectileTechniquesRequireNormalRangeAndExplicitDeliveryGeometry()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("bow", 3,
+            new NativeCraftingReference("item.bow", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            0, 2m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.bow", 0, 10, 2);
+        var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("a", 40), new("b", 60)], []);
+        NativeEquipmentTechniqueCandidate Stage(string name, NativeEquipmentTechniqueContext evidence) =>
+            engine.StageAdvancedMastery(trained, item, source, "trait.equipment." + name, evidence);
+        var hail = Stage("hail-of-ammunition", ctx);
+        Assert.Equal("action", hail.RequiredActivity);
+        Assert.All(hail.Steps!, s => Assert.False(s.SharesPriorProjectile));
+        Assert.Equal("mastery-technique-trigger-inapplicable", Stage("piercing-shot", ctx).Status);
+        var piercing = Stage("piercing-shot", ctx with { AlignedDeliveryVerified = true });
+        Assert.Equal("replace-attack", piercing.RequiredActivity);
+        Assert.False(piercing.Steps![0].SharesPriorProjectile);
+        Assert.True(piercing.Steps[1].SharesPriorProjectile);
+        Assert.True(piercing.Steps[1].OmitPositiveAbilityDamage);
+        Assert.Equal("mastery-technique-trigger-inapplicable", Stage("hail-of-ammunition",
+            ctx with { Targets = [new("a", 121)] }).Status);
+    }
+
+    [Fact]
+    public void OperationalMasteryRespectsTimingAndExistingStateOwners()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("sword", 3, Ref("item.sword"), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var draw = new NativeEquipmentOperationalContext("actor", "turn", Guid.NewGuid(), "event",
+            NativeEquipmentOperationalWindow.Draw, true, [], AccessibleDrawAndOrdinaryTimingVerified: true);
+        NativeEquipmentOperationalCandidate Stage(string name, NativeEquipmentOperationalContext evidence) =>
+            engine.StageOperationalMastery(trained, item, source, "trait.equipment." + name, evidence);
+        var quick = Stage("quick-draw", draw);
+        Assert.Equal(NativeEquipmentOperationalEffect.FreeDraw, quick.Effect);
+        Assert.Equal("free-activity", quick.RequiredActivity);
+        Assert.True(quick.Use!.OncePerRefresh);
+        Assert.Equal("mastery-refresh-use-exhausted", Stage("quick-draw", draw with
+            { EventId = "another", OperationId = Guid.NewGuid(), CommittedUses = [quick.Use!] }).Status);
+        Assert.Equal("mastery-operational-trigger-inapplicable", Stage("quick-draw", draw with
+            { AccessibleDrawAndOrdinaryTimingVerified = false }).Status);
+        var entry = draw with { Window = NativeEquipmentOperationalWindow.MovementEntry,
+            TargetId = "mover", ActualMovementEntryVerified = true };
+        var reaction = Stage("constant-vigilance", entry);
+        Assert.Equal("reaction", reaction.RequiredActivity);
+        Assert.False(reaction.Use!.OncePerRefresh);
+        var wall = Stage("pike-wall", entry with
+            { Window = NativeEquipmentOperationalWindow.MovementEntryAttackSettled,
+                AttackEventId = "entry-attack", AuthorizedEntryReactionHitVerified = true,
+                BraceAndAdjacentBracedAllyVerified = true });
+        Assert.Equal(NativeEquipmentOperationalEffect.MovementStopContest, wall.Effect);
+        Assert.Null(wall.RequiredActivity);
+        Assert.Equal(5, Stage("pole-vaulter", draw with { Window = NativeEquipmentOperationalWindow.Jump,
+            OrdinaryJumpPrerequisitesVerified = true }).Amount);
+        var sunder = Stage("shattered-steel", draw with { Window = NativeEquipmentOperationalWindow.SunderBeforeDamage,
+            AttackEventId = "sunder", EligibleSunderVerified = true, ObjectOccurrenceId = "object",
+            ExpectedObjectRevision = 2 });
+        Assert.Equal(NativeEquipmentOperationalEffect.AdditionalObjectDamageDie, sunder.Effect);
+        Assert.Equal(1, sunder.Amount);
+        Assert.Equal(10, sunder.DieSides);
+        Assert.Equal("object", sunder.ObjectOccurrenceId);
+
+        item = new("crossbow", 3, Ref("item.crossbow"), -1, 3m, true);
+        source = new("equipment.weapon.crossbow", 0, 10, 1);
+        var close = Stage("close-quarters-combat", draw with { Window = NativeEquipmentOperationalWindow.BeforeRangedAttackRoll,
+            AttackEventId = "attack", TargetId = "target", CloseRangePenaltyAppliesVerified = true });
+        Assert.Equal(NativeEquipmentOperationalEffect.RemoveCloseRangePenalty, close.Effect);
+        item = new("mixed", 3, Ref("item.mixed"), 0, 4m, true);
+        source = new("equipment.weapon.mixed", 0, 10, 2, ProfileId: "projectile");
+        var transition = draw with { Window = NativeEquipmentOperationalWindow.AttackConfigurationTransition,
+            AttackEventId = "attack", InteractionCostTransitionVerified = true,
+            PriorConfiguration = source with { ProfileId = "melee", HandsUsed = 1 } };
+        var flexible = Stage("flexible-weaponry", transition);
+        Assert.Equal(NativeEquipmentOperationalEffect.IntegratedConfigurationChange, flexible.Effect);
+        Assert.True(flexible.Use!.OncePerRefresh);
+        Assert.Equal("melee", flexible.BeforeConfiguration!.ProfileId);
+        Assert.Equal("projectile", flexible.AfterConfiguration!.ProfileId);
+        Assert.Equal("mastery-operational-trigger-inapplicable", Stage("flexible-weaponry",
+            transition with { InteractionCostTransitionVerified = false }).Status);
+    }
+
+    [Fact]
+    public void SteadyLoaderRequiresExplicitConstructionExceptionAndRetainsReloadCost()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("crossbow", 1, Ref("item.crossbow"), -1, 3m, true);
+        var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
+        var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply,
+            SteadyLoaderConstructionVerified: true);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 1);
+        Assert.Equal("steady-loader-construction-pending", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true).Status);
+        item = new("loader", 1, Ref("item.action-loader"), -1, 3m, true);
+        request = request with { EquipmentTypeId = "equipment.weapon.action-loader" };
+        context = context with { Loaded = new(item.HoldingId, item.Revision, item.Definition, null, 0) };
+        var load = engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true);
+        Assert.Equal("staged", load.Status);
+        Assert.True(load.SteadyLoaderApplied);
+        Assert.Equal("action", load.ReloadCost);
+        Assert.Equal(2L, load.SupplyConsumed);
+        Assert.Equal("steady-loader-construction-pending", engine.StageAmmunition(training, item, request,
+            context with { SteadyLoaderConstructionVerified = false },
+            NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true).Status);
+        Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Reload).Status);
+    }
+
+    [Fact]
+    public void OrdinaryShieldAndParryUseActualStatisticsAndTraining()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one"),
+            new NativeEquipmentQualificationSource("feature.shield-training", "two")));
+        var untrained = engine.Resolve(f.Request());
+        var shield = new NativeVerifiedEquipmentItem("shield", 4,
+            new NativeCraftingReference("item.test-shield", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            0, 6m, true);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.shield.test", 0, 10, 1);
+        var profile = engine.ResolveVerifiedShieldDefense(untrained, shield, request, true, true);
+        Assert.Equal("resolved", profile.Status);
+        Assert.Equal(2, profile.ShieldAcBonus);
+        Assert.True(profile.Untrained);
+        Assert.False(profile.BlockEligibleByTraining);
+        Assert.Equal("unresolved-actual-shield-statistics",
+            engine.ResolveVerifiedShieldDefense(trained, shield, request, true, false).Status);
+        var actual = engine.ResolveVerifiedShieldDefense(trained, shield, request, true, false,
+            new("shield", 4, 3, -5));
+        Assert.Equal(3, actual.ShieldAcBonus);
+        Assert.Equal(-5, actual.SpeedAdjustmentFeet);
+        Assert.True(actual.BlockEligibleByTraining);
+        Assert.Equal("unresolved-actual-shield-statistics",
+            engine.ResolveVerifiedShieldDefense(trained, shield, request, true, false,
+                new("shield", 3, 3, -5)).Status);
+        var context = new NativeEquipmentDefenseContext("actor", "turn", Guid.NewGuid(), "event",
+            "incoming", "attacker", "actor", NativeEquipmentDefenseWindow.PhysicalWeaponHitBeforeDamage,
+            true, true, true, [], ShieldAcBonus: actual.ShieldAcBonus);
+        var block = engine.StageOrdinaryEquipmentDefense(trained, shield, request,
+            NativeEquipmentOrdinaryDefense.Block, context);
+        Assert.Equal(10, block.DieSides);
+        Assert.Equal(3, block.Amount);
+        Assert.Equal("trait.equipment.bulwark", block.Use!.TraitId);
+        Assert.Equal("mastery-defense-trigger-inapplicable", engine.StageOrdinaryEquipmentDefense(
+            untrained, shield, request, NativeEquipmentOrdinaryDefense.Block, context).Status);
+        var sword = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            0, 3m, true);
+        request = request with { EquipmentTypeId = "equipment.weapon.sword" };
+        context = context with { Window = NativeEquipmentDefenseWindow.IncomingAttackBeforeOutcome };
+        Assert.Equal(2, engine.StageOrdinaryEquipmentDefense(untrained, sword, request,
+            NativeEquipmentOrdinaryDefense.Parry, context).Amount);
+        Assert.Equal(4, engine.StageOrdinaryEquipmentDefense(trained, sword, request,
+            NativeEquipmentOrdinaryDefense.Parry, context).Amount);
+    }
+
+    [Fact]
+    public void ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one"),
+            new NativeEquipmentQualificationSource("feature.shield-training", "two")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("flexible", 3, Ref("item.flexible-test"), 0, 2m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.flexible-test", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var hit = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "hit",
+            "attack", "target", NativeEquipmentMasteryPhase.SettledDamagingHit, true, []);
+        NativeEquipmentMasteryCandidate Rider(string name, NativeEquipmentMasteryContext context) =>
+            engine.StageMastery(trained, item, source, "trait.equipment." + name, context);
+        Assert.Equal(NativeEquipmentMasteryEffect.PullContest, Rider("pull", hit).Effect);
+        Assert.Equal(NativeEquipmentMasteryEffect.TripContest, Rider("topple", hit).Effect);
+        Assert.Equal(NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage,
+            Rider("concussive-blow", hit).Effect);
+        Assert.Equal("mastery-trigger-inapplicable", Rider("disarming-strike", hit).Status);
+        Assert.Equal("held-object", Rider("disarming-strike", hit with
+            { EligibleHeldTargetItemId = "held-object" }).TargetItemId);
+        var context = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5)], []);
+        NativeEquipmentTechniqueCandidate Stage(string name) =>
+            engine.StageAdvancedMastery(trained, item, source, "trait.equipment." + name, context);
+        var wrap = Stage("wrap");
+        Assert.Equal("replace-attack", wrap.RequiredActivity);
+        Assert.Equal(NativeEquipmentTechniqueStepKind.WeaponGrappleContest, wrap.Steps![0].Kind);
+        item = new("sword", 3, Ref("item.sword"), 0, 3m, true);
+        source = source with { EquipmentTypeId = "equipment.weapon.sword", DamageType = "piercing" };
+        var skewer = Stage("skewer");
+        var outcome = new NativeEquipmentTechniqueOutcomeContext("actor", "turn", Guid.NewGuid(),
+            "outcome", "attack", "target", 0, true, true, true, false, [skewer.Use!]);
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.WeaponGrappleContest,
+            NativeEquipmentQualifications.StageTechniqueOutcome(skewer, outcome).Effect);
+        var reeling = Stage("reeling-blow");
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.PreventReactions,
+            NativeEquipmentQualifications.StageTechniqueOutcome(reeling, outcome with
+                { CommittedUses = [reeling.Use!] }).Effect);
+        Assert.Equal("mastery-technique-outcome-inapplicable",
+            NativeEquipmentQualifications.StageTechniqueOutcome(reeling, outcome with
+                { CommittedUses = [reeling.Use!], DamagingHit = false }).Status);
+        item = new("shield", 3, Ref("item.test-shield"), 0, 6m, true);
+        source = source with { EquipmentTypeId = "equipment.shield.test", DamageType = "bludgeoning" };
+        var slam = Stage("shield-slam");
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest,
+            NativeEquipmentQualifications.StageTechniqueOutcome(slam, outcome with
+                { CommittedUses = [slam.Use!] }).Effect);
+    }
+
+    [Fact]
+    public void HarpoonOrdinaryProfilesDoNotAuthorizeRemoteTether()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("harpoon", 1,
+            new NativeCraftingReference("item.harpoon", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 5m, true);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.harpoon", 0, 10, 1,
+            ProfileId: "melee", NaturalReachFeet: 5, DistanceFeet: 5);
+        Assert.Equal("resolved", engine.ResolveVerifiedItemAttackProfile(trained, item, request).Status);
+        Assert.Equal("resolved", engine.ResolveVerifiedItemAttackProfile(trained, item,
+            request with { ProfileId = "thrown", DistanceFeet = 20 }).Status);
+        Assert.Equal("unresolved-operation-mode", engine.ResolveVerifiedItemAttackProfile(trained, item,
+            request with { ProfileId = "thrown", OperatingMode = "remote-tether" }).Status);
+        var context = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5)], []);
+        Assert.Equal("staged", engine.StageAdvancedMastery(trained, item, request,
+            "trait.equipment.skewer", context).Status);
+        Assert.Equal("mastery-technique-trigger-inapplicable", engine.StageAdvancedMastery(trained, item,
+            request with { ProfileId = "thrown" }, "trait.equipment.skewer", context).Status);
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
+        public NativeCatalogSnapshot Catalog { get; }
+        public Fixture()
+        {
+            var package = Path.Combine(root, "first-party-001");
+            var native = Path.Combine(package, "native");
+            Directory.CreateDirectory(native);
+            File.WriteAllText(Path.Combine(package, "manifest.json"),
+                """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(native, "equipment.json"), """
+            {
+              "equipmentGroups": [
+                {"id":"equipment.group.shield.all","name":"Shields","kind":"equipment-group","equipmentCategory":"shield","handlingPolicy":{"light":1,"normal":1,"heavy":1,"excessive":null}},
+                {"id":"equipment.group.weapon.flexible","name":"Flexible","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"]},
+                {"id":"equipment.group.weapon.all","name":"Weapons","kind":"equipment-group","equipmentCategory":"weapon","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
+                {"id":"equipment.group.weapon.martial","name":"Martial","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"]},
+                {"id":"equipment.group.weapon.martial-finesse-or-light","name":"Conditional Martial","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.martial"],"membershipCondition":"martial-finesse-or-relative-light"},
+                {"id":"equipment.group.weapon.bow","name":"Bow","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"],"handlingPolicy":{"light":2,"normal":2,"heavy":2,"excessive":null}},
+                {"id":"equipment.group.weapon.other","name":"Other","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"],"handlingPolicy":{"light":1,"normal":2,"heavy":2,"excessive":null}}
+              ],
+              "equipmentTypes":[
+                {"id":"equipment.weapon.harpoon","name":"Harpoon","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"traitGrants":[{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.skewer","requiredTrainingLevel":2}],"bulk":0,"weight":5,"weightUnit":"lb","remoteTetherStatus":"pending","attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["piercing"]},{"id":"thrown","delivery":"thrown","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":20,"maximum":60}}]},
+                {"id":"equipment.weapon.flexible-test","name":"Flexible Test","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.flexible"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.pull","requiredTrainingLevel":2},{"traitId":"trait.equipment.topple","requiredTrainingLevel":2},{"traitId":"trait.equipment.disarming-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.concussive-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.wrap","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
+                {"id":"equipment.shield.test","name":"Test Shield","kind":"equipment-type","equipmentCategory":"shield","groupIds":["equipment.group.shield.all"],"bulk":0,"weight":6,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.bulwark","requiredTrainingLevel":2},{"traitId":"trait.equipment.interception","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.redirect-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-slam","requiredTrainingLevel":2}],"shieldStatistics":{"acBonus":2,"speedAdjustmentFeet":0},"attackProfiles":[{"id":"bash","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
+                {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2},{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.sap","requiredTrainingLevel":2},{"traitId":"trait.equipment.vex","requiredTrainingLevel":2},{"traitId":"trait.equipment.graze","requiredTrainingLevel":2},{"traitId":"trait.equipment.weak-spot","requiredTrainingLevel":2},{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.long-tether","requiredTrainingLevel":2},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.push","requiredTrainingLevel":2},{"traitId":"trait.equipment.vicious-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.parry"},{"traitId":"trait.equipment.quick-parry","requiredTrainingLevel":2},{"traitId":"trait.equipment.nimble-duelist","requiredTrainingLevel":2},{"traitId":"trait.equipment.fortified-position","requiredTrainingLevel":2},{"traitId":"trait.equipment.battery-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.flurry","requiredTrainingLevel":2},{"traitId":"trait.equipment.hamstring","requiredTrainingLevel":2},{"traitId":"trait.equipment.reeling-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.skewer","requiredTrainingLevel":2},{"traitId":"trait.equipment.cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.heavy-cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.whirling-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shockwave","requiredTrainingLevel":2},{"traitId":"trait.equipment.sweeping-trip","requiredTrainingLevel":2},{"traitId":"trait.equipment.quick-draw","requiredTrainingLevel":2},{"traitId":"trait.equipment.constant-vigilance","requiredTrainingLevel":2},{"traitId":"trait.equipment.pike-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.pole-vaulter","requiredTrainingLevel":2},{"traitId":"trait.equipment.shattered-steel","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
+                {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2},{"traitId":"trait.equipment.hail-of-ammunition","requiredTrainingLevel":2},{"traitId":"trait.equipment.piercing-shot","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
+                {"id":"equipment.weapon.sling","name":"Sling","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":-2,"weight":0.25,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
+                {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"traitGrants":[{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.close-quarters-combat","requiredTrainingLevel":2}],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
+                {"id":"equipment.weapon.action-loader","name":"Test Action Loader","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"traitGrants":[{"traitId":"trait.equipment.rapid-reload","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2}],"bulk":0,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"action","capacity":2,"quantity":2,"minimumHands":2,"steadyLoaderMinimumHands":1}}},
+                {"id":"equipment.weapon.finesse","name":"Finesse","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.finesse"}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","alternativeAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"]}]},
+                {"id":"equipment.weapon.conflict","name":"Conflict","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb"},
+                {"id":"equipment.weapon.override","name":"Override","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
+                {"id":"equipment.weapon.net","name":"Net","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.entangling"},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2}],"attackProfiles":[{"id":"entangle","delivery":"thrown","governingAbility":"strength","defense":"touch","rangeFeet":{"normal":5,"maximum":15},"effectTraitId":"trait.equipment.entangling"}]},
+                {"id":"equipment.weapon.mixed","name":"Mixed","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":4,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.flexible-weaponry","requiredTrainingLevel":2}],"operationRequirements":[{"mode":"combined","minimumHands":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"]},{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120},"minimumHands":2}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}}
+              ]
+            }
+            """);
+            File.WriteAllText(Path.Combine(native, "traits.json"), """
+            [
+              {"id":"trait.equipment.speed-loader","name":"Speed Loader","kind":"trait"},
+              {"id":"trait.equipment.parry","name":"Parry","kind":"trait","traitCategory":"equipment-property"},
+              {"id":"trait.equipment.pull","name":"pull","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.topple","name":"topple","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.disarming-strike","name":"disarming-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.concussive-blow","name":"concussive-blow","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"item.flexible-test","name":"Flexible Test","kind":"item","equipmentTypeId":"equipment.weapon.flexible-test"},
+              {"id":"trait.equipment.quick-draw","name":"quick-draw","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.constant-vigilance","name":"constant-vigilance","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.pike-wall","name":"pike-wall","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.pole-vaulter","name":"pole-vaulter","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shattered-steel","name":"shattered-steel","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.steady-loader","name":"steady-loader","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.close-quarters-combat","name":"close-quarters-combat","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.flexible-weaponry","name":"flexible-weaponry","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"item.mixed","name":"Mixed","kind":"item","equipmentTypeId":"equipment.weapon.mixed"},
+              {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.flurry","name":"flurry","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.reeling-blow","name":"reeling-blow","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.skewer","name":"skewer","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.cleave","name":"cleave","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.heavy-cleave","name":"heavy-cleave","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.whirling-strike","name":"whirling-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shockwave","name":"shockwave","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.sweeping-trip","name":"sweeping-trip","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.hail-of-ammunition","name":"hail-of-ammunition","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.piercing-shot","name":"piercing-shot","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shield-slam","name":"shield-slam","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.wrap","name":"wrap","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.quick-parry","name":"quick-parry","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.nimble-duelist","name":"nimble-duelist","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.fortified-position","name":"fortified-position","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.bulwark","name":"bulwark","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.interception","name":"interception","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shield-wall","name":"shield-wall","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.redirect-strike","name":"redirect-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"item.test-shield","name":"Test Shield","kind":"item","equipmentTypeId":"equipment.shield.test"},
+              {"id":"feature.shield-training","name":"Shield Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":2}]}},
+              {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait"},
+              {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.vex","name":"vex","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.graze","name":"graze","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.weak-spot","name":"weak-spot","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.deadeye","name":"deadeye","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.long-tether","name":"long-tether","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.focused-strike","name":"focused-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.push","name":"push","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.vicious-strike","name":"vicious-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.finesse","name":"Finesse","kind":"trait"},
+              {"id":"feature.conditional","name":"Conditional Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"scope","targetId":"equipment.group.weapon.martial-finesse-or-light","minimumLevel":1}]}},
+              {"id":"trait.equipment.versatile","name":"Versatile","kind":"trait"},
+              {"id":"trait.equipment.flex","name":"Flex","kind":"trait"},
+              {"id":"trait.equipment.distant-striker","name":"Distant Striker","kind":"trait"},
+              {"id":"trait.equipment.entangling","name":"Entangling","kind":"trait"},
+              {"id":"item.net","name":"Net","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.net"},
+              {"id":"item.harpoon","name":"Harpoon","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.harpoon"},
+              {"id":"item.sword","name":"Sword","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.sword"},
+              {"id":"item.modified-sword","name":"Modified Sword","kind":"item","inventoryCategory":"weapon","equipmentTypeId":"equipment.weapon.sword","attackProfiles":[]},
+              {"id":"item.bow","name":"Bow","kind":"item","equipmentTypeId":"equipment.weapon.bow"},
+              {"id":"item.crossbow","name":"Crossbow","kind":"item","equipmentTypeId":"equipment.weapon.crossbow"},
+              {"id":"item.action-loader","name":"Action Loader","kind":"item","equipmentTypeId":"equipment.weapon.action-loader"},
+              {"id":"item.other-ammunition","name":"Other Ammunition","kind":"item"},
+              {"id":"item.arrow","name":"Arrow","kind":"item"},
+              {"id":"feature.training","name":"Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.weapon.all","minimumLevel":2}]}}
+            ]
+            """);
+            Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        public NativeEquipmentQualificationRequest Request(params NativeEquipmentQualificationSource[] sources)
+            => new("first-party-001", Catalog.Fingerprint, sources);
+        public void Dispose() => Directory.Delete(root, recursive: true);
+    }
+}
