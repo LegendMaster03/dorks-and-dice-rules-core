@@ -231,7 +231,12 @@ internal static class NativeHeldReadyPayloadExecution
             if (settled.Status != "ready-for-owner-commit" || settled.Envelope is not { } received ||
                 settled.Health is not { } afterHealth || settled.Events is not { } afterEvents)
                 return Fail(settled.Status, settled.Reason ?? "Complete spell health consequences rejected.");
-            if (resolved.Kind == NativeMagicOutcomeKind.Heal && afterHealth != resolved.HealthResult?.State)
+            // Health Apply copies the read-only Hit Dice collection on
+            // each pure evaluation. Compare its contents, not its identity.
+            if (resolved.Kind == NativeMagicOutcomeKind.Heal &&
+                (resolved.HealthResult?.State is not { } expected ||
+                    afterHealth with { HitDice = expected.HitDice } != expected ||
+                    !afterHealth.HitDice.SequenceEqual(expected.HitDice)))
                 return Fail("invalid-input", "Shared recovery must match the resolved spell healing candidate.");
             if (received.NewReceiptIds.Count(id => id == cp.CommandId) != 1 ||
                 received.NewReceiptIds.Any(id => id != cp.CommandId &&

@@ -509,7 +509,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
                 targetId, targetHealth.Revision));
         var delivery = new NativeMagicTarget(targetId, self ? NativeMagicTargetKind.Self : NativeMagicTargetKind.Creature,
             targetHealth, false, new Dictionary<string, int> { ["armor"] = 5, ["dexterity"] = 2, ["dodge"] = 1 },
-            [], null, atWill ? new(NativeRollMode.Normal,
+            recovery ? ["condition.unconscious", "condition.prone"] : [], null,
+            atWill ? new(NativeRollMode.Normal,
                 spell == "fire-bolt" ? damaging ? 15 : 5 : damaging ? 5 : 15) : null,
             new Dictionary<NativeMagicSave, int> { [NativeMagicSave.Dexterity] = 2 }, NativeMagicResistance.None,
             damaging ? new Dictionary<string, IReadOnlyList<int>> { ["damage"] = new[] { 4, 4 } } :
@@ -530,7 +531,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             var zero = new NativeConditionOccurrence(targetId, "condition.unconscious", "ordinary-hp");
             var independent = new NativeConditionOccurrence(targetId, "condition.prone", "independent-prone");
             var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId,
-                catalog.Fingerprint, 0, recovery ? [zero, independent] : [independent]);
+                catalog.Fingerprint, 0, recovery ? [zero, independent] : []);
             var grapples = NativeGrappleResolution.Initialize("encounter");
             var sharedState = new NativeCombatHealthExecutionState(targetHealth, deliveryState.Magic,
                 conditions, grapples, deliveryEvents, [deliveryState.Activity, targetActivity]);
