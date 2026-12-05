@@ -1,9 +1,9 @@
 {
   "_meta": {
-    "role": "Authoritative native equipment qualification identities; representative type catalog, not a complete purchasable item inventory",
-    "reference": "docs/rewrite/equipment-qualification-contract.md",
-    "policy": "Groups use authored membership only; do not infer a catalog member from its display name, a Competency's associatedTools, or possession",
-    "scope": "Expand types and membership as individual equipment records are reconciled. Vehicle qualifications deferred."
+    "role": "Authoritative native equipment qualification identities; item statistics and mastery traits are authored separately",
+    "reference": "docs/rewrite/equipment-trait-inheritance-contract.md",
+    "policy": "Only direct group memberships and parent relationships are authored; derive ancestors. Equipment groups and types may grant traits.",
+    "scope": "Weapon and shield identity catalog; individual statistics, mastery traits, and remaining training classification balance pending."
   },
   "equipmentGroups": [
     {
@@ -31,15 +31,6 @@
       ]
     },
     {
-      "id": "equipment.group.weapon.martial-finesse-or-light",
-      "name": "Martial Weapons with Finesse or Light",
-      "kind": "equipment-group",
-      "equipmentCategory": "weapon",
-      "parentGroupIds": [
-        "equipment.group.weapon.martial"
-      ]
-    },
-    {
       "id": "equipment.group.weapon.melee",
       "name": "Melee Weapons",
       "kind": "equipment-group",
@@ -58,12 +49,111 @@
       ]
     },
     {
+      "id": "equipment.group.weapon.martial-finesse-or-light",
+      "name": "Martial Weapons with Finesse or Light",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.blade",
+      "name": "Blades",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.impact",
+      "name": "Impact Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.hafted",
+      "name": "Hafted Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.polearm",
+      "name": "Polearms",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.flexible",
+      "name": "Flexible Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.projectile",
+      "name": "Projectile Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.ranged"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.thrown",
+      "name": "Thrown Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.ranged"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.firearm",
+      "name": "Firearms",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.projectile"
+      ]
+    },
+    {
       "id": "equipment.group.weapon.family.axe",
       "name": "Axes",
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.hafted"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.bladed-polearm",
+      "name": "Bladed Polearms",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.polearm"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.blowgun",
+      "name": "Blowguns",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.projectile"
       ]
     },
     {
@@ -72,7 +162,7 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.projectile"
       ]
     },
     {
@@ -81,7 +171,7 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.impact"
       ]
     },
     {
@@ -90,7 +180,7 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.projectile"
       ]
     },
     {
@@ -99,7 +189,7 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.blade"
       ]
     },
     {
@@ -108,7 +198,25 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
+        "equipment.group.weapon.thrown"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.entangling",
+      "name": "Entangling Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
         "equipment.group.weapon.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.flail",
+      "name": "Flails",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.flexible"
       ]
     },
     {
@@ -117,7 +225,8 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.impact",
+        "equipment.group.weapon.hafted"
       ]
     },
     {
@@ -126,7 +235,26 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
+        "equipment.group.weapon.impact",
+        "equipment.group.weapon.hafted"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.parrying",
+      "name": "Parrying Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
         "equipment.group.weapon.all"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.pick",
+      "name": "Picks",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.hafted"
       ]
     },
     {
@@ -135,7 +263,7 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.impact"
       ]
     },
     {
@@ -153,7 +281,7 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.projectile"
       ]
     },
     {
@@ -180,7 +308,25 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.blade"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.thrown-blade",
+      "name": "Thrown Blades",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.thrown"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.thrown-impact",
+      "name": "Thrown Impact Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.thrown"
       ]
     },
     {
@@ -189,7 +335,34 @@
       "kind": "equipment-group",
       "equipmentCategory": "weapon",
       "parentGroupIds": [
-        "equipment.group.weapon.all"
+        "equipment.group.weapon.flexible"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.black-powder-firearm",
+      "name": "Black Powder Firearms",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.firearm"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.modern-firearm",
+      "name": "Modern Firearms",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.firearm"
+      ]
+    },
+    {
+      "id": "equipment.group.weapon.family.energy-weapon",
+      "name": "Energy Weapons",
+      "kind": "equipment-group",
+      "equipmentCategory": "weapon",
+      "parentGroupIds": [
+        "equipment.group.weapon.firearm"
       ]
     },
     {
@@ -258,250 +431,14 @@
   ],
   "equipmentTypes": [
     {
-      "id": "equipment.weapon.club",
-      "name": "Club",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.club",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.dagger",
-      "name": "Dagger",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.dagger",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.dart",
-      "name": "Dart",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.dart",
-        "equipment.group.weapon.ranged"
-      ]
-    },
-    {
-      "id": "equipment.weapon.javelin",
-      "name": "Javelin",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.spear",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.mace",
-      "name": "Mace",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.mace",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.quarterstaff",
-      "name": "Quarterstaff",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.staff",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.sickle",
-      "name": "Sickle",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.sickle",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.sling",
-      "name": "Sling",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.sling",
-        "equipment.group.weapon.ranged"
-      ]
-    },
-    {
-      "id": "equipment.weapon.spear",
-      "name": "Spear",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.spear",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.shortspear",
-      "name": "Shortspear",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.spear",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.shortbow",
-      "name": "Shortbow",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.bow",
-        "equipment.group.weapon.ranged"
-      ]
-    },
-    {
-      "id": "equipment.weapon.greataxe",
-      "name": "Greataxe",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.family.axe",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.hand-crossbow",
-      "name": "Hand Crossbow",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.martial-finesse-or-light",
-        "equipment.group.weapon.family.crossbow",
-        "equipment.group.weapon.ranged"
-      ]
-    },
-    {
-      "id": "equipment.weapon.longsword",
-      "name": "Longsword",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.family.sword",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.rapier",
-      "name": "Rapier",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.martial-finesse-or-light",
-        "equipment.group.weapon.family.sword",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.sap",
-      "name": "Sap",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.martial-finesse-or-light",
-        "equipment.group.weapon.family.sap",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.shortsword",
-      "name": "Shortsword",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.martial-finesse-or-light",
-        "equipment.group.weapon.family.sword",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.scimitar",
-      "name": "Scimitar",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.martial-finesse-or-light",
-        "equipment.group.weapon.family.sword",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.whip",
-      "name": "Whip",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.martial",
-        "equipment.group.weapon.martial-finesse-or-light",
-        "equipment.group.weapon.family.whip",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.greatclub",
-      "name": "Greatclub",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
-        "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.club",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
       "id": "equipment.weapon.handaxe",
       "name": "Handaxe",
       "kind": "equipment-type",
       "equipmentCategory": "weapon",
       "groupIds": [
-        "equipment.group.weapon.simple",
         "equipment.group.weapon.family.axe",
-        "equipment.group.weapon.melee"
-      ]
-    },
-    {
-      "id": "equipment.weapon.light-hammer",
-      "name": "Light Hammer",
-      "kind": "equipment-type",
-      "equipmentCategory": "weapon",
-      "groupIds": [
+        "equipment.group.weapon.family.thrown-blade",
         "equipment.group.weapon.simple",
-        "equipment.group.weapon.family.hammer",
         "equipment.group.weapon.melee"
       ]
     },
@@ -511,9 +448,118 @@
       "kind": "equipment-type",
       "equipmentCategory": "weapon",
       "groupIds": [
-        "equipment.group.weapon.martial",
         "equipment.group.weapon.family.axe",
+        "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.greataxe",
+      "name": "Greataxe",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.axe",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.glaive",
+      "name": "Glaive",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bladed-polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.halberd",
+      "name": "Halberd",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bladed-polearm",
+        "equipment.group.weapon.family.axe",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.naginata",
+      "name": "Naginata",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bladed-polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.guandao",
+      "name": "Guandao",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bladed-polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.war-scythe",
+      "name": "War Scythe",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bladed-polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.poleaxe",
+      "name": "Poleaxe",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bladed-polearm",
+        "equipment.group.weapon.family.axe",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.short-blowgun",
+      "name": "Short Blowgun",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.blowgun",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.long-blowgun",
+      "name": "Long Blowgun",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.blowgun",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.shortbow",
+      "name": "Shortbow",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bow",
+        "equipment.group.weapon.simple"
       ]
     },
     {
@@ -522,9 +568,317 @@
       "kind": "equipment-type",
       "equipmentCategory": "weapon",
       "groupIds": [
-        "equipment.group.weapon.martial",
         "equipment.group.weapon.family.bow",
-        "equipment.group.weapon.ranged"
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.yumi",
+      "name": "Yumi",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.bow",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.club",
+      "name": "Cudgel",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.club",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.greatclub",
+      "name": "Greatclub",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.club",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.tonfa",
+      "name": "Tonfa",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.club",
+        "equipment.group.weapon.family.parrying",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.tetsubo",
+      "name": "Tetsubo",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.club",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.hand-crossbow",
+      "name": "Hand Crossbow",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.crossbow",
+        "equipment.group.weapon.martial-finesse-or-light"
+      ]
+    },
+    {
+      "id": "equipment.weapon.light-crossbow",
+      "name": "Light Crossbow",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.crossbow",
+        "equipment.group.weapon.simple"
+      ]
+    },
+    {
+      "id": "equipment.weapon.heavy-crossbow",
+      "name": "Heavy Crossbow",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.crossbow",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.dagger",
+      "name": "Quillon Dagger",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dagger",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.rondel-dagger",
+      "name": "Rondel Dagger",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dagger",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.parrying-dagger",
+      "name": "Parrying Dagger",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dagger",
+        "equipment.group.weapon.family.parrying",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.stiletto",
+      "name": "Stiletto",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dagger",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.kris",
+      "name": "Kris",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dagger",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.tanto",
+      "name": "Tanto",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dagger",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.dart",
+      "name": "Light Dart",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dart",
+        "equipment.group.weapon.simple"
+      ]
+    },
+    {
+      "id": "equipment.weapon.plumbata",
+      "name": "Plumbata",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.dart",
+        "equipment.group.weapon.simple"
+      ]
+    },
+    {
+      "id": "equipment.weapon.weighted-net",
+      "name": "Weighted Net",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.entangling",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.bolas",
+      "name": "Bolas",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.entangling",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.one-handed-flail",
+      "name": "One-Handed Flail",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.flail",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.two-handed-military-flail",
+      "name": "Two-Handed Military Flail",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.flail",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.chain-morningstar",
+      "name": "Chain Morningstar",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.flail",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.multi-headed-flail",
+      "name": "Multi-Headed Flail",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.flail",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.nunchaku",
+      "name": "Nunchaku",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.flail",
+        "equipment.group.weapon.family.club",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.light-hammer",
+      "name": "Light Hammer",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.hammer",
+        "equipment.group.weapon.family.thrown-impact",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.warhammer",
+      "name": "Warhammer",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.hammer",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.maul",
+      "name": "Maul",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.hammer",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.lucerne-hammer",
+      "name": "Lucerne Hammer",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.hammer",
+        "equipment.group.weapon.family.pick",
+        "equipment.group.weapon.polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.mace",
+      "name": "Flanged Mace",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.mace",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
       ]
     },
     {
@@ -533,9 +887,649 @@
       "kind": "equipment-type",
       "equipmentCategory": "weapon",
       "groupIds": [
-        "equipment.group.weapon.martial",
         "equipment.group.weapon.family.mace",
+        "equipment.group.weapon.martial",
         "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.sai",
+      "name": "Sai",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.parrying",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.war-pick",
+      "name": "War Pick",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.pick",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.heavy-war-pick",
+      "name": "Heavy War Pick",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.pick",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.bec-de-corbin",
+      "name": "Bec de Corbin",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.pick",
+        "equipment.group.weapon.polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.sap",
+      "name": "Flat Sap",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sap",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.blackjack",
+      "name": "Blackjack",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sap",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.slungshot",
+      "name": "Slungshot",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sap",
+        "equipment.group.weapon.flexible",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.sickle",
+      "name": "Hand Sickle",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sickle",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.kama",
+      "name": "Kama",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sickle",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.war-sickle",
+      "name": "War Sickle",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sickle",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.kusarigama",
+      "name": "Kusarigama",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sickle",
+        "equipment.group.weapon.flexible",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.sling",
+      "name": "Hand Sling",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sling",
+        "equipment.group.weapon.simple"
+      ]
+    },
+    {
+      "id": "equipment.weapon.staff-sling",
+      "name": "Staff Sling",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sling",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.hoopak",
+      "name": "Hoopak",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sling",
+        "equipment.group.weapon.family.staff",
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.shortspear",
+      "name": "Shortspear",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.spear",
+      "name": "War Spear",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.polearm",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.javelin",
+      "name": "Javelin",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.lance",
+      "name": "Lance",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.pike",
+      "name": "Pike",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.polearm",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.trident",
+      "name": "Trident",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.polearm",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.yklwa",
+      "name": "Yklwa",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.harpoon",
+      "name": "Harpoon",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.spear",
+        "equipment.group.weapon.thrown",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.quarterstaff",
+      "name": "Quarterstaff",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.staff",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.short-staff",
+      "name": "Short Staff",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.staff",
+        "equipment.group.weapon.simple",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.shortsword",
+      "name": "Shortsword",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.melee",
+        "equipment.group.weapon.martial-finesse-or-light"
+      ]
+    },
+    {
+      "id": "equipment.weapon.longsword",
+      "name": "Longsword",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.rapier",
+      "name": "Rapier",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.melee",
+        "equipment.group.weapon.martial-finesse-or-light"
+      ]
+    },
+    {
+      "id": "equipment.weapon.scimitar",
+      "name": "Scimitar",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.melee",
+        "equipment.group.weapon.martial-finesse-or-light"
+      ]
+    },
+    {
+      "id": "equipment.weapon.greatsword",
+      "name": "Greatsword",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.katana",
+      "name": "Katana",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.jian",
+      "name": "Jian",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.nodachi",
+      "name": "Nodachi",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.wakizashi",
+      "name": "Wakizashi",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.double-bladed-scimitar",
+      "name": "Double-Bladed Scimitar",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.falchion",
+      "name": "Falchion",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.saber",
+      "name": "Saber",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.cutlass",
+      "name": "Cutlass",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.estoc",
+      "name": "Estoc",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.sword",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.chakram",
+      "name": "Chakram",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.thrown-blade",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.shuriken",
+      "name": "Shuriken",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.thrown-blade",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.throwing-knife",
+      "name": "Throwing Knife",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.thrown-blade",
+        "equipment.group.weapon.family.dagger",
+        "equipment.group.weapon.simple"
+      ]
+    },
+    {
+      "id": "equipment.weapon.boomerang",
+      "name": "Boomerang",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.thrown-impact",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.whip",
+      "name": "Bullwhip",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.whip",
+        "equipment.group.weapon.melee",
+        "equipment.group.weapon.martial-finesse-or-light"
+      ]
+    },
+    {
+      "id": "equipment.weapon.chain-whip",
+      "name": "Chain Whip",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.whip",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.scorpion-whip",
+      "name": "Scorpion Whip",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.whip",
+        "equipment.group.weapon.martial",
+        "equipment.group.weapon.melee"
+      ]
+    },
+    {
+      "id": "equipment.weapon.flintlock-pistol",
+      "name": "Flintlock Pistol",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.black-powder-firearm",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.musket",
+      "name": "Musket",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.black-powder-firearm",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.revolver",
+      "name": "Revolver",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.modern-firearm",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.semiautomatic-pistol",
+      "name": "Semiautomatic Pistol",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.modern-firearm",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.hunting-rifle",
+      "name": "Hunting Rifle",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.modern-firearm",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.automatic-rifle",
+      "name": "Automatic Rifle",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.modern-firearm",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.shotgun",
+      "name": "Shotgun",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.modern-firearm",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.laser-pistol",
+      "name": "Laser Pistol",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.energy-weapon",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.laser-rifle",
+      "name": "Laser Rifle",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.energy-weapon",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.weapon.antimatter-rifle",
+      "name": "Antimatter Rifle",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.energy-weapon",
+        "equipment.group.weapon.martial"
+      ]
+    },
+    {
+      "id": "equipment.shield.buckler",
+      "name": "Buckler",
+      "kind": "equipment-type",
+      "equipmentCategory": "shield",
+      "groupIds": [
+        "equipment.group.shield.all"
+      ]
+    },
+    {
+      "id": "equipment.shield.shield",
+      "name": "Light Shield",
+      "kind": "equipment-type",
+      "equipmentCategory": "shield",
+      "groupIds": [
+        "equipment.group.shield.all"
+      ]
+    },
+    {
+      "id": "equipment.shield.heavy-shield",
+      "name": "Heavy Shield",
+      "kind": "equipment-type",
+      "equipmentCategory": "shield",
+      "groupIds": [
+        "equipment.group.shield.all"
+      ]
+    },
+    {
+      "id": "equipment.shield.tower-shield",
+      "name": "Tower Shield",
+      "kind": "equipment-type",
+      "equipmentCategory": "shield",
+      "groupIds": [
+        "equipment.group.shield.all"
       ]
     },
     {
@@ -563,15 +1557,6 @@
       "equipmentCategory": "armor",
       "groupIds": [
         "equipment.group.armor.heavy"
-      ]
-    },
-    {
-      "id": "equipment.shield.shield",
-      "name": "Shield",
-      "kind": "equipment-type",
-      "equipmentCategory": "shield",
-      "groupIds": [
-        "equipment.group.shield.all"
       ]
     },
     {

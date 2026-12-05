@@ -1,6 +1,6 @@
 # Equipment taxonomy reconciliation proposal — 2026-12-04
 
-Status: proposed, pending owner approval; no executable catalog changes. This restores the latest 97-type working repertoire from the owner-supplied end-of-chat transcript. The hierarchy is approved; individual memberships, variant mappings and final mechanical distinctions remain pending. The earlier 82-type proposal is superseded because it prematurely removed retained candidates. This is not a completed working/legacy or supplementary source audit. Starting revision 7f87372ede8dd204f600943b3e95e76305244a46. General Combat head observed bc9acfb3cc93f8b2269d4c8351b6d5937a267e8c (four commits ahead; no catalog overlap).
+Status: initial identity catalog implemented on development branch; weapon statistics, trait assignments and balance pending. This restores the latest 97-type working repertoire from the owner-supplied end-of-chat transcript. The hierarchy is approved; individual memberships, variant mappings and final mechanical distinctions remain pending. The earlier 82-type proposal is superseded because it prematurely removed retained candidates. This is not a completed working/legacy or supplementary source audit. Starting revision 7f87372ede8dd204f600943b3e95e76305244a46. General Combat head observed bc9acfb3cc93f8b2269d4c8351b6d5937a267e8c (four commits ahead; no catalog overlap).
 
 ## Verified baseline
 
@@ -35,7 +35,7 @@ Status: proposed, pending owner approval; no executable catalog changes. This re
 - Modern Firearms: Revolver, Semiautomatic Pistol, Hunting Rifle, Automatic Rifle, Shotgun.
 - Energy Weapons: Laser Pistol, Laser Rifle, Antimatter Rifle.
 
-97 unique candidate weapon types (87 conventional, 10 technological), independently recounted from the transcript's table, and four proposed shield types. Listing each type once is for counting only; there is no mechanical primary/secondary distinction. The transcript's earlier subtotal of 80 is superseded by its corrected 87. Retain these candidates through statistics and mastery design; consolidate only with demonstrated mechanical redundancy. No individual type is made executable by this record.
+97 unique candidate weapon types (87 conventional, 10 technological), independently recounted from the transcript's table, and four proposed shield types. Listing each type once is for counting only; there is no mechanical primary/secondary distinction. The transcript's earlier subtotal of 80 is superseded by its corrected 87. Retain these candidates through statistics and mastery design; consolidate only with demonstrated mechanical redundancy. The 97 identities are now present in the native qualification catalog; this does not author their attack statistics or mastery effects.
 
 ## Cross-memberships to reconcile
 
@@ -47,7 +47,7 @@ Status: proposed, pending owner approval; no executable catalog changes. This re
 - Prior differentiation concerns: Hand Sickle/Kama; Flat Sap/Blackjack; War Pick/Heavy War Pick; Glaive/Naginata/Guandao; Scimitar/Saber/Cutlass/Falchion; Longbow/Yumi. Retain until meaningful distinctions are evaluated. Cultural origin alone neither requires nor precludes a separate type.
 - Shields: Buckler, Light Shield, Heavy Shield, Tower Shield. Generic Shield mapping remains pending.
 
-## Direct parent reconciliation — approval candidate
+## Direct parent reconciliation — implemented working hierarchy
 
 This section replaces the need for an exhaustive expanded list of ancestor memberships. Use the restored roster above as direct type membership in each listed family, with additional direct memberships below. Never author a redundant ancestor already reachable from another direct membership.
 
@@ -96,6 +96,13 @@ The owner clarified there is no requirement to preserve existing developmental c
 
 Independent: taxonomy, compatibility maps, numerical training, mastery profile contract. Shared General Combat dependencies: reaction authorization, displacement, grapple, Block/Interpose, critical resolution, and object damage. Crafting dependencies: ammunition and modifications. No duplicate combat procedure. Keep combat-capabilities.json untouched until extraction is coordinated.
 
-## Next approval gate
+## Remaining mechanical reconciliation
 
-Complete individual classification and compatibility reconciliation against the restored 97-type baseline; present consequential remaining decisions for approval before executable catalog edits. Do not reopen the approved hierarchy. Full supplementary/legacy source review and statistics reconciliation still required. Existing qualification implementation uses two-bit flags and will be replaced directly without legacy migration. No universal mastery cap.
+The first identity-catalog increment implements the proposed hierarchy, direct memberships, all 97 weapons and four shields. Individual classifications can be refined through mechanical authoring; no statistics or mastery effects are implied. Do not reopen the approved hierarchy. Full supplementary/legacy source review and statistics reconciliation still required. Existing qualification implementation uses two-bit flags and will be replaced directly without legacy migration. No universal mastery cap.
+
+## Identity catalog implementation
+
+- Ranged Weapons now inherits to Projectile Weapons and Thrown Weapons. Dual-mode weapons retain Melee membership as appropriate. Harpoon and Shortspear are provisionally thrown; Trident is thrown per source profiles. Poleaxe hammer membership, Heavy War Pick/Harpoon polearm membership and Staff Sling melee/staff membership are deferred until the intended attack profiles warrant them.
+- Simple/Martial assignments for newly introduced types are provisional design defaults, not balance approval. Retain the existing Martial Weapons with Finesse or Light scope for currently authored grants until those grants are replaced; it is not a new physical-property classification.
+- Existing IDs are reused for renamed weapon types only for convenience. All 39 source weapon item records (including Net, previously classified unresolved) explicitly reference their native type. The generic Shield is provisionally mapped to Light Shield, retaining its existing ID. No new purchasable items or attack statistics are manufactured in this increment.
+- The additional historical aliases remain proposed source mappings rather than silently inferred item identities. Actual crafted and magical variant linkage is reviewed as those items are authored.
