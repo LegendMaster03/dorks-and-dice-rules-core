@@ -59,11 +59,11 @@ public static class NativeEquipmentManeuverResolution
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
     private static NativeEquipmentManeuverPlan Fail(string status, string reason) => new(status, Reason: reason);
-    private static bool ValidRoll(NativeEquipmentManeuverRoll? roll) =>
+    internal static bool ValidRoll(NativeEquipmentManeuverRoll? roll) =>
         roll is not null && Id(roll.EventId) &&
         (roll.Training is null) != (roll.VerifiedOtherAttackBonus is null) &&
         roll.CriticalThreatMinimum is >= 2 and <= 20;
-    private static (string Status, int? Total, int? Face) Roll(NativeEquipmentManeuverRoll roll,
+    internal static (string Status, int? Total, int? Face) Roll(NativeEquipmentManeuverRoll roll,
         bool gripAdvantage = false, bool gripDisadvantage = false)
     {
         bool advantage = roll.AdvantageGranted || gripAdvantage;

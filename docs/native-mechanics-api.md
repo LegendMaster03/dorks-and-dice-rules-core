@@ -393,3 +393,5 @@ The internal NativeGrappleExecution receiver uses the same historical maneuver r
 Grapple position-changing receiving extends the same internal execution envelope for successful Throw and roll-free MoveHeld, using the verified position-owner path and shared reach-break kernel. The final candidate includes the resulting directional relationship and condition snapshots and all new receipts, including dependent breaks. No generic movement authorization or new geometry rules.
 
 The internal NativeFeintExecution receiver composes actual opposed skill checks, the existing Feint replacement procedure and first eligible paid melee timed roll with exact historical receipts and atomic owner gates. It does not authorize additional attack slots or select tie/stacking rules.
+
+The internal NativeDisarmExecution receiver stages historical opposed attack rolls with exact held item/grip and timed-effect use, then receives the existing replacement and custody transition with dependent equipment-mediated hold consequences. No new item durability, critical, tie or securing policy.
