@@ -1,0 +1,167 @@
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeEquipmentProfileTests
+{
+    [Theory]
+    [InlineData(-4, 7, -5)]
+    [InlineData(0, 7, -1)]
+    [InlineData(0, 8, 0)]
+    [InlineData(0, 17, 0)]
+    [InlineData(0, 18, 1)]
+    [InlineData(4, 18, 5)]
+    public void CapacityUsesSignedOrdinalAndStrengthThresholds(int size, int strength, int capacity)
+        => Assert.Equal(capacity, NativeEquipmentHandling.Capacity((sbyte)size, strength));
+
+    [Theory]
+    [InlineData(-132, NativeEquipmentHandlingCategory.Light)]
+    [InlineData(-1, NativeEquipmentHandlingCategory.Light)]
+    [InlineData(0, NativeEquipmentHandlingCategory.Normal)]
+    [InlineData(1, NativeEquipmentHandlingCategory.Heavy)]
+    [InlineData(2, NativeEquipmentHandlingCategory.Excessive)]
+    [InlineData(132, NativeEquipmentHandlingCategory.Excessive)]
+    public void HandlingCategoriesDoNotOverflow(int relative, NativeEquipmentHandlingCategory expected)
+        => Assert.Equal(expected, NativeEquipmentHandling.Classify(relative));
+
+    [Fact]
+    public void StandardProfilesResolveGripAndMasteryWithoutChangingIntrinsicDamage()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var untrained = engine.Resolve(f.Request());
+        var trained = engine.Resolve(f.Request(new("feature.training", "one")));
+        var sword = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 8),
+            engine.ResolveStandardAttackProfile(untrained, sword).Dice);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 10),
+            engine.ResolveStandardAttackProfile(untrained, sword with { HandsUsed = 2 }).Dice);
+        Assert.True(engine.ResolveStandardAttackProfile(trained, sword).VersatileBenefit);
+        var small = engine.ResolveStandardAttackProfile(trained, sword with
+            { SizeIndex = -1, HandsUsed = 2 });
+        Assert.Equal(NativeEquipmentHandlingCategory.Heavy, small.Handling!.Handling);
+        Assert.False(small.VersatileBenefit);
+        Assert.Equal(new NativeEquipmentDamageDice(1, 8), small.Dice);
+        Assert.Equal("insufficient-hands",
+            engine.ResolveStandardAttackProfile(trained, sword with { SizeIndex = -1 }).Status);
+        Assert.Equal("unusable",
+            engine.ResolveStandardAttackProfile(trained, sword with { SizeIndex = -2 }).Status);
+        Assert.Equal("invalid-attack-ability",
+            engine.ResolveStandardAttackProfile(trained, sword with { Ability = "dexterity" }).Status);
+        Assert.Equal("piercing",
+            engine.ResolveStandardAttackProfile(trained, sword with { DamageType = "piercing" }).DamageType);
+        Assert.Equal("out-of-range",
+            engine.ResolveStandardAttackProfile(trained, sword with { DistanceFeet = 6 }).Status);
+    }
+
+    [Fact]
+    public void InheritedBowPolicyAndRangeDoNotDependOnStrengthScaling()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new("feature.training", "one")));
+        var bow = new NativeStandardEquipmentAttackRequest("equipment.weapon.bow", 0, 18, 2,
+            DistanceFeet: 120);
+        var result = engine.ResolveStandardAttackProfile(trained, bow);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(NativeEquipmentHandlingCategory.Light, result.Handling!.Handling);
+        Assert.Equal(2, result.Handling.RequiredHands);
+        Assert.Equal(120m, result.NormalRangeFeet);
+        Assert.Equal(320m, result.MaximumRangeFeet);
+        Assert.Equal("normal", result.DistanceBand);
+        Assert.Equal("insufficient-hands",
+            engine.ResolveStandardAttackProfile(trained, bow with { HandsUsed = 1 }).Status);
+        Assert.Equal("unusable",
+            engine.ResolveStandardAttackProfile(trained, bow with { SizeIndex = -4 }).Status);
+    }
+
+    [Fact]
+    public void ConflictingPoliciesFailClosedAndTypeOverrideWins()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        Assert.Equal("unresolved-handling-policy",
+            engine.AssessStandardHandling("equipment.weapon.conflict", 0, 10, 2).Status);
+        var explicitType = engine.AssessStandardHandling("equipment.weapon.override", 0, 10, 1);
+        Assert.Equal("resolved", explicitType.Status);
+        Assert.Equal(1, explicitType.RequiredHands);
+        Assert.Equal("invalid-equipment-handling",
+            engine.AssessStandardHandling("equipment.weapon.sword", 5, 10, 1).Status);
+        Assert.Null(NativeEquipmentHandling.Capacity(0, -1));
+    }
+
+    [Fact]
+    public void ProfileMinimumsAndNonDamagingControlRemainDistinct()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request());
+        var net = engine.ResolveStandardAttackProfile(projection, new("equipment.weapon.net",
+            0, 10, 1, DistanceFeet: 10));
+        Assert.Equal("control-effect-integration-pending", net.Status);
+        Assert.Equal("touch", net.Defense);
+        Assert.Equal("long", net.DistanceBand);
+        Assert.Null(net.Dice);
+        Assert.Null(net.FlatDamage);
+        Assert.Equal("trait.equipment.entangling", net.EffectTraitId);
+        var mixed = new NativeStandardEquipmentAttackRequest("equipment.weapon.mixed", 0, 10, 1,
+            NaturalReachFeet: 5);
+        Assert.Equal("unresolved-attack-profile",
+            engine.ResolveStandardAttackProfile(projection, mixed).Status);
+        Assert.Equal("insufficient-hands",
+            engine.ResolveStandardAttackProfile(projection, mixed with { ProfileId = "projectile" }).Status);
+        Assert.Equal("resolved",
+            engine.ResolveStandardAttackProfile(projection, mixed with { ProfileId = "melee" }).Status);
+        Assert.Equal("operation-mode-integration-pending",
+            engine.ResolveStandardAttackProfile(projection, mixed with
+            { ProfileId = "melee", OperatingMode = "combined", HandsUsed = 2 }).Status);
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
+        public NativeCatalogSnapshot Catalog { get; }
+        public Fixture()
+        {
+            var package = Path.Combine(root, "first-party-001");
+            var native = Path.Combine(package, "native");
+            Directory.CreateDirectory(native);
+            File.WriteAllText(Path.Combine(package, "manifest.json"),
+                """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(native, "equipment.json"), """
+            {
+              "equipmentGroups": [
+                {"id":"equipment.group.weapon.all","name":"Weapons","kind":"equipment-group","equipmentCategory":"weapon","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
+                {"id":"equipment.group.weapon.bow","name":"Bow","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"],"handlingPolicy":{"light":2,"normal":2,"heavy":2,"excessive":null}},
+                {"id":"equipment.group.weapon.other","name":"Other","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"],"handlingPolicy":{"light":1,"normal":2,"heavy":2,"excessive":null}}
+              ],
+              "equipmentTypes":[
+                {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
+                {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
+                {"id":"equipment.weapon.conflict","name":"Conflict","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb"},
+                {"id":"equipment.weapon.override","name":"Override","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
+                {"id":"equipment.weapon.net","name":"Net","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.entangling"}],"attackProfiles":[{"id":"entangle","delivery":"thrown","governingAbility":"strength","defense":"touch","rangeFeet":{"normal":5,"maximum":15},"effectTraitId":"trait.equipment.entangling"}]},
+                {"id":"equipment.weapon.mixed","name":"Mixed","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":4,"weightUnit":"lb","operationRequirements":[{"mode":"combined","minimumHands":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"]},{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120},"minimumHands":2}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated"}}}
+              ]
+            }
+            """);
+            File.WriteAllText(Path.Combine(native, "traits.json"), """
+            [
+              {"id":"trait.equipment.versatile","name":"Versatile","kind":"trait"},
+              {"id":"trait.equipment.flex","name":"Flex","kind":"trait"},
+              {"id":"trait.equipment.distant-striker","name":"Distant Striker","kind":"trait"},
+              {"id":"trait.equipment.entangling","name":"Entangling","kind":"trait"},
+              {"id":"item.arrow","name":"Arrow","kind":"item"},
+              {"id":"feature.training","name":"Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.weapon.all","minimumLevel":2}]}}
+            ]
+            """);
+            Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        public NativeEquipmentQualificationRequest Request(params NativeEquipmentQualificationSource[] sources)
+            => new("first-party-001", Catalog.Fingerprint, sources);
+        public void Dispose() => Directory.Delete(root, recursive: true);
+    }
+}
