@@ -5,6 +5,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "data/rulesets/first-party-001/native"
 
+# Ordinary firearm authoring scope. Exceptional-Bulk types have their own
+# catalog and operation tests; shared technological ancestry is intentional.
+ORDINARY_FIREARMS = {
+    "equipment.weapon.flintlock-pistol",
+    "equipment.weapon.musket",
+    "equipment.weapon.blunderbuss",
+    "equipment.weapon.blackpowder-pistol",
+    "equipment.weapon.blackpowder-revolver",
+    "equipment.weapon.blackpowder-rifle",
+    "equipment.weapon.revolver",
+    "equipment.weapon.semiautomatic-pistol",
+    "equipment.weapon.hunting-rifle",
+    "equipment.weapon.automatic-rifle",
+    "equipment.weapon.shotgun",
+    "equipment.weapon.laser-pistol",
+    "equipment.weapon.laser-rifle",
+    "equipment.weapon.antimatter-rifle",
+}
+
 
 class StandardWeaponShieldTests(unittest.TestCase):
     def test_each_approved_type_has_a_native_item_link(self):
@@ -85,12 +104,13 @@ class StandardWeaponShieldTests(unittest.TestCase):
             self.assertEqual([firearms], group["parentGroupIds"])
             self.assertNotIn("traitGrants", group)
             self.assertNotIn("handlingPolicy", group)
+        self.assertTrue(ORDINARY_FIREARMS <= {w["id"] for w in catalog["equipmentTypes"]})
         for weapon in catalog["equipmentTypes"]:
             memberships = set(weapon.get("groupIds", []))
+            if weapon["id"] not in ORDINARY_FIREARMS:
+                continue
             tech = memberships & {prefix + "family." + s for s in (
                 "black-powder-firearm", "modern-firearm", "energy-weapon")}
-            if not tech:
-                continue
             with self.subTest(weapon=weapon["id"]):
                 self.assertEqual(1, len(tech))
                 self.assertEqual(1, len(memberships & {
@@ -158,8 +178,9 @@ class StandardWeaponShieldTests(unittest.TestCase):
         actual = {}
         for weapon in catalog["equipmentTypes"]:
             inherited = ancestors(weapon["groupIds"])
-            if "equipment.group.weapon.firearm" not in inherited:
+            if weapon["id"] not in ORDINARY_FIREARMS:
                 continue
+            self.assertIn("equipment.group.weapon.firearm", inherited)
             grants = list(weapon.get("traitGrants", []))
             for group in inherited:
                 grants.extend(groups[group].get("traitGrants", []))
