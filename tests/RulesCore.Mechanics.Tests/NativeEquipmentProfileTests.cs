@@ -371,6 +371,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("mastery-trigger-inapplicable", Stage("slow",
             evidence with { Phase = NativeEquipmentMasteryPhase.HitBeforeMitigation }).Status);
         Assert.Equal(NativeEquipmentMasteryEffect.PushContest, Stage("push").Effect);
+        Assert.Equal(NativeEquipmentMasteryEffect.NextAttackDisadvantage, Stage("sap").Effect);
         Assert.Equal(NativeEquipmentMasteryDeadline.WielderNextEnd, Stage("vex").Deadline);
         Assert.Equal("mastery-trait-unavailable", engine.StageMastery(engine.Resolve(f.Request()),
             item, attack, "trait.equipment.slow", evidence).Status);
@@ -401,6 +402,9 @@ public sealed class NativeEquipmentProfileTests
             { Phase = NativeEquipmentMasteryPhase.BeforeAttackEligibility }, attack with { DistanceFeet = 10 });
         Assert.Equal(5, extension.Magnitude);
         Assert.Equal(NativeEquipmentMasteryEffect.ReachExtension, extension.Effect);
+        var maneuver = Stage("long-tether", evidence with
+            { Phase = NativeEquipmentMasteryPhase.BeforeManeuverEligibility, OriginatingAttackId = null });
+        Assert.Equal(5, maneuver.Magnitude);
         var focus = Stage("focused-strike", evidence with
             { Phase = NativeEquipmentMasteryPhase.BeforeFocusedAttack, OriginatingAttackId = null, TargetId = null });
         Assert.Equal("bonus-action", focus.RequiredActivity);
@@ -535,11 +539,14 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.HalfSpeed, slow.Effect);
         Assert.Equal(NativeEquipmentMasteryDeadline.WielderNextStart, slow.Deadline);
         var cleaveContext = ctx with { Targets = [b], OriginatingAttackId = "original",
-            OriginalTargetId = "a", OriginalHitVerified = true, AdjacentToOriginalTargetVerified = true };
+            OriginalTargetId = "a", OriginalHitVerified = true, AdjacentToOriginalTargetVerified = true,
+            DistanceFromOriginalTargetFeet = 5 };
         var cleave = Stage("cleave", cleaveContext);
         Assert.Null(cleave.RequiredActivity);
         Assert.True(cleave.Use!.OptionalAttackRider);
         Assert.True(cleave.Steps![0].OmitPositiveAbilityDamage);
+        Assert.Equal("mastery-trigger-inapplicable", Stage("cleave", cleaveContext with
+            { DistanceFromOriginalTargetFeet = 6 }).Status);
         Assert.Equal("mastery-technique-trigger-inapplicable", Stage("heavy-cleave", cleaveContext).Status);
         var heavy = Stage("heavy-cleave", cleaveContext with
             { OriginalOrdinaryZeroHpDamageVerified = true, ExcessHpDamage = 7 });
@@ -715,6 +722,57 @@ public sealed class NativeEquipmentProfileTests
             NativeEquipmentOrdinaryDefense.Parry, context).Amount);
     }
 
+    [Fact]
+    public void ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one"),
+            new NativeEquipmentQualificationSource("feature.shield-training", "two")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("flexible", 3, Ref("item.flexible-test"), 0, 2m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.flexible-test", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var hit = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "hit",
+            "attack", "target", NativeEquipmentMasteryPhase.SettledDamagingHit, true, []);
+        NativeEquipmentMasteryCandidate Rider(string name, NativeEquipmentMasteryContext context) =>
+            engine.StageMastery(trained, item, source, "trait.equipment." + name, context);
+        Assert.Equal(NativeEquipmentMasteryEffect.PullContest, Rider("pull", hit).Effect);
+        Assert.Equal(NativeEquipmentMasteryEffect.TripContest, Rider("topple", hit).Effect);
+        Assert.Equal(NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage,
+            Rider("concussive-blow", hit).Effect);
+        Assert.Equal("mastery-trigger-inapplicable", Rider("disarming-strike", hit).Status);
+        Assert.Equal("held-object", Rider("disarming-strike", hit with
+            { EligibleHeldTargetItemId = "held-object" }).TargetItemId);
+        var context = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5)], []);
+        NativeEquipmentTechniqueCandidate Stage(string name) =>
+            engine.StageAdvancedMastery(trained, item, source, "trait.equipment." + name, context);
+        var wrap = Stage("wrap");
+        Assert.Equal("replace-attack", wrap.RequiredActivity);
+        Assert.Equal(NativeEquipmentTechniqueStepKind.WeaponGrappleContest, wrap.Steps![0].Kind);
+        item = new("sword", 3, Ref("item.sword"), 0, 3m, true);
+        source = source with { EquipmentTypeId = "equipment.weapon.sword", DamageType = "piercing" };
+        var skewer = Stage("skewer");
+        var outcome = new NativeEquipmentTechniqueOutcomeContext("actor", "turn", Guid.NewGuid(),
+            "outcome", "attack", "target", 0, true, true, true, false, [skewer.Use!]);
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.WeaponGrappleContest,
+            NativeEquipmentQualifications.StageTechniqueOutcome(skewer, outcome).Effect);
+        var reeling = Stage("reeling-blow");
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.PreventReactions,
+            NativeEquipmentQualifications.StageTechniqueOutcome(reeling, outcome with
+                { CommittedUses = [reeling.Use!] }).Effect);
+        Assert.Equal("mastery-technique-outcome-inapplicable",
+            NativeEquipmentQualifications.StageTechniqueOutcome(reeling, outcome with
+                { CommittedUses = [reeling.Use!], DamagingHit = false }).Status);
+        item = new("shield", 3, Ref("item.test-shield"), 0, 6m, true);
+        source = source with { EquipmentTypeId = "equipment.shield.test", DamageType = "bludgeoning" };
+        var slam = Stage("shield-slam");
+        Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest,
+            NativeEquipmentQualifications.StageTechniqueOutcome(slam, outcome with
+                { CommittedUses = [slam.Use!] }).Effect);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
@@ -730,6 +788,7 @@ public sealed class NativeEquipmentProfileTests
             {
               "equipmentGroups": [
                 {"id":"equipment.group.shield.all","name":"Shields","kind":"equipment-group","equipmentCategory":"shield","handlingPolicy":{"light":1,"normal":1,"heavy":1,"excessive":null}},
+                {"id":"equipment.group.weapon.flexible","name":"Flexible","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"]},
                 {"id":"equipment.group.weapon.all","name":"Weapons","kind":"equipment-group","equipmentCategory":"weapon","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
                 {"id":"equipment.group.weapon.martial","name":"Martial","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"]},
                 {"id":"equipment.group.weapon.martial-finesse-or-light","name":"Conditional Martial","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.martial"],"membershipCondition":"martial-finesse-or-relative-light"},
@@ -737,6 +796,7 @@ public sealed class NativeEquipmentProfileTests
                 {"id":"equipment.group.weapon.other","name":"Other","kind":"equipment-group","equipmentCategory":"weapon","parentGroupIds":["equipment.group.weapon.all"],"handlingPolicy":{"light":1,"normal":2,"heavy":2,"excessive":null}}
               ],
               "equipmentTypes":[
+                {"id":"equipment.weapon.flexible-test","name":"Flexible Test","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.flexible"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.pull","requiredTrainingLevel":2},{"traitId":"trait.equipment.topple","requiredTrainingLevel":2},{"traitId":"trait.equipment.disarming-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.concussive-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.wrap","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
                 {"id":"equipment.shield.test","name":"Test Shield","kind":"equipment-type","equipmentCategory":"shield","groupIds":["equipment.group.shield.all"],"bulk":0,"weight":6,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.bulwark","requiredTrainingLevel":2},{"traitId":"trait.equipment.interception","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.redirect-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-slam","requiredTrainingLevel":2}],"shieldStatistics":{"acBonus":2,"speedAdjustmentFeet":0},"attackProfiles":[{"id":"bash","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
                 {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2},{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.sap","requiredTrainingLevel":2},{"traitId":"trait.equipment.vex","requiredTrainingLevel":2},{"traitId":"trait.equipment.graze","requiredTrainingLevel":2},{"traitId":"trait.equipment.weak-spot","requiredTrainingLevel":2},{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.long-tether","requiredTrainingLevel":2},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.push","requiredTrainingLevel":2},{"traitId":"trait.equipment.vicious-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.parry"},{"traitId":"trait.equipment.quick-parry","requiredTrainingLevel":2},{"traitId":"trait.equipment.nimble-duelist","requiredTrainingLevel":2},{"traitId":"trait.equipment.fortified-position","requiredTrainingLevel":2},{"traitId":"trait.equipment.battery-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.flurry","requiredTrainingLevel":2},{"traitId":"trait.equipment.hamstring","requiredTrainingLevel":2},{"traitId":"trait.equipment.reeling-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.skewer","requiredTrainingLevel":2},{"traitId":"trait.equipment.cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.heavy-cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.whirling-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shockwave","requiredTrainingLevel":2},{"traitId":"trait.equipment.sweeping-trip","requiredTrainingLevel":2},{"traitId":"trait.equipment.quick-draw","requiredTrainingLevel":2},{"traitId":"trait.equipment.constant-vigilance","requiredTrainingLevel":2},{"traitId":"trait.equipment.pike-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.pole-vaulter","requiredTrainingLevel":2},{"traitId":"trait.equipment.shattered-steel","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
                 {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2},{"traitId":"trait.equipment.hail-of-ammunition","requiredTrainingLevel":2},{"traitId":"trait.equipment.piercing-shot","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
@@ -755,6 +815,11 @@ public sealed class NativeEquipmentProfileTests
             [
               {"id":"trait.equipment.speed-loader","name":"Speed Loader","kind":"trait"},
               {"id":"trait.equipment.parry","name":"Parry","kind":"trait","traitCategory":"equipment-property"},
+              {"id":"trait.equipment.pull","name":"pull","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.topple","name":"topple","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.disarming-strike","name":"disarming-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.concussive-blow","name":"concussive-blow","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"item.flexible-test","name":"Flexible Test","kind":"item","equipmentTypeId":"equipment.weapon.flexible-test"},
               {"id":"trait.equipment.quick-draw","name":"quick-draw","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.constant-vigilance","name":"constant-vigilance","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.pike-wall","name":"pike-wall","kind":"trait","traitCategory":"equipment-mastery"},

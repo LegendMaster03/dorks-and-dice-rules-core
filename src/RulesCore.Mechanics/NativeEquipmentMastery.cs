@@ -5,7 +5,7 @@ namespace RulesCore.Mechanics;
 internal enum NativeEquipmentMasteryPhase : byte
 {
     BeforeAttackEligibility, BeforeAttackRoll, HitBeforeMitigation,
-    SettledDamagingHit, SettledOrdinaryMiss, BeforeFocusedAttack
+    SettledDamagingHit, SettledOrdinaryMiss, BeforeFocusedAttack, BeforeManeuverEligibility
 }
 
 internal enum NativeEquipmentMasteryEffect : byte
@@ -74,7 +74,7 @@ public sealed partial class NativeEquipmentQualifications
         // unextended range check to reject the declared extension. Focused
         // Strike is preparation, not a selected attack against a target.
         var sourceRequest = context.Phase is NativeEquipmentMasteryPhase.BeforeAttackEligibility or
-            NativeEquipmentMasteryPhase.BeforeFocusedAttack
+            NativeEquipmentMasteryPhase.BeforeFocusedAttack or NativeEquipmentMasteryPhase.BeforeManeuverEligibility
             ? request with { DistanceFeet = null } : request;
         var resolved = ResolveVerifiedItemAttackProfile(projection, item, sourceRequest);
         if (resolved.Status != "resolved" || resolved.Profile is not { } profile)
@@ -90,8 +90,10 @@ public sealed partial class NativeEquipmentQualifications
             "graze" or "disarming-strike" or "concussive-blow" or "weak-spot";
         bool once = rider || name == "deadeye";
         if (rider && context.ConstituentAttack) return Fail("mastery-rider-suppressed");
+        bool tetherManeuver = name == "long-tether" &&
+            context.Phase == NativeEquipmentMasteryPhase.BeforeManeuverEligibility;
         if (name != "focused-strike" &&
-            (!ValidId(context.OriginatingAttackId) || !ValidId(context.TargetId)))
+            ((!tetherManeuver && !ValidId(context.OriginatingAttackId)) || !ValidId(context.TargetId)))
             return Fail("mastery-attack-evidence-required");
 
         var use = new NativeEquipmentMasteryUse(context.OperationId, context.ActorId,
@@ -144,10 +146,11 @@ public sealed partial class NativeEquipmentQualifications
                 profile.DamageType is not null:
                 return Stage(NativeEquipmentMasteryEffect.FlatReductionBypass, context.TargetId, 3);
             case "deadeye" when context.Phase == NativeEquipmentMasteryPhase.BeforeAttackRoll &&
-                context.ExistingCriticalThreshold is >= 1 and <= 20:
+                context.ExistingCriticalThreshold is >= 2 and <= 20:
                 return Stage(NativeEquipmentMasteryEffect.CriticalThreshold, context.TargetId,
                     Math.Min(19, context.ExistingCriticalThreshold.Value));
-            case "long-tether" when context.Phase == NativeEquipmentMasteryPhase.BeforeAttackEligibility && melee:
+            case "long-tether" when (context.Phase is NativeEquipmentMasteryPhase.BeforeAttackEligibility or
+                NativeEquipmentMasteryPhase.BeforeManeuverEligibility) && melee:
                 return Stage(NativeEquipmentMasteryEffect.ReachExtension, context.TargetId, 5);
             case "focused-strike" when context.Phase == NativeEquipmentMasteryPhase.BeforeFocusedAttack:
                 return Stage(NativeEquipmentMasteryEffect.FocusedAttackAdvantage, context.ActorId,

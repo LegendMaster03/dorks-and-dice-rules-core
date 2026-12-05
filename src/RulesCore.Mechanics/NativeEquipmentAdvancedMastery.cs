@@ -18,7 +18,8 @@ internal sealed record NativeEquipmentTechniqueContext(
     bool ConstituentAttack = false, string? OriginatingAttackId = null,
     string? OriginalTargetId = null, bool OriginalHitVerified = false,
     bool AdjacentToOriginalTargetVerified = false, bool AlignedDeliveryVerified = false,
-    bool OriginalOrdinaryZeroHpDamageVerified = false, int? ExcessHpDamage = null);
+    bool OriginalOrdinaryZeroHpDamageVerified = false, int? ExcessHpDamage = null,
+    decimal? DistanceFromOriginalTargetFeet = null);
 
 // RequiredActivity refers to a single existing shared commitment, not an
 // Attack Action. ExtraAttackCapacity is never inherited by these steps.
@@ -72,7 +73,9 @@ public sealed partial class NativeEquipmentQualifications
         var name = traitId[prefix.Length..];
         bool rider = name is "cleave" or "heavy-cleave";
         if (rider && (!context.OriginalHitVerified || !ValidId(context.OriginatingAttackId) ||
-            !ValidId(context.OriginalTargetId) || !context.AdjacentToOriginalTargetVerified ||
+            !ValidId(context.OriginalTargetId) ||
+            (name == "cleave" ? context.DistanceFromOriginalTargetFeet is not (>= 0 and <= 5) :
+                !context.AdjacentToOriginalTargetVerified) ||
             context.Targets.Count != 1 || context.Targets[0].TargetId == context.OriginalTargetId))
             return Fail("mastery-trigger-inapplicable");
         if (!rider && (context.OriginatingAttackId is not null || context.OriginalTargetId is not null))
