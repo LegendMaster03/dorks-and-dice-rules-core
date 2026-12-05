@@ -18,6 +18,17 @@ class StandardWeaponShieldTests(unittest.TestCase):
         self.assertEqual(set(types), linked)
         self.assertEqual(len(items), len({item["id"] for item in items}))
 
+    def test_harpoon_ordinary_profiles_and_remote_tether_are_separate(self):
+        catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
+        harpoon = next(t for t in catalog["equipmentTypes"]
+                       if t["id"] == "equipment.weapon.harpoon")
+        self.assertEqual({"melee", "thrown"},
+                         {p["delivery"] for p in harpoon["attackProfiles"]})
+        self.assertEqual("pending", harpoon["remoteTetherStatus"])
+        for profile in harpoon["attackProfiles"]:
+            self.assertEqual({"count": 1, "sides": 8}, profile["dice"])
+            self.assertEqual(["piercing"], profile["damageTypes"])
+
     def test_native_standard_item_facts_match_approved_type(self):
         catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
         types = {t["id"]: t for t in catalog["equipmentTypes"]}

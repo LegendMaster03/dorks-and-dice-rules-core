@@ -91,12 +91,20 @@ public sealed partial class NativeEquipmentQualifications
         bool extendedReach = resolved.Status == "out-of-range" && profile.Delivery == "melee" &&
             profile.ReachFeet is decimal reach && request.DistanceFeet is decimal distance &&
             distance > reach && distance - reach <= 5 &&
-            context.CommittedUses?.Any(x => x.TraitId == "trait.equipment.long-tether" &&
+            context.CommittedUses?.Any(x => x is not null && x.TraitId == "trait.equipment.long-tether" &&
                 x.ActorId == context.ActorId && x.OriginatingAttackId == context.OriginatingAttackId &&
                 x.OriginatingAttackId is not null && x.HoldingId == item.HoldingId &&
                 x.HoldingRevision == item.Revision && x.ProfileId == profile.ProfileId) == true;
         if (resolved.Status != "resolved" && !controlPreparation && !extendedReach)
             return Fail(resolved.Status);
+        if (extendedReach)
+        {
+            // An out-of-range result can mask an unresolved special procedure.
+            // Remove only the distance check and preserve every other guard.
+            var unbounded = ResolveVerifiedItemAttackProfile(projection, item,
+                sourceRequest with { DistanceFeet = null });
+            if (unbounded.Status != "resolved") return Fail(unbounded.Status);
+        }
         if (profile.Training?.Traits.Traits.Any(t =>
             t.TraitId == traitId && t.Status == "available") != true)
             return Fail("mastery-trait-unavailable");

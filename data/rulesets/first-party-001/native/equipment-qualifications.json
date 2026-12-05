@@ -3782,7 +3782,7 @@
       "bulk": 0,
       "weight": 5,
       "weightUnit": "lb",
-      "specialProcedureStatus": "pending",
+      "remoteTetherStatus": "pending",
       "attackProfiles": [
         {
           "id": "melee",
