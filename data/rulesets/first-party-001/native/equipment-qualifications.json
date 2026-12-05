@@ -3,7 +3,7 @@
     "role": "Authoritative native equipment identity, approved base statistics and direct trait grants",
     "reference": "docs/rewrite/weapon-ordinary-completion-proposal-20261204.md",
     "policy": "Only direct group memberships and parent relationships are authored; derive ancestors. Equipment groups and types may grant traits.",
-    "scope": "97 weapons and four shields; approved design data and contextual Martial Finesse-or-Light training; effect execution pending"
+    "scope": "101 weapons and four shields; approved design data plus supplementary blackpowder playtest calibration; contextual Martial Finesse-or-Light training; effect execution pending"
   },
   "equipmentGroups": [
     {
@@ -4981,13 +4981,17 @@
       "weight": 3,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.firearm-bullet",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "action"
+          "cost": "action",
+          "capacity": 1,
+          "quantity": 1,
+          "minimumHands": 2
         }
       },
       "sound": {
-        "status": "audible-distance-pending"
+        "audibleDistanceFeet": 500
       },
       "attackProfiles": [
         {
@@ -5040,13 +5044,17 @@
       "weight": 10,
       "weightUnit": "lb",
       "ammunition": {
-        "status": "setting-specific-capacity-and-resource-pending",
+        "itemId": "baseitem.firearm-bullet",
+        "perAttack": 1,
         "replenishment": {
-          "cost": "action"
+          "cost": "action",
+          "capacity": 1,
+          "quantity": 1,
+          "minimumHands": 2
         }
       },
       "sound": {
-        "status": "audible-distance-pending"
+        "audibleDistanceFeet": 1000
       },
       "attackProfiles": [
         {
@@ -5064,6 +5072,260 @@
             "normal": 40,
             "maximum": 120
           }
+        }
+      ]
+    },
+    {
+      "id": "equipment.weapon.blunderbuss",
+      "name": "Blunderbuss",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.black-powder-firearm",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.graze",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.reeling-blow",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 5,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.firearm-bullet",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "action",
+          "capacity": 1,
+          "quantity": 1,
+          "minimumHands": 2
+        }
+      },
+      "sound": {
+        "audibleDistanceFeet": 1000
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 3,
+            "sides": 4
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 20,
+            "maximum": 60
+          },
+          "minimumHands": 2
+        }
+      ]
+    },
+    {
+      "id": "equipment.weapon.blackpowder-pistol",
+      "name": "Blackpowder Pistol",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.black-powder-firearm",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.close-quarters-combat",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.firearm-bullet",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "action",
+          "capacity": 2,
+          "quantity": 2,
+          "minimumHands": 2
+        }
+      },
+      "sound": {
+        "audibleDistanceFeet": 500
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 6
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 40,
+            "maximum": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": "equipment.weapon.blackpowder-revolver",
+      "name": "Blackpowder Revolver",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.black-powder-firearm",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.vex",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.hail-of-ammunition",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": -1,
+      "weight": 2,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.firearm-bullet",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "action",
+          "capacity": 6,
+          "quantity": 6,
+          "minimumHands": 2
+        }
+      },
+      "sound": {
+        "audibleDistanceFeet": 500
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 8
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 60,
+            "maximum": 240
+          }
+        }
+      ]
+    },
+    {
+      "id": "equipment.weapon.blackpowder-rifle",
+      "name": "Blackpowder Rifle",
+      "kind": "equipment-type",
+      "equipmentCategory": "weapon",
+      "groupIds": [
+        "equipment.group.weapon.family.black-powder-firearm",
+        "equipment.group.weapon.martial"
+      ],
+      "traitGrants": [
+        {
+          "traitId": "trait.equipment.slow",
+          "requiredTrainingLevel": 3
+        },
+        {
+          "traitId": "trait.equipment.piercing-shot",
+          "requiredTrainingLevel": 4
+        },
+        {
+          "traitId": "trait.equipment.ammunition"
+        },
+        {
+          "traitId": "trait.equipment.loud"
+        },
+        {
+          "traitId": "trait.equipment.reload"
+        }
+      ],
+      "bulk": 0,
+      "weight": 8,
+      "weightUnit": "lb",
+      "ammunition": {
+        "itemId": "baseitem.firearm-bullet",
+        "perAttack": 1,
+        "replenishment": {
+          "cost": "action",
+          "capacity": 2,
+          "quantity": 2,
+          "minimumHands": 2
+        }
+      },
+      "sound": {
+        "audibleDistanceFeet": 1000
+      },
+      "attackProfiles": [
+        {
+          "id": "projectile",
+          "delivery": "projectile",
+          "governingAbility": "dexterity",
+          "dice": {
+            "count": 1,
+            "sides": 10
+          },
+          "damageTypes": [
+            "piercing"
+          ],
+          "rangeFeet": {
+            "normal": 120,
+            "maximum": 480
+          },
+          "minimumHands": 2
         }
       ]
     },

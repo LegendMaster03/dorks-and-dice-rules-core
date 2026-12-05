@@ -118,7 +118,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.slow`
 - Approved definition: Damaging hit reduces target Speed by 10 ft, floor zero, until wielder's next turn starts; strongest applicable Slow rather than additive occurrences.
-- Equipment and unlocks: Naginata (2); Yumi (3); Plumbata (2); Bolas (2); Slungshot (2); Hand Sickle (3); Hand Sling (2); Harpoon (2); Boomerang (3); Scorpion Whip (2); Automatic Rifle (3).
+- Equipment and unlocks: Naginata (2); Yumi (3); Plumbata (2); Bolas (2); Slungshot (2); Hand Sickle (3); Hand Sling (2); Harpoon (2); Boomerang (3); Scorpion Whip (2); Automatic Rifle (3); Blackpowder Rifle (3).
 - Activation: Optional damaging-hit rider.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.
 - Shared operation / remaining settlement dependency: Timed Speed reduction / strongest effect.
@@ -173,7 +173,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.reeling-blow`
 - Approved definition: Replace one attack. Ordinary damage; damaging hit prevents Reactions until wielder's next turn starts. Not Dazed or Stunned.
-- Equipment and unlocks: Poleaxe (4); Cudgel (4); One-Handed Flail (4); Chain Morningstar (4); Warhammer (4); Morningstar (4); Blackjack (4); Shotgun (4).
+- Equipment and unlocks: Poleaxe (4); Cudgel (4); One-Handed Flail (4); Chain Morningstar (4); Warhammer (4); Morningstar (4); Blackjack (4); Shotgun (4); Blunderbuss (4).
 - Activation: Replace attack.
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Ordinary damage / timed Reaction suppression.
@@ -206,7 +206,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.vex`
 - Approved definition: Damaging hit gives Advantage on wielder's next eligible attack against same target, expires at end of wielder's next turn.
-- Equipment and unlocks: Short Blowgun (4); Shortbow (2); Quillon Dagger (3); Rondel Dagger (3); Parrying Dagger (3); Stiletto (2); Kris (3); Light Dart (4); Hoopak (4); Yklwa (2); Shortsword (2); Rapier (2); Scimitar (2); Jian (2); Saber (2); Shuriken (3); Throwing Knife (3); Semiautomatic Pistol (3); Laser Pistol (4).
+- Equipment and unlocks: Short Blowgun (4); Shortbow (2); Quillon Dagger (3); Rondel Dagger (3); Parrying Dagger (3); Stiletto (2); Kris (3); Light Dart (4); Hoopak (4); Yklwa (2); Shortsword (2); Rapier (2); Scimitar (2); Jian (2); Saber (2); Shuriken (3); Throwing Knife (3); Semiautomatic Pistol (3); Laser Pistol (4); Blackpowder Pistol (3); Blackpowder Revolver (3).
 - Activation: Optional damaging-hit rider.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.
 - Shared operation / remaining settlement dependency: Scoped next attack vs target / expiry.
@@ -228,7 +228,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.hail-of-ammunition`
 - Approved definition: Action. Up to three projectile attacks against distinct targets within normal range, spend actual ammunition for each.
-- Equipment and unlocks: Shortbow (4); Semiautomatic Pistol (4); Automatic Rifle (4).
+- Equipment and unlocks: Shortbow (4); Semiautomatic Pistol (4); Automatic Rifle (4); Blackpowder Revolver (4).
 - Activation: Action.
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Distinct projectile attacks / per-attack ammunition.
@@ -239,7 +239,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.piercing-shot`
 - Approved definition: Replace one attack. Up to two aligned targets within normal range, separate attack rolls; second omits positive ability damage modifier and retains penalties. Must verify actual unobstructed delivery geometry and capability; no implicit penetration of barriers. Proposed fictional special technique uses one projectile with two target receipts.
-- Equipment and unlocks: Longbow (4); Yumi (4); Heavy Crossbow (4); Laser Rifle (4).
+- Equipment and unlocks: Longbow (4); Yumi (4); Heavy Crossbow (4); Laser Rifle (4); Blackpowder Rifle (4).
 - Activation: Replace attack.
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Aligned geometry / shared projectile / two receipts.
@@ -305,7 +305,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.close-quarters-combat`
 - Approved definition: Remove applicable ordinary close-range ranged attack penalty with weapon; depends on final ordinary range penalty.
-- Equipment and unlocks: Hand Crossbow (3); Flintlock Pistol (4); Revolver (4); Shotgun (2).
+- Equipment and unlocks: Hand Crossbow (3); Flintlock Pistol (4); Revolver (4); Shotgun (2); Blackpowder Pistol (4).
 - Activation: Passive ranged penalty modifier.
 - Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
 - Shared operation / remaining settlement dependency: Applicable close-range penalty resolution.
@@ -338,7 +338,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.graze`
 - Approved definition: Ordinary eligible miss deals positive applicable ability modifier as source damage, subject to mitigation; no critical or successful-hit receipt.
-- Equipment and unlocks: Kris (2); Multi-Headed Flail (2); Maul (2); Heavy War Pick (2); Greatsword (2); Nodachi (2); Double-Bladed Scimitar (3); Falchion (2).
+- Equipment and unlocks: Kris (2); Multi-Headed Flail (2); Maul (2); Heavy War Pick (2); Greatsword (2); Nodachi (2); Double-Bladed Scimitar (3); Falchion (2); Blunderbuss (3).
 - Activation: Optional ordinary miss rider.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.
 - Shared operation / remaining settlement dependency: Ability-modifier source damage / mitigation.
@@ -459,7 +459,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.rapid-reload`
 - Approved definition: Eligible authored Action-cost reload instead costs Object Interaction, retaining resource and operating requirements.
-- Equipment and unlocks: Flintlock Pistol (2); Musket (2).
+- Equipment and unlocks: Flintlock Pistol (2); Musket (2); Blunderbuss (2); Blackpowder Pistol (2); Blackpowder Revolver (2); Blackpowder Rifle (2).
 - Activation: Reload cost modifier.
 - Path: `NativeEquipmentAmmunition.cs` — `StageAmmunition`.
 - Shared operation / remaining settlement dependency: Activity / inventory expenditure.
@@ -523,14 +523,14 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 ## Remaining content and shared integration
 
-- Nine of 21 projectile types have authored ammunition preparation/replenishment parameters (six integrated and three separate). Two blowguns require operating configuration facts; ten setting-specific ranged weapons lack capacity/resource authoring. Do not infer those values. Steady Loader is deliberately unavailable without its explicit construction fact. The prior provisional partial reload behavior is unchanged.
+- Fifteen of 25 projectile types have authored ammunition preparation/replenishment parameters (six integrated and nine separate). Two blowguns require operating configuration facts; eight modern/energy setting-specific ranged weapons lack capacity/resource authoring. Do not infer those values. Steady Loader is deliberately unavailable without its explicit construction fact. The prior provisional partial reload behavior is unchanged.
 - Mounted/close-range Lance and remote Harpoon tether procedures remain pending. The approved ordinary Harpoon melee and thrown profiles are no longer blocked by the remote-tether dependency. Actual alterations that replace base attack profiles or change material-derived properties require approved composition rules; current adapters fail closed. Sling and Warhammer source-backed inventory mass remains unresolved; Slingshot and Tetherhook remain unrelated/unlinked inventory identities outside the approved 101-type catalog.
 - General Combat must consume verified equipment profiles and candidates, settle activity payment, grip/configuration transitions, inventory revision and expenditure, exact attack receipts, damage/critical/DR, scoped effects, formation/geometry, movement, opposed contests, object durability, and interruption. Do not independently authorize these operations inside equipment adapters. Commit usage receipts only with successful authoritative activation. Untrained-shield attack penalty composition is still pending shared combat policy.
 - Reconcile the numerical training contract with the parallel branch's legacy binary training implementation and overlapping source/tests/API documentation before integration. No merge or changes to General Combat or main are part of this checkpoint.
 
 ## Structural audit
 
-Catalog checks: 48 groups, 97 weapons (21 Simple and 76 Martial), four shields, 115 attack profiles, 47 mastery definitions and 303 derived mastery grants. All 101 weapon/shield types have native inventory links (60 new standard entries and one existing Nunchaku link added). No duplicate item/catalog IDs, invalid group references, cross-category group inheritance or static conditional membership detected. Independent catalog/model checks covered 7,272 size/Strength/hands combinations and 3,492 weapon size/Strength conditional-classification combinations without structural failures. These are not .NET execution or repository test results. The fixture JSON parses; the C# compiler and full repository test suite remain unverified.
+Original December 4 catalog checks: 48 groups, 97 weapons (21 Simple and 76 Martial), four shields, 115 attack profiles, 47 mastery definitions and 303 derived mastery grants. All 101 original weapon/shield types had native inventory links (60 new standard entries and one existing Nunchaku link added). No duplicate item/catalog IDs, invalid group references, cross-category group inheritance or static conditional membership detected. Independent catalog/model checks covered 7,272 size/Strength/hands combinations and 3,492 weapon size/Strength conditional-classification combinations without structural failures. These are not .NET execution or repository test results. The fixture JSON parses; the C# compiler and full repository test suite remain unverified.
 
 ## Corrective self-review
 
@@ -540,3 +540,7 @@ Catalog checks: 48 groups, 97 weapons (21 Simple and 76 Martial), four shields, 
 - The ordinary Harpoon melee/thrown attack profiles are separated from pending remote-tether behavior. No remote grapple or tether capability is added. The new metadata field records that specific unresolved dependency; mounted/close-range Lance remains pending.
 
 Regression cases were added in the existing focused fixture. Full compilation, repository tests, and authoritative integration are not verified in this environment.
+
+## December 5 supplementary blackpowder increment
+
+Four additional weapon types and item links; totals: 48 groups, 101 weapons (21 Simple and 80 Martial), four shields, 119 attack profiles, 47 mastery definitions, 315 derived mastery grants. See `weapon-blackpowder-playtest-20261205.md` for calibration decisions and verification limits. Original checkpoint tests remain historical.

@@ -588,6 +588,54 @@
     "status": "inventory-facts-only"
   },
   {
+    "id": "baseitem.blunderbuss",
+    "name": "Blunderbuss",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blunderbuss",
+    "weight": 5,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blunderbuss",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.blackpowder-pistol",
+    "name": "Blackpowder Pistol",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blackpowder-pistol",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blackpowder-pistol",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.blackpowder-revolver",
+    "name": "Blackpowder Revolver",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blackpowder-revolver",
+    "weight": 2,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blackpowder-revolver",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.blackpowder-rifle",
+    "name": "Blackpowder Rifle",
+    "kind": "item",
+    "inventoryCategory": "weapon",
+    "equipmentTypeId": "equipment.weapon.blackpowder-rifle",
+    "weight": 8,
+    "weightUnit": "lb",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.weapon.blackpowder-rifle",
+    "status": "inventory-facts-only"
+  },
+  {
     "id": "baseitem.revolver",
     "name": "Revolver",
     "kind": "item",
