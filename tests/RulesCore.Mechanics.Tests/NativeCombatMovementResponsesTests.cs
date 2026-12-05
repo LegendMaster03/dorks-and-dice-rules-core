@@ -140,4 +140,96 @@ public sealed class NativeCombatMovementResponsesTests
         Assert.Equal("invalid-input", Evaluate(mover, reactor, request with { AuthoredGrantId = null }).Status);
         Assert.Equal("invalid-input", Evaluate(mover, reactor, Ordinary() with { SpecificDisengageException = true }).Status);
     }
+
+    private sealed class SettlementAuthority(bool allowed = true) :
+        INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allowed;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allowed;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatMovementResponseRequest c) => allowed;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeMovementInterruptionRequest c) => allowed;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
+            NativeCombatActivityCommand c, NativeCombatEventCommand p) => allowed;
+    }
+
+    private static NativeCombatEventState Advance(NativeCombatEventState e, NativeCombatEventCommand c)
+    {
+        var result = NativeCombatEventResolution.Plan(e, c, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        return result.State!;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void ActualReachExitSpendsReactionBeforeMovementAndRequiresReevaluation(string policy)
+    {
+        var mover = Start(Initial("mover", policy));
+        var reactor = Initial("reactor", policy);
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        events = Advance(events, new("open-move", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "move",
+            new("move", "mover", "movement", NativeCombatEventKind.Activity, "path-evidence")));
+        var pay = new NativeCombatActivityCommand("reaction", reactor.Revision, "encounter", "reactor",
+            reactor.TurnId, "opportunity", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction);
+        var response = Ordinary();
+        var opening = new NativeCombatEventCommand("open-reaction", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "reaction",
+            new("reaction", "reactor", "opportunity", NativeCombatEventKind.Reaction, response.CheckpointId,
+                NativeCombatTriggerKind.Event, "move", NativeCombatEventPhase.Before, response.EvidenceId, "resource"));
+        var request = new NativeMovementInterruptionRequest(response, mover.Revision, pay, opening);
+        var result = NativeMovementInterruptionResolution.Begin(mover, reactor, events, request, new SettlementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.Reactor!.Budget.ReactionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, result.Reactor.Budget.BonusActionAvailable);
+        Assert.Equal(new NativeMovementAttackGrant("encounter", "move", "checkpoint", "reaction",
+            "reactor", "mover", "opportunity"), result.OrdinaryAttack);
+        Assert.Equal(0m, mover.MovementSpent);
+        Assert.True(reactor.Budget.ReactionAvailable);
+
+        var move = new NativeCombatActivityCommand("move", mover.Revision, "encounter", "mover",
+            mover.TurnId, "movement", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 30);
+        var e = result.Events!;
+        e = Advance(e, new("resolve", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "reaction",
+            EvidenceId: "reaction-outcome", Outcome: NativeCombatEventOutcome.Completed));
+        e = Advance(e, new("close", e.Revision, "encounter", NativeCombatEventOperation.Close, "reaction",
+            EvidenceId: "close-evidence"));
+        var blocked = NativeMovementContinuation.Commit(mover, e, move,
+            new("movement-commit", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "move",
+                EvidenceId: "path"), new SettlementAuthority());
+        Assert.Equal("reevaluation-required", blocked.Status);
+        Assert.Null(blocked.Activity);
+        var cancelled = Advance(e, new("cancel", e.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
+            "move", EvidenceId: "cannot-move", Reevaluation: NativeCombatReevaluation.Cancel));
+        Assert.Equal("invalid-input", NativeMovementContinuation.Commit(mover, cancelled, move,
+            new("movement-commit", cancelled.Revision, "encounter", NativeCombatEventOperation.Provisional, "move",
+                EvidenceId: "path"), new SettlementAuthority()).Status);
+        Assert.False(result.Reactor.Budget.ReactionAvailable);
+        e = Advance(e, new("modify", e.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
+            "move", EvidenceId: "updated-path", Reevaluation: NativeCombatReevaluation.Modify));
+        var continued = NativeMovementContinuation.Commit(mover, e, move with { MovementCost = 10 },
+            new("movement-commit", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "move",
+                EvidenceId: "updated-path"), new SettlementAuthority());
+        Assert.Equal("resolved", continued.Status);
+        Assert.Equal(10m, continued.Activity!.MovementSpent);
+        Assert.Equal(0m, mover.MovementSpent);
+
+        foreach (var cause in new[] { NativeCombatMovementCause.ForcedDisplacement, NativeCombatMovementCause.Teleportation })
+        {
+            var denied = NativeMovementInterruptionResolution.Begin(mover, reactor, events,
+                request with { Response = response with { Cause = cause } }, new SettlementAuthority());
+            Assert.Equal("not-triggered", denied.Status);
+            Assert.Null(denied.Reactor);
+            Assert.Null(denied.Events);
+        }
+        var disengaged = Apply(mover, NativeCombatActivityKind.Disengage, NativeCombatPayment.PrimaryAction);
+        Assert.Equal("suppressed", NativeMovementInterruptionResolution.Begin(disengaged, reactor, events,
+            request with { ExpectedMoverRevision = disengaged.Revision }, new SettlementAuthority()).Status);
+        Assert.Equal("stale-revision", NativeMovementInterruptionResolution.Begin(mover, reactor, events,
+            request with { ExpectedMoverRevision = mover.Revision + 1 }, new SettlementAuthority()).Status);
+        Assert.Equal("unauthorized", NativeMovementInterruptionResolution.Begin(mover, reactor, events,
+            request, new SettlementAuthority(false)).Status);
+    }
 }
