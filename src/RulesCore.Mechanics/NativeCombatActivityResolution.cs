@@ -135,7 +135,7 @@ public static class NativeCombatActivityResolution
         Id(p.Id) && Id(p.SourceId) && Enum.IsDefined(p.Mode) && p.Deadline is not null &&
         p.Deadline.ActorId == actorId && Id(p.Deadline.OccurrenceId) && p.Deadline.Phase == NativeEffectBoundaryPhase.Start;
 
-    private static bool Valid(NativeCombatActivityState s) =>
+    internal static bool Valid(NativeCombatActivityState s) =>
         Id(s.EncounterId) && Id(s.ActorId) && s.Revision >= 0 && s.Revision < long.MaxValue &&
         s.Budget is not null &&
         (s.Budget.PolicyId is NativeActionBudgetExperiment.Independent or NativeActionBudgetExperiment.SharedEndTurn) &&

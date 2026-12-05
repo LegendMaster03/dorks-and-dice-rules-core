@@ -48,7 +48,7 @@ public sealed record NativeReadyPlan(string Status, NativeReadyState? State = nu
 /// default exceptions, additional Attack Action payment or spell recasting.</summary>
 public static class NativeReadyResolution
 {
-    private const string DeadlineCriterion = "ready-next-start";
+    internal const string DeadlineCriterion = "ready-next-start";
     private const string ConcentrationCriterion = "ready-concentration";
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
     private static NativeReadyPlan Fail(string status, string reason) => new(status, Reason: reason);
@@ -57,7 +57,7 @@ public static class NativeReadyResolution
         Id(encounterId) && Id(actorId) ? new("resolved", new(encounterId, actorId, 0)) :
         Fail("invalid-input", "Encounter and actor identity required.");
 
-    private static bool ValidPreparation(NativeReadyPreparation p, string actorId) =>
+    internal static bool ValidPreparation(NativeReadyPreparation p, string actorId) =>
         Id(p.Id) && Id(p.SourceId) && Id(p.ActivityId) && Id(p.TriggerDefinitionId) &&
         Enum.IsDefined(p.Kind) && p.ActivatedAtSeconds >= 0 &&
         p.Deadline is { } d && d.ActorId == actorId && Id(d.OccurrenceId) &&
