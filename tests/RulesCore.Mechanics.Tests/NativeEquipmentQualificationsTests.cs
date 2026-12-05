@@ -678,6 +678,60 @@ public sealed class NativeEquipmentQualificationsTests
         Assert.Empty(stale.Traits.Traits);
     }
 
+    [Fact]
+    public void RetainedCraftingPropertiesContributeCanonicalTraitsAndTheirDescendants()
+    {
+        using var f = new Fixture(traitFixture: true);
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(
+            new NativeEquipmentQualificationSource("feature.sword", "minimum"),
+            new NativeEquipmentQualificationSource("feature.training-advance", "advance")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var property = new NativeCraftingProperty("retained-edge", Ref("trait.material-test"), "forge");
+        var product = new NativeCraftingProduct("product", Ref("item.demo.plus-one-longsword"),
+            1, NativeCraftingProductKind.Final, [property], []);
+        var holding = new NativeCraftingExistingItem("holding", 1, product);
+        var heavy = engine.DescribeResolvedEquipment(training, product.Definition.DefinitionId,
+            new(Heavy: true, RequiredHands: 1, HandsUsed: 2), holding);
+        Assert.Equal("resolved", heavy.Traits.Status);
+        Assert.Equal("available", heavy.Traits.Traits.Single(t => t.TraitId == "trait.material-test").Status);
+        var child = heavy.Traits.Traits.Single(t => t.TraitId == "trait.material-leverage");
+        Assert.Equal("available", child.Status);
+        Assert.Equal("retained-edge", Assert.Single(child.Routes).OccurrenceId);
+
+        var oneHand = engine.DescribeResolvedEquipment(training, product.Definition.DefinitionId,
+            new(Heavy: true, RequiredHands: 1, HandsUsed: 1), holding);
+        Assert.Equal("inapplicable", oneHand.Traits.Traits.Single(t => t.TraitId == "trait.material-leverage").Status);
+        var unknown = engine.DescribeResolvedEquipment(training, product.Definition.DefinitionId,
+            new(), holding);
+        Assert.Equal("unresolved", unknown.Traits.Traits.Single(t => t.TraitId == "trait.material-leverage").Status);
+
+        var lost = engine.DescribeResolvedEquipment(training, product.Definition.DefinitionId,
+            new(Heavy: true, HandsUsed: 2),
+            holding with { Product = product with { Properties = [] } });
+        Assert.DoesNotContain(lost.Traits.Traits, t => t.TraitId == "trait.material-test");
+        var stale = engine.DescribeResolvedEquipment(training, product.Definition.DefinitionId,
+            new(), holding with { Product = product with
+            {
+                Properties = [property with { Definition = property.Definition with { Revision = "stale" } }]
+            }});
+        Assert.Equal("unresolved", stale.Traits.Status);
+        Assert.Empty(stale.Traits.Traits);
+    }
+
+    [Fact]
+    public void HandlingDistinguishesRequiredHandsFromActualGripAndUnknownFromFalse()
+    {
+        Assert.True(new NativeEquipmentHandlingFacts(RequiredHands: 1, HandsUsed: 2)
+            .TryResolve(out var facts));
+        Assert.False(facts["equipment.handling.two-hands-required"]);
+        Assert.True(facts["equipment.handling.two-handed-grip"]);
+        Assert.False(facts["equipment.handling.one-handed-grip"]);
+        Assert.False(facts.ContainsKey("equipment.handling.heavy"));
+        Assert.False(new NativeEquipmentHandlingFacts(RequiredHands: 2, HandsUsed: 1).TryResolve(out _));
+        Assert.False(new NativeEquipmentHandlingFacts(Heavy: true, Light: true).TryResolve(out _));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(),
@@ -875,7 +929,11 @@ public sealed class NativeEquipmentQualificationsTests
                       {"id":"trait.advanced","name":"Advanced","kind":"trait"},
                       {"id":"trait.direct","name":"Direct","kind":"trait"},
                       {"id":"trait.item","name":"Item","kind":"trait"},
-                      {"id":"trait.property","name":"Property","kind":"trait"}
+                      {"id":"trait.property","name":"Property","kind":"trait"},
+                      {"id":"trait.material-test","name":"Material Test","kind":"trait","traitGrants":[
+                        {"traitId":"trait.material-leverage","requiredTrainingLevel":3,
+                         "requiredFactIds":["equipment.handling.heavy","equipment.handling.two-handed-grip"]}]},
+                      {"id":"trait.material-leverage","name":"Material Leverage","kind":"trait"}
                     ]
                     """;
                 if (invalid == "trait-unknown")
