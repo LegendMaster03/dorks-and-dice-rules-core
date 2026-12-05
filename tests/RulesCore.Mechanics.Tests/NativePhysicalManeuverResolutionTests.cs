@@ -536,7 +536,7 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.Equal("reevaluation-required", Plan(r,
             e with { Stack = [e.Stack[^1] with { NeedsReevaluation = true }] }).Status);
         Assert.Equal("duplicate-event", Plan(r with { Settlement = settlement with {
-            Resolution = cp with { CommandId = receipt } } }).Status);
+            Resolution = cp with { CommandId = receipt + "-checkpoint" } } }).Status);
         authority.Receive = false;
         var denied = Plan(r);
         Assert.Equal("owner-transaction-unavailable", denied.Status);
