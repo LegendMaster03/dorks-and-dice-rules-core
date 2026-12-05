@@ -303,7 +303,8 @@ public sealed class NativeMountedResolutionTests
             Assert.Equal("ready-for-owner-commit", result.Status);
             events = result.Mounted!.Events!;
             var closed = NativeCombatEventResolution.Plan(events,
-                new(prefix + "-close", events.Revision, "encounter", NativeCombatEventOperation.Close, prefix), authority);
+                new(prefix + "-close", events.Revision, "encounter", NativeCombatEventOperation.Close, prefix,
+                    EvidenceId: prefix + "-close-evidence"), authority);
             Assert.Equal("resolved", closed.Status);
             events = closed.State!;
             return result;

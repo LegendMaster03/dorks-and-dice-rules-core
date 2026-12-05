@@ -11,7 +11,7 @@ Source revision: `99f7c0d5d7d2897fc078690ceb8620fc9484935c` on the combined comb
 
 These are source/test coverage classifications, not claims of complete encounter execution. B does not imply both action budgets, both initiative models, all source types, parent closure, current CI success or production ownership. P does not prove absence of a regression elsewhere. The evidence column names actual tests in NativeEquipmentProfileTests.cs; some exercise the common consuming path using a fixture occurrence rather than actual trait activation. Existing ordinary combat receivers do not automatically complete an equipment-specific path. All 49 remain subject to the actual persistent owner, exact-revision atomic receiving and public ingress restrictions.
 
-The preceding `5b8395440031626fb5058bd78a555d4433481fdb` revision passed all three workflows (220 host, 2,913 mechanics tests); exact audit-source mounted head CI was not yet complete when this assessment was recorded.
+The preceding `5b8395440031626fb5058bd78a555d4433481fdb` revision passed all three workflows (220 host, 2,913 mechanics tests); the audit-source mounted head subsequently passed host tests (220/220) and 2,914 of 2,916 mechanics tests. The two failures were the new mounted sequence fixture's Close command missing mandatory evidence. The follow-up supplies a distinct close evidence ID; exact-head CI is required before acceptance.
 
 ## Per-trait reconciliation
 
