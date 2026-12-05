@@ -2066,8 +2066,8 @@ public sealed class NativeEquipmentProfileTests
         var checkpoint = new NativeCombatEventCommand("complete", e.Revision, "encounter",
             NativeCombatEventOperation.Resolve, "child", EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed);
         var contest = new NativePhysicalContestRequest("encounter", "contest", trait,
-            NativePhysicalContestKind.Grapple, new("actor", "size.medium", 18, 0, 0, 0),
-            new("target", "size.medium", 8, 0, 0, 0));
+            NativePhysicalContestKind.Grapple, new("actor", "size.medium", 18, 0, 0, 0, BaseAttackBonus: 0),
+            new("target", "size.medium", 8, 0, 0, 0, BaseAttackBonus: 0));
         var binding = new NativeGrappleWeaponBinding(item.HoldingId, item.Revision, paid.Children![0].Step.ProfileId,
             trait, ["hand"]);
         var request = new NativeEquipmentTechniqueContestRequest(paid, paid.Children[0], [],
@@ -2094,6 +2094,15 @@ public sealed class NativeEquipmentProfileTests
             [new("other", "actor", "other", null, Weapon: binding with { HandIds = ["other-hand"] })] }).Status);
         Assert.Equal("invalid-input", Plan(request with { WeaponHold = binding with { HandIds = ["hand", "other"] } }, g).Status);
         Assert.Equal("invalid-input", Plan(request with { WeaponHold = binding with { HoldingRevision = 4 } }, g).Status);
+        Assert.Equal("invalid-input", Plan(request with
+            { Contest = contest with { Initiator = contest.Initiator with { BaseAttackBonus = null } } }, g).Status);
+        var tied = Plan(request with
+            { Contest = contest with { Initiator = contest.Initiator with { NaturalFace = 8 } },
+                ConditionEventId = null }, g);
+        Assert.Equal("resolved", tied.Status);
+        Assert.False(tied.Succeeded);
+        Assert.Empty(tied.Grapples!.Holds);
+        Assert.Equal(1, tied.Activity!.AttackSequences[0].Remaining);
         var missed = Plan(request with { Contact = new("touch", false), Contest = null, ConditionEventId = null }, g);
         Assert.Equal("resolved", missed.Status);
         Assert.False(missed.Succeeded);
