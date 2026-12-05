@@ -1644,4 +1644,161 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(rejected.Use);
         Assert.Null(rejected.Events);
     }
+
+    private sealed class PrecisionAuthority(bool allow = true) : INativeEquipmentPrecisionAuthority
+    {
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeEquipmentPrecisionCommitmentRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeEquipmentPrecisionApplicationRequest r) => allow;
+    }
+
+    [Fact]
+    public void PrecisionDeclarationsBindExactAttackBeforeRollWithoutChangingPersistentReachOrBetterThreshold()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1,
+            NaturalReachFeet: 5, DistanceFeet: 10);
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), new TechniqueCommitmentAuthority()).State!;
+        var authority = new PrecisionAuthority();
+        NativeCombatEventState Advance(NativeCombatEventState e, NativeCombatEventCommand c)
+        {
+            var result = NativeCombatEventResolution.Plan(e, c, authority);
+            Assert.Equal("resolved", result.Status);
+            return result.State!;
+        }
+        NativeCombatEventState Open(NativeCombatEventState e, string id, string trait) =>
+            Advance(e, new("open-" + id, e.Revision, "encounter", NativeCombatEventOperation.Open, id,
+                new(id, "actor", trait, NativeCombatEventKind.TriggeredEffect, "source-evidence",
+                    NativeCombatTriggerKind.Event, e.Stack[^1].Opening.ActivityId, NativeCombatEventPhase.Before,
+                    e.Stack[^1].Opening.EvidenceId)));
+        NativeCombatEventState Resume(NativeCombatEventState e, string id)
+        {
+            e = Advance(e, new("close-" + id, e.Revision, "encounter", NativeCombatEventOperation.Close, id,
+                EvidenceId: "closed"));
+            return Advance(e, new("resume-" + id, e.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
+                e.Stack[^1].Opening.ActivityId, EvidenceId: "current", Reevaluation: NativeCombatReevaluation.Continue));
+        }
+        NativeCombatEventState Root(string id) => new("encounter", 1,
+            [new(new(id, "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        NativeCombatEventCommand Complete(NativeCombatEventState e, string id) => new("complete-" + id,
+            e.Revision, "encounter", NativeCombatEventOperation.Resolve, id, EvidenceId: "declared",
+            Outcome: NativeCombatEventOutcome.Completed);
+        const string tether = "trait.equipment.long-tether", deadeye = "trait.equipment.deadeye";
+        var e = Open(Root("attack"), "tether", tether);
+        var context = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "tether", "attack", "target",
+            NativeEquipmentMasteryPhase.BeforeAttackEligibility, true, []);
+        var declaration = new NativeEquipmentPrecisionCommitmentRequest(tether, context, source, actor.Revision,
+            Complete(e, "tether"), []);
+        var first = engine.PlanPrecisionCommitment(actor, e, trained, item, declaration, authority);
+        Assert.Equal("resolved", first.Status);
+        Assert.Equal(5, first.Grant!.Magnitude);
+        e = Resume(first.Events!, "tether");
+        var stale = engine.ApplyPrecision(actor, e, trained, item,
+            new("attack", "target", true, source, actor.Revision, e.Revision - 1, [], []), authority);
+        Assert.Equal("stale-revision", stale.Status);
+        e = Open(e, "deadeye", deadeye);
+        var criticalContext = context with { EventId = "deadeye", OperationId = Guid.NewGuid(),
+            Phase = NativeEquipmentMasteryPhase.BeforeAttackRoll, ExistingCriticalThreshold = 20,
+            CommittedUses = [first.Grant.Use] };
+        var secondRequest = new NativeEquipmentPrecisionCommitmentRequest(deadeye, criticalContext, source,
+            actor.Revision, Complete(e, "deadeye"), [first.Grant]);
+        var second = engine.PlanPrecisionCommitment(actor, e, trained, item, secondRequest, authority);
+        Assert.Equal("resolved", second.Status);
+        Assert.Equal(19, second.Grant!.Magnitude);
+        var denied = engine.PlanPrecisionCommitment(actor, e, trained, item, secondRequest, new PrecisionAuthority(false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Grant);
+        Assert.Null(denied.Events);
+        e = Resume(second.Events!, "deadeye");
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 19, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var request = new NativeEquipmentPrecisionApplicationRequest("attack", "target", false, source, actor.Revision,
+            e.Revision, [first.Grant.Use, second.Grant.Use], [first.Grant, second.Grant], attack);
+        NativeEquipmentPrecisionApplicationPlan Apply(NativeEquipmentPrecisionApplicationRequest r) =>
+            engine.ApplyPrecision(actor, e, trained, item, r, authority);
+        var result = Apply(request);
+        Assert.Equal("critical-resolution-required", result.Status);
+        Assert.True(result.Attack!.Attack!.Hit);
+        Assert.Equal(19, result.AttackRequest!.CriticalThreatMinimum);
+        Assert.Equal(10m, result.EffectiveReach);
+        Assert.Equal(5m, result.BaseProfile!.ReachFeet);
+        Assert.Equal(20, attack.CriticalThreatMinimum);
+        Assert.Equal("out-of-range", engine.ResolveVerifiedItemAttackProfile(trained, item, source).Status);
+        result = Apply(request with { Attack = attack with { CriticalThreatMinimum = 18, FirstDie = 18 } });
+        Assert.Equal(18, result.AttackRequest!.CriticalThreatMinimum);
+        result = Apply(request with { Attack = attack with { DefenderContributions =
+            new Dictionary<string, int> { ["armor"] = 30 } } });
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.Attack!.Attack!.Hit);
+        Assert.Equal("out-of-range", Apply(request with { Source = source with { DistanceFeet = 11 } }).Status);
+        Assert.Equal("invalid-input", Apply(request with { Grants = [second.Grant] }).Status);
+        Assert.Equal("invalid-input", Apply(request with { TargetId = "other",
+            Attack = attack with { DefenderId = "other" } }).Status);
+        Assert.Equal("invalid-input", engine.ApplyPrecision(actor, e, trained, item with { Revision = 4 },
+            request, authority).Status);
+        Assert.Equal("invalid-timing", engine.ApplyPrecision(actor, e with { Stack = [e.Stack[0] with
+            { Phase = NativeCombatEventPhase.During, ProvisionalEvidenceId = "rolled" }] },
+            trained, item, request, authority).Status);
+        var later = Open(Root("next-attack"), "again", deadeye);
+        Assert.Equal("mastery-refresh-use-exhausted", engine.PlanPrecisionCommitment(actor, later, trained, item,
+            new(deadeye, criticalContext with { EventId = "again", OriginatingAttackId = "next-attack",
+                OperationId = Guid.NewGuid(), CommittedUses = [first.Grant.Use, second.Grant.Use] },
+                source with { DistanceFeet = 5 }, actor.Revision, Complete(later, "again"), []), authority).Status);
+    }
+
+    [Fact]
+    public void LongTetherManeuverUsesExactSelectedProcedureWithoutFabricatingAttackIdentity()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1,
+            NaturalReachFeet: 5, DistanceFeet: 10);
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var authority = new PrecisionAuthority();
+        const string trait = "trait.equipment.long-tether";
+        var parent = new NativeCombatEventFrame(new("maneuver", "actor", "trip", NativeCombatEventKind.Activity,
+            "opening"), NativeCombatEventPhase.Before);
+        var e = new NativeCombatEventState("encounter", 2, [parent, new(new("tether", "actor", trait,
+            NativeCombatEventKind.TriggeredEffect, "declared", NativeCombatTriggerKind.Event,
+            "maneuver", NativeCombatEventPhase.Before, "opening"), NativeCombatEventPhase.Before)]);
+        var context = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "tether", null, "target",
+            NativeEquipmentMasteryPhase.BeforeManeuverEligibility, true, []);
+        var result = engine.PlanPrecisionCommitment(actor, e, trained, item, new(trait, context, source, actor.Revision,
+            new("complete", 2, "encounter", NativeCombatEventOperation.Resolve, "tether",
+                EvidenceId: "verified", Outcome: NativeCombatEventOutcome.Completed), []), authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.Null(result.Grant!.Use.OriginatingAttackId);
+        var closed = NativeCombatEventResolution.Plan(result.Events!, new("close", result.Events!.Revision,
+            "encounter", NativeCombatEventOperation.Close, "tether", EvidenceId: "closed"), authority).State!;
+        var current = NativeCombatEventResolution.Plan(closed, new("resume", closed.Revision, "encounter",
+            NativeCombatEventOperation.Reevaluate, "maneuver", EvidenceId: "current",
+            Reevaluation: NativeCombatReevaluation.Continue), authority).State!;
+        var application = new NativeEquipmentPrecisionApplicationRequest("maneuver", "target", true, source,
+            actor.Revision, current.Revision, [result.Grant.Use], [result.Grant]);
+        var eligible = engine.ApplyPrecision(actor, current, trained, item, application, authority);
+        Assert.Equal("resolved", eligible.Status);
+        Assert.Equal(10m, eligible.EffectiveReach);
+        Assert.Null(eligible.Attack);
+        Assert.Equal("out-of-range", engine.ApplyPrecision(actor, current, trained, item,
+            application with { Grants = [] }, authority).Status);
+        Assert.Equal("invalid-input", engine.ApplyPrecision(actor, current, trained, item,
+            application with { TargetId = "other" }, authority).Status);
+    }
 }
