@@ -1147,6 +1147,75 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    public void OrdinaryShieldBashUsesShieldTrainingAndOneAttackSlot(string policy, bool proficient)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        // Ordinary weapon training alone is not shield training.
+        var projection = proficient
+            ? engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.shield-training", "shield-training")))
+            : engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "weapon-training")));
+        var item = new NativeVerifiedEquipmentItem("shield", 4,
+            new NativeCraftingReference("item.test-shield", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 6m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.shield.test", 0, 10, 1,
+            ProfileId: "bash", NaturalReachFeet: 5, DistanceFeet: 5);
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), authority).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("bash", "actor", "shield-source", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var occupation = new NativeGrappleEquipmentUse("encounter", "bash", "actor", holds.Revision, ["shield"], ["left"]);
+        var request = new NativeMeleeCommitmentRequest("target", source,
+            new("bash", actor.Revision, "encounter", "actor", "turn", "shield-source",
+                NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+            new("commit", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "bash", EvidenceId: "paid"),
+            occupation);
+        Assert.Equal("unavailable", engine.PlanMeleeCommitment(actor, events, projection, item,
+            holds with { Holds = [new("hold", "actor", "other", "left")] }, request, authority).Status);
+        var committed = engine.PlanMeleeCommitment(actor, events, projection, item, holds, request, authority);
+        Assert.Equal("resolved", committed.Status);
+        Assert.Equal("bash", committed.Receipt!.ProfileId);
+        Assert.Equal("bludgeoning", committed.Receipt.DamageType);
+        actor = committed.Activity!;
+        events = committed.Events!;
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var qualification = proficient ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient;
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "bash", "actor", "target", "shield-source",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                0, 0, qualification), 15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
+        var damage = new NativeCombatHealthSettlementRequest(
+            new("encounter", "damage", "shield-source", "target", health.OwnerId, health.Revision,
+                f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 4,
+                Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), magic.ScopeId, magic.Revision, []);
+        var outcome = new NativeMeleeOutcomeRequest(committed.Receipt, actor.Revision, source, occupation, attack,
+            new("resolve", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "bash",
+                EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed), damage);
+        NativeMeleeOutcomePlan Settle(NativeMeleeOutcomeRequest r) =>
+            engine.PlanMeleeOutcome(actor, events, projection, item, holds, health, magic, r, authority);
+        Assert.Equal("qualification-required", Settle(outcome with { Attack = attack with {
+            Training = attack.Training with { WeaponQualification = proficient
+                ? NativeCombatWeaponQualification.Nonproficient : NativeCombatWeaponQualification.Proficient } } }).Status);
+        var result = Settle(outcome);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(proficient ? 0 : -2, result.Attack!.Training!.AttackBonus);
+        Assert.Equal(16, result.Damage!.Health!.CurrentHitPoints);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        Assert.Equal("commit", result.ConsumedCommitmentId);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+    }
+
+    [Theory]
     [InlineData(NativeActionBudgetExperiment.Independent)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
     public void OrdinaryMeleeCommitsEachSlotOnceAndReceivesExactOutcome(string policy)

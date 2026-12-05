@@ -52,6 +52,16 @@ public sealed partial class NativeEquipmentQualifications
         ValidId(profile.ProfileId) && ValidId(profile.DamageType) &&
         profile.Defense is "normal" or "touch";
 
+    // Shield bash uses the selected shield type's numerical training,
+    // rather than a separate weapon proficiency or an extra attack grant.
+    private bool SupportedOrdinaryMeleeSource(NativeStandardEquipmentAttackRequest source,
+        NativeStandardEquipmentAttackResult profile) =>
+        OrdinaryMeleeProfile(profile) &&
+        (CategoryOf(source.EquipmentTypeId) == "weapon" ||
+            (CategoryOf(source.EquipmentTypeId) == "shield" && profile.ProfileId == "bash" &&
+                profile.GoverningAbility == "strength" && profile.DamageType == "bludgeoning" &&
+                profile.Defense == "normal" && profile.Training?.Coverage.TrainingLevel is >= 0));
+
     private static bool MeleeOccupationMatches(NativeGrappleEquipmentUse? occupation,
         NativeCombatActivityState actor, string eventId, NativeVerifiedEquipmentItem item,
         NativeStandardEquipmentAttackRequest source) =>
@@ -77,7 +87,7 @@ public sealed partial class NativeEquipmentQualifications
         if (!NativeCombatActivityResolution.Valid(actor) || actor.EncounterId != events.EncounterId ||
             actor.EncounterId != grapples.EncounterId || !ValidId(r.TargetId) || r.TargetId == actor.ActorId ||
             r.Source is not { DistanceFeet: >= 0 } source ||
-            !ValidId(source.EquipmentTypeId) || !source.EquipmentTypeId.StartsWith("equipment.weapon.", StringComparison.Ordinal) ||
+            !ValidId(source.EquipmentTypeId) || CategoryOf(source.EquipmentTypeId) is not ("weapon" or "shield") ||
             r.Commitment is not { Kind: NativeCombatActivityKind.IndividualAttack, Payment: NativeCombatPayment.AttackSlot } pay ||
             !ValidId(pay.AttackSequenceId) || pay.EncounterId != actor.EncounterId ||
             pay.ActorId != actor.ActorId || pay.TurnId != actor.TurnId || !ValidId(pay.EventId) ||
@@ -99,7 +109,7 @@ public sealed partial class NativeEquipmentQualifications
         var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
         if (selected.Status != "resolved" || selected.Profile is not { } profile)
             return Fail(selected.Status, "Current melee profile unavailable.");
-        if (!OrdinaryMeleeProfile(profile))
+        if (!SupportedOrdinaryMeleeSource(source, profile))
             return Fail("adjudication-required", "Use the applicable specialized delivery receiver.");
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, r.Occupation, authority);
         if (available.Status != "resolved")
@@ -143,7 +153,7 @@ public sealed partial class NativeEquipmentQualifications
             receipt.HoldingId != item.HoldingId || receipt.HoldingRevision != item.Revision ||
             receipt.Source is not { } declared || r.Source is not { DistanceFeet: >= 0 } source ||
             (source with { DistanceFeet = declared.DistanceFeet }) != declared ||
-            !ValidId(source.EquipmentTypeId) || !source.EquipmentTypeId.StartsWith("equipment.weapon.", StringComparison.Ordinal) ||
+            !ValidId(source.EquipmentTypeId) || CategoryOf(source.EquipmentTypeId) is not ("weapon" or "shield") ||
             !MeleeOccupationMatches(r.Occupation, actor, receipt.AttackEventId, item, source) ||
             r.Attack is not { } attack || attack.EncounterId != actor.EncounterId ||
             attack.EventId != receipt.AttackEventId || attack.AttackerId != actor.ActorId ||
@@ -168,9 +178,16 @@ public sealed partial class NativeEquipmentQualifications
         var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
         if (selected.Status != "resolved" || selected.Profile is not { } profile)
             return Fail(selected.Status, "Current melee profile unavailable.");
-        if (!OrdinaryMeleeProfile(profile) || profile.ProfileId != receipt.ProfileId ||
+        if (!SupportedOrdinaryMeleeSource(source, profile) || profile.ProfileId != receipt.ProfileId ||
             profile.Defense != receipt.Defense || profile.DamageType != receipt.DamageType)
             return Fail("invalid-input", "Current profile no longer matches the committed attack.");
+        if (CategoryOf(source.EquipmentTypeId) == "shield")
+        {
+            var qualification = profile.Training!.Coverage.TrainingLevel >= 1
+                ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient;
+            if (attack.Training.WeaponQualification != qualification)
+                return Fail("qualification-required", "Shield bash must use the verified shield type's training.");
+        }
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, r.Occupation, authority);
         if (available.Status != "resolved")
             return Fail(available.Status, available.Reason ?? "Required equipment or limbs unavailable.");
