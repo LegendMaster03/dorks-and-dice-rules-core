@@ -2241,4 +2241,92 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.Use);
         Assert.Null(denied.Events);
     }
+
+    private sealed class GrappleEquipmentAuthority(bool allow = true, bool allowCondition = true) : INativeGrappleEquipmentAuthority
+    {
+        public bool Authorizes(NativeGrappleState s, NativeGrappleEquipmentUse r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState s, NativeConditionOccurrenceSnapshot conditions,
+            NativeCombatActivityState a, NativeGrappleEquipmentLossRequest r) => allow;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => allow;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand r) => false;
+        public bool Authorizes(NativePhysicalContestRequest r) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => allowCondition;
+    }
+
+    [Fact]
+    public void WeaponHoldBlocksUnrelatedUseOfExactWeaponAndHandsButNotOtherEquipment()
+    {
+        var weapon = new NativeGrappleWeaponBinding("weapon", 3, "melee", "trait.equipment.wrap", ["left", "right"]);
+        var g = new NativeGrappleState("encounter", 4, [new("hold", "actor", "target", null, Weapon: weapon),
+            new("ordinary", "actor", "other", "tail"), new("independent", "other", "target", "left")]);
+        var r = new NativeGrappleEquipmentUse("encounter", "attack", "actor", 4, ["weapon"], []);
+        var authority = new GrappleEquipmentAuthority();
+        var blocked = NativeGrappleEquipmentSettlement.CheckUse(g, r, authority);
+        Assert.Equal("unavailable", blocked.Status);
+        Assert.Equal("hold", Assert.Single(blocked.BlockingHoldIds!));
+        Assert.Equal("unavailable", NativeGrappleEquipmentSettlement.CheckUse(g,
+            r with { HoldingIds = ["other-weapon"], LimbIds = ["right"] }, authority).Status);
+        Assert.Equal("unavailable", NativeGrappleEquipmentSettlement.CheckUse(g,
+            r with { HoldingIds = [], LimbIds = ["tail"] }, authority).Status);
+        Assert.Equal("resolved", NativeGrappleEquipmentSettlement.CheckUse(g,
+            r with { HoldingIds = ["other-weapon"], LimbIds = ["foot"] }, authority).Status);
+        Assert.Equal("resolved", NativeGrappleEquipmentSettlement.CheckUse(g,
+            r with { ActorId = "target", HoldingIds = [], LimbIds = ["left"] }, authority).Status);
+        Assert.Equal("stale-revision", NativeGrappleEquipmentSettlement.CheckUse(g,
+            r with { ExpectedGrappleRevision = 3 }, authority).Status);
+        Assert.Equal("unauthorized", NativeGrappleEquipmentSettlement.CheckUse(g, r,
+            new GrappleEquipmentAuthority(false)).Status);
+    }
+
+    [Theory]
+    [InlineData("drop")]
+    [InlineData("transfer")]
+    [InlineData("grip-loss")]
+    public void InvoluntaryEquipmentLossBreaksOnlyTheExactWeaponHoldWithoutActivity(string kind)
+    {
+        using var f = new Fixture();
+        var weapon = new NativeGrappleWeaponBinding("weapon", 3, "melee", "trait.equipment.skewer", ["left", "right"]);
+        var g = new NativeGrappleState("encounter", 4, [new("hold", "actor", "target", null, Weapon: weapon),
+            new("ordinary", "actor", "other", "tail"), new("independent", "other", "target", "left")]);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            2, [new("target", "condition.grappled", "hold"), new("other", "condition.grappled", "ordinary"),
+                new("target", "condition.grappled", "independent")]);
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var before = new NativeGrappleEquipmentGrip("weapon", 5, "actor", ["left", "right"]);
+        var after = before with { Revision = 6, HolderId = kind == "drop" ? null : kind == "transfer" ? "other" : "actor",
+            HandIds = kind == "drop" ? [] : ["left"] };
+        var request = new NativeGrappleEquipmentLossRequest("encounter", "equipment-event", "source", 4, 2,
+            before, after, "break", "condition");
+        var authority = new GrappleEquipmentAuthority();
+        NativeGrappleEquipmentLossPlan Plan(NativeGrappleEquipmentLossRequest r) =>
+            NativeGrappleEquipmentSettlement.PlanLoss(f.Catalog, g, s, actor, r, authority);
+        var result = Plan(request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("break", result.BreakReceiptId);
+        Assert.Equal(5, result.Grapples!.Revision);
+        Assert.Equal(new[] { "ordinary", "independent" }, result.Grapples.Holds.Select(x => x.Id));
+        Assert.Equal(2, result.Conditions!.Snapshot!.Roots.Count);
+        Assert.Contains(new NativeConditionOccurrence("target", "condition.grappled", "independent"),
+            result.Conditions.Snapshot.Roots);
+        Assert.DoesNotContain(new NativeConditionOccurrence("target", "condition.grappled", "hold"),
+            result.Conditions.Snapshot.Roots);
+        // An unrelated revision change preserves the required grip and hold.
+        var retained = Plan(request with { After = before with { Revision = 6 }, BreakEventId = null, ConditionEventId = null });
+        Assert.Equal("resolved", retained.Status);
+        Assert.Equal(g, retained.Grapples);
+        Assert.Null(retained.Conditions);
+        Assert.Equal("invalid-input", Plan(request with { BreakEventId = null }).Status);
+        Assert.Equal("invalid-input", Plan(request with { ConditionEventId = "break" }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Before = before with { HandIds = ["left"] } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedGrappleRevision = 3 }).Status);
+        var denied = NativeGrappleEquipmentSettlement.PlanLoss(f.Catalog, g, s, actor, request,
+            new GrappleEquipmentAuthority(allowCondition: false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Grapples);
+        Assert.Null(denied.Conditions);
+        Assert.Null(denied.BreakReceiptId);
+        Assert.Equal(3, g.Holds.Count);
+        Assert.Equal(3, s.Roots.Count);
+    }
 }
