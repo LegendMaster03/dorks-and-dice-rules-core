@@ -31,7 +31,9 @@ public static class NativeMovementAttackSettlement
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
     private static NativeMovementAttackSettlementPlan Fail(string status, string reason) => new(status, Reason: reason);
 
-    public static NativeMovementAttackSettlementPlan Plan(NativeCatalogSnapshot catalog,
+    // Shared exact source/grant and historical roll verification; no writes
+    // and no event advancement. Both receiving paths use this same gate.
+    internal static NativeMovementAttackSettlementPlan Verify(NativeCatalogSnapshot catalog,
         NativeCombatActivityState reactor, NativeCombatActivityState mover,
         NativeCombatEventState events, NativeHealthState health, NativeMagicLifecycleSnapshot magic,
         NativeMovementAttackSettlementRequest request, INativeMovementAttackSettlementAuthority authority)
@@ -90,7 +92,6 @@ public static class NativeMovementAttackSettlement
         if (rolled.Status is not ("resolved" or "critical-resolution-required") ||
             rolled.Attack?.Hit is not bool hit)
             return Fail(rolled.Status, rolled.Reason ?? "Attack not settled.");
-        NativeCombatHealthSettlementPlan? damage = null;
         if (hit)
         {
             if (r.Damage is not { Damage: { } d })
@@ -99,10 +100,7 @@ public static class NativeMovementAttackSettlement
                 d.EventId == g.MovementEventId || d.EventId == g.ReactionEventId ||
                 d.EventId == attack.EventId || d.EventId == resolve.CommandId)
                 return Fail("invalid-input", "Damage must refer to the exact granted attack and a separate event.");
-            damage = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, r.Damage, authority);
-            if (damage.Status != "resolved" || damage.Health is null || damage.Magic is null)
-                return Fail(damage.Status, damage.Reason ?? "Hit consequences unresolved.");
-        }
+         }
         else
         {
             if (rolled.Status != "resolved")
@@ -111,9 +109,26 @@ public static class NativeMovementAttackSettlement
                 return Fail("invalid-input", "Ordinary miss does not authorize hit damage.");
         }
 
-        var advanced = NativeCombatEventResolution.Plan(events, resolve, authority);
+        return new("verified", rolled, ConsumedGrant: g);
+    }
+
+    public static NativeMovementAttackSettlementPlan Plan(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState reactor, NativeCombatActivityState mover,
+        NativeCombatEventState events, NativeHealthState health, NativeMagicLifecycleSnapshot magic,
+        NativeMovementAttackSettlementRequest request, INativeMovementAttackSettlementAuthority authority)
+    {
+        var verified = Verify(catalog, reactor, mover, events, health, magic, request, authority);
+        if (verified.Status != "verified") return verified;
+        NativeCombatHealthSettlementPlan? damage = null;
+        if (request.Damage is { } dr)
+        {
+            damage = NativeCombatHealthSettlement.PlanDamage(catalog, health, magic, dr, authority);
+            if (damage.Status != "resolved" || damage.Health is null || damage.Magic is null)
+                return Fail(damage.Status, damage.Reason ?? "Hit consequences unresolved.");
+        }
+        var advanced = NativeCombatEventResolution.Plan(events, request.Resolution, authority);
         if (advanced.Status != "resolved" || advanced.State is null)
             return Fail(advanced.Status, advanced.Reason ?? "Attack completion rejected.");
-        return new("resolved", rolled, advanced.State, damage, g);
+        return new("resolved", verified.Attack, advanced.State, damage, verified.ConsumedGrant);
     }
 }

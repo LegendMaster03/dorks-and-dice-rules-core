@@ -373,8 +373,9 @@ public sealed class NativeConditionOccurrenceResolutionTests
             r with { ExpectedConditionRevision = 1 }, new DisplacementAuthority()).Status);
     }
 
-    private sealed class ExecutionAuthority(bool receive = true, bool allowEvent = true,
-        bool allowBreak = true, bool allowMapping = true, bool allowTargetReceive = true) : INativeCombatTargetExecutionAuthority
+    private class ExecutionAuthority(bool receive = true, bool allowEvent = true,
+        bool allowBreak = true, bool allowMapping = true, bool allowTargetReceive = true,
+        bool allowActivity = false) : INativeMovementAttackExecutionAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
@@ -394,7 +395,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
             NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
             NativeConditionRelationshipRequest r) => true;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => allowBreak;
-        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand r) => false;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand r) => allowActivity;
         public bool Authorizes(NativePhysicalContestRequest r) => false;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => allowEvent;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
@@ -407,6 +408,13 @@ public sealed class NativeConditionOccurrenceResolutionTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
             NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
             long revision, NativeCombatSpecializedDamageRequest r) => allowMapping;
+        public virtual bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeMovementAttackSettlementRequest r) => true;
+        public virtual bool Authorizes(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeMovementAttackExecutionRequest r) => true;
+        public virtual bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeMovementAttackExecutionRequest r, NativeMovementAttackExecutionPlan p) => receive;
     }
 
     [Theory]
@@ -661,5 +669,219 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal("invalid-input", Plan(request, context with { Target = context.Target with { ProcedureId = null } }).Status);
         Assert.Equal(NativeCombatEventPhase.During, e.Stack[^1].Phase);
         Assert.Equal(2, e.Revision);
+    }
+
+    // Test-only in-memory receiving fixture. No production ledger or state
+    // owner is created. Track exact committed receipts/roll and grant to
+    // exercise the actual authority boundary rather than a permissive stub.
+    private sealed class EncounterAuthority() : ExecutionAuthority(allowActivity: true),
+        INativeCombatTimedActivityAuthority, INativeCombatTimedRollAuthority
+    {
+        public NativeMovementAttackGrant? Issued { get; set; }
+        public NativeVerifiedCombatAttackRequest? CommittedAttack { get; set; }
+        public string? RollReceipt { get; set; }
+        public bool GrantConsumed { get; set; }
+        public bool AllowFinalReceive { get; set; } = true;
+        public HashSet<string> Receipts { get; } = new(StringComparer.Ordinal);
+        public void Receive(NativeCombatExecutionEnvelope envelope)
+        {
+            Assert.All(envelope.NewReceiptIds, id => Assert.DoesNotContain(id, Receipts));
+            foreach (var id in envelope.NewReceiptIds) Receipts.Add(id);
+        }
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatMovementResponseRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeMovementInterruptionRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
+            NativeCombatActivityCommand c, NativeCombatEventCommand cp) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, decimal speed) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r) => Issued is null;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, NativeCombatTimedActivityPlan p) =>
+            p.Envelope!.NewReceiptIds.All(id => !Receipts.Contains(id));
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r, NativeCombatTimedActivityPlan p) =>
+            p.Envelope!.NewReceiptIds.All(id => !Receipts.Contains(id));
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r) =>
+            Issued is not null && !GrantConsumed && CommittedAttack is null;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r, NativeCombatTimedRollPlan p) =>
+            p.Envelope!.NewReceiptIds.All(id => !Receipts.Contains(id));
+        public override bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeMovementAttackSettlementRequest r) =>
+            !GrantConsumed && Issued == r.Grant && CommittedAttack == r.Attack;
+        public override bool Authorizes(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeMovementAttackExecutionRequest r) =>
+            !GrantConsumed && Issued == r.Attack.Grant && CommittedAttack == r.Attack.Attack &&
+            RollReceipt == r.RollReceiptId && Receipts.Contains(r.RollReceiptId);
+        public override bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeMovementAttackExecutionRequest r, NativeMovementAttackExecutionPlan p) =>
+            AllowFinalReceive && !GrantConsumed && p.ConsumedGrant == Issued &&
+            p.Health!.Envelope!.NewReceiptIds.All(id => !Receipts.Contains(id));
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    public void MixedEncounterMovementReactionTimedRollHitAndContinuation(string policy, bool zero)
+    {
+        var c = Catalog();
+        var authority = new EncounterAuthority();
+        var mover = NativeCombatActivityResolution.Initialize("encounter", "mover", policy).State!;
+        mover = NativeCombatActivityResolution.Plan(mover, new("start", mover.Revision, "encounter",
+            "mover", "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var reactor = NativeCombatActivityResolution.Initialize("encounter", "reactor", policy).State!;
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        void Advance(NativeCombatEventCommand command)
+        {
+            var next = NativeCombatEventResolution.Plan(e, command, authority);
+            Assert.Equal("resolved", next.Status);
+            e = next.State!;
+        }
+        Advance(new("open-move", e.Revision, "encounter", NativeCombatEventOperation.Open, "move",
+            new("move", "mover", "movement", NativeCombatEventKind.Activity, "path")));
+        var response = new NativeCombatMovementResponseRequest("encounter", "move", "reach", "reach-evidence",
+            NativeCombatMovementResponseKind.OrdinaryOpportunityAttack, NativeCombatMovementCause.OwnMovementOrAction,
+            true, false, true, true, false);
+        var pay = new NativeCombatActivityCommand("reaction", reactor.Revision, "encounter", "reactor",
+            reactor.TurnId, "opportunity", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction);
+        var opening = new NativeCombatEventCommand("open-reaction", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "reaction", new("reaction", "reactor", "opportunity",
+                NativeCombatEventKind.Reaction, response.CheckpointId, NativeCombatTriggerKind.Event,
+                "move", NativeCombatEventPhase.Before, response.EvidenceId, "resource"));
+        var deadline = new NativeEffectBoundary("mover", "next", NativeEffectBoundaryPhase.Start);
+        var sapUse = new NativeEquipmentMasteryUse(Guid.NewGuid(), "mover", "previous", "trait.equipment.sap",
+            "sap-event", "weapon", 1, "origin", true, true);
+        var sap = new NativeEquipmentTimedOccurrence(sapUse, NativeEquipmentMasteryEffect.NextAttackDisadvantage,
+            "reactor", null, null, new("sap", "encounter", sapUse.TraitId, sapUse.EventId, "reactor", sapUse.EventId,
+                0, [new("mastery-deadline", NativeEffectCriterionKind.TurnBoundary, Boundary: deadline)]));
+        NativeEquipmentTimedObservation Observe(string id) =>
+            new(sap, new("encounter", id, 6, [new("mastery-deadline", NativeEffectCriterionState.Unsatisfied, "boundary", deadline)]));
+        var scope = new NativeCombatTimedActivityScope(c.RulesetId, c.Fingerprint, "effects", 4, [Observe("reaction")]);
+        var responsePlan = NativeCombatTimedActivity.PlanMovementReaction(c, mover, reactor, e, 4,
+            new(scope, new(response, mover.Revision, pay, opening)), authority);
+        Assert.Equal("ready-for-owner-commit", responsePlan.Status);
+        Assert.Empty(responsePlan.Effects!.ConsumedOccurrenceIds!);
+        authority.Receive(responsePlan.Envelope!);
+        authority.Issued = responsePlan.OrdinaryAttack;
+        reactor = responsePlan.Activity!;
+        e = responsePlan.Events!;
+        Assert.False(reactor.Budget.ReactionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, reactor.Budget.BonusActionAvailable);
+        Advance(new("reaction-provisional", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+            "reaction", EvidenceId: "grant-ready"));
+        Advance(new("open-attack", e.Revision, "encounter", NativeCombatEventOperation.Open, "attack",
+            new("attack", "reactor", "opportunity", NativeCombatEventKind.Activity, "grant-ready",
+                ParentId: "reaction", Timing: NativeCombatEventPhase.During)));
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "reactor", "mover", "opportunity",
+            c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                4, 0, NativeCombatWeaponQualification.Proficient), 17, 12, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var rollRequest = new NativeCombatTimedRollRequest("effects", 4, "roll",
+            new("encounter", "roll", "reactor", NativeEquipmentTimedUseKind.Attack, [Observe("roll")],
+                AttackTargetId: "mover", HoldingId: "weapon"),
+            new("roll-checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "attack", EvidenceId: "roll"), reactor.Revision, Attack: attack);
+        var roll = NativeCombatTimedRoll.Plan(c, reactor, e, 4, rollRequest, authority);
+        Assert.Equal("ready-for-owner-commit", roll.Status);
+        Assert.Equal("sap", Assert.Single(roll.Effects!.ConsumedOccurrenceIds!));
+        Assert.Equal(12, roll.Attack!.Attack!.NaturalDie);
+        Assert.True(roll.Attack.Attack.Hit);
+        authority.Receive(roll.Envelope!);
+        authority.CommittedAttack = roll.CommittedAttack;
+        authority.RollReceipt = "roll";
+        e = roll.Events!;
+        var h = new NativeHealthState("mover-health", 5, 30, zero ? 5 : 20, null, false, false, []);
+        var m = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = State(c);
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var current = new NativeCombatHealthExecutionState(h, m, conditions, g, e, [mover, reactor]);
+        var context = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("reactor", "combatant-model.standard", "size.medium"),
+            new("mover", "combatant-model.complex", "size.medium"),
+            new("mover", "mover", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth, h.OwnerId, h.Revision));
+        var damage = new NativeCombatHealthSettlementRequest(
+            new("encounter", "damage", "opportunity", "mover", h.OwnerId, h.Revision, c.RulesetId,
+                c.Fingerprint, NativeDamageOriginKind.Attack, 8, Attack: roll.CommittedAttack,
+                AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), m.ScopeId, m.Revision, [],
+            OrdinaryZeroPolicyId: zero ? NativeHealthResolution.OrdinaryDeathSavePolicy : null,
+            ZeroConditionOccurrenceId: zero ? "hp" : null);
+        var condition = new NativeConditionOccurrence("mover", "condition.unconscious", "hp");
+        NativeConditionRelationshipRequest? consequences = zero ? new(
+            new(new("condition", conditions.ScopeId, conditions.Revision, [new(condition, true)]),
+                m.ScopeId, m.Revision, []), g.Revision, []) : null;
+        var request = new NativeMovementAttackExecutionRequest(context, 4,
+            new(authority.Issued!, reactor.Revision, mover.Revision, roll.CommittedAttack!,
+                new("attack-completed", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                    EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed), damage),
+            "roll", consequences);
+        NativeMovementAttackExecutionPlan Hit(NativeMovementAttackExecutionRequest r) =>
+            NativeMovementAttackExecution.PlanHit(c, current, 4, r, authority);
+        Assert.Equal("invalid-timing", Hit(request with { RollReceiptId = "wrong" }).Status);
+        if (zero)
+            Assert.Equal("adjudication-required", Hit(request with { Consequences = null }).Status);
+        authority.AllowFinalReceive = false;
+        var rejected = Hit(request);
+        Assert.Equal("owner-transaction-unavailable", rejected.Status);
+        Assert.Null(rejected.Health);
+        Assert.Null(rejected.ConsumedGrant);
+        Assert.False(authority.GrantConsumed);
+        authority.AllowFinalReceive = true;
+        var hit = Hit(request);
+        Assert.Equal("ready-for-owner-commit", hit.Status);
+        Assert.Equal(zero ? 0 : 12, hit.Health!.Health!.CurrentHitPoints);
+        Assert.Equal(authority.Issued, hit.ConsumedGrant);
+        Assert.DoesNotContain("roll", hit.Health.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("reaction", hit.Health.Envelope.NewReceiptIds);
+        if (zero) Assert.Contains(condition, hit.Health.Conditions!.Snapshot!.Roots);
+        authority.Receive(hit.Health.Envelope);
+        authority.GrantConsumed = true;
+        e = hit.Health.Events!;
+        Assert.Equal("unauthorized", Hit(request).Status);
+        Advance(new("close-attack", e.Revision, "encounter", NativeCombatEventOperation.Close, "attack",
+            EvidenceId: "close-evidence"));
+        Assert.True(e.Stack[^1].NeedsReevaluation);
+        Advance(new("reevaluate-reaction", e.Revision, "encounter", NativeCombatEventOperation.Reevaluate, "reaction",
+            EvidenceId: "hit-settled", Reevaluation: NativeCombatReevaluation.Continue));
+        Advance(new("resolve-reaction", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "reaction",
+            EvidenceId: "reaction-outcome", Outcome: NativeCombatEventOutcome.Completed));
+        Advance(new("close-reaction", e.Revision, "encounter", NativeCombatEventOperation.Close, "reaction",
+            EvidenceId: "close-evidence"));
+        var move = new NativeCombatActivityCommand("move", mover.Revision, "encounter", "mover", "turn",
+            "movement", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 30);
+        NativeCombatTimedActivityPlan ContinueMove() => NativeCombatTimedActivity.PlanMovement(c, mover, e, 5,
+            new(scope with { ExpectedEffectRevision = 5, Effects = [] }, move,
+                new("move-commit", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "move", EvidenceId: "segment"),
+                30, new(NativeCombatMovementCause.OwnMovementOrAction, "segment", [])), authority);
+        Assert.Equal("reevaluation-required", ContinueMove().Status);
+        Advance(new("reevaluate-move", e.Revision, "encounter", NativeCombatEventOperation.Reevaluate, "move",
+            EvidenceId: zero ? "incapacitated" : "path-reverified",
+            Reevaluation: zero ? NativeCombatReevaluation.Cancel : NativeCombatReevaluation.Continue));
+        if (zero)
+            Assert.Equal("invalid-timing", ContinueMove().Status);
+        else
+        {
+            var continued = ContinueMove();
+            Assert.Equal("ready-for-owner-commit", continued.Status);
+            Assert.Equal(5m, continued.Activity!.MovementSpent);
+            authority.Receive(continued.Envelope!);
+            e = continued.Events!;
+            Advance(new("resolve-move", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "move",
+                EvidenceId: "moved", Outcome: NativeCombatEventOutcome.Completed));
+        }
+        Advance(new("close-move", e.Revision, "encounter", NativeCombatEventOperation.Close, "move",
+            EvidenceId: "close-evidence"));
+        Assert.Empty(e.Stack);
+        Assert.False(reactor.Budget.ReactionAvailable);
+        Assert.Equal(0m, mover.MovementSpent);
     }
 }

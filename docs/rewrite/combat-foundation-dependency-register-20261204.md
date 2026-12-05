@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Integrated movement-attack hit receiving reuses the original paid grant/attack gate, binds the current exact historical timed roll receipt, and delegates to the mixed-target ordinary health composition. One final owner gate for grant, health and all consequences. Mixed encounter acceptance scenarios cover both resource policies, ordinary continuation and zero-HP cancellation, actual nested checkpoints, late refusal and replay. No new gameplay or production persistence. Exact-head CI required.
+
 - Standalone check/Tumble revision `6aef0f6` passed all three workflows. Mixed-combatant receiving now binds explicitly verified participant classification and independent numerical Size, actual creature/component target, receiver identity/revision and shared encounter mapping. Ordinary HP delegates unchanged to composed health execution; specialized damage receives shared ordinary hit/mitigation evidence as a noncommitting explicit procedure handoff. No inferred legacy classification, new capability schema, component vitality/behavior/defeat rule or alternate engine. Exact-head CI required.
 
 - Standalone ability/skill check receiving reuses the timed opposed-check roll selection, independently verified ordinary modifiers and exact provisional check receipts. Optional Tumble evidence binds Dexterity-based native skill, exact occupant/read revision and current Reflex, retaining the existing passage check result without authorizing movement. Disarm/Sunder are attack rolls, not physical ability checks. No new training, skill or attempt cost policy. Exact-head CI required.
