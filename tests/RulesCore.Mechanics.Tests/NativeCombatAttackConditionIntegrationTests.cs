@@ -318,4 +318,28 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal("invalid-input", NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
             "other", posture, "reflex", []).Status);
     }
+
+    [Theory]
+    [InlineData(NativeDefenseProfile.Normal, 15)]
+    [InlineData(NativeDefenseProfile.Touch, 13)]
+    [InlineData(NativeDefenseProfile.FlatFooted, 12)]
+    [InlineData(NativeDefenseProfile.TouchFlatFooted, 10)]
+    public void ChargeBonusIsExactAndExposureAppliesAcrossDefenseProfiles(NativeDefenseProfile profile, int expectedAc)
+    {
+        using var f = new Fixture();
+        var r = Verified(f, profile);
+        var grant = new NativeOffensiveAttackGrant("charge", r.EncounterId, r.EventId,
+            r.AttackerId, r.DefenderId, r.SourceId, NativeOffensiveFullTurnKind.Charge);
+        var exposure = new NativeChargeExposure("other-charge", "charge-source",
+            new(r.DefenderId, "next", NativeEffectBoundaryPhase.Start));
+        var result = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { OffensiveGrant = grant, DefenderChargeExposure = exposure }, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(27, result.Attack!.AttackTotal);
+        Assert.Equal(expectedAc, result.Attack.ArmorClass);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { OffensiveGrant = grant with { EventId = "another-attack" } }, new AttackAuthority()).Status);
+        Assert.Equal("automatic-critical-required", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { OffensiveGrant = grant with { Kind = NativeOffensiveFullTurnKind.CoupDeGrace } }, new AttackAuthority()).Status);
+    }
 }

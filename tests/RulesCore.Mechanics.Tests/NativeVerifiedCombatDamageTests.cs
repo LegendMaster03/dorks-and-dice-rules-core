@@ -6,9 +6,10 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeVerifiedCombatDamageTests
 {
-    private sealed class Authority(bool damage = true, bool attack = true, bool health = true) : INativeCombatDamageAuthority
+    private sealed class Authority(bool damage = true, bool attack = true, bool health = true) : INativeCoupDeGraceAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState state, NativeVerifiedDamageRequest request) => damage;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState state, NativeCoupDeGraceRequest request) => damage && attack;
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => attack;
         public bool Authorizes(NativeHealthState state, NativeHealthCommand command) => health;
     }
@@ -149,5 +150,72 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Equal("unauthorized", denied.Status);
         Assert.Null(denied.Health);
         Assert.Equal(12, h.CurrentHitPoints);
+    }
+
+    private static NativeVerifiedDamageRequest Coup(Fixture f, int amount = 12) =>
+        f.Request(amount) with { Origin = NativeDamageOriginKind.AutomaticCriticalAttack,
+            AttackDisposition = NativeDamageAttackDisposition.ResolvedCriticalHit,
+            CriticalEvidenceId = "settled-critical-damage",
+            AutomaticCriticalGrant = new("procedure", "encounter", "coup-attack", "attacker", "target", "source",
+                NativeOffensiveFullTurnKind.CoupDeGrace) };
+
+    [Fact]
+    public void CoupDeGraceUsesAutomaticCriticalDamageAndMitigatedFortitudeDc()
+    {
+        using var f = new Fixture();
+        var h = Health(25, 0);
+        var damage = Coup(f) with { DamageModificationPercent = 50, ApplicableDamageReduction = [1] };
+        var pending = NativeCoupDeGraceResolution.Plan(f.Catalog, h, new(damage), new Authority());
+        Assert.Equal("fortitude-save-required", pending.Status);
+        Assert.Equal(15, pending.FortitudeDc);
+        Assert.Null(pending.Health);
+        var success = NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(damage, new("save", 15)), new Authority());
+        Assert.Equal("resolved", success.Status);
+        Assert.True(success.FortitudeSucceeded);
+        Assert.Equal(20, success.Health!.CurrentHitPoints);
+        Assert.Null(success.Damage!.Attack);
+        var failed = NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(damage, new("save", 14), "direct-zero"), new Authority());
+        Assert.Equal("resolved", failed.Status);
+        Assert.False(failed.FortitudeSucceeded);
+        Assert.Equal(0, failed.Health!.CurrentHitPoints);
+        Assert.False(failed.Health.Dead);
+        Assert.True(failed.DirectZero!.ReachedZero);
+        Assert.Null(failed.DirectZero.ExcessDamage);
+        Assert.Equal(25, h.CurrentHitPoints);
+    }
+
+    [Fact]
+    public void CoupDeGraceNeverRepeatsDirectZeroIfDamageAlreadyReachedZero()
+    {
+        using var f = new Fixture();
+        var result = NativeCoupDeGraceResolution.Plan(f.Catalog, Health(5, 0),
+            new(Coup(f), new("save", 5)), new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(0, result.Health!.CurrentHitPoints);
+        Assert.Null(result.DirectZero);
+        Assert.False(result.Health.Dead);
+        Assert.Equal("adjudication-required", NativeCoupDeGraceResolution.Plan(f.Catalog, Health(5, 0),
+            new(Coup(f, 100), new("save", 5)), new Authority()).Status);
+    }
+
+    [Fact]
+    public void CoupDeGraceRejectsUnverifiedCriticalAndUnresolvedExceptions()
+    {
+        using var f = new Fixture();
+        var h = Health(25, 0);
+        var d = Coup(f);
+        Assert.Equal("invalid-input", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(d with { CriticalEvidenceId = null }), new Authority()).Status);
+        Assert.Equal("invalid-input", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(d with { AutomaticCriticalGrant = d.AutomaticCriticalGrant! with { TargetId = "other" } }), new Authority()).Status);
+        Assert.Equal("unauthorized", NativeCoupDeGraceResolution.Plan(f.Catalog, h, new(d), new Authority(attack: false)).Status);
+        Assert.Equal("adjudication-required", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(d with { DamageModificationPercent = 100 }), new Authority()).Status);
+        Assert.Equal("rounding-unresolved", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(Coup(f, 3) with { DamageModificationPercent = 50 }), new Authority()).Status);
+        Assert.Equal("invalid-input", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(d, new("save", 10)), new Authority()).Status);
     }
 }

@@ -146,7 +146,7 @@ public static class NativeCombatActivityResolution
         NativeOffensiveFullTurn.ValidOccurrence(s.OffensiveFullTurn, s.ActorId) &&
         NativeOffensiveFullTurn.ValidExposure(s.ChargeExposure, s.ActorId) &&
         (s.OffensiveFullTurn is null || s.Budget.OnTurn && s.FullTurnAllowed is not null &&
-            !s.PrimaryActionAvailable && s.AttackSequences.Count == 0) && FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
+            !s.PrimaryActionAvailable && s.AttackSequences is { Count: 0 }) && FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
         s.AttackSequences is not null && s.AttackSequences.Count <= MaxSequences &&
         s.AttackSequences.All(x => x is not null && Id(x.Id) && x.Remaining is >= 0 and <= Bound) &&
         s.AttackSequences.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == s.AttackSequences.Count &&

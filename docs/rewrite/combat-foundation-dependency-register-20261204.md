@@ -17,6 +17,8 @@ Scope: branch feature/combat-foundation-resume-20261203, PR #278. This is a work
 | Equipment workstream / equipment qualifications, taxonomy, mastery and traits | Stable native equipment and grant IDs; actual equipped item, qualification completeness, intended size, grip, ammunition and source-specific grants | Weapon workstream owns detailed taxonomy/traits and training migration. Shared combat owns activity and attack resolution, not invented weapon rules. Coordinate extraction from combat-capabilities rather than concurrent editing | Cross-workstream pending |
 | Objects and components / shared damage arithmetic | Target identity distinct from creature HP, applicable AC/HP/hardness/resistance, source and receipt | Agree minimal receiving interface with crafting/equipment and alternative vitality; no universal object HP or creature damage spillover | Pending |
 
+| Offensive Full-Turn / NativeOffensiveFullTurn, NativeCoupDeGraceResolution | Exact paid procedure and constituent attack receipts, Charge approach/exposure, selected Whirlwind targets, verified Coup critical damage and Fortitude evidence | Source authorization and event checkpoints, interrupted Charge, special extensions and exceptional critical/survival cases; persist with activity and health | Ordinary planner implemented; exact-head CI pending |
+
 ## Consumer dependency register
 
 | Consumer | Needed capability | Blocking dependency and follow-up | Readiness |

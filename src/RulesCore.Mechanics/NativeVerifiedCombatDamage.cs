@@ -2,7 +2,7 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-public enum NativeDamageOriginKind { Attack, Other }
+public enum NativeDamageOriginKind { Attack, Other, AutomaticCriticalAttack }
 public enum NativeDamageAttackDisposition { OrdinaryHit, OrdinaryMiss, ResolvedCriticalHit, ResolvedCriticalMiss }
 
 /// <summary>A single verified damage application. The owner determines the
@@ -15,14 +15,16 @@ public sealed record NativeVerifiedDamageRequest(string EncounterId, string Even
     IReadOnlyList<int>? ApplicableDamageReduction = null,
     NativeVerifiedCombatAttackRequest? Attack = null,
     NativeDamageAttackDisposition? AttackDisposition = null,
-    string? CriticalEvidenceId = null);
+    string? CriticalEvidenceId = null, NativeOffensiveAttackGrant? AutomaticCriticalGrant = null);
 
 public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, INativeHealthAuthority
 {
     /// <summary>Verify actual current health owner/target mapping, event and
     /// source identity, non-replay, actual damage dice and typed grouping,
     /// percentage and applicable non-bypassed DR, damage eligibility, exact
-    /// attack settlement and any critical outcome evidence. The ordinary HP
+    /// attack settlement and any critical outcome evidence (including exact paid
+    /// automatic-critical constituent grant, actual eligible attack and current
+    /// helplessness, applicable critical formula and no fabricated natural die). The ordinary HP
     /// pathway must be applicable to this target. Commit all staged transitions
     /// (including zero-HP and damage-triggered consequences) atomically.</summary>
     bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health, NativeVerifiedDamageRequest request);
@@ -55,9 +57,19 @@ public static class NativeVerifiedCombatDamage
             r.IncomingDamage < 0 || r.DamageModificationPercent is < -100 or > 100 ||
             (r.ApplicableDamageReduction?.Count ?? 0) > 100 ||
             (r.ApplicableDamageReduction?.Any(v => v < 0) ?? false) ||
-            (r.Origin == NativeDamageOriginKind.Attack
-                ? r.Attack is null || r.AttackDisposition is not { } d || !Enum.IsDefined(d)
-                : r.Attack is not null || r.AttackDisposition is not null || r.CriticalEvidenceId is not null))
+            (r.Origin switch
+            {
+                NativeDamageOriginKind.Attack => r.Attack is null || r.AttackDisposition is not { } d ||
+                    !Enum.IsDefined(d) || r.AutomaticCriticalGrant is not null,
+                NativeDamageOriginKind.AutomaticCriticalAttack =>
+                    r.Attack is not null || r.AttackDisposition != NativeDamageAttackDisposition.ResolvedCriticalHit ||
+                    !Id(r.CriticalEvidenceId) || r.AutomaticCriticalGrant is not { } g ||
+                    !NativeOffensiveFullTurn.ValidGrant(g) || g.Kind != NativeOffensiveFullTurnKind.CoupDeGrace ||
+                    g.EncounterId != r.EncounterId || g.SourceId != r.SourceId || g.TargetId != r.TargetId ||
+                    g.EventId == r.EventId,
+                _ => r.Attack is not null || r.AttackDisposition is not null ||
+                    r.CriticalEvidenceId is not null || r.AutomaticCriticalGrant is not null
+            }))
             return new("invalid-input", Reason: "Invalid damage source, target, health owner or attack evidence.");
         if (r.ExpectedHealthRevision != health.Revision)
             return new("stale-revision", Reason: "Current health state changed.");
