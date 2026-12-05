@@ -38,6 +38,32 @@ public interface INativeOffensiveExecutionAuthority : INativeCombatTargetExecuti
         NativeOffensiveHitExecutionRequest request, NativeOffensiveHitExecutionPlan candidate);
 }
 
+public sealed record NativeOffensiveMissExecutionRequest(NativeCombatTargetContext Target,
+    long ExpectedMappingRevision, long ExpectedActorRevision, long ExpectedTargetRevision,
+    NativeOffensiveAttackGrant Grant, string RollReceiptId, NativeVerifiedCombatAttackRequest Attack,
+    NativeCombatEventCommand Resolution);
+
+public sealed record NativeOffensiveMissExecutionPlan(string Status,
+    NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
+    NativeOffensiveAttackGrant? ConsumedGrant = null, NativeVerifiedCombatAttackResult? Attack = null,
+    string? Reason = null);
+
+public interface INativeOffensiveMissExecutionAuthority : INativeOffensiveExecutionAuthority
+{
+    // Verify the exact historical committed roll, current source/target and
+    // actually issued unconsumed grant. If an applicable miss rider or other
+    // dependent consequence requires additional receiving, this ordinary
+    // no-damage path must not bypass it.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeOffensiveMissExecutionRequest request);
+
+    // Commit the consumed grant and terminal event with all required owner
+    // receipts atomically. No health mutation, repeat roll or extra payment.
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeOffensiveMissExecutionRequest request,
+        NativeOffensiveMissExecutionPlan candidate);
+}
+
 public static class NativeOffensiveExecution
 {
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
@@ -134,16 +160,9 @@ public static class NativeOffensiveExecution
         if (actor.Revision != r.ExpectedActorRevision || mappingRevision != r.ExpectedMappingRevision ||
             mappingRevision != context.ExpectedMappingRevision)
             return Fail("stale-revision", "Actor or mapping changed.");
-        if (actor.OffensiveFullTurn is not { } procedure || procedure.Id != r.Grant.ProcedureId ||
-            procedure.SourceId != r.Grant.SourceId || procedure.Declaration.Kind != r.Grant.Kind ||
-            !procedure.AttemptedTargetIds.Contains(r.Grant.TargetId, StringComparer.Ordinal) ||
-            events.Stack is not { Count: >= 2 } stack || stack[^1].Opening.ActivityId != r.Grant.EventId ||
-            stack[^1].Opening.ParentId != r.Grant.ProcedureId || stack[^2].Opening.ActivityId != r.Grant.ProcedureId ||
-            stack[^2].Phase != NativeCombatEventPhase.During ||
-            stack[^1].Phase != NativeCombatEventPhase.During || stack[^1].ProvisionalEvidenceId != r.RollReceiptId)
-            return Fail("invalid-timing", "Exact active paid constituent and committed roll required.");
-        if (stack[^1].NeedsReevaluation)
-            return Fail("reevaluation-required", "Reevaluate the interrupted attack first.");
+        var timing = ValidateConstituent(actor, events, r.Grant, r.RollReceiptId);
+        if (timing is not null)
+            return Fail(timing, "Exact active paid constituent and committed roll required; reevaluate interruptions first.");
         if (!authority.Authorizes(catalog, current, r))
             return Fail("unauthorized", "Actual unconsumed constituent and historical roll not verified.");
         var staged = NativeCombatTargetExecution.PlanOrdinary(catalog, context, mappingRevision, current, r.Health, authority);
@@ -154,5 +173,93 @@ public static class NativeOffensiveExecution
         var candidate = new NativeOffensiveHitExecutionPlan("ready-for-owner-commit", ordinary, r.Grant);
         return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Constituent grant and complete hit receiving must be atomic.");
+    }
+
+    // Shared live parent/child gate for ordinary hit and miss receiving.
+    private static string? ValidateConstituent(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeOffensiveAttackGrant grant, string rollReceiptId)
+    {
+        if (!NativeCombatActivityResolution.Valid(actor) ||
+            actor.EncounterId != grant.EncounterId || events.EncounterId != grant.EncounterId ||
+            actor.ActorId != grant.ActorId ||
+            actor.OffensiveFullTurn is not { } procedure || procedure.Id != grant.ProcedureId ||
+            procedure.SourceId != grant.SourceId || procedure.Declaration.Kind != grant.Kind ||
+            !procedure.AttemptedTargetIds.Contains(grant.TargetId, StringComparer.Ordinal) ||
+            events.Stack is not { Count: >= 2 } stack ||
+            stack[^1] is not { Opening: { } child } frame ||
+            stack[^2] is not { Opening: { } parent } root ||
+            child.ActivityId != grant.EventId || child.ParentId != grant.ProcedureId ||
+            child.ActorId != grant.ActorId || child.SourceId != grant.SourceId ||
+            child.Kind != NativeCombatEventKind.Activity ||
+            parent.ActivityId != grant.ProcedureId || parent.ActorId != grant.ActorId ||
+            parent.SourceId != grant.SourceId || parent.Kind != NativeCombatEventKind.Activity ||
+            root.Phase != NativeCombatEventPhase.During ||
+            frame.Phase != NativeCombatEventPhase.During || frame.ProvisionalEvidenceId != rollReceiptId)
+            return "invalid-timing";
+        return frame.NeedsReevaluation ? "reevaluation-required" : null;
+    }
+
+    public static NativeOffensiveMissExecutionPlan PlanMiss(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
+        long mappingRevision, NativeOffensiveMissExecutionRequest request, INativeOffensiveMissExecutionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeOffensiveMissExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (!NativeOffensiveFullTurn.ValidGrant(r.Grant) ||
+            r.Target is not { Actor: { } actorBinding, TargetCombatant: { } targetBinding, Target: { } binding } context ||
+            r.Attack is not { } attack || r.Resolution is not { } cp ||
+            actorBinding.CombatantId != r.Grant.ActorId || targetBinding.CombatantId != r.Grant.TargetId ||
+            binding.TargetId != r.Grant.TargetId || binding.Kind != NativeCombatTargetKind.Creature ||
+            actor.ActorId != r.Grant.ActorId || target.ActorId != r.Grant.TargetId ||
+            attack.OffensiveGrant != r.Grant || attack.EncounterId != r.Grant.EncounterId ||
+            attack.EventId != r.Grant.EventId || attack.SourceId != r.Grant.SourceId ||
+            attack.AttackerId != r.Grant.ActorId || attack.DefenderId != r.Grant.TargetId ||
+            cp.EncounterId != r.Grant.EncounterId || cp.ActivityId != r.Grant.EventId ||
+            cp.Operation != NativeCombatEventOperation.Resolve || cp.Outcome != NativeCombatEventOutcome.Completed ||
+            !Id(r.RollReceiptId) || !Id(cp.CommandId) || !Id(cp.EvidenceId) ||
+            new[] { r.Grant.ProcedureId, r.Grant.EventId, r.RollReceiptId, cp.CommandId, cp.EvidenceId! }
+                .Distinct(StringComparer.Ordinal).Count() != 5)
+            return Fail("invalid-input", "Exact granted attack, historical roll and distinct completion receipts required.");
+        if (r.Grant.Kind == NativeOffensiveFullTurnKind.CoupDeGrace)
+            return Fail("automatic-critical-required", "Coup de Grace has no ordinary attack roll.");
+        if (actor.Revision != r.ExpectedActorRevision || target.Revision != r.ExpectedTargetRevision ||
+            events.Revision != cp.ExpectedRevision || mappingRevision != r.ExpectedMappingRevision ||
+            mappingRevision != context.ExpectedMappingRevision)
+            return Fail("stale-revision", "Actor, target, mapping or event changed.");
+        var timing = ValidateConstituent(actor, events, r.Grant, r.RollReceiptId);
+        if (timing is not null)
+            return Fail(timing, "Exact active paid constituent and committed roll required; reevaluate interruptions first.");
+        var mapping = NativeCombatTargetExecution.Validate(catalog, context, actor, target, events,
+            mappingRevision, authority);
+        if (mapping is not null)
+            return Fail(mapping, "Exact current combatant and target mapping required.");
+        if (!authority.Authorizes(catalog, actor, target, events, r))
+            return Fail("unauthorized", "Historical roll, unconsumed grant and complete miss consequences not verified.");
+        var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
+        if (rolled.Status != "resolved" || rolled.Attack?.Hit != false)
+            return Fail(rolled.Status == "resolved" ? "invalid-input" : rolled.Status,
+                rolled.Reason ?? "Only an ordinary resolved miss is eligible.");
+        var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
+        if (advanced.Status != "resolved" || advanced.State is not { } next)
+            return Fail(advanced.Status, advanced.Reason ?? "Attack completion rejected.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            events.EncounterId, actor.ActorId, target.ActorId, r.Grant.SourceId,
+            r.Grant.EventId, cp.EvidenceId!, cp.CommandId,
+            Array.AsReadOnly(new[] { cp.EvidenceId!, cp.CommandId }),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("activity", actor.ActorId, actor.Revision, actor.Revision),
+                new("activity", target.ActorId, target.Revision, target.Revision),
+                new("target-mapping", context.MappingOwnerId, mappingRevision, mappingRevision),
+                new("events", events.EncounterId, events.Revision, next.Revision)
+            }));
+        var candidate = new NativeOffensiveMissExecutionPlan("ready-for-owner-commit", envelope, next, r.Grant, rolled);
+        return authority.CanReceiveAtomically(catalog, actor, target, events, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Constituent grant and complete miss receiving must be atomic.");
     }
 }

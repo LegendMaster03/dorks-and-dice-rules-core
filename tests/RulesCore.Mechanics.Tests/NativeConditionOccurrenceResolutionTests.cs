@@ -888,7 +888,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal(0m, mover.MovementSpent);
     }
     private sealed class OffensiveExecutionAuthority() : ExecutionAuthority(allowActivity: true),
-        INativeOffensiveExecutionAuthority, INativeCombatTimedRollAuthority
+        INativeOffensiveMissExecutionAuthority, INativeCombatTimedRollAuthority
     {
         public bool Receive { get; set; } = true;
         public NativeOffensiveAttackGrant? Issued { get; set; }
@@ -903,6 +903,12 @@ public sealed class NativeConditionOccurrenceResolutionTests
             !Consumed && Issued == r.Grant && Historical == r.Health.Damage?.Damage.Attack && r.RollReceiptId == "roll";
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
             NativeOffensiveHitExecutionRequest r, NativeOffensiveHitExecutionPlan p) => Receive && !Consumed;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeOffensiveMissExecutionRequest r) =>
+            !Consumed && Issued == r.Grant && Historical == r.Attack && r.RollReceiptId == "roll";
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeOffensiveMissExecutionRequest r,
+            NativeOffensiveMissExecutionPlan p) => Receive && !Consumed;
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
@@ -912,12 +918,16 @@ public sealed class NativeConditionOccurrenceResolutionTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeOffensiveFullTurnKind.Charge)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOffensiveFullTurnKind.Charge)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeOffensiveFullTurnKind.WhirlwindAttack)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOffensiveFullTurnKind.WhirlwindAttack)]
-    public void OffensiveFullTurnCommitsOneConstituentAndReceivesHistoricalHitWithoutSecondPayment(
-        string policy, NativeOffensiveFullTurnKind kind)
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOffensiveFullTurnKind.Charge, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOffensiveFullTurnKind.Charge, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOffensiveFullTurnKind.WhirlwindAttack, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOffensiveFullTurnKind.WhirlwindAttack, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOffensiveFullTurnKind.Charge, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOffensiveFullTurnKind.Charge, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOffensiveFullTurnKind.WhirlwindAttack, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOffensiveFullTurnKind.WhirlwindAttack, true)]
+    public void OffensiveFullTurnCommitsOneConstituentAndReceivesHistoricalOutcomeWithoutSecondPayment(
+        string policy, NativeOffensiveFullTurnKind kind, bool miss)
     {
         var c = Catalog();
         var auth = new OffensiveExecutionAuthority();
@@ -985,7 +995,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "child", "actor", "target", "technique",
             c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
-                3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+                3, 0, NativeCombatWeaponQualification.Proficient), miss ? 2 : 15, null, NativeDefenseProfile.Normal,
             new Dictionary<string, int>(), OffensiveGrant: auth.Issued);
         var roll = NativeCombatTimedRoll.Plan(c, actor, e, 4, new("effects", 4, "roll",
             new("encounter", "roll", "actor", NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"),
@@ -1003,6 +1013,47 @@ public sealed class NativeConditionOccurrenceResolutionTests
             new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
             new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
                 h.OwnerId, h.Revision));
+        var missRequest = new NativeOffensiveMissExecutionRequest(context, 4, actor.Revision, target.Revision,
+            auth.Issued, "roll", roll.CommittedAttack!,
+            new("complete", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "child",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed));
+        NativeOffensiveMissExecutionPlan Miss(NativeOffensiveMissExecutionRequest r) =>
+            NativeOffensiveExecution.PlanMiss(c, actor, target, e, 4, r, auth);
+        if (miss)
+        {
+            Assert.Equal("invalid-timing", Miss(missRequest with { RollReceiptId = "wrong" }).Status);
+            Assert.Equal("stale-revision", Miss(missRequest with { ExpectedTargetRevision = target.Revision + 1 }).Status);
+            Assert.Equal("invalid-input", Miss(missRequest with {
+                Resolution = missRequest.Resolution with { EvidenceId = "roll" } }).Status);
+            Assert.Equal("unauthorized", Miss(missRequest with {
+                Attack = missRequest.Attack with { FirstDie = 15 } }).Status);
+            auth.Receive = false;
+            var refused = Miss(missRequest);
+            Assert.Equal("owner-transaction-unavailable", refused.Status);
+            Assert.Null(refused.Envelope);
+            Assert.Null(refused.Events);
+            Assert.Null(refused.ConsumedGrant);
+            Assert.Null(refused.Attack);
+            auth.Receive = true;
+            var settled = Miss(missRequest);
+            Assert.Equal("ready-for-owner-commit", settled.Status);
+            Assert.False(settled.Attack!.Attack!.Hit);
+            Assert.Equal(auth.Issued, settled.ConsumedGrant);
+            Assert.Equal(new[] { "settled", "complete" }, settled.Envelope!.NewReceiptIds);
+            Assert.All(settled.Envelope.Revisions.Where(x => x.Domain != "events"),
+                x => Assert.Equal(x.ExpectedRevision, x.CandidateRevision));
+            Assert.Equal(NativeCombatEventOutcome.Completed, settled.Events!.Stack[^1].Outcome);
+            Assert.Empty(actor.AttackSequences);
+            Assert.False(actor.PrimaryActionAvailable);
+            auth.Consumed = true;
+            Assert.Equal("unauthorized", Miss(missRequest).Status);
+            e = settled.Events;
+            Advance(new("close-child", e.Revision, "encounter", NativeCombatEventOperation.Close, "child",
+                EvidenceId: "closed"));
+            Assert.True(e.Stack[^1].NeedsReevaluation);
+            return;
+        }
+        Assert.Equal("invalid-input", Miss(missRequest).Status);
         var damage = new NativeCombatHealthSettlementRequest(
             new("encounter", "damage", "technique", "target", h.OwnerId, h.Revision, c.RulesetId, c.Fingerprint,
                 NativeDamageOriginKind.Attack, 8, Attack: roll.CommittedAttack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit),

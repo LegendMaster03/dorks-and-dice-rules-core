@@ -72,7 +72,7 @@ public static class NativeCombatTargetExecution
         b.ModelId is "combatant-model.standard" or "combatant-model.complex" &&
         NativeCombatSize.Index(b.SizeId) is not null;
 
-    private static string? Validate(NativeCatalogSnapshot catalog, NativeCombatTargetContext context,
+    internal static string? Validate(NativeCatalogSnapshot catalog, NativeCombatTargetContext context,
         NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
         long mappingRevision, INativeCombatTargetExecutionAuthority authority)
     {
