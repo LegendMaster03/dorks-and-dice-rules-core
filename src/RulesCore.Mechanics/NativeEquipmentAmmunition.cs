@@ -22,7 +22,7 @@ internal sealed record NativeEquipmentAmmunitionContext(
     NativeEquipmentAmmunitionSupply? Supply = null,
     bool OperationAlreadyCommitted = false,
     IReadOnlyList<NativeEquipmentMasteryUse>? CommittedMasteryUses = null,
-    string? AttackEventId = null);
+    string? AttackEventId = null, bool SteadyLoaderConstructionVerified = false);
 
 internal sealed record NativeEquipmentAmmunitionCandidate(
     string Status, Guid OperationId,
@@ -33,7 +33,7 @@ internal sealed record NativeEquipmentAmmunitionCandidate(
     long SupplyConsumed = 0, int ProjectilesExpended = 0,
     string? ReloadCost = null, bool RequiresAttackCommitment = false,
     string? ConsumedTraitId = null,
-    NativeEquipmentMasteryUse? MasteryUse = null);
+    NativeEquipmentMasteryUse? MasteryUse = null, bool SteadyLoaderApplied = false);
 
 public sealed partial class NativeEquipmentQualifications
 {
@@ -48,7 +48,7 @@ public sealed partial class NativeEquipmentQualifications
         NativeEquipmentQualificationProjection training,
         NativeVerifiedEquipmentItem item, NativeStandardEquipmentAttackRequest request,
         NativeEquipmentAmmunitionContext context, NativeEquipmentAmmunitionOperation operation,
-        bool useRapidReload = false)
+        bool useRapidReload = false, bool useSteadyLoader = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(item);
@@ -102,6 +102,20 @@ public sealed partial class NativeEquipmentQualifications
         if (useRapidReload && (operation != NativeEquipmentAmmunitionOperation.Reload ||
             baseline != "action" || !Available(rapidReload)))
             return Fail("rapid-reload-inapplicable");
+
+        // The authored construction exception is explicit; a trait grant
+        // alone never implies one-handed reload capability.
+        if (useSteadyLoader)
+        {
+            if (operation == NativeEquipmentAmmunitionOperation.Fire || integrated ||
+                !Available("trait.equipment.steady-loader") ||
+                profile.Handling?.RequiredHands != 1 || preparationHands != 2)
+                return Fail("steady-loader-inapplicable");
+            if (Number(reload, "steadyLoaderMinimumHands") != 1 ||
+                !context.SteadyLoaderConstructionVerified)
+                return Fail("steady-loader-construction-pending");
+            preparationHands = 1;
+        }
 
         switch (operation)
         {
@@ -171,6 +185,6 @@ public sealed partial class NativeEquipmentQualifications
         // assigns the next revision only on successful atomic commitment.
         return new("staged", context.OperationId, context.ActorId, context.TurnRefreshId,
             loaded, after, transfer > 0 ? context.Supply : null, transfer, spent,
-            cost, attack, consumedTrait, masteryUse);
+            cost, attack, consumedTrait, masteryUse, useSteadyLoader);
     }
 }
