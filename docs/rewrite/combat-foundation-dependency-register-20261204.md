@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Timed movement/Reaction revision `3dcf279`: all three workflows passed (220 host, 2,782 mechanics, 825 Python, Docker). Timed physical contest receiving now composes both actual governing ability checks, independent roll-mode grants and verified selected faces into the existing contest arithmetic, one provisional checkpoint and exact effect-owner read/write set. Genuine tied Trip rolls retain unresolved consequence while consuming next-check effects. No new attempt payment, tie ruling or skill formula. Exact-head CI required.
+
 - Timed ordinary movement and movement Reaction receiving composes existing effect observations, effective Speed, restriction checks, actual verified footprint departure and shared movement/Reaction commitment. Exact effect-owner revision and receipt envelope, existing movement cost and event checkpoints, atomic owner gate. Nonordinary movement/Reaction procedures still require their source-specific receiving paths. No new Dash formula, geometry, owner or gameplay policy. Exact-head CI required.
 
 - Health execution revision `963b3ecc`: all three workflows passed (220 host, 2,775 mechanics, 825 Python, Docker). Shared timed attack/save roll commitment now binds actual dice, independent scoped roll grants, current effect-owner revision and exact receipt to the existing provisional event checkpoint, returning all consumption/expiry candidates only after final atomic receiving authorization. No second activity payment; retain exact committed roll for later damage verification. Exact-head CI required.

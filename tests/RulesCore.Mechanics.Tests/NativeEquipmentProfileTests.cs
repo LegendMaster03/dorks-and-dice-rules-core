@@ -4856,4 +4856,92 @@ public sealed class NativeEquipmentProfileTests
         Assert.True(reactor.Budget.ReactionAvailable);
         Assert.Equal(0m, mover.MovementSpent);
     }
+
+    private sealed class TimedContestAuthority(bool receive = true, bool allowEvent = true,
+        bool allowContest = true) : INativeCombatTimedContestAuthority
+    {
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => allowContest;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allowEvent;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r,
+            NativeCombatTimedContestPlan p) => receive;
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void TimedPhysicalContestReceivesBothChecksAndDistinctEffectOwners(string policy, bool shared)
+    {
+        using var f = new Fixture();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "a", policy).State!;
+        var b = NativeCombatActivityResolution.Initialize("encounter", "b", policy).State!;
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("maneuver", "a", "trip", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var concussionA = TimedActivityEffect("concussion-a", "concussive-blow",
+            NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage, "a", "roll");
+        var concussionB = TimedActivityEffect("concussion-b", "concussive-blow",
+            NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage, "b", "roll");
+        var sap = TimedActivityEffect("sap", "sap", NativeEquipmentMasteryEffect.NextAttackDisadvantage, "a", "roll");
+        var expired = TimedActivityEffect("expired", "concussive-blow",
+            NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage, "b", "roll", expired: true);
+        var aScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "a-effects", 3,
+            [concussionA, sap]);
+        long bRevision = shared ? 3 : 4;
+        var bScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            shared ? "a-effects" : "b-effects", bRevision, [concussionB, expired]);
+        var contest = new NativePhysicalContestRequest("encounter", "contest", "trip", NativePhysicalContestKind.Trip,
+            new("a", "size.medium", 6, 3, 1, 0), new("b", "size.medium", 10, 1, 4, 0));
+        var ac = new NativeCombatTimedCheck("a", "strength", 15, 6, []);
+        var bc = new NativeCombatTimedCheck("b", "dexterity", 10, null, [], AdvantageGranted: true);
+        var r = new NativeCombatTimedContestRequest(contest, aScope, bScope, ac, bc, a.Revision, b.Revision, "roll",
+            new("checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "maneuver", EvidenceId: "roll"));
+        NativeCombatTimedContestPlan Plan(NativeCombatTimedContestRequest request,
+            TimedContestAuthority? authority = null, long ar = 3) =>
+            NativeCombatTimedContest.Plan(f.Catalog, a, b, e, ar, bRevision, request, authority ?? new());
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(NativeRollMode.Disadvantage, result.Initiator!.Mode);
+        Assert.Equal(NativeRollMode.Normal, result.Opponent!.Mode);
+        Assert.Equal("concussion-a", Assert.Single(result.Initiator.Effects.ConsumedOccurrenceIds!));
+        Assert.Equal("concussion-b", Assert.Single(result.Opponent.Effects.ConsumedOccurrenceIds!));
+        Assert.Equal("expired", Assert.Single(result.Opponent.Effects.ExpiredOccurrenceIds!));
+        Assert.Equal(9, result.Contest!.InitiatorTotal);
+        Assert.Equal(14, result.Contest.OpponentTotal);
+        Assert.False(result.Contest.Succeeded);
+        Assert.Equal("roll", result.Events!.Stack[^1].ProvisionalEvidenceId);
+        Assert.Equal(new[] { "contest", "roll", "checkpoint" }, result.Envelope!.NewReceiptIds);
+        Assert.Equal(shared ? 1 : 2, result.Envelope.Revisions.Count(x => x.Domain == "timed-effects"));
+        Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "a-effects", 3, 4),
+            result.Envelope.Revisions.Single(x => x.OwnerId == "a-effects"));
+        Assert.Equal(2, result.Envelope.Revisions.Count(x => x.Domain == "activity" &&
+            x.ExpectedRevision == x.CandidateRevision));
+        var tie = Plan(r with { Contest = contest with { Opponent = contest.Opponent with { NaturalFace = 5 } },
+            OpponentCheck = bc with { FirstDie = 5 } });
+        Assert.Equal("ready-for-owner-commit", tie.Status);
+        Assert.Equal("adjudication-required", tie.Contest!.Status);
+        Assert.Null(tie.Contest.Succeeded);
+        Assert.Equal("concussion-b", Assert.Single(tie.Opponent!.Effects.ConsumedOccurrenceIds!));
+        void Rejected(string status, NativeCombatTimedContestPlan p)
+        {
+            Assert.Equal(status, p.Status);
+            Assert.Null(p.Envelope);
+            Assert.Null(p.Events);
+            Assert.Null(p.Contest);
+            Assert.Null(p.Initiator);
+            Assert.Null(p.Opponent);
+        }
+        Rejected("invalid-input", Plan(r with { OpponentCheck = bc with { Ability = "strength" } }));
+        Rejected("invalid-input", Plan(r with { Contest = contest with {
+            Initiator = contest.Initiator with { NaturalFace = 15 } } }));
+        Rejected("unsupported", Plan(r with { InitiatorCheck = ac with { Emphasis = true } }));
+        Rejected("stale-revision", Plan(r, ar: 4));
+        Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowContest: false)));
+        Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowEvent: false)));
+        Rejected("owner-transaction-unavailable", Plan(r, new TimedContestAuthority(receive: false)));
+        Assert.Equal(NativeCombatEventPhase.Before, e.Stack[0].Phase);
+    }
 }
