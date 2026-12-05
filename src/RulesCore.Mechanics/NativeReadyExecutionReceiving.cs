@@ -50,6 +50,23 @@ internal interface INativeReadyPreparationExecutionAuthority : INativeReadyAutho
         NativeCombatEventState events, NativeReadyPreparationExecutionRequest request, NativeReadyExecutionPlan candidate);
 }
 
+internal sealed record NativeReadyMaintenanceLossRequest(string RulesetId, string Fingerprint,
+    long ExpectedEventRevision, long ExpectedMagicRevision, NativeReadyCommand Expire,
+    NativeMagicLifecycleEvent Termination);
+
+internal interface INativeReadyMaintenanceLossAuthority : INativeReadyAuthority, INativeMagicalLifecycleAuthority
+{
+    // Verify the actual failed concentration, its originating damage/save,
+    // condition or voluntary end evidence, the exact current or previously
+    // committed magical termination and all dependent consequences. This is
+    // not a public command to terminate arbitrary magic. The current event
+    // is a read dependency; its originating outcome is not resolved here.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
+        NativeReadyMaintenanceLossRequest request);
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
+        NativeReadyMaintenanceLossRequest request, NativeReadyExecutionPlan candidate);
+}
+
 internal static class NativeReadyExecutionReceiving
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
@@ -246,5 +263,105 @@ internal static class NativeReadyExecutionReceiving
         var candidate = new NativeReadyExecutionPlan("ready-for-owner-commit", envelope, staged, nextEvents);
         return authority.CanReceiveAtomically(catalog, ready, actor, events, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Preparation, Action, event and receipts must receive atomically.");
+    }
+
+    // The existing damage/condition/voluntary-end owner may stage an exact
+    // termination now or may already have received it. In the latter case
+    // validate the original event digest against the durable magic receipt;
+    // never replay the termination or claim its receipt a second time.
+    internal static NativeReadyExecutionPlan PlanMaintenanceLoss(NativeCatalogSnapshot catalog,
+        NativeReadyExecutionState current, NativeReadyMaintenanceLossRequest request,
+        INativeReadyMaintenanceLossAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (current is not { Ready: { Preparation: { Kind: NativeReadyActivityKind.Spell,
+                HeldSpell: { } held } preparation } ready, Activity: { } actor,
+                Events: { } events, Magic: { } magic } ||
+            !NativeCombatActivityResolution.Valid(actor) || !NativeMagicalPersistence.Valid(magic) ||
+            !NativeReadyResolution.ValidPreparation(preparation, actor.ActorId) ||
+            ready.EncounterId != actor.EncounterId || ready.ActorId != actor.ActorId ||
+            events.EncounterId != actor.EncounterId || events.Stack is null ||
+            events.Revision is < 0 or long.MaxValue ||
+            r.Expire is not { Operation: NativeReadyOperation.Expire, Timing: { Facts: { } facts } timing } expire ||
+            r.Termination is not { } end || !Id(expire.EventId) || !Id(end.EventId) || !Id(end.EvidenceId) ||
+            end.ActorId != actor.ActorId || end.TargetId != held.PendingOccurrenceId ||
+            end.MaintenanceId != held.ConcentrationRequirementId ||
+            !(end.Kind is NativeMagicLifecycleEventKind.Damage or NativeMagicLifecycleEventKind.Condition
+                ? end.Disposition == NativeMagicDisposition.Terminate
+                : end.Kind == NativeMagicLifecycleEventKind.VoluntaryEnd && end.Disposition is null) ||
+            end.EventId == expire.EventId || end.EventId == end.EvidenceId ||
+            new[] { preparation.Id, preparation.ActivityId, held.CastEventId, held.PendingOccurrenceId,
+                held.ConcentrationRequirementId }.Contains(expire.EventId, StringComparer.Ordinal) ||
+            new[] { preparation.Id, preparation.ActivityId, held.CastEventId, held.PendingOccurrenceId,
+                held.ConcentrationRequirementId }.Contains(end.EventId, StringComparer.Ordinal))
+            return Fail("invalid-input", "Exact held preparation and concentration termination required.");
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint ||
+            magic.RulesetId != catalog.RulesetId || magic.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (expire.ExpectedRevision != ready.Revision || expire.ExpectedActivityRevision != actor.Revision ||
+            r.ExpectedEventRevision != events.Revision || r.ExpectedMagicRevision != magic.Revision)
+            return Fail("stale-revision", "Ready, activity, event or magic changed.");
+        if (!facts.Any(x => x is not null && x.CriterionId == "ready-concentration" &&
+                x.State == NativeEffectCriterionState.Satisfied && x.EvidenceId == end.EvidenceId) ||
+            facts.Any(x => x is not null && x.CriterionId == NativeReadyResolution.DeadlineCriterion &&
+                x.State == NativeEffectCriterionState.Satisfied))
+            return Fail("invalid-timing", "Exact failed concentration evidence outside ordinary boundary expiry required.");
+        var occurrence = magic.Occurrences.SingleOrDefault(x => x.Id == held.PendingOccurrenceId);
+        if (occurrence is null || occurrence.CreationEventId != held.CastEventId ||
+            occurrence.CasterId != actor.ActorId || occurrence.Trigger is null ||
+            !occurrence.Maintenance.Any(x => x.Id == held.ConcentrationRequirementId &&
+                x.Kind == NativeMagicMaintenanceKind.Concentration && x.ResponsibleActorId == actor.ActorId))
+            return Fail("invalid-input", "Actual original held magical payload and commitment required.");
+        if (magic.Receipts.Any(x => x.EventId == expire.EventId))
+            return Fail("duplicate-event", "Ready expiry cannot reuse a magical receipt.");
+        if (!authority.Authorizes(catalog, current, r))
+            return Fail("unauthorized", "Actual concentration loss and complete consequences not verified.");
+        var staged = NativeReadyResolution.Plan(ready, actor, expire, authority);
+        if (staged.Status != "resolved" || staged.State is not { Preparation: null } nextReady ||
+            staged.ActivityState != actor ||
+            staged.MagicHandoff is not { Kind: NativeReadyMagicHandoffKind.EndHeldPayload } handoff ||
+            handoff.CastEventId != held.CastEventId || handoff.PendingOccurrenceId != held.PendingOccurrenceId ||
+            handoff.ConcentrationRequirementId != held.ConcentrationRequirementId)
+            return Fail(staged.Status == "resolved" ? "invalid-input" : staged.Status,
+                staged.Reason ?? "Exact Ready expiry rejected.");
+        var nextMagic = magic;
+        var receipts = new List<string> { expire.EventId };
+        // Reuse the exact historical event (including its original tick) for
+        // digest verification, or apply the same event to the live payload.
+        var ended = NativeMagicalPersistence.Plan(magic, end, authority);
+        if (occurrence.Phase == NativeMagicEffectPhase.Terminated)
+        {
+            if (ended.Status != "duplicate" || occurrence.EndReason != (end.Kind == NativeMagicLifecycleEventKind.VoluntaryEnd
+                    ? "voluntary" : end.Kind.ToString()))
+                return Fail(ended.Status is "resolved" or "duplicate" ? "invalid-input" : ended.Status,
+                    "Exact historical concentration termination receipt required.");
+        }
+        else
+        {
+            if (occurrence.Phase != NativeMagicEffectPhase.Pending ||
+                ended.Status != "resolved" || ended.Snapshot is not { } next ||
+                next.Occurrences.Single(x => x.Id == occurrence.Id).Phase != NativeMagicEffectPhase.Terminated ||
+                ended.Activation is not null)
+                return Fail(ended.Status is "resolved" or "duplicate" ? "invalid-input" : ended.Status,
+                    ended.Reason ?? "Held magical payload termination rejected.");
+            nextMagic = next;
+            receipts.Add(end.EventId);
+        }
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            actor.EncounterId, actor.ActorId, actor.ActorId, preparation.SourceId, preparation.Id,
+            expire.EventId, end.EvidenceId!, Array.AsReadOnly(receipts.ToArray()),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("activity", actor.ActorId, actor.Revision, actor.Revision),
+                new("ready", actor.ActorId, ready.Revision, nextReady.Revision),
+                new("events", events.EncounterId, events.Revision, events.Revision),
+                new("magic", magic.ScopeId, magic.Revision, nextMagic.Revision)
+            }));
+        var candidate = new NativeReadyExecutionPlan("ready-for-owner-commit", envelope, staged, Magic: nextMagic);
+        return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Ready expiry and its exact magical termination must receive atomically.");
     }
 }

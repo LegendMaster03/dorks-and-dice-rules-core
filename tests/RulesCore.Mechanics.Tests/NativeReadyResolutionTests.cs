@@ -7,7 +7,7 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeReadyResolutionTests
 {
     private sealed class Authority(bool allow = true, bool receive = true, bool allowMagic = true) :
-        INativeReadyExecutionAuthority, INativeReadyPreparationExecutionAuthority
+        INativeReadyExecutionAuthority, INativeReadyPreparationExecutionAuthority, INativeReadyMaintenanceLossAuthority
     {
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => allow;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allow;
@@ -23,6 +23,10 @@ public sealed class NativeReadyResolutionTests
             NativeCombatEventState e, NativeReadyPreparationExecutionRequest r) => allow;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyState s, NativeCombatActivityState a,
             NativeCombatEventState e, NativeReadyPreparationExecutionRequest r, NativeReadyExecutionPlan p) => receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeReadyExecutionState s,
+            NativeReadyMaintenanceLossRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s,
+            NativeReadyMaintenanceLossRequest r, NativeReadyExecutionPlan p) => receive;
     }
     private static NativeCatalogSnapshot Catalog()
     {
@@ -337,6 +341,78 @@ public sealed class NativeReadyResolutionTests
         Assert.Equal(0m, released.Ready.ActivityState.MovementSpent);
         Assert.Equal(magic, released.Magic);
         Assert.Equal(2, released.Events!.Stack.Count);
+    }
+
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeMagicLifecycleEventKind.Damage, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeMagicLifecycleEventKind.Damage, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeMagicLifecycleEventKind.Condition, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeMagicLifecycleEventKind.Condition, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeMagicLifecycleEventKind.VoluntaryEnd, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeMagicLifecycleEventKind.VoluntaryEnd, true)]
+    public void ActualHeldReadyMaintenanceLossReceivesLiveOrHistoricalTerminationWithoutRepayment(
+        string policy, NativeMagicLifecycleEventKind kind, bool historical)
+    {
+        var c = Catalog();
+        var a = Activity(policy);
+        var prepared = Apply(Ready(), a, Prepare(Ready(), a, Preparation(NativeReadyActivityKind.Spell)));
+        var s = prepared.State!;
+        a = prepared.ActivityState!;
+        var pending = new NativeMagicEffectOccurrence("pending-payload", "spell.effect", "spell", "source-occurrence",
+            "cast", "actor", [], 2, 2, NativeMagicEffectPhase.Pending, 0, null,
+            [new("hold-concentration", NativeMagicMaintenanceKind.Concentration, "actor", "maintain")],
+            null, null, [], new("observable-trigger", "actor", "payload", "reaction"), "actor");
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [pending], [], []);
+        var termination = new NativeMagicLifecycleEvent("magic-end", magic.Revision, kind, magic.Tick, "actor", "loss-policy",
+            TargetId: pending.Id, Disposition: kind == NativeMagicLifecycleEventKind.VoluntaryEnd ? null : NativeMagicDisposition.Terminate,
+            MaintenanceId: "hold-concentration", EvidenceId: "concentration-evidence");
+        if (historical)
+        {
+            var committed = NativeMagicalPersistence.Plan(magic, termination, new Authority());
+            Assert.Equal("resolved", committed.Status);
+            magic = committed.Snapshot!;
+        }
+        var events = new NativeCombatEventState("encounter", 2,
+            [new(new("originating-event", "other", "source", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "originating-roll")]);
+        var current = new NativeReadyExecutionState(s, a, events, magic);
+        var request = new NativeReadyMaintenanceLossRequest(c.RulesetId, c.Fingerprint, events.Revision, magic.Revision,
+            Command(s, a, NativeReadyOperation.Expire, concentration: NativeEffectCriterionState.Satisfied), termination);
+        NativeReadyExecutionPlan Plan(NativeReadyMaintenanceLossRequest r, Authority? authority = null) =>
+            NativeReadyExecutionReceiving.PlanMaintenanceLoss(c, current, r, authority ?? new());
+        Assert.Equal("invalid-timing", Plan(request with {
+            Expire = Command(s, a, NativeReadyOperation.Expire) }).Status);
+        Assert.Equal("invalid-timing", Plan(request with {
+            Expire = Command(s, a, NativeReadyOperation.Expire, NativeEffectCriterionState.Satisfied,
+                NativeEffectCriterionState.Satisfied) }).Status);
+        Assert.Equal("invalid-input", Plan(request with {
+            Termination = termination with { MaintenanceId = "unrelated" } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedMagicRevision = magic.Revision + 1 }).Status);
+        Assert.Equal("unauthorized", Plan(request, new Authority(allowMagic: false)).Status);
+        if (historical)
+            Assert.Equal("invalid-input", Plan(request with {
+                Termination = termination with { PolicyId = "changed" } }).Status);
+        var denied = Plan(request, new Authority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Ready);
+        Assert.Null(denied.Magic);
+        Assert.Null(denied.Envelope);
+        var result = Plan(request);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Null(result.Ready!.State!.Preparation);
+        Assert.Equal(a, result.Ready.ActivityState);
+        Assert.False(result.Ready.ActivityState!.PrimaryActionAvailable);
+        Assert.True(result.Ready.ActivityState.Budget.ReactionAvailable);
+        Assert.Null(result.Events);
+        Assert.Null(result.Payload);
+        Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(result.Magic!.Occurrences).Phase);
+        Assert.Equal("magic-end", Assert.Single(result.Magic.Receipts).EventId);
+        Assert.Equal(historical ? magic.Revision : magic.Revision + 1, result.Magic.Revision);
+        Assert.Equal(historical ? new[] { request.Expire.EventId } : new[] { request.Expire.EventId, "magic-end" },
+            result.Envelope!.NewReceiptIds);
+        Assert.Equal("invalid-input", NativeReadyExecutionReceiving.PlanMaintenanceLoss(c,
+            current with { Ready = result.Ready.State!, Magic = result.Magic }, request, new Authority()).Status);
     }
 
 }

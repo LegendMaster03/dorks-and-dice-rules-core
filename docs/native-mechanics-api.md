@@ -375,3 +375,5 @@ The internal `NativeOffensiveExecution.PlanMiss` completes an ordinary Charge/Wh
 `NativeOffensiveExecution.PlanCompletion` receives ordinary parent completion and separate After closure against the exact paid declaration and actual historical closed constituent outcomes. It preserves Full-Turn expenditure/restriction and Charge exposure through their existing boundaries. Incomplete/interrupted disposition is not inferred. Internal owner candidate only.
 
 The internal ordinary Ready preparation receiver binds the actual non-spell preparation, exact Action payment and completion checkpoint to one owner candidate. It retains the selected payload without executing it and does not infer held spell casting or magical establishment. Full-Turn preparation is not authorized.
+
+The internal Ready maintenance-loss receiver clears the exact held preparation using the existing expiration and magic lifecycle planners; it accepts a verified fresh or digest-matched historical damage/condition/voluntary concentration termination, without replay or additional payment. It does not resolve the originating event or expose a public mutation command.
