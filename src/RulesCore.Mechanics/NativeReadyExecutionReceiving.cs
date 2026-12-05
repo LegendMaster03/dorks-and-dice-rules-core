@@ -330,7 +330,7 @@ internal static class NativeReadyExecutionReceiving
             pending.CreationEventId != cast.EventId || pending.CasterId != actor.ActorId ||
             pending.Id != held.PendingOccurrenceId || pending.SourceId != cast.SpellId ||
             pending.SourceOccurrenceId != cast.OccurrenceId || pending.EffectId != frozen.DefinitionId ||
-            pending.PaidTier != (cast.PaymentRoute == NativeCastingPaymentRoute.AtWill ? null : cast.ActualTier) ||
+            pending.PaidTier != (cast.PaymentRoute == NativeCastingPaymentRoute.AtWill ? (int?)null : cast.ActualTier) ||
             pending.EffectiveMagicalLevel != frozen.EffectiveTier ||
             pending.CarrierId != actor.ActorId || trigger.EligibleActorId != actor.ActorId ||
             trigger.ObservableKind != preparation.TriggerDefinitionId || trigger.RequiredActionType != "reaction" ||

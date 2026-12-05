@@ -391,10 +391,66 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         Assert.Equal("stale-revision", NativeReadyExecutionReceiving.PlanHeldPreparation(catalog,
             new(result.Ready.Ready.State!, result.Ready.Ready.ActivityState!, result.Ready.Events!, result.Ready.Magic!),
             request, new HeldAuthority(evidence)).Status);
+
+        // Continue from the actual accepted preparation candidates: close
+        // the preparation, end the actor's turn and open a different actor's
+        // actual trigger. No second casting or resource payment on release.
+        var committedReady = result.Ready.Ready.State!;
+        var committedMagic = result.Ready.Magic!;
+        var committedActivity = result.Ready.Ready.ActivityState!;
+        var committedEvents = result.Ready.Events!;
+        var closed = NativeCombatEventResolution.Plan(committedEvents, new("close-prep", committedEvents.Revision,
+            "encounter", NativeCombatEventOperation.Close, prep.Id, EvidenceId: "close-prep-evidence"), owner);
+        Assert.Equal("resolved", closed.Status);
+        committedEvents = closed.State!;
+        var ended = NativeCombatActivityResolution.Plan(committedActivity, new("end-turn", committedActivity.Revision,
+            "encounter", "caster", committedActivity.TurnId, "initiative", NativeCombatActivityKind.EndTurn), owner);
+        Assert.Equal("resolved", ended.Status);
+        committedActivity = ended.State!;
+        var trigger = NativeCombatEventResolution.Plan(committedEvents, new("open-trigger", committedEvents.Revision,
+            "encounter", NativeCombatEventOperation.Open, "trigger",
+            new("trigger", "other", "source", NativeCombatEventKind.Activity, "trigger-opening")), owner);
+        Assert.Equal("resolved", trigger.Status);
+        committedEvents = trigger.State!;
+        var release = new NativeReadyCommand("release", committedReady.Revision, committedActivity.Revision,
+            NativeReadyOperation.Execute, Timing: new("encounter", "release", 11m, [
+                new("ready-next-start", NativeEffectCriterionState.Unsatisfied, "boundary-evidence", prep.Deadline),
+                new("ready-concentration", NativeEffectCriterionState.Unsatisfied, "maintained-evidence")
+            ]), TriggerEventId: "trigger");
+        var opening = new NativeCombatEventCommand("release-opening", committedEvents.Revision, "encounter",
+            NativeCombatEventOperation.Open, release.EventId,
+            new(release.EventId, "caster", "ready", NativeCombatEventKind.Reaction, "release-opening-evidence",
+                NativeCombatTriggerKind.Event, "trigger", NativeCombatEventPhase.Before,
+                "trigger-evidence", release.EventId));
+        var releaseRequest = new NativeReadyExecutionRequest(new(catalog.RulesetId, catalog.Fingerprint, "effects", 0, []),
+            release, opening, committedMagic.Revision,
+            new("activation", committedMagic.Revision, NativeMagicLifecycleEventKind.Trigger, committedMagic.Tick,
+                "caster", "release-policy", TargetId: pending.Id, ActionReceiptId: release.EventId,
+                ActionType: "reaction", ObservableKind: prep.TriggerDefinitionId, EvidenceId: release.EventId));
+        var releaseState = new NativeReadyExecutionState(committedReady, committedActivity, committedEvents, committedMagic);
+        var releaseDenied = NativeReadyExecutionReceiving.Plan(catalog, releaseState, 0, releaseRequest,
+            new HeldAuthority(null, receive: false));
+        Assert.Equal("owner-transaction-unavailable", releaseDenied.Status);
+        Assert.Null(releaseDenied.Payload);
+        // Casting authority has no evidence at release: it is never called.
+        var released = NativeReadyExecutionReceiving.Plan(catalog, releaseState, 0, releaseRequest, owner);
+        Assert.Equal("ready-for-owner-commit", released.Status);
+        Assert.Null(released.Ready!.State!.Preparation);
+        Assert.False(released.Ready.ActivityState!.Budget.ReactionAvailable);
+        Assert.Equal("payload", released.Payload!.PayloadId);
+        Assert.Equal(frozen.ActualTier == 0 ? (int?)null : frozen.ActualTier, released.Payload.PaidTier);
+        Assert.Equal(frozen.EffectiveTier, released.Payload.EffectiveMagicalLevel);
+        Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(released.Magic!.Occurrences).Phase);
+        Assert.Equal(2, released.Magic.Receipts.Count);
+        Assert.Equal("release", released.Magic.Receipts.Single(x => x.EventId == "activation").ConsumedActionId);
+        Assert.DoesNotContain("event", released.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain(prep.Id, released.Envelope.NewReceiptIds);
+        Assert.DoesNotContain(released.Envelope.Revisions, x => x.Domain == "casting");
+        Assert.Equal(2, released.Events!.Stack.Count);
     }
 
     private sealed class HeldAuthority(NativeCastingEvidence? evidence, bool receive = true, bool allowMagic = true) :
-        INativeHeldReadyCastingAuthority
+        INativeHeldReadyCastingAuthority, INativeReadyExecutionAuthority
     {
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => true;
@@ -411,6 +467,11 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         public bool Authorizes(NativeCatalogSnapshot c, NativeReadyExecutionState s, NativeHeldReadyCastingRequest r) => true;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s,
             NativeHeldReadyCastingRequest r, NativeHeldReadyCastingPlan p) => receive;
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeReadyExecutionState s, long revision,
+            NativeReadyExecutionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s, long revision,
+            NativeReadyExecutionRequest r, NativeReadyExecutionPlan p) => receive;
     }
 
 }
