@@ -113,4 +113,88 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal("adjudication-required", NativeConditionOccurrenceResolution.Plan(catalog, s,
             c with { Changes = [new(O("exhaustion", "fatigue"), true)] }, new Authority()).Status);
     }
+
+    private sealed class MagicAuthority(bool allowMagic = true, bool allowComposition = true) : INativeConditionMagicAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => allowMagic;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => allowComposition;
+    }
+
+    private static NativeMagicEffectOccurrence Effect(string id, string maintainer,
+        NativeMagicEffectPhase phase = NativeMagicEffectPhase.Active) =>
+        new(id, "spell.fixture", "source", "grant", "create-" + id, maintainer, ["recipient"],
+            2, 2, phase, 0, 10,
+            [new("commitment", NativeMagicMaintenanceKind.Concentration, maintainer, "maintenance")],
+            null, null, phase == NativeMagicEffectPhase.Suppressed ? [new("suppression", null)] : []);
+
+    private static NativeMagicLifecycleSnapshot Magic(NativeCatalogSnapshot c) =>
+        new(c.RulesetId, c.Fingerprint, "magic", 3, 1,
+            [Effect("a", "target"), Effect("b", "target", NativeMagicEffectPhase.Suppressed),
+                Effect("other", "other-actor")], [], []);
+
+    [Fact]
+    public void UnconsciousTerminatesAllExactMaintainedOccurrencesAndPreservesOtherActors()
+    {
+        var catalog = Catalog();
+        var s = State(catalog);
+        var m = Magic(catalog);
+        var change = NativeConditionOccurrenceChange.From(
+            new NativeHealthConditionChange("target", "condition.unconscious", "hp", true));
+        var cause = new NativeConditionConcentrationEnd("target", "condition.incapacitated", "hp");
+        var r = new NativeConditionMagicRequest(new("condition-event", s.ScopeId, 0, [change]), m.ScopeId, 3,
+            [new("end-a", "evidence-a", "a", "commitment", cause),
+                new("end-b", "evidence-b", "b", "commitment", cause)]);
+        var result = NativeConditionMagicSettlement.Plan(catalog, s, m, r, new MagicAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Contains(result.Conditions!.Contributions!, x => x.EffectiveConditionId == "condition.incapacitated");
+        Assert.Equal("drop-held-objects", Assert.Single(result.Conditions.OnApply!).EventKind);
+        Assert.Equal(5L, result.Magic!.Revision);
+        Assert.Equal(2, result.Magic.Receipts.Count);
+        Assert.All(result.Magic.Occurrences.Where(x => x.Id != "other"),
+            x => Assert.Equal(NativeMagicEffectPhase.Terminated, x.Phase));
+        Assert.Equal(NativeMagicEffectPhase.Active, result.Magic.Occurrences.Single(x => x.Id == "other").Phase);
+        Assert.Empty(s.Roots);
+        Assert.Equal(NativeMagicEffectPhase.Active, m.Occurrences[0].Phase);
+        var incomplete = NativeConditionMagicSettlement.Plan(catalog, s, m,
+            r with { Terminations = [r.Terminations[0]] }, new MagicAuthority());
+        Assert.Equal("adjudication-required", incomplete.Status);
+        Assert.Null(incomplete.Conditions);
+        Assert.Null(incomplete.Magic);
+        var denied = NativeConditionMagicSettlement.Plan(catalog, s, m, r, new MagicAuthority(allowMagic: false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Conditions);
+        Assert.Null(denied.Magic);
+        Assert.Equal("invalid-input", NativeConditionMagicSettlement.Plan(catalog, s, m,
+            r with { Terminations = [r.Terminations[0], r.Terminations[1] with { MaintenanceId = "wrong" }] },
+            new MagicAuthority()).Status);
+        Assert.Equal("stale-revision", NativeConditionMagicSettlement.Plan(catalog, s, m,
+            r with { ExpectedMagicRevision = 2 }, new MagicAuthority()).Status);
+    }
+
+    [Fact]
+    public void HeldAndDazedDoNotTerminateConcentrationAndRecoveryDoesNotRestoreIt()
+    {
+        var catalog = Catalog();
+        var s = State(catalog);
+        var m = Magic(catalog);
+        var r = new NativeConditionMagicRequest(new("condition-event", s.ScopeId, 0,
+            [new(O("held", "spell"), true), new(O("dazed", "effect"), true)]), m.ScopeId, 3, []);
+        var result = NativeConditionMagicSettlement.Plan(catalog, s, m, r, new MagicAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Same(m, result.Magic);
+        Assert.Empty(result.Conditions!.ConcentrationEnds!);
+        Assert.Equal("unauthorized", NativeConditionMagicSettlement.Plan(catalog, s, m,
+            r, new MagicAuthority(allowComposition: false)).Status);
+        var ended = m with { Occurrences = m.Occurrences.Select(x => x.Id == "other" ? x :
+            x with { Phase = NativeMagicEffectPhase.Terminated, Suppressions = [], EndReason = "Condition" }).ToArray() };
+        s = State(catalog, O("unconscious", "hp"));
+        r = new(new("recover", s.ScopeId, 0, [new(O("unconscious", "hp"), false)]), m.ScopeId, 3, []);
+        result = NativeConditionMagicSettlement.Plan(catalog, s, ended, r, new MagicAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Contains(O("prone", "hp"), result.Conditions!.Snapshot!.Roots);
+        Assert.Same(ended, result.Magic);
+    }
 }
