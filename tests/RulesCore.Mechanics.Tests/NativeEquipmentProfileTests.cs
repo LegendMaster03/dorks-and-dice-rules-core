@@ -2821,6 +2821,202 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, "slow")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "sap")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "vex")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "concussive-blow")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "slow")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "sap")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "vex")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "concussive-blow")]
+    public void FoundationalTimedRiderReceivesActualPaidHitAndSubsequentUse(string policy, string name)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        bool concussion = name == "concussive-blow", vex = name == "vex";
+        var item = new NativeVerifiedEquipmentItem("holding", 3,
+            new NativeCraftingReference(concussion ? "item.flexible-test" : "item.sword",
+                f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, concussion ? 2m : 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest(
+            concussion ? "equipment.weapon.flexible-test" : "equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var authority = new TechniqueAttackAuthority();
+        var timed = new TimedAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: [new("extra", 1)]), authority).State!;
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var h = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("attack", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var equipment = new NativeGrappleEquipmentUse("encounter", "attack", "actor", holds.Revision, ["holding"], ["hand"]);
+        var committed = engine.PlanMeleeCommitment(actor, events, trained, item, holds,
+            new("target", source, new("attack", actor.Revision, "encounter", "actor", "turn", "weapon",
+                NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+                new("commit", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "attack", EvidenceId: "paid"),
+                equipment), authority);
+        Assert.Equal("resolved", committed.Status);
+        actor = committed.Activity!;
+        events = committed.Events!;
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                0, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var roll = NativeCombatTimedRoll.Plan(f.Catalog, actor, events, 0,
+            new("origin-effects", 0, "origin-roll", new("encounter", "origin-roll", "actor",
+                NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target", HoldingId: "holding"),
+                new("origin-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "attack", EvidenceId: "origin-roll"), actor.Revision, Attack: attack), new TimedRollAuthority());
+        Assert.Equal("ready-for-owner-commit", roll.Status);
+        events = roll.Events!;
+        attack = roll.CommittedAttack!;
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "weapon", "target", h.OwnerId, h.Revision,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 4,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
+        var outcome = new NativeMeleeOutcomeRequest(committed.Receipt!, actor.Revision, source, equipment, attack,
+            new("resolve-hit", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "hit", Outcome: NativeCombatEventOutcome.Completed),
+            Damage: new(damage, magic.ScopeId, magic.Revision, []));
+        var hit = engine.PlanMeleeOutcome(actor, events, trained, item, holds, h, magic, outcome, authority);
+        Assert.Equal("resolved", hit.Status);
+        Assert.Equal(16, hit.Damage!.Health!.CurrentHitPoints);
+        var trait = "trait.equipment." + name;
+        var opened = NativeCombatEventResolution.Plan(hit.Events!, new("open-rider", hit.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "rider", new("rider", "actor", trait,
+                NativeCombatEventKind.TriggeredEffect, "rider-opening", NativeCombatTriggerKind.Event,
+                "attack", NativeCombatEventPhase.After, "damage")), authority);
+        Assert.Equal("resolved", opened.Status);
+        events = opened.State!;
+        var ctx = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "rider", "attack", "target",
+            NativeEquipmentMasteryPhase.SettledDamagingHit, true, []);
+        var deadline = new NativeEffectBoundary("actor", "next", vex ? NativeEffectBoundaryPhase.End : NativeEffectBoundaryPhase.Start);
+        var request = new NativeEquipmentTimedMasteryRequest(trait, ctx, source, actor.Revision,
+            new("complete-rider", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "rider",
+                EvidenceId: "activated", Outcome: NativeCombatEventOutcome.Completed),
+            "effect", 12, deadline, damage, hit.Damage);
+        NativeEquipmentTimedMasteryPlan Activate(NativeEquipmentTimedMasteryRequest r, TimedAuthority? verifier = null) =>
+            engine.PlanTimedMastery(actor, events, trained, item, r, verifier ?? timed);
+        Assert.Equal("invalid-input", Activate(request with { SettledDamage = null }).Status);
+        Assert.Equal("invalid-input", Activate(request with { OriginatingDamage = damage with {
+            Attack = attack with { DefenderId = "other" } } }).Status);
+        Assert.Equal("invalid-input", Activate(request with { Deadline = deadline with { OccurrenceId = "turn" } }).Status);
+        Assert.Equal("mastery-rider-suppressed", Activate(request with { Context = ctx with { ConstituentAttack = true } }).Status);
+        Assert.Equal("unauthorized", Activate(request, new TimedAuthority(false)).Status);
+        var activated = Activate(request);
+        Assert.Equal("resolved", activated.Status);
+        Assert.Same(actor, activated.Activity);
+        Assert.Equal(1, actor.AttackSequences[0].Remaining);
+        var occurrence = activated.Occurrence!;
+        Assert.Equal(vex ? "actor" : "target", occurrence.RecipientId);
+        Assert.Equal(vex ? "target" : null, occurrence.RestrictedTargetId);
+        Assert.Equal(deadline, Assert.Single(occurrence.Timing.Criteria).Boundary);
+        Assert.Equal("attack", occurrence.Use.OriginatingAttackId);
+        Assert.Equal("mastery-operation-replayed", Activate(request with {
+            Context = ctx with { CommittedUses = [occurrence.Use] } }).Status);
+
+        // Exact historical receipt owner verifies that the original hit was
+        // committed; use the actual resulting occurrence, not a synthetic one.
+        var closed = NativeCombatEventResolution.Plan(activated.Events!, new("close-rider", activated.Events!.Revision,
+            "encounter", NativeCombatEventOperation.Close, "rider", EvidenceId: "rider-closed"), authority);
+        Assert.Equal("resolved", closed.Status);
+        closed = NativeCombatEventResolution.Plan(closed.State!, new("close-hit", closed.State!.Revision,
+            "encounter", NativeCombatEventOperation.Close, "attack", EvidenceId: "hit-closed"), authority);
+        Assert.Equal("resolved", closed.Status);
+        var recipient = vex ? actor : NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        if (!vex)
+            recipient = NativeCombatActivityResolution.Plan(recipient, new("target-start", recipient.Revision, "encounter",
+                "target", "target-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var recipientId = recipient.ActorId;
+        var useEvent = NativeCombatEventResolution.Plan(closed.State!, new("open-use", closed.State!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "use", new("use", recipientId, "follow-up", NativeCombatEventKind.Activity,
+                "use-opening")), authority).State!;
+        NativeEquipmentTimedObservation Observe(string receipt, bool expired = false) => new(occurrence,
+            new("encounter", receipt, 13, [new("mastery-deadline", expired ?
+                NativeEffectCriterionState.Satisfied : NativeEffectCriterionState.Unsatisfied, "boundary", deadline)]));
+        NativeCombatTimedActivityScope Scope(string receipt, bool expired = false) =>
+            new(f.Catalog.RulesetId, f.Catalog.Fingerprint, "effect-owner", 4, [Observe(receipt, expired)]);
+        NativeCombatEventCommand Checkpoint(string receipt) => new("use-checkpoint", useEvent.Revision, "encounter",
+            NativeCombatEventOperation.Provisional, "use", EvidenceId: receipt);
+        if (name == "slow")
+        {
+            var move = new NativeCombatActivityCommand("use", recipient.Revision, "encounter", recipientId,
+                recipient.TurnId, "follow-up", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 20);
+            var r = new NativeCombatTimedMovementRequest(Scope("segment"), move, Checkpoint("segment"), 30,
+                new(NativeCombatMovementCause.OwnMovementOrAction, "segment", []));
+            var used = NativeCombatTimedActivity.PlanMovement(f.Catalog, recipient, useEvent, 4, r, new TimedActivityAuthority());
+            Assert.Equal("ready-for-owner-commit", used.Status);
+            Assert.Equal(20m, used.Effects!.Speed);
+            Assert.Empty(used.Effects.ConsumedOccurrenceIds!);
+            Assert.Equal(5m, used.Activity!.MovementSpent);
+            var expired = NativeCombatTimedActivity.PlanMovement(f.Catalog, recipient, useEvent, 4,
+                r with { Scope = Scope("segment", true), Movement = move with { MovementLimit = 30 } }, new TimedActivityAuthority());
+            Assert.Equal("ready-for-owner-commit", expired.Status);
+            Assert.Equal(30m, expired.Effects!.Speed);
+            Assert.Equal("effect", Assert.Single(expired.Effects.ExpiredOccurrenceIds!));
+            Assert.Equal("owner-transaction-unavailable", NativeCombatTimedActivity.PlanMovement(f.Catalog, recipient,
+                useEvent, 4, r, new TimedActivityAuthority(receive: false)).Status);
+        }
+        else if (concussion)
+        {
+            var check = new NativeCombatTimedAbilityCheckRequest(Scope("check-roll"),
+                new(recipientId, "strength", 16, 5, []), "follow-up", "check-roll", recipient.Revision, 2,
+                Checkpoint("check-roll"));
+            var used = NativeCombatTimedAbilityCheck.Plan(f.Catalog, recipient, useEvent, 4, check, new TimedAbilityCheckAuthority());
+            Assert.Equal("ready-for-owner-commit", used.Status);
+            Assert.Equal(7, used.Total);
+            Assert.Equal(NativeRollMode.Disadvantage, used.Check!.Mode);
+            Assert.Equal("effect", Assert.Single(used.Check.Effects.ConsumedOccurrenceIds!));
+            var mental = NativeCombatTimedAbilityCheck.Plan(f.Catalog, recipient, useEvent, 4,
+                check with { Check = new(recipientId, "wisdom", 16, null, []) }, new TimedAbilityCheckAuthority());
+            Assert.Equal("ready-for-owner-commit", mental.Status);
+            Assert.Empty(mental.Check!.Effects.ConsumedOccurrenceIds!);
+            var expired = NativeCombatTimedAbilityCheck.Plan(f.Catalog, recipient, useEvent, 4,
+                check with { Scope = Scope("check-roll", true), Check = new(recipientId, "strength", 16, null, []) },
+                new TimedAbilityCheckAuthority());
+            Assert.Equal("ready-for-owner-commit", expired.Status);
+            Assert.Equal("effect", Assert.Single(expired.Check!.Effects.ExpiredOccurrenceIds!));
+        }
+        else
+        {
+            var defender = vex ? "target" : "actor";
+            var nextAttack = attack with { EventId = "use", AttackerId = recipientId, DefenderId = defender,
+                SourceId = "follow-up", FirstDie = 16, SecondDie = 5 };
+            var effects = new NativeEquipmentTimedUseRequest("encounter", "next-roll", recipientId,
+                NativeEquipmentTimedUseKind.Attack, [Observe("next-roll")], AttackTargetId: defender, HoldingId: "holding");
+            var r = new NativeCombatTimedRollRequest("effect-owner", 4, "next-roll", effects,
+                Checkpoint("next-roll"), recipient.Revision, Attack: nextAttack);
+            var used = NativeCombatTimedRoll.Plan(f.Catalog, recipient, useEvent, 4, r, new TimedRollAuthority());
+            Assert.Equal("ready-for-owner-commit", used.Status);
+            Assert.Equal(vex ? NativeRollMode.Advantage : NativeRollMode.Disadvantage, used.Attack!.Attack!.RollMode);
+            Assert.Equal(vex ? 16 : 5, used.Attack.Attack.NaturalDie);
+            Assert.Equal("effect", Assert.Single(used.Effects!.ConsumedOccurrenceIds!));
+            Assert.DoesNotContain("damage", used.Envelope!.NewReceiptIds);
+            if (vex)
+            {
+                var wrong = NativeCombatTimedRoll.Plan(f.Catalog, recipient, useEvent, 4,
+                    r with { Effects = effects with { AttackTargetId = "other" },
+                        Attack = nextAttack with { DefenderId = "other", SecondDie = null } }, new TimedRollAuthority());
+                Assert.Equal("ready-for-owner-commit", wrong.Status);
+                Assert.Empty(wrong.Effects!.ConsumedOccurrenceIds!);
+            }
+            var expired = NativeCombatTimedRoll.Plan(f.Catalog, recipient, useEvent, 4,
+                r with { Effects = effects with { Effects = [Observe("next-roll", true)] },
+                    Attack = nextAttack with { SecondDie = null } }, new TimedRollAuthority());
+            Assert.Equal("ready-for-owner-commit", expired.Status);
+            Assert.Equal("effect", Assert.Single(expired.Effects!.ExpiredOccurrenceIds!));
+            Assert.Equal("owner-transaction-unavailable", NativeCombatTimedRoll.Plan(f.Catalog, recipient,
+                useEvent, 4, r, new TimedRollAuthority(receive: false)).Status);
+        }
+        Assert.Equal(20, h.CurrentHitPoints);
+    }
+
+    [Theory]
     [InlineData(NativeActionBudgetExperiment.Independent)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
     public void FocusedStrikePaysBonusActionAndConsumesOnlyExactWeaponBeforeLogicalEnd(string policy)

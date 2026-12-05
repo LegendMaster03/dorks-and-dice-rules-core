@@ -78,3 +78,7 @@ The preceding `5b8395440031626fb5058bd78a555d4433481fdb` revision passed all thr
 ## Acceptance boundary
 
 This document closes the initial all-trait source/test coverage inventory, not the equipment implementation or final integrated acceptance. The remaining gameplay decisions must be consolidated, and representative execution must be retested at the final combined revision. Historical code candidates, focused fixture tests and a passing build are not durable encounter transactions.
+
+## December 5 direct timed-rider regression increment
+
+Eight new theory cases (Slow, Sap, Vex and Concussive Blow × both action policies) exercise actual ordinary melee commitment, timed attack roll, health settlement, nested historical-hit activation, closure and subsequent timed movement, attack or check. The exact occurrence from the activation is used instead of fixture-generated effects. Includes wrong recipient/trigger, replay, expiry, nonconsuming mental checks and owner refusal. Reclassify these four P rows only after exact-head CI; the receiver's actual owner still verifies the committed damaging-hit receipt, complete history and expiry. No change to gameplay rules.
