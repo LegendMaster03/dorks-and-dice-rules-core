@@ -9,7 +9,14 @@ internal sealed record NativeHeldReadyPayloadRequest(NativeCombatTargetContext T
     NativeReadyExecution Execution, NativeMagicActivation Activation,
     NativeMagicLifecycleEvent HistoricalTrigger, NativeCompletedMagicCast FrozenPayload,
     NativeMagicTarget Delivery, NativeCombatEventCommand Checkpoint, string? HistoricalRollReceiptId = null,
-    NativeHeldReadyHealthReceiving? HealthReceiving = null);
+    NativeHeldReadyHealthReceiving? HealthReceiving = null,
+    NativeHeldReadyPersistentReceiving? PersistentReceiving = null);
+
+// Explicit verified scope clock conversion and the fresh active occurrence.
+// The original pending cast remains a terminated tombstone; the new
+// establishment uses a distinct receipt, not the historical cast ID.
+internal sealed record NativeHeldReadyPersistentReceiving(NativeMagicLifecycleEvent Establish,
+    int TicksPerSecond);
 
 internal sealed record NativeHeldReadyHealthReceiving(NativeCombatHealthExecutionState State,
     NativeCombatHealthExecutionRequest Request, NativeVerifiedSavingThrowRequest? Save = null);
@@ -17,7 +24,8 @@ internal sealed record NativeHeldReadyHealthReceiving(NativeCombatHealthExecutio
 internal sealed record NativeHeldReadyPayloadPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeMagicEffectResult? Effect = null, NativeHealthState? Health = null,
     NativeCombatEventState? Events = null, string? Reason = null,
-    NativeCombatHealthExecutionPlan? HealthExecution = null);
+    NativeCombatHealthExecutionPlan? HealthExecution = null,
+    NativeMagicLifecycleSnapshot? Magic = null, NativeMagicPersistentBinding? PersistentBinding = null);
 
 internal interface INativeHeldReadyPayloadAuthority : INativeCombatTargetMappingAuthority,
     INativeMagicEffectAuthority, INativeHealthAuthority, INativeMagicalLifecycleAuthority, INativeCombatEventAuthority
@@ -25,12 +33,16 @@ internal interface INativeHeldReadyPayloadAuthority : INativeCombatTargetMapping
     // Verify the actual committed preparation and immutable frozen payload,
     // exact paid release and unconsumed delivery entitlement; current target,
     // historical committed attack/save roll (including applicable timed effects),
-    // and complete source-specific eligibility and non-replay. The spell
-    // effect resolver evaluates that evidence, never rolls again.
+    // and complete source-specific eligibility and non-replay. For persistent
+    // receiving verify the actual scope clock unit/conversion, supported
+    // modifier property review, concentration continuity, coexistence and
+    // all exact replacements. The effect resolver never rolls again.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
         NativeCombatActivityState target, long mappingRevision, NativeHeldReadyPayloadRequest request);
     // Consume the actual delivery entitlement and commit every candidate,
     // including the health receipt, effect delivery evidence and event result.
+    // For persistent delivery receive the new lifecycle snapshot and exact
+    // immutable modifier binding (including replacement consequences).
     // Refuse if any required consequence has no receiving owner.
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
         NativeCombatActivityState target, long mappingRevision, NativeHeldReadyPayloadRequest request,
@@ -53,7 +65,8 @@ internal static class NativeHeldReadyPayloadExecution
 
     // Single-target ordinary spell delivery. Damage and healing from zero
     // use the shared health/condition/magic/relationship owner contract.
-    // Persistent effects and critical outcomes require their own receiving.
+    // Bounded self-recipient persistent modifiers use the existing lifecycle
+    // and immutable modifier binding; other persistent effects remain gated.
     internal static NativeHeldReadyPayloadPlan Plan(NativeCatalogSnapshot catalog,
         NativeReadyExecutionState current, NativeCombatActivityState target, long mappingRevision,
         NativeHeldReadyPayloadRequest request, INativeHeldReadyPayloadAuthority authority)
@@ -157,8 +170,72 @@ internal static class NativeHeldReadyPayloadExecution
                 effect.Reason ?? "Actual spell delivery rejected.");
         var outcome = targets[0];
         var nextHealth = health;
+        var nextMagic = magic;
+        NativeMagicPersistentBinding? persistentBinding = null;
         if (effect.Persistent.Count != 0)
-            return Fail("receiver-required", "Persistent effects require their complete magical lifecycle receiver.");
+        {
+            // The existing ongoing modifier consumer supports a single
+            // recipient in its own scope, also the original caster. Do not
+            // create unusable cross-owner or multi-target active effects.
+            if (effect.Persistent.Count != 1 || outcome.DeliveryOutcome != "full" ||
+                outcome.Outcomes.Count != 0 || definition.Delivery != NativeMagicDelivery.Automatic ||
+                delivery.TargetId != actor.ActorId || magic.ScopeId != actor.ActorId ||
+                target != actor || r.HealthReceiving is not null ||
+                r.PersistentReceiving is not { Establish: { } establish } persistent ||
+                persistent.TicksPerSecond <= 0)
+                return Fail("receiver-required", "Exact supported same-owner persistent modifier receiver required.");
+            var plan = effect.Persistent[0];
+            if (plan.CastId != cast.CastId || plan.CasterId != cast.CasterId ||
+                plan.TargetId != delivery.TargetId || plan.DefinitionId != cast.DefinitionId ||
+                plan.SpellId != cast.SpellId || plan.SourceOccurrenceId != cast.SourceOccurrenceId ||
+                plan.ActualTier != cast.ActualTier || plan.EffectiveTier != cast.EffectiveTier ||
+                plan.DurationSeconds <= 0 || plan.Components is not { Count: > 0 } ||
+                plan.Components.Any(c => c.Kind != NativeMagicOutcomeKind.Modifier ||
+                    c.Timing != NativeMagicTiming.Persistent ||
+                    c.ModifierOperation != NativeMagicModifierOperation.Add ||
+                    c.PropertyId is not ("attack-roll" or "saving-throw" or "ability-check")))
+                return Fail("receiver-required", "Exact supported persistent modifier components required.");
+            long duration = (long)plan.DurationSeconds * persistent.TicksPerSecond;
+            if (duration <= 0 || magic.Tick > long.MaxValue - duration)
+                return Fail("invalid-input", "Verified scope duration exceeds the supported clock range.");
+            if (establish.Kind != NativeMagicLifecycleEventKind.Establish ||
+                establish.ExpectedRevision != magic.Revision || establish.Tick != magic.Tick ||
+                establish.ActorId != actor.ActorId || establish.EvidenceId != cp.EvidenceId ||
+                establish.ActionReceiptId is not null || establish.ActionType is not null ||
+                establish.Establishment is not { Phase: NativeMagicEffectPhase.Active } active ||
+                !Id(establish.EventId) || !Id(active.Id) || active.CreationEventId != establish.EventId ||
+                active.CasterId != cast.CasterId || active.SourceId != cast.SpellId ||
+                active.SourceOccurrenceId != cast.SourceOccurrenceId || active.EffectId != cast.DefinitionId ||
+                active.PaidTier != activation.PaidTier || active.EffectiveMagicalLevel != cast.EffectiveTier ||
+                active.RecipientIds is not { Count: 1 } || active.RecipientIds[0] != delivery.TargetId ||
+                active.CreatedAt != magic.Tick || active.ExpiresAt != magic.Tick + duration ||
+                active.Trigger is not null || active.CarrierId is not null || active.Reservation is not null ||
+                active.Maintenance is null || active.Maintenance.Count != (plan.Concentration ? 1 : 0) ||
+                active.Maintenance.Any(m => m is null || m.Kind != NativeMagicMaintenanceKind.Concentration ||
+                    m.ResponsibleActorId != actor.ActorId || m.Id == held.ConcentrationRequirementId))
+                return Fail("invalid-input", "Fresh active effect must match the exact resolved duration, recipient and maintenance.");
+            if (establish.EventId == active.Id ||
+                references.Contains(establish.EventId, StringComparer.Ordinal) ||
+                references.Contains(active.Id, StringComparer.Ordinal) ||
+                receipts.Contains(establish.EventId, StringComparer.Ordinal) ||
+                receipts.Contains(active.Id, StringComparer.Ordinal) ||
+                magic.Receipts.Any(x => x.EventId == establish.EventId || x.EventId == active.Id))
+                return Fail("duplicate-event", "Active effect and establishment must not alias historical delivery or new receipts.");
+            // Stage only through the existing verified lifecycle. Explicit
+            // coexistence/replacement remains an owner policy, not a default.
+            var established = NativeMagicalPersistence.Plan(magic, establish, authority);
+            if (established.Status != "resolved" || established.Snapshot is not { } afterMagic ||
+                established.Activation is not null ||
+                afterMagic.Occurrences.SingleOrDefault(x => x.Id == active.Id) is not { Phase: NativeMagicEffectPhase.Active })
+                return Fail(established.Status == "resolved" ? "invalid-input" : established.Status,
+                    established.Reason ?? "Exact active effect establishment rejected.");
+            nextMagic = afterMagic;
+            persistentBinding = new(active.Id, cast.GrantId, cast.SpellId,
+                definition.SourceRelease, definition.SourcePage, definition.FormId, plan);
+            receipts.Add(establish.EventId);
+        }
+        else if (r.PersistentReceiving is not null)
+            return Fail("invalid-input", "Unrelated persistent receiving supplied for this spell outcome.");
         // The actual source-pinned effect result, not a claimed damage or
         // heal amount, determines whether the complete shared health path
         // must receive the spell. Never settle both paths or advance twice.
@@ -260,7 +337,11 @@ internal static class NativeHeldReadyPayloadExecution
         }
         if (r.HealthReceiving is not null)
             return Fail("invalid-input", "Unrelated health receiving supplied for this spell outcome.");
-        if (outcome.DeliveryOutcome == "negated" && outcome.Outcomes.Count == 0)
+        if (persistentBinding is not null)
+        {
+            // Persistent-only delivery has no immediate health mutation.
+        }
+        else if (outcome.DeliveryOutcome == "negated" && outcome.Outcomes.Count == 0)
         {
             // Successful save, ordinary miss, or independently verified
             // negation. No damage/health mutation or payment is inferred.
@@ -288,7 +369,7 @@ internal static class NativeHeldReadyPayloadExecution
             new("activity", actor.ActorId, actor.Revision, actor.Revision),
             new("ready", actor.ActorId, ready.Revision, ready.Revision),
             new("events", events.EncounterId, events.Revision, nextEvents.Revision),
-            new("magic", magic.ScopeId, magic.Revision, magic.Revision),
+            new("magic", magic.ScopeId, magic.Revision, nextMagic.Revision),
             new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision),
             new("health", health.OwnerId, health.Revision, nextHealth.Revision)
         };
@@ -297,7 +378,8 @@ internal static class NativeHeldReadyPayloadExecution
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             actor.EncounterId, actor.ActorId, delivery.TargetId, preparation.SourceId, cp.ActivityId,
             cp.EvidenceId!, cp.CommandId, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
-        var candidate = new NativeHeldReadyPayloadPlan("ready-for-owner-commit", envelope, effect, nextHealth, nextEvents);
+        var candidate = new NativeHeldReadyPayloadPlan("ready-for-owner-commit", envelope, effect, nextHealth, nextEvents,
+            Magic: nextMagic, PersistentBinding: persistentBinding);
         return authority.CanReceiveAtomically(catalog, current, target, mappingRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Exact delivery entitlement, effect, health and terminal event must receive atomically.");
     }

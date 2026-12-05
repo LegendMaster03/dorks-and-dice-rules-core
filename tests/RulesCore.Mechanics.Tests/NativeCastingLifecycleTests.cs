@@ -322,6 +322,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellPoints, "sacred-flame-damage")]
     [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "cure-wounds-zero")]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "cure-wounds-zero")]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "bless-self")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "bless-self")]
     public void HeldReadyPreparationUsesActualCastingCompletionAndSingleAction(
         string policy, NativeOrdinaryCastingProfile profile, string spell)
     {
@@ -330,6 +332,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         // not an authored change to the referenced spells.
         bool damaging = spell.EndsWith("-damage", StringComparison.Ordinal);
         bool recovery = spell == "cure-wounds-zero";
+        bool persistentSelf = spell == "bless-self";
+        if (persistentSelf) spell = "bless";
         if (damaging) spell = spell[..^7];
         if (recovery) spell = "cure-wounds";
         bool atWill = spell is "fire-bolt" or "sacred-flame";
@@ -365,7 +369,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             Outcome: NativeCombatEventOutcome.Completed);
         var preparation = new NativeReadyPreparationExecutionRequest(catalog.RulesetId, catalog.Fingerprint,
             new(prep.Id, ready.Revision, activity.Revision, NativeReadyOperation.Prepare, prep), checkpoint);
-        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 1, [], [], []);
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint,
+            persistentSelf ? "caster" : "magic", 0, 1, [], [], []);
         var frozen = new NativeCompletedMagicCast(catalog.RulesetId, catalog.Fingerprint, "event", "caster",
             "grant", "occurrence", start.Identity.SpellId,
             spell == "fire-bolt" ? "effect.fire-bolt.srd52.creature.v1" : "effect." + spell + ".srd52.v1",
@@ -496,15 +501,15 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         var deliveryState = new NativeReadyExecutionState(released.Ready.State!, released.Ready.ActivityState!,
             deliveryEvents, released.Magic!);
         bool self = spell == "false-life";
-        var targetId = self ? "caster" : "target";
-        var targetActivity = self ? deliveryState.Activity :
+        var targetId = self || persistentSelf ? "caster" : "target";
+        var targetActivity = self || persistentSelf ? deliveryState.Activity :
             NativeCombatActivityResolution.Initialize("encounter", targetId, policy).State!;
         var targetHealth = new NativeHealthState(targetId, 5, 20,
             recovery ? 0 : damaging && spell == "fire-bolt" ? 5 : 9,
             self ? new NativeTemporaryHitPoints("old-temp", 20) : null, false, false, []);
         var targetBinding = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint,
             "encounter", "mapping", 3, new("caster", "combatant-model.standard", "size.medium"),
-            new(targetId, self ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
+            new(targetId, self || persistentSelf ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
             new(targetId, targetId, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
                 targetId, targetHealth.Revision));
         var delivery = new NativeMagicTarget(targetId, self ? NativeMagicTargetKind.Self : NativeMagicTargetKind.Creature,
@@ -600,10 +605,81 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             HistoricalTrigger = deliveryRequest.HistoricalTrigger with { PolicyId = "different" } }).Status);
         if (spell == "bless")
         {
-            var persistent = Deliver(deliveryRequest);
-            Assert.Equal("receiver-required", persistent.Status);
-            Assert.Null(persistent.Effect);
-            Assert.Null(persistent.Events);
+            var missing = Deliver(deliveryRequest);
+            Assert.Equal("receiver-required", missing.Status);
+            Assert.Null(missing.Effect);
+            Assert.Null(missing.Events);
+            Assert.Null(missing.Magic);
+            var active = new NativeMagicEffectOccurrence("active-bless", frozen.DefinitionId,
+                frozen.SpellId, frozen.SourceOccurrenceId, "establish-bless", frozen.CasterId, [targetId],
+                frozen.ActualTier, frozen.EffectiveTier, NativeMagicEffectPhase.Active,
+                deliveryState.Magic.Tick, deliveryState.Magic.Tick + 120,
+                [new("active-concentration", NativeMagicMaintenanceKind.Concentration, "caster", "ongoing-policy")],
+                null, null, []);
+            var establishActive = new NativeMagicLifecycleEvent("establish-bless", deliveryState.Magic.Revision,
+                NativeMagicLifecycleEventKind.Establish, deliveryState.Magic.Tick, "caster", "ongoing-policy",
+                Establishment: active, Coexistence: NativeMagicCoexistence.Independent,
+                EvidenceId: terminal.EvidenceId);
+            deliveryRequest = deliveryRequest with { PersistentReceiving = new(establishActive, 2) };
+            if (!persistentSelf)
+            {
+                Assert.Equal("receiver-required", Deliver(deliveryRequest).Status);
+                return;
+            }
+            Assert.Equal("invalid-input", Deliver(deliveryRequest with {
+                PersistentReceiving = new(establishActive with {
+                    Establishment = active with { ExpiresAt = active.ExpiresAt + 1 } }, 2) }).Status);
+            Assert.Equal("invalid-input", Deliver(deliveryRequest with {
+                PersistentReceiving = new(establishActive with {
+                    Establishment = active with { Maintenance = [] } }, 2) }).Status);
+            Assert.Equal("invalid-input", Deliver(deliveryRequest with {
+                PersistentReceiving = new(establishActive with {
+                    Establishment = active with { RecipientIds = ["other"] } }, 2) }).Status);
+            Assert.Equal("duplicate-event", Deliver(deliveryRequest with {
+                PersistentReceiving = new(establishActive with { EventId = "event",
+                    Establishment = active with { CreationEventId = "event" } }, 2) }).Status);
+            Assert.Equal("unauthorized", Deliver(deliveryRequest, new HeldAuthority(null, allowMagic: false)).Status);
+            var deniedPersistent = Deliver(deliveryRequest, new HeldAuthority(null, receive: false));
+            Assert.Equal("owner-transaction-unavailable", deniedPersistent.Status);
+            Assert.Null(deniedPersistent.Magic);
+            Assert.Null(deniedPersistent.PersistentBinding);
+            Assert.Null(deniedPersistent.Events);
+            var persisted = Deliver(deliveryRequest);
+            Assert.Equal("ready-for-owner-commit", persisted.Status);
+            Assert.Equal(targetHealth, persisted.Health);
+            Assert.Equal(NativeCombatEventPhase.After, persisted.Events!.Stack[^1].Phase);
+            Assert.Equal(NativeMagicEffectPhase.Terminated, persisted.Magic!.Occurrences.Single(x => x.Id == pending.Id).Phase);
+            Assert.Equal(NativeMagicEffectPhase.Active, persisted.Magic.Occurrences.Single(x => x.Id == active.Id).Phase);
+            Assert.Equal(active.Id, persisted.PersistentBinding!.OccurrenceId);
+            Assert.Equal(60, persisted.PersistentBinding.Plan.DurationSeconds);
+            Assert.Equal(2, persisted.PersistentBinding.Plan.Components.Count);
+            Assert.Contains(establishActive.EventId, persisted.Envelope!.NewReceiptIds);
+            Assert.DoesNotContain("event", persisted.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("activation", persisted.Envelope.NewReceiptIds);
+            Assert.Contains(persisted.Envelope.Revisions, x => x.Domain == "magic" &&
+                x.CandidateRevision == x.ExpectedRevision + 1);
+            var roll = new NativeMagicModifierCommand("later-roll", persisted.Magic.Revision, "caster", "attack-roll", [3]);
+            var modifier = NativeOngoingMagicModifiers.Evaluate(catalog, persisted.Magic,
+                [persisted.PersistentBinding], roll, owner);
+            Assert.Equal("resolved", modifier.Status);
+            Assert.Equal(3, modifier.Addition);
+            var saveModifier = NativeOngoingMagicModifiers.Evaluate(catalog, persisted.Magic,
+                [persisted.PersistentBinding], roll with { PropertyId = "saving-throw", Rolls = [2] }, owner);
+            Assert.Equal("resolved", saveModifier.Status);
+            Assert.Equal(2, saveModifier.Addition);
+            var endedMagic = NativeMagicalPersistence.Plan(persisted.Magic, new("expiry", persisted.Magic.Revision,
+                NativeMagicLifecycleEventKind.AdvanceTime, active.ExpiresAt!.Value, "caster", "clock",
+                EvidenceId: "clock-evidence"), owner);
+            Assert.Equal("resolved", endedMagic.Status);
+            Assert.Equal(NativeMagicEffectPhase.Terminated, endedMagic.Snapshot!.Occurrences.Single(x => x.Id == active.Id).Phase);
+            var expired = NativeOngoingMagicModifiers.Evaluate(catalog, endedMagic.Snapshot,
+                [persisted.PersistentBinding], roll with { ScopeRevision = endedMagic.Snapshot.Revision, Rolls = [] }, owner);
+            Assert.Equal("resolved", expired.Status);
+            Assert.Equal(0, expired.Addition);
+            Assert.Equal("invalid-timing", Deliver(deliveryRequest with {
+                ExpectedMagicRevision = persisted.Magic.Revision,
+                Checkpoint = terminal with { ExpectedRevision = persisted.Events.Revision } },
+                state: deliveryState with { Magic = persisted.Magic, Events = persisted.Events }).Status);
             return;
         }
         var refused = Deliver(deliveryRequest, new HeldAuthority(null, receive: false));
@@ -660,7 +736,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
     }
 
     private sealed class HeldAuthority(NativeCastingEvidence? evidence, bool receive = true, bool allowMagic = true) :
-        INativeHeldReadyCastingAuthority, INativeReadyExecutionAuthority, INativeHeldReadyPayloadHealthAuthority
+        INativeHeldReadyCastingAuthority, INativeReadyExecutionAuthority, INativeHeldReadyPayloadHealthAuthority,
+        INativeOngoingMagicModifierAuthority
     {
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => true;
@@ -711,6 +788,9 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         public bool Authorizes(NativePhysicalContestRequest r) => true;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
             NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, IReadOnlyList<NativeMagicPersistentBinding> bindings,
+            NativeMagicModifierCommand c) => true;
+        public bool ApprovesDefinition(NativeMagicDefinition definition, string propertyId) => true;
     }
 
 }
