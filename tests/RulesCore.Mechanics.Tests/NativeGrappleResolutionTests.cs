@@ -146,11 +146,15 @@ public sealed class NativeGrappleResolutionTests
             { Contest = Contest("a", "other") }, new Authority()).Status);
     }
 
-    private sealed class ExecutionAuthority : INativeGrappleExecutionAuthority,
+    private sealed class ExecutionAuthority : INativeGrapplePositionExecutionAuthority,
         INativeCombatTimedRollAuthority, INativeCombatTimedContestAuthority
     {
         internal NativeManeuverHistoricalEvidence? History { get; set; }
         internal bool Receive { get; set; } = true;
+        internal bool AllowPosition { get; set; } = true;
+        public bool AuthorizesPosition(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeGrappleState g, NativeConditionOccurrenceSnapshot s, NativeCombatEventState e,
+            NativeGrappleExecutionRequest r, NativeGrapplePlan p) => AllowPosition;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativePhysicalContestRequest c) => true;
@@ -299,6 +303,46 @@ public sealed class NativeGrappleResolutionTests
             Assert.Equal("receiver-required", result.Status);
             Assert.Null(result.Grapple);
             Assert.Null(result.Envelope);
+            var path = new NativeGrapplePositionEvidence("position-owner", 7, "settled", 5, null,
+                [new("other", 5, 5, 10, 5, "other-reach", "break-other")], "reach-condition");
+            var moving = r with { Position = path };
+            var thrown = Plan(moving);
+            Assert.Equal("ready-for-owner-commit", thrown.Status);
+            Assert.Empty(thrown.Grapple!.State!.Holds);
+            Assert.Equal(new NativeConditionOccurrence("b", "condition.prone", command.EventId),
+                Assert.Single(thrown.Conditions!.Snapshot!.Roots));
+            Assert.Contains(new NativeConditionOccurrence("b", "condition.grappled", "other"),
+                thrown.PrimaryConditions!.Snapshot!.Roots);
+            Assert.Equal(2, thrown.Conditions.Snapshot.Revision);
+            Assert.Equal(2, thrown.Grapple.State.Revision);
+            Assert.Equal(5m, thrown.Position!.Movement.Distance);
+            Assert.Equal(NativeCombatMovementCause.ForcedDisplacement, thrown.Position.TargetCause);
+            Assert.Null(thrown.Position.ActorCause);
+            Assert.Equal(5, thrown.Grapple.ActivityState!.AttackSequences[0].Remaining);
+            Assert.Equal(0m, thrown.Grapple.ActivityState.MovementSpent);
+            Assert.Equal("break-other", Assert.Single(thrown.BreakReceiptIds!));
+            Assert.Contains("reach-condition", thrown.Envelope!.NewReceiptIds);
+            Assert.Contains("condition-change", thrown.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("contest-roll", thrown.Envelope.NewReceiptIds);
+            Assert.Contains(thrown.Envelope.Revisions, x => x == new NativeCombatExecutionRevision("position", "position-owner", 7, 8));
+            Assert.Contains(thrown.Envelope.Revisions, x => x.Domain == "activity" && x.OwnerId == "c" &&
+                x.ExpectedRevision == x.CandidateRevision);
+            Assert.Equal("adjudication-required", Plan(moving with { Position = path with { HoldReach = [] } }).Status);
+            Assert.Equal("invalid-input", Plan(moving with { Position = path with { ActualDistance = 4 } }).Status);
+            Assert.Equal("invalid-input", Plan(moving with { Position = path with { ActorPathEvidenceId = "actor-path" } }).Status);
+            Assert.Equal("invalid-input", Plan(moving with { Position = path with {
+                HoldReach = [path.HoldReach[0] with { BreakEventId = "contest-roll" }] } }).Status);
+            authority.AllowPosition = false;
+            Assert.Equal("unauthorized", Plan(moving).Status);
+            authority.AllowPosition = true;
+            authority.Receive = false;
+            var rejected = Plan(moving);
+            Assert.Equal("owner-transaction-unavailable", rejected.Status);
+            Assert.Null(rejected.Position);
+            Assert.Null(rejected.PrimaryConditions);
+            Assert.Null(rejected.Conditions);
+            Assert.Null(rejected.Grapple);
+            Assert.Null(rejected.Envelope);
             return;
         }
         Assert.Equal("ready-for-owner-commit", result.Status);
@@ -345,5 +389,69 @@ public sealed class NativeGrappleResolutionTests
         authority.Receive = true;
         Assert.Equal("invalid-timing", Plan(r with {
             Checkpoint = cp with { ExpectedRevision = result.Events.Revision } }, result.Events).Status);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, "size.medium", 10)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "size.medium", 10)]
+    [InlineData(NativeActionBudgetExperiment.Independent, "size.tiny", 5)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "size.tiny", 5)]
+    public void HeldMovementReceivesJointPathWithoutSpendingHeldCreatureMovement(string policy, string targetSize, int cost)
+    {
+        var c = Catalog();
+        var a = Activity("a", false, policy);
+        var b = Activity("b", false, policy);
+        var g = new NativeGrappleState("encounter", 0, [new("hold", "a", "b", "hand", true)]);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0,
+            [new("b", "condition.grappled", "hold"), new("b", "condition.pinned", "hold")]);
+        var command = Command(g, a, NativeGrappleOperation.MoveHeld, "b") with {
+            Movement = new("size.medium", targetSize, 5, 5, 30)
+        };
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new(command.EventId, a.ActorId, command.SourceId, NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.Before)]);
+        var cp = new NativeCombatEventCommand("complete", e.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, command.EventId, EvidenceId: "target-path", Outcome: NativeCombatEventOutcome.Completed);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 4,
+            new(a.ActorId, "combatant-model.standard", "size.medium"),
+            new(b.ActorId, "combatant-model.complex", targetSize),
+            new(b.ActorId, b.ActorId, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth, b.ActorId, 0));
+        var path = new NativeGrapplePositionEvidence("position-owner", 4, "target-path", 5, "actor-path",
+            [new("hold", 5, 5, 5, 5, "joint-reach")]);
+        var r = new NativeGrappleExecutionRequest(mapping, command, cp, conditions.Revision, Position: path);
+        var authority = new ExecutionAuthority { History = new() };
+        NativeGrappleExecutionPlan Plan(NativeGrappleExecutionRequest request, NativeGrappleState? state = null,
+            NativeCombatEventState? events = null) =>
+            NativeGrappleExecution.Plan(c, a, b, state ?? g, conditions, events ?? e, [a, b], 4, request, authority);
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal((decimal)cost, result.Grapple!.ActivityState!.MovementSpent);
+        Assert.True(result.Grapple.ActivityState.PrimaryActionAvailable);
+        Assert.True(result.Position!.Movement.MoveTogether);
+        Assert.Equal(NativeCombatMovementCause.OwnMovementOrAction, result.Position.ActorCause);
+        Assert.Equal(NativeCombatMovementCause.ForcedDisplacement, result.Position.TargetCause);
+        Assert.Equal("hold", Assert.Single(result.Grapple.State!.Holds).Id);
+        Assert.True(result.Grapple.State.Holds[0].Pinned);
+        Assert.Null(result.Conditions);
+        Assert.Empty(result.BreakReceiptIds!);
+        Assert.Equal(0m, b.MovementSpent);
+        Assert.Contains(result.Envelope!.Revisions, x => x == new NativeCombatExecutionRevision("position", "position-owner", 4, 5));
+        Assert.Contains("actor-path", result.Envelope.NewReceiptIds);
+        Assert.Contains("target-path", result.Envelope.NewReceiptIds);
+        Assert.Equal("receiver-required", Plan(r with { Position = null }).Status);
+        Assert.Equal("invalid-input", Plan(r with { Position = path with { ActorPathEvidenceId = "target-path" } }).Status);
+        Assert.Equal("invalid-input", Plan(r with { Command = command with {
+            Movement = command.Movement! with { HeldSizeId = "size.large" } } }).Status);
+        Assert.Equal("adjudication-required", Plan(r with { Position = path with { HoldReach = [] } }).Status);
+        Assert.Equal("reevaluation-required", Plan(r with { Position = path with {
+            HoldReach = [new("hold", 5, 5, 10, 5, "reach-exit", "break")], ReachConditionEventId = "remove" } }).Status);
+        Assert.Equal("reevaluation-required", Plan(r, events: e with {
+            Stack = [e.Stack[0] with { NeedsReevaluation = true }] }).Status);
+        authority.Receive = false;
+        var denied = Plan(r);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Grapple);
+        Assert.Null(denied.Position);
+        Assert.Null(denied.Events);
     }
 }

@@ -2,15 +2,28 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-// One ordinary non-movement Grapple-family procedure. Existing weapon
-// hold bindings and condition provenance are retained; no alternate store.
+// One ordinary Grapple-family procedure. Existing weapon hold bindings,
+// resource rules and condition provenance are retained; no alternate store.
 internal sealed record NativeGrappleExecutionRequest(NativeCombatTargetContext Target,
     NativeGrappleCommand Command, NativeCombatEventCommand Checkpoint, long ExpectedConditionRevision,
-    string? HistoricalRollReceiptId = null, string? ConditionEventId = null);
+    string? HistoricalRollReceiptId = null, string? ConditionEventId = null,
+    NativeGrapplePositionEvidence? Position = null);
+
+// Actual position owner and one jointly verified checkpoint. Throw moves
+// only the held creature; held movement observes both endpoints together.
+internal sealed record NativeGrapplePositionEvidence(string PositionOwnerId, long ExpectedPositionRevision,
+    string TargetPathEvidenceId, decimal ActualDistance, string? ActorPathEvidenceId,
+    IReadOnlyList<NativeDisplacementHoldReach> HoldReach, string? ReachConditionEventId = null);
+internal sealed record NativeGrapplePositionReceiving(NativeGrapplePositionChange Movement,
+    string TargetPathEvidenceId, string? ActorPathEvidenceId,
+    NativeCombatMovementCause TargetCause = NativeCombatMovementCause.ForcedDisplacement,
+    NativeCombatMovementCause? ActorCause = null);
 internal sealed record NativeGrappleExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeGrapplePlan? Grapple = null,
     NativeConditionOccurrencePlan? Conditions = null, NativeCombatEventState? Events = null,
-    string? Reason = null);
+    string? Reason = null, NativeGrapplePositionReceiving? Position = null,
+    IReadOnlyList<string>? BreakReceiptIds = null,
+    NativeConditionOccurrencePlan? PrimaryConditions = null);
 
 internal interface INativeGrappleExecutionAuthority : INativeGrappleAuthority,
     INativeConditionOccurrenceAuthority, INativeCombatEventAuthority, INativeCombatTargetMappingAuthority
@@ -31,6 +44,20 @@ internal interface INativeGrappleExecutionAuthority : INativeGrappleAuthority,
         NativeConditionOccurrenceSnapshot conditions, NativeCombatEventState events,
         IReadOnlyList<NativeCombatActivityState> activities, long mappingRevision,
         NativeGrappleExecutionRequest request, NativeGrappleExecutionPlan candidate);
+}
+
+internal interface INativeGrapplePositionExecutionAuthority : INativeGrappleExecutionAuthority
+{
+    // Verify the actual current position root revision and exact legal
+    // completed paths, movement causes, terrain/Speed and restrictions,
+    // all affected holds (including the originating hold), interruptions,
+    // departure effects and any other required movement consequences.
+    // Final owner gate must receive all of them or refuse; no inferred
+    // geometry, hazard or permission to ignore an equipment effect.
+    bool AuthorizesPosition(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeGrappleState grapples,
+        NativeConditionOccurrenceSnapshot conditions, NativeCombatEventState events,
+        NativeGrappleExecutionRequest request, NativeGrapplePlan procedure);
 }
 
 internal static class NativeGrappleExecution
@@ -78,14 +105,20 @@ internal static class NativeGrappleExecution
         if (command.ExpectedRevision != grapples.Revision || command.ExpectedActivityRevision != actor.Revision ||
             r.ExpectedConditionRevision != conditions.Revision || cp.ExpectedRevision != events.Revision)
             return Fail("stale-revision", "Current grapple, activity, condition or event changed.");
-        if (command.Operation is NativeGrappleOperation.MoveHeld or NativeGrappleOperation.Break)
-            return Fail("receiver-required", "Movement and automatic break require their exact originating position or consequence receiver.");
+        if (command.Operation == NativeGrappleOperation.Break)
+            return Fail("receiver-required", "Automatic break requires its exact originating consequence receiver.");
+        bool moveHeld = command.Operation == NativeGrappleOperation.MoveHeld;
+        if (moveHeld && (command.Movement is not { } movement ||
+                movement.HolderSizeId != ab.SizeId || movement.HeldSizeId != tb.SizeId))
+            return Fail("invalid-input", "Held movement must use the actual mapped participant sizes.");
+        if (moveHeld && r.Position is null)
+            return Fail("receiver-required", "Held movement requires exact coupled path receiving.");
         var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events, mappingRevision, authority);
         if (mapped is not null) return Fail(mapped, "Exact current combatant mapping required.");
         if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
             opening.ActivityId != command.EventId || opening.ActorId != command.ActorId ||
             opening.SourceId != command.SourceId || opening.Kind != NativeCombatEventKind.Activity ||
-            (command.Operation == NativeGrappleOperation.Release ?
+            (command.Operation == NativeGrappleOperation.Release || moveHeld ?
                 frame.Phase != NativeCombatEventPhase.Before || r.HistoricalRollReceiptId is not null :
                 frame.Phase != NativeCombatEventPhase.During || !Id(r.HistoricalRollReceiptId) ||
                 frame.ProvisionalEvidenceId != r.HistoricalRollReceiptId))
@@ -121,8 +154,10 @@ internal static class NativeGrappleExecution
         if (planned.Status != "resolved" || planned.State is not { } next || planned.ActivityState is not { } nextActor ||
             planned.Conditions is not { } changes || planned.Succeeded is null)
             return Fail(planned.Status, planned.Reason ?? "Grapple procedure rejected.");
-        if (planned.Position is not null)
+        if (planned.Position is not null && (r.Position is null || authority is not INativeGrapplePositionExecutionAuthority))
             return Fail("receiver-required", "Successful Throw or held movement requires exact path and reach settlement.");
+        if (planned.Position is null && r.Position is not null)
+            return Fail("invalid-input", "A non-moving or failed procedure cannot authorize position receiving.");
         if ((changes.Count != 0) != (r.ConditionEventId is not null))
             return Fail("invalid-input", "Receive exactly the procedure's condition changes.");
         var receipts = new List<string> { command.EventId, cp.CommandId, cp.EvidenceId! };
@@ -146,6 +181,73 @@ internal static class NativeGrappleExecution
             if (!MatchRoots(next, afterConditions.Roots.ToHashSet()))
                 return Fail("invalid-input", "Resulting directional holds and condition roots disagree.");
         }
+        NativeGrapplePositionReceiving? position = null;
+        NativeConditionOccurrencePlan? primary = null;
+        IReadOnlyList<string>? breakReceipts = null;
+        if (planned.Position is { } moved && r.Position is { } path &&
+            authority is INativeGrapplePositionExecutionAuthority positionAuthority)
+        {
+            if (!Id(path.PositionOwnerId) || path.ExpectedPositionRevision is < 0 or long.MaxValue ||
+                !Id(path.TargetPathEvidenceId) || path.TargetPathEvidenceId != cp.EvidenceId ||
+                moved.MoverId != actor.ActorId || moved.TargetId != target.ActorId ||
+                moved.MoveTogether != moveHeld || moved.Distance != path.ActualDistance ||
+                path.ActualDistance < 0 || path.HoldReach is null ||
+                (moveHeld ? !Id(path.ActorPathEvidenceId) ||
+                    path.ActorPathEvidenceId == path.TargetPathEvidenceId || moved.Distance <= 0 :
+                    path.ActorPathEvidenceId is not null) ||
+                path.ActorPathEvidenceId is { } actorPath &&
+                    (references.Contains(actorPath) || receipts.Contains(actorPath, StringComparer.Ordinal)))
+                return Fail("invalid-input", "Exact legal target and applicable coupled actor path required.");
+            // These are actual path observations, not inferred movement
+            // entitlement. Check the originating procedure before its
+            // selected hold is removed; then settle other live reach.
+            if (!positionAuthority.AuthorizesPosition(catalog, actor, target, grapples, conditions, events, r, planned))
+                return Fail("unauthorized", "Actual position revision, paths and complete movement consequences not verified.");
+            if (moveHeld && path.HoldReach.Any(x => x is not null &&
+                x.HoldId == command.HoldId && x.BreakEventId is not null))
+                return Fail("reevaluation-required", "Settle a release or reach exit before continuing held movement.");
+            if (path.ActorPathEvidenceId is { } ap) receipts.Add(ap);
+            var allClaims = receipts.ToHashSet(StringComparer.Ordinal);
+            // Seed the reach planner with both fresh and historical IDs to
+            // prevent aliasing. Its own new condition/break claims must be
+            // distinct even from the prior selected hold and contact roll.
+            allClaims.UnionWith(references);
+            allClaims.UnionWith(grapples.Holds.Select(h => h.Id));
+            var currentConditions = received?.Snapshot ?? conditions;
+            var stagedActivities = activities.Select(a => a.ActorId == actor.ActorId ? nextActor : a).ToArray();
+            var movedActors = new HashSet<string>(StringComparer.Ordinal) { target.ActorId };
+            if (moveHeld) movedActors.Add(actor.ActorId);
+            var reach = NativeForcedDisplacementSettlement.PlanReachBreaks(catalog, next, currentConditions,
+                stagedActivities, movedActors, moved.Distance > 0, command.SourceId, path.HoldReach,
+                path.ReachConditionEventId, allClaims, authority, authority);
+            if (reach.Status != "resolved" || reach.Grapples is not { } afterReach || reach.Receipts is null)
+                return Fail(reach.Status, reach.Reason ?? "Dependent hold reach settlement rejected.");
+            if (reach.Conditions is { } reachConditions)
+            {
+                if (reachConditions.Snapshot is null || reachConditions.OnApply is not { Count: 0 } ||
+                    reachConditions.ConcentrationEnds is not { Count: 0 } ||
+                    !MatchRoots(afterReach, reachConditions.Snapshot.Roots.ToHashSet()))
+                    return Fail("receiver-required", "Exact complete reach condition consequences required.");
+                primary = received;
+                received = reachConditions;
+            }
+            if (path.ReachConditionEventId is { } reachReceipt) receipts.Add(reachReceipt);
+            receipts.AddRange(reach.Receipts);
+            breakReceipts = reach.Receipts;
+            // Retain the originating procedure's changes and exact dependent
+            // removals in the final grapple candidate. The condition result
+            // is the final snapshot, with the intermediate plan available
+            // when two distinct condition receipts were required.
+            var broken = next.Holds.Where(h => !afterReach.Holds.Any(x => x.Id == h.Id));
+            var dependent = broken.SelectMany(h => h.Pinned ?
+                new[] { new NativeGrappleConditionChange(h.HeldId, "condition.pinned", h.Id, false),
+                    new NativeGrappleConditionChange(h.HeldId, "condition.grappled", h.Id, false) } :
+                new[] { new NativeGrappleConditionChange(h.HeldId, "condition.grappled", h.Id, false) });
+            planned = planned with { State = afterReach, Conditions = Array.AsReadOnly(changes.Concat(dependent).ToArray()) };
+            next = afterReach;
+            position = new(moved, path.TargetPathEvidenceId, path.ActorPathEvidenceId,
+                ActorCause: moveHeld ? NativeCombatMovementCause.OwnMovementOrAction : null);
+        }
         var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
         if (advanced.Status != "resolved" || advanced.State is not { } nextEvents)
             return Fail(advanced.Status, advanced.Reason ?? "Grapple terminal checkpoint rejected.");
@@ -157,10 +259,14 @@ internal static class NativeGrappleExecution
             new("conditions", conditions.ScopeId, conditions.Revision, received?.Snapshot?.Revision ?? conditions.Revision),
             new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
         });
+        if (r.Position is { } pos)
+            revisions.Add(new("position", pos.PositionOwnerId, pos.ExpectedPositionRevision,
+                pos.ExpectedPositionRevision + (pos.ActualDistance > 0 ? 1 : 0)));
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             events.EncounterId, actor.ActorId, target.ActorId, command.SourceId, command.EventId,
             command.EventId, cp.CommandId, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
-        var candidate = new NativeGrappleExecutionPlan("ready-for-owner-commit", envelope, planned, received, nextEvents);
+        var candidate = new NativeGrappleExecutionPlan("ready-for-owner-commit", envelope, planned, received, nextEvents,
+            Position: position, BreakReceiptIds: breakReceipts, PrimaryConditions: primary);
         return authority.CanReceiveAtomically(catalog, actor, target, grapples, conditions, events,
             activities, mappingRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "All exact grapple, activity, condition and event changes require atomic receiving.");
