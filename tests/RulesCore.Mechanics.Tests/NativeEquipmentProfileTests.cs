@@ -839,6 +839,66 @@ public sealed class NativeEquipmentProfileTests
             ctx with { Targets = [new("a", 121)] }).Status);
     }
 
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void QuickDrawCommitsExactAccessibleHoldingOnceWithoutOrdinaryInteraction(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1);
+        var authority = new TechniqueAttackAuthority();
+        const string trait = "trait.equipment.quick-draw";
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("draw", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var context = new NativeEquipmentOperationalContext("actor", "turn", Guid.NewGuid(), "draw",
+            NativeEquipmentOperationalWindow.Draw, true, [], AccessibleDrawAndOrdinaryTimingVerified: true);
+        var handling = new NativeHandlingRequest("encounter", "draw", "actor", trait, actor.Revision,
+            "sword", 3, NativeHandlingOperation.Draw, true, DestinationId: "hand");
+        var request = new NativeEquipmentQuickDrawRequest(source, context, handling,
+            new("complete", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "draw",
+                EvidenceId: "drawn", Outcome: NativeCombatEventOutcome.Completed),
+            new("encounter", "draw", "actor", holds.Revision, ["sword"], ["hand"]));
+        NativeEquipmentQuickDrawPlan Plan(NativeEquipmentQuickDrawRequest r) =>
+            engine.PlanQuickDraw(actor, events, trained, item, holds, r, authority);
+        Assert.Equal("invalid-input", Plan(request with { Handling = handling with { Accessible = false } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Handling = handling with { Operation = NativeHandlingOperation.Stow } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { Handling = handling with { ExpectedActivityRevision = 0 } }).Status);
+        Assert.Equal("unauthorized", engine.PlanQuickDraw(actor, events, trained, item, holds, request,
+            new TechniqueAttackAuthority(false)).Status);
+        Assert.Equal("unavailable", engine.PlanQuickDraw(actor, events, trained, item,
+            holds with { Holds = [new("hold", "actor", "other", "hand")] }, request, authority).Status);
+        var result = Plan(request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("sword", result.Handoff!.ItemOccurrenceId);
+        Assert.Equal(3, result.Handoff.ExpectedItemRevision);
+        Assert.Equal("hand", result.Handoff.DestinationId);
+        Assert.True(result.Activity!.PrimaryActionAvailable);
+        Assert.True(result.Activity.ObjectInteractionAvailable);
+        Assert.True(result.Activity.Budget.ReactionAvailable);
+        Assert.True(result.Activity.Budget.BonusActionAvailable);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.True(result.Use!.OncePerRefresh);
+        Assert.Equal("mastery-operation-replayed", Plan(request with { Context = context with {
+            CommittedUses = [result.Use] } }).Status);
+        actor = result.Activity;
+        events = new NativeCombatEventState("encounter", result.Events.Revision + 1, [new(
+            new("second", "actor", trait, NativeCombatEventKind.Activity, "second-open"), NativeCombatEventPhase.Before)]);
+        Assert.Equal("mastery-refresh-use-exhausted", Plan(request with {
+            Context = context with { EventId = "second", OperationId = Guid.NewGuid(), CommittedUses = [result.Use] },
+            Handling = handling with { EventId = "second", ExpectedActivityRevision = actor.Revision },
+            Resolution = request.Resolution with { ActivityId = "second", ExpectedRevision = events.Revision },
+            Occupation = request.Occupation with { EventId = "second" }
+        }).Status);
+    }
+
     [Fact]
     public void OperationalMasteryRespectsTimingAndExistingStateOwners()
     {
@@ -1252,7 +1312,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1267,6 +1327,10 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeGrappleState g, NativeBraceState b,
             NativePassiveEquipmentDefenseRequest r) => allow;
+        public bool Authorizes(NativeCombatActivityState a, NativeHandlingRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeEquipmentQuickDrawRequest r) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
         public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
