@@ -8,7 +8,7 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeProjectileReleaseRequest(string TargetId,
     NativeStandardEquipmentAttackRequest Source, NativeEquipmentAmmunitionContext Ammunition,
     NativeCombatActivityCommand Commitment, NativeCombatEventCommand Checkpoint,
-    NativeGrappleEquipmentUse Occupation);
+    NativeGrappleEquipmentUse Occupation, bool UseSpeedLoader = false, bool UseSteadyLoader = false);
 internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string ActorId,
     string AttackEventId, string SourceId, string TargetId, string ReleaseEvidenceId,
     string ReleaseCommandId, string ProfileId, string Defense, string DamageType,
@@ -103,7 +103,8 @@ public sealed partial class NativeEquipmentQualifications
         if (profile.DistanceBand != "normal")
             return Fail("adjudication-required", "Long-range roll modifier receiving is not integrated here.");
         var ammunition = StageAmmunition(projection, item, r.Source, context,
-            NativeEquipmentAmmunitionOperation.Fire);
+            r.UseSpeedLoader ? NativeEquipmentAmmunitionOperation.SpeedLoadAndFire :
+                NativeEquipmentAmmunitionOperation.Fire, useSteadyLoader: r.UseSteadyLoader);
         if (ammunition.Status != "staged" || ammunition.Before is null || ammunition.After is null ||
             ammunition.ProjectilesExpended <= 0 || !ammunition.RequiresAttackCommitment ||
             ammunition.AttackEventId != pay.EventId || ammunition.ProfileId != profileId)
