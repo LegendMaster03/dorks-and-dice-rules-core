@@ -2129,4 +2129,116 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(new NativeGrappleConditionChange("target", "condition.grappled", "child", false),
             Assert.Single(ended.Conditions!));
     }
+
+    private sealed class SkewerAuthority(bool allowCondition = true) : INativeEquipmentSkewerAuthority
+    {
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => allowCondition;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, NativeEquipmentSkewerRequest r) => true;
+    }
+
+    [Fact]
+    public void SkewerReceivesCommittedPiercingChildAndEstablishesExactWeaponHoldWithoutSecondAttack()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("weapon", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1, DamageType: "piercing", NaturalReachFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        const string trait = "trait.equipment.skewer";
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: [new("extra", 2)]), pay).State!;
+        var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5)], []);
+        var e = new NativeCombatEventState("encounter", 1, [new(
+            new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var paid = engine.PlanTechniqueCommitment(actor, e, trained, item, source,
+            new(trait, ctx, actor.Revision, new("commit", 1, "encounter", NativeCombatEventOperation.Provisional,
+                "declaration", EvidenceId: "paid"), ["child"], AttackSequenceId: "sequence"), pay);
+        Assert.Equal("resolved", paid.Status);
+        actor = paid.Activity!;
+        e = NativeCombatEventResolution.Plan(paid.Events!, new("open", paid.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "child", new("child", "actor", trait,
+                NativeCombatEventKind.Activity, "contact", ParentId: "declaration",
+                Timing: NativeCombatEventPhase.During)), pay).State!;
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "child", "actor", "target", trait,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", trait, "target", health.OwnerId,
+            health.Revision, f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 7,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
+        var child = paid.Children![0];
+        var actualSource = paid.Technique!.Source! with { DistanceFeet = 5 };
+        var settled = engine.PlanTechniqueAttack(actor, e, trained, item, health, magic,
+            new(paid, child, [], [paid.Technique.Use!], actor.Revision, actualSource, attack,
+                new("settle-child", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "child",
+                    EvidenceId: "hit", Outcome: NativeCombatEventOutcome.Completed),
+                new(damage, magic.ScopeId, magic.Revision, [])), new TechniqueAttackAuthority());
+        Assert.Equal("resolved", settled.Status);
+        actor = settled.Activity!;
+        Assert.Equal(13, settled.Damage!.Health!.CurrentHitPoints);
+        e = NativeCombatEventResolution.Plan(settled.Events!, new("open-outcome", settled.Events!.Revision,
+            "encounter", NativeCombatEventOperation.Open, "outcome", new("outcome", "actor", trait,
+                NativeCombatEventKind.TriggeredEffect, "outcome-evidence", NativeCombatTriggerKind.Event,
+                "child", NativeCombatEventPhase.After, "damage")), pay).State!;
+        var g = new NativeGrappleState("encounter", 0, []);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []);
+        var context = new NativeEquipmentTechniqueOutcomeContext("actor", "turn", Guid.NewGuid(), "outcome",
+            "child", "target", 0, true, true, true, false, [paid.Technique.Use!]);
+        var contest = new NativePhysicalContestRequest("encounter", "contest", trait, NativePhysicalContestKind.Grapple,
+            new("actor", "size.medium", 18, 0, 0, 0, BaseAttackBonus: 0),
+            new("target", "size.medium", 8, 0, 0, 0, BaseAttackBonus: 0));
+        var binding = new NativeGrappleWeaponBinding(item.HoldingId, item.Revision, child.Step.ProfileId, trait, ["hand"]);
+        var request = new NativeEquipmentSkewerRequest(paid, child, settled, damage, context, actualSource,
+            actor.Revision, 0, 0, new("complete-outcome", e.Revision, "encounter",
+                NativeCombatEventOperation.Resolve, "outcome", EvidenceId: "hold", Outcome: NativeCombatEventOutcome.Completed),
+            contest, binding, ConditionEventId: "condition");
+        var authority = new SkewerAuthority();
+        NativeEquipmentSkewerPlan Plan(NativeEquipmentSkewerRequest r, NativeGrappleState holds) =>
+            engine.PlanSkewer(actor, e, trained, item, holds, s, r, authority);
+        var result = Plan(request, g);
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Contest!.Succeeded);
+        Assert.Equal(paid.Technique.Use!.OperationId, result.Use!.ParentActivationOperationId);
+        var hold = Assert.Single(result.Grapples!.Holds);
+        Assert.Equal(binding, hold.Weapon);
+        Assert.Equal("outcome", hold.Id);
+        Assert.Contains(new NativeConditionOccurrence("target", "condition.grappled", "outcome"),
+            result.Conditions!.Snapshot!.Roots);
+        Assert.Equal(1, actor.AttackSequences[0].Remaining);
+        Assert.Equal(13, settled.Damage.Health.CurrentHitPoints);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        var lost = Plan(request with { Contest = contest with
+            { Initiator = contest.Initiator with { NaturalFace = 8 } }, ConditionEventId = null }, g);
+        Assert.Equal("resolved", lost.Status);
+        Assert.False(lost.Contest!.Succeeded);
+        Assert.NotNull(lost.Use);
+        Assert.Empty(lost.Grapples!.Holds);
+        Assert.Null(lost.Conditions);
+        Assert.Equal("mastery-operation-replayed", Plan(request with { Context = context with
+            { CommittedUses = [paid.Technique.Use!, result.Use!] } }, g).Status);
+        Assert.Equal("invalid-input", Plan(request with { Context = context with { DamagingHit = false } }, g).Status);
+        Assert.Equal("invalid-input", Plan(request with { Source = actualSource with { DamageType = "slashing" } }, g).Status);
+        Assert.Equal("invalid-input", Plan(request with { OriginatingDamage = damage with { TargetId = "other" } }, g).Status);
+        Assert.Equal("unavailable", Plan(request, g with { Holds = [new("existing", "actor", "other", "hand")] }).Status);
+        var denied = engine.PlanSkewer(actor, e, trained, item, g, s, request, new SkewerAuthority(false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Grapples);
+        Assert.Null(denied.Use);
+        Assert.Null(denied.Events);
+    }
 }
