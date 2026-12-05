@@ -1,3 +1,4 @@
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 
@@ -6,13 +7,28 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeCombatTurnBoundaryResolutionTests
 {
     private sealed class Authority(bool allowBoundary = true, bool allowEffects = true,
-        bool allowActivity = true) : INativeCombatTurnBoundaryAuthority
+        bool allowActivity = true, bool allowMagic = true, bool receive = true) : INativeCombatBoundaryExecutionAuthority
     {
         public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand c) => allowBoundary;
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allowActivity;
         public bool Authorizes(NativeReadyState r, NativeCombatActivityState a, NativeReadyCommand c) => true;
         public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand c) => true;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allowEffects;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => allowMagic;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r) => allowBoundary;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r, NativeCombatBoundaryExecutionPlan p) => receive;
+    }
+    private static NativeCatalogSnapshot Catalog()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var root = Path.Combine(dir.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "conditions.json")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        throw new InvalidOperationException("Native catalog not found.");
     }
     private static NativeCombatActivityState Advance(NativeCombatActivityState a, string id,
         NativeCombatActivityKind kind, NativeCombatPayment payment = NativeCombatPayment.None, string? turn = null)
@@ -87,6 +103,49 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         Reject(a, r, d, c with { DelayOperation = null }, "invalid-timing");
         Reject(a, r, d, c with { Effects = [due with { Facts = [] }] }, "evidence-required");
         var result = Apply(a, r, d, c);
+        // Compose the actual pending magical occurrence and due effects
+        // with the original (not destination) logical boundary.
+        var catalog = Catalog();
+        var pending = new NativeMagicEffectOccurrence("held-spell", "spell.effect", "spell", "source-occurrence",
+            "cast", "actor", [], 1, 1, NativeMagicEffectPhase.Pending, 0, null,
+            [new("concentration", NativeMagicMaintenanceKind.Concentration, "actor", "maintain")],
+            null, null, [], new("trigger", "actor", "payload"), "actor");
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1,
+            [pending], [], []);
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var current = new NativeCombatBoundaryExecutionState(a, r, d, events, magic);
+        var request = new NativeCombatBoundaryExecutionRequest(catalog.RulesetId, catalog.Fingerprint, declaration.Mode,
+            "schedule", 3, events.Revision, "effects", 4, magic.Revision, c,
+            new("held-expiry", magic.Revision, NativeMagicLifecycleEventKind.Expire, magic.Tick, "actor",
+                "ready-deadline", TargetId: pending.Id, EvidenceId: c.EventId));
+        NativeCombatBoundaryExecutionPlan Plan(NativeCombatBoundaryExecutionRequest req, Authority? verifier = null,
+            NativeCombatBoundaryExecutionState? state = null) =>
+            NativeCombatBoundaryExecution.Plan(catalog, state ?? current, 3, 4, req, verifier ?? new());
+        var composed = Plan(request);
+        Assert.Equal("ready-for-owner-commit", composed.Status);
+        Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(composed.Magic!.Occurrences).Phase);
+        Assert.Equal("held-expiry", Assert.Single(composed.Magic.Receipts).EventId);
+        Assert.Equal(result.Activity, composed.Boundary!.Activity);
+        Assert.Null(composed.Boundary.Ready!.Preparation);
+        Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "effects", 4, 5),
+            composed.Envelope!.Revisions.Single(x => x.Domain == "timed-effects"));
+        Assert.Equal(new NativeCombatExecutionRevision("schedule", "schedule", 3, 3),
+            composed.Envelope.Revisions.Single(x => x.Domain == "schedule"));
+        Assert.Contains("original-start:effects", composed.Envelope.NewReceiptIds);
+        Assert.Contains("original-start:ready", composed.Envelope.NewReceiptIds);
+        Assert.Contains("held-expiry", composed.Envelope.NewReceiptIds);
+        Assert.Equal("receiver-required", Plan(request with { EndHeldPayload = null }).Status);
+        Assert.Equal("invalid-input", Plan(request with { EndHeldPayload = request.EndHeldPayload! with {
+            TargetId = "other" } }).Status);
+        Assert.Equal("unauthorized", Plan(request, new Authority(allowMagic: false)).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedScheduleRevision = 2 }).Status);
+        var rejected = Plan(request, new Authority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", rejected.Status);
+        Assert.Null(rejected.Envelope);
+        Assert.Null(rejected.Boundary);
+        Assert.Null(rejected.Magic);
+        Assert.Equal(NativeMagicEffectPhase.Pending, pending.Phase);
+        Assert.NotNull(r.Preparation);
         Assert.Equal(a, result.Activity);
         Assert.False(result.Activity!.Budget.ReactionAvailable);
         Assert.Null(result.Ready!.Preparation);
