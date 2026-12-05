@@ -1089,7 +1089,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, result.Children!.Count);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1131,6 +1131,9 @@ public sealed class NativeEquipmentProfileTests
             NativeEquipmentReloadRequest r, NativeEquipmentAmmunitionCandidate ammunition) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeProjectileContinuationRequest r) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeThrownReleaseRequest r) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeMeleeCommitmentRequest r) => allow;
@@ -2453,6 +2456,89 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.BreakReceiptId);
         Assert.Equal(3, g.Holds.Count);
         Assert.Equal(3, s.Roots.Count);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void OrdinaryThrownReleaseReceivesHitOrMissWithoutSecondExpenditure(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("harpoon", 3,
+            new NativeCraftingReference("item.harpoon", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 5m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.harpoon", 0, 10, 1,
+            ProfileId: "thrown", DistanceFeet: 20);
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), authority).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("throw", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var release = new NativeThrownReleaseRequest("target", source,
+            new("throw", actor.Revision, "encounter", "actor", "turn", "weapon",
+                NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+            new("release", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "throw", EvidenceId: "released"),
+            new("encounter", "throw", "actor", holds.Revision, ["harpoon"], ["left"]),
+            new(Guid.NewGuid(), "harpoon", item.Revision, "physical-harpoon"));
+        NativeProjectileReleasePlan Begin(NativeThrownReleaseRequest r) =>
+            engine.PlanThrownRelease(actor, events, training, item, holds, r, authority);
+        Assert.Equal("stale-revision", Begin(release with { Weapon = release.Weapon with { ExpectedHoldingRevision = 2 } }).Status);
+        Assert.Equal("out-of-range", Begin(release with { Source = source with { DistanceFeet = 61 } }).Status);
+        Assert.Equal("adjudication-required", Begin(release with { Source = source with { DistanceFeet = 21 } }).Status);
+        var denied = engine.PlanThrownRelease(actor, events, training, item, holds, release, new TechniqueAttackAuthority(false));
+        Assert.Null(denied.Receipt);
+        Assert.Null(denied.Activity);
+        var launched = Begin(release);
+        Assert.Equal("resolved", launched.Status);
+        Assert.Equal(1, actor.AttackSequences[0].Remaining);
+        Assert.Equal(0, launched.Activity!.AttackSequences[0].Remaining);
+        Assert.Equal(release.Weapon, launched.Receipt!.ThrownWeapon);
+        Assert.Null(launched.Receipt.Ammunition);
+        Assert.Null(launched.Receipt.SharedDelivery);
+        actor = launched.Activity;
+        events = launched.Events!;
+        Assert.Equal("invalid-timing", Begin(release with {
+            Commitment = release.Commitment with { ExpectedRevision = actor.Revision },
+            Checkpoint = release.Checkpoint with { ExpectedRevision = events.Revision } }).Status);
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "throw", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                0, 0, NativeCombatWeaponQualification.Proficient), 2, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var request = new NativeProjectileHitRequest(launched.Receipt, actor.Revision, attack,
+            new("complete", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "throw",
+                EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed));
+        NativeProjectileHitPlan Settle(NativeProjectileHitRequest r) =>
+            engine.PlanProjectileHit(actor, events, health, magic, r, authority);
+        Assert.Equal("invalid-input", Settle(request with { Release = request.Release with { ThrownWeapon = null } }).Status);
+        Assert.Equal("invalid-input", Settle(request with { Release = request.Release with {
+            SharedDelivery = new("prior", Guid.NewGuid(), Guid.NewGuid()) } }).Status);
+        var miss = Settle(request);
+        Assert.Equal("resolved", miss.Status);
+        Assert.False(miss.Attack!.Attack!.Hit);
+        Assert.Null(miss.Damage);
+        Assert.Equal(release.Weapon.OperationId, miss.ConsumedReleaseOperationId);
+        var hit = attack with { FirstDie = 15 };
+        var damage = new NativeCombatHealthSettlementRequest(
+            new("encounter", "damage", "weapon", "target", health.OwnerId, health.Revision,
+                f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 6,
+                Attack: hit, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit),
+            magic.ScopeId, magic.Revision, []);
+        var result = Settle(request with { Attack = hit, Damage = damage });
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(14, result.Damage!.Health!.CurrentHitPoints);
+        Assert.Equal(release.Weapon.OperationId, result.ConsumedReleaseOperationId);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        events = result.Events!;
+        Assert.Equal("invalid-timing", Settle(request with { Resolution = request.Resolution with {
+            ExpectedRevision = events.Revision } }).Status);
     }
 
     [Theory]
