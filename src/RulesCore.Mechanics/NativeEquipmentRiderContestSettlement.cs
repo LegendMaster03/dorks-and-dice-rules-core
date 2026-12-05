@@ -31,8 +31,127 @@ internal sealed record NativeEquipmentRiderContestPlan(string Status,
     NativeConditionOccurrencePlan? Conditions = null, NativeForcedDisplacementPosition? Position = null,
     IReadOnlyList<string>? BreakReceiptIds = null, string? Reason = null);
 
+// The completed timed opposed checks are historical inputs, not a second
+// check or another effect-consumption request. Current geometry and the
+// source-specific consequence are received through the existing rider.
+internal sealed record NativeEquipmentRiderContestExecutionRequest(NativeEquipmentRiderContestRequest Rider,
+    NativeCombatTargetContext Target, long ExpectedTargetRevision, string HistoricalRollReceiptId,
+    string? PositionOwnerId = null, long? ExpectedPositionRevision = null);
+internal sealed record NativeEquipmentRiderContestExecutionPlan(string Status,
+    NativeCombatExecutionEnvelope? Envelope = null, NativeEquipmentRiderContestPlan? Rider = null,
+    string? Reason = null);
+internal interface INativeEquipmentRiderContestExecutionAuthority : INativeEquipmentRiderContestAuthority,
+    INativeCombatTargetMappingAuthority
+{
+    // Load actual committed timed contest evidence; verify its current
+    // entitlement, historical effect use, complete provenance and non-replay.
+    NativeCombatTimedContestPlan? Load(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events,
+        NativeEquipmentRiderContestExecutionRequest request);
+    // Verify all current roots and actual paid hit, mastery eligibility,
+    // historical checks and complete position/condition/hold consequences.
+    // Authorize all new receipt claims and candidates together; write nothing.
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
+        IReadOnlyList<NativeCombatActivityState> activities, long mappingRevision, long? positionRevision,
+        NativeEquipmentRiderContestExecutionRequest request, NativeEquipmentRiderContestExecutionPlan candidate);
+}
+
 public sealed partial class NativeEquipmentQualifications
 {
+    internal NativeEquipmentRiderContestExecutionPlan PlanRiderContestExecution(
+        NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
+        NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
+        NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
+        IReadOnlyList<NativeCombatActivityState> activities, long mappingRevision, long? positionRevision,
+        NativeEquipmentRiderContestExecutionRequest request, INativeEquipmentRiderContestExecutionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeEquipmentRiderContestExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (r.Rider is not { Context: { } context, Contest: { Initiator: { } a, Opponent: { } b } contest,
+                OriginatingDamage: { Attack: { } attack } damage, Resolution: { } cp } rider ||
+            r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
+                Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
+            binding.TargetId != target.ActorId || context.TargetId != target.ActorId || actor.ActorId == target.ActorId ||
+            a.ActorId != actor.ActorId || b.ActorId != target.ActorId ||
+            a.SizeId != actorBinding.SizeId || b.SizeId != targetBinding.SizeId ||
+            !ValidId(r.HistoricalRollReceiptId) || !ValidId(cp.EvidenceId) ||
+            activities.Count > 10000 || activities.Any(x => x is null || !NativeCombatActivityResolution.Valid(x) ||
+                x.EncounterId != events.EncounterId || x.Budget.PolicyId != actor.Budget.PolicyId) ||
+            activities.Select(x => x.ActorId).Distinct(StringComparer.Ordinal).Count() != activities.Count ||
+            activities.Count(x => x == actor) != 1 || activities.Count(x => x == target) != 1)
+            return Fail("invalid-input", "Exact current mapped participants, contest and receiving activities required.");
+        if (rider.Displacement is not null
+            ? !ValidId(r.PositionOwnerId) || r.ExpectedPositionRevision is null or < 0 or long.MaxValue
+            : r.PositionOwnerId is not null || r.ExpectedPositionRevision is not null || positionRevision is not null)
+            return Fail("invalid-input", "Receive exactly the applicable displacement owner revision.");
+        if (r.ExpectedTargetRevision != target.Revision || cp.ExpectedRevision != events.Revision ||
+            rider.ExpectedActivityRevision != actor.Revision || rider.ExpectedGrappleRevision != grapples.Revision ||
+            rider.ExpectedConditionRevision != conditions.Revision || r.ExpectedPositionRevision != positionRevision)
+            return Fail("stale-revision", "Current participant, event or consequence owner changed.");
+        var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events, mappingRevision, authority);
+        if (mapped is not null) return Fail(mapped, "Exact current creature mapping required.");
+        if (events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != context.EventId ||
+            frame.Opening.ActorId != actor.ActorId || frame.Opening.SourceId != rider.TraitId ||
+            frame.Opening.Kind != NativeCombatEventKind.TriggeredEffect || frame.Phase != NativeCombatEventPhase.During ||
+            frame.ProvisionalEvidenceId != r.HistoricalRollReceiptId)
+            return Fail("invalid-timing", "Actual current provisional rider contest required.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate interrupted rider first.");
+        var history = authority.Load(catalog, actor, target, events, r);
+        if (history is null) return Fail("unauthorized", "Actual committed timed contest unavailable.");
+        var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
+            context.EventId, rider.TraitId, actorBinding.SizeId, targetBinding.SizeId, r.HistoricalRollReceiptId,
+            null, contest, null, false, new(Contest: history));
+        if (verified.Status != "resolved" || verified.Receipts is not { } historical)
+            return Fail(verified.Status, verified.Reason ?? "Historical rider contest rejected.");
+        var planned = PlanRiderContest(actor, events, projection, item, grapples, conditions, activities, rider, authority);
+        if (planned.Status != "resolved" || planned.Use is not { } use || planned.Events is not { } next ||
+            planned.Grapples is not { } nextGrapples || planned.Contest?.Succeeded is null)
+            return Fail(planned.Status == "resolved" ? "invalid-input" : planned.Status,
+                planned.Reason ?? "Rider consequence rejected.");
+        historical.UnionWith(new[] { attack.EventId, damage.EventId, context.EventId, item.HoldingId });
+        foreach (var current in events.Stack)
+        {
+            historical.Add(current.Opening.ActivityId);
+            historical.Add(current.Opening.EvidenceId);
+            foreach (var id in new[] { current.Opening.TriggerEvidenceId, current.Opening.ResourceAuthorizationId,
+                current.ProvisionalEvidenceId, current.ResolutionEvidenceId, current.ReevaluationEvidenceId })
+                if (id is not null) historical.Add(id);
+        }
+        historical.UnionWith(grapples.Holds.Select(x => x.Id));
+        historical.UnionWith(conditions.Roots.Select(x => x.SourceOccurrenceId));
+        var fresh = new List<string> { use.OperationId.ToString("D"), cp.CommandId, cp.EvidenceId! };
+        foreach (var id in new[] { rider.ConditionEventId, rider.Displacement?.ConditionEventId })
+            if (id is not null) fresh.Add(id);
+        fresh.AddRange(planned.BreakReceiptIds ?? []);
+        if (fresh.Any(x => !ValidId(x) || historical.Contains(x)) ||
+            fresh.Distinct(StringComparer.Ordinal).Count() != fresh.Count)
+            return Fail("duplicate-event", "New rider receipts must be distinct from the historical hit and checks.");
+        var revisions = activities.Select(x => new NativeCombatExecutionRevision("activity", x.ActorId, x.Revision, x.Revision)).ToList();
+        revisions.AddRange(new NativeCombatExecutionRevision[] {
+            new("events", events.EncounterId, events.Revision, next.Revision),
+            new("equipment-holding", item.HoldingId, item.Revision, item.Revision),
+            new("grapples", grapples.EncounterId, grapples.Revision, nextGrapples.Revision),
+            new("conditions", conditions.ScopeId, conditions.Revision, planned.Conditions?.Snapshot?.Revision ?? conditions.Revision),
+            new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
+        });
+        if (planned.Position is { } position && r.PositionOwnerId is { } owner && positionRevision is long revision)
+            revisions.Add(new("position", owner, revision, revision + (position.Distance > 0 ? 1 : 0)));
+        else if (rider.Displacement is not null)
+            return Fail("invalid-input", "Successful displacement requires the exact position receiving candidate.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            events.EncounterId, actor.ActorId, target.ActorId, rider.TraitId, context.EventId,
+            use.OperationId.ToString("D"), cp.CommandId, Array.AsReadOnly(fresh.ToArray()), Array.AsReadOnly(revisions.ToArray()));
+        var candidate = new NativeEquipmentRiderContestExecutionPlan("ready-for-owner-commit", envelope, planned);
+        return authority.CanReceiveAtomically(catalog, actor, target, events, projection, item, grapples,
+            conditions, activities, mappingRevision, positionRevision, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Rider use, condition, displacement and event require atomic receiving.");
+    }
+
     internal NativeEquipmentRiderContestPlan PlanRiderContest(
         NativeCombatActivityState actor, NativeCombatEventState events,
         NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,

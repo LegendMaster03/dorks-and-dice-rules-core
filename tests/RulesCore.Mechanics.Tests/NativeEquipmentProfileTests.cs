@@ -2898,8 +2898,19 @@ public sealed class NativeEquipmentProfileTests
                 new TechniqueContestAuthority()).Status);
     }
 
-    private sealed class RiderContestAuthority(bool allowCondition = true) : INativeEquipmentRiderContestAuthority, INativeEquipmentRedirectStrikeAuthority
+    private sealed class RiderContestAuthority(bool allowCondition = true) : INativeEquipmentRiderContestExecutionAuthority, INativeEquipmentRedirectStrikeAuthority
     {
+        public NativeCombatTimedContestPlan? History { get; set; }
+        public bool Receive { get; set; } = true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => true;
+        public NativeCombatTimedContestPlan? Load(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeEquipmentRiderContestExecutionRequest r) => History;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeEquipmentQualificationProjection p,
+            NativeVerifiedEquipmentItem i, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            IReadOnlyList<NativeCombatActivityState> activities, long mapping, long? position,
+            NativeEquipmentRiderContestExecutionRequest r, NativeEquipmentRiderContestExecutionPlan candidate) => Receive;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => false;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => true;
@@ -3021,10 +3032,13 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData("push")]
-    [InlineData("pull")]
-    [InlineData("topple")]
-    public void FoundationalRiderReceivesExactCompletedDamageAndCommitsUseOnContestFailure(string name)
+    [InlineData("push", NativeActionBudgetExperiment.Independent)]
+    [InlineData("push", NativeActionBudgetExperiment.SharedEndTurn)]
+    [InlineData("pull", NativeActionBudgetExperiment.Independent)]
+    [InlineData("pull", NativeActionBudgetExperiment.SharedEndTurn)]
+    [InlineData("topple", NativeActionBudgetExperiment.Independent)]
+    [InlineData("topple", NativeActionBudgetExperiment.SharedEndTurn)]
+    public void FoundationalRiderReceivesExactCompletedDamageAndCommitsUseOnContestFailure(string name, string policy)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -3038,7 +3052,7 @@ public sealed class NativeEquipmentProfileTests
             flexible ? "equipment.weapon.flexible-test" : "equipment.weapon.sword", 0, 10, 1,
             NaturalReachFeet: 5, DistanceFeet: 5);
         var pay = new TechniqueCommitmentAuthority();
-        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
             "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
@@ -3115,6 +3129,71 @@ public sealed class NativeEquipmentProfileTests
         }
         else Assert.Equal("invalid-input", engine.PlanRiderContest(actor, e, trained, item, g, s, [],
             request with { Displacement = d with { RequestedDistance = 10 } }, authority).Status);
+
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                h.OwnerId, settled.Health!.Revision));
+        var aScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "a-effects", 3, []);
+        var bScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "b-effects", 4, []);
+        NativeCombatTimedContestPlan Roll(NativePhysicalContestRequest c) =>
+            NativeCombatTimedContest.Plan(f.Catalog, actor, target, e, 3, 4,
+                new(c, aScope, bScope, new("actor", "strength", c.Initiator.NaturalFace, null, []),
+                    new("target", "strength", c.Opponent.NaturalFace, null, []), actor.Revision, target.Revision, "roll",
+                    new("roll-checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                        "rider", EvidenceId: "roll")), new TimedContestAuthority());
+        void Finish(NativeEquipmentRiderContestRequest rider, bool expected)
+        {
+            var history = Roll(rider.Contest);
+            Assert.Equal("ready-for-owner-commit", history.Status);
+            authority.History = history;
+            var current = history.Events!;
+            var terminal = rider.Resolution with { ExpectedRevision = current.Revision };
+            var displaced = rider.Displacement is not null;
+            var adapted = rider with { Resolution = terminal,
+                Displacement = rider.Displacement is { } movement ? movement with { Resolution = terminal } : null };
+            var execution = new NativeEquipmentRiderContestExecutionRequest(adapted, mapping, target.Revision,
+                "roll", displaced ? "positions" : null, displaced ? 5L : null);
+            NativeEquipmentRiderContestExecutionPlan Execute(NativeEquipmentRiderContestExecutionRequest r, long? position = null) =>
+                engine.PlanRiderContestExecution(actor, target, current, trained, item, g, s,
+                    [actor, target], 4, position ?? (displaced ? 5L : null), r, authority);
+            var accepted = Execute(execution);
+            Assert.Equal("ready-for-owner-commit", accepted.Status);
+            Assert.Equal(expected, accepted.Rider!.Contest!.Succeeded);
+            Assert.DoesNotContain("contest", accepted.Envelope!.NewReceiptIds);
+            Assert.DoesNotContain("roll", accepted.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("roll-checkpoint", accepted.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("attack", accepted.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("damage", accepted.Envelope.NewReceiptIds);
+            Assert.Contains(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+                accepted.Envelope.Revisions);
+            if (displaced)
+            {
+                Assert.Equal(3m, accepted.Rider.Position!.Distance);
+                Assert.Contains(new NativeCombatExecutionRevision("position", "positions", 5, 6), accepted.Envelope.Revisions);
+                Assert.Equal("stale-revision", Execute(execution, 6).Status);
+            }
+            else Assert.DoesNotContain(accepted.Envelope.Revisions, x => x.Domain == "position");
+            Assert.Equal("invalid-timing", Execute(execution with { HistoricalRollReceiptId = "other-roll" }).Status);
+            Assert.Equal("invalid-input", Execute(execution with { Rider = adapted with {
+                Contest = adapted.Contest with { Initiator = adapted.Contest.Initiator with { NaturalFace = 19 } } } }).Status);
+            Assert.Equal("duplicate-event", Execute(execution with { Rider = adapted with {
+                Resolution = terminal with { CommandId = "roll-checkpoint" },
+                Displacement = adapted.Displacement is { } movement2 ? movement2 with {
+                    Resolution = terminal with { CommandId = "roll-checkpoint" } } : null } }).Status);
+            authority.History = null;
+            Assert.Equal("unauthorized", Execute(execution).Status);
+            authority.History = history;
+            authority.Receive = false;
+            var refused = Execute(execution);
+            Assert.Equal("owner-transaction-unavailable", refused.Status);
+            Assert.Null(refused.Rider);
+            Assert.Null(refused.Envelope);
+            authority.Receive = true;
+        }
+        Finish(request, true);
+        Finish(fail, false);
     }
 
     private sealed class TimedAuthority(bool allow = true) :
