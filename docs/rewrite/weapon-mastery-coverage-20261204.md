@@ -548,3 +548,7 @@ Four additional weapon types and item links; totals: 48 groups, 101 weapons (21 
 ## December 5 full firearm ordinary increment
 
 51 groups, 101 weapons, four shields, 119 attack profiles, 47 mastery definitions and 315 derived mastery grants. All 14 firearm resource profiles authored; modern and energy resource mass/price and authoritative settlement remain unresolved. See `firearm-ordinary-authoring-20261205.md`. No new mastery effects or changed mastery grants.
+
+## December 5 provisional additional mastery candidates
+
+Concentrated Shot and Suppressive Shot are canonical unassigned equipment mastery definitions with staged trusted candidates (`NativeEquipmentAdvancedMastery.cs`). 49 canonical mastery definitions, 315 unchanged derived unlocks. The shared owner must settle exact ordinary Action opportunities and on-hit supplemental dice, or the scoped next-attack modifier and voluntary departure receipt. These are not new executable encounter operations. See `firearm-concentrated-shot-suppression-proposal-20261205.md`. Focused regressions authored; compilation and execution unverified.

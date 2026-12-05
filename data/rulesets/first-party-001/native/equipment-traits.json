@@ -478,5 +478,21 @@
     "traitCategory": "equipment-property",
     "description": "A successful eligible thrown Touch attack applies the existing Entangled condition without damage; suitable anatomy and no more than one size category larger absent exception. The item remains committed until removed. Escape costs an Action using Strength or Escape Artist against 10 + original wielder PM. Remove the exact source occurrence. No automatic Grappled, Restrained or Pinned.",
     "status": "approved-design; execution-pending"
+  },
+  {
+    "id": "trait.equipment.concentrated-shot",
+    "name": "Concentrated Shot",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Once per own-turn refresh, commit two verified ordinary attack opportunities from the same Attack Action to resolve one eligible projectile attack. On hit, roll one extra set of selected base weapon dice as supplemental damage, not multiplied, maximized or escalated on critical hits. Apply ability modifier once. No additional attack, no alternate attack payment, and no recursion.",
+    "status": "provisional-design; equipment-candidate; shared-settlement-pending; unassigned"
+  },
+  {
+    "id": "trait.equipment.suppressive-shot",
+    "name": "Suppressive Shot",
+    "kind": "trait",
+    "traitCategory": "equipment-mastery",
+    "description": "Once per own-turn refresh, replace one verified ordinary projectile attack within normal range. On a verified hit or ordinary miss, an aware target has Disadvantage on its next attack until it voluntarily vacates its verified occupied footprint or the wielder's next turn starts. Nonstacking, no damage on miss, no new condition or Reaction.",
+    "status": "provisional-design; equipment-candidate; shared-settlement-pending; unassigned"
   }
 ]
