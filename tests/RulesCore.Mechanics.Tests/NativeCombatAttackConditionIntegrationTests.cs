@@ -173,4 +173,90 @@ public sealed class NativeCombatAttackConditionIntegrationTests
                 request with { DefenderContributions = new Dictionary<string, int>
                     { ["unverified-ac"] = 2 } }).Status);
     }
+
+    private sealed class AttackAuthority(bool allowed = true) : INativeCombatAttackAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => allowed;
+    }
+
+    private static NativeVerifiedCombatAttackRequest Verified(Fixture fixture,
+        NativeDefenseProfile profile = NativeDefenseProfile.Normal) =>
+        new("encounter", "attack-event", "attacker", "defender", "weapon",
+            fixture.Catalog.RulesetId, fixture.Catalog.Fingerprint, "melee",
+            "size.huge", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [new("class", 36)],
+                NativeCombatAttackSourceKind.Weapon, 3, 1, NativeCombatWeaponQualification.Proficient),
+            12, null, profile,
+            new Dictionary<string, int> { ["armor"] = 2, ["dexterity"] = 3, ["size"] = -4 });
+
+    [Theory]
+    [InlineData(NativeDefenseProfile.Normal, 17)]
+    [InlineData(NativeDefenseProfile.Touch, 15)]
+    [InlineData(NativeDefenseProfile.FlatFooted, 14)]
+    [InlineData(NativeDefenseProfile.TouchFlatFooted, 12)]
+    public void VerifiedAttackReplacesAbsoluteSizeAcrossAllProfiles(NativeDefenseProfile profile, int ac)
+    {
+        using var fixture = new Fixture();
+        var r = Verified(fixture, profile);
+        var result = NativeVerifiedCombatAttack.Resolve(fixture.Catalog, r, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(2, result.RelativeSizeModifier);
+        Assert.Equal(ac, result.Attack!.ArmorClass);
+        Assert.Equal(25, result.Attack.AttackTotal);
+        Assert.Equal(-4, r.DefenderContributions!["size"]);
+        Assert.Equal(9, result.Training!.BaseAttackBonus);
+        Assert.Equal(5, result.Training.ProficiencyModifier);
+        Assert.Equal(13, result.Training.AttackBonus);
+    }
+
+    [Theory]
+    [InlineData("size.small", "size.colossal", -5)]
+    [InlineData("size.fine", "size.fine", 0)]
+    [InlineData("size.colossal", "size.fine", 8)]
+    public void RelativeSizeAndConditionDefenseCompose(string attacker, string defender, int difference)
+    {
+        using var fixture = new Fixture();
+        var r = Verified(fixture) with
+        {
+            AttackerSizeId = attacker, DefenderSizeId = defender,
+            DefenderConditionIds = ["condition.prone-fixture"]
+        };
+        var result = NativeVerifiedCombatAttack.Resolve(fixture.Catalog, r, new AttackAuthority());
+        Assert.Equal(difference, result.RelativeSizeModifier);
+        Assert.Equal(11 + difference, result.Attack!.ArmorClass);
+    }
+
+    [Theory]
+    [InlineData(NativeCombatAttackSourceKind.Weapon, NativeCombatWeaponQualification.Proficient, 13)]
+    [InlineData(NativeCombatAttackSourceKind.Weapon, NativeCombatWeaponQualification.Nonproficient, 8)]
+    [InlineData(NativeCombatAttackSourceKind.Spell, NativeCombatWeaponQualification.Unknown, 13)]
+    public void ApprovedTrainingDoesNotStackBabAndProficiency(NativeCombatAttackSourceKind kind,
+        NativeCombatWeaponQualification qualification, int expected)
+    {
+        var result = NativeCombatAttackModifiers.Resolve(new(NativeProficiencyPlaytest.PolicyId,
+            [new("class-a", 20), new("class-b", 16)], kind, 3, 1, qualification));
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.AttackBonus);
+    }
+
+    [Fact]
+    public void VerifiedAttackRequiresCompleteQualificationAndExplicitPolicy()
+    {
+        using var fixture = new Fixture();
+        var r = Verified(fixture);
+        var authority = new AttackAuthority();
+        Assert.Equal("unauthorized", NativeVerifiedCombatAttack.Resolve(fixture.Catalog, r, new AttackAuthority(false)).Status);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(fixture.Catalog,
+            r with { AttackerSizeId = "unknown" }, authority).Status);
+        Assert.Equal("ruleset-version-mismatch", NativeVerifiedCombatAttack.Resolve(fixture.Catalog,
+            r with { Fingerprint = "old" }, authority).Status);
+        Assert.Equal("qualification-required", NativeVerifiedCombatAttack.Resolve(fixture.Catalog,
+            r with { Training = r.Training with { WeaponQualification = NativeCombatWeaponQualification.Unknown } }, authority).Status);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(fixture.Catalog,
+            r with { Training = r.Training with { PolicyId = "default" } }, authority).Status);
+        Assert.Equal("invalid-input", NativeCombatAttackModifiers.Resolve(
+            r.Training with { AbilityModifier = int.MaxValue }).Status);
+        Assert.Equal("invalid-input", NativeCombatAttackModifiers.Resolve(
+            r.Training with { Kind = NativeCombatAttackSourceKind.Spell }).Status);
+    }
 }

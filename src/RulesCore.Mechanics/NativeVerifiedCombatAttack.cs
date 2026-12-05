@@ -1,0 +1,135 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+/// <summary>Shared ordered native categories. Relative size is a signed
+/// difference, not a universal modifier; each procedure defines its use.</summary>
+public static class NativeCombatSize
+{
+    private static readonly string[] Categories =
+    [
+        "size.fine", "size.diminutive", "size.tiny", "size.small", "size.medium",
+        "size.large", "size.huge", "size.gargantuan", "size.colossal"
+    ];
+
+    public static int? Ordinal(string? sizeId)
+    {
+        int index = Array.IndexOf(Categories, sizeId);
+        return index < 0 ? null : index;
+    }
+
+    public static int? Difference(string? firstSizeId, string? secondSizeId) =>
+        Ordinal(firstSizeId) is int first && Ordinal(secondSizeId) is int second
+            ? first - second : null;
+}
+
+public enum NativeCombatAttackSourceKind { Weapon, Spell }
+public enum NativeCombatWeaponQualification { Unknown, Proficient, Nonproficient }
+
+/// <summary>Resolved applicable ability and other scoped modifiers. A
+/// nonproficient result requires complete verified coverage or an exact
+/// negative qualification, never a missing or partial positive projection.
+/// Natural attacks and other source-specific procedures are not inferred.</summary>
+public sealed record NativeCombatAttackTraining(
+    string PolicyId, IReadOnlyList<NativeProficiencyContribution>? Contributions,
+    NativeCombatAttackSourceKind Kind, int AbilityModifier, int OtherModifiers,
+    NativeCombatWeaponQualification WeaponQualification = NativeCombatWeaponQualification.Unknown);
+
+public sealed record NativeCombatAttackTrainingResult(string Status, int? AttackBonus = null,
+    int? BaseAttackBonus = null, int? ProficiencyModifier = null, int? TrainingContribution = null,
+    string? Reason = null);
+
+public static class NativeCombatAttackModifiers
+{
+    public static NativeCombatAttackTrainingResult Resolve(NativeCombatAttackTraining training)
+    {
+        ArgumentNullException.ThrowIfNull(training);
+        if (!Enum.IsDefined(training.Kind) || !Enum.IsDefined(training.WeaponQualification) ||
+            (training.Kind == NativeCombatAttackSourceKind.Spell &&
+             training.WeaponQualification != NativeCombatWeaponQualification.Unknown))
+            return new("invalid-input", Reason: "Invalid attack source or weapon qualification.");
+        if (training.Kind == NativeCombatAttackSourceKind.Weapon &&
+            training.WeaponQualification == NativeCombatWeaponQualification.Unknown)
+            return new("qualification-required", Reason: "Weapon qualification is unresolved.");
+
+        var progression = NativeProficiencyPlaytest.Resolve(training.PolicyId, training.Contributions);
+        if (progression.Status != "resolved" || progression.BaseAttackBonus is not int bab ||
+            progression.ProficiencyModifier is not int pm)
+            return new(progression.Status, Reason: progression.Reason);
+        int contribution = training.Kind == NativeCombatAttackSourceKind.Weapon &&
+            training.WeaponQualification == NativeCombatWeaponQualification.Nonproficient ? bab - pm : bab;
+        long total = (long)contribution + training.AbilityModifier + training.OtherModifiers;
+        if (total is < int.MinValue or > int.MaxValue)
+            return new("invalid-input", Reason: "Attack bonus exceeds supported numeric range.");
+        return new("resolved", (int)total, bab, pm, contribution);
+    }
+}
+
+/// <summary>Exact verified encounter attack context. No independent raw
+/// attack bonus. Effective size facts may include scoped size exceptions
+/// only where the source explicitly authorizes them for this interaction.</summary>
+public sealed record NativeVerifiedCombatAttackRequest(
+    string EncounterId, string EventId, string AttackerId, string DefenderId,
+    string SourceId, string RulesetId, string Fingerprint, string AttackKind,
+    string AttackerSizeId, string DefenderSizeId, NativeCombatAttackTraining Training,
+    int FirstDie, int? SecondDie, NativeDefenseProfile DefenseProfile,
+    IReadOnlyDictionary<string, int>? DefenderContributions,
+    IReadOnlyList<string>? AttackerConditionIds = null,
+    IReadOnlyList<string>? DefenderConditionIds = null,
+    NativeRollMode BaseRollMode = NativeRollMode.Normal,
+    int CriticalThreatMinimum = 20,
+    NativeEffectContext? AttackerFacts = null, NativeEffectContext? DefenderFacts = null);
+
+public interface INativeCombatAttackAuthority
+{
+    /// <summary>Independently verify exact event/current participants, source,
+    /// attack eligibility, applicable defense profile, resource commitment,
+    /// progression policy and cumulative grants, actual weapon qualification,
+    /// governing ability, scoped modifiers (without duplication), effective sizes,
+    /// defense contributions, condition facts and actual dice. Check replay
+    /// and commit associated activity/event/resource/effect transitions at the
+    /// owning host. A caller's supplied facts are not proof of authority.</summary>
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request);
+}
+
+public sealed record NativeVerifiedCombatAttackResult(string Status,
+    NativeCombatAttackResult? Attack = null, NativeCombatAttackTrainingResult? Training = null,
+    int? RelativeSizeModifier = null, string? Reason = null);
+
+public static class NativeVerifiedCombatAttack
+{
+    private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
+
+    public static NativeVerifiedCombatAttackResult Resolve(NativeCatalogSnapshot catalog,
+        NativeVerifiedCombatAttackRequest request, INativeCombatAttackAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return new("ruleset-version-mismatch", Reason: "Current native catalog required.");
+        if (!Id(r.EncounterId) || !Id(r.EventId) || !Id(r.AttackerId) ||
+            !Id(r.DefenderId) || !Id(r.SourceId) || r.Training is null ||
+            r.DefenderContributions is null ||
+            NativeCombatSize.Difference(r.AttackerSizeId, r.DefenderSizeId) is not int relative)
+            return new("invalid-input", Reason: "Exact attack identity, size and defense facts required.");
+        if (!authority.Authorizes(catalog, r))
+            return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
+
+        var training = NativeCombatAttackModifiers.Resolve(r.Training);
+        if (training.Status != "resolved" || training.AttackBonus is not int bonus)
+            return new(training.Status, Training: training, Reason: training.Reason);
+
+        // Replace rather than add. Never mutate the persistent Base AC input.
+        var contributions = new Dictionary<string, int>(r.DefenderContributions, StringComparer.Ordinal)
+        {
+            ["size"] = relative
+        };
+        var attack = NativeCombatAttackResolver.Resolve(catalog,
+            new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
+                r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
+                r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts));
+        return new(attack.Status, attack, training, relative, attack.Reason);
+    }
+}
