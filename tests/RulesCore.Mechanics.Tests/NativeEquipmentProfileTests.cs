@@ -2631,6 +2631,9 @@ public sealed class NativeEquipmentProfileTests
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> activities,
             NativeEquipmentRedirectStrikeRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, NativeEquipmentSkewerRequest r) => true;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => true;
@@ -4479,8 +4482,10 @@ public sealed class NativeEquipmentProfileTests
             NativeConditionOccurrenceSnapshot s, NativeEquipmentSkewerRequest r) => true;
     }
 
-    [Fact]
-    public void SkewerReceivesCommittedPiercingChildAndEstablishesExactWeaponHoldWithoutSecondAttack()
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void SkewerReceivesCommittedPiercingChildAndEstablishesExactWeaponHoldWithoutSecondAttack(string policy)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -4489,7 +4494,7 @@ public sealed class NativeEquipmentProfileTests
             new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
         var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1, DamageType: "piercing", NaturalReachFeet: 5);
         var pay = new TechniqueCommitmentAuthority();
-        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
         actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
             "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
         const string trait = "trait.equipment.skewer";
@@ -4578,6 +4583,49 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.Grapples);
         Assert.Null(denied.Use);
         Assert.Null(denied.Events);
+
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                health.OwnerId, settled.Damage.Health.Revision));
+        var aScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "a-effects", 3, []);
+        var bScope = new NativeCombatTimedActivityScope(f.Catalog.RulesetId, f.Catalog.Fingerprint, "b-effects", 4, []);
+        foreach (bool success in new[] { true, false })
+        {
+            var c = success ? contest : contest with { Initiator = contest.Initiator with { NaturalFace = 8 } };
+            var history = NativeCombatTimedContest.Plan(f.Catalog, actor, target, e, 3, 4,
+                new(c, aScope, bScope, new("actor", "strength", c.Initiator.NaturalFace, null, []),
+                    new("target", "strength", c.Opponent.NaturalFace, null, []), actor.Revision, target.Revision,
+                    "roll", new("roll-checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                        "outcome", EvidenceId: "roll")), new TimedContestAuthority());
+            Assert.Equal("ready-for-owner-commit", history.Status);
+            var current = history.Events!;
+            var followAuthority = new TechniqueContestAuthority { History = history };
+            var skewer = request with { Contest = c, ConditionEventId = success ? "condition" : null,
+                Resolution = request.Resolution with { ExpectedRevision = current.Revision } };
+            var execution = new NativeEquipmentFollowUpExecutionRequest(mapping, target.Revision, "roll", Skewer: skewer);
+            NativeEquipmentFollowUpExecutionPlan Execute(NativeEquipmentFollowUpExecutionRequest r) =>
+                engine.PlanFollowUpExecution(actor, target, current, trained, item, g, s, [actor, target],
+                    4, null, r, followAuthority);
+            var accepted = Execute(execution);
+            Assert.Equal("ready-for-owner-commit", accepted.Status);
+            Assert.Equal(success, accepted.Skewer!.Contest!.Succeeded);
+            Assert.Equal(success ? 1 : 0, accepted.Skewer.Grapples!.Holds.Count);
+            Assert.Contains(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+                accepted.Envelope!.Revisions);
+            Assert.DoesNotContain("roll", accepted.Envelope.NewReceiptIds);
+            Assert.DoesNotContain("damage", accepted.Envelope.NewReceiptIds);
+            Assert.Equal("invalid-input", Execute(execution with { Skewer = skewer with {
+                Contest = c with { Initiator = c.Initiator with { NaturalFace = 19 } } } }).Status);
+            Assert.Equal("duplicate-event", Execute(execution with { Skewer = skewer with {
+                Resolution = skewer.Resolution with { CommandId = "roll-checkpoint" } } }).Status);
+            followAuthority.Receive = false;
+            var refused = Execute(execution);
+            Assert.Equal("owner-transaction-unavailable", refused.Status);
+            Assert.Null(refused.Skewer);
+            Assert.Null(refused.Envelope);
+        }
     }
 
     private sealed class GrappleEquipmentAuthority(bool allow = true, bool allowCondition = true) : INativeGrappleEquipmentAuthority

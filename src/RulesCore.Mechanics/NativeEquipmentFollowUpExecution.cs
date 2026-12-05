@@ -9,12 +9,14 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeEquipmentFollowUpExecutionRequest(NativeCombatTargetContext Target,
     long ExpectedTargetRevision, string HistoricalRollReceiptId, string? PositionOwnerId = null,
     long? ExpectedPositionRevision = null, NativeBatteryStrikeRequest? Battery = null,
-    NativeShieldSlamRequest? Slam = null, NativeEquipmentRedirectStrikeRequest? Redirect = null);
+    NativeShieldSlamRequest? Slam = null, NativeEquipmentRedirectStrikeRequest? Redirect = null,
+    NativeEquipmentSkewerRequest? Skewer = null);
 internal sealed record NativeEquipmentFollowUpExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeBatteryStrikePlan? Push = null,
-    NativeEquipmentRiderContestPlan? Redirect = null, string? Reason = null);
+    NativeEquipmentRiderContestPlan? Redirect = null, NativeEquipmentSkewerPlan? Skewer = null, string? Reason = null);
 internal interface INativeEquipmentFollowUpExecutionAuthority : INativeBatteryStrikeAuthority,
-    INativeShieldSlamAuthority, INativeEquipmentRedirectStrikeAuthority, INativeCombatTargetMappingAuthority
+    INativeShieldSlamAuthority, INativeEquipmentRedirectStrikeAuthority, INativeEquipmentSkewerAuthority,
+    INativeCombatTargetMappingAuthority
 {
     // Load actual historical check and effect receipts. Verify original
     // paid declaration/hits or Block, current entitlement, all historical
@@ -44,20 +46,22 @@ public sealed partial class NativeEquipmentQualifications
         ArgumentNullException.ThrowIfNull(authority);
         static NativeEquipmentFollowUpExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
         var r = request;
-        if ((r.Battery is null ? 0 : 1) + (r.Slam is null ? 0 : 1) + (r.Redirect is null ? 0 : 1) != 1)
+        if ((r.Battery is null ? 0 : 1) + (r.Slam is null ? 0 : 1) + (r.Redirect is null ? 0 : 1) + (r.Skewer is null ? 0 : 1) != 1)
             return Fail("invalid-input", "Exactly one typed mastery follow-up required.");
         var battery = r.Battery;
         var slam = r.Slam;
         var redirect = r.Redirect;
+        var skewer = r.Skewer;
         string trait = battery is not null ? "trait.equipment.battery-strike" :
-            slam is not null ? "trait.equipment.shield-slam" : "trait.equipment.redirect-strike";
-        var contest = battery?.Contest ?? slam?.Contest ?? redirect?.Contest;
-        var cp = battery?.Resolution ?? slam?.Resolution ?? redirect?.Resolution;
+            slam is not null ? "trait.equipment.shield-slam" :
+            skewer is not null ? "trait.equipment.skewer" : "trait.equipment.redirect-strike";
+        var contest = battery?.Contest ?? slam?.Contest ?? redirect?.Contest ?? skewer?.Contest;
+        var cp = battery?.Resolution ?? slam?.Resolution ?? redirect?.Resolution ?? skewer?.Resolution;
         var movement = battery?.Displacement ?? slam?.Displacement ?? redirect?.Displacement;
-        string? eventId = battery?.Context?.EventId ?? slam?.Context?.EventId ?? redirect?.Context?.EventId;
-        var expectedActor = battery?.ExpectedActivityRevision ?? slam?.ExpectedActivityRevision ?? redirect?.ExpectedActivityRevision;
-        var expectedGrapples = battery?.ExpectedGrappleRevision ?? slam?.ExpectedGrappleRevision ?? redirect?.ExpectedGrappleRevision;
-        var expectedConditions = battery?.ExpectedConditionRevision ?? slam?.ExpectedConditionRevision ?? redirect?.ExpectedConditionRevision;
+        string? eventId = battery?.Context?.EventId ?? slam?.Context?.EventId ?? redirect?.Context?.EventId ?? skewer?.Context?.EventId;
+        var expectedActor = battery?.ExpectedActivityRevision ?? slam?.ExpectedActivityRevision ?? redirect?.ExpectedActivityRevision ?? skewer?.ExpectedActivityRevision;
+        var expectedGrapples = battery?.ExpectedGrappleRevision ?? slam?.ExpectedGrappleRevision ?? redirect?.ExpectedGrappleRevision ?? skewer?.ExpectedGrappleRevision;
+        var expectedConditions = battery?.ExpectedConditionRevision ?? slam?.ExpectedConditionRevision ?? redirect?.ExpectedConditionRevision ?? skewer?.ExpectedConditionRevision;
         if (r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
                 Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
             binding.TargetId != target.ActorId || actor.ActorId == target.ActorId ||
@@ -101,29 +105,31 @@ public sealed partial class NativeEquipmentQualifications
             : slam is not null ? PlanShieldSlam(actor, events, projection, item, grapples, conditions, activities, slam, authority) : null;
         var redirected = redirect is null ? null :
             PlanRedirectStrike(actor, events, projection, item, grapples, conditions, activities, redirect, authority);
-        string status = push?.Status ?? redirected!.Status;
-        var use = push?.Use ?? redirected?.Use;
-        var next = push?.Events ?? redirected?.Events;
+        var skewered = skewer is null ? null : PlanSkewer(actor, events, projection, item, grapples, conditions, skewer, authority);
+        string status = push?.Status ?? redirected?.Status ?? skewered!.Status;
+        var use = push?.Use ?? redirected?.Use ?? skewered?.Use;
+        var next = push?.Events ?? redirected?.Events ?? skewered?.Events;
         var position = push?.Displacement?.Position ?? redirected?.Position;
-        var nextGrapples = push?.Displacement?.Grapples ?? redirected?.Grapples ?? grapples;
+        var nextGrapples = push?.Displacement?.Grapples ?? redirected?.Grapples ?? skewered?.Grapples ?? grapples;
         var nextConditions = push?.Prone?.Snapshot ?? push?.Displacement?.Conditions?.Snapshot ??
-            redirected?.Conditions?.Snapshot ?? conditions;
+            redirected?.Conditions?.Snapshot ?? skewered?.Conditions?.Snapshot ?? conditions;
         if (status != "resolved" || use is null || next is null ||
-            (push?.Contest ?? redirected?.Contest)?.Succeeded is null ||
+            (push?.Contest ?? redirected?.Contest ?? skewered?.Contest)?.Succeeded is null ||
             (position is not null) != (movement is not null))
             return Fail(status == "resolved" ? "invalid-input" : status,
-                push?.Reason ?? redirected?.Reason ?? "Follow-up consequence rejected.");
+                push?.Reason ?? redirected?.Reason ?? skewered?.Reason ?? "Follow-up consequence rejected.");
 
         void Reference(string? id) { if (id is not null) historical.Add(id); }
         Reference(eventId);
         Reference(item.HoldingId);
-        var commitment = battery?.Commitment ?? slam?.Commitment;
+        var commitment = battery?.Commitment ?? slam?.Commitment ?? skewer?.Commitment;
         Reference(commitment?.Technique?.Use?.EventId);
         Reference(commitment?.Technique?.Use?.OperationId.ToString("D"));
         Reference(commitment?.BonusPaymentEventId);
         if (commitment?.Children is { } children)
             foreach (var child in children) Reference(child.ChildEventId);
-        foreach (var hit in new[] { battery?.First, battery?.Second, slam?.Hit })
+        foreach (var hit in new[] { battery?.First, battery?.Second, slam?.Hit,
+            skewer is null ? null : new NativeBatteryStrikeHit(skewer.OriginatingDamage, skewer.SettledAttack) })
         {
             Reference(hit?.Damage.EventId);
             Reference(hit?.Damage.Attack?.EventId);
@@ -158,6 +164,7 @@ public sealed partial class NativeEquipmentQualifications
         historical.UnionWith(conditions.Roots.Select(x => x.SourceOccurrenceId));
         var fresh = new List<string> { use.OperationId.ToString("D"), cp.CommandId, cp.EvidenceId! };
         if (slam?.ProneEventId is { } prone) fresh.Add(prone);
+        if (skewer?.ConditionEventId is { } hold) fresh.Add(hold);
         if (movement?.ConditionEventId is { } condition) fresh.Add(condition);
         fresh.AddRange(push?.Displacement?.BreakReceiptIds ?? redirected?.BreakReceiptIds ?? []);
         if (fresh.Any(x => !ValidId(x) || historical.Contains(x)) ||
@@ -176,7 +183,7 @@ public sealed partial class NativeEquipmentQualifications
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             events.EncounterId, actor.ActorId, target.ActorId, trait, eventId!,
             use.OperationId.ToString("D"), cp.CommandId, Array.AsReadOnly(fresh.ToArray()), Array.AsReadOnly(revisions.ToArray()));
-        var candidate = new NativeEquipmentFollowUpExecutionPlan("ready-for-owner-commit", envelope, push, redirected);
+        var candidate = new NativeEquipmentFollowUpExecutionPlan("ready-for-owner-commit", envelope, push, redirected, skewered);
         return authority.CanReceiveAtomically(catalog, actor, target, events, projection, item, grapples, conditions,
             activities, mappingRevision, positionRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Follow-up use, position, conditions and event require atomic receiving.");
