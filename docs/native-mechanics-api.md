@@ -395,3 +395,5 @@ Grapple position-changing receiving extends the same internal execution envelope
 The internal NativeFeintExecution receiver composes actual opposed skill checks, the existing Feint replacement procedure and first eligible paid melee timed roll with exact historical receipts and atomic owner gates. It does not authorize additional attack slots or select tie/stacking rules.
 
 The internal NativeDisarmExecution receiver stages historical opposed attack rolls with exact held item/grip and timed-effect use, then receives the existing replacement and custody transition with dependent equipment-mediated hold consequences. No new item durability, critical, tie or securing policy.
+
+Internal Sunder execution receiving uses the existing source-qualified Sunder procedure, actual timed-effect use and explicit mapped object receiver with a staged candidate revision. Object durability and complete dependent consequences remain receiver-owned; no generic HP or durability model.

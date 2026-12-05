@@ -1180,6 +1180,48 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(0, result.Activity!.AttackSequences[0].Remaining);
         Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
         Assert.Null(result.Maneuver.Possession);
+
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []);
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            "encounter", "mapping", 4, new("actor", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.complex", "size.medium"),
+            new("object", "target", NativeCombatTargetKind.Component, NativeCombatDamageReceiverKind.SourceSpecific,
+                "object-owner", 7, "fixture.object-durability"));
+        var execution = new NativeSunderExecutionRequest(mapping, request,
+            new(f.Catalog.RulesetId, f.Catalog.Fingerprint, "effects", 0, []), target.Revision, conditions.Revision);
+        NativeSunderExecutionPlan Execute(NativeSunderExecutionRequest r, long revision = 7) =>
+            engine.PlanSunderExecution(actor, target, events, trained, item, holds, conditions, 4, revision, 0, r, authority);
+        Assert.Equal("receiver-required", Execute(execution).Status);
+        authority.SunderObject = new(result.Maneuver.Damage!, "object-owner", "fixture.object-durability", 8);
+        var committed = Execute(execution);
+        Assert.Equal("ready-for-owner-commit", committed.Status);
+        Assert.Equal(11, committed.Object!.Damage.FinalDamage);
+        Assert.Equal(0, committed.Sunder!.Activity!.AttackSequences[0].Remaining);
+        Assert.Contains(committed.Envelope!.Revisions, x => x == new NativeCombatExecutionRevision("specialized-receiver", "object-owner", 7, 8));
+        Assert.DoesNotContain(committed.Envelope.Revisions, x => x.Domain == "health");
+        Assert.Equal("object", committed.Envelope.TargetId);
+        Assert.Equal("stale-revision", Execute(execution, 8).Status);
+        Assert.Equal("invalid-input", Execute(execution with { Target = mapping with {
+            Target = mapping.Target with { ReceiverKind = NativeCombatDamageReceiverKind.OrdinaryHealth } } }).Status);
+        Assert.Equal("duplicate-event", Execute(execution with { Sunder = request with {
+            Resolution = request.Resolution with { CommandId = "roll" } } }).Status);
+        authority.SunderObject = authority.SunderObject with { ReceiverOwnerId = "wrong-owner" };
+        Assert.Equal("invalid-input", Execute(execution).Status);
+        authority.SunderObject = authority.SunderObject with { ReceiverOwnerId = "object-owner" };
+        authority.ReceiveSunder = false;
+        var refused = Execute(execution);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Sunder);
+        Assert.Null(refused.Object);
+        Assert.Null(refused.Envelope);
+        authority.ReceiveSunder = true;
+        var missed = Execute(execution with { Sunder = request with {
+            Maneuver = maneuver with { ObjectArmorClass = 30, ObjectDamage = null }, Composition = null } });
+        Assert.Equal("ready-for-owner-commit", missed.Status);
+        Assert.False(missed.Sunder!.Maneuver!.Succeeded);
+        Assert.Null(missed.Object);
+        Assert.Contains(missed.Envelope!.Revisions, x => x == new NativeCombatExecutionRevision("specialized-receiver", "object-owner", 7, 7));
     }
 
     [Fact]
@@ -1771,7 +1813,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(3, attack.AttackSequences[0].Remaining);
     }
 
-    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallAuthority, INativeEquipmentMovementUseAuthority, INativeEquipmentSunderAuthority, INativeEquipmentHitExecutionAuthority
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1817,6 +1859,18 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeEquipmentSunderRequest r) => allow;
+        internal NativeSunderObjectReceiving? SunderObject { get; set; }
+        internal bool ReceiveSunder { get; set; } = true;
+        public bool AuthorizesExecution(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeGrappleState g, NativeConditionOccurrenceSnapshot s, long mapping, long receiver, long effects,
+            NativeSunderExecutionRequest r) => allow;
+        public NativeSunderObjectReceiving? PrepareObject(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeObjectDamageHandoff damage, NativeGrappleState g, NativeConditionOccurrenceSnapshot s) => SunderObject;
+        public bool CanReceiveSunderAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i,
+            NativeGrappleState g, NativeConditionOccurrenceSnapshot s, long mapping, long receiver, long effects,
+            NativeSunderExecutionRequest r, NativeSunderExecutionPlan candidate) => allow && ReceiveSunder;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
         public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
