@@ -6,10 +6,19 @@ namespace RulesCore.Mechanics;
 // owner verifies the historical records and all due follow-up consequences.
 // A completed miss or unsuccessful contest is a completed constituent.
 // No failed/cancelled/delayed event becomes completion evidence by itself.
+// A historical owner-verified nonexecution decision is not a new
+// entitlement to decline a mandatory effect or to skip an actual contest.
+internal enum NativeEquipmentFollowUpDisposition { Ineligible, Declined }
+internal sealed record NativeEquipmentNoFollowUp(NativeEquipmentTechniqueChild Child,
+    NativeEquipmentFollowUpDisposition Disposition, string ReceiptId);
+internal sealed record NativeEquipmentCompletedFollowUp(NativeCombatEventFrame ClosedEvent,
+    string CloseCommandId, string CloseEvidenceId,
+    NativeEquipmentFollowUpExecutionPlan? Contest = null, NativeEquipmentTimedMasteryPlan? Timed = null);
 internal sealed record NativeEquipmentCompletedChild(NativeEquipmentTechniqueChild Child,
     NativeCombatEventFrame ClosedEvent, string CloseCommandId, string CloseEvidenceId,
     NativeEquipmentTechniqueAttackPlan? Attack = null, NativeProjectileHitPlan? Projectile = null,
-    NativeEquipmentTechniqueContestPlan? Contest = null);
+    NativeEquipmentTechniqueContestPlan? Contest = null,
+    NativeEquipmentCompletedFollowUp? FollowUp = null, NativeEquipmentNoFollowUp? NoFollowUp = null);
 internal sealed record NativeEquipmentTechniqueCompletionRequest(string RulesetId, string Fingerprint,
     long ExpectedActivityRevision, NativeEquipmentTechniqueCommitmentPlan Commitment,
     IReadOnlyList<NativeEquipmentCompletedChild> Children, NativeCombatEventCommand Checkpoint);
@@ -111,6 +120,7 @@ public sealed partial class NativeEquipmentQualifications
         // constituent must consume its own nonempty release/continuation receipt.
         var projectileDeliveries = new HashSet<Guid>();
         long lastRevision = committedEvents.Revision;
+        bool allHits = true;
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
@@ -129,10 +139,14 @@ public sealed partial class NativeEquipmentQualifications
             bool attackStep = child.Step.Kind is NativeEquipmentTechniqueStepKind.Attack or
                 NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack;
             NativeCombatEventState? settled = null;
+            bool? childHit = null;
             if (attackStep && receipt is { Attack: { Status: "resolved", ConsumedChild: { } consumed,
                     Attack: { Attack: { Hit: bool hit } } attackResult } a, Projectile: null, Contest: null } &&
                 consumed == child && (hit ? a.Damage is { Status: "resolved" } : a.Damage is null))
+            {
                 settled = a.Events;
+                childHit = hit;
+            }
             else if (child.Step.Kind == NativeEquipmentTechniqueStepKind.Attack &&
                 receipt is { Attack: null, Projectile: { Status: "resolved", ConsumedChild: { } shot,
                     ConsumedReleaseOperationId: not null, Attack: { Attack: { Hit: bool projectileHit } } } p,
@@ -144,6 +158,7 @@ public sealed partial class NativeEquipmentQualifications
                 if (!projectileDeliveries.Add(p.ConsumedReleaseOperationId!.Value))
                     return Fail("duplicate-event", "Projectile delivery receipt cannot complete multiple constituents.");
                 settled = p.Events;
+                childHit = projectileHit;
             }
             else if (!attackStep && receipt is { Attack: null, Projectile: null,
                 Contest: { Status: "resolved", ConsumedChild: { } contested, Succeeded: not null } c } && contested == child)
@@ -157,6 +172,44 @@ public sealed partial class NativeEquipmentQualifications
             historical.Add(childOpening.EvidenceId);
             if (closed.ProvisionalEvidenceId is { } provisional) historical.Add(provisional);
             if (closed.ReevaluationEvidenceId is { } reevaluation) historical.Add(reevaluation);
+            allHits &= childHit == true;
+            bool optional = activation.TraitId is "trait.equipment.battery-strike" or
+                "trait.equipment.shield-slam" or "trait.equipment.skewer";
+            bool potential = activation.TraitId switch
+            {
+                "trait.equipment.battery-strike" => i == 1 && allHits,
+                "trait.equipment.shield-slam" or "trait.equipment.skewer" or
+                "trait.equipment.hamstring" or "trait.equipment.reeling-blow" => childHit == true,
+                "trait.equipment.suppressive-shot" => childHit is not null,
+                _ => false
+            };
+            // The owner verifies actual damage applicability, awareness,
+            // geometry, choice and nonexecution evidence; hit alone is not
+            // a new definition of "damaging hit" or of eligibility.
+            if (!potential)
+            {
+                if (receipt.FollowUp is not null || receipt.NoFollowUp is not null)
+                    return Fail("invalid-input", "Unrelated technique follow-up evidence.");
+                continue;
+            }
+            if (receipt.FollowUp is null && receipt.NoFollowUp is null)
+                return Fail("incomplete-procedure", "Actual follow-up or verified nonexecution disposition required.");
+            if (receipt.NoFollowUp is { } omitted)
+            {
+                if (receipt.FollowUp is not null || omitted.Child != child ||
+                    !Enum.IsDefined(omitted.Disposition) ||
+                    omitted.Disposition == NativeEquipmentFollowUpDisposition.Declined && !optional ||
+                    !ValidId(omitted.ReceiptId))
+                    return Fail("invalid-input", "Exact historical nonexecution disposition required.");
+                if (!historical.Add(omitted.ReceiptId))
+                    return Fail("duplicate-event", "Nonexecution receipt must be distinct from child history.");
+                continue;
+            }
+            var checkedFollow = ReadCompletedFollowUp(actor, events, opening, activation, receipt,
+                optional, historical, lastRevision);
+            if (checkedFollow.Status != "resolved")
+                return Fail(checkedFollow.Status, "Exact source-specific terminal and closed follow-up required.");
+            lastRevision = checkedFollow.Revision;
         }
         // Include every historical roll/opening in the new receipt check.
         // The authoritative ledger verifies identities not carried in these
@@ -179,4 +232,89 @@ public sealed partial class NativeEquipmentQualifications
         return authority.CanReceiveAtomically(catalog, actor, events, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Parent completion and new receipts require atomic receiving.");
     }
+    private (string Status, long Revision) ReadCompletedFollowUp(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeCombatEventOpening parent, NativeEquipmentMasteryUse activation,
+        NativeEquipmentCompletedChild receipt, bool optional, HashSet<string> historical, long lastRevision)
+    {
+        var child = receipt.Child;
+        var follow = receipt.FollowUp!;
+        NativeEquipmentMasteryUse? use = null;
+        NativeCombatEventState? settled = null;
+        NativeCombatExecutionEnvelope? envelope = null;
+        string? effectId = null;
+        if (optional && follow is { Contest: { Status: "ready-for-owner-commit", Envelope: { } e } executed, Timed: null })
+        {
+            envelope = e;
+            if (activation.TraitId == "trait.equipment.skewer" &&
+                executed is { Push: null, Redirect: null, Skewer: { Status: "resolved", Contest: { Succeeded: not null } } skewer })
+            {
+                use = skewer.Use;
+                settled = skewer.Events;
+            }
+            else if (activation.TraitId is "trait.equipment.battery-strike" or "trait.equipment.shield-slam" &&
+                executed is { Redirect: null, Skewer: null, Push: { Status: "resolved", Contest: { Succeeded: bool success } } push } &&
+                (success ? push.Displacement is { Status: "resolved" } : push.Displacement is null) &&
+                (activation.TraitId == "trait.equipment.shield-slam" && success ? push.Prone is { Status: "resolved" } : push.Prone is null))
+            {
+                use = push.Use;
+                settled = push.Events;
+            }
+        }
+        else if (!optional && follow is { Contest: null, Timed: { Status: "resolved", Occurrence: { Use: { } u } effect } timed })
+        {
+            var expected = activation.TraitId switch
+            {
+                "trait.equipment.hamstring" => NativeEquipmentMasteryEffect.HalfSpeed,
+                "trait.equipment.reeling-blow" => NativeEquipmentMasteryEffect.PreventReactions,
+                _ => NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture
+            };
+            if (effect.Effect == expected && effect.RecipientId == child.Step.TargetId &&
+                effect.Timing is { } timing && timing.ScopeId == actor.EncounterId &&
+                timing.SourceId == activation.TraitId && timing.SourceOccurrenceId == u.EventId &&
+                timing.ActivationEventId == u.EventId && timing.TargetId == child.Step.TargetId &&
+                (expected != NativeEquipmentMasteryEffect.NextAttackDisadvantageUntilVoluntaryDeparture ||
+                    ValidId(effect.ReleaseFootprintId)))
+            {
+                use = u;
+                settled = timed.Events;
+                effectId = timing.Id;
+            }
+        }
+        if (use is null || use.OperationId == Guid.Empty || use.OperationId == activation.OperationId ||
+            use.ParentActivationOperationId != activation.OperationId || use.ConstituentStepIndex != child.StepIndex ||
+            use.ActorId != actor.ActorId || use.TraitId != activation.TraitId ||
+            use.OriginatingAttackId != child.ChildEventId || use.HoldingId != child.HoldingId ||
+            use.HoldingRevision != child.HoldingRevision || use.ProfileId != child.Step.ProfileId ||
+            use.OncePerRefresh || use.OptionalAttackRider ||
+            settled is null || settled.EncounterId != actor.EncounterId ||
+            settled.Revision <= lastRevision || settled.Revision >= events.Revision ||
+            settled.Stack is not { Count: >= 3 } || settled.Stack[^1] != follow.ClosedEvent ||
+            settled.Stack[^2] != receipt.ClosedEvent || settled.Stack[^3].Opening != parent ||
+            follow.ClosedEvent is not { Phase: NativeCombatEventPhase.After, Outcome: NativeCombatEventOutcome.Completed,
+                NeedsReevaluation: false, Opening: { } fo } ||
+            fo.ActivityId != use.EventId || fo.ActorId != actor.ActorId || fo.SourceId != activation.TraitId ||
+            fo.Kind != NativeCombatEventKind.TriggeredEffect || fo.ParentId != child.ChildEventId ||
+            fo.Timing != NativeCombatEventPhase.After || !ValidId(fo.TriggerEvidenceId) ||
+            (activation.TraitId == "trait.equipment.suppressive-shot" &&
+                fo.TriggerEvidenceId != receipt.ClosedEvent.ResolutionEvidenceId))
+            return ("invalid-input", lastRevision);
+        if (envelope is { } h &&
+            (h.RulesetId != catalog.RulesetId || h.Fingerprint != catalog.Fingerprint ||
+             h.EncounterId != actor.EncounterId || h.ActorId != actor.ActorId || h.TargetId != child.Step.TargetId ||
+             h.SourceId != activation.TraitId || h.ActivityId != use.EventId || h.OperationId != use.OperationId.ToString("D") ||
+             h.NewReceiptIds is not { Count: >= 3 } ||
+             h.NewReceiptIds.Distinct(StringComparer.Ordinal).Count() != h.NewReceiptIds.Count ||
+             !h.NewReceiptIds.Contains(h.OperationId) || !h.NewReceiptIds.Contains(h.CheckpointId) ||
+             !h.NewReceiptIds.Contains(follow.ClosedEvent.ResolutionEvidenceId!)))
+            return ("invalid-input", lastRevision);
+        var ids = envelope?.NewReceiptIds.ToList() ??
+            new List<string> { use.OperationId.ToString("D"), follow.ClosedEvent.ResolutionEvidenceId!, effectId! };
+        ids.AddRange(new[] { use.EventId, fo.EvidenceId, follow.CloseCommandId, follow.CloseEvidenceId });
+        if (follow.ClosedEvent.ProvisionalEvidenceId is { } roll) ids.Add(roll);
+        if (follow.ClosedEvent.ReevaluationEvidenceId is { } reevaluation) ids.Add(reevaluation);
+        if (ids.Any(id => !ValidId(id) || !historical.Add(id)))
+            return ("duplicate-event", lastRevision);
+        return ("resolved", settled.Revision);
+    }
+
 }

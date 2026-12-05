@@ -2613,6 +2613,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(committed.Children[0], result.ConsumedChild);
         Assert.Equal(5, health.CurrentHitPoints);
         Assert.Equal(20, recipient.CurrentHitPoints);
+        VerifyCompletedTechnique(f.Catalog, engine, result.Activity!, committed, result.Events!, attack: result);
     }
 
     [Fact]
@@ -2918,8 +2919,11 @@ public sealed class NativeEquipmentProfileTests
         {
             var follow = success ? request : request with { Contest = contest with {
                 Initiator = contest.Initiator with { NaturalFace = 2 } }, Displacement = null };
-            VerifyFollowUp(f.Catalog, engine, actor, target, events, training, item, holds, conditions, mapping,
+            var accepted = VerifyFollowUp(f.Catalog, engine, actor, target, events, training, item, holds, conditions, mapping,
                 follow.Contest, success, shield ? null : follow, shield ? ShieldRequest(follow) : null, null, authority);
+            VerifyCompletedTechnique(f.Catalog, engine, actor, paid, accepted.Push!.Events!, attack: second.Settlement,
+                follow: accepted, prefix: shield ? [] : [new(paid.Children![0], first.Settlement.Events!.Stack[^1],
+                    "close-first", "closed", Attack: first.Settlement)]);
         }
     }
 
@@ -3192,7 +3196,70 @@ public sealed class NativeEquipmentProfileTests
         }
     }
 
-    private static void VerifyFollowUp(NativeCatalogSnapshot catalog, NativeEquipmentQualifications engine,
+
+    private static void VerifyCompletedTechnique(NativeCatalogSnapshot catalog, NativeEquipmentQualifications engine,
+        NativeCombatActivityState actor, NativeEquipmentTechniqueCommitmentPlan paid, NativeCombatEventState terminal,
+        NativeEquipmentTechniqueAttackPlan? attack = null, NativeProjectileHitPlan? projectile = null,
+        NativeEquipmentTechniqueContestPlan? contest = null, NativeEquipmentFollowUpExecutionPlan? follow = null,
+        NativeEquipmentTimedMasteryPlan? timed = null, IReadOnlyList<NativeEquipmentCompletedChild>? prefix = null)
+    {
+        var authority = new TechniqueAttackAuthority();
+        var child = paid.Children![^1];
+        var events = terminal;
+        NativeEquipmentCompletedFollowUp? history = null;
+        if (follow is not null || timed is not null)
+        {
+            var closedFollow = NativeCombatEventResolution.Plan(events, new("follow-close", events.Revision, "encounter",
+                NativeCombatEventOperation.Close, events.Stack[^1].Opening.ActivityId, EvidenceId: "follow-closed"), authority);
+            Assert.Equal("resolved", closedFollow.Status);
+            history = new(closedFollow.ClosedEvent!, "follow-close", "follow-closed", follow, timed);
+            events = closedFollow.State!;
+        }
+        var close = NativeCombatEventResolution.Plan(events, new("child-close", events.Revision, "encounter",
+            NativeCombatEventOperation.Close, child.ChildEventId, EvidenceId: "child-closed"), authority);
+        Assert.Equal("resolved", close.Status);
+        events = close.State!;
+        var resume = NativeCombatEventResolution.Plan(events, new("parent-resume", events.Revision, "encounter",
+            NativeCombatEventOperation.Reevaluate, paid.Technique!.Use!.EventId, EvidenceId: "parent-current",
+            Reevaluation: NativeCombatReevaluation.Continue), authority);
+        Assert.Equal("resolved", resume.Status);
+        events = resume.State!;
+        var completed = new NativeEquipmentCompletedChild(child, close.ClosedEvent!, "child-close", "child-closed",
+            attack, projectile, contest, history);
+        var children = (prefix ?? []).Append(completed).ToArray();
+        var cp = new NativeCombatEventCommand("parent-resolve", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+            child.DeclarationEventId, EvidenceId: "parent-done", Outcome: NativeCombatEventOutcome.Completed);
+        var request = new NativeEquipmentTechniqueCompletionRequest(catalog.RulesetId, catalog.Fingerprint,
+            actor.Revision, paid, children, cp);
+        NativeEquipmentTechniqueCompletionPlan Plan(NativeEquipmentTechniqueCompletionRequest r) =>
+            engine.PlanTechniqueCompletion(actor, events, r, authority);
+        if (history is not null)
+        {
+            NativeEquipmentTechniqueCompletionRequest With(NativeEquipmentCompletedChild c) =>
+                request with { Children = children.Take(children.Length - 1).Append(c).ToArray() };
+            Assert.Equal("incomplete-procedure", Plan(With(completed with { FollowUp = null })).Status);
+            Assert.Equal("duplicate-event", Plan(With(completed with { FollowUp = history with { CloseCommandId = "child-close" } })).Status);
+            Assert.Equal("invalid-input", Plan(With(completed with { FollowUp = history with {
+                ClosedEvent = history.ClosedEvent with { Opening = history.ClosedEvent.Opening with { ParentId = "other" } } } })).Status);
+            if (timed is not null)
+                Assert.Equal("invalid-input", Plan(With(completed with { FollowUp = null,
+                    NoFollowUp = new(child, NativeEquipmentFollowUpDisposition.Declined, "decline") })).Status);
+        }
+        authority.ReceiveTechniqueCompletion = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(request).Status);
+        authority.ReceiveTechniqueCompletion = true;
+        var resolved = Plan(request);
+        Assert.Equal("ready-for-owner-commit", resolved.Status);
+        Assert.Equal(new[] { "parent-resolve", "parent-done" }, resolved.Envelope!.NewReceiptIds);
+        Assert.Equal(actor.Revision, resolved.Envelope.Revisions.Single(x => x.Domain == "activity").CandidateRevision);
+        var finished = engine.PlanTechniqueCompletion(actor, resolved.Events!, request with {
+            Checkpoint = new("parent-close", resolved.Events!.Revision, "encounter", NativeCombatEventOperation.Close,
+                child.DeclarationEventId, EvidenceId: "parent-closed") }, authority);
+        Assert.Equal("ready-for-owner-commit", finished.Status);
+        Assert.Equal(NativeCombatEventOutcome.Completed, finished.ClosedEvent!.Outcome);
+    }
+
+    private static NativeEquipmentFollowUpExecutionPlan VerifyFollowUp(NativeCatalogSnapshot catalog, NativeEquipmentQualifications engine,
         NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
         NativeEquipmentQualificationProjection training, NativeVerifiedEquipmentItem item, NativeGrappleState holds,
         NativeConditionOccurrenceSnapshot conditions, NativeCombatTargetContext mapping, NativePhysicalContestRequest contest,
@@ -3255,6 +3322,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(refused.Push);
         Assert.Null(refused.Redirect);
         authority.Receive = true;
+        return accepted;
     }
 
     [Theory]
@@ -3876,6 +3944,8 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(name == "hamstring" ? 25m : (decimal?)null, expired.Speed);
         Assert.False(expired.ReactionsPrevented);
         Assert.Equal(2, expired.ExpiredOccurrenceIds!.Count);
+        VerifyCompletedTechnique(f.Catalog, engine, actor, paid, result.Events!, attack: hit,
+            projectile: evidence?.Settlement, timed: result);
     }
 
     [Fact]
@@ -5032,6 +5102,7 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal("owner-transaction-unavailable", refused.Status);
             Assert.Null(refused.Skewer);
             Assert.Null(refused.Envelope);
+            VerifyCompletedTechnique(f.Catalog, engine, actor, paid, accepted.Skewer.Events!, attack: settled, follow: accepted);
         }
     }
 
@@ -5976,6 +6047,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(1, actor.AttackSequences[0].Remaining);
         Assert.Equal(40, health.CurrentHitPoints);
         Assert.Equal("stale-revision", engine.PlanProjectileHit(actor, terminal.Events!, health, magic, request, authority).Status);
+        VerifyCompletedTechnique(f.Catalog, engine, actor, paid, terminal.Events!, projectile: terminal);
     }
 
     [Theory]
@@ -6103,6 +6175,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.False(expired.Disadvantage);
         Assert.Equal("effect", Assert.Single(expired.ExpiredOccurrenceIds!));
         Assert.Empty(expired.ConsumedOccurrenceIds!);
+        VerifyCompletedTechnique(f.Catalog, engine, actor, paid, result.Events!, projectile: terminal, timed: result);
     }
 
     private sealed class TimedRollAuthority(bool receive = true, bool allowEvent = true,
