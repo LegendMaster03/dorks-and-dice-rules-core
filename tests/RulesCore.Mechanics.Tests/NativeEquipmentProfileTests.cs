@@ -278,7 +278,7 @@ public sealed class NativeEquipmentProfileTests
         var item = new NativeVerifiedEquipmentItem("crossbow", 1, Ref("item.crossbow"), -1, 3m, true);
         var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
         var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
-            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply, SpeedLoaderUsed: false);
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply, CommittedMasteryUses: [], AttackEventId: "attack");
         var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 2);
         var shot = engine.StageAmmunition(training, item, request, context,
             NativeEquipmentAmmunitionOperation.SpeedLoadAndFire);
@@ -288,10 +288,14 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(1L, shot.SupplyConsumed);
         Assert.Equal(1, shot.ProjectilesExpended);
         Assert.Equal(0, shot.After!.LoadedQuantity);
-        Assert.Equal("speed-loader-unavailable", engine.StageAmmunition(training, item, request,
-            context with { SpeedLoaderUsed = true }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
-        Assert.Equal("speed-loader-unavailable", engine.StageAmmunition(training, item, request,
-            context with { SpeedLoaderUsed = null }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.NotNull(shot.MasteryUse);
+        Assert.Equal("mastery-refresh-use-exhausted", engine.StageAmmunition(training, item, request,
+            context with { OperationId = Guid.NewGuid(), AttackEventId = "another-attack",
+                CommittedMasteryUses = [shot.MasteryUse!] }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("mastery-usage-evidence-required", engine.StageAmmunition(training, item, request,
+            context with { CommittedMasteryUses = null }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
+        Assert.Equal("mastery-operation-replayed", engine.StageAmmunition(training, item, request,
+            context with { CommittedMasteryUses = [shot.MasteryUse!] }, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
         Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item,
             request with { HandsUsed = 1 }, context, NativeEquipmentAmmunitionOperation.SpeedLoadAndFire).Status);
         item = new("other", 1, Ref("item.action-loader"), 0, 3m, true);

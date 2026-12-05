@@ -20,7 +20,9 @@ internal sealed record NativeEquipmentAmmunitionContext(
     string ActorId, string TurnRefreshId, Guid OperationId,
     NativeEquipmentLoadedState Loaded,
     NativeEquipmentAmmunitionSupply? Supply = null,
-    bool OperationAlreadyCommitted = false, bool? SpeedLoaderUsed = null);
+    bool OperationAlreadyCommitted = false,
+    IReadOnlyList<NativeEquipmentMasteryUse>? CommittedMasteryUses = null,
+    string? AttackEventId = null);
 
 internal sealed record NativeEquipmentAmmunitionCandidate(
     string Status, Guid OperationId,
@@ -30,7 +32,8 @@ internal sealed record NativeEquipmentAmmunitionCandidate(
     NativeEquipmentAmmunitionSupply? SupplyBefore = null,
     long SupplyConsumed = 0, int ProjectilesExpended = 0,
     string? ReloadCost = null, bool RequiresAttackCommitment = false,
-    string? ConsumedTraitId = null);
+    string? ConsumedTraitId = null,
+    NativeEquipmentMasteryUse? MasteryUse = null);
 
 public sealed partial class NativeEquipmentQualifications
 {
@@ -94,6 +97,7 @@ public sealed partial class NativeEquipmentQualifications
         int transfer = 0, spent = 0;
         int nextLoaded = loaded.LoadedQuantity;
         string? cost = null, consumedTrait = null;
+        NativeEquipmentMasteryUse? masteryUse = null;
         bool attack = operation != NativeEquipmentAmmunitionOperation.Reload;
         if (useRapidReload && (operation != NativeEquipmentAmmunitionOperation.Reload ||
             baseline != "action" || !Available(rapidReload)))
@@ -127,8 +131,13 @@ public sealed partial class NativeEquipmentQualifications
                 // discounted cost. No chaining or refresh by weapon swap.
                 if (baseline != "object-interaction" || !Available(speedLoader))
                     return Fail("speed-loader-inapplicable");
-                if (context.SpeedLoaderUsed != false)
-                    return Fail("speed-loader-unavailable");
+                if (!ValidId(context.AttackEventId))
+                    return Fail("mastery-attack-evidence-required");
+                masteryUse = new(context.OperationId, context.ActorId, context.TurnRefreshId,
+                    speedLoader, context.AttackEventId!, item.HoldingId, item.Revision,
+                    context.AttackEventId, OncePerRefresh: true);
+                var usage = NativeEquipmentMasteryUsage.Check(masteryUse, context.CommittedMasteryUses);
+                if (usage != "available") return Fail(usage);
                 if (request.HandsUsed < preparationHands)
                     return Fail("insufficient-reload-hands");
                 if (nextLoaded >= perAttack) return Fail("speed-loader-not-required");
@@ -162,6 +171,6 @@ public sealed partial class NativeEquipmentQualifications
         // assigns the next revision only on successful atomic commitment.
         return new("staged", context.OperationId, context.ActorId, context.TurnRefreshId,
             loaded, after, transfer > 0 ? context.Supply : null, transfer, spent,
-            cost, attack, consumedTrait);
+            cost, attack, consumedTrait, masteryUse);
     }
 }
