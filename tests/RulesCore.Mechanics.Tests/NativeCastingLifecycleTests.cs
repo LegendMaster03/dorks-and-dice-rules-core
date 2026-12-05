@@ -37,6 +37,15 @@ public sealed class NativeCastingLifecycleTests : IDisposable
               {"id":"spell.fire-bolt","name":"Fire Bolt","kind":"spell","level":0,
                "components":{"v":true,"s":true},"time":[{"number":1,"unit":"action"}],
                "source":{"release":"srd-5.2.1","pages":[132]}},
+              {"id":"spell.sacred-flame","name":"Sacred Flame","kind":"spell","level":0,
+               "components":{"v":true,"s":true},"time":[{"number":1,"unit":"action"}],
+               "source":{"release":"srd-5.2.1","pages":[159]}},
+              {"id":"spell.cure-wounds","name":"Cure Wounds","kind":"spell","level":1,
+               "components":{"m":{"text":"fixture consumed material","cost":1,"consume":true}},
+               "time":[{"number":1,"unit":"action"}],"source":{"release":"srd-5.2.1","pages":[121]}},
+              {"id":"spell.false-life","name":"False Life","kind":"spell","level":1,
+               "components":{"m":{"text":"fixture consumed material","cost":1,"consume":true}},
+               "time":[{"number":1,"unit":"action"}],"source":{"release":"srd-5.2.1","pages":[129]}},
               {"id":"spell.bless","name":"Bless","kind":"spell","level":1,
                "components":{"m":{"text":"fixture consumed material","cost":1,"consume":true}},
                "time":[{"number":1,"unit":"action"}],"source":{"release":"srd-5.2.1","pages":[113]}},
@@ -288,16 +297,23 @@ public sealed class NativeCastingLifecycleTests : IDisposable
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellSlots, true)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellPoints, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "bless")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "bless")]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellSlots, "fire-bolt")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellPoints, "fire-bolt")]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "sacred-flame")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "sacred-flame")]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "cure-wounds")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "cure-wounds")]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellSlots, "false-life")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellPoints, "false-life")]
     public void HeldReadyPreparationUsesActualCastingCompletionAndSingleAction(
-        string policy, NativeOrdinaryCastingProfile profile, bool atWill)
+        string policy, NativeOrdinaryCastingProfile profile, string spell)
     {
         // Synthetic catalog fixtures exercise canonical lifecycle costs and
         // source-pinned payload identity; the consumed material is test-only,
-        // not an authored change to Bless.
+        // not an authored change to the referenced spells.
+        bool atWill = spell is "fire-bolt" or "sacred-flame";
         var owner = new HeldAuthority(null);
         var activity = NativeCombatActivityResolution.Initialize("encounter", "caster", policy).State!;
         activity = NativeCombatActivityResolution.Plan(activity, new("start-turn", activity.Revision,
@@ -306,7 +322,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         var prep = new NativeReadyPreparation("prepare", "ready", "selected-activity", NativeReadyActivityKind.Spell,
             "observable-trigger", new("caster", "next-turn", NativeEffectBoundaryPhase.Start), 10m,
             new("event", "pending", "concentration"));
-        var start = Request(atWill ? "spell.fire-bolt" : "spell.bless", tier: atWill ? 0 : 2,
+        var start = Request("spell." + spell, tier: atWill ? 0 : 2,
             phase: NativeCastingPhase.Initiate);
         var evidence = Evidence(start, profile) with {
             ActionClaimId = prep.Id, ActionBudget = new(prep.Id, "caster", "event", "encounter",
@@ -333,7 +349,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 1, [], [], []);
         var frozen = new NativeCompletedMagicCast(catalog.RulesetId, catalog.Fingerprint, "event", "caster",
             "grant", "occurrence", start.Identity.SpellId,
-            atWill ? "effect.fire-bolt.srd52.creature.v1" : "effect.bless.srd52.v1",
+            spell == "fire-bolt" ? "effect.fire-bolt.srd52.creature.v1" : "effect." + spell + ".srd52.v1",
             start.Identity.ActualTier, start.Identity.ActualTier, 5, null, 3, 6, 14);
         var pending = new NativeMagicEffectOccurrence("pending", frozen.DefinitionId, frozen.SpellId, "occurrence",
             "event", "caster", [], atWill ? null : 2, frozen.EffectiveTier, NativeMagicEffectPhase.Pending, 1, null,
@@ -447,10 +463,95 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         Assert.DoesNotContain(prep.Id, released.Envelope.NewReceiptIds);
         Assert.DoesNotContain(released.Envelope.Revisions, x => x.Domain == "casting");
         Assert.Equal(2, released.Events!.Stack.Count);
+
+        var deliveryEvents = released.Events!;
+        string? historicalRoll = null;
+        if (atWill)
+        {
+            historicalRoll = "historical-roll";
+            var rolled = NativeCombatEventResolution.Plan(deliveryEvents, new("roll-receipt", deliveryEvents.Revision,
+                "encounter", NativeCombatEventOperation.Provisional, release.EventId, EvidenceId: historicalRoll), owner);
+            Assert.Equal("resolved", rolled.Status);
+            deliveryEvents = rolled.State!;
+        }
+        var deliveryState = new NativeReadyExecutionState(released.Ready.State!, released.Ready.ActivityState!,
+            deliveryEvents, released.Magic!);
+        bool self = spell == "false-life";
+        var targetId = self ? "caster" : "target";
+        var targetActivity = self ? deliveryState.Activity :
+            NativeCombatActivityResolution.Initialize("encounter", targetId, policy).State!;
+        var targetHealth = new NativeHealthState(targetId, 5, 20, 9,
+            self ? new NativeTemporaryHitPoints("old-temp", 20) : null, false, false, []);
+        var targetBinding = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint,
+            "encounter", "mapping", 3, new("caster", "combatant-model.standard", "size.medium"),
+            new(targetId, self ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
+            new(targetId, targetId, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                targetId, targetHealth.Revision));
+        var delivery = new NativeMagicTarget(targetId, self ? NativeMagicTargetKind.Self : NativeMagicTargetKind.Creature,
+            targetHealth, false, new Dictionary<string, int> { ["armor"] = 5, ["dexterity"] = 2, ["dodge"] = 1 },
+            [], null, atWill ? new(NativeRollMode.Normal, spell == "fire-bolt" ? 5 : 15) : null,
+            new Dictionary<NativeMagicSave, int> { [NativeMagicSave.Dexterity] = 2 }, NativeMagicResistance.None,
+            spell == "cure-wounds" ? new Dictionary<string, IReadOnlyList<int>> { ["heal"] = new[] { 2, 3, 4, 5 } } :
+            self ? new Dictionary<string, IReadOnlyList<int>> { ["temporary-hp"] = new[] { 2, 3 } } :
+            new Dictionary<string, IReadOnlyList<int>>(), TemporaryChoice: self ? NativeTemporaryHitPointChoice.AcceptNew : null);
+        var terminal = new NativeCombatEventCommand("delivery-receipt", deliveryEvents.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, release.EventId, EvidenceId: "delivery-evidence",
+            Outcome: NativeCombatEventOutcome.Completed);
+        var deliveryRequest = new NativeHeldReadyPayloadRequest(targetBinding, deliveryState.Ready.Revision,
+            deliveryState.Magic.Revision, prep, released.Ready.Execution!, released.Payload!,
+            releaseRequest.TriggerPayload!, frozen, delivery, terminal, historicalRoll);
+        NativeHeldReadyPayloadPlan Deliver(NativeHeldReadyPayloadRequest r, HeldAuthority? authority = null,
+            NativeReadyExecutionState? state = null) =>
+            NativeHeldReadyPayloadExecution.Plan(catalog, state ?? deliveryState, targetActivity, 3, r, authority ?? owner);
+        Assert.Equal("stale-revision", Deliver(deliveryRequest with { ExpectedMagicRevision = 0 }).Status);
+        Assert.Equal("duplicate-event", Deliver(deliveryRequest with {
+            Checkpoint = terminal with { EvidenceId = "activation" } }).Status);
+        Assert.Equal("invalid-input", Deliver(deliveryRequest with {
+            HistoricalTrigger = deliveryRequest.HistoricalTrigger with { PolicyId = "different" } }).Status);
+        if (spell == "bless")
+        {
+            var persistent = Deliver(deliveryRequest);
+            Assert.Equal("receiver-required", persistent.Status);
+            Assert.Null(persistent.Effect);
+            Assert.Null(persistent.Events);
+            return;
+        }
+        var refused = Deliver(deliveryRequest, new HeldAuthority(null, receive: false));
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Health);
+        Assert.Null(refused.Effect);
+        Assert.Null(refused.Events);
+        Assert.Null(refused.Envelope);
+        var delivered = Deliver(deliveryRequest);
+        Assert.Equal("ready-for-owner-commit", delivered.Status);
+        Assert.Equal(NativeCombatEventPhase.After, delivered.Events!.Stack[^1].Phase);
+        Assert.Equal(NativeCombatEventOutcome.Completed, delivered.Events.Stack[^1].Outcome);
+        Assert.DoesNotContain("activation", delivered.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain(release.EventId, delivered.Envelope.NewReceiptIds);
+        Assert.DoesNotContain(delivered.Envelope.Revisions, x => x.Domain == "casting" ||
+            x.Domain == "activity" && x.ExpectedRevision != x.CandidateRevision);
+        if (atWill)
+        {
+            Assert.Equal("negated", Assert.Single(delivered.Effect!.Targets!).DeliveryOutcome);
+            Assert.Empty(Assert.Single(delivered.Effect.Targets!).Outcomes);
+            Assert.Equal(targetHealth, delivered.Health);
+            Assert.DoesNotContain(historicalRoll!, delivered.Envelope.NewReceiptIds);
+            Assert.Equal("receiver-required", Deliver(deliveryRequest with {
+                HistoricalRollReceiptId = "different-roll" }).Status);
+        }
+        else if (self)
+        {
+            Assert.Equal(14, delivered.Health!.TemporaryHitPoints!.Remaining);
+            Assert.Equal(9, delivered.Health.CurrentHitPoints);
+        }
+        else Assert.Equal(20, delivered.Health!.CurrentHitPoints);
+        Assert.Equal("invalid-timing", Deliver(deliveryRequest with {
+            Checkpoint = terminal with { ExpectedRevision = delivered.Events.Revision } },
+            state: deliveryState with { Events = delivered.Events }).Status);
     }
 
     private sealed class HeldAuthority(NativeCastingEvidence? evidence, bool receive = true, bool allowMagic = true) :
-        INativeHeldReadyCastingAuthority, INativeReadyExecutionAuthority
+        INativeHeldReadyCastingAuthority, INativeReadyExecutionAuthority, INativeHeldReadyPayloadAuthority
     {
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => true;
@@ -472,6 +573,16 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             NativeReadyExecutionRequest r) => true;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s, long revision,
             NativeReadyExecutionRequest r, NativeReadyExecutionPlan p) => receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context, NativeCombatActivityState a,
+            NativeCombatActivityState t, long revision, NativeCombatEventState events) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCompletedMagicCast cast,
+            NativeMagicDefinition definition, IReadOnlyList<NativeMagicTarget> targets) => true;
+        public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeReadyExecutionState s, NativeCombatActivityState target,
+            long mappingRevision, NativeHeldReadyPayloadRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s,
+            NativeCombatActivityState target, long mappingRevision, NativeHeldReadyPayloadRequest r,
+            NativeHeldReadyPayloadPlan p) => receive;
     }
 
 }

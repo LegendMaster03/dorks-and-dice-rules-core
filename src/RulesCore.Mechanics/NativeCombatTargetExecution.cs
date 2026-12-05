@@ -37,7 +37,7 @@ public sealed record NativeCombatTargetExecutionPlan(string Status,
     NativeCombatHealthExecutionPlan? Ordinary = null,
     NativeCombatSpecializedDamageHandoff? Specialized = null, string? Reason = null);
 
-public interface INativeCombatTargetExecutionAuthority : INativeCombatHealthExecutionAuthority
+public interface INativeCombatTargetMappingAuthority
 {
     // Verify actual participant identity and classification, encounter and
     // exact target mapping, effective geometry/anatomy and scoped size,
@@ -46,7 +46,11 @@ public interface INativeCombatTargetExecutionAuthority : INativeCombatHealthExec
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatTargetContext context,
         NativeCombatActivityState actor, NativeCombatActivityState target,
         long mappingRevision, NativeCombatEventState events);
+}
 
+public interface INativeCombatTargetExecutionAuthority : INativeCombatHealthExecutionAuthority,
+    INativeCombatTargetMappingAuthority
+{
     // Verify exact ordinary health applicability, including absence of
     // applicable exceptional vitality, behavior, special defeat or other
     // consequences that this transaction cannot receive.
@@ -74,7 +78,7 @@ public static class NativeCombatTargetExecution
 
     internal static string? Validate(NativeCatalogSnapshot catalog, NativeCombatTargetContext context,
         NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
-        long mappingRevision, INativeCombatTargetExecutionAuthority authority)
+        long mappingRevision, INativeCombatTargetMappingAuthority authority)
     {
         if (context.RulesetId != catalog.RulesetId || context.Fingerprint != catalog.Fingerprint)
             return "ruleset-version-mismatch";
