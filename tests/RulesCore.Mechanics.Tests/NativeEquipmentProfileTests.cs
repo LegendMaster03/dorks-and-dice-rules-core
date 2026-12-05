@@ -1258,4 +1258,117 @@ public sealed class NativeEquipmentProfileTests
                 request with { Displacement = d with { RequestedDistance = 15 } },
                 new TechniqueContestAuthority()).Status);
     }
+
+    private sealed class RiderContestAuthority(bool allowCondition = true) : INativeEquipmentRiderContestAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => false;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => allowCondition;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a, NativeForcedDisplacementRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState actor, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> a,
+            NativeEquipmentRiderContestRequest r) => true;
+    }
+
+    [Theory]
+    [InlineData("push")]
+    [InlineData("pull")]
+    [InlineData("topple")]
+    public void FoundationalRiderReceivesExactCompletedDamageAndCommitsUseOnContestFailure(string name)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        bool trip = name == "topple";
+        bool flexible = name != "push";
+        var item = new NativeVerifiedEquipmentItem("holding", 3,
+            new NativeCraftingReference(flexible ? "item.flexible-test" : "item.sword",
+                f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest(
+            flexible ? "equipment.weapon.flexible-test" : "equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("attack", actor.Revision, "encounter", "actor",
+            "turn", "weapon", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot,
+            AttackSequenceId: "sequence"), pay).State!;
+        var trait = "trait.equipment." + name;
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                0, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var h = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var m = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "weapon", "target", h.OwnerId, h.Revision,
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 5,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
+        var settled = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, m,
+            new(damage, m.ScopeId, m.Revision, []), new TechniqueAttackAuthority());
+        Assert.Equal("resolved", settled.Status);
+        var e = new NativeCombatEventState("encounter", 4, [new(
+            new("attack", "actor", "weapon", NativeCombatEventKind.Activity, "opening"),
+            NativeCombatEventPhase.After, Outcome: NativeCombatEventOutcome.Completed, ResolutionEvidenceId: "hit")]);
+        e = NativeCombatEventResolution.Plan(e, new("open-rider", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "rider", new("rider", "actor", trait, NativeCombatEventKind.TriggeredEffect,
+                "rider-evidence", NativeCombatTriggerKind.Event, "attack", NativeCombatEventPhase.After, "damage")), pay).State!;
+        var ctx = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "rider", "attack", "target",
+            NativeEquipmentMasteryPhase.SettledDamagingHit, true, []);
+        var g = new NativeGrappleState("encounter", 0, []);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []);
+        var checkpoint = new NativeCombatEventCommand("complete", e.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "rider", EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed);
+        var contest = new NativePhysicalContestRequest("encounter", "contest", trait,
+            trip ? NativePhysicalContestKind.Trip : NativePhysicalContestKind.Shove,
+            new("actor", "size.medium", 18, 0, 0, 0), new("target", "size.medium", 8, 0, 0, 0));
+        var d = new NativeForcedDisplacementRequest("encounter", "rider", "actor", trait, "target", "path",
+            5, 3, true, 0, 0, [], checkpoint);
+        var request = new NativeEquipmentRiderContestRequest(trait, ctx, actor.Revision, source, damage, settled,
+            checkpoint, contest, 0, 0, ConditionEventId: trip ? "prone" : null, Displacement: trip ? null : d);
+        var authority = new RiderContestAuthority();
+        var result = engine.PlanRiderContest(actor, e, trained, item, g, s, [], request, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Contest!.Succeeded);
+        Assert.True(result.Use!.OptionalAttackRider);
+        Assert.Equal("attack", result.Use.OriginatingAttackId);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
+        Assert.Equal(15, settled.Health!.CurrentHitPoints);
+        if (trip)
+            Assert.Contains(new NativeConditionOccurrence("target", "condition.prone", "rider"),
+                result.Conditions!.Snapshot!.Roots);
+        else Assert.Equal(3m, result.Position!.Distance);
+        var fail = request with { Contest = contest with { Initiator = contest.Initiator with { NaturalFace = 2 } },
+            ConditionEventId = null, Displacement = null };
+        result = engine.PlanRiderContest(actor, e, trained, item, g, s, [], fail, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.Contest!.Succeeded);
+        Assert.NotNull(result.Use);
+        Assert.Null(result.Conditions);
+        Assert.Null(result.Position);
+        Assert.Equal("mastery-operation-replayed", engine.PlanRiderContest(actor, e, trained, item, g, s, [],
+            request with { Context = ctx with { CommittedUses = [result.Use!] } }, authority).Status);
+        Assert.Equal("mastery-rider-suppressed", engine.PlanRiderContest(actor, e, trained, item, g, s, [],
+            request with { Context = ctx with { ConstituentAttack = true } }, authority).Status);
+        Assert.Equal("invalid-input", engine.PlanRiderContest(actor, e, trained, item, g, s, [],
+            request with { OriginatingDamage = damage with { TargetId = "other" } }, authority).Status);
+        if (trip)
+        {
+            var denied = engine.PlanRiderContest(actor, e, trained, item, g, s, [], request, new RiderContestAuthority(false));
+            Assert.Equal("unauthorized", denied.Status);
+            Assert.Null(denied.Use);
+            Assert.Null(denied.Events);
+        }
+        else Assert.Equal("invalid-input", engine.PlanRiderContest(actor, e, trained, item, g, s, [],
+            request with { Displacement = d with { RequestedDistance = 10 } }, authority).Status);
+    }
 }
