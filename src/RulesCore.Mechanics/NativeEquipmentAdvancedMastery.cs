@@ -209,7 +209,7 @@ public sealed partial class NativeEquipmentQualifications
             DamageType = profile.DamageType, DistanceFeet = null };
         // Copy the evidence list so the returned plan retains the exact selected costs.
         var payment = commitment is null ? null : commitment with
-            { OpportunityIds = commitment.OpportunityIds.ToArray() };
+            { OpportunityIds = Array.AsReadOnly(commitment.OpportunityIds.ToArray()) };
         return new("staged", use, activity, bonus, steps, declaredSource, payment);
     }
 

@@ -526,23 +526,23 @@ All 49 mastery traits have an equipment-side implementation path. This combined 
 - ID: `trait.equipment.concentrated-shot`
 - Provisional playtest definition: Once per own-turn refresh, commit two verified ordinary attack opportunities from the same Attack Action to resolve one eligible projectile attack. On hit, roll one extra set of selected base weapon dice as supplemental damage, not multiplied, maximized or escalated on critical hits. Apply ability modifier once. No additional attack, no alternate attack payment, and no recursion.
 - Equipment and unlocks: Musket (4); Bolt-Action Rifle (4).
-- Path: `NativeEquipmentAdvancedMastery.cs` — staged candidate; shared commitment, projectile settlement and supplemental damage composition pending.
-- Status: Equipment-side authored candidate only; progression choice awaits owner review. See `firearm-concentrated-shot-suppression-proposal-20261205.md` and `firearm-final-reconciliation-20261205.md`.
+- Path: `NativeEquipmentAdvancedMastery.cs`, `NativeEquipmentTechniqueCommitment.cs`, `NativeCombatActivityResolution.cs` — verified two-opportunity commitment candidate; projectile settlement and supplemental damage composition pending.
+- Status: Shared activation receiving candidate; exact-head CI required; durable authority and receiving pending; progression choice awaits owner review. See `firearm-concentrated-shot-suppression-proposal-20261205.md` and `firearm-final-reconciliation-20261205.md`.
 
 ## Suppressive Shot
 
 - ID: `trait.equipment.suppressive-shot`
 - Provisional playtest definition: Once per own-turn refresh, replace one verified ordinary projectile attack within normal range. On a verified hit or ordinary miss, an aware target has Disadvantage on its next attack until it voluntarily vacates its verified occupied footprint or the wielder's next turn starts. Nonstacking, no damage on miss, no new condition or Reaction.
 - Equipment and unlocks: Automatic Rifle (3).
-- Path: `NativeEquipmentAdvancedMastery.cs` — staged candidate; shared commitment, projectile settlement and scoped effect consumption, departure and expiry pending.
-- Status: Equipment-side authored candidate only; progression choice awaits owner review. See `firearm-concentrated-shot-suppression-proposal-20261205.md` and `firearm-final-reconciliation-20261205.md`.
+- Path: `NativeEquipmentAdvancedMastery.cs`, `NativeEquipmentTechniqueCommitment.cs`, `NativeCombatActivityResolution.cs` — verified one-opportunity commitment candidate; projectile settlement and scoped effect consumption, departure and expiry pending.
+- Status: Shared activation receiving candidate; exact-head CI required; durable authority and receiving pending; progression choice awaits owner review. See `firearm-concentrated-shot-suppression-proposal-20261205.md` and `firearm-final-reconciliation-20261205.md`.
 
 ## Remaining content and shared integration
 
 - All 14 ordinary and 12 exceptional firearm types have authored game resource profiles. The combined catalog has 44 projectile types; two blowguns still require specific operating configuration facts. Steady Loader is deliberately unavailable without its explicit construction fact. Unknown resource mass and pricing remain unresolved.
 - Mounted/close-range Lance and remote Harpoon tether procedures remain pending. The approved ordinary Harpoon melee and thrown profiles are no longer blocked by the remote-tether dependency. Actual alterations that replace base attack profiles or change material-derived properties require approved composition rules; current adapters fail closed. Sling and Warhammer source-backed inventory mass remains unresolved; Slingshot and Tetherhook remain unrelated/unlinked inventory identities outside the approved equipment catalog.
 - General Combat must consume verified equipment profiles and candidates, settle activity payment, grip/configuration transitions, inventory revision and expenditure, exact attack receipts, damage/critical/DR, scoped effects, formation/geometry, movement, opposed contests, object durability, and interruption. Do not independently authorize these operations inside equipment adapters. Commit usage receipts only with successful authoritative activation. Untrained-shield attack penalty composition is still pending shared combat policy.
-- Numerical training and numerical Size/Strength handling are retained in the combined branch. Shared commitment and receiving for Concentrated Shot and Suppressive Shot remain outstanding; do not infer authoritative execution from staged candidates.
+- Numerical training and numerical Size/Strength handling are retained in the combined branch. Shared projectile and outcome receiving for Concentrated Shot and Suppressive Shot remain outstanding; activation commitment candidates are implemented; do not infer authoritative execution from staged candidates.
 
 ## Structural audit
 

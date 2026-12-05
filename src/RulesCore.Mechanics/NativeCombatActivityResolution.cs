@@ -50,6 +50,10 @@ public sealed record NativeCombatActivityState(string EncounterId, string ActorI
 /// MovementCost is movement expenditure, not necessarily distance traveled.
 /// A granted Action requires an independently tracked, atomically consumed grant.
 /// A None-paid individual attack requires its own exact source authorization.
+/// Exact ordinary opportunity IDs on an AttackSlot replacement identify one
+/// or two currently eligible, unspent opportunities in that Attack Action.
+/// The authority verifies their source, membership and non-replay; the
+/// activity state only owns the existing remaining capacity.
 /// </summary>
 public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRevision,
     string EncounterId, string ActorId, string? TurnId, string SourceId,
@@ -62,7 +66,8 @@ public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRe
     NativeEffectBoundary? DefenseDeadline = null, string? DefenseAttackSequenceId = null,
     NativeOffensiveFullTurnDeclaration? OffensiveDeclaration = null,
     string? OffensiveProcedureId = null, string? OffensiveTargetId = null,
-    NativeChargeApproach? ChargeApproach = null, NativeEffectBoundary? ChargeExposureDeadline = null);
+    NativeChargeApproach? ChargeApproach = null, NativeEffectBoundary? ChargeExposureDeadline = null,
+    IReadOnlyList<string>? AttackOpportunityIds = null);
 
 public interface INativeCombatActivityAuthority
 {
@@ -182,6 +187,11 @@ public static class NativeCombatActivityResolution
                 : c.DefenseDeadline is not null) ||
             (c.Kind == NativeCombatActivityKind.PartialDefense ? !Id(c.DefenseAttackSequenceId) : c.DefenseAttackSequenceId is not null) ||
             (c.Payment == NativeCombatPayment.AttackSlot ? !Id(c.AttackSequenceId) : c.AttackSequenceId is not null) ||
+            (c.AttackOpportunityIds is { } opportunities &&
+                (c.Kind != NativeCombatActivityKind.ReplaceAttack || c.Payment != NativeCombatPayment.AttackSlot ||
+                    opportunities.Count is < 1 or > 2 || opportunities.Any(id => !Id(id) ||
+                        id == c.EventId || id == c.AttackSequenceId) ||
+                    opportunities.Distinct(StringComparer.Ordinal).Count() != opportunities.Count)) ||
             (c.Payment == NativeCombatPayment.GrantedAction ? !Id(c.GrantedActionId) : c.GrantedActionId is not null) ||
             (c.Kind == NativeCombatActivityKind.Move
                 ? c.MovementCost is <= 0 or > Bound || c.MovementLimit is < 0 or > Bound
@@ -379,10 +389,11 @@ public static class NativeCombatActivityResolution
             case NativeCombatPayment.AttackSlot:
             {
                 var sequence = state.AttackSequences.SingleOrDefault(x => x.Id == c.AttackSequenceId);
-                if (sequence is null || sequence.Remaining == 0)
-                    return Fail("unavailable", "The selected Attack Action has no eligible attack remaining.");
+                int cost = c.AttackOpportunityIds?.Count ?? 1;
+                if (sequence is null || sequence.Remaining < cost)
+                    return Fail("unavailable", "The selected Attack Action lacks the required eligible attacks.");
                 next = next with { AttackSequences = state.AttackSequences.Select(x =>
-                    x.Id == sequence.Id ? x with { Remaining = x.Remaining - 1, Attempted = true } : x).ToArray() };
+                    x.Id == sequence.Id ? x with { Remaining = x.Remaining - cost, Attempted = true } : x).ToArray() };
                 break;
             }
         }

@@ -16,7 +16,11 @@ internal interface INativeEquipmentTechniqueCommitmentAuthority :
     // Verify live item/projection, source and trigger, exact actor-wide logical
     // refresh (including Delay), complete committed-use history, target
     // declarations, entitlement, additional costs, child identities and
-    // current event. Atomically retain the returned payment, event, use and
+    // current event. Exact ordinary opportunity IDs must belong to the same
+    // current Attack Action, be unspent and eligible (not conditional, bonus,
+    // reaction, constituent or replacement attacks). Retain consumption of
+    // those IDs with the activity revision, never as a separate capacity pool.
+    // Atomically retain the returned payment, event, use and
     // child plan. Later steps require their own current eligibility and
     // one-time consumption; cancellation never refunds committed costs.
     bool Authorizes(NativeCombatActivityState activity, NativeCombatEventState events,
@@ -68,29 +72,38 @@ public sealed partial class NativeEquipmentQualifications
         var staged = StageAdvancedMastery(projection, item, source, r.TraitId, context);
         if (staged.Status != "staged" || staged.Use is not { } use || staged.Steps is not { } steps)
             return Fail(staged.Status, "Technique activation rejected.");
+        bool replaceAttack = staged.RequiredActivity is "replace-attack" or "replace-two-ordinary-attacks";
+        var ordinary = staged.OrdinaryAttackCommitment;
         if (steps.Count != r.ChildEventIds.Count ||
-            (staged.RequiredActivity == "replace-attack" ? !ValidId(r.AttackSequenceId) : r.AttackSequenceId is not null) ||
+            (replaceAttack ? !ValidId(r.AttackSequenceId) : r.AttackSequenceId is not null) ||
+            (context.OrdinaryAttackCommitment is null) != (ordinary is null) ||
+            (staged.RequiredActivity == "replace-two-ordinary-attacks" && ordinary is null) ||
+            (ordinary is not null && (!replaceAttack || ordinary.AttackActionId != r.AttackSequenceId ||
+                ordinary.OpportunityIds.Count != (staged.RequiredActivity == "replace-two-ordinary-attacks" ? 2 : 1))) ||
             (r.GrantedActionId is not null && (staged.RequiredActivity != "action" || !ValidId(r.GrantedActionId))) ||
             (staged.RequiresBonusAction ? !ValidId(r.BonusPaymentEventId) : r.BonusPaymentEventId is not null))
             return Fail("invalid-input", "Supply exactly the authored activation costs and constituent count.");
         var receipts = new HashSet<string>(StringComparer.Ordinal) { context.EventId, checkpoint.CommandId };
         if (context.OriginatingAttackId is { } original && !receipts.Add(original) ||
             r.BonusPaymentEventId is { } bonus && !receipts.Add(bonus) ||
-            r.ChildEventIds.Any(x => !receipts.Add(x)))
+            r.ChildEventIds.Any(x => !receipts.Add(x)) ||
+            ordinary is not null && (!receipts.Add(ordinary.AttackActionId) ||
+                ordinary.OpportunityIds.Any(x => !receipts.Add(x))))
             return Fail("invalid-input", "Declaration, originating attack, payment and child identities must be distinct.");
 
         var next = activity;
         NativeCombatEventState? advanced;
         if (staged.RequiredActivity is { } required)
         {
-            if (required is not ("action" or "replace-attack"))
+            if (required is not ("action" or "replace-attack" or "replace-two-ordinary-attacks"))
                 return Fail("unsupported-payment", "Unknown technique activation payment.");
-            var payment = required == "replace-attack" ? NativeCombatPayment.AttackSlot :
+            var payment = replaceAttack ? NativeCombatPayment.AttackSlot :
                 r.GrantedActionId is null ? NativeCombatPayment.PrimaryAction : NativeCombatPayment.GrantedAction;
             var command = new NativeCombatActivityCommand(context.EventId, activity.Revision,
                 activity.EncounterId, activity.ActorId, activity.TurnId, r.TraitId,
-                required == "replace-attack" ? NativeCombatActivityKind.ReplaceAttack : NativeCombatActivityKind.Action,
-                payment, AttackSequenceId: r.AttackSequenceId, GrantedActionId: r.GrantedActionId);
+                replaceAttack ? NativeCombatActivityKind.ReplaceAttack : NativeCombatActivityKind.Action,
+                payment, AttackSequenceId: r.AttackSequenceId, GrantedActionId: r.GrantedActionId,
+                AttackOpportunityIds: ordinary?.OpportunityIds);
             var committed = NativeCombatCommitmentResolution.Plan(activity, events, command, checkpoint, authority, authority);
             if (committed.Status != "resolved" || committed.Activity is null || committed.Events is null)
                 return Fail(committed.Status, committed.Reason ?? "Technique commitment rejected.");
