@@ -109,26 +109,34 @@ public sealed partial class NativeEquipmentQualifications
             deadline.ActorId != actor.ActorId || !ValidId(deadline.OccurrenceId) ||
             deadline.OccurrenceId == actor.TurnId)
             return Fail("invalid-input", "Exact paid child, damaging hit and next wielder start required.");
-        if (ranged && (r.Projectile is not { Release: { Child: { } releasedChild,
-                Ammunition: { Status: "staged", Before: { } before, After: { },
-                    ProjectilesExpended: > 0, RequiresAttackCommitment: true } ammo } release,
+        bool thrown = r.Projectile?.Release?.ThrownWeapon is not null;
+        if (ranged && (r.Projectile is not { Release: { Child: { } releasedChild } release,
                 Settlement: { Status: "resolved", ConsumedChild: { } settledChild,
                     Attack: { Attack: { Hit: true } }, Damage: { Status: "resolved", Damage: { Status: "resolved",
                         Attack: { Attack: { Hit: true } }, Health: { State: { } }, Mitigation: { FinalDamage: int } } } } outcome } ||
-            releasedChild != child || settledChild != child || outcome.ConsumedReleaseOperationId != ammo.OperationId ||
-            ammo.OperationId == Guid.Empty || ammo.OperationId == activation.OperationId ||
-            ammo.AttackEventId != child.ChildEventId || ammo.ActorId != actor.ActorId ||
-            ammo.ProfileId != child.Step.ProfileId || before.HoldingId != item.HoldingId ||
-            before.HoldingRevision != item.Revision || before.WeaponDefinition != item.Definition ||
+            releasedChild != child || settledChild != child ||
+            (thrown
+                ? release.Ammunition is not null || release.ThrownWeapon is not { } weapon ||
+                    weapon.OperationId == Guid.Empty || weapon.OperationId == activation.OperationId ||
+                    outcome.ConsumedReleaseOperationId != weapon.OperationId ||
+                    weapon.HoldingId != item.HoldingId || weapon.ExpectedHoldingRevision != item.Revision ||
+                    !ValidId(weapon.ReleasedOccurrenceId)
+                : release.Ammunition is not { Status: "staged", Before: { } before, After: { },
+                    ProjectilesExpended: > 0, RequiresAttackCommitment: true } ammo ||
+                    outcome.ConsumedReleaseOperationId != ammo.OperationId ||
+                    ammo.OperationId == Guid.Empty || ammo.OperationId == activation.OperationId ||
+                    ammo.AttackEventId != child.ChildEventId || ammo.ActorId != actor.ActorId ||
+                    ammo.ProfileId != child.Step.ProfileId || before.HoldingId != item.HoldingId ||
+                    before.HoldingRevision != item.Revision || before.WeaponDefinition != item.Definition) ||
             release.EncounterId != actor.EncounterId || release.ActorId != actor.ActorId ||
             release.AttackEventId != child.ChildEventId || release.SourceId != child.TraitId ||
             release.TargetId != child.Step.TargetId || release.ProfileId != child.Step.ProfileId ||
             !ValidId(release.DamageType) || release.Defense is not ("normal" or "touch") ||
             attack.DefenseProfile != (release.Defense == "normal" ? NativeDefenseProfile.Normal : NativeDefenseProfile.Touch) ||
             release.NormalRangeFeet is not > 0 || r.Source.DistanceFeet > release.NormalRangeFeet ||
-            release.SharedDelivery is not null || release.ThrownWeapon is not null || release.Entangling is not null ||
+            release.SharedDelivery is not null || release.Entangling is not null ||
             child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null || child.Step.OmitPositiveAbilityDamage))
-            return Fail("invalid-input", "Exact committed independent projectile expenditure and settled hit required.");
+            return Fail("invalid-input", "Exact committed independent ranged expenditure and settled hit required.");
         if (attack.RulesetId != catalog.RulesetId || attack.Fingerprint != catalog.Fingerprint ||
             damage.RulesetId != catalog.RulesetId || damage.Fingerprint != catalog.Fingerprint)
             return Fail("ruleset-version-mismatch", "Current native catalog required.");
@@ -170,7 +178,7 @@ public sealed partial class NativeEquipmentQualifications
         var live = ResolveVerifiedItemAttackProfile(projection, item, r.Source);
         if (live.Status != "resolved" || live.Profile is not { } profile)
             return Fail(live.Status, "Verified attack profile unavailable.");
-        if (profile.Delivery != (ranged ? "projectile" : "melee") || profile.ProfileId != child.Step.ProfileId ||
+        if (profile.Delivery != (thrown ? "thrown" : ranged ? "projectile" : "melee") || profile.ProfileId != child.Step.ProfileId ||
             (r.Projectile is { } evidence && (profile.DistanceBand != "normal" ||
                 profile.DamageType != evidence.Release.DamageType || profile.Defense != evidence.Release.Defense ||
                 profile.NormalRangeFeet != evidence.Release.NormalRangeFeet)) ||
