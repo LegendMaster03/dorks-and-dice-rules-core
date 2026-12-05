@@ -1,6 +1,6 @@
 # Weapon handling design
 
-Status: owner-approved Bulk-based handling, independent Weight, signed storage, and Strength thresholds, December 4, 2026. Standard weapon and shield Bulk assignments and inherited group operating policies are approved. Runtime implementation remains pending.
+Status: owner-approved Bulk-based handling, independent Weight, signed storage, and recurring Strength thresholds (updated December 5, 2026). Standard weapon and shield Bulk assignments and inherited group operating policies remain approved. The native handling calculation implements the revised thresholds; supported operation remains deferred.
 
 ## Design goals
 
@@ -10,12 +10,17 @@ Keep the tabletop calculation short, discrete and reproducible without software.
 
 Creature size and equipment Bulk share a signed numerical scale centered on Medium (0). Creature size indices are Fine -4, Diminutive -3, Tiny -2, Small -1, Medium 0, Large 1, Huge 2, Gargantuan 3, and Colossal 4. Equipment Bulk is an independently authored abstract measure of handling difficulty, incorporating size, weight, construction and balance. It is not a physical weight, creature footprint, or intended wielder size.
 
-Bulk and creature size index use signed 8-bit integers (C# sbyte). Strength handling adjustment also fits sbyte; use promoted int arithmetic for intermediate differences to avoid overflow. Use a byte-backed enum for the derived handling category.
+Bulk and creature size index use signed 8-bit integers (C# sbyte). Strength adjustment, effective capacity and relative Bulk use int arithmetic; exceptional Strength can exceed the signed-byte adjustment range. Use a byte-backed enum for the derived handling category.
 
-Effective handling capacity = creature size index + Strength adjustment.
-- Strength 7 or lower: -1 capacity.
-- Strength 8–17: 0 capacity adjustment.
-- Strength 18 or higher: +1 capacity.
+Effective handling capacity = creature size index + floor((Strength - 5) / 10). Strength must be nonnegative.
+- Strength 0–4: -1 capacity.
+- Strength 5–14: 0 capacity adjustment.
+- Strength 15–24: +1 capacity.
+- Strength 25–34: +2 capacity.
+- Strength 35–44: +3 capacity.
+- Each additional ten points: +1 capacity, with no gameplay cap.
+
+The December 5 revision replaces the original one-time thresholds. It changes handling capacity only; carrying capacity, physical clearance, anatomy, inherent operating requirements and equipment Bulk/Weight remain independent.
 
 Relative Bulk = equipment Bulk - effective handling capacity.
 

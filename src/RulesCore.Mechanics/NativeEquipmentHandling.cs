@@ -28,7 +28,10 @@ public static class NativeEquipmentHandling
     public static int? Capacity(sbyte sizeIndex, int strength)
     {
         if (sizeIndex is < -4 or > 4 || strength < 0) return null;
-        return (int)sizeIndex + (strength <= 7 ? -1 : strength >= 18 ? 1 : 0);
+        // Floor((Strength - 5) / 10): C# truncates negative division toward zero.
+        // Keep the adjustment in int; exceptional Strength has no gameplay cap.
+        var strengthAdjustment = strength < 5 ? -1 : (strength - 5) / 10;
+        return (int)sizeIndex + strengthAdjustment;
     }
 
     public static NativeEquipmentHandlingCategory Classify(int relativeBulk) =>

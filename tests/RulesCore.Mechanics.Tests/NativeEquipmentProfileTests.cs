@@ -7,12 +7,28 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeEquipmentProfileTests
 {
     [Theory]
-    [InlineData(-4, 7, -5)]
-    [InlineData(0, 7, -1)]
-    [InlineData(0, 8, 0)]
-    [InlineData(0, 17, 0)]
-    [InlineData(0, 18, 1)]
-    [InlineData(4, 18, 5)]
+    [InlineData(-4, 0, -5)]
+    [InlineData(-4, 4, -5)]
+    [InlineData(-4, 5, -4)]
+    [InlineData(0, 0, -1)]
+    [InlineData(0, 4, -1)]
+    [InlineData(0, 5, 0)]
+    [InlineData(0, 7, 0)]
+    [InlineData(0, 14, 0)]
+    [InlineData(0, 15, 1)]
+    [InlineData(0, 24, 1)]
+    [InlineData(0, 25, 2)]
+    [InlineData(0, 34, 2)]
+    [InlineData(0, 35, 3)]
+    [InlineData(0, 44, 3)]
+    [InlineData(0, 45, 4)]
+    [InlineData(0, 54, 4)]
+    [InlineData(0, 55, 5)]
+    [InlineData(4, 15, 5)]
+    [InlineData(4, 25, 6)]
+    [InlineData(4, 100, 13)]
+    [InlineData(-4, int.MaxValue, 214748360)]
+    [InlineData(4, int.MaxValue, 214748368)]
     public void CapacityUsesSignedOrdinalAndStrengthThresholds(int size, int strength, int capacity)
         => Assert.Equal(capacity, NativeEquipmentHandling.Capacity((sbyte)size, strength));
 
@@ -152,8 +168,10 @@ public sealed class NativeEquipmentProfileTests
         var sword = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
             NaturalReachFeet: 5);
         Assert.Equal(0, engine.ResolveStandardAttackProfile(projection, sword).Training!.Coverage.TrainingLevel);
+        Assert.Equal(0, engine.ResolveStandardAttackProfile(projection,
+            sword with { Strength = 14 }).Training!.Coverage.TrainingLevel);
         Assert.Equal(1, engine.ResolveStandardAttackProfile(projection,
-            sword with { Strength = 18 }).Training!.Coverage.TrainingLevel);
+            sword with { Strength = 15 }).Training!.Coverage.TrainingLevel);
         var crossbow = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 1);
         Assert.Equal(1, engine.ResolveStandardAttackProfile(projection, crossbow).Training!.Coverage.TrainingLevel);
         Assert.Equal(0, engine.ResolveStandardAttackProfile(projection,
@@ -161,6 +179,32 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(1, engine.ResolveStandardAttackProfile(projection,
             sword with { EquipmentTypeId = "equipment.weapon.finesse", Ability = "dexterity" })
             .Training!.Coverage.TrainingLevel);
+    }
+
+    [Theory]
+    [InlineData(34, 2, "unusable", NativeEquipmentHandlingCategory.Excessive)]
+    [InlineData(35, 1, "insufficient-hands", NativeEquipmentHandlingCategory.Heavy)]
+    [InlineData(35, 2, "resolved", NativeEquipmentHandlingCategory.Heavy)]
+    [InlineData(44, 2, "resolved", NativeEquipmentHandlingCategory.Heavy)]
+    [InlineData(45, 1, "resolved", NativeEquipmentHandlingCategory.Normal)]
+    [InlineData(54, 1, "resolved", NativeEquipmentHandlingCategory.Normal)]
+    [InlineData(55, 1, "resolved", NativeEquipmentHandlingCategory.Light)]
+    public void ExceptionalStrengthResolvesActualBulkWithoutChangingItemStatistics(
+        int strength, int hands, string status, NativeEquipmentHandlingCategory handling)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = engine.Resolve(f.Request());
+        var item = new NativeVerifiedEquipmentItem("holding", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            4, 40m, true);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0,
+            strength, hands, NaturalReachFeet: 5, DistanceFeet: 5);
+        var result = engine.ResolveVerifiedItemAttackProfile(projection, item, request);
+        Assert.Equal(status, result.Status);
+        Assert.Equal(handling, result.Profile!.Handling!.Handling);
+        Assert.Equal((sbyte)4, result.Profile.Handling.Bulk);
+        Assert.Equal(40m, result.Profile.Handling.ActualWeightPounds);
     }
 
     [Fact]
