@@ -282,4 +282,94 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal("invalid-input", NativeConditionRelationshipSettlement.Plan(catalog, s, m, h,
             [], bad, new RelationshipAuthority()).Status);
     }
+
+    private sealed class DisplacementAuthority(bool allowBreak = true, bool allowEvent = true) :
+        INativeForcedDisplacementAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a,
+            NativeForcedDisplacementRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeGrappleState g, NativeCombatActivityState a, NativeGrappleCommand c) => allowBreak;
+        public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => false;
+        public bool Authorizes(NativePhysicalContestRequest c) => false;
+        public bool Authorizes(NativeCombatEventState e, NativeCombatEventCommand c) => allowEvent;
+    }
+
+    [Fact]
+    public void ForcedDisplacementBreaksOnlyExactOutOfReachHoldsWithoutMovementPayment()
+    {
+        var c = Catalog();
+        var g = new NativeGrappleState("encounter", 2,
+            [new("pin", "a", "target", "left", true),
+             new("keep", "b", "target", "hand"),
+             new("outgoing", "target", "a", "hand"),
+             new("unrelated", "b", "c", "other")]);
+        var s = State(c, O("grappled", "pin"), O("pinned", "pin"), O("grappled", "keep"),
+            new("a", "condition.grappled", "outgoing"), new("c", "condition.grappled", "unrelated"));
+        var e = new NativeCombatEventState("encounter", 4,
+            [new(new("displace", "pusher", "shove", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "approach")]);
+        var a = NativeCombatActivityResolution.Initialize("encounter", "a", NativeActionBudgetExperiment.Independent).State!;
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", NativeActionBudgetExperiment.Independent).State!;
+        var r = new NativeForcedDisplacementRequest("encounter", "displace", "pusher", "shove", "target", "path",
+            10, 5, true, 2, 0,
+            [new("pin", 5, 5, 10, 5, "reach-pin", "break-pin"),
+             new("keep", 5, 10, 10, 10, "reach-keep"),
+             new("outgoing", 5, 5, 10, 5, "reach-outgoing", "break-outgoing")],
+            new("complete", 4, "encounter", NativeCombatEventOperation.Resolve, "displace",
+                EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed), "conditions");
+        var result = NativeForcedDisplacementSettlement.Plan(c, g, s, e, [a, target], r, new DisplacementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(5m, result.Position!.Distance);
+        Assert.Equal(NativeCombatMovementCause.ForcedDisplacement, result.Position.Cause);
+        Assert.True(result.StoppedByObstruction);
+        Assert.Equal(4L, result.Grapples!.Revision);
+        Assert.Equal(new[] { "keep", "unrelated" }, result.Grapples.Holds.Select(x => x.Id).ToArray());
+        Assert.Equal(2, result.Conditions!.Snapshot!.Roots.Count);
+        Assert.Contains(O("grappled", "keep"), result.Conditions.Snapshot.Roots);
+        Assert.Empty(result.Conditions.OnApply!);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(2, result.BreakReceiptIds!.Count);
+        Assert.Equal(4, g.Holds.Count);
+        Assert.Equal(5, s.Roots.Count);
+        Assert.Equal(0m, target.MovementSpent);
+        var denied = NativeForcedDisplacementSettlement.Plan(c, g, s, e, [a, target], r,
+            new DisplacementAuthority(allowEvent: false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Grapples);
+        Assert.Null(denied.Conditions);
+        Assert.Null(denied.Position);
+        Assert.Null(denied.Events);
+        Assert.Equal("adjudication-required", NativeForcedDisplacementSettlement.Plan(c, g, s, e, [a, target],
+            r with { HoldReach = [r.HoldReach[0], r.HoldReach[1]] }, new DisplacementAuthority()).Status);
+        Assert.Equal("invalid-input", NativeForcedDisplacementSettlement.Plan(c, g, s, e, [a, target],
+            r with { ClearDistance = 0 }, new DisplacementAuthority()).Status);
+        Assert.Equal("unauthorized", NativeForcedDisplacementSettlement.Plan(c, g, s, e, [a, target],
+            r, new DisplacementAuthority(allowBreak: false)).Status);
+    }
+
+    [Fact]
+    public void BlockedDisplacementWithinReachPreservesRelationshipsAndConditions()
+    {
+        var c = Catalog();
+        var g = new NativeGrappleState("encounter", 0, [new("hold", "a", "target", "hand")]);
+        var s = State(c, O("grappled", "hold"));
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("displace", "pusher", "shove", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.Before)]);
+        var r = new NativeForcedDisplacementRequest("encounter", "displace", "pusher", "shove", "target", "path",
+            5, 0, true, 0, 0, [new("hold", 5, 5, 5, 5, "reach")],
+            new("complete", 1, "encounter", NativeCombatEventOperation.Resolve, "displace",
+                EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed));
+        var result = NativeForcedDisplacementSettlement.Plan(c, g, s, e, [], r, new DisplacementAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(0m, result.Position!.Distance);
+        Assert.Same(g, result.Grapples);
+        Assert.Null(result.Conditions);
+        Assert.Empty(result.BreakReceiptIds!);
+        Assert.Equal("stale-revision", NativeForcedDisplacementSettlement.Plan(c, g, s, e, [],
+            r with { ExpectedConditionRevision = 1 }, new DisplacementAuthority()).Status);
+    }
 }
