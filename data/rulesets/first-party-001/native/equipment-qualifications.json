@@ -5052,11 +5052,11 @@
       ],
       "traitGrants": [
         {
-          "traitId": "trait.equipment.distant-striker",
+          "traitId": "trait.equipment.focused-strike",
           "requiredTrainingLevel": 3
         },
         {
-          "traitId": "trait.equipment.deadeye",
+          "traitId": "trait.equipment.concentrated-shot",
           "requiredTrainingLevel": 4
         },
         {
@@ -5181,7 +5181,7 @@
       ],
       "traitGrants": [
         {
-          "traitId": "trait.equipment.vex",
+          "traitId": "trait.equipment.quick-draw",
           "requiredTrainingLevel": 3
         },
         {
@@ -5381,7 +5381,7 @@
           "requiredTrainingLevel": 3
         },
         {
-          "traitId": "trait.equipment.close-quarters-combat",
+          "traitId": "trait.equipment.deadeye",
           "requiredTrainingLevel": 4
         },
         {
@@ -5517,7 +5517,7 @@
           "requiredTrainingLevel": 3
         },
         {
-          "traitId": "trait.equipment.deadeye",
+          "traitId": "trait.equipment.concentrated-shot",
           "requiredTrainingLevel": 4
         },
         {
@@ -5581,7 +5581,7 @@
           "requiredTrainingLevel": 2
         },
         {
-          "traitId": "trait.equipment.slow",
+          "traitId": "trait.equipment.suppressive-shot",
           "requiredTrainingLevel": 3
         },
         {

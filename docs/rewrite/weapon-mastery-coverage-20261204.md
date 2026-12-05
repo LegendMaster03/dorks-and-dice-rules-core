@@ -8,7 +8,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.quick-draw`
 - Approved definition: Once per own-turn refresh interval, draw accessible eligible weapon without spending ordinary Object Interaction, retaining timing and physical eligibility.
-- Equipment and unlocks: Handaxe (2); Quillon Dagger (2); Tanto (2); Light Dart (2); Weighted Net (2); Light Hammer (2); Shortspear (3); Javelin (2); Yklwa (3); Wakizashi (2); Chakram (2); Shuriken (2); Throwing Knife (2); Boomerang (2).
+- Equipment and unlocks: Handaxe (2); Quillon Dagger (2); Tanto (2); Light Dart (2); Weighted Net (2); Light Hammer (2); Shortspear (3); Javelin (2); Yklwa (3); Wakizashi (2); Chakram (2); Shuriken (2); Throwing Knife (2); Boomerang (2); Double-Barreled Pistol (3).
 - Activation: Once per refresh, ordinary draw timing.
 - Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
 - Shared operation / remaining settlement dependency: Verified accessible equipment / free activity.
@@ -118,7 +118,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.slow`
 - Approved definition: Damaging hit reduces target Speed by 10 ft, floor zero, until wielder's next turn starts; strongest applicable Slow rather than additive occurrences.
-- Equipment and unlocks: Naginata (2); Yumi (3); Plumbata (2); Bolas (2); Slungshot (2); Hand Sickle (3); Hand Sling (2); Harpoon (2); Boomerang (3); Scorpion Whip (2); Automatic Rifle (3); Long Rifle (3).
+- Equipment and unlocks: Naginata (2); Yumi (3); Plumbata (2); Bolas (2); Slungshot (2); Hand Sickle (3); Hand Sling (2); Harpoon (2); Boomerang (3); Scorpion Whip (2); Long Rifle (3).
 - Activation: Optional damaging-hit rider.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.
 - Shared operation / remaining settlement dependency: Timed Speed reduction / strongest effect.
@@ -184,7 +184,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.focused-strike`
 - Approved definition: Bonus Action; Advantage on next eligible attack with the weapon before current turn ends.
-- Equipment and unlocks: Short Blowgun (2); Long Blowgun (3); Longbow (3); Yumi (2); Light Crossbow (3); Weighted Net (3); War Pick (3); Katana (3); Flintlock Pistol (3); Cartridge Revolver (3); Bolt-Action Rifle (3); Laser Pistol (3); Antimatter Rifle (2).
+- Equipment and unlocks: Short Blowgun (2); Long Blowgun (3); Longbow (3); Yumi (2); Light Crossbow (3); Weighted Net (3); War Pick (3); Katana (3); Flintlock Pistol (3); Cartridge Revolver (3); Bolt-Action Rifle (3); Laser Pistol (3); Antimatter Rifle (2); Musket (3).
 - Activation: Bonus Action preparation.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.
 - Shared operation / remaining settlement dependency: Scoped advantage / turn expiry.
@@ -195,7 +195,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.distant-striker`
 - Approved definition: Increase normal ranged distance by 50%, capped at authored maximum range; maximum range unchanged.
-- Equipment and unlocks: Short Blowgun (3); Long Blowgun (2); Shortbow (3); Longbow (2); Light Dart (3); Plumbata (3); Weighted Net (4); Bolas (3); Hand Sling (3); Staff Sling (3); Javelin (3); Chakram (3); Shuriken (4); Musket (3); Bolt-Action Rifle (2); Laser Rifle (2).
+- Equipment and unlocks: Short Blowgun (3); Long Blowgun (2); Shortbow (3); Longbow (2); Light Dart (3); Plumbata (3); Weighted Net (4); Bolas (3); Hand Sling (3); Staff Sling (3); Javelin (3); Chakram (3); Shuriken (4); Bolt-Action Rifle (2); Laser Rifle (2).
 - Activation: Passive profile.
 - Path: `NativeEquipmentAttackProfiles.cs` — `ResolveStandardAttackProfile / ResolveVerifiedItemAttackProfile`.
 - Shared operation / remaining settlement dependency: Range profile / normal-distance cap.
@@ -206,7 +206,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.vex`
 - Approved definition: Damaging hit gives Advantage on wielder's next eligible attack against same target, expires at end of wielder's next turn.
-- Equipment and unlocks: Short Blowgun (4); Shortbow (2); Quillon Dagger (3); Rondel Dagger (3); Parrying Dagger (3); Stiletto (2); Kris (3); Light Dart (4); Hoopak (4); Yklwa (2); Shortsword (2); Rapier (2); Scimitar (2); Jian (2); Saber (2); Shuriken (3); Throwing Knife (3); Semiautomatic Pistol (3); Laser Pistol (4); Double-Barreled Pistol (3); Percussion Revolver (3).
+- Equipment and unlocks: Short Blowgun (4); Shortbow (2); Quillon Dagger (3); Rondel Dagger (3); Parrying Dagger (3); Stiletto (2); Kris (3); Light Dart (4); Hoopak (4); Yklwa (2); Shortsword (2); Rapier (2); Scimitar (2); Jian (2); Saber (2); Shuriken (3); Throwing Knife (3); Semiautomatic Pistol (3); Laser Pistol (4); Percussion Revolver (3).
 - Activation: Optional damaging-hit rider.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.
 - Shared operation / remaining settlement dependency: Scoped next attack vs target / expiry.
@@ -217,7 +217,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.deadeye`
 - Approved definition: Once per own-turn refresh interval, declare one eligible attack at critical range 19–20 before rolling. Does not reduce a better existing threshold or cumulatively stack duplicate grants. Other critical-range feature composition remains with shared critical system.
-- Equipment and unlocks: Long Blowgun (4); Light Crossbow (4); Rondel Dagger (4); Stiletto (4); War Pick (4); Rapier (4); Throwing Knife (4); Musket (4); Bolt-Action Rifle (4); Laser Rifle (3).
+- Equipment and unlocks: Long Blowgun (4); Light Crossbow (4); Rondel Dagger (4); Stiletto (4); War Pick (4); Rapier (4); Throwing Knife (4); Laser Rifle (3); Cartridge Revolver (4).
 - Activation: Once per refresh, before roll.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.
 - Shared operation / remaining settlement dependency: Critical range composition.
@@ -305,7 +305,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.close-quarters-combat`
 - Approved definition: Remove applicable ordinary close-range ranged attack penalty with weapon; depends on final ordinary range penalty.
-- Equipment and unlocks: Hand Crossbow (3); Flintlock Pistol (4); Cartridge Revolver (4); Shotgun (2); Double-Barreled Pistol (4).
+- Equipment and unlocks: Hand Crossbow (3); Flintlock Pistol (4); Shotgun (2); Double-Barreled Pistol (4).
 - Activation: Passive ranged penalty modifier.
 - Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
 - Shared operation / remaining settlement dependency: Applicable close-range penalty resolution.
@@ -327,7 +327,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.flurry`
 - Approved definition: Replace one attack and spend Bonus Action. Three attacks using eligible currently Light-handling weapon. Second/third omit positive ability damage modifier; retain penalties.
-- Equipment and unlocks: Quillon Dagger (4; equipment.handling.light); Nunchaku (4; equipment.handling.light); Kama (4; equipment.handling.light); Shortsword (4; equipment.handling.light); Scimitar (4; equipment.handling.light); Wakizashi (4; equipment.handling.light).
+- Equipment and unlocks: Quillon Dagger (4); Nunchaku (4); Kama (4); Shortsword (4); Scimitar (4); Wakizashi (4).
 - Activation: Replace attack plus Bonus Action.
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Three attacks / later damage modifier omission.
@@ -360,7 +360,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 
 - ID: `trait.equipment.nimble-duelist`
 - Approved definition: While using eligible relatively Light weapon and no shield, +1 dodge AC during Partial Defense. Existing posture restrictions and suppression apply.
-- Equipment and unlocks: Nunchaku (3; equipment.handling.light); Sai (4; equipment.handling.light); Flat Sap (3; equipment.handling.light); Kama (2; equipment.handling.light); Short Staff (3; equipment.handling.light); Shortsword (3; equipment.handling.light); Jian (4; equipment.handling.light); Wakizashi (3; equipment.handling.light).
+- Equipment and unlocks: Nunchaku (3); Sai (4); Flat Sap (3); Kama (2); Short Staff (3); Shortsword (3); Jian (4); Wakizashi (3).
 - Activation: Passive Partial Defense.
 - Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
 - Shared operation / remaining settlement dependency: Relative Light / no shield / dodge AC.
@@ -549,6 +549,10 @@ Four additional weapon types and item links; totals: 48 groups, 101 weapons (21 
 
 51 groups, 101 weapons, four shields, 119 attack profiles, 47 mastery definitions and 315 derived mastery grants. All 14 firearm resource profiles authored; modern and energy resource mass/price and authoritative settlement remain unresolved. See `firearm-ordinary-authoring-20261205.md`. No new mastery effects or changed mastery grants.
 
-## December 5 provisional additional mastery candidates
+## December 5 additional mastery candidate implementation (historical checkpoint)
 
 Concentrated Shot and Suppressive Shot are canonical unassigned equipment mastery definitions with staged trusted candidates (`NativeEquipmentAdvancedMastery.cs`). 49 canonical mastery definitions, 315 unchanged derived unlocks. The shared owner must settle exact ordinary Action opportunities and on-hit supplemental dice, or the scoped next-attack modifier and voluntary departure receipt. These are not new executable encounter operations. See `firearm-concentrated-shot-suppression-proposal-20261205.md`. Focused regressions authored; compilation and execution unverified.
+
+## December 5 final firearm progression checkpoint
+
+49 canonical mastery traits, all assigned; 315 total derived unlocks. Concentrated Shot: Musket (4), Bolt-Action Rifle (4). Suppressive Shot: Automatic Rifle (3). All weapon-side paths remain candidates, not authoritative settlement. See `firearm-final-reconciliation-20261205.md` for the complete progression, disposition of all source candidates and validation boundary.

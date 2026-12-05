@@ -125,6 +125,54 @@ class StandardWeaponShieldTests(unittest.TestCase):
                 if weapon["id"] == "equipment.weapon.blackpowder-pistol":
                     self.assertEqual(-2, weapon["bulk"])
 
+    def test_firearm_progression_uses_exact_three_inherited_or_direct_ranks(self):
+        catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
+        traits = {t["id"]: t for t in json.loads(
+            (ROOT / "equipment-traits.json").read_text())}
+        groups = {g["id"]: g for g in catalog["equipmentGroups"]}
+        def ancestors(ids):
+            seen = set()
+            pending = list(ids)
+            while pending:
+                group = pending.pop()
+                if group not in seen:
+                    seen.add(group)
+                    pending.extend(groups[group].get("parentGroupIds", []))
+            return seen
+        expected = {
+            "flintlock-pistol": ("rapid-reload", "focused-strike", "close-quarters-combat"),
+            "musket": ("rapid-reload", "focused-strike", "concentrated-shot"),
+            "blunderbuss": ("rapid-reload", "graze", "reeling-blow"),
+            "blackpowder-pistol": ("rapid-reload", "quick-draw", "close-quarters-combat"),
+            "blackpowder-revolver": ("rapid-reload", "vex", "hail-of-ammunition"),
+            "blackpowder-rifle": ("rapid-reload", "slow", "piercing-shot"),
+            "revolver": ("speed-loader", "focused-strike", "deadeye"),
+            "semiautomatic-pistol": ("speed-loader", "vex", "hail-of-ammunition"),
+            "hunting-rifle": ("distant-striker", "focused-strike", "concentrated-shot"),
+            "automatic-rifle": ("speed-loader", "suppressive-shot", "hail-of-ammunition"),
+            "shotgun": ("close-quarters-combat", "sap", "reeling-blow"),
+            "laser-pistol": ("speed-loader", "focused-strike", "vex"),
+            "laser-rifle": ("distant-striker", "deadeye", "piercing-shot"),
+            "antimatter-rifle": ("focused-strike", "weak-spot", "vicious-strike"),
+        }
+        actual = {}
+        for weapon in catalog["equipmentTypes"]:
+            inherited = ancestors(weapon["groupIds"])
+            if "equipment.group.weapon.firearm" not in inherited:
+                continue
+            grants = list(weapon.get("traitGrants", []))
+            for group in inherited:
+                grants.extend(groups[group].get("traitGrants", []))
+            mastery = sorted((g for g in grants if
+                traits[g["traitId"]]["traitCategory"] == "equipment-mastery"),
+                key=lambda g: g["requiredTrainingLevel"])
+            with self.subTest(weapon=weapon["id"]):
+                self.assertEqual([2, 3, 4], [g["requiredTrainingLevel"] for g in mastery])
+                self.assertEqual(3, len({g["traitId"] for g in mastery}))
+                actual[weapon["id"].removeprefix("equipment.weapon.")] = tuple(
+                    g["traitId"].removeprefix("trait.equipment.") for g in mastery)
+        self.assertEqual(expected, actual)
+
     def test_approved_firearm_display_names_match_item_links(self):
         catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
         types = {t["id"]: t for t in catalog["equipmentTypes"]}
