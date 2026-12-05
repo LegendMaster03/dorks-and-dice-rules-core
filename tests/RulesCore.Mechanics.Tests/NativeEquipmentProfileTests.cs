@@ -574,6 +574,99 @@ public sealed class NativeEquipmentProfileTests
             ctx with { Targets = [new("a", 121)] }).Status);
     }
 
+    [Fact]
+    public void OperationalMasteryRespectsTimingAndExistingStateOwners()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("sword", 3, Ref("item.sword"), 0, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5);
+        var draw = new NativeEquipmentOperationalContext("actor", "turn", Guid.NewGuid(), "event",
+            NativeEquipmentOperationalWindow.Draw, true, [], AccessibleDrawAndOrdinaryTimingVerified: true);
+        NativeEquipmentOperationalCandidate Stage(string name, NativeEquipmentOperationalContext evidence) =>
+            engine.StageOperationalMastery(trained, item, source, "trait.equipment." + name, evidence);
+        var quick = Stage("quick-draw", draw);
+        Assert.Equal(NativeEquipmentOperationalEffect.FreeDraw, quick.Effect);
+        Assert.Equal("free-activity", quick.RequiredActivity);
+        Assert.True(quick.Use!.OncePerRefresh);
+        Assert.Equal("mastery-refresh-use-exhausted", Stage("quick-draw", draw with
+            { EventId = "another", OperationId = Guid.NewGuid(), CommittedUses = [quick.Use!] }).Status);
+        Assert.Equal("mastery-operational-trigger-inapplicable", Stage("quick-draw", draw with
+            { AccessibleDrawAndOrdinaryTimingVerified = false }).Status);
+        var entry = draw with { Window = NativeEquipmentOperationalWindow.MovementEntry,
+            TargetId = "mover", ActualMovementEntryVerified = true };
+        var reaction = Stage("constant-vigilance", entry);
+        Assert.Equal("reaction", reaction.RequiredActivity);
+        Assert.False(reaction.Use!.OncePerRefresh);
+        var wall = Stage("pike-wall", entry with
+            { Window = NativeEquipmentOperationalWindow.MovementEntryAttackSettled,
+                AttackEventId = "entry-attack", AuthorizedEntryReactionHitVerified = true,
+                BraceAndAdjacentBracedAllyVerified = true });
+        Assert.Equal(NativeEquipmentOperationalEffect.MovementStopContest, wall.Effect);
+        Assert.Null(wall.RequiredActivity);
+        Assert.Equal(5, Stage("pole-vaulter", draw with { Window = NativeEquipmentOperationalWindow.Jump,
+            OrdinaryJumpPrerequisitesVerified = true }).Amount);
+        var sunder = Stage("shattered-steel", draw with { Window = NativeEquipmentOperationalWindow.SunderBeforeDamage,
+            AttackEventId = "sunder", EligibleSunderVerified = true, ObjectOccurrenceId = "object",
+            ExpectedObjectRevision = 2 });
+        Assert.Equal(NativeEquipmentOperationalEffect.AdditionalObjectDamageDie, sunder.Effect);
+        Assert.Equal(1, sunder.Amount);
+        Assert.Equal(10, sunder.DieSides);
+        Assert.Equal("object", sunder.ObjectOccurrenceId);
+
+        item = new("crossbow", 3, Ref("item.crossbow"), -1, 3m, true);
+        source = new("equipment.weapon.crossbow", 0, 10, 1);
+        var close = Stage("close-quarters-combat", draw with { Window = NativeEquipmentOperationalWindow.BeforeRangedAttackRoll,
+            AttackEventId = "attack", TargetId = "target", CloseRangePenaltyAppliesVerified = true });
+        Assert.Equal(NativeEquipmentOperationalEffect.RemoveCloseRangePenalty, close.Effect);
+        item = new("mixed", 3, Ref("item.mixed"), 0, 4m, true);
+        source = new("equipment.weapon.mixed", 0, 10, 2, ProfileId: "projectile");
+        var transition = draw with { Window = NativeEquipmentOperationalWindow.AttackConfigurationTransition,
+            AttackEventId = "attack", InteractionCostTransitionVerified = true,
+            PriorConfiguration = source with { ProfileId = "melee", HandsUsed = 1 } };
+        var flexible = Stage("flexible-weaponry", transition);
+        Assert.Equal(NativeEquipmentOperationalEffect.IntegratedConfigurationChange, flexible.Effect);
+        Assert.True(flexible.Use!.OncePerRefresh);
+        Assert.Equal("melee", flexible.BeforeConfiguration!.ProfileId);
+        Assert.Equal("projectile", flexible.AfterConfiguration!.ProfileId);
+        Assert.Equal("mastery-operational-trigger-inapplicable", Stage("flexible-weaponry",
+            transition with { InteractionCostTransitionVerified = false }).Status);
+    }
+
+    [Fact]
+    public void SteadyLoaderRequiresExplicitConstructionExceptionAndRetainsReloadCost()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("crossbow", 1, Ref("item.crossbow"), -1, 3m, true);
+        var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
+        var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply,
+            SteadyLoaderConstructionVerified: true);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 1);
+        Assert.Equal("steady-loader-construction-pending", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true).Status);
+        item = new("loader", 1, Ref("item.action-loader"), -1, 3m, true);
+        request = request with { EquipmentTypeId = "equipment.weapon.action-loader" };
+        context = context with { Loaded = new(item.HoldingId, item.Revision, item.Definition, null, 0) };
+        var load = engine.StageAmmunition(training, item, request, context,
+            NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true);
+        Assert.Equal("staged", load.Status);
+        Assert.True(load.SteadyLoaderApplied);
+        Assert.Equal("action", load.ReloadCost);
+        Assert.Equal(2L, load.SupplyConsumed);
+        Assert.Equal("steady-loader-construction-pending", engine.StageAmmunition(training, item, request,
+            context with { SteadyLoaderConstructionVerified = false },
+            NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true).Status);
+        Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Reload).Status);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
@@ -597,16 +690,16 @@ public sealed class NativeEquipmentProfileTests
               ],
               "equipmentTypes":[
                 {"id":"equipment.shield.test","name":"Test Shield","kind":"equipment-type","equipmentCategory":"shield","groupIds":["equipment.group.shield.all"],"bulk":0,"weight":6,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.bulwark","requiredTrainingLevel":2},{"traitId":"trait.equipment.interception","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.redirect-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shield-slam","requiredTrainingLevel":2}],"attackProfiles":[{"id":"bash","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"]}]},
-                {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2},{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.sap","requiredTrainingLevel":2},{"traitId":"trait.equipment.vex","requiredTrainingLevel":2},{"traitId":"trait.equipment.graze","requiredTrainingLevel":2},{"traitId":"trait.equipment.weak-spot","requiredTrainingLevel":2},{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.long-tether","requiredTrainingLevel":2},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.push","requiredTrainingLevel":2},{"traitId":"trait.equipment.vicious-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.parry"},{"traitId":"trait.equipment.quick-parry","requiredTrainingLevel":2},{"traitId":"trait.equipment.nimble-duelist","requiredTrainingLevel":2},{"traitId":"trait.equipment.fortified-position","requiredTrainingLevel":2},{"traitId":"trait.equipment.battery-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.flurry","requiredTrainingLevel":2},{"traitId":"trait.equipment.hamstring","requiredTrainingLevel":2},{"traitId":"trait.equipment.reeling-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.skewer","requiredTrainingLevel":2},{"traitId":"trait.equipment.cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.heavy-cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.whirling-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shockwave","requiredTrainingLevel":2},{"traitId":"trait.equipment.sweeping-trip","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
+                {"id":"equipment.weapon.sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.versatile"},{"traitId":"trait.equipment.flex","requiredTrainingLevel":2},{"traitId":"trait.equipment.slow","requiredTrainingLevel":2},{"traitId":"trait.equipment.sap","requiredTrainingLevel":2},{"traitId":"trait.equipment.vex","requiredTrainingLevel":2},{"traitId":"trait.equipment.graze","requiredTrainingLevel":2},{"traitId":"trait.equipment.weak-spot","requiredTrainingLevel":2},{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.long-tether","requiredTrainingLevel":2},{"traitId":"trait.equipment.focused-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.push","requiredTrainingLevel":2},{"traitId":"trait.equipment.vicious-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.parry"},{"traitId":"trait.equipment.quick-parry","requiredTrainingLevel":2},{"traitId":"trait.equipment.nimble-duelist","requiredTrainingLevel":2},{"traitId":"trait.equipment.fortified-position","requiredTrainingLevel":2},{"traitId":"trait.equipment.battery-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.flurry","requiredTrainingLevel":2},{"traitId":"trait.equipment.hamstring","requiredTrainingLevel":2},{"traitId":"trait.equipment.reeling-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.skewer","requiredTrainingLevel":2},{"traitId":"trait.equipment.cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.heavy-cleave","requiredTrainingLevel":2},{"traitId":"trait.equipment.whirling-strike","requiredTrainingLevel":2},{"traitId":"trait.equipment.shockwave","requiredTrainingLevel":2},{"traitId":"trait.equipment.sweeping-trip","requiredTrainingLevel":2},{"traitId":"trait.equipment.quick-draw","requiredTrainingLevel":2},{"traitId":"trait.equipment.constant-vigilance","requiredTrainingLevel":2},{"traitId":"trait.equipment.pike-wall","requiredTrainingLevel":2},{"traitId":"trait.equipment.pole-vaulter","requiredTrainingLevel":2},{"traitId":"trait.equipment.shattered-steel","requiredTrainingLevel":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":8},"damageTypes":["slashing","piercing"],"versatileDice":{"count":1,"sides":10}}]},
                 {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2},{"traitId":"trait.equipment.hail-of-ammunition","requiredTrainingLevel":2},{"traitId":"trait.equipment.piercing-shot","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.sling","name":"Sling","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":-2,"weight":0.25,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
-                {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"traitGrants":[{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2}],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
-                {"id":"equipment.weapon.action-loader","name":"Test Action Loader","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"traitGrants":[{"traitId":"trait.equipment.rapid-reload","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2}],"bulk":0,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"action","capacity":2,"quantity":2,"minimumHands":2}}},
+                {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"traitGrants":[{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.close-quarters-combat","requiredTrainingLevel":2}],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
+                {"id":"equipment.weapon.action-loader","name":"Test Action Loader","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"traitGrants":[{"traitId":"trait.equipment.rapid-reload","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2}],"bulk":0,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"action","capacity":2,"quantity":2,"minimumHands":2,"steadyLoaderMinimumHands":1}}},
                 {"id":"equipment.weapon.finesse","name":"Finesse","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.finesse"}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","alternativeAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"]}]},
                 {"id":"equipment.weapon.conflict","name":"Conflict","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb"},
                 {"id":"equipment.weapon.override","name":"Override","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
                 {"id":"equipment.weapon.net","name":"Net","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":3,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.entangling"}],"attackProfiles":[{"id":"entangle","delivery":"thrown","governingAbility":"strength","defense":"touch","rangeFeet":{"normal":5,"maximum":15},"effectTraitId":"trait.equipment.entangling"}]},
-                {"id":"equipment.weapon.mixed","name":"Mixed","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":4,"weightUnit":"lb","operationRequirements":[{"mode":"combined","minimumHands":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"]},{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120},"minimumHands":2}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}}
+                {"id":"equipment.weapon.mixed","name":"Mixed","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":0,"weight":4,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.flexible-weaponry","requiredTrainingLevel":2}],"operationRequirements":[{"mode":"combined","minimumHands":2}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"]},{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":6},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120},"minimumHands":2}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}}
               ]
             }
             """);
@@ -614,6 +707,15 @@ public sealed class NativeEquipmentProfileTests
             [
               {"id":"trait.equipment.speed-loader","name":"Speed Loader","kind":"trait"},
               {"id":"trait.equipment.parry","name":"Parry","kind":"trait","traitCategory":"equipment-property"},
+              {"id":"trait.equipment.quick-draw","name":"quick-draw","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.constant-vigilance","name":"constant-vigilance","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.pike-wall","name":"pike-wall","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.pole-vaulter","name":"pole-vaulter","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shattered-steel","name":"shattered-steel","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.steady-loader","name":"steady-loader","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.close-quarters-combat","name":"close-quarters-combat","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.flexible-weaponry","name":"flexible-weaponry","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"item.mixed","name":"Mixed","kind":"item","equipmentTypeId":"equipment.weapon.mixed"},
               {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.flurry","name":"flurry","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery"},
