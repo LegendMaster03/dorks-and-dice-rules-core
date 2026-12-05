@@ -7,11 +7,12 @@ namespace RulesCore.Mechanics;
 // candidates, not persisted transactions or independently granted attacks.
 internal sealed record NativeMeleeCommitmentRequest(string TargetId,
     NativeStandardEquipmentAttackRequest Source, NativeCombatActivityCommand Commitment,
-    NativeCombatEventCommand Checkpoint, NativeGrappleEquipmentUse Occupation);
+    NativeCombatEventCommand Checkpoint, NativeGrappleEquipmentUse Occupation,
+    NativeMeleePrecisionEvidence? Precision = null);
 internal sealed record NativeMeleeCommitmentReceipt(string EncounterId, string ActorId,
     string AttackEventId, string SourceId, string TargetId, string CommandId, string EvidenceId,
     string HoldingId, long HoldingRevision, NativeStandardEquipmentAttackRequest Source,
-    string ProfileId, string Defense, string DamageType);
+    string ProfileId, string Defense, string DamageType, NativeMeleePrecisionEvidence? Precision = null);
 internal sealed record NativeMeleeCommitmentPlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeMeleeCommitmentReceipt? Receipt = null, string? Reason = null);
@@ -106,9 +107,26 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-timing", "Commit only the exact unresolved Before window.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
-        var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
-        if (selected.Status != "resolved" || selected.Profile is not { } profile)
-            return Fail(selected.Status, "Current melee profile unavailable.");
+        NativeStandardEquipmentAttackResult profile;
+        if (r.Precision is { } precision)
+        {
+            if (authority is not INativeEquipmentPrecisionAuthority precisionAuthority ||
+                precision.Grants is not { Count: >= 1 and <= 2 })
+                return Fail("unauthorized", "Exact committed precision grant authority required.");
+            var eligible = ApplyPrecisionCore(actor, events, projection, item,
+                new(pay.EventId, r.TargetId, false, source, actor.Revision, events.Revision,
+                    precision.CommittedUses, precision.Grants), precisionAuthority, eligibilityOnly: true);
+            if (eligible.Status != "resolved" || eligible.BaseProfile is not { Delivery: "melee" } baseProfile)
+                return Fail(eligible.Status == "resolved" ? "invalid-input" : eligible.Status, "Precision melee eligibility rejected.");
+            profile = baseProfile with { DistanceBand = "melee" };
+        }
+        else
+        {
+            var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
+            if (selected.Status != "resolved" || selected.Profile is not { } ordinary)
+                return Fail(selected.Status, "Current melee profile unavailable.");
+            profile = ordinary;
+        }
         if (!SupportedOrdinaryMeleeSource(source, profile))
             return Fail("adjudication-required", "Use the applicable specialized delivery receiver.");
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, r.Occupation, authority);
@@ -122,7 +140,7 @@ public sealed partial class NativeEquipmentQualifications
         return new("resolved", committed.Activity, committed.Events,
             new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
                 checkpoint.CommandId, checkpoint.EvidenceId!, item.HoldingId, item.Revision,
-                source, profile.ProfileId!, profile.Defense!, profile.DamageType!));
+                source, profile.ProfileId!, profile.Defense!, profile.DamageType!, r.Precision));
     }
 
     internal NativeMeleeOutcomePlan VerifyMeleeOutcome(NativeCombatActivityState actor,
@@ -175,9 +193,29 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-timing", "Settle only the exact committed unresolved attack.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
-        var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
-        if (selected.Status != "resolved" || selected.Profile is not { } profile)
-            return Fail(selected.Status, "Current melee profile unavailable.");
+        NativeStandardEquipmentAttackResult profile;
+        if (receipt.Precision is { } precision)
+        {
+            if (authority is not INativeEquipmentPrecisionAuthority precisionAuthority ||
+                precision.Grants is not { Count: >= 1 and <= 2 })
+                return Fail("unauthorized", "Exact committed precision grant authority required.");
+            var eligible = ApplyPrecisionCore(actor, events, projection, item,
+                new(receipt.AttackEventId, receipt.TargetId, false, source, actor.Revision, events.Revision,
+                    precision.CommittedUses, precision.Grants, attack), precisionAuthority,
+                committedWindow: true, resolveRoll: false);
+            if (eligible.Status != "resolved" || eligible.BaseProfile is not { Delivery: "melee" } baseProfile ||
+                eligible.AttackRequest != attack)
+                return Fail(eligible.Status == "resolved" ? "invalid-input" : eligible.Status,
+                    "Current attack must retain the exact committed precision adjustment.");
+            profile = baseProfile with { DistanceBand = "melee" };
+        }
+        else
+        {
+            var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
+            if (selected.Status != "resolved" || selected.Profile is not { } ordinary)
+                return Fail(selected.Status, "Current melee profile unavailable.");
+            profile = ordinary;
+        }
         if (!SupportedOrdinaryMeleeSource(source, profile) || profile.ProfileId != receipt.ProfileId ||
             profile.Defense != receipt.Defense || profile.DamageType != receipt.DamageType)
             return Fail("invalid-input", "Current profile no longer matches the committed attack.");

@@ -12,6 +12,8 @@ internal sealed record NativeEquipmentPrecisionCommitmentRequest(string TraitId,
     NativeEquipmentMasteryContext Context, NativeStandardEquipmentAttackRequest Source,
     long ExpectedActivityRevision, NativeCombatEventCommand Resolution,
     IReadOnlyList<NativeEquipmentPrecisionGrant> PriorGrants);
+internal sealed record NativeMeleePrecisionEvidence(IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses,
+    IReadOnlyList<NativeEquipmentPrecisionGrant> Grants);
 internal sealed record NativeEquipmentPrecisionApplicationRequest(string ProcedureId,
     string TargetId, bool Maneuver, NativeStandardEquipmentAttackRequest Source,
     long ExpectedActivityRevision, long ExpectedEventRevision,
@@ -140,7 +142,17 @@ public sealed partial class NativeEquipmentQualifications
     internal NativeEquipmentPrecisionApplicationPlan ApplyPrecision(
         NativeCombatActivityState actor, NativeCombatEventState events,
         NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
-        NativeEquipmentPrecisionApplicationRequest request, INativeEquipmentPrecisionAuthority authority)
+        NativeEquipmentPrecisionApplicationRequest request, INativeEquipmentPrecisionAuthority authority) =>
+        ApplyPrecisionCore(actor, events, projection, item, request, authority);
+
+    // Eligibility at payment does not require or invent dice. At the later
+    // paid roll or outcome, use the same exact grant/profile validation in
+    // the During window; only the actual timed roll receiver selects dice.
+    private NativeEquipmentPrecisionApplicationPlan ApplyPrecisionCore(
+        NativeCombatActivityState actor, NativeCombatEventState events,
+        NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
+        NativeEquipmentPrecisionApplicationRequest request, INativeEquipmentPrecisionAuthority authority,
+        bool eligibilityOnly = false, bool committedWindow = false, bool resolveRoll = true)
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(events);
@@ -155,11 +167,12 @@ public sealed partial class NativeEquipmentQualifications
             r.CommittedUses is null || r.Grants is null || r.Grants.Count > 2 ||
             r.Grants.Any(x => x is null || x.Use is null || x.Selection is null) ||
             r.Grants.Select(x => x.Use.TraitId).Distinct(StringComparer.Ordinal).Count() != r.Grants.Count ||
-            r.Maneuver != (r.Attack is null))
+            (eligibilityOnly ? r.Maneuver || r.Attack is not null : r.Maneuver != (r.Attack is null)))
             return Fail("invalid-input", "Exact selected procedure, current source and distinct committed grants required.");
         if (actor.Revision != r.ExpectedActivityRevision || events.Revision != r.ExpectedEventRevision)
             return Fail("stale-revision", "Activity or event state changed.");
-        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.Before } frame ||
+        if (events.Stack?.LastOrDefault() is not { } frame ||
+            frame.Phase != (committedWindow ? NativeCombatEventPhase.During : NativeCombatEventPhase.Before) ||
             frame.Opening.ActivityId != r.ProcedureId || frame.Opening.ActorId != actor.ActorId ||
             frame.Opening.Kind == NativeCombatEventKind.TriggeredEffect)
             return Fail("invalid-timing", "Exact unresolved procedure Before window required.");
@@ -237,7 +250,7 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail(ranged.Status, "Current ranged profile unavailable.");
             profile = ranged.Profile!;
         }
-        if (r.Maneuver)
+        if (r.Maneuver || eligibilityOnly)
             return new("resolved", profile, reach);
 
         var baseAttack = r.Attack!;
@@ -249,9 +262,105 @@ public sealed partial class NativeEquipmentQualifications
         var adjusted = r.Grants.Any(x => x.Use.TraitId == DeadeyeTrait)
             ? baseAttack with { CriticalThreatMinimum = Math.Min(19, baseAttack.CriticalThreatMinimum) }
             : baseAttack;
+        if (!resolveRoll)
+            return new("resolved", profile, reach, adjusted);
         var rolled = NativeVerifiedCombatAttack.Resolve(catalog, adjusted, authority);
         if (rolled.Status is not ("resolved" or "critical-resolution-required"))
             return Fail(rolled.Status, rolled.Reason ?? "Verified attack unresolved.");
         return new(rolled.Status, profile, reach, adjusted, rolled, rolled.Reason);
+    }
+}
+
+internal sealed record NativePrecisionMeleeRollRequest(NativeMeleeCommitmentReceipt Receipt,
+    NativeCombatTargetContext Target, long ExpectedTargetRevision, NativeStandardEquipmentAttackRequest Source,
+    NativeGrappleEquipmentUse Occupation, NativeCombatTimedRollRequest Roll);
+internal sealed record NativePrecisionMeleeRollPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+    NativeCombatTimedRollPlan? Roll = null, NativeMeleeCommitmentReceipt? Receipt = null, string? Reason = null);
+internal interface INativePrecisionMeleeRollAuthority : INativeEquipmentPrecisionAuthority,
+    INativeCombatTimedRollAuthority, INativeCombatTargetMappingAuthority, INativeGrappleEquipmentAuthority
+{
+    // Verify the actual committed and unconsumed melee payment, its exact
+    // committed precision grants, full current source and geometry, and
+    // independent critical modifiers before Deadeye. Later outcome consumes
+    // the delivery and uses this same historical adjusted roll.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, long mappingRevision,
+        long effectRevision, NativePrecisionMeleeRollRequest request);
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, long mappingRevision,
+        long effectRevision, NativePrecisionMeleeRollRequest request, NativePrecisionMeleeRollPlan candidate);
+}
+
+public sealed partial class NativeEquipmentQualifications
+{
+    internal NativePrecisionMeleeRollPlan PlanPrecisionMeleeRoll(NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeGrappleState grapples, long mappingRevision,
+        long effectRevision, NativePrecisionMeleeRollRequest request, INativePrecisionMeleeRollAuthority authority)
+    {
+        static NativePrecisionMeleeRollPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (r.Receipt is not { Precision: { Grants: { Count: >= 1 and <= 2 } } precision, Source: { } declared } receipt ||
+            r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
+                Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
+            receipt.ActorId != actor.ActorId || receipt.EncounterId != events.EncounterId ||
+            receipt.TargetId != target.ActorId || binding.TargetId != target.ActorId ||
+            receipt.HoldingId != item.HoldingId || receipt.HoldingRevision != item.Revision ||
+            r.Source is not { DistanceFeet: >= 0 } source || (source with { DistanceFeet = declared.DistanceFeet }) != declared ||
+            !MeleeOccupationMatches(r.Occupation, actor, receipt.AttackEventId, item, source) ||
+            r.Roll is not { Attack: { } attack, Save: null, Checkpoint: { } cp, Effects: { } effects } roll ||
+            attack.EventId != receipt.AttackEventId || attack.SourceId != receipt.SourceId ||
+            attack.AttackerId != actor.ActorId || attack.DefenderId != target.ActorId ||
+            attack.AttackerSizeId != actorBinding.SizeId || attack.DefenderSizeId != targetBinding.SizeId ||
+            effects.HoldingId != item.HoldingId || !ValidId(receipt.CommandId) || !ValidId(receipt.EvidenceId))
+            return Fail("invalid-input", "Exact committed precision melee source and roll required.");
+        if (r.ExpectedTargetRevision != target.Revision || roll.ExpectedActivityRevision != actor.Revision ||
+            cp.ExpectedRevision != events.Revision || r.Occupation.ExpectedGrappleRevision != grapples.Revision)
+            return Fail("stale-revision", "Current source, participants or event changed.");
+        var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events, mappingRevision, authority);
+        if (mapped is not null) return Fail(mapped, "Exact mapped participants required.");
+        if (events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } frame ||
+            frame.Opening.ActivityId != receipt.AttackEventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != receipt.SourceId || frame.ProvisionalEvidenceId != receipt.EvidenceId)
+            return Fail("invalid-timing", "Exact paid commitment before its first roll required.");
+        if (frame.NeedsReevaluation) return Fail("reevaluation-required", "Reevaluate interrupted attack first.");
+        var prior = new HashSet<string>(StringComparer.Ordinal) { receipt.AttackEventId, receipt.CommandId,
+            receipt.EvidenceId, frame.Opening.EvidenceId, item.HoldingId };
+        if (frame.ReevaluationEvidenceId is { } reevaluation) prior.Add(reevaluation);
+        foreach (var grant in precision.Grants)
+        {
+            if (grant?.Use is not { } use) return Fail("invalid-input", "Exact historical precision grants required.");
+            prior.Add(use.EventId);
+            prior.Add(use.OperationId.ToString("D"));
+        }
+        if (prior.Contains(roll.RollReceiptId) || prior.Contains(cp.CommandId))
+            return Fail("duplicate-event", "Actual roll receipts cannot alias declaration or payment.");
+        var prepared = ApplyPrecisionCore(actor, events, projection, item,
+            new(receipt.AttackEventId, receipt.TargetId, false, source, actor.Revision, events.Revision,
+                precision.CommittedUses, precision.Grants, attack), authority, committedWindow: true, resolveRoll: false);
+        if (prepared.Status != "resolved" || prepared.BaseProfile is not { Delivery: "melee" } profile ||
+            prepared.AttackRequest is not { } adjusted || profile.ProfileId != receipt.ProfileId ||
+            profile.Defense != receipt.Defense || profile.DamageType != receipt.DamageType)
+            return Fail(prepared.Status == "resolved" ? "invalid-input" : prepared.Status, "Exact precision-adjusted attack required.");
+        if (NativeGrappleEquipmentSettlement.CheckUse(grapples, r.Occupation, authority).Status != "resolved")
+            return Fail("unavailable", "Current equipment or limbs unavailable.");
+        if (!authority.Authorizes(catalog, actor, target, events, projection, item, grapples, mappingRevision, effectRevision, r))
+            return Fail("unauthorized", "Actual commitment, grant and complete roll evidence not verified.");
+        var timed = NativeCombatTimedRoll.Plan(catalog, actor, events, effectRevision, roll with { Attack = adjusted }, authority);
+        if (timed.Status != "ready-for-owner-commit" || timed.Envelope is not { } envelope)
+            return Fail(timed.Status, timed.Reason ?? "Actual precision timed roll rejected.");
+        var revisions = envelope.Revisions.Concat(new NativeCombatExecutionRevision[] {
+            new("activity", target.ActorId, target.Revision, target.Revision),
+            new("equipment-holding", item.HoldingId, item.Revision, item.Revision),
+            new("grapples", grapples.EncounterId, grapples.Revision, grapples.Revision),
+            new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
+        }).ToArray();
+        envelope = envelope with { Revisions = Array.AsReadOnly(revisions) };
+        var candidate = new NativePrecisionMeleeRollPlan("ready-for-owner-commit", envelope, timed, receipt);
+        return authority.CanReceiveAtomically(catalog, actor, target, events, projection, item, grapples,
+            mappingRevision, effectRevision, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Actual precision roll and effect consumption require atomic receiving.");
     }
 }
