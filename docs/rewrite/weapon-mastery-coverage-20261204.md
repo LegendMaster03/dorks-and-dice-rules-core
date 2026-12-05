@@ -24,7 +24,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Additional attack / distance / resource / damage modifier.
 - Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Shared constituent attack receiving implemented; original committed hit evidence, positive ability omission, no extra slot. CI pending; durable authority and exceptional critical composition pending.
 
 ## Hamstring
 
@@ -57,7 +57,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Separate attack / verified excess HP damage cap / mitigation.
 - Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Shared excess-damage constituent receiving implemented; exact original ordinary zero-HP excess, recipient mitigation, no extra slot or critical escalation. CI pending; durable authority and exceptional critical outcomes pending.
 
 ## Push
 

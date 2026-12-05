@@ -6,12 +6,17 @@ namespace RulesCore.Mechanics;
 // authority retains the declaration, child receipts and verified damage
 // composition. This is not a public grant or a second Attack Action.
 internal sealed record NativeTechniqueAbilityDamage(int DamageBeforeAbility, int AppliedAbilityModifier);
+// The original damage has already been committed by its actual health owner.
+// Retain the receipt and ordinary HP outcome; never replay that settlement.
+internal sealed record NativeTechniqueOriginatingHit(NativeVerifiedDamageRequest Damage,
+    NativeCombatHealthSettlementPlan Settlement);
 internal sealed record NativeEquipmentTechniqueAttackRequest(
     NativeEquipmentTechniqueCommitmentPlan Commitment, NativeEquipmentTechniqueChild Child,
     IReadOnlyList<string> SettledChildEventIds, IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses,
     long ExpectedActivityRevision, NativeStandardEquipmentAttackRequest Source,
     NativeVerifiedCombatAttackRequest Attack, NativeCombatEventCommand Resolution,
-    NativeCombatHealthSettlementRequest? Damage = null, NativeTechniqueAbilityDamage? AbilityDamage = null);
+    NativeCombatHealthSettlementRequest? Damage = null, NativeTechniqueAbilityDamage? AbilityDamage = null,
+    NativeTechniqueOriginatingHit? OriginatingHit = null);
 internal interface INativeEquipmentTechniqueAttackAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatActivityAuthority, INativeCombatEventAuthority
 {
@@ -20,6 +25,8 @@ internal interface INativeEquipmentTechniqueAttackAuthority : INativeCombatHealt
     // geometry, training, rolls, damage components and all dependencies.
     // Suppress optional attack riders and recursive advanced techniques on
     // this child, including effects supplied through other adapters.
+    // For Cleave verify the actual originating committed damage receipt, its
+    // same eligible physical source, target adjacency and non-recursive use.
     // Persist child consumption, activity, event and consequences together.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState activity,
         NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
@@ -63,9 +70,36 @@ public sealed partial class NativeEquipmentQualifications
             attack.Training is not { Kind: NativeCombatAttackSourceKind.Weapon } ||
             attack.OffensiveGrant is not null || attack.AttackerPosture != activity.DefensePosture)
             return Fail("invalid-input", "Exact constituent attack and current health and magic required.");
-        if (child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
-            child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null)
-            return Fail("adjudication-required", "Use the specialized contest, projectile or excess-damage receiver.");
+        bool heavy = child.TraitId == "trait.equipment.heavy-cleave";
+        bool cleave = child.TraitId == "trait.equipment.cleave";
+        if (child.Step.Kind != (heavy ? NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack :
+                NativeEquipmentTechniqueStepKind.Attack) || child.Step.SharesPriorProjectile ||
+            (heavy ? child.Step.IncomingDamageCap is not > 0 || child.Step.OmitPositiveAbilityDamage :
+                child.Step.IncomingDamageCap is not null))
+            return Fail("adjudication-required", "Use the applicable specialized constituent receiver.");
+        if (heavy || cleave)
+        {
+            if (r.OriginatingHit is not { Damage: { Origin: NativeDamageOriginKind.Attack, Attack: { } original } origin,
+                    Settlement: { Status: "resolved", Damage: { Status: "resolved", Attack: { Attack: { Hit: true } },
+                        Health: { State: { } } prior }, Health: { } } } hitEvidence ||
+                origin.AttackDisposition is not (NativeDamageAttackDisposition.OrdinaryHit or NativeDamageAttackDisposition.ResolvedCriticalHit) ||
+                origin.EncounterId != activity.EncounterId || original.EncounterId != activity.EncounterId ||
+                original.EventId != r.Commitment.Technique!.Use!.OriginatingAttackId ||
+                original.EventId == child.ChildEventId || original.AttackerId != child.ActorId ||
+                original.DefenderId != origin.TargetId || origin.TargetId == child.Step.TargetId ||
+                original.AttackKind != "melee" || original.Training?.Kind != NativeCombatAttackSourceKind.Weapon ||
+                origin.SourceId != original.SourceId || origin.RulesetId != catalog.RulesetId ||
+                origin.Fingerprint != catalog.Fingerprint || !ValidId(origin.EventId) ||
+                origin.EventId == original.EventId || origin.EventId == child.ChildEventId ||
+                origin.EventId == child.DeclarationEventId || origin.EventId == checkpoint.CommandId ||
+                (heavy && (!prior.ReachedZero || prior.State!.CurrentHitPoints != 0 ||
+                    prior.ExcessDamage <= 0 || prior.ExcessDamage != child.Step.IncomingDamageCap ||
+                    hitEvidence.Settlement.Health!.CurrentHitPoints != 0)) ||
+                (cleave && !child.Step.OmitPositiveAbilityDamage))
+                return Fail("invalid-input", "Exact originating committed hit and applicable ordinary HP excess required.");
+        }
+        else if (r.OriginatingHit is not null)
+            return Fail("invalid-input", "Originating damage evidence is specific to Cleave riders.");
         if (profile.Delivery != "melee" || profile.EffectTraitId is not null || profile.Ammunition is not null ||
             profile.DamageType is null || attack.AttackKind != "melee" ||
             (profile.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
@@ -81,14 +115,21 @@ public sealed partial class NativeEquipmentQualifications
             rolled.Attack?.Hit is not bool hit)
             return Fail(rolled.Status, rolled.Reason ?? "Attack unresolved.");
         NativeCombatHealthSettlementPlan? damage = null;
+        if (heavy && rolled.Status != "resolved")
+            return Fail("critical-resolution-required", "Heavy Cleave never escalates transferred damage; exceptional roll settlement remains separate.");
         if (hit)
         {
             if (r.Damage is not { Damage: { } d })
                 return Fail("damage-required", "Receive the exact verified hit damage.");
             if (d.Origin != NativeDamageOriginKind.Attack || d.Attack != attack ||
                 d.EventId == child.DeclarationEventId || d.EventId == checkpoint.CommandId ||
-                children.Any(x => x.ChildEventId == d.EventId))
+                children.Any(x => x.ChildEventId == d.EventId) ||
+                r.OriginatingHit is { Damage: { } originalDamage } &&
+                    (d.EventId == originalDamage.EventId || d.EventId == originalDamage.Attack!.EventId))
                 return Fail("invalid-input", "Damage must refer to the exact attack with a distinct receipt.");
+            if (heavy && (d.IncomingDamage != child.Step.IncomingDamageCap ||
+                d.AttackDisposition != NativeDamageAttackDisposition.OrdinaryHit || d.CriticalEvidenceId is not null))
+                return Fail("invalid-input", "Transfer only the verified excess, before the recipient's ordinary mitigation.");
             if (child.Step.OmitPositiveAbilityDamage)
             {
                 if (rolled.Status != "resolved")
