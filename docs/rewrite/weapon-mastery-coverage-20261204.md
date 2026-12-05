@@ -453,7 +453,7 @@ All 47 mastery traits have an equipment-side implementation path. The profile pa
 - Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
 - Shared operation / remaining settlement dependency: Two attacks / both-hit Push contest.
 - Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
-- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+- Status: Both-hit follow-up and shared Push receiving implemented; no additional payment. CI pending; durable authority pending.
 
 ## Rapid Reload
 

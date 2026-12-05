@@ -1506,7 +1506,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(rejected.Events);
     }
 
-    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestAuthority
+    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestAuthority, INativeBatteryStrikeAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -1520,6 +1520,114 @@ public sealed class NativeEquipmentProfileTests
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
             NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> a,
             NativeEquipmentTechniqueContestRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState actor, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> a,
+            NativeBatteryStrikeRequest r) => true;
+    }
+
+    [Fact]
+    public void BatteryStrikeReceivesBothCommittedHitsAndPushesWithoutAnotherPayment()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1, NaturalReachFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var hitAuthority = new TechniqueAttackAuthority();
+        var authority = new TechniqueContestAuthority();
+        const string trait = "trait.equipment.battery-strike";
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: [new("extra", 2)]), pay).State!;
+        var context = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5), new("target", 5)], []);
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var paid = engine.PlanTechniqueCommitment(actor, events, training, item, source,
+            new(trait, context, actor.Revision, new("commit", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "declaration", EvidenceId: "paid"), ["first", "second"], "sequence", BonusPaymentEventId: "bonus"), pay);
+        Assert.Equal("resolved", paid.Status);
+        actor = paid.Activity!;
+        events = paid.Events!;
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        NativeBatteryStrikeHit Hit(int index)
+        {
+            var child = paid.Children![index];
+            var id = child.ChildEventId;
+            events = NativeCombatEventResolution.Plan(events, new("open-" + id, events.Revision, "encounter",
+                NativeCombatEventOperation.Open, id, new(id, "actor", trait, NativeCombatEventKind.Activity,
+                    "opening-" + id, ParentId: "declaration", Timing: NativeCombatEventPhase.During)), pay).State!;
+            var attack = new NativeVerifiedCombatAttackRequest("encounter", id, "actor", "target", trait,
+                f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+                new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
+                    NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
+            var damage = new NativeVerifiedDamageRequest("encounter", "damage-" + id, trait, "target", health.OwnerId,
+                health.Revision, f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 4,
+                Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit);
+            var settled = engine.PlanTechniqueAttack(actor, events, training, item, health, magic,
+                new(paid, child, paid.Children.Take(index).Select(x => x.ChildEventId).ToArray(),
+                    [paid.Technique!.Use!], actor.Revision, paid.Technique.Source! with { DistanceFeet = 5 }, attack,
+                    new("resolve-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve, id,
+                        EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed),
+                    new(damage, magic.ScopeId, magic.Revision, [])), hitAuthority);
+            Assert.Equal("resolved", settled.Status);
+            actor = settled.Activity!;
+            events = settled.Events!;
+            health = settled.Damage!.Health!;
+            magic = settled.Damage.Magic!;
+            return new(damage, settled);
+        }
+        var first = Hit(0);
+        events = NativeCombatEventResolution.Plan(events, new("close-first", events.Revision, "encounter",
+            NativeCombatEventOperation.Close, "first", EvidenceId: "closed"), pay).State!;
+        events = NativeCombatEventResolution.Plan(events, new("reevaluate", events.Revision, "encounter",
+            NativeCombatEventOperation.Reevaluate, "declaration", EvidenceId: "current",
+            Reevaluation: NativeCombatReevaluation.Continue), pay).State!;
+        var second = Hit(1);
+        events = NativeCombatEventResolution.Plan(events, new("open-outcome", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "outcome", new("outcome", "actor", trait,
+                NativeCombatEventKind.TriggeredEffect, "opening-outcome", NativeCombatTriggerKind.Event,
+                "second", NativeCombatEventPhase.After, "damage-second")), pay).State!;
+        var holds = new NativeGrappleState("encounter", 0, []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []);
+        var checkpoint = new NativeCombatEventCommand("complete", events.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "outcome", EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed);
+        var contest = new NativePhysicalContestRequest("encounter", "contest", trait, NativePhysicalContestKind.Shove,
+            new("actor", "size.medium", 18, 0, 0, 0), new("target", "size.medium", 8, 0, 0, 0));
+        var request = new NativeBatteryStrikeRequest(paid, first, second,
+            new("actor", "turn", Guid.NewGuid(), "outcome", "second", "target", 1,
+                true, true, true, true, [paid.Technique!.Use!]), paid.Technique.Source! with { DistanceFeet = 5 },
+            actor.Revision, 0, 0, checkpoint, contest, Displacement: new("encounter", "outcome", "actor", trait,
+                "target", "path", 5, 3, true, 0, 0, [], checkpoint));
+        NativeBatteryStrikePlan Settle(NativeBatteryStrikeRequest r) =>
+            engine.PlanBatteryStrike(actor, events, training, item, holds, conditions, [], r, authority);
+        Assert.Equal("invalid-input", Settle(request with { First = second }).Status);
+        Assert.Equal("invalid-input", Settle(request with { First = first with { Settlement =
+            first.Settlement with { Damage = null } } }).Status);
+        Assert.Equal("invalid-input", Settle(request with { Displacement = request.Displacement! with {
+            RequestedDistance = 6 } }).Status);
+        var fail = Settle(request with { Contest = contest with { Initiator = contest.Initiator with {
+            NaturalFace = 2 } }, Displacement = null });
+        Assert.Equal("resolved", fail.Status);
+        Assert.False(fail.Contest!.Succeeded);
+        Assert.NotNull(fail.Use);
+        Assert.Null(fail.Displacement);
+        var result = Settle(request);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(3m, result.Displacement!.Position!.Distance);
+        Assert.Equal(12, health.CurrentHitPoints);
+        Assert.Equal(1, actor.AttackSequences[0].Remaining);
+        Assert.False(actor.Budget.BonusActionAvailable);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal("mastery-operation-replayed", Settle(request with { Context = request.Context with {
+            CommittedUses = [paid.Technique.Use!, result.Use!] } }).Status);
     }
 
     [Theory]
