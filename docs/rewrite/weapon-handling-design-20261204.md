@@ -42,7 +42,7 @@ Policies inherit through the existing group DAG. Define the policy once at the h
 | Firearms | 1 hand | 2 hands | 2 hands | Unusable |
 | Shields | 1 arm/hand | 1 arm/hand | 1 arm/hand | Unusable |
 
-Firearm subfamilies inherit from Firearms. All other weapon groups inherit Weapons unless explicitly overridden. Crossbows and Firearms share a reusable operating pattern. Heavy bows remain usable with two hands. Light Crossbow operation refers to relative handling, not the type name. Actual hands used remain distinct from minimum hands required. Versatile remains a candidate benefit for additional grip.
+Firearm subfamilies inherit from Firearms. All other weapon groups inherit Weapons unless explicitly overridden. Crossbows and Firearms share a reusable operating pattern. Heavy bows remain usable with two hands. Light Crossbow operation refers to relative handling, not the type name. Actual hands used remain distinct from minimum hands required. Versatile benefits require voluntary use of two hands when one is sufficient; separate two-handed techniques may require actual two-handed use regardless of the minimum.
 
 Construction-specific operating-mode minimums: Kusarigama requires two hands when using both components together; Staff Sling and Hoopak require two hands when launching ammunition; Double-Bladed Scimitar requires two hands when using both blades together. Such minimums do not make an otherwise unusable item usable. Exact mode contracts and loading requirements remain pending.
 
@@ -74,6 +74,6 @@ Heavy and Tower Shields remain distinct through their defensive and other author
 - Whether exceptional physical geometry requires an independent usability restriction beyond the resolved Bulk and group rules.
 - Exact operating-mode contracts, loading requirements, mounting and trap operation constraints.
 - Specific Bulk and Weight changes from exceptional material/construction, and unusual anatomy.
-- Exact ordinary weapon property definitions, attack and damage statistics, mastery effects and unlock ranks.
+- Full individual weapon statistics, mastery effects and unlock ranks; approved ordinary property and calibration baseline is in weapon-statistics-design-20261204.md.
 
 The existing verified handling fact adapter and trait inheritance contract will consume these resolved characteristics. Do not infer handling eligibility from a source-edition label or grant traits from a claimed client fact. No runtime mechanics or content statistics are changed by this approval record.
