@@ -930,11 +930,14 @@
     "kind": "item",
     "inventoryCategory": "weapon",
     "requiresAttunement": false,
-    "weightResolution": "source-incomplete",
     "sourceReferences": [
       "https://www.dndbeyond.com/posts/1958-turning-monsters-into-loot-with-helianas-guide-to"
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.nunchaku",
+    "weight": 1,
+    "weightUnit": "lb",
+    "sourceReference": "equipment.weapon.nunchaku"
   },
   {
     "id": "baseitem.slingshot",
