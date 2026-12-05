@@ -1038,4 +1038,127 @@ public sealed class NativeEquipmentProfileTests
         Assert.Empty(result.Activity.AttackSequences);
         Assert.Equal(2, result.Children!.Count);
     }
+
+    private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot m, NativeMagicConcentrationDamageEvidence e) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot m, NativeMagicLifecycleEvent e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan d) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeHealthState h,
+            NativeMagicLifecycleSnapshot m, NativeEquipmentTechniqueAttackRequest r) => allow;
+    }
+
+    [Fact]
+    public void TechniqueChildUsesPaidPlanAndSettlesExactAttackWithoutExtraSlot()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1, NaturalReachFeet: 5);
+        var payAuthority = new TechniqueCommitmentAuthority();
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), payAuthority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: [new("extra", 3)]), payAuthority).State!;
+        const string trait = "trait.equipment.flurry";
+        var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("a", 5), new("b", 4), new("c", 3)], []);
+        var events = new NativeCombatEventState("encounter", 1,
+            [new(new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.Before)]);
+        var paid = engine.PlanTechniqueCommitment(actor, events, trained, item, source,
+            new(trait, ctx, actor.Revision, new("commit", 1, "encounter", NativeCombatEventOperation.Provisional,
+                "declaration", EvidenceId: "paid"), ["first", "second", "third"], "sequence",
+                BonusPaymentEventId: "bonus"), payAuthority);
+        Assert.Equal("resolved", paid.Status);
+        actor = paid.Activity!;
+        events = paid.Events!;
+        var health = new NativeHealthState("owner", 5, 30, 20, new("temporary", 2), false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        NativeCombatEventState Advance(NativeCombatEventState e, NativeCombatEventCommand command)
+        {
+            var next = NativeCombatEventResolution.Plan(e, command, authority);
+            Assert.Equal("resolved", next.Status);
+            return next.State!;
+        }
+        NativeCombatEventState Open(NativeCombatEventState e, string id) =>
+            Advance(e, new("open-" + id, e.Revision, "encounter", NativeCombatEventOperation.Open, id,
+                new(id, "actor", trait, NativeCombatEventKind.Activity, "attack-evidence",
+                    ParentId: "declaration", Timing: NativeCombatEventPhase.During)));
+        NativeVerifiedCombatAttackRequest Attack(string id, string target, int die) =>
+            new("encounter", id, "actor", target, trait, f.Catalog.RulesetId, f.Catalog.Fingerprint,
+                "melee", "size.medium", "size.medium",
+                new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                    3, 0, NativeCombatWeaponQualification.Proficient), die, null,
+                NativeDefenseProfile.Normal, new Dictionary<string, int>());
+        NativeCombatEventCommand Resolve(NativeCombatEventState e, string id) =>
+            new("resolve-" + id, e.Revision, "encounter", NativeCombatEventOperation.Resolve, id,
+                EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed);
+        var declared = paid.Technique!.Source!;
+        var first = paid.Children![0];
+        events = Open(events, first.ChildEventId);
+        var miss = new NativeEquipmentTechniqueAttackRequest(paid, first, [], [paid.Technique.Use!], actor.Revision,
+            declared with { DistanceFeet = 5 }, Attack("first", "a", 2), Resolve(events, "first"));
+        var result = engine.PlanTechniqueAttack(actor, events, trained, item, health, magic, miss, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.False(result.Attack!.Attack!.Hit);
+        Assert.Null(result.Damage);
+        Assert.Equal(first, result.ConsumedChild);
+        Assert.Equal(2, result.Activity!.AttackSequences[0].Remaining);
+        actor = result.Activity;
+        events = Advance(result.Events!, new("close-first", result.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Close, "first", EvidenceId: "closed"));
+        events = Advance(events, new("reevaluate", events.Revision, "encounter",
+            NativeCombatEventOperation.Reevaluate, "declaration", EvidenceId: "current",
+            Reevaluation: NativeCombatReevaluation.Continue));
+        var second = paid.Children[1];
+        events = Open(events, second.ChildEventId);
+        var attack = Attack("second", "b", 15);
+        var damage = new NativeCombatHealthSettlementRequest(
+            new("encounter", "damage", trait, "b", health.OwnerId, health.Revision,
+                f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 8,
+                Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit),
+            magic.ScopeId, magic.Revision, []);
+        var hit = new NativeEquipmentTechniqueAttackRequest(paid, second, ["first"], [paid.Technique.Use!],
+            actor.Revision, declared with { DistanceFeet = 4 }, attack, Resolve(events, "second"),
+            damage, new(8, 0));
+        result = engine.PlanTechniqueAttack(actor, events, trained, item, health, magic, hit, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Attack!.Attack!.Hit);
+        Assert.Equal(14, result.Damage!.Health!.CurrentHitPoints);
+        Assert.Null(result.Damage.Health.TemporaryHitPoints);
+        Assert.Equal(second, result.ConsumedChild);
+        Assert.Equal(2, result.Activity!.AttackSequences[0].Remaining);
+        Assert.False(result.Activity.Budget.BonusActionAvailable);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(20, health.CurrentHitPoints);
+        Assert.Equal("invalid-child-order", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            hit with { SettledChildEventIds = [] }, authority).Status);
+        Assert.Equal("invalid-input", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            hit with { AbilityDamage = new(5, 3) }, authority).Status);
+        Assert.Equal("invalid-input", engine.PlanTechniqueAttack(actor, events, trained, item with { Revision = 4 },
+            health, magic, hit, authority).Status);
+        Assert.Equal("invalid-input", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            hit with { Attack = attack with { DefenderId = "other" } }, authority).Status);
+        var rejected = engine.PlanTechniqueAttack(actor, events, trained, item, health, magic, hit,
+            new TechniqueAttackAuthority(false));
+        Assert.Equal("unauthorized", rejected.Status);
+        Assert.Null(rejected.ConsumedChild);
+        Assert.Null(rejected.Activity);
+        Assert.Null(rejected.Damage);
+        Assert.Null(rejected.Events);
+    }
 }
