@@ -1,14 +1,14 @@
-# Weapon mastery — foundational trait proposal
+# Weapon mastery — approved foundational traits
 
-Status: design proposal for owner review, not approved gameplay content or executable trait definitions. The ordinary weapon catalog is approved as initial calibration; existing open procedures and balance flags remain open.
+Status: owner-approved foundational mechanical definitions and combination rules for initial playtest, December 4, 2026. Not executable trait definitions. The ordinary weapon catalog is approved as initial calibration; existing open procedures and balance flags remain open.
 
 ## Progression and authoring
 
 Training 0 untrained, 1 proficient, 2 first mastery, displayed mastery rank = max(0, training - 1). Initial, developed and advanced techniques may commonly occur at internal levels 2, 3 and 4; these are guidelines, not universal entitlements, a required progression shape or a level cap. Use existing canonical trait definitions and direct traitGrants on type/group/property/item. Group and property inheritance are authoring layers, not separate advancement tracks. Do not add a universal mastery resource or select class advancement schedules.
 
-## First reusable effects
+## Approved first reusable effects
 
-| Trait | Proposed operation |
+| Trait | Approved operation |
 | --- | --- |
 | Push | After damaging hit, reuse ordinary displacement contest and size restrictions to move target up to 5 ft away. |
 | Topple | After damaging hit, reuse ordinary Trip contest and size restrictions to apply Prone. |
@@ -26,9 +26,9 @@ Training 0 untrained, 1 proficient, 2 first mastery, displayed mastery rank = ma
 
 A qualifying hit may explicitly substitute for ordinary maneuver contact only for the authored mastery extension. Reuse shared opposed contests, exact verified size, actual reach/contact, and condition/forced displacement settlement. No second paid attack or automatic contest success. Ordinary maneuvers and their replacement attack costs remain unchanged.
 
-## Activation and combination proposal
+## Approved activation and combination rules
 
-For optional hit/miss riders above, choose at most one per originating attack, each usable once between starts of the wielder's turns. Do not apply this limit to passive Flex, configuration changes, independent paid Reactions, intrinsic traits or other explicitly defined techniques. Resolve triggering attack's ordinary outcome before selecting a post-hit rider; pre-attack extensions must be declared before their eligibility check. A Cleave additional attack does not recursively produce free mastery riders/additional attacks. Additional attacks still require verified delivery, equipment, ammunition and geometry. A miss damage event cannot establish a hit or trigger on-hit riders. Duration and consumed grants use existing effect timing and actual standard/block turn events. Distinct weapons do not refresh an actor's per-trait use. No separate spendable resource pool. This is an initial playtest combination rule, not yet approved.
+For optional hit/miss riders above, choose at most one per originating attack, each usable once between starts of the wielder's turns. Do not apply this limit to passive Flex, configuration changes, independent paid Reactions, intrinsic traits or other explicitly defined techniques. Resolve triggering attack's ordinary outcome before selecting a post-hit rider; pre-attack extensions must be declared before their eligibility check. A Cleave additional attack does not recursively produce free mastery riders/additional attacks. Additional attacks still require verified delivery, equipment, ammunition and geometry. A miss damage event cannot establish a hit or trigger on-hit riders. Duration and consumed grants use existing effect timing and actual standard/block turn events. Distinct weapons do not refresh an actor's per-trait use. No separate spendable resource pool. This is the approved initial playtest combination rule; specific authored exceptions remain possible.
 
 ## Assignment examples (not final)
 
@@ -44,7 +44,7 @@ For optional hit/miss riders above, choose at most one per originating attack, e
 | Bullwhip | Pull | Long Tether | Specialized control candidate |
 | Pike | Constant Vigilance | Push | Formation technique candidate |
 
-The examples do not approve exact unlock ranks, assignments, or effects. Retain further traits and Superior Strikes from weapon-mastery-trait-reconciliation-20261204.md for the next pass. Ordinary crossbow effectiveness still needs balance review independently of mastery. Shield defensive capabilities remain separate design work.
+These are approved design-direction examples, not finalized per-type unlock ranks or assignments. Retain further traits and Superior Strikes from weapon-mastery-trait-reconciliation-20261204.md for the next pass. Ordinary crossbow effectiveness still needs balance review independently of mastery. Shield defensive capabilities remain separate design work.
 
 ## Integration and validation
 
