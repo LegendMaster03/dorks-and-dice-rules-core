@@ -194,6 +194,17 @@ class StandardWeaponShieldTests(unittest.TestCase):
                 if weapon["id"] == "equipment.weapon.blackpowder-pistol":
                     self.assertEqual(-2, weapon["bulk"])
 
+    def test_selected_new_masteries_retain_execution_and_balance_review_boundaries(self):
+        traits = {t["id"]: t for t in json.loads(
+            (ROOT / "equipment-traits.json").read_text())}
+        for slug in ("concentrated-shot", "suppressive-shot"):
+            with self.subTest(mastery=slug):
+                trait = traits["trait.equipment." + slug]
+                self.assertEqual("equipment-mastery", trait["traitCategory"])
+                self.assertEqual(
+                    "selected-for-playtest; shared-settlement-pending; balance-review-pending",
+                    trait["status"])
+
     def test_firearm_progression_uses_exact_three_inherited_or_direct_ranks(self):
         catalog = json.loads((ROOT / "equipment-qualifications.json").read_text())
         traits = {t["id"]: t for t in json.loads(

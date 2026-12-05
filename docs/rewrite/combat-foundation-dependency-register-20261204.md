@@ -2,6 +2,8 @@
 
 ## Current integration checkpoint — 2026-12-05
 
+- Combined merge `50de0636`: structure, review catalogs, release build and all 2,982 C# tests passed; Python 823/824 passed. Native/working validation rejected two new trait status strings beginning with `provisional`. The selected native playtest definitions now use `selected-for-playtest` with explicit shared-settlement and balance-review pending markers. This records selection, not final gameplay approval or executable authority. No validator exemption; regression added. Exact-head validation required.
+
 - General Combat parent `f7c0411a3c528297edc2b05908210e0d29a25f68`: Sunder qualification compilation fixed; all three validation workflows passed. Historical earlier statuses below are not exact-head CI claims.
 - Equipment parent `e0f8deb3e5df092c4cfec72a45a83c98614c4719`; shared ancestor `821ccf00457535076f29f7347660744d7b6fd0a4`. Remaining 10 commits reconciled by canonical ID and semantic test merge, with no conflicting catalog records. Preserve exceptional-Bulk and numerical Size/Strength work and all ordinary firearm progression; the new firearm choices remain provisional.
 - Combined verification targets: 51 groups, 121 weapon types, four shields, 139 attack profiles, 49 mastery definitions, 375 derived mastery rank grants. All 125 weapon/shield item links, ammunition references and group/trait references checked in memory. Exact combined-head CI remains required.
