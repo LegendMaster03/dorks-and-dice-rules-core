@@ -1,6 +1,6 @@
 # Remaining mastery and shield mechanics
 
-Status: proposals for owner review, December 4, 2026. Foundational and advanced mastery definitions are approved separately. All new assignments, numerical effects, restrictions and shield statistics here are proposals. No independent training track, second trait registry or new general resource pool.
+Status: owner-approved initial precision, operational, destructive and shield mechanics, December 4, 2026. Foundational and advanced mastery definitions are approved separately. Individual progression assignments and unresolved dependencies remain pending. No independent training track, second trait registry or new general resource pool.
 
 ## Precision
 
@@ -48,7 +48,7 @@ Shields use approved one-arm/hand policy for Light through Heavy handling; Exces
 
 Use existing shield AC component and applicable defense profile (not Touch AC). Only highest active ordinary shield bonus; do not add multiple shield bonuses by default. Speed adjustments apply while equipped, floor zero; no additional attack penalty proposed. One equipped shield occupies its required arm/hand; no generic permission to use it for other equipment. Don/doff ordinarily Action per existing action economy. Ordinary bash is an explicitly authored melee attack profile using Strength; does not automatically grant a bonus attack or Prone. Shield training uses same numerical system; exact untrained defensive consequence and shield attack qualification adaptation remain pending. Independent nonshield defenses compose normally. Existing Light Shield inventory reference equipment.shield.shield supplies 6 lb source fact only; other weights need authoring.
 
-Proposed ordinary Block: a proficient user of an equipped shield may spend Reaction after an eligible physical weapon hit but before damage settlement, reduce incoming damage by 1d6 + shield AC bonus using shared flat mitigation. No extra reaction. Apply once to event's applicable physical damage, not every packet. Does not change hit to miss or cancel independent consequences; no universal magic defense. General Combat has not finalized Block/Interpose/Protection/Interception, so coordinate this as shield-specific proposal and do not replace its rules.
+Approved initial ordinary Block design (shared combat coordination required): a proficient user of an equipped shield may spend Reaction after an eligible physical weapon hit but before damage settlement, reduce incoming damage by 1d6 + shield AC bonus using shared flat mitigation. No extra reaction. Apply once to event's applicable physical damage, not every packet. Does not change hit to miss or cancel independent consequences; no universal magic defense. General Combat has not finalized Block/Interpose/Protection/Interception, so coordinate this as shield-specific proposal and do not replace its rules.
 
 | Shield mastery | Proposed effect |
 | --- | --- |
