@@ -4268,6 +4268,18 @@ public sealed class NativeEquipmentProfileTests
     {
         public bool Receive { get; set; } = true;
         public bool ReceiveCondition { get; set; } = true;
+        public bool ReceiveDefense { get; set; } = true;
+        public NativeDisarmingStrikeDefensePlan? DefenseHistory { get; set; }
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => allow;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allow;
+        public bool AuthorizesDefense(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, long mapping, long holding, long effects,
+            NativeDisarmingStrikeDefenseRequest r) => allow;
+        public bool CanReceiveDefenseAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, long mapping, long holding, long effects,
+            NativeDisarmingStrikeDefenseRequest r, NativeDisarmingStrikeDefensePlan candidate) => allow && ReceiveDefense;
+        public NativeDisarmingStrikeDefensePlan? LoadDefense(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeDisarmingStrikeExecutionRequest r) => DefenseHistory;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeDisarmingStrikeRequest r) => allow;
@@ -4388,9 +4400,27 @@ public sealed class NativeEquipmentProfileTests
             new("other", "condition.grappled", "independent")]);
         var loss = new NativeGrappleEquipmentLossRequest("encounter", "drop", trait, 4, 2,
             new("held-item", 7, "target", ["left"]), new("held-item", 8, null, []), "break", "condition");
-        var execution = new NativeDisarmingStrikeExecutionRequest(request, mapping, target.Revision, 4, 2, loss);
+        NativeDisarmingStrikeDefenseRequest DefenseRequest(NativeDisarmingStrikeRequest r) =>
+            new(r, mapping, target.Revision,
+                new(f.Catalog.RulesetId, f.Catalog.Fingerprint, "defender-effects", 3, []), "roll",
+                new("roll-checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "rider", EvidenceId: "roll"));
+        NativeDisarmingStrikeDefensePlan Roll(NativeDisarmingStrikeDefenseRequest r) =>
+            engine.PlanDisarmingStrikeDefense(actor, target, e, 4, 7, 3, r, authority);
+        var defenseRequest = DefenseRequest(request);
+        var history = Roll(defenseRequest);
+        Assert.Equal("ready-for-owner-commit", history.Status);
+        Assert.Equal(new[] { "defender-roll", "roll", "roll-checkpoint" }, history.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain(history.Envelope.Revisions, x => x.Domain == "timed-effects" && x.OwnerId != "defender-effects");
+        authority.ReceiveDefense = false;
+        Assert.Equal("owner-transaction-unavailable", Roll(defenseRequest).Status);
+        authority.ReceiveDefense = true;
+        authority.DefenseHistory = history;
+        var current = history.Events!;
+        var adapted = request with { Defense = history.Defense!, Resolution = checkpoint with { ExpectedRevision = current.Revision } };
+        var execution = new NativeDisarmingStrikeExecutionRequest(adapted, mapping, target.Revision, 4, 2, loss, "roll");
         NativeDisarmingStrikeExecutionPlan Execute(NativeDisarmingStrikeExecutionRequest r, long revision = 7) =>
-            engine.PlanDisarmingStrikeExecution(actor, target, e, trained, item, grapples, roots, 4, revision, r, authority);
+            engine.PlanDisarmingStrikeExecution(actor, target, current, trained, item, grapples, roots, 4, revision, r, authority);
         var received = Execute(execution);
         Assert.Equal("ready-for-owner-commit", received.Status);
         Assert.Equal("drop", received.Rider!.Possession!.EventId);
@@ -4404,7 +4434,20 @@ public sealed class NativeEquipmentProfileTests
         Assert.DoesNotContain("damage", received.Envelope.NewReceiptIds);
         Assert.Contains("break", received.Envelope.NewReceiptIds);
         Assert.Contains("condition", received.Envelope.NewReceiptIds);
-        var unsuccessful = Execute(execution with { Rider = failed, Loss = null });
+        Assert.DoesNotContain("defender-roll", received.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("roll", received.Envelope.NewReceiptIds);
+        Assert.Equal("invalid-input", Execute(execution with { Rider = adapted with { Defense = defense with { FirstDie = 11 } } }).Status);
+        Assert.Equal("duplicate-event", Execute(execution with { Rider = adapted with {
+            Resolution = adapted.Resolution with { CommandId = "roll-checkpoint" } } }).Status);
+        authority.DefenseHistory = null;
+        Assert.Equal("unauthorized", Execute(execution).Status);
+        var lostHistory = Roll(DefenseRequest(failed));
+        Assert.Equal("ready-for-owner-commit", lostHistory.Status);
+        authority.DefenseHistory = lostHistory;
+        var unsuccessful = engine.PlanDisarmingStrikeExecution(actor, target, lostHistory.Events!, trained, item,
+            grapples, roots, 4, 7, execution with { Rider = failed with { Defense = lostHistory.Defense!,
+                Resolution = checkpoint with { ExpectedRevision = lostHistory.Events!.Revision } }, Loss = null }, authority);
+        authority.DefenseHistory = history;
         Assert.Equal("ready-for-owner-commit", unsuccessful.Status);
         Assert.False(unsuccessful.Rider!.Contest!.Succeeded);
         Assert.Null(unsuccessful.Loss);

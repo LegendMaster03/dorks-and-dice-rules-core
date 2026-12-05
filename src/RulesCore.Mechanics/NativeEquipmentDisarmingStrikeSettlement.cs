@@ -38,13 +38,32 @@ internal sealed record NativeDisarmingStrikePlan(string Status,
 // the actual drop, all dependent effects and the one-use record together.
 internal sealed record NativeDisarmingStrikeExecutionRequest(NativeDisarmingStrikeRequest Rider,
     NativeCombatTargetContext Target, long ExpectedTargetRevision, long ExpectedGrappleRevision,
-    long ExpectedConditionRevision, NativeGrappleEquipmentLossRequest? Loss = null);
+    long ExpectedConditionRevision, NativeGrappleEquipmentLossRequest? Loss = null,
+    string? HistoricalRollReceiptId = null);
+internal sealed record NativeDisarmingStrikeDefenseRequest(NativeDisarmingStrikeRequest Rider,
+    NativeCombatTargetContext Target, long ExpectedTargetRevision, NativeCombatTimedActivityScope DefenderScope,
+    string RollReceiptId, NativeCombatEventCommand Checkpoint);
+internal sealed record NativeDisarmingStrikeDefensePlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+    NativeCombatEventState? Events = null, NativeDisarmingTargetHolding? Holding = null,
+    NativeEquipmentManeuverRoll? Defense = null, NativeEquipmentTimedUsePlan? Effects = null,
+    string? Reason = null);
 internal sealed record NativeDisarmingStrikeExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeDisarmingStrikePlan? Rider = null,
     NativeGrappleEquipmentLossPlan? Loss = null, string? Reason = null);
 internal interface INativeDisarmingStrikeExecutionAuthority : INativeDisarmingStrikeAuthority,
-    INativeGrappleEquipmentAuthority, INativeCombatTargetMappingAuthority
+    INativeGrappleEquipmentAuthority, INativeCombatTargetMappingAuthority, INativeEquipmentTimedUseAuthority
 {
+    // Only the defender rolls. Verify actual committed damaging hit and
+    // rider entitlement, complete defender grants and exact dice/grip.
+    bool AuthorizesDefense(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
+        long holdingRevision, long effectRevision, NativeDisarmingStrikeDefenseRequest request);
+    bool CanReceiveDefenseAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
+        long holdingRevision, long effectRevision, NativeDisarmingStrikeDefenseRequest request,
+        NativeDisarmingStrikeDefensePlan candidate);
+    NativeDisarmingStrikeDefensePlan? LoadDefense(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeDisarmingStrikeExecutionRequest request);
     // Verify exact current source and target holdings and all read roots,
     // historical attack/damage and actual defender roll, complete actor-wide
     // use history, all custody/landing and condition consequences, and all
@@ -58,6 +77,97 @@ internal interface INativeDisarmingStrikeExecutionAuthority : INativeDisarmingSt
 
 public sealed partial class NativeEquipmentQualifications
 {
+    internal NativeDisarmingStrikeDefensePlan PlanDisarmingStrikeDefense(NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
+        long holdingRevision, long effectRevision, NativeDisarmingStrikeDefenseRequest request,
+        INativeDisarmingStrikeExecutionAuthority authority)
+    {
+        static NativeDisarmingStrikeDefensePlan Fail(string status, string reason) => new(status, Reason: reason);
+        const string trait = "trait.equipment.disarming-strike";
+        var r = request;
+        if (r.Rider is not { TargetHolding: { } holding, Defense: { } defense, Context: { } context,
+                OriginatingDamage: { Attack: { } attack } damage,
+                SettledDamage: { Status: "resolved", Damage: { Status: "resolved", Attack: { Attack: { Hit: true } } } } } ||
+            r.Target?.Target is not { Kind: NativeCombatTargetKind.Creature } binding ||
+            binding.TargetId != target.ActorId || context.ActorId != actor.ActorId ||
+            context.TargetId != target.ActorId || context.OriginatingAttackId != attack.EventId ||
+            attack.AttackerId != actor.ActorId || attack.DefenderId != target.ActorId || damage.TargetId != target.ActorId ||
+            holding.HolderId != target.ActorId || holding.ItemOccurrenceId != context.EligibleHeldTargetItemId ||
+            !Enum.IsDefined(holding.Grip) || !NativeEquipmentManeuverResolution.ValidRoll(defense) ||
+            r.DefenderScope is not { Effects: { Count: <= 4096 } } scope ||
+            !ValidId(scope.EffectOwnerId) || effectRevision is < 0 or long.MaxValue ||
+            holdingRevision is < 0 or long.MaxValue ||
+            r.Checkpoint is not { Operation: NativeCombatEventOperation.Provisional } cp ||
+            cp.EncounterId != events.EncounterId || cp.ActivityId != context.EventId || cp.EvidenceId != r.RollReceiptId)
+            return Fail("invalid-input", "Exact historical hit, defender, holding and provisional roll required.");
+        if (scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
+            damage.RulesetId != catalog.RulesetId || damage.Fingerprint != catalog.Fingerprint ||
+            attack.RulesetId != catalog.RulesetId || attack.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (actor.Revision != r.Rider.ExpectedActivityRevision || target.Revision != r.ExpectedTargetRevision ||
+            holdingRevision != holding.Revision || effectRevision != scope.ExpectedEffectRevision ||
+            cp.ExpectedRevision != events.Revision)
+            return Fail("stale-revision", "Current activity, holding, effects or event changed.");
+        var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events, mappingRevision, authority);
+        if (mapped is not null) return Fail(mapped, "Exact current mapped participants required.");
+        if (events.Stack is not { Count: >= 2 } ||
+            events.Stack[^2] is not { Phase: NativeCombatEventPhase.After, Outcome: NativeCombatEventOutcome.Completed } parent ||
+            parent.Opening.ActivityId != attack.EventId || parent.Opening.ActorId != actor.ActorId ||
+            parent.Opening.SourceId != attack.SourceId ||
+            events.Stack[^1] is not { Phase: NativeCombatEventPhase.Before } frame ||
+            frame.Opening.ActivityId != context.EventId || frame.Opening.ActorId != actor.ActorId ||
+            frame.Opening.SourceId != trait || frame.Opening.Kind != NativeCombatEventKind.TriggeredEffect ||
+            frame.Opening.ParentId != attack.EventId || frame.Opening.Timing != NativeCombatEventPhase.After ||
+            frame.Opening.TriggerEvidenceId != damage.EventId)
+            return Fail("invalid-timing", "Exact unresolved post-hit defender roll required.");
+        if (frame.NeedsReevaluation) return Fail("reevaluation-required", "Reevaluate interrupted rider first.");
+        if (holding.NaturalOrIntegrated) return Fail("ineligible", "Ordinary Disarm cannot release natural or integrated components.");
+        if (holding.Secured) return Fail("adjudication-required", "Resolve securing mechanism first.");
+        var historical = new HashSet<string>(StringComparer.Ordinal) { attack.EventId, damage.EventId,
+            context.EventId, holding.ItemOccurrenceId };
+        foreach (var current in events.Stack)
+        {
+            historical.Add(current.Opening.EvidenceId);
+            foreach (var id in new[] { current.Opening.TriggerEvidenceId, current.Opening.ResourceAuthorizationId,
+                current.ProvisionalEvidenceId, current.ResolutionEvidenceId, current.ReevaluationEvidenceId })
+                if (id is not null) historical.Add(id);
+        }
+        var fresh = new[] { defense.EventId, r.RollReceiptId, cp.CommandId };
+        if (fresh.Any(x => !ValidId(x) || historical.Contains(x)) ||
+            fresh.Distinct(StringComparer.Ordinal).Count() != fresh.Length)
+            return Fail("duplicate-event", "Distinct defender roll and checkpoint receipts required.");
+        if (!authority.AuthorizesDefense(catalog, actor, target, events, mappingRevision, holdingRevision, effectRevision, r))
+            return Fail("unauthorized", "Actual eligible defender roll and complete effects not verified.");
+        var effects = NativeEquipmentTimedUse.Plan(new(events.EncounterId, defense.EventId, target.ActorId,
+            NativeEquipmentTimedUseKind.Attack, scope.Effects, AttackTargetId: actor.ActorId), authority);
+        if (effects.Status != "resolved" || effects.ConsumedOccurrenceIds is null || effects.ExpiredOccurrenceIds is null)
+            return Fail(effects.Status, effects.Reason ?? "Defender timed effects rejected.");
+        var retained = defense with { AdvantageGranted = defense.AdvantageGranted || effects.Advantage,
+            DisadvantageGranted = defense.DisadvantageGranted || effects.Disadvantage };
+        var roll = NativeEquipmentManeuverResolution.Roll(retained, holding.Grip == NativeHeldItemGrip.TwoHanded,
+            holding.Grip == NativeHeldItemGrip.Loose);
+        if (roll.Status != "resolved") return Fail(roll.Status, "Actual defender dice unresolved.");
+        // Keep the completed roll even if comparison later needs adjudication.
+        var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
+        if (advanced.Status != "resolved" || advanced.State is not { } next)
+            return Fail(advanced.Status, advanced.Reason ?? "Defender checkpoint rejected.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint, events.EncounterId,
+            actor.ActorId, target.ActorId, trait, context.EventId, r.RollReceiptId, cp.CommandId, Array.AsReadOnly(fresh),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("activity", actor.ActorId, actor.Revision, actor.Revision),
+                new("activity", target.ActorId, target.Revision, target.Revision),
+                new("events", events.EncounterId, events.Revision, next.Revision),
+                new("holding", holding.ItemOccurrenceId, holdingRevision, holdingRevision),
+                new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision),
+                new("timed-effects", scope.EffectOwnerId, effectRevision, effectRevision +
+                    (effects.ConsumedOccurrenceIds.Count != 0 || effects.ExpiredOccurrenceIds.Count != 0 ? 1 : 0))
+            }));
+        var candidate = new NativeDisarmingStrikeDefensePlan("ready-for-owner-commit", envelope, next, holding, retained, effects);
+        return authority.CanReceiveDefenseAtomically(catalog, actor, target, events, mappingRevision,
+            holdingRevision, effectRevision, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Defender roll and effect use require atomic receiving.");
+    }
+
     internal NativeDisarmingStrikeExecutionPlan PlanDisarmingStrikeExecution(
         NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
         NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
@@ -92,6 +202,27 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("stale-revision", "Current target, holding, relationship or condition changed.");
         var mapped = NativeCombatTargetExecution.Validate(catalog, r.Target, actor, target, events, mappingRevision, authority);
         if (mapped is not null) return Fail(mapped, "Exact mapped participants required.");
+        if (!ValidId(r.HistoricalRollReceiptId) ||
+            events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } currentFrame ||
+            currentFrame.Opening.ActivityId != context.EventId || currentFrame.Opening.ActorId != actor.ActorId ||
+            currentFrame.Opening.SourceId != trait || currentFrame.ProvisionalEvidenceId != r.HistoricalRollReceiptId)
+            return Fail("invalid-timing", "Actual provisional defender roll required.");
+        if (currentFrame.NeedsReevaluation) return Fail("reevaluation-required", "Reevaluate interrupted rider first.");
+        var history = authority.LoadDefense(catalog, actor, target, events, r);
+        if (history is null) return Fail("unauthorized", "Actual committed defender roll unavailable.");
+        if (history is not { Status: "ready-for-owner-commit", Envelope: { } h, Events: { } old,
+                Defense: { } retained, Holding: { } oldHolding, Effects: { Status: "resolved" } } ||
+            retained != defense || oldHolding != holding || old.EncounterId != events.EncounterId ||
+            old.Revision > events.Revision || old.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } oldFrame ||
+            oldFrame.Opening != currentFrame.Opening || oldFrame.ProvisionalEvidenceId != r.HistoricalRollReceiptId ||
+            h.RulesetId != catalog.RulesetId || h.Fingerprint != catalog.Fingerprint ||
+            h.EncounterId != events.EncounterId || h.ActorId != actor.ActorId || h.TargetId != target.ActorId ||
+            h.SourceId != trait || h.ActivityId != context.EventId || h.OperationId != r.HistoricalRollReceiptId ||
+            h.NewReceiptIds is not { Count: 3 } ||
+            !h.NewReceiptIds.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { defense.EventId, h.OperationId, h.CheckpointId }) ||
+            h.NewReceiptIds.Any(x => !ValidId(x) || x == context.EventId) ||
+            h.NewReceiptIds.Distinct(StringComparer.Ordinal).Count() != 3)
+            return Fail("invalid-input", "Exact historical defender dice, holding and roll receipts required.");
         var planned = PlanDisarmingStrike(actor, events, projection, item, r.Rider, authority);
         if (planned.Status != "resolved" || planned.Use is not { } use ||
             planned.Events is not { } next || planned.Contest?.Succeeded is null)
@@ -113,7 +244,8 @@ public sealed partial class NativeEquipmentQualifications
         }
         historical.UnionWith(grapples.Holds.Select(x => x.Id));
         historical.UnionWith(conditions.Roots.Select(x => x.SourceOccurrenceId));
-        var fresh = new List<string> { use.OperationId.ToString("D"), defense.EventId, cp.CommandId, cp.EvidenceId! };
+        historical.UnionWith(h.NewReceiptIds);
+        var fresh = new List<string> { use.OperationId.ToString("D"), cp.CommandId, cp.EvidenceId! };
         NativeGrappleEquipmentLossPlan? loss = null;
         if (planned.Possession is { } possession && r.Loss is { } transition)
         {
