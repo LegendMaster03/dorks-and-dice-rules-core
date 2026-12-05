@@ -7,10 +7,11 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeCombatTurnBoundaryResolutionTests
 {
     private sealed class Authority(bool allowBoundary = true, bool allowEffects = true,
-        bool allowActivity = true, bool allowMagic = true, bool receive = true) : INativeCombatBoundaryExecutionAuthority
+        bool allowActivity = true, bool allowMagic = true, bool receive = true) : INativeCombatBoundaryExecutionAuthority, INativeCombatEventAuthority
     {
         public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand c) => allowBoundary;
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allowActivity;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
         public bool Authorizes(NativeReadyState r, NativeCombatActivityState a, NativeReadyCommand c) => true;
         public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand c) => true;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allowEffects;
@@ -268,5 +269,174 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         Assert.True(result.Activity.PrimaryActionAvailable);
         Assert.Equal(policy == NativeActionBudgetExperiment.Independent, result.Activity.Budget.ReactionAvailable);
         Assert.Equal("effect", Assert.Single(result.Effects!).Occurrence.Id);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Block)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Standard)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Block)]
+    public void OrdinaryAttackSequenceAndDefensivePosturesReceiveThroughLogicalBoundaries(
+        string policy, NativeDelayInitiativeMode mode)
+    {
+        var catalog = Catalog();
+        var authority = new Authority();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var r = NativeReadyResolution.Initialize("encounter", "actor").State!;
+        var d = NativeDelayResolution.Initialize("encounter", "actor").State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic",
+            0, 0, [], [], []);
+        long scheduleRevision = 0;
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
+
+        // In-memory candidate receiving only; the real owner must perform
+        // authenticated receipt claims and atomically recheck the read set.
+        NativeCombatBoundaryExecutionRequest BoundaryRequest(string turn, NativeEffectBoundaryPhase phase) =>
+            new(catalog.RulesetId, catalog.Fingerprint, mode, "schedule", scheduleRevision,
+                events.Revision, "effects", 0, magic.Revision,
+                Command(a, r, d, new("actor", turn, phase), turn + ":" + phase));
+
+        NativeCombatBoundaryExecutionPlan BoundaryPlan(NativeCombatBoundaryExecutionRequest request,
+            Authority? verifier = null) => NativeCombatBoundaryExecution.Plan(catalog,
+                new(a, r, d, events, magic), scheduleRevision, 0, request, verifier ?? authority);
+
+        void Boundary(string turn, NativeEffectBoundaryPhase phase)
+        {
+            var request = BoundaryRequest(turn, phase);
+            var denied = BoundaryPlan(request, new Authority(receive: false));
+            Assert.Equal("owner-transaction-unavailable", denied.Status);
+            Assert.Null(denied.Envelope);
+            Assert.Null(denied.Boundary);
+            Assert.Null(denied.Magic);
+            var candidate = BoundaryPlan(request);
+            Assert.Equal("ready-for-owner-commit", candidate.Status);
+            var envelope = Assert.IsType<NativeCombatExecutionEnvelope>(candidate.Envelope);
+            Assert.All(envelope.NewReceiptIds, id => Assert.True(claimed.Add(id)));
+            Assert.Equal(new NativeCombatExecutionRevision("events", "encounter", events.Revision, events.Revision),
+                envelope.Revisions.Single(x => x.Domain == "events"));
+            var next = Assert.IsType<NativeTurnBoundaryPlan>(candidate.Boundary);
+            a = next.Activity!;
+            r = next.Ready!;
+            d = next.Delay!;
+            magic = candidate.Magic!;
+            scheduleRevision++;
+            Assert.Equal("stale-revision", BoundaryPlan(request).Status);
+        }
+
+        NativeCombatActivityCommand Activity(string id, NativeCombatActivityKind kind,
+            NativeCombatPayment payment = NativeCombatPayment.None) =>
+            new(id, a.Revision, a.EncounterId, a.ActorId, a.TurnId, "source", kind, payment);
+
+        void Event(string id, NativeCombatEventOperation operation,
+            NativeCombatEventOutcome? outcome = null, NativeCombatReevaluation? reevaluation = null)
+        {
+            var command = new NativeCombatEventCommand("checkpoint-" + events.Revision,
+                events.Revision, a.EncounterId, operation, id, EvidenceId: "evidence-" + events.Revision,
+                Outcome: outcome, Reevaluation: reevaluation);
+            var plan = NativeCombatEventResolution.Plan(events, command, authority);
+            Assert.Equal("resolved", plan.Status);
+            Assert.True(claimed.Add(command.CommandId));
+            events = plan.State!;
+        }
+
+        void Commit(NativeCombatActivityCommand activity, string? parent = null)
+        {
+            var reaction = activity.Payment == NativeCombatPayment.Reaction;
+            var opening = new NativeCombatEventOpening(activity.EventId, activity.ActorId,
+                activity.SourceId, reaction ? NativeCombatEventKind.Reaction : NativeCombatEventKind.Activity,
+                "opening-" + activity.EventId, Trigger: reaction ? NativeCombatTriggerKind.Discretionary : null,
+                ParentId: parent, Timing: parent is null ? null : NativeCombatEventPhase.During,
+                TriggerEvidenceId: reaction ? "trigger-" + activity.EventId : null,
+                ResourceAuthorizationId: reaction ? "resource-" + activity.EventId : null);
+            var command = new NativeCombatEventCommand("checkpoint-" + events.Revision,
+                events.Revision, a.EncounterId, NativeCombatEventOperation.Open, activity.EventId, Opening: opening);
+            var plan = NativeCombatCommitmentResolution.Plan(a, events, activity, command, authority, authority);
+            Assert.Equal("resolved", plan.Status);
+            Assert.True(claimed.Add(activity.EventId));
+            Assert.True(claimed.Add(command.CommandId));
+            a = plan.Activity!;
+            events = plan.Events!;
+        }
+
+        void Finish(string id, string? parent = null)
+        {
+            Event(id, NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed);
+            Event(id, NativeCombatEventOperation.Close);
+            if (parent is not null)
+                Event(parent, NativeCombatEventOperation.Reevaluate, reevaluation: NativeCombatReevaluation.Continue);
+        }
+
+        Boundary("one", NativeEffectBoundaryPhase.Start);
+        var begin = Activity("attack-action", NativeCombatActivityKind.BeginAttackAction,
+            NativeCombatPayment.PrimaryAction) with { AttackCapacityGrants = [new("extra-attack", 2)] };
+        Commit(begin);
+        Assert.False(a.PrimaryActionAvailable);
+        Assert.Equal(2, Assert.Single(a.AttackSequences).Remaining);
+        var blocked = BoundaryPlan(BoundaryRequest("one", NativeEffectBoundaryPhase.End));
+        Assert.Equal("invalid-timing", blocked.Status);
+        Assert.Null(blocked.Envelope);
+        Assert.Null(blocked.Boundary);
+        Assert.Null(blocked.Magic);
+        Event(begin.EventId, NativeCombatEventOperation.Provisional);
+
+        Commit(Activity("partial", NativeCombatActivityKind.PartialDefense) with
+        {
+            DefenseAttackSequenceId = begin.EventId,
+            DefenseDeadline = new("actor", "two", NativeEffectBoundaryPhase.Start)
+        }, begin.EventId);
+        Finish("partial", begin.EventId);
+        Assert.Equal(NativeDefensePostureMode.Partial, a.DefensePosture!.Mode);
+        Assert.Equal(2, Assert.Single(a.AttackSequences).Remaining);
+
+        Commit(Activity("first", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot)
+            with { AttackSequenceId = begin.EventId }, begin.EventId);
+        Finish("first", begin.EventId);
+        Commit(Activity("move", NativeCombatActivityKind.Move) with { MovementCost = 10, MovementLimit = 30 },
+            begin.EventId);
+        Finish("move", begin.EventId);
+        Commit(Activity("replacement", NativeCombatActivityKind.ReplaceAttack, NativeCombatPayment.AttackSlot)
+            with { AttackSequenceId = begin.EventId }, begin.EventId);
+        Finish("replacement", begin.EventId);
+        Assert.Equal(0, Assert.Single(a.AttackSequences).Remaining);
+
+        // A source-authorized additional attack is not an ordinary slot.
+        Commit(Activity("additional", NativeCombatActivityKind.IndividualAttack), begin.EventId);
+        Finish("additional", begin.EventId);
+        Assert.Equal(0, Assert.Single(a.AttackSequences).Remaining);
+        Finish(begin.EventId);
+        Assert.Equal(10m, a.MovementSpent);
+
+        Boundary("one", NativeEffectBoundaryPhase.End);
+        Assert.Empty(a.AttackSequences);
+        Assert.Equal(0m, a.MovementSpent);
+        Assert.Equal(NativeDefensePostureMode.Partial, a.DefensePosture!.Mode);
+        Commit(Activity("off-turn-attack", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.Reaction));
+        Finish("off-turn-attack");
+        Assert.False(a.Budget.ReactionAvailable);
+        Boundary("two", NativeEffectBoundaryPhase.Start);
+        Assert.Null(a.DefensePosture);
+        Assert.True(a.PrimaryActionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, a.Budget.ReactionAvailable);
+
+        Commit(Activity("total", NativeCombatActivityKind.TotalDefense, NativeCombatPayment.PrimaryAction) with
+            { DefenseDeadline = new("actor", "three", NativeEffectBoundaryPhase.Start) });
+        Finish("total");
+        Assert.Equal(NativeDefensePostureMode.Total, a.DefensePosture!.Mode);
+        Commit(Activity("defensive-move", NativeCombatActivityKind.Move) with { MovementCost = 5, MovementLimit = 30 });
+        Finish("defensive-move");
+        Boundary("two", NativeEffectBoundaryPhase.End);
+        var offensiveReaction = Activity("prohibited", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.Reaction);
+        var refused = NativeCombatActivityResolution.Plan(a, offensiveReaction, authority);
+        Assert.Equal("incompatible-activity", refused.Status);
+        Assert.Null(refused.State);
+        Assert.True(a.Budget.ReactionAvailable);
+        Commit(Activity("defensive-reaction", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction));
+        Finish("defensive-reaction");
+        Assert.False(a.Budget.ReactionAvailable);
+        Boundary("three", NativeEffectBoundaryPhase.Start);
+        Assert.Null(a.DefensePosture);
+        Assert.True(a.PrimaryActionAvailable);
+        Assert.Empty(events.Stack);
     }
 }
