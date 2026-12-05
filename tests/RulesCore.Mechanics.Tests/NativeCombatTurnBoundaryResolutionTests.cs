@@ -157,19 +157,84 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         r = result.Ready!; d = result.Delay!;
         Reject(a, r, d, c, "stale-revision");
         Reject(a, r, d, Command(a, r, d, start, "repeat", NativeDelayOperation.OriginalStart), "invalid-timing");
-        result = Apply(a, r, d, Command(a, r, d, start with { Phase = NativeEffectBoundaryPhase.End },
-            "original-end", NativeDelayOperation.OriginalEnd));
-        Assert.Equal(a, result.Activity);
-        d = result.Delay!;
+        // Continue from the accepted composed candidate, not the isolated
+        // boundary planner. This fixture simulates owner receiving; it does
+        // not establish a production scheduler or persistent transaction.
+        var accepted = new NativeCombatBoundaryExecutionState(composed.Boundary.Activity!,
+            composed.Boundary.Ready!, composed.Boundary.Delay!, current.Events, composed.Magic);
+        long scheduleRevision = 4;
+        const long effectRevision = 5;
+        var claimedReceipts = new HashSet<string>(composed.Envelope.NewReceiptIds, StringComparer.Ordinal);
+
+        NativeCombatBoundaryExecutionRequest NextRequest(NativeEffectBoundary boundary, string id,
+            NativeDelayOperation operation) => request with
+        {
+            ExpectedScheduleRevision = scheduleRevision,
+            ExpectedEffectRevision = effectRevision,
+            ExpectedMagicRevision = accepted.Magic.Revision,
+            Boundary = Command(accepted.Activity, accepted.Ready, accepted.Delay, boundary, id, operation),
+            EndHeldPayload = null
+        };
+
+        NativeCombatBoundaryExecutionPlan Receive(NativeCombatBoundaryExecutionRequest next, Authority? verifier = null) =>
+            NativeCombatBoundaryExecution.Plan(catalog, accepted, scheduleRevision, effectRevision, next, verifier ?? new());
+
+        void RejectComposed(NativeCombatBoundaryExecutionRequest next, string status, Authority? verifier = null)
+        {
+            var denied = Receive(next, verifier);
+            Assert.Equal(status, denied.Status);
+            Assert.Null(denied.Envelope);
+            Assert.Null(denied.Boundary);
+            Assert.Null(denied.Magic);
+        }
+
+        NativeTurnBoundaryPlan ReceiveNext(NativeCombatBoundaryExecutionRequest next)
+        {
+            RejectComposed(next, "owner-transaction-unavailable", new Authority(receive: false));
+            var candidate = Receive(next);
+            Assert.Equal("ready-for-owner-commit", candidate.Status);
+            var envelope = Assert.IsType<NativeCombatExecutionEnvelope>(candidate.Envelope);
+            var boundaryPlan = Assert.IsType<NativeTurnBoundaryPlan>(candidate.Boundary);
+            Assert.Equal(new NativeCombatExecutionRevision("schedule", "schedule", scheduleRevision, scheduleRevision),
+                envelope.Revisions.Single(x => x.Domain == "schedule"));
+            Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "effects", effectRevision, effectRevision),
+                envelope.Revisions.Single(x => x.Domain == "timed-effects"));
+            Assert.Contains(next.Boundary.EventId, envelope.NewReceiptIds);
+            Assert.Contains(boundaryPlan.EffectReceiptId!, envelope.NewReceiptIds);
+            Assert.All(envelope.NewReceiptIds, id => Assert.True(claimedReceipts.Add(id)));
+            Assert.Null(boundaryPlan.MagicHandoff);
+            Assert.Equal(accepted.Magic, candidate.Magic);
+            accepted = new(boundaryPlan.Activity!, boundaryPlan.Ready!, boundaryPlan.Delay!,
+                accepted.Events, candidate.Magic!);
+            scheduleRevision++;
+            RejectComposed(next, "stale-revision");
+            return boundaryPlan;
+        }
+
         var dest = start with { OccurrenceId = "destination" };
-        result = Apply(a, r, d, Command(a, r, d, dest, "destination-start", NativeDelayOperation.DestinationStart));
-        a = result.Activity!; d = result.Delay!;
+        RejectComposed(request, "stale-revision");
+        RejectComposed(NextRequest(dest, "premature-destination", NativeDelayOperation.DestinationStart),
+            "invalid-timing");
+        var originalEnd = NextRequest(start with { Phase = NativeEffectBoundaryPhase.End },
+            "original-end", NativeDelayOperation.OriginalEnd);
+        RejectComposed(originalEnd with { InitiativeMode = block ? NativeDelayInitiativeMode.Standard :
+            NativeDelayInitiativeMode.Block }, "invalid-input");
+        result = ReceiveNext(originalEnd);
+        Assert.Equal(a, result.Activity);
+        Assert.False(result.Activity!.Budget.ReactionAvailable);
+        Assert.Equal(result.EffectReceiptId, result.Delay!.Occurrence!.OriginalEndReceipt);
+
+        result = ReceiveNext(NextRequest(dest, "destination-start", NativeDelayOperation.DestinationStart));
+        a = result.Activity!;
         Assert.True(a.PrimaryActionAvailable);
         Assert.Equal(policy == NativeActionBudgetExperiment.Independent, a.Budget.ReactionAvailable);
-        result = Apply(a, r, d, Command(a, r, d, dest with { Phase = NativeEffectBoundaryPhase.End },
+        result = ReceiveNext(NextRequest(dest with { Phase = NativeEffectBoundaryPhase.End },
             "destination-end", NativeDelayOperation.DestinationEnd));
         Assert.True(result.Activity!.Budget.ReactionAvailable);
         Assert.True(result.Delay!.Occurrence!.DestinationEnded);
+        Assert.Null(accepted.Ready.Preparation);
+        Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(accepted.Magic.Occurrences).Phase);
+        Assert.Equal("held-expiry", Assert.Single(accepted.Magic.Receipts).EventId);
     }
 
     [Theory]
