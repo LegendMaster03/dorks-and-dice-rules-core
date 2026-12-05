@@ -1,0 +1,533 @@
+# Weapon and shield mastery coverage register — 2026-12-04
+
+Implementation and validation checkpoint. The canonical definitions below are copied from the approved native equipment trait catalog at `88954bdd92eb93164399ba2528717592439715a6`; this register does not change their rules. Equipment names and training requirements are derived from direct type grants and transitive group grants. Numbers are **numerical equipment training levels**, not a second mastery level. Parenthetical facts are additionally required. Eligibility is not authorization.
+
+All 47 mastery traits have an equipment-side implementation path. The profile paths are calculations, not encounter settlement; other paths return candidates for the owning combat, movement, equipment, inventory or object system. Steady Loader is conditional on an approved construction fact that no current native definition supplies. No candidate is proof of authoritative execution. All listed regression tests are authored, not executed. The current public equipment training and coverage endpoints are reference projections; none of these internal candidate methods is exposed as an authoritative consumer command.
+
+## Quick Draw
+
+- ID: `trait.equipment.quick-draw`
+- Approved definition: Once per own-turn refresh interval, draw accessible eligible weapon without spending ordinary Object Interaction, retaining timing and physical eligibility.
+- Equipment and unlocks: Handaxe (2); Quillon Dagger (2); Tanto (2); Light Dart (2); Weighted Net (2); Light Hammer (2); Shortspear (3); Javelin (2); Yklwa (3); Wakizashi (2); Chakram (2); Shuriken (2); Throwing Knife (2); Boomerang (2).
+- Activation: Once per refresh, ordinary draw timing.
+- Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
+- Shared operation / remaining settlement dependency: Verified accessible equipment / free activity.
+- Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Cleave
+
+- ID: `trait.equipment.cleave`
+- Approved definition: After hitting target, additional eligible attack against different target within weapon reach and 5 ft of original target; omit positive ability damage modifier, retain penalties and resource/configuration restrictions.
+- Equipment and unlocks: Handaxe (3); Battleaxe (3); Greataxe (2); Glaive (3); Guandao (2); War Scythe (3); Multi-Headed Flail (3); War Sickle (2); Scimitar (3); Greatsword (3); Double-Bladed Scimitar (2); Falchion (3); Saber (3).
+- Activation: Optional hit rider.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Additional attack / distance / resource / damage modifier.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Hamstring
+
+- ID: `trait.equipment.hamstring`
+- Approved definition: Replace one attack. Ordinary damage; damaging hit halves target Speed until wielder's next turn start. No multiplicative stacking with itself.
+- Equipment and unlocks: Handaxe (4); Halberd (4); Tanto (4); Bolas (4); Hand Sickle (4); War Sickle (4); Longsword (4); Saber (4); Chakram (4); Scorpion Whip (4).
+- Activation: Replace attack.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Ordinary damage / timed half Speed.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Flex
+
+- ID: `trait.equipment.flex`
+- Approved definition: When one hand is sufficient, one-handed use receives authored ordinary Versatile benefit; does not grant an extra free hand or override inherent two-handed requirements.
+- Equipment and unlocks: Battleaxe (2); Shortspear (2); Trident (2); Quarterstaff (2); Longsword (2); Katana (2); Estoc (2).
+- Activation: Passive profile.
+- Path: `NativeEquipmentAttackProfiles.cs` — `ResolveStandardAttackProfile / ResolveVerifiedItemAttackProfile`.
+- Shared operation / remaining settlement dependency: Grip / Versatile die selection.
+- Regression: `StandardProfilesResolveGripAndMasteryWithoutChangingIntrinsicDamage` (authored; not executed).
+- Status: Derived profile implemented; authoritative attack consumption pending.
+
+## Heavy Cleave
+
+- ID: `trait.equipment.heavy-cleave`
+- Approved definition: On eligible melee attack reducing original target to zero through ordinary HP damage, optionally transfer excess damage to one distinct adjacent eligible target within actual reach. Require separate verified attack roll against recipient and normal target mitigation. Use original resolved excess HP damage as incoming cap; no new base/rider dice, critical escalation or recursive transfer. Reuse existing excess damage fact and do not turn reduce-to-zero critical consequence into damage.
+- Equipment and unlocks: Battleaxe (4); Guandao (4); Nodachi (4); Falchion (4).
+- Activation: Optional ordinary-HP-reduction rider.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Separate attack / verified excess HP damage cap / mitigation.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Push
+
+- ID: `trait.equipment.push`
+- Approved definition: After damaging hit, reuse ordinary displacement contest and size restrictions to move target up to 5 ft away.
+- Equipment and unlocks: Greataxe (3); Halberd (2); Poleaxe (2); Cudgel (3); Greatclub (2); Light Hammer (3); Warhammer (2); Maul (3); Lucerne Hammer (2); Lance (2); Pike (3); Heavy Shield (3).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Displacement contest / size.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Shockwave
+
+- ID: `trait.equipment.shockwave`
+- Approved definition: Action. Physical weapon sweep/displacement, not magical area damage; up to three distinct reachable creatures, ordinary displacement contest per verified contact, up to 10 ft away on success, no weapon damage.
+- Equipment and unlocks: Greataxe (4); Greatclub (4); Maul (4).
+- Activation: Action.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Contact / displacement contests without damage.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Constant Vigilance
+
+- ID: `trait.equipment.constant-vigilance`
+- Approved definition: Authorized Reaction for one eligible melee attack when creature enters reach via its movement; use shared reaction/Disengage procedure, no automatic halt.
+- Equipment and unlocks: Glaive (2); Bec de Corbin (2); War Spear (2); Pike (2).
+- Activation: Movement-entry Reaction.
+- Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
+- Shared operation / remaining settlement dependency: Authorized opportunity / reach / Reaction payment.
+- Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Whirling Strike
+
+- ID: `trait.equipment.whirling-strike`
+- Approved definition: Action. One melee attack per distinct target, up to three targets within reach.
+- Equipment and unlocks: Glaive (4); Naginata (4); Multi-Headed Flail (4); Greatsword (4); Double-Bladed Scimitar (4).
+- Activation: Action.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Distinct melee attack plans.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Disarming Strike
+
+- ID: `trait.equipment.disarming-strike`
+- Approved definition: Optional foundational-style rider after damaging hit, reuse ordinary opposed Disarm against one actual eligible held item, without another paid attack; exact initiator roll evidence from existing attack receipt, no automatic success.
+- Equipment and unlocks: Halberd (3); Tonfa (4); Parrying Dagger (4); One-Handed Flail (3); Sai (3); Hand Sickle (2); Kama (3); Trident (3); Jian (3); Cutlass (3); Chain Whip (3).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Disarm contest / held item / original roll.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Slow
+
+- ID: `trait.equipment.slow`
+- Approved definition: Damaging hit reduces target Speed by 10 ft, floor zero, until wielder's next turn starts; strongest applicable Slow rather than additive occurrences.
+- Equipment and unlocks: Naginata (2); Yumi (3); Plumbata (2); Bolas (2); Slungshot (2); Hand Sickle (3); Hand Sling (2); Harpoon (2); Boomerang (3); Scorpion Whip (2); Automatic Rifle (3).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Timed Speed reduction / strongest effect.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Long Tether
+
+- ID: `trait.equipment.long-tether`
+- Approved definition: Extend one selected eligible attack or maneuver's reach by 5 ft, declared before resolving eligibility; no persistent threatening reach.
+- Equipment and unlocks: Naginata (3); Guandao (3); Two-Handed Military Flail (3); Rapier (3); Nodachi (3); Bullwhip (3); Scorpion Whip (3).
+- Activation: Before attack or maneuver eligibility.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Selected reach extension.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Topple
+
+- ID: `trait.equipment.topple`
+- Approved definition: After damaging hit, reuse ordinary Trip contest and size restrictions to apply Prone.
+- Equipment and unlocks: War Scythe (2); Greatclub (3); Tetsubo (3); Two-Handed Military Flail (2); Warhammer (3); Slungshot (4); War Sickle (3); Quarterstaff (3).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Trip contest / Prone.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Sweeping Trip
+
+- ID: `trait.equipment.sweeping-trip`
+- Approved definition: Action. Up to three eligible distinct targets within weapon reach; ordinary Trip contact and opposed check for each, no inherent damage.
+- Equipment and unlocks: War Scythe (4); Two-Handed Military Flail (4); Quarterstaff (4).
+- Activation: Action.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Contact / Trip contests without damage.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Weak Spot
+
+- ID: `trait.equipment.weak-spot`
+- Approved definition: Optional hit rider, ignore up to 3 points of applicable flat DR on the triggering attack. Declare after hit but before mitigation; damage immunity and percent modifiers remain. Requires a valid hit and damage profile, not prior final HP loss.
+- Equipment and unlocks: Poleaxe (3); Heavy Crossbow (3); Rondel Dagger (2); Stiletto (3); Tanto (3); Plumbata (4); Chain Morningstar (2); Lucerne Hammer (3); Flanged Mace (3); Morningstar (2); War Pick (2); Heavy War Pick (3); Bec de Corbin (3); Javelin (4); Harpoon (3); Estoc (3); Antimatter Rifle (3).
+- Activation: Optional hit before mitigation rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Flat DR modification.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Reeling Blow
+
+- ID: `trait.equipment.reeling-blow`
+- Approved definition: Replace one attack. Ordinary damage; damaging hit prevents Reactions until wielder's next turn starts. Not Dazed or Stunned.
+- Equipment and unlocks: Poleaxe (4); Cudgel (4); One-Handed Flail (4); Chain Morningstar (4); Warhammer (4); Morningstar (4); Blackjack (4); Shotgun (4).
+- Activation: Replace attack.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Ordinary damage / timed Reaction suppression.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Focused Strike
+
+- ID: `trait.equipment.focused-strike`
+- Approved definition: Bonus Action; Advantage on next eligible attack with the weapon before current turn ends.
+- Equipment and unlocks: Short Blowgun (2); Long Blowgun (3); Longbow (3); Yumi (2); Light Crossbow (3); Weighted Net (3); War Pick (3); Katana (3); Flintlock Pistol (3); Revolver (3); Hunting Rifle (3); Laser Pistol (3); Antimatter Rifle (2).
+- Activation: Bonus Action preparation.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Scoped advantage / turn expiry.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Distant Striker
+
+- ID: `trait.equipment.distant-striker`
+- Approved definition: Increase normal ranged distance by 50%, capped at authored maximum range; maximum range unchanged.
+- Equipment and unlocks: Short Blowgun (3); Long Blowgun (2); Shortbow (3); Longbow (2); Light Dart (3); Plumbata (3); Weighted Net (4); Bolas (3); Hand Sling (3); Staff Sling (3); Javelin (3); Chakram (3); Shuriken (4); Musket (3); Hunting Rifle (2); Laser Rifle (2).
+- Activation: Passive profile.
+- Path: `NativeEquipmentAttackProfiles.cs` — `ResolveStandardAttackProfile / ResolveVerifiedItemAttackProfile`.
+- Shared operation / remaining settlement dependency: Range profile / normal-distance cap.
+- Regression: `InheritedBowPolicyAndRangeDoNotDependOnStrengthScaling` (authored; not executed).
+- Status: Derived profile implemented; authoritative attack consumption pending.
+
+## Vex
+
+- ID: `trait.equipment.vex`
+- Approved definition: Damaging hit gives Advantage on wielder's next eligible attack against same target, expires at end of wielder's next turn.
+- Equipment and unlocks: Short Blowgun (4); Shortbow (2); Quillon Dagger (3); Rondel Dagger (3); Parrying Dagger (3); Stiletto (2); Kris (3); Light Dart (4); Hoopak (4); Yklwa (2); Shortsword (2); Rapier (2); Scimitar (2); Jian (2); Saber (2); Shuriken (3); Throwing Knife (3); Semiautomatic Pistol (3); Laser Pistol (4).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Scoped next attack vs target / expiry.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Deadeye
+
+- ID: `trait.equipment.deadeye`
+- Approved definition: Once per own-turn refresh interval, declare one eligible attack at critical range 19–20 before rolling. Does not reduce a better existing threshold or cumulatively stack duplicate grants. Other critical-range feature composition remains with shared critical system.
+- Equipment and unlocks: Long Blowgun (4); Light Crossbow (4); Rondel Dagger (4); Stiletto (4); War Pick (4); Rapier (4); Throwing Knife (4); Musket (4); Hunting Rifle (4); Laser Rifle (3).
+- Activation: Once per refresh, before roll.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Critical range composition.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Hail of Ammunition
+
+- ID: `trait.equipment.hail-of-ammunition`
+- Approved definition: Action. Up to three projectile attacks against distinct targets within normal range, spend actual ammunition for each.
+- Equipment and unlocks: Shortbow (4); Semiautomatic Pistol (4); Automatic Rifle (4).
+- Activation: Action.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Distinct projectile attacks / per-attack ammunition.
+- Regression: `ProjectileTechniquesRequireNormalRangeAndExplicitDeliveryGeometry` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Piercing Shot
+
+- ID: `trait.equipment.piercing-shot`
+- Approved definition: Replace one attack. Up to two aligned targets within normal range, separate attack rolls; second omits positive ability damage modifier and retains penalties. Must verify actual unobstructed delivery geometry and capability; no implicit penetration of barriers. Proposed fictional special technique uses one projectile with two target receipts.
+- Equipment and unlocks: Longbow (4); Yumi (4); Heavy Crossbow (4); Laser Rifle (4).
+- Activation: Replace attack.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Aligned geometry / shared projectile / two receipts.
+- Regression: `ProjectileTechniquesRequireNormalRangeAndExplicitDeliveryGeometry` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Sap
+
+- ID: `trait.equipment.sap`
+- Approved definition: Damaging hit gives Disadvantage on target's next attack, expires at wielder's next turn start.
+- Equipment and unlocks: Cudgel (2); Tonfa (3); One-Handed Flail (2); Chain Morningstar (3); Nunchaku (2); Flanged Mace (2); Flat Sap (2); Blackjack (2); Short Staff (2); Longsword (3); Shotgun (3); Buckler (2); Light Shield (2).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Scoped next attack roll mode / expiry.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Quick Parry
+
+- ID: `trait.equipment.quick-parry`
+- Approved definition: Improves existing Parry +2 to +4 against one eligible attack, same Reaction and timing.
+- Equipment and unlocks: Tonfa (2); Parrying Dagger (2); Sai (2); Cutlass (2).
+- Activation: Parry modifier, same Reaction.
+- Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
+- Shared operation / remaining settlement dependency: Verified Parry / AC.
+- Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Concussive Blow
+
+- ID: `trait.equipment.concussive-blow`
+- Approved definition: On damaging bludgeoning hit, optional rider imposing Disadvantage on next Strength or Dexterity ability check before wielder's next start. Does not apply to saves or all attacks; reuse verified scoped roll-mode effect.
+- Equipment and unlocks: Tetsubo (2); Flanged Mace (4); Flat Sap (4); Blackjack (3); Slungshot (3); Hand Sling (4); Staff Sling (4); Boomerang (4).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Scoped Strength/Dexterity check roll mode / expiry.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Shattered Steel
+
+- ID: `trait.equipment.shattered-steel`
+- Approved definition: During eligible Sunder, increase base weapon damage dice by one ordinary base die of the same size. Object-specific resolution/durability remains pending. Apply approved Impact and mitigation once; do not auto-destroy object.
+- Equipment and unlocks: Tetsubo (4); Light Hammer (4); Lucerne Hammer (4).
+- Activation: Eligible Sunder damage modifier.
+- Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
+- Shared operation / remaining settlement dependency: Verified object ID/revision / Impact / object durability.
+- Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Speed Loader
+
+- ID: `trait.equipment.speed-loader`
+- Approved definition: Once per own-turn refresh interval, integrate an otherwise Object Interaction-cost reload into an eligible attack; retain ammunition, quantity, hand and timing restrictions.
+- Equipment and unlocks: Hand Crossbow (2); Light Crossbow (2); Heavy Crossbow (2); Revolver (2); Semiautomatic Pistol (2); Automatic Rifle (2); Laser Pistol (2).
+- Activation: Once per refresh, attack-integrated reload.
+- Path: `NativeEquipmentAmmunition.cs` — `StageAmmunition`.
+- Shared operation / remaining settlement dependency: Activity / inventory expenditure.
+- Regression: `ReloadMasteryUsesBaselineCostAndActorRefreshWithoutChaining` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Close-Quarters Combat
+
+- ID: `trait.equipment.close-quarters-combat`
+- Approved definition: Remove applicable ordinary close-range ranged attack penalty with weapon; depends on final ordinary range penalty.
+- Equipment and unlocks: Hand Crossbow (3); Flintlock Pistol (4); Revolver (4); Shotgun (2).
+- Activation: Passive ranged penalty modifier.
+- Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
+- Shared operation / remaining settlement dependency: Applicable close-range penalty resolution.
+- Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Steady Loader
+
+- ID: `trait.equipment.steady-loader`
+- Approved definition: Eligible one-handed weapon reload no longer requires a second free hand where construction supports authored exception.
+- Equipment and unlocks: Hand Crossbow (4).
+- Activation: Conditional reload grip modifier.
+- Path: `NativeEquipmentAmmunition.cs` — `StageAmmunition`.
+- Shared operation / remaining settlement dependency: Verified one-handed construction exception / inventory expenditure.
+- Regression: `SteadyLoaderRequiresExplicitConstructionExceptionAndRetainsReloadCost` (authored; not executed).
+- Status: Conditional path implemented; no approved native construction exception; authoritative expenditure pending.
+
+## Flurry
+
+- ID: `trait.equipment.flurry`
+- Approved definition: Replace one attack and spend Bonus Action. Three attacks using eligible currently Light-handling weapon. Second/third omit positive ability damage modifier; retain penalties.
+- Equipment and unlocks: Quillon Dagger (4; equipment.handling.light); Nunchaku (4; equipment.handling.light); Kama (4; equipment.handling.light); Shortsword (4; equipment.handling.light); Scimitar (4; equipment.handling.light); Wakizashi (4; equipment.handling.light).
+- Activation: Replace attack plus Bonus Action.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Three attacks / later damage modifier omission.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Graze
+
+- ID: `trait.equipment.graze`
+- Approved definition: Ordinary eligible miss deals positive applicable ability modifier as source damage, subject to mitigation; no critical or successful-hit receipt.
+- Equipment and unlocks: Kris (2); Multi-Headed Flail (2); Maul (2); Heavy War Pick (2); Greatsword (2); Nodachi (2); Double-Bladed Scimitar (3); Falchion (2).
+- Activation: Optional ordinary miss rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Ability-modifier source damage / mitigation.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Vicious Strike
+
+- ID: `trait.equipment.vicious-strike`
+- Approved definition: On a qualifying critical hit, add one rolled die of the base weapon die size (e.g. d6 for 2d6), once per attack, as supplemental damage. Do not include in maximized/escalated base dice. Complete supplemental critical settlement depends on shared damage procedure. No triple-critical damage inferred.
+- Equipment and unlocks: Kris (4); Morningstar (3); Heavy War Pick (4); Lance (3); Katana (4); Antimatter Rifle (4).
+- Activation: Qualifying critical supplemental die.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Damage settlement / one base-size die.
+- Regression: `MasteryStagesExactRiderEffectsWithoutExecutingCombat` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Nimble Duelist
+
+- ID: `trait.equipment.nimble-duelist`
+- Approved definition: While using eligible relatively Light weapon and no shield, +1 dodge AC during Partial Defense. Existing posture restrictions and suppression apply.
+- Equipment and unlocks: Nunchaku (3; equipment.handling.light); Sai (4; equipment.handling.light); Flat Sap (3; equipment.handling.light); Kama (2; equipment.handling.light); Short Staff (3; equipment.handling.light); Shortsword (3; equipment.handling.light); Jian (4; equipment.handling.light); Wakizashi (3; equipment.handling.light).
+- Activation: Passive Partial Defense.
+- Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
+- Shared operation / remaining settlement dependency: Relative Light / no shield / dodge AC.
+- Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Skewer
+
+- ID: `trait.equipment.skewer`
+- Approved definition: Replace one attack. Ordinary piercing damage; damaging hit permits ordinary grapple contest to establish a scoped weapon-mediated hold.
+- Equipment and unlocks: Bec de Corbin (4); Shortspear (4); Lance (4); Trident (4); Harpoon (4); Estoc (4).
+- Activation: Replace attack.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Piercing damage / scoped Grapple hold.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Flexible Weaponry
+
+- ID: `trait.equipment.flexible-weaponry`
+- Approved definition: Once per own-turn refresh interval, integrate an otherwise interaction-cost change between eligible configurations into an attack. Do not introduce a cost for otherwise free changes.
+- Equipment and unlocks: Kusarigama (2); Staff Sling (2); Hoopak (2).
+- Activation: Once per refresh, attack-integrated transition.
+- Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
+- Shared operation / remaining settlement dependency: Verified configuration / Object Interaction cost.
+- Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Pull
+
+- ID: `trait.equipment.pull`
+- Approved definition: Qualifying flexible weapon damaging hit, reuse displacement contest and size restrictions, pull target up to 5 ft toward wielder.
+- Equipment and unlocks: Kusarigama (3); Bullwhip (2); Chain Whip (2).
+- Activation: Optional damaging-hit rider.
+- Path: `NativeEquipmentMastery.cs` — `StageMastery`.
+- Shared operation / remaining settlement dependency: Displacement contest / size.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Wrap
+
+- ID: `trait.equipment.wrap`
+- Approved definition: Replace one attack with ordinary Grapple contact and contest, using an eligible flexible weapon and applicable weapon reach. Establish weapon-mediated hold on success.
+- Equipment and unlocks: Kusarigama (4); Bullwhip (4); Chain Whip (4).
+- Activation: Replace attack.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Contact / scoped Grapple hold.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Pole Vaulter
+
+- ID: `trait.equipment.pole-vaulter`
+- Approved definition: Eligible pole weapon extends ordinary jump distance by 5 ft; existing movement expenditure, clearance, and jump prerequisites remain.
+- Equipment and unlocks: Hoopak (3).
+- Activation: Ordinary jump modifier.
+- Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
+- Shared operation / remaining settlement dependency: Movement / jump geometry and expenditure.
+- Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Fortified Position
+
+- ID: `trait.equipment.fortified-position`
+- Approved definition: While in existing Brace posture with eligible weapon, +2 applicable AC against melee attacks.
+- Equipment and unlocks: War Spear (3).
+- Activation: Passive Brace.
+- Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
+- Shared operation / remaining settlement dependency: Posture / melee attack AC.
+- Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Pike Wall
+
+- ID: `trait.equipment.pike-wall`
+- Approved definition: While braced adjacent to another similarly braced eligible polearm wielder, successful authorized movement-entry Reaction attack permits ordinary displacement contest; win stops target's voluntary movement for rest of that turn, no forced displacement or additional Reaction.
+- Equipment and unlocks: War Spear (4); Pike (4).
+- Activation: Successful authorized formation Reaction attack.
+- Path: `NativeEquipmentOperationalMastery.cs` — `StageOperationalMastery`.
+- Shared operation / remaining settlement dependency: Displacement contest / voluntary movement stop.
+- Regression: `OperationalMasteryRespectsTimingAndExistingStateOwners` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Battery Strike
+
+- ID: `trait.equipment.battery-strike`
+- Approved definition: Replace one attack and spend Bonus Action. Two attacks against same eligible target; if both hit, second also permits ordinary Push contest for up to 5 ft away.
+- Equipment and unlocks: Yklwa (4); Short Staff (4); Cutlass (4).
+- Activation: Replace attack plus Bonus Action.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Two attacks / both-hit Push contest.
+- Regression: `AdvancedMasteryStagesFixedTechniquesAndExactFollowUps` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Rapid Reload
+
+- ID: `trait.equipment.rapid-reload`
+- Approved definition: Eligible authored Action-cost reload instead costs Object Interaction, retaining resource and operating requirements.
+- Equipment and unlocks: Flintlock Pistol (2); Musket (2).
+- Activation: Reload cost modifier.
+- Path: `NativeEquipmentAmmunition.cs` — `StageAmmunition`.
+- Shared operation / remaining settlement dependency: Activity / inventory expenditure.
+- Regression: `ReloadMasteryUsesBaselineCostAndActorRefreshWithoutChaining` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Redirect Strike
+
+- ID: `trait.equipment.redirect-strike`
+- Approved definition: When own Block reduces eligible melee weapon damage to zero, use ordinary Reposition contest to move the attacker up to 5 ft if within applicable reach; no additional damage or paid attack.
+- Equipment and unlocks: Buckler (3).
+- Activation: Own Block reduces eligible damage to zero.
+- Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
+- Shared operation / remaining settlement dependency: Reposition contest / reach.
+- Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Interception
+
+- ID: `trait.equipment.interception`
+- Approved definition: Spend Reaction when adjacent ally is hit by eligible physical weapon attack within shield-interposition geometry; use Block reduction for ally rather than self, no automatic transfer of entire attack.
+- Equipment and unlocks: Buckler (4); Light Shield (3); Tower Shield (3).
+- Activation: Reaction on eligible adjacent ally hit.
+- Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
+- Shared operation / remaining settlement dependency: Interposition geometry / Block for ally.
+- Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Shield Slam
+
+- ID: `trait.equipment.shield-slam`
+- Approved definition: Replace one attack. Eligible shield attack; damaging hit permits ordinary displacement contest, up to 5 ft away and Prone on success. Depends on approved shield attack profile.
+- Equipment and unlocks: Light Shield (4); Heavy Shield (4).
+- Activation: Replace attack.
+- Path: `NativeEquipmentAdvancedMastery.cs` — `StageAdvancedMastery / StageTechniqueOutcome`.
+- Shared operation / remaining settlement dependency: Shield attack / displacement / Prone.
+- Regression: `ControlRidersAndWeaponMediatedTechniquesRequireVerifiedSources` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Bulwark
+
+- ID: `trait.equipment.bulwark`
+- Approved definition: Improve ordinary Block from 1d6 to 1d10, plus shield AC bonus; same Reaction.
+- Equipment and unlocks: Heavy Shield (2); Tower Shield (2).
+- Activation: Block modifier, same Reaction.
+- Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
+- Shared operation / remaining settlement dependency: Verified Block die / shield AC.
+- Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Shield Wall
+
+- ID: `trait.equipment.shield-wall`
+- Approved definition: While adjacent to similarly equipped, willing ally with this trait, +1 shield AC against applicable attacks; no stacking per adjacent ally.
+- Equipment and unlocks: Tower Shield (4).
+- Activation: Passive formation.
+- Path: `NativeEquipmentDefensiveMastery.cs` — `StageDefensiveMastery / StageOrdinaryEquipmentDefense`.
+- Shared operation / remaining settlement dependency: Verified adjacency / nonstacking shield AC.
+- Regression: `DefensiveMasteryStagesOnlyVerifiedSourceEffects` (authored; not executed).
+- Status: Equipment candidate implemented; authoritative settlement and execution verification pending.
+
+## Remaining content and shared integration
+
+- Nine of 21 projectile types have authored ammunition preparation/replenishment parameters (six integrated and three separate). Two blowguns require operating configuration facts; ten setting-specific ranged weapons lack capacity/resource authoring. Do not infer those values. Steady Loader is deliberately unavailable without its explicit construction fact. The prior provisional partial reload behavior is unchanged.
+- Lance and Harpoon special procedures remain pending. Actual alterations that replace base attack profiles or change material-derived properties require approved composition rules; current adapters fail closed. Sling and Warhammer source-backed inventory mass remains unresolved; Slingshot and Tetherhook remain unrelated/unlinked inventory identities outside the approved 101-type catalog.
+- General Combat must consume verified equipment profiles and candidates, settle activity payment, grip/configuration transitions, inventory revision and expenditure, exact attack receipts, damage/critical/DR, scoped effects, formation/geometry, movement, opposed contests, object durability, and interruption. Do not independently authorize these operations inside equipment adapters. Commit usage receipts only with successful authoritative activation. Untrained-shield attack penalty composition is still pending shared combat policy.
+- Reconcile the numerical training contract with the parallel branch's legacy binary training implementation and overlapping source/tests/API documentation before integration. No merge or changes to General Combat or main are part of this checkpoint.
+
+## Structural audit
+
+Catalog checks: 48 groups, 97 weapons (21 Simple and 76 Martial), four shields, 115 attack profiles, 47 mastery definitions and 303 derived mastery grants. All 101 weapon/shield types have native inventory links (60 new standard entries and one existing Nunchaku link added). No duplicate item/catalog IDs, invalid group references, cross-category group inheritance or static conditional membership detected. Independent catalog/model checks covered 7,272 size/Strength/hands combinations and 3,492 weapon size/Strength conditional-classification combinations without structural failures. These are not .NET execution or repository test results. The fixture JSON parses; the C# compiler and full repository test suite remain unverified.
