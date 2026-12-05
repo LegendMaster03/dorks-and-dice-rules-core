@@ -64,6 +64,32 @@ public interface INativeOffensiveMissExecutionAuthority : INativeOffensiveExecut
         NativeOffensiveMissExecutionPlan candidate);
 }
 
+// A retained closed child, not a new result or permission to consume the
+// grant again. The owner verifies the actual closure and settlement receipts.
+public sealed record NativeOffensiveCompletedConstituent(NativeOffensiveAttackGrant Grant,
+    NativeCombatEventFrame ClosedEvent, string ClosureReceiptId);
+
+public sealed record NativeOffensiveCompletionExecutionRequest(string RulesetId, string Fingerprint,
+    long ExpectedActorRevision, string ProcedureId,
+    IReadOnlyList<NativeOffensiveCompletedConstituent> Constituents, NativeCombatEventCommand Checkpoint);
+
+public sealed record NativeOffensiveCompletionExecutionPlan(string Status,
+    NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
+    NativeCombatEventFrame? ClosedEvent = null, string? Reason = null);
+
+public interface INativeOffensiveCompletionAuthority : INativeCombatEventAuthority
+{
+    // Verify the exact paid declaration, all actually issued and consumed
+    // grants and their historical closed outcomes, the Charge approach when
+    // applicable, current eligibility, all applicable dependent consequences,
+    // and that the requested parent checkpoint is authorized and not replayed.
+    bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeOffensiveCompletionExecutionRequest request);
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeOffensiveCompletionExecutionRequest request,
+        NativeOffensiveCompletionExecutionPlan candidate);
+}
+
 public static class NativeOffensiveExecution
 {
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
@@ -261,5 +287,99 @@ public static class NativeOffensiveExecution
         var candidate = new NativeOffensiveMissExecutionPlan("ready-for-owner-commit", envelope, next, r.Grant, rolled);
         return authority.CanReceiveAtomically(catalog, actor, target, events, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Constituent grant and complete miss receiving must be atomic.");
+    }
+
+    // Resolve a fully executed ordinary offensive procedure, then separately
+    // close its After window. The existing Full-Turn restriction, expenditure
+    // and Charge exposure survive to their existing logical boundaries.
+    // Partial/interrupted procedures need their actual authorized disposition;
+    // this path does not forfeit unused targets or infer refund/resumption.
+    public static NativeOffensiveCompletionExecutionPlan PlanCompletion(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatEventState events,
+        NativeOffensiveCompletionExecutionRequest request, INativeOffensiveCompletionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        static NativeOffensiveCompletionExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request;
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (!NativeCombatActivityResolution.Valid(actor) ||
+            actor.OffensiveFullTurn is not { } procedure || procedure.Id != r.ProcedureId ||
+            actor.EncounterId != events.EncounterId || !Id(r.ProcedureId) ||
+            r.Checkpoint is not { } cp || cp.EncounterId != actor.EncounterId ||
+            cp.ActivityId != r.ProcedureId || !Id(cp.CommandId) || !Id(cp.EvidenceId) ||
+            !(cp.Operation == NativeCombatEventOperation.Resolve && cp.Outcome == NativeCombatEventOutcome.Completed ||
+                cp.Operation == NativeCombatEventOperation.Close && cp.Outcome is null) ||
+            r.Constituents is null || r.Constituents.Count > procedure.Declaration.TargetIds.Count)
+            return Fail("invalid-input", "Exact paid Full-Turn occurrence and ordinary completion checkpoint required.");
+        if (actor.Revision != r.ExpectedActorRevision || events.Revision != cp.ExpectedRevision)
+            return Fail("stale-revision", "Activity or event changed.");
+        if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
+            opening.ActivityId != procedure.Id || opening.ActorId != actor.ActorId ||
+            opening.SourceId != procedure.SourceId || opening.Kind != NativeCombatEventKind.Activity ||
+            (cp.Operation == NativeCombatEventOperation.Resolve ? frame.Phase != NativeCombatEventPhase.During :
+                frame.Phase != NativeCombatEventPhase.After || frame.Outcome != NativeCombatEventOutcome.Completed))
+            return Fail("invalid-timing", "Current parent must be the exact paid procedure in its eligible window.");
+        if (frame.NeedsReevaluation)
+            return Fail("reevaluation-required", "Reevaluate the parent after the constituent closes.");
+        if (procedure.AttemptedTargetIds.Count != procedure.Declaration.TargetIds.Count ||
+            procedure.Declaration.Kind == NativeOffensiveFullTurnKind.Charge && !procedure.ApproachCompleted)
+            return Fail("incomplete-procedure", "Not all selected constituents and prerequisites have been attempted.");
+        if (r.Constituents.Count != procedure.AttemptedTargetIds.Count)
+            return Fail("invalid-input", "Every attempted target requires its actual historical closed constituent.");
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        var historical = new HashSet<string>(StringComparer.Ordinal) { procedure.Id };
+        foreach (var receipt in r.Constituents)
+        {
+            if (receipt is not { Grant: { } grant, ClosedEvent: { Opening: { } child } closed } ||
+                !NativeOffensiveFullTurn.ValidGrant(grant) || grant.ProcedureId != procedure.Id ||
+                grant.EncounterId != actor.EncounterId || grant.ActorId != actor.ActorId ||
+                grant.SourceId != procedure.SourceId || grant.Kind != procedure.Declaration.Kind ||
+                !procedure.AttemptedTargetIds.Contains(grant.TargetId, StringComparer.Ordinal) ||
+                !targets.Add(grant.TargetId) ||
+                child.ActivityId != grant.EventId || child.ActorId != grant.ActorId ||
+                child.SourceId != grant.SourceId || child.ParentId != procedure.Id ||
+                child.Kind != NativeCombatEventKind.Activity || child.Timing != NativeCombatEventPhase.During ||
+                closed.Phase != NativeCombatEventPhase.After || closed.Outcome != NativeCombatEventOutcome.Completed ||
+                closed.NeedsReevaluation || !Id(closed.ResolutionEvidenceId) || !Id(receipt.ClosureReceiptId) ||
+                !historical.Add(grant.EventId) || !historical.Add(closed.ResolutionEvidenceId!) ||
+                !historical.Add(receipt.ClosureReceiptId))
+                return Fail("invalid-input", "Exact distinct completed child and closure receipt required per selected target.");
+        }
+        // Prior paid, roll, and closure evidence is referenced, never claimed
+        // as another completion receipt. Authority also verifies all ledger
+        // identities that are not represented in these native snapshots.
+        foreach (var id in new[] { opening.EvidenceId, frame.ProvisionalEvidenceId,
+            frame.ResolutionEvidenceId, frame.ReevaluationEvidenceId })
+            if (id is not null) historical.Add(id);
+        foreach (var receipt in r.Constituents)
+        {
+            historical.Add(receipt.ClosedEvent.Opening.EvidenceId);
+            if (receipt.ClosedEvent.ProvisionalEvidenceId is { } roll) historical.Add(roll);
+            if (receipt.ClosedEvent.ReevaluationEvidenceId is { } recheck) historical.Add(recheck);
+        }
+        if (cp.CommandId == cp.EvidenceId || historical.Contains(cp.CommandId) || historical.Contains(cp.EvidenceId!))
+            return Fail("invalid-input", "Parent completion requires distinct new receipts.");
+        if (!authority.Authorizes(catalog, actor, events, r))
+            return Fail("unauthorized", "Actual paid declaration, closed constituent history or parent completion not verified.");
+        var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
+        if (advanced.Status != "resolved" || advanced.State is not { } next)
+            return Fail(advanced.Status, advanced.Reason ?? "Parent checkpoint rejected.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            actor.EncounterId, actor.ActorId, actor.ActorId, procedure.SourceId,
+            procedure.Id, cp.EvidenceId!, cp.CommandId,
+            Array.AsReadOnly(new[] { cp.EvidenceId!, cp.CommandId }),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("activity", actor.ActorId, actor.Revision, actor.Revision),
+                new("events", events.EncounterId, events.Revision, next.Revision)
+            }));
+        var candidate = new NativeOffensiveCompletionExecutionPlan("ready-for-owner-commit",
+            envelope, next, advanced.ClosedEvent);
+        return authority.CanReceiveAtomically(catalog, actor, events, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Parent checkpoint and all receipts require atomic receiving.");
     }
 }
