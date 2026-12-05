@@ -997,7 +997,7 @@ public sealed class NativeEquipmentProfileTests
             ]
             """);
             File.WriteAllText(Path.Combine(native, "conditions.json"),
-                """{"conditions":[{"id":"condition.prone","name":"Prone","kind":"condition","effects":[]}]}""");
+                """{"conditions":[{"id":"condition.prone","name":"Prone","kind":"condition","effects":[]},{"id":"condition.grappled","name":"Grappled","kind":"condition","effects":[]}]}""");
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         }
         public NativeEquipmentQualificationRequest Request(params NativeEquipmentQualificationSource[] sources)
@@ -2029,5 +2029,95 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.Use);
         Assert.Null(denied.Possession);
         Assert.Null(denied.Events);
+    }
+
+    [Fact]
+    public void WrapOccupiesActualWeaponAndHandsAndUsesOrdinaryHoldLifecycle()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("weapon", 3,
+            new NativeCraftingReference("item.flexible-test", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.flexible-test", 0, 10, 1, NaturalReachFeet: 5);
+        var pay = new TechniqueCommitmentAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
+        const string trait = "trait.equipment.wrap";
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: [new("extra", 2)]), pay).State!;
+        var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
+            true, [new("target", 5)], []);
+        var e = new NativeCombatEventState("encounter", 1, [new(
+            new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var paid = engine.PlanTechniqueCommitment(actor, e, trained, item, source,
+            new(trait, ctx, actor.Revision, new("commit", 1, "encounter", NativeCombatEventOperation.Provisional,
+                "declaration", EvidenceId: "paid"), ["child"], AttackSequenceId: "sequence"), pay);
+        Assert.Equal("resolved", paid.Status);
+        actor = paid.Activity!;
+        e = NativeCombatEventResolution.Plan(paid.Events!, new("open", paid.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "child", new("child", "actor", trait,
+                NativeCombatEventKind.Activity, "contact", ParentId: "declaration",
+                Timing: NativeCombatEventPhase.During)), pay).State!;
+        var g = new NativeGrappleState("encounter", 0, []);
+        var s = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []);
+        var checkpoint = new NativeCombatEventCommand("complete", e.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "child", EvidenceId: "path", Outcome: NativeCombatEventOutcome.Completed);
+        var contest = new NativePhysicalContestRequest("encounter", "contest", trait,
+            NativePhysicalContestKind.Grapple, new("actor", "size.medium", 18, 0, 0, 0),
+            new("target", "size.medium", 8, 0, 0, 0));
+        var binding = new NativeGrappleWeaponBinding(item.HoldingId, item.Revision, paid.Children![0].Step.ProfileId,
+            trait, ["hand"]);
+        var request = new NativeEquipmentTechniqueContestRequest(paid, paid.Children[0], [],
+            [paid.Technique!.Use!], actor.Revision, paid.Technique.Source! with { DistanceFeet = 5 },
+            checkpoint, "size.medium", "size.medium", new("touch", true), contest, 0, 0,
+            ConditionEventId: "grappled", WeaponHold: binding);
+        var authority = new TechniqueContestAuthority();
+        NativeEquipmentTechniqueContestPlan Plan(NativeEquipmentTechniqueContestRequest r, NativeGrappleState holds) =>
+            engine.PlanTechniqueContest(actor, e, trained, item, holds, s, [], r, authority);
+        var result = Plan(request, g);
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Succeeded);
+        var hold = Assert.Single(result.Grapples!.Holds);
+        Assert.Equal("child", hold.Id);
+        Assert.Null(hold.LimbId);
+        Assert.Equal(binding, hold.Weapon);
+        Assert.False(hold.Pinned);
+        Assert.Contains(new NativeConditionOccurrence("target", "condition.grappled", "child"),
+            result.Conditions!.Snapshot!.Roots);
+        Assert.Equal(1, result.Activity!.AttackSequences[0].Remaining);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal("unavailable", Plan(request, g with { Holds = [new("ordinary", "actor", "other", "hand")] }).Status);
+        Assert.Equal("unavailable", Plan(request, g with { Holds =
+            [new("other", "actor", "other", null, Weapon: binding with { HandIds = ["other-hand"] })] }).Status);
+        Assert.Equal("invalid-input", Plan(request with { WeaponHold = binding with { HandIds = ["hand", "other"] } }, g).Status);
+        Assert.Equal("invalid-input", Plan(request with { WeaponHold = binding with { HoldingRevision = 4 } }, g).Status);
+        var missed = Plan(request with { Contact = new("touch", false), Contest = null, ConditionEventId = null }, g);
+        Assert.Equal("resolved", missed.Status);
+        Assert.False(missed.Succeeded);
+        Assert.Empty(missed.Grapples!.Holds);
+        Assert.Equal(1, missed.Activity!.AttackSequences[0].Remaining);
+        var denied = engine.PlanTechniqueContest(actor, e, trained, item, g, s, [], request,
+            new TechniqueContestAuthority(false));
+        Assert.Equal("unauthorized", denied.Status);
+        Assert.Null(denied.Grapples);
+        Assert.Null(denied.ConsumedChild);
+        var live = result.Grapples!;
+        var a = result.Activity!;
+        var ordinary = NativeGrappleResolution.Plan(live, a,
+            new("ordinary", live.Revision, a.Revision, "actor", "another", "grapple",
+                NativeGrappleOperation.Initiate, "new-hold", LimbId: "hand", AttackSequenceId: "sequence",
+                Contact: new("contact", false)), authority);
+        Assert.Equal("unavailable", ordinary.Status);
+        var ended = NativeGrappleResolution.Plan(live, a,
+            new("break", live.Revision, a.Revision, "actor", "target", trait,
+                NativeGrappleOperation.Break, hold.Id, BreakCause: NativeGrappleBreakCause.ExplicitEffect), authority);
+        Assert.Equal("resolved", ended.Status);
+        Assert.Empty(ended.State!.Holds);
+        Assert.Equal(a, ended.ActivityState);
+        Assert.Equal(new NativeGrappleConditionChange("target", "condition.grappled", "child", false),
+            Assert.Single(ended.Conditions!));
     }
 }

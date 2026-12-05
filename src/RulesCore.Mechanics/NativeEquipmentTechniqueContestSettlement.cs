@@ -10,7 +10,7 @@ internal sealed record NativeEquipmentTechniqueContestRequest(
     NativeGrappleContact Contact, NativePhysicalContestRequest? Contest,
     long ExpectedGrappleRevision, long ExpectedConditionRevision,
     bool VerifiedSizeException = false, string? ConditionEventId = null,
-    NativeForcedDisplacementRequest? Displacement = null);
+    NativeForcedDisplacementRequest? Displacement = null, NativeGrappleWeaponBinding? WeaponHold = null);
 
 internal interface INativeEquipmentTechniqueContestAuthority : INativeForcedDisplacementAuthority
 {
@@ -62,8 +62,16 @@ public sealed partial class NativeEquipmentQualifications
         bool push = child.TraitId == "trait.equipment.shockwave" &&
             child.Step.Kind == NativeEquipmentTechniqueStepKind.DisplacementContest &&
             child.Step.MaximumDisplacementFeet == 10;
-        if ((!trip && !push) || profile.Delivery != "melee" || profile.Ammunition is not null)
-            return Fail("adjudication-required", "Use the specialized weapon hold or attack receiver.");
+        bool wrap = child.TraitId == "trait.equipment.wrap" &&
+            child.Step.Kind == NativeEquipmentTechniqueStepKind.WeaponGrappleContest;
+        if ((!trip && !push && !wrap) || profile.Delivery != "melee" || profile.Ammunition is not null)
+            return Fail("adjudication-required", "Use the specialized attack receiver.");
+        if (wrap ? !NativeGrappleResolution.ValidWeapon(r.WeaponHold) ||
+                r.WeaponHold!.HoldingId != item.HoldingId || r.WeaponHold.HoldingRevision != item.Revision ||
+                r.WeaponHold.ProfileId != profile.ProfileId || r.WeaponHold.TraitId != child.TraitId ||
+                r.WeaponHold.HandIds.Count != r.Source.HandsUsed
+            : r.WeaponHold is not null)
+            return Fail("invalid-input", "Exact selected weapon and gripping hands required for Wrap.");
         if (!NativeGrappleResolution.Valid(grapples) || grapples.EncounterId != actor.EncounterId ||
             conditions.ScopeId != actor.EncounterId || conditions.Revision is < 0 or long.MaxValue ||
             conditions.Roots is null || conditions.Roots.Count > 10000 ||
@@ -79,17 +87,21 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("ruleset-version-mismatch", "Current native catalog required.");
         if (r.ExpectedGrappleRevision != grapples.Revision || r.ExpectedConditionRevision != conditions.Revision)
             return Fail("stale-revision", "Current consequence state changed.");
+        var hold = wrap ? new NativeGrappleHold(child.ChildEventId, actor.ActorId,
+            child.Step.TargetId, null, Weapon: r.WeaponHold) : null;
+        if (hold is not null && !NativeGrappleResolution.CanOccupy(grapples, hold))
+            return Fail("unavailable", "Hold identity, weapon or required hand already occupied.");
         var receipts = new HashSet<string>(r.Commitment.Children!.Select(x => x.ChildEventId), StringComparer.Ordinal)
             { child.DeclarationEventId, checkpoint.CommandId };
         if (!receipts.Add(contact.EventId) ||
             r.Contest is { } contest && (!ValidId(contest.EventId) || !receipts.Add(contest.EventId) ||
                 contest.EncounterId != actor.EncounterId || contest.SourceId != child.TraitId ||
-                contest.Kind != (trip ? NativePhysicalContestKind.Trip : NativePhysicalContestKind.Shove) ||
+                contest.Kind != (wrap ? NativePhysicalContestKind.Grapple : trip ? NativePhysicalContestKind.Trip : NativePhysicalContestKind.Shove) ||
                 contest.Initiator?.ActorId != actor.ActorId || contest.Opponent?.ActorId != child.Step.TargetId ||
                 contest.Initiator.SizeId != r.ActorSizeId || contest.Opponent.SizeId != r.TargetSizeId) ||
             r.ConditionEventId is not null && (!ValidId(r.ConditionEventId) || !receipts.Add(r.ConditionEventId)))
             return Fail("invalid-input", "Exact contest participants, source and distinct receipts required.");
-        var eligible = NativeSpatialResolution.ManeuverSize(trip ? NativeSpatialManeuver.Trip : NativeSpatialManeuver.Shove,
+        var eligible = NativeSpatialResolution.ManeuverSize(wrap ? NativeSpatialManeuver.Grapple : trip ? NativeSpatialManeuver.Trip : NativeSpatialManeuver.Shove,
             r.ActorSizeId, r.TargetSizeId, r.VerifiedSizeException);
         if (eligible.Status != "resolved" || eligible.Eligible != true)
             return Fail(eligible.Status == "resolved" ? "ineligible" : eligible.Status,
@@ -104,7 +116,7 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail(rolled.Status, rolled.Reason ?? "Contest unresolved.");
         }
         bool success = contact.Hit && rolled?.Succeeded == true;
-        if ((r.ConditionEventId is not null) != (success && trip) ||
+        if ((r.ConditionEventId is not null) != (success && (trip || wrap)) ||
             (r.Displacement is not null) != (success && push))
             return Fail("invalid-input", "Receive exactly the successful contest consequence.");
         var paid = NativeCombatActivityResolution.Plan(actor,
@@ -131,17 +143,27 @@ public sealed partial class NativeEquipmentQualifications
                 moved.Conditions, moved.Position, moved.BreakReceiptIds);
         }
         NativeConditionOccurrencePlan? received = null;
-        if (success && trip)
+        var nextGrapples = grapples;
+        if (success && (trip || wrap))
         {
+            IReadOnlyList<NativeConditionOccurrenceChange> changes;
+            if (wrap)
+            {
+                var established = NativeGrappleResolution.EstablishWeaponHold(grapples, next, hold!);
+                if (established.Status != "resolved" || established.State is null || established.Conditions is null)
+                    return Fail(established.Status, established.Reason ?? "Weapon hold rejected.");
+                nextGrapples = established.State;
+                changes = established.Conditions.Select(NativeConditionOccurrenceChange.From).ToArray();
+            }
+            else changes = [new(new(child.Step.TargetId, "condition.prone", child.ChildEventId), true)];
             received = NativeConditionOccurrenceResolution.Plan(catalog, conditions,
-                new(r.ConditionEventId!, conditions.ScopeId, conditions.Revision,
-                    [new NativeConditionOccurrenceChange(new(child.Step.TargetId, "condition.prone", child.ChildEventId), true)]), authority);
+                new(r.ConditionEventId!, conditions.ScopeId, conditions.Revision, changes), authority);
             if (received.Status != "resolved" || received.Snapshot is null)
-                return Fail(received.Status, received.Reason ?? "Prone receiving rejected.");
+                return Fail(received.Status, received.Reason ?? "Condition receiving rejected.");
         }
         var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
         if (advanced.Status != "resolved" || advanced.State is null)
             return Fail(advanced.Status, advanced.Reason ?? "Constituent completion rejected.");
-        return new("resolved", next, advanced.State, child, success, rolled, grapples, received, BreakReceiptIds: []);
+        return new("resolved", next, advanced.State, child, success, rolled, nextGrapples, received, BreakReceiptIds: []);
     }
 }

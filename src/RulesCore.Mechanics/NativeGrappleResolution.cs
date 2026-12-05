@@ -4,10 +4,18 @@ public enum NativeGrappleOperation { Initiate, Pin, EscapeForce, EscapeArtist, E
     EscapePinArtist, Release, Throw, MoveHeld, Break }
 public enum NativeGrappleBreakCause { HolderIncapacitated, BeyondReach, ExplicitEffect }
 
-/// <summary>One directional relationship. Limb identity is scoped to the
-/// holder. Pin is a state of this exact hold, not a second grapple.</summary>
+/// <summary>Exact occupied equipment and actual gripping hands. The
+/// revision identifies the establishment evidence; the equipment owner
+/// verifies continuity and breaks the hold on loss of the required grip.
+/// No persistent reach or independent Grapple relationship is created.</summary>
+public sealed record NativeGrappleWeaponBinding(string HoldingId, long HoldingRevision,
+    string ProfileId, string TraitId, IReadOnlyList<string> HandIds);
+
+/// <summary>One directional relationship. Ordinary holds occupy a limb;
+/// weapon-mediated holds occupy the actual weapon and gripping hands.
+/// Pin is a state of this exact hold, not a second grapple.</summary>
 public sealed record NativeGrappleHold(string Id, string HolderId, string HeldId,
-    string LimbId, bool Pinned = false);
+    string? LimbId, bool Pinned = false, NativeGrappleWeaponBinding? Weapon = null);
 public sealed record NativeGrappleState(string EncounterId, long Revision,
     IReadOnlyList<NativeGrappleHold> Holds);
 
@@ -68,9 +76,47 @@ public static class NativeGrappleResolution
         Id(state.EncounterId) && state.Revision is >= 0 and < long.MaxValue &&
         state.Holds is not null && state.Holds.Count <= Limit &&
         state.Holds.All(h => h is not null && Id(h.Id) && Id(h.HolderId) && Id(h.HeldId) &&
-            h.HolderId != h.HeldId && Id(h.LimbId)) &&
+            h.HolderId != h.HeldId && (h.Weapon is null ? Id(h.LimbId) :
+                h.LimbId is null && ValidWeapon(h.Weapon))) &&
         state.Holds.Select(h => h.Id).Distinct(StringComparer.Ordinal).Count() == state.Holds.Count &&
-        state.Holds.Select(h => (h.HolderId, h.LimbId)).Distinct().Count() == state.Holds.Count;
+        state.Holds.SelectMany(h => OccupiedLimbs(h).Select(limb => (h.HolderId, limb)))
+            .GroupBy(x => x).All(x => x.Count() == 1) &&
+        state.Holds.Where(h => h.Weapon is not null).GroupBy(h => (h.HolderId, h.Weapon!.HoldingId))
+            .All(x => x.Count() == 1);
+
+    internal static bool ValidWeapon(NativeGrappleWeaponBinding? weapon) =>
+        weapon is not null && Id(weapon.HoldingId) && weapon.HoldingRevision >= 0 &&
+        Id(weapon.ProfileId) && weapon.TraitId is "trait.equipment.wrap" or "trait.equipment.skewer" &&
+        weapon.HandIds is { Count: >= 1 and <= 100 } && weapon.HandIds.All(Id) &&
+        weapon.HandIds.Distinct(StringComparer.Ordinal).Count() == weapon.HandIds.Count;
+
+    internal static IEnumerable<string> OccupiedLimbs(NativeGrappleHold hold) =>
+        hold.Weapon?.HandIds ?? (hold.LimbId is { } limb ? new[] { limb } : Array.Empty<string>());
+
+    internal static bool CanOccupy(NativeGrappleState state, NativeGrappleHold candidate) =>
+        state.Holds.Count < Limit && !state.Holds.Any(h => h.Id == candidate.Id ||
+            h.HolderId == candidate.HolderId &&
+            (OccupiedLimbs(h).Intersect(OccupiedLimbs(candidate), StringComparer.Ordinal).Any() ||
+             candidate.Weapon is { } weapon && h.Weapon?.HoldingId == weapon.HoldingId));
+
+    // Used only after trusted contact, contest and source verification.
+    // The same directional record and exact condition provenance are used
+    // by ordinary escape, release, reach break and incapacitation receiving.
+    internal static NativeGrapplePlan EstablishWeaponHold(NativeGrappleState state,
+        NativeCombatActivityState activity, NativeGrappleHold candidate)
+    {
+        if (!Valid(state) || !NativeCombatActivityResolution.Valid(activity) ||
+            state.EncounterId != activity.EncounterId || candidate.HolderId != activity.ActorId ||
+            !Id(candidate.Id) || !Id(candidate.HeldId) || candidate.HolderId == candidate.HeldId ||
+            candidate.Pinned || candidate.LimbId is not null || !ValidWeapon(candidate.Weapon))
+            return Fail("invalid-input", "Exact directional weapon hold required.");
+        if (!CanOccupy(state, candidate))
+            return Fail("unavailable", "Hold identity, weapon or required hand already occupied.");
+        var next = state with { Revision = state.Revision + 1,
+            Holds = Array.AsReadOnly(state.Holds.Append(candidate).ToArray()) };
+        return new("resolved", next, activity, true, Conditions:
+            [new(candidate.HeldId, "condition.grappled", candidate.Id, true)]);
+    }
 
     public static NativeGrapplePlan Plan(NativeGrappleState state, NativeCombatActivityState activity,
         NativeGrappleCommand c, INativeGrappleAuthority authority)
@@ -109,8 +155,7 @@ public static class NativeGrappleResolution
         var hold = state.Holds.SingleOrDefault(h => h.Id == c.HoldId);
         if (initiate)
         {
-            if (hold is not null || state.Holds.Count >= Limit ||
-                state.Holds.Any(h => h.HolderId == c.ActorId && h.LimbId == c.LimbId))
+            if (!CanOccupy(state, new(c.HoldId, c.ActorId, c.TargetId, c.LimbId)))
                 return Fail("unavailable", "The hold identity or required limb is already occupied.");
         }
         else
@@ -118,6 +163,8 @@ public static class NativeGrappleResolution
             if (hold is null || (escape ? hold.HeldId != c.ActorId || hold.HolderId != c.TargetId
                 : hold.HolderId != c.ActorId || hold.HeldId != c.TargetId))
                 return Fail("unavailable", "The exact directional hold is unavailable.");
+            if (hold.Weapon is not null && (pin || throwing))
+                return Fail("adjudication-required", "Weapon-mediated pin or throw prerequisites require explicit receiving.");
             if (pin && hold.Pinned || escapePin && !hold.Pinned)
                 return Fail("ineligible", "The selected hold is not in the required pin state.");
             if (escape && !escapePin && hold.Pinned)
