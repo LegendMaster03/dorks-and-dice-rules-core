@@ -189,4 +189,70 @@ public sealed class NativeCombatActivityResolutionTests
         Reject(ended, Command(ended, NativeCombatActivityKind.FreeActivity), "unauthorized", false);
         Assert.False(ended.PrimaryActionAvailable);
     }
+
+    private static NativeEffectBoundary DefenseDeadline => new("actor", "turn-2", NativeEffectBoundaryPhase.Start);
+
+    [Fact]
+    public void PartialDefenseModifiesAnExistingUnspentAttackSequenceWithoutExtraPayment()
+    {
+        var s = Start(Initial());
+        var begin = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction)
+            with { AttackCapacityGrants = [new("extra", 2)] };
+        s = Apply(s, begin);
+        var declare = Command(s, NativeCombatActivityKind.PartialDefense) with
+        { DefenseAttackSequenceId = begin.EventId, DefenseDeadline = DefenseDeadline };
+        s = Apply(s, declare);
+        Assert.Equal(NativeDefensePostureMode.Partial, s.DefensePosture!.Mode);
+        Assert.Equal(2, Assert.Single(s.AttackSequences).Remaining);
+        Assert.False(s.PrimaryActionAvailable);
+        s = Apply(s, Command(s, NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot)
+            with { AttackSequenceId = begin.EventId });
+        Assert.True(s.AttackAttemptedThisTurn);
+        Assert.True(Assert.Single(s.AttackSequences).Attempted);
+        s = End(s);
+        Assert.Equal(NativeDefensePostureMode.Partial, s.DefensePosture!.Mode);
+        s = Apply(s, Command(s, NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.Reaction));
+        Assert.Equal(NativeDefensePostureMode.Partial, s.DefensePosture!.Mode);
+        Reject(s, Command(s, NativeCombatActivityKind.StartTurn) with { TurnId = "turn-2" }, "expiration-required");
+        s = Apply(s, Command(s, NativeCombatActivityKind.ExpireDefense) with { DefenseDeadline = DefenseDeadline });
+        Assert.Null(s.DefensePosture);
+        Assert.True(Start(s, "turn-2").Budget.OnTurn);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void TotalDefenseBlocksAttacksButNotMovementOrNonoffensiveReactions(string policy)
+    {
+        var s = Start(Initial(policy));
+        s = Apply(s, Command(s, NativeCombatActivityKind.TotalDefense, NativeCombatPayment.PrimaryAction)
+            with { DefenseDeadline = DefenseDeadline });
+        Assert.Equal(NativeDefensePostureMode.Total, s.DefensePosture!.Mode);
+        Reject(s, Command(s, NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.BonusAction), "incompatible-activity");
+        Reject(s, Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.GrantedAction)
+            with { GrantedActionId = "extra" }, "incompatible-activity");
+        s = Apply(s, Command(s, NativeCombatActivityKind.Move) with { MovementCost = 5, MovementLimit = 30 });
+        s = End(s);
+        Reject(s, Command(s, NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.Reaction), "incompatible-activity");
+        s = Apply(s, Command(s, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction));
+        Reject(s, Command(s, NativeCombatActivityKind.ExpireDefense)
+            with { DefenseDeadline = new("actor", "wrong", NativeEffectBoundaryPhase.Start) }, "invalid-timing");
+        s = Apply(s, Command(s, NativeCombatActivityKind.ExpireDefense) with { DefenseDeadline = DefenseDeadline });
+        Assert.Null(s.DefensePosture);
+    }
+
+    [Fact]
+    public void PartialDefenseCannotStartAfterFirstAttackAndEarlierOtherAttacksRequireAdjudication()
+    {
+        var s = Start(Initial());
+        var begin = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction)
+            with { AttackCapacityGrants = [new("extra", 2)] };
+        s = Apply(s, begin);
+        s = Apply(s, Command(s, NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot)
+            with { AttackSequenceId = begin.EventId });
+        Reject(s, Command(s, NativeCombatActivityKind.PartialDefense)
+            with { DefenseAttackSequenceId = begin.EventId, DefenseDeadline = DefenseDeadline }, "invalid-timing");
+        Reject(s, Command(s, NativeCombatActivityKind.TotalDefense, NativeCombatPayment.GrantedAction)
+            with { GrantedActionId = "extra", DefenseDeadline = DefenseDeadline }, "adjudication-required");
+    }
 }

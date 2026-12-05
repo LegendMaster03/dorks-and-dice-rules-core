@@ -259,4 +259,27 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal("invalid-input", NativeCombatAttackModifiers.Resolve(
             r.Training with { Kind = NativeCombatAttackSourceKind.Spell }).Status);
     }
+
+    [Fact]
+    public void VerifiedPostureModifiersComposeBeforeDefenseProfileSuppression()
+    {
+        using var f = new Fixture();
+        var r = Verified(f);
+        var attacker = new NativeDefensePosture("partial", "defense", NativeDefensePostureMode.Partial,
+            new(r.AttackerId, "next-attacker-turn", NativeEffectBoundaryPhase.Start));
+        var defender = new NativeDefensePosture("total", "defense", NativeDefensePostureMode.Total,
+            new(r.DefenderId, "next-defender-turn", NativeEffectBoundaryPhase.Start));
+        var result = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { AttackerPosture = attacker, DefenderPosture = defender }, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(21, result.Attack!.AttackTotal);
+        Assert.Equal(21, result.Attack.ArmorClass);
+        result = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { DefenderPosture = defender, DefenseProfile = NativeDefenseProfile.FlatFooted }, new AttackAuthority());
+        Assert.Equal(14, result.Attack!.ArmorClass);
+        Assert.Equal("incompatible-activity", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { AttackerPosture = attacker with { Mode = NativeDefensePostureMode.Total } }, new AttackAuthority()).Status);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { DefenderPosture = attacker }, new AttackAuthority()).Status);
+    }
 }

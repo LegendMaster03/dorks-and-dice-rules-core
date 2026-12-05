@@ -78,7 +78,8 @@ public sealed record NativeVerifiedCombatAttackRequest(
     IReadOnlyList<string>? DefenderConditionIds = null,
     NativeRollMode BaseRollMode = NativeRollMode.Normal,
     int CriticalThreatMinimum = 20,
-    NativeEffectContext? AttackerFacts = null, NativeEffectContext? DefenderFacts = null);
+    NativeEffectContext? AttackerFacts = null, NativeEffectContext? DefenderFacts = null,
+    NativeDefensePosture? AttackerPosture = null, NativeDefensePosture? DefenderPosture = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -86,7 +87,9 @@ public interface INativeCombatAttackAuthority
     /// attack eligibility, applicable defense profile, resource commitment,
     /// progression policy and cumulative grants, actual weapon qualification,
     /// governing ability, scoped modifiers (without duplication), effective sizes,
-    /// defense contributions, condition facts and actual dice. Check replay
+    /// defense contributions (excluding separately supplied posture bonuses),
+    /// complete current live attacker/defender postures, condition facts and actual dice.
+    /// Verify that OtherModifiers excludes separately supplied posture penalties. Check replay
     /// and commit associated activity/event/resource/effect transitions at the
     /// owning host. A caller's supplied facts are not proof of authority.</summary>
     bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request);
@@ -114,9 +117,14 @@ public static class NativeVerifiedCombatAttack
             r.DefenderContributions is null ||
             NativeCombatSize.Difference(r.AttackerSizeId, r.DefenderSizeId) is not int relative)
             return new("invalid-input", Reason: "Exact attack identity, size and defense facts required.");
+        if (!NativeCombatActivityResolution.ValidPosture(r.AttackerPosture, r.AttackerId) ||
+            !NativeCombatActivityResolution.ValidPosture(r.DefenderPosture, r.DefenderId))
+            return new("invalid-input", Reason: "Invalid defensive posture occurrence.");
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
 
+        if (r.AttackerPosture?.Mode == NativeDefensePostureMode.Total)
+            return new("incompatible-activity", Reason: "Total Defense prohibits the attack.");
         var training = NativeCombatAttackModifiers.Resolve(r.Training);
         if (training.Status != "resolved" || training.AttackBonus is not int bonus)
             return new(training.Status, Training: training, Reason: training.Reason);
@@ -126,6 +134,17 @@ public static class NativeVerifiedCombatAttack
         {
             ["size"] = relative
         };
+        try
+        {
+            bonus = checked(bonus + (r.AttackerPosture?.Mode == NativeDefensePostureMode.Partial ? -4 : 0));
+            if (r.DefenderPosture is { } posture)
+                contributions["dodge"] = checked(contributions.GetValueOrDefault("dodge") +
+                    (posture.Mode == NativeDefensePostureMode.Partial ? 2 : 4));
+        }
+        catch (OverflowException)
+        {
+            return new("invalid-input", Reason: "Defensive posture modifier exceeds supported numeric range.");
+        }
         var attack = NativeCombatAttackResolver.Resolve(catalog,
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
                 r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,

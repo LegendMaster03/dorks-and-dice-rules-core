@@ -11,7 +11,8 @@ public enum NativeCombatTurnActivity
 public enum NativeCombatActivityKind
 {
     StartTurn, EndTurn, Action, BonusActivity, Reaction, BeginAttackAction,
-    IndividualAttack, ReplaceAttack, FullTurnAction, Move, Dash, ObjectInteraction, FreeActivity, Disengage
+    IndividualAttack, ReplaceAttack, FullTurnAction, Move, Dash, ObjectInteraction, FreeActivity, Disengage,
+    PartialDefense, TotalDefense, ExpireDefense
 }
 
 public enum NativeCombatPayment
@@ -19,7 +20,11 @@ public enum NativeCombatPayment
     None, PrimaryAction, BonusAction, Reaction, AttackSlot, ObjectInteraction, GrantedAction
 }
 
-public sealed record NativeCombatAttackSequence(string Id, int Remaining);
+public sealed record NativeCombatAttackSequence(string Id, int Remaining, bool Attempted = false);
+
+public enum NativeDefensePostureMode { Partial, Total }
+public sealed record NativeDefensePosture(string Id, string SourceId, NativeDefensePostureMode Mode,
+    NativeEffectBoundary Deadline);
 
 /// <summary>A verified applicable Extra Attack occurrence. An ordinary grant
 /// supplies total capacity; an explicitly cumulative grant supplies its
@@ -34,7 +39,8 @@ public sealed record NativeCombatActivityState(string EncounterId, string ActorI
     NativeActionBudgetState Budget, string? TurnId, bool PrimaryActionAvailable,
     bool ObjectInteractionAvailable, decimal MovementSpent, int DashCount,
     NativeCombatTurnActivity Activities, NativeCombatTurnActivity? FullTurnAllowed,
-    IReadOnlyList<NativeCombatAttackSequence> AttackSequences, bool Disengaged = false);
+    IReadOnlyList<NativeCombatAttackSequence> AttackSequences, bool Disengaged = false,
+    NativeDefensePosture? DefensePosture = null, bool AttackAttemptedThisTurn = false);
 
 /// <summary>Exact authorized activity and payment, not a client entitlement.
 /// AttackCapacityGrants are the verified applicable occurrences for this
@@ -51,7 +57,8 @@ public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRe
     decimal MovementCost = 0, decimal MovementLimit = 0,
     string? GrantedActionId = null,
     NativeCombatTurnActivity FullTurnAllowed =
-        NativeCombatTurnActivity.ObjectInteraction | NativeCombatTurnActivity.FreeActivity);
+        NativeCombatTurnActivity.ObjectInteraction | NativeCombatTurnActivity.FreeActivity,
+    NativeEffectBoundary? DefenseDeadline = null, string? DefenseAttackSequenceId = null);
 
 public interface INativeCombatActivityAuthority
 {
@@ -119,6 +126,10 @@ public static class NativeCombatActivityResolution
             : new("resolved", (int)total);
     }
 
+    internal static bool ValidPosture(NativeDefensePosture? p, string actorId) => p is null ||
+        Id(p.Id) && Id(p.SourceId) && Enum.IsDefined(p.Mode) && p.Deadline is not null &&
+        p.Deadline.ActorId == actorId && Id(p.Deadline.OccurrenceId) && p.Deadline.Phase == NativeEffectBoundaryPhase.Start;
+
     private static bool Valid(NativeCombatActivityState s) =>
         Id(s.EncounterId) && Id(s.ActorId) && s.Revision >= 0 && s.Revision < long.MaxValue &&
         s.Budget is not null &&
@@ -126,14 +137,14 @@ public static class NativeCombatActivityResolution
         (s.Budget.PolicyId != NativeActionBudgetExperiment.SharedEndTurn ||
             s.Budget.BonusActionAvailable == s.Budget.ReactionAvailable) &&
         s.MovementSpent is >= 0 and <= Bound && s.DashCount is >= 0 and <= Bound &&
-        FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
+        ValidPosture(s.DefensePosture, s.ActorId) && FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
         s.AttackSequences is not null && s.AttackSequences.Count <= MaxSequences &&
         s.AttackSequences.All(x => x is not null && Id(x.Id) && x.Remaining is >= 0 and <= Bound) &&
         s.AttackSequences.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == s.AttackSequences.Count &&
         (s.Budget.OnTurn ? Id(s.TurnId) :
             s.TurnId is null && !s.PrimaryActionAvailable && !s.ObjectInteractionAvailable &&
             s.MovementSpent == 0 && s.DashCount == 0 && s.Activities == NativeCombatTurnActivity.None &&
-            s.FullTurnAllowed is null && s.AttackSequences.Count == 0 && !s.Disengaged);
+            s.FullTurnAllowed is null && s.AttackSequences.Count == 0 && !s.Disengaged && !s.AttackAttemptedThisTurn);
 
     public static NativeCombatActivityPlan Plan(NativeCombatActivityState state,
         NativeCombatActivityCommand command, INativeCombatActivityAuthority authority)
@@ -148,6 +159,11 @@ public static class NativeCombatActivityResolution
             !FlagsValid(c.FullTurnAllowed) ||
             (c.Kind != NativeCombatActivityKind.FullTurnAction && c.FullTurnAllowed != DefaultFullTurnAllowed) ||
             (c.Kind != NativeCombatActivityKind.BeginAttackAction && c.AttackCapacityGrants is not null) ||
+            (c.Kind is NativeCombatActivityKind.PartialDefense or NativeCombatActivityKind.TotalDefense or NativeCombatActivityKind.ExpireDefense
+                ? c.DefenseDeadline is null || c.DefenseDeadline.ActorId != c.ActorId ||
+                    !Id(c.DefenseDeadline.OccurrenceId) || c.DefenseDeadline.Phase != NativeEffectBoundaryPhase.Start
+                : c.DefenseDeadline is not null) ||
+            (c.Kind == NativeCombatActivityKind.PartialDefense ? !Id(c.DefenseAttackSequenceId) : c.DefenseAttackSequenceId is not null) ||
             (c.Payment == NativeCombatPayment.AttackSlot ? !Id(c.AttackSequenceId) : c.AttackSequenceId is not null) ||
             (c.Payment == NativeCombatPayment.GrantedAction ? !Id(c.GrantedActionId) : c.GrantedActionId is not null) ||
             (c.Kind == NativeCombatActivityKind.Move
@@ -163,10 +179,21 @@ public static class NativeCombatActivityResolution
             new("resolved", next with { Revision = state.Revision + 1,
                 AttackSequences = Array.AsReadOnly(next.AttackSequences.ToArray()) });
 
+        // Expiration is an explicit verified logical boundary receipt, including
+        // the original deadline of a delayed turn. It spends no action.
+        if (c.Kind == NativeCombatActivityKind.ExpireDefense)
+        {
+            if (c.Payment != NativeCombatPayment.None || c.TurnId != state.TurnId ||
+                state.DefensePosture is not { } posture || posture.Deadline != c.DefenseDeadline || posture.SourceId != c.SourceId)
+                return Fail("invalid-timing", "The exact live posture and bound start occurrence are required.");
+            return Commit(state with { DefensePosture = null });
+        }
         if (c.Kind == NativeCombatActivityKind.StartTurn)
         {
             if (c.Payment != NativeCombatPayment.None || !Id(c.TurnId) || state.Budget.OnTurn)
                 return Fail("invalid-timing", "Start a distinct authorized turn while off turn.");
+            if (state.DefensePosture?.Deadline.OccurrenceId == c.TurnId)
+                return Fail("expiration-required", "Settle the bound defensive posture before starting this turn.");
             var result = NativeActionBudgetExperiment.Resolve(state.Budget.PolicyId,
                 NativeActionBudgetExperiment.StartTurn, state.Budget);
             return result.Status == "resolved" && result.State is { } started
@@ -185,23 +212,43 @@ public static class NativeCombatActivityResolution
             return result.Status == "resolved" && result.State is { } ended
                 ? Commit(state with { Budget = ended, TurnId = null, PrimaryActionAvailable = false,
                     ObjectInteractionAvailable = false, MovementSpent = 0, DashCount = 0,
-                    Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null, Disengaged = false,
+                    Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null, Disengaged = false, AttackAttemptedThisTurn = false,
                     AttackSequences = Array.Empty<NativeCombatAttackSequence>() })
                 : Fail(result.Status, result.Reason ?? "End turn rejected.");
+        }
+
+        bool attackAttempt = c.Kind is NativeCombatActivityKind.IndividualAttack or NativeCombatActivityKind.ReplaceAttack;
+        if (state.DefensePosture?.Mode == NativeDefensePostureMode.Total &&
+            (attackAttempt || c.Kind == NativeCombatActivityKind.BeginAttackAction))
+            return Fail("incompatible-activity", "Total Defense prohibits attacks and attack replacements until its deadline.");
+        if (c.Kind is NativeCombatActivityKind.PartialDefense or NativeCombatActivityKind.TotalDefense)
+        {
+            if (!state.Budget.OnTurn || c.DefenseDeadline!.OccurrenceId == state.TurnId)
+                return Fail("invalid-timing", "Defensive posture requires an active turn and future start deadline.");
+            if (state.DefensePosture is not null)
+                return Fail("incompatible-activity", "Defensive postures do not stack or silently replace each other.");
+            if (c.Kind == NativeCombatActivityKind.PartialDefense)
+            {
+                var sequence = state.AttackSequences.SingleOrDefault(x => x.Id == c.DefenseAttackSequenceId);
+                if (sequence is null || sequence.Remaining == 0 || sequence.Attempted)
+                    return Fail("invalid-timing", "Declare Partial Defense on an eligible Attack Action before its first attack.");
+            }
+            if (state.AttackAttemptedThisTurn)
+                return Fail("adjudication-required", "Activation after an earlier attack in this turn is not finalized.");
         }
 
         bool ActionPayment() => c.Payment is NativeCombatPayment.PrimaryAction or NativeCombatPayment.GrantedAction;
         var validPayment = c.Kind switch
         {
             NativeCombatActivityKind.Action or NativeCombatActivityKind.BeginAttackAction or
-                NativeCombatActivityKind.Disengage => ActionPayment(),
+                NativeCombatActivityKind.Disengage or NativeCombatActivityKind.TotalDefense => ActionPayment(),
             NativeCombatActivityKind.BonusActivity or NativeCombatActivityKind.Dash =>
                 ActionPayment() || c.Payment == NativeCombatPayment.BonusAction,
             NativeCombatActivityKind.Reaction => c.Payment == NativeCombatPayment.Reaction,
             NativeCombatActivityKind.IndividualAttack => true, // narrowed below
             NativeCombatActivityKind.ReplaceAttack => c.Payment == NativeCombatPayment.AttackSlot,
             NativeCombatActivityKind.FullTurnAction => c.Payment == NativeCombatPayment.PrimaryAction,
-            NativeCombatActivityKind.Move or NativeCombatActivityKind.FreeActivity => c.Payment == NativeCombatPayment.None,
+            NativeCombatActivityKind.Move or NativeCombatActivityKind.FreeActivity or NativeCombatActivityKind.PartialDefense => c.Payment == NativeCombatPayment.None,
             NativeCombatActivityKind.ObjectInteraction => ActionPayment() || c.Payment == NativeCombatPayment.ObjectInteraction,
             _ => false
         };
@@ -232,6 +279,7 @@ public static class NativeCombatActivityResolution
             NativeCombatActivityKind.Move => NativeCombatTurnActivity.Movement,
             NativeCombatActivityKind.ObjectInteraction => NativeCombatTurnActivity.ObjectInteraction,
             NativeCombatActivityKind.FreeActivity => NativeCombatTurnActivity.FreeActivity,
+            NativeCombatActivityKind.PartialDefense => NativeCombatTurnActivity.Action,
             _ => NativeCombatTurnActivity.None
         };
 
@@ -272,7 +320,7 @@ public static class NativeCombatActivityResolution
                 if (sequence is null || sequence.Remaining == 0)
                     return Fail("unavailable", "The selected Attack Action has no eligible attack remaining.");
                 next = next with { AttackSequences = state.AttackSequences.Select(x =>
-                    x.Id == sequence.Id ? x with { Remaining = x.Remaining - 1 } : x).ToArray() };
+                    x.Id == sequence.Id ? x with { Remaining = x.Remaining - 1, Attempted = true } : x).ToArray() };
                 break;
             }
         }
@@ -301,6 +349,12 @@ public static class NativeCombatActivityResolution
                     return Fail("invalid-input", "Dash count limit exceeded.");
                 next = next with { DashCount = state.DashCount + 1 };
                 break;
+            case NativeCombatActivityKind.PartialDefense:
+            case NativeCombatActivityKind.TotalDefense:
+                next = next with { DefensePosture = new(c.EventId, c.SourceId,
+                    c.Kind == NativeCombatActivityKind.PartialDefense ? NativeDefensePostureMode.Partial : NativeDefensePostureMode.Total,
+                    c.DefenseDeadline!) };
+                break;
             case NativeCombatActivityKind.Disengage:
                 next = next with { Disengaged = true };
                 break;
@@ -309,7 +363,8 @@ public static class NativeCombatActivityResolution
                 break;
         }
         if (state.Budget.OnTurn)
-            next = next with { Activities = state.Activities | flags };
+            next = next with { Activities = state.Activities | flags,
+                AttackAttemptedThisTurn = state.AttackAttemptedThisTurn || attackAttempt };
         return Commit(next);
     }
 }
