@@ -94,37 +94,68 @@ public static class NativeForcedDisplacementSettlement
         if (distance.Status != "resolved" || distance.Distance is not decimal moved)
             return Fail(distance.Status, distance.Reason ?? "Displacement path unresolved.");
 
-        var affected = grapples.Holds.Where(h => h.HolderId == r.TargetId || h.HeldId == r.TargetId)
+        if (!authority.Authorizes(catalog, grapples, conditions, events, activities, r))
+            return Fail("unauthorized", "Actual displacement and complete consequence evidence not verified.");
+        var reach = PlanReachBreaks(catalog, grapples, conditions, activities,
+            new HashSet<string>(StringComparer.Ordinal) { r.TargetId }, moved > 0,
+            r.SourceId, r.HoldReach, r.ConditionEventId,
+            new HashSet<string>(StringComparer.Ordinal) { r.EventId, resolve.CommandId }, authority, authority);
+        if (reach.Status != "resolved" || reach.Grapples is null)
+            return Fail(reach.Status, reach.Reason ?? "Reach-dependent settlement rejected.");
+        var settled = NativeCombatEventResolution.Plan(events, resolve, authority);
+        if (settled.Status != "resolved" || settled.State is null)
+            return Fail(settled.Status, settled.Reason ?? "Displacement completion rejected.");
+        return new("resolved", new(r.TargetId, r.EventId, r.PathEvidenceId, moved,
+            NativeCombatMovementCause.ForcedDisplacement), reach.Grapples, reach.Conditions, settled.State,
+            reach.Receipts, distance.StoppedByObstruction);
+    }
+
+    // Shared internal receiving kernel. Callers verify their full event,
+    // source, scope, paths and actor/relationship snapshots first.
+    internal sealed record ReachBreakPlan(string Status, NativeGrappleState? Grapples = null,
+        NativeConditionOccurrencePlan? Conditions = null, IReadOnlyList<string>? Receipts = null,
+        string? Reason = null);
+    internal static ReachBreakPlan PlanReachBreaks(NativeCatalogSnapshot catalog,
+        NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
+        IReadOnlyList<NativeCombatActivityState> activities, IReadOnlySet<string> movedActors,
+        bool actuallyMoved, string sourceId, IReadOnlyList<NativeDisplacementHoldReach> holdReach,
+        string? conditionEventId, HashSet<string> receipts, INativeGrappleAuthority grappleAuthority,
+        INativeConditionOccurrenceAuthority conditionAuthority)
+    {
+        static ReachBreakPlan Reject(string status, string reason) => new(status, Reason: reason);
+        if (holdReach is null || holdReach.Count > 10000 ||
+            holdReach.Any(x => x is null || !Id(x.HoldId) || !Id(x.EvidenceId) ||
+                x.BreakEventId is not null && !Id(x.BreakEventId)) ||
+            holdReach.Select(x => x.HoldId).Distinct(StringComparer.Ordinal).Count() != holdReach.Count)
+            return Reject("invalid-input", "Exact distinct reach evidence required.");
+        var affected = grapples.Holds.Where(h => movedActors.Contains(h.HolderId) || movedActors.Contains(h.HeldId))
             .ToDictionary(h => h.Id, StringComparer.Ordinal);
-        if (!affected.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(r.HoldReach.Select(x => x.HoldId)))
-            return Fail("adjudication-required", "Every affected hold requires verified reach coverage.");
+        if (!affected.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(holdReach.Select(x => x.HoldId)))
+            return Reject("adjudication-required", "Every affected hold requires verified reach coverage.");
         var roots = conditions.Roots.ToHashSet();
         var activityByActor = activities.ToDictionary(x => x.ActorId, StringComparer.Ordinal);
         var due = new List<NativeDisplacementHoldReach>();
-        var receipts = new HashSet<string>(StringComparer.Ordinal) { r.EventId, resolve.CommandId };
-        if (r.ConditionEventId is not null && (!Id(r.ConditionEventId) || !receipts.Add(r.ConditionEventId)))
-            return Fail("invalid-input", "Condition receiving requires a distinct event receipt.");
-        foreach (var evidence in r.HoldReach)
+        if (conditionEventId is not null && (!Id(conditionEventId) || !receipts.Add(conditionEventId)))
+            return Reject("invalid-input", "Condition receiving requires a distinct event receipt.");
+        foreach (var evidence in holdReach)
         {
             var hold = affected[evidence.HoldId];
             var root = new NativeConditionOccurrence(hold.HeldId, "condition.grappled", hold.Id);
             if (!roots.Contains(root) || roots.Contains(root with { ConditionId = "condition.pinned" }) != hold.Pinned)
-                return Fail("invalid-input", "Live hold and condition roots disagree.");
+                return Reject("invalid-input", "Live hold and condition roots disagree.");
             var before = NativeSpatialResolution.WithinReach(evidence.DistanceBefore, evidence.ReachBefore);
             var checkpoint = NativeSpatialResolution.WithinReach(evidence.DistanceAtCheckpoint, evidence.ReachAtCheckpoint);
             if (before.Status != "resolved" || checkpoint.Status != "resolved" || before.Eligible != true)
-                return Fail("adjudication-required", "Current hold must begin within verified reach.");
+                return Reject("adjudication-required", "Current hold must begin within verified reach.");
             bool breaks = checkpoint.Eligible == false;
             if (breaks != (evidence.BreakEventId is not null) ||
-                breaks && (moved == 0 || !receipts.Add(evidence.BreakEventId!) ||
+                breaks && (!actuallyMoved || !receipts.Add(evidence.BreakEventId!) ||
                     !activityByActor.ContainsKey(hold.HolderId)))
-                return Fail("invalid-input", "Reach exit requires actual movement and a distinct verified break receipt.");
+                return Reject("invalid-input", "Reach exit requires actual movement and a distinct verified break receipt.");
             if (breaks) due.Add(evidence);
         }
-        if ((r.ConditionEventId is not null) != (due.Count > 0))
-            return Fail("invalid-input", "Condition receiving is required exactly when holds break.");
-        if (!authority.Authorizes(catalog, grapples, conditions, events, activities, r))
-            return Fail("unauthorized", "Actual displacement and complete consequence evidence not verified.");
+        if ((conditionEventId is not null) != (due.Count > 0))
+            return Reject("invalid-input", "Condition receiving is required exactly when holds break.");
 
         var next = grapples;
         var changes = new List<NativeConditionOccurrenceChange>();
@@ -134,13 +165,13 @@ public static class NativeForcedDisplacementSettlement
             var activity = activityByActor[hold.HolderId];
             var broken = NativeGrappleResolution.Plan(next, activity,
                 new(evidence.BreakEventId!, next.Revision, activity.Revision, hold.HolderId, hold.HeldId,
-                    r.SourceId, NativeGrappleOperation.Break, hold.Id,
-                    BreakCause: NativeGrappleBreakCause.BeyondReach), authority);
+                    sourceId, NativeGrappleOperation.Break, hold.Id,
+                    BreakCause: NativeGrappleBreakCause.BeyondReach), grappleAuthority);
             if (broken.Status != "resolved" || broken.State is not { } candidate ||
                 broken.Conditions is null || broken.Succeeded != true)
-                return Fail(broken.Status, broken.Reason ?? "Reach-dependent break rejected.");
+                return Reject(broken.Status, broken.Reason ?? "Reach-dependent break rejected.");
             if (broken.ActivityState != activity || broken.Position is not null)
-                return Fail("invalid-input", "Automatic break must not spend activity or move another creature.");
+                return Reject("invalid-input", "Automatic break must not spend activity or move another creature.");
             changes.AddRange(broken.Conditions.Select(NativeConditionOccurrenceChange.From));
             next = candidate;
         }
@@ -149,15 +180,10 @@ public static class NativeForcedDisplacementSettlement
         if (changes.Count > 0)
         {
             received = NativeConditionOccurrenceResolution.Plan(catalog, conditions,
-                new(r.ConditionEventId!, conditions.ScopeId, conditions.Revision, changes), authority);
+                new(conditionEventId!, conditions.ScopeId, conditions.Revision, changes), conditionAuthority);
             if (received.Status != "resolved" || received.Snapshot is null)
-                return Fail(received.Status, received.Reason ?? "Exact hold condition removals rejected.");
+                return Reject(received.Status, received.Reason ?? "Exact hold condition removals rejected.");
         }
-        var settled = NativeCombatEventResolution.Plan(events, resolve, authority);
-        if (settled.Status != "resolved" || settled.State is null)
-            return Fail(settled.Status, settled.Reason ?? "Displacement completion rejected.");
-        return new("resolved", new(r.TargetId, r.EventId, r.PathEvidenceId, moved,
-            NativeCombatMovementCause.ForcedDisplacement), next, received, settled.State,
-            Array.AsReadOnly(due.Select(x => x.BreakEventId!).ToArray()), distance.StoppedByObstruction);
+        return new("resolved", next, received, Array.AsReadOnly(due.Select(x => x.BreakEventId!).ToArray()));
     }
 }
