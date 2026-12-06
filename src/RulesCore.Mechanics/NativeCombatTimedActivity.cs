@@ -9,7 +9,7 @@ internal sealed record NativeCombatTimedActivityScope(string RulesetId, string F
     IReadOnlyList<NativeEquipmentTimedObservation> Effects);
 internal sealed record NativeCombatTimedMovementRequest(NativeCombatTimedActivityScope Scope,
     NativeCombatActivityCommand Movement, NativeCombatEventCommand Checkpoint,
-    decimal ApplicableSpeed, NativeEquipmentMovementDeparture Departure);
+    decimal ApplicableSpeed, NativeEquipmentMovementDeparture Departure, NativeMovementSpeedRequest? StructuredSpeed = null);
 internal sealed record NativeCombatTimedReactionRequest(NativeCombatTimedActivityScope Scope,
     NativeMovementInterruptionRequest Interruption, NativeMovementResponseGeometryRequest? Geometry = null);
 
@@ -134,9 +134,30 @@ internal static class NativeCombatTimedActivity
 
         var observation = new NativeEquipmentTimedUseRequest(mover.EncounterId, operation, mover.ActorId,
             NativeEquipmentTimedUseKind.Speed, r.Scope.Effects, ApplicableSpeed: r.ApplicableSpeed);
-        var speed = NativeEquipmentTimedUse.Plan(observation, authority);
-        if (speed.Status != "resolved" || speed.Speed is not decimal effectiveSpeed)
-            return Fail(speed.Status, speed.Reason ?? "Effective movement Speed unresolved.");
+        NativeEquipmentTimedUsePlan speed;
+        decimal effectiveSpeed;
+        if (r.StructuredSpeed is { } structured)
+        {
+            if (structured.Scope != r.Scope || structured.EventId != operation ||
+                structured.BaseSpeed != r.ApplicableSpeed || structured.ActorId != mover.ActorId ||
+                structured.EncounterId != mover.EncounterId)
+                return Fail("invalid-input", "Structured Speed must match the exact movement and current effect scope.");
+            if (authority is not INativeMovementSpeedAuthority speedAuthority)
+                return Fail("evidence-required", "Verified structured Speed authority required.");
+            var composed = NativeMovementSpeedResolution.Plan(catalog, mover, effectRevision, structured, speedAuthority);
+            if (composed.Status != "resolved" || composed.EffectiveSpeed is not decimal actual || composed.Timed is not { } timed)
+                return Fail(composed.Status, composed.Reason ?? "Structured movement Speed unresolved.");
+            speed = timed;
+            effectiveSpeed = actual;
+        }
+        else
+        {
+            // Existing callers retain the verified pre-equipment input.
+            speed = NativeEquipmentTimedUse.Plan(observation, authority);
+            if (speed.Status != "resolved" || speed.Speed is not decimal legacySpeed)
+                return Fail(speed.Status, speed.Reason ?? "Effective movement Speed unresolved.");
+            effectiveSpeed = legacySpeed;
+        }
 
         var guard = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.VoluntaryMovement,
             ApplicableSpeed = null }, authority);
