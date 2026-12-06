@@ -194,8 +194,12 @@ public sealed class NativePhysicalManeuverResolutionTests
     private sealed class SettlementAuthority(bool allowCondition = true, bool allowEvent = true) :
         INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
         INativeCombatTimedAbilityCheckAuthority, INativeCombatTimedRollAuthority,
-        INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority, INativeOverrunCancellationAuthority
+        INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority, INativeOverrunCancellationAuthority,
+        INativeCriticalAttackEvidenceAuthority
     {
+        internal bool VerifyCriticalContact { get; set; } = true;
+        public bool Authorizes(NativeCriticalChainRequest r) => VerifyCriticalContact;
+        public bool AuthorizesCriticalAttack(NativeCatalogSnapshot c, NativeVerifiedCriticalAttackRequest r) => VerifyCriticalContact;
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
             NativeCombatMovementResponseRequest request) => true;
         internal NativeOverrunBypassReceipt? Bypass { get; set; }
@@ -799,6 +803,10 @@ public sealed class NativePhysicalManeuverResolutionTests
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 0)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 1)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 2)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 3)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 3)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 4)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 4)]
     public void NativePassageTripReceivesPaidReactionAndActualHistoricalContact(string policy, int outcome)
     {
         var c = Catalog();
@@ -826,11 +834,12 @@ public sealed class NativePhysicalManeuverResolutionTests
         e = begin.Events!;
         Assert.False(a.Budget.ReactionAvailable);
         Assert.Empty(a.AttackSequences);
-        bool hit = outcome != 0, success = outcome == 2;
+        bool hit = outcome != 0, success = outcome >= 2;
+        bool critical = outcome >= 3;
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "trip-reaction", "actor", "target", source,
             c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 6, 0,
-                NativeCombatWeaponQualification.Proficient), hit ? 15 : 2, null, NativeDefenseProfile.Touch,
+                NativeCombatWeaponQualification.Proficient), critical ? 20 : hit ? 15 : 2, null, NativeDefenseProfile.Touch,
             new Dictionary<string, int>());
         NativeCombatEventCommand RollCheckpoint(string receipt) => new(receipt + "-checkpoint", e.Revision,
             "encounter", NativeCombatEventOperation.Provisional, "trip-reaction", EvidenceId: receipt);
@@ -859,7 +868,14 @@ public sealed class NativePhysicalManeuverResolutionTests
             Assert.Equal(success, contest.Contest!.Succeeded);
             e = contest.Events!;
         }
-        var history = new NativeManeuverHistoricalEvidence(contact, contest, PaidTrip: begin.Trip);
+        NativeVerifiedCriticalAttackRequest? criticalContact = critical
+            ? new(contact.CommittedAttack!, new("encounter", "trip-reaction", "actor",
+                NativeCriticalRollScope.Attack, outcome == 4, outcome == 4, 20, true,
+                contact.CommittedAttack!.CriticalThreatMinimum, outcome == 4 ? [20, 2] : [], "target"),
+                "critical-contact")
+            : null;
+        var history = new NativeManeuverHistoricalEvidence(contact, contest, PaidTrip: begin.Trip,
+            CriticalContact: criticalContact);
         authority.History = history;
         var m = new NativePhysicalManeuverRequest("encounter", "trip-reaction", "actor", "target", source, a.Revision,
             NativePhysicalManeuverKind.Trip, "size.medium", "size.medium", Contact: new("touch", hit), Contest: check);
@@ -877,6 +893,20 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.Equal("invalid-input", Finish().Status);
         authority.History = history with { PaidTrip = begin.Trip! with { TargetId = "other" } };
         Assert.Equal("invalid-input", Finish().Status);
+        if (critical)
+        {
+            authority.History = history with { CriticalContact = null };
+            Assert.Equal("critical-resolution-required", Finish().Status);
+            authority.History = history with { CriticalContact = criticalContact! with { CriticalEvidenceId = "touch" } };
+            Assert.Equal("invalid-input", Finish().Status);
+            authority.History = history with { CriticalContact = criticalContact! with {
+                Chain = criticalContact.Chain with { Enabled = true, ScopeEnabled = true, EscalationFaces = [20, 20] } } };
+            Assert.Equal("receiver-required", Finish().Status);
+            authority.History = history;
+            authority.VerifyCriticalContact = false;
+            Assert.Equal("unauthorized", Finish().Status);
+            authority.VerifyCriticalContact = true;
+        }
         authority.History = history;
         authority.Receive = false;
         Assert.Equal("owner-transaction-unavailable", Finish().Status);
@@ -887,6 +917,7 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.Equal(a, result.Settlement.Maneuver.ActivityState);
         Assert.DoesNotContain(m.EventId, result.Envelope!.NewReceiptIds);
         Assert.DoesNotContain("touch", result.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("critical-contact", result.Envelope.NewReceiptIds);
         Assert.DoesNotContain("entry", result.Envelope.NewReceiptIds);
         if (success)
             Assert.Contains(new NativeConditionOccurrence("target", "condition.prone", m.EventId),
