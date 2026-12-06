@@ -12,7 +12,9 @@ internal sealed record NativeEquipmentPrecisionCommitmentRequest(string TraitId,
     NativeEquipmentMasteryContext Context, NativeStandardEquipmentAttackRequest Source,
     long ExpectedActivityRevision, NativeCombatEventCommand Resolution,
     IReadOnlyList<NativeEquipmentPrecisionGrant> PriorGrants,
-    IReadOnlyList<NativeEquipmentPrecisionGrant>? PriorTechniqueGrants = null);
+    IReadOnlyList<NativeEquipmentPrecisionGrant>? PriorTechniqueGrants = null,
+    NativeEquipmentTechniqueCommitmentPlan? TechniqueCommitment = null,
+    NativeEquipmentTechniqueChild? TechniqueChild = null);
 internal sealed record NativeEquipmentPrecisionEvidence(IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses,
     IReadOnlyList<NativeEquipmentPrecisionGrant> Grants);
 internal sealed record NativeEquipmentPrecisionApplicationRequest(string ProcedureId,
@@ -120,6 +122,20 @@ public sealed partial class NativeEquipmentQualifications
             ? PrecisionTechniqueParent(events, events.Stack.Count - 2) : null;
         if (techniqueParent is not null)
         {
+            if (r.TechniqueCommitment is not { Status: "resolved", Technique: { Use: { } activation, Source: { } selection, Steps: { } steps }, Children: { } children } ||
+                r.TechniqueChild is not { Step: { LongTetherSelected: true } step } selectedChild ||
+                selectedChild.StepIndex < 0 || selectedChild.StepIndex >= children.Count ||
+                children.Count != steps.Count || steps.Count(x => x.LongTetherSelected) != 1 ||
+                children[selectedChild.StepIndex] != selectedChild || steps[selectedChild.StepIndex] != step ||
+                selectedChild.DeclarationEventId != techniqueParent || activation.EventId != techniqueParent ||
+                selectedChild.ParentOperationId != activation.OperationId || selectedChild.ChildEventId != procedure ||
+                selectedChild.ActorId != actor.ActorId || selectedChild.TraitId != parent.Opening.SourceId ||
+                selectedChild.HoldingId != item.HoldingId || selectedChild.HoldingRevision != item.Revision ||
+                step.TargetId != context.TargetId || step.ProfileId != selection.ProfileId ||
+                context.CommittedUses?.Contains(activation) != true || !SamePrecisionSelection(selection, r.Source) ||
+                (context.Phase == NativeEquipmentMasteryPhase.BeforeManeuverEligibility) !=
+                    (step.Kind is NativeEquipmentTechniqueStepKind.DisplacementContest or NativeEquipmentTechniqueStepKind.TripContest or NativeEquipmentTechniqueStepKind.WeaponGrappleContest))
+                return Fail("invalid-input", "Exact paid technique and selected Long Tether constituent required.");
             if (r.PriorTechniqueGrants is null || r.PriorTechniqueGrants.Any(x =>
                 x is null || x.Use is null || x.Use.TraitId != LongTetherTrait ||
                 x.EncounterId != actor.EncounterId || x.TechniqueParentId != techniqueParent ||
@@ -128,7 +144,7 @@ public sealed partial class NativeEquipmentQualifications
             if (r.PriorTechniqueGrants.Count != 0)
                 return Fail("mastery-technique-reach-already-used", "Long Tether extends only one constituent of this technique.");
         }
-        else if (r.PriorTechniqueGrants is not null)
+        else if (r.PriorTechniqueGrants is not null || r.TechniqueCommitment is not null || r.TechniqueChild is not null)
             return Fail("invalid-input", "Technique history requires an exact constituent.");
         bool maneuver = context.Phase == NativeEquipmentMasteryPhase.BeforeManeuverEligibility;
         if (r.TraitId == DeadeyeTrait
