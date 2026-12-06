@@ -17,7 +17,7 @@ public enum NativeCombatActivityKind
 
 public enum NativeCombatPayment
 {
-    None, PrimaryAction, BonusAction, Reaction, AttackSlot, ObjectInteraction, GrantedAction
+    None, PrimaryAction, BonusAction, Reaction, AttackSlot, ObjectInteraction, GrantedAction, GrantedReaction
 }
 
 public sealed record NativeCombatAttackSequence(string Id, int Remaining, bool Attempted = false);
@@ -67,7 +67,7 @@ public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRe
     NativeOffensiveFullTurnDeclaration? OffensiveDeclaration = null,
     string? OffensiveProcedureId = null, string? OffensiveTargetId = null,
     NativeChargeApproach? ChargeApproach = null, NativeEffectBoundary? ChargeExposureDeadline = null,
-    IReadOnlyList<string>? AttackOpportunityIds = null);
+    IReadOnlyList<string>? AttackOpportunityIds = null, string? GrantedReactionId = null);
 
 public interface INativeCombatActivityAuthority
 {
@@ -79,9 +79,19 @@ public interface INativeCombatActivityAuthority
     bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command);
 }
 
+/// <summary>Additional Reaction grants are independently owned. An ordinary
+/// activity authority alone may not authorize this new payment path.
+/// Verify the exact existing source, grant occurrence, scope, remaining
+/// uses and applicable restrictions. The owner consumes that grant once
+/// together with the activity and event receipts; no ordinary budget refresh.</summary>
+public interface INativeGrantedReactionActivityAuthority : INativeCombatActivityAuthority
+{
+    bool AuthorizesGrantedReaction(NativeCombatActivityState state, NativeCombatActivityCommand command);
+}
+
 public sealed record NativeCombatActivityPlan(string Status,
     NativeCombatActivityState? State = null, string? Reason = null,
-    NativeOffensiveAttackGrant? OffensiveAttack = null);
+    NativeOffensiveAttackGrant? OffensiveAttack = null, string? ConsumedGrantedReactionId = null);
 
 /// <summary>Bounded resource settlement for verified activities. Does not
 /// generate permissions, order initiative, resolve effects, or decide refunds.</summary>
@@ -193,18 +203,25 @@ public static class NativeCombatActivityResolution
                         id == c.EventId || id == c.AttackSequenceId) ||
                     opportunities.Distinct(StringComparer.Ordinal).Count() != opportunities.Count)) ||
             (c.Payment == NativeCombatPayment.GrantedAction ? !Id(c.GrantedActionId) : c.GrantedActionId is not null) ||
+            (c.Payment == NativeCombatPayment.GrantedReaction
+                ? !Id(c.GrantedReactionId) || c.GrantedReactionId == c.EventId
+                : c.GrantedReactionId is not null) ||
             (c.Kind == NativeCombatActivityKind.Move
                 ? c.MovementCost is <= 0 or > Bound || c.MovementLimit is < 0 or > Bound
                 : c.MovementCost != 0 || c.MovementLimit != 0))
             return Fail("invalid-input", "Invalid activity, owner, payment, or resource evidence.");
         if (state.Revision != c.ExpectedRevision)
             return Fail("stale-revision", "Combatant activity state changed.");
-        if (!authority.Authorizes(state, c))
-            return Fail("unauthorized", "The host did not verify the exact activity and current snapshot.");
+        if (!authority.Authorizes(state, c) ||
+            c.Payment == NativeCombatPayment.GrantedReaction &&
+            (authority is not INativeGrantedReactionActivityAuthority granted ||
+                !granted.AuthorizesGrantedReaction(state, c)))
+            return Fail("unauthorized", "The host did not verify the exact activity, current snapshot and applicable grant.");
 
         NativeCombatActivityPlan Commit(NativeCombatActivityState next, NativeOffensiveAttackGrant? attack = null) =>
             new("resolved", next with { Revision = state.Revision + 1,
-                AttackSequences = Array.AsReadOnly(next.AttackSequences.ToArray()) }, OffensiveAttack: attack);
+                AttackSequences = Array.AsReadOnly(next.AttackSequences.ToArray()) }, OffensiveAttack: attack,
+                ConsumedGrantedReactionId: c.GrantedReactionId);
 
         // Expiration is an explicit verified logical boundary receipt, including
         // the original deadline of a delayed turn. It spends no action.
@@ -315,7 +332,7 @@ public static class NativeCombatActivityResolution
                 NativeCombatActivityKind.Disengage or NativeCombatActivityKind.TotalDefense => ActionPayment(),
             NativeCombatActivityKind.BonusActivity or NativeCombatActivityKind.Dash =>
                 ActionPayment() || c.Payment == NativeCombatPayment.BonusAction,
-            NativeCombatActivityKind.Reaction => c.Payment == NativeCombatPayment.Reaction,
+            NativeCombatActivityKind.Reaction => c.Payment is NativeCombatPayment.Reaction or NativeCombatPayment.GrantedReaction,
             NativeCombatActivityKind.IndividualAttack => true, // narrowed below
             NativeCombatActivityKind.ReplaceAttack => c.Payment == NativeCombatPayment.AttackSlot,
             NativeCombatActivityKind.FullTurnAction => c.Payment == NativeCombatPayment.PrimaryAction,
@@ -332,14 +349,14 @@ public static class NativeCombatActivityResolution
         if (!state.Budget.OnTurn &&
             !(c.Kind is NativeCombatActivityKind.Reaction or NativeCombatActivityKind.FreeActivity ||
                 c.Kind == NativeCombatActivityKind.IndividualAttack &&
-                c.Payment is NativeCombatPayment.Reaction or NativeCombatPayment.None))
+                c.Payment is NativeCombatPayment.Reaction or NativeCombatPayment.GrantedReaction or NativeCombatPayment.None))
             return Fail("invalid-timing", "This activity requires the actor's turn.");
 
         var flags = c.Payment switch
         {
             NativeCombatPayment.PrimaryAction or NativeCombatPayment.GrantedAction => NativeCombatTurnActivity.Action,
             NativeCombatPayment.BonusAction => NativeCombatTurnActivity.BonusAction,
-            NativeCombatPayment.Reaction => NativeCombatTurnActivity.Reaction,
+            NativeCombatPayment.Reaction or NativeCombatPayment.GrantedReaction => NativeCombatTurnActivity.Reaction,
             NativeCombatPayment.ObjectInteraction => NativeCombatTurnActivity.ObjectInteraction,
             NativeCombatPayment.AttackSlot => NativeCombatTurnActivity.Action,
             _ => NativeCombatTurnActivity.None
@@ -381,6 +398,11 @@ public static class NativeCombatActivityResolution
                 next = next with { Budget = spent };
                 break;
             }
+            case NativeCombatPayment.GrantedReaction:
+                // Exact independently granted resource is consumed by its
+                // owner with this candidate. Neither ordinary allowance
+                // changes, under either resource experiment.
+                break;
             case NativeCombatPayment.ObjectInteraction:
                 if (!state.ObjectInteractionAvailable)
                     return Fail("unavailable", "The ordinary object interaction has been spent.");
