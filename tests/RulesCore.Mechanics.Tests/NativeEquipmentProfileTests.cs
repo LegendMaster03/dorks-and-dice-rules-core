@@ -3461,6 +3461,7 @@ public sealed class NativeEquipmentProfileTests
         events = paid.Events!;
         var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
         var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var prefix = new List<NativeEquipmentCompletedChild>();
         NativeBatteryStrikeHit Hit(int index)
         {
             var child = paid.Children![index];
@@ -3480,7 +3481,8 @@ public sealed class NativeEquipmentProfileTests
                     [paid.Technique!.Use!], actor.Revision, paid.Technique.Source! with { DistanceFeet = 5 }, attack,
                     new("resolve-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve, id,
                         EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed),
-                    new(damage, magic.ScopeId, magic.Revision, [])), hitAuthority);
+                    new(damage, magic.ScopeId, magic.Revision, []),
+                    Prefix: new(prefix.ToArray())), hitAuthority);
             Assert.Equal("resolved", settled.Status);
             actor = settled.Activity!;
             events = settled.Events!;
@@ -3491,11 +3493,17 @@ public sealed class NativeEquipmentProfileTests
         var first = Hit(0);
         if (!shield)
         {
-        events = NativeCombatEventResolution.Plan(events, new("close-first", events.Revision, "encounter",
-            NativeCombatEventOperation.Close, "first", EvidenceId: "closed"), pay).State!;
-        events = NativeCombatEventResolution.Plan(events, new("reevaluate", events.Revision, "encounter",
-            NativeCombatEventOperation.Reevaluate, "declaration", EvidenceId: "current",
-            Reevaluation: NativeCombatReevaluation.Continue), pay).State!;
+            var close = new NativeCombatEventCommand("close-first", events.Revision, "encounter",
+                NativeCombatEventOperation.Close, "first", EvidenceId: "closed");
+            var closed = NativeCombatEventResolution.Plan(events, close, pay);
+            Assert.Equal("resolved", closed.Status);
+            Assert.Equal(first.Settlement.Events!.Stack[^1], closed.ClosedEvent);
+            prefix.Add(new(paid.Children![0], closed.ClosedEvent!, close.CommandId, close.EvidenceId!,
+                Attack: first.Settlement));
+            events = closed.State!;
+            events = NativeCombatEventResolution.Plan(events, new("reevaluate", events.Revision, "encounter",
+                NativeCombatEventOperation.Reevaluate, "declaration", EvidenceId: "current",
+                Reevaluation: NativeCombatReevaluation.Continue), pay).State!;
         }
         var second = shield ? first : Hit(1);
         events = NativeCombatEventResolution.Plan(events, new("open-outcome", events.Revision, "encounter",
@@ -3574,8 +3582,7 @@ public sealed class NativeEquipmentProfileTests
             var accepted = VerifyFollowUp(f.Catalog, engine, actor, target, events, training, item, holds, conditions, mapping,
                 follow.Contest, success, shield ? null : follow, shield ? ShieldRequest(follow) : null, null, authority);
             VerifyCompletedTechnique(f.Catalog, engine, actor, paid, accepted.Push!.Events!, attack: second.Settlement,
-                follow: accepted, prefix: shield ? [] : [new(paid.Children![0], first.Settlement.Events!.Stack[^1],
-                    "close-first", "closed", Attack: first.Settlement)]);
+                follow: accepted, prefix: prefix.ToArray());
         }
     }
 
