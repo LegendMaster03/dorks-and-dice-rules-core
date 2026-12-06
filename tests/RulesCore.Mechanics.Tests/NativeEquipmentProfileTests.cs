@@ -1525,7 +1525,7 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Fact]
-    public void SteadyLoaderRequiresExplicitConstructionExceptionAndRetainsReloadCost()
+    public void SteadyLoaderGrantAuthorizesOneHandedReloadAndRetainsCost()
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -1534,10 +1534,16 @@ public sealed class NativeEquipmentProfileTests
         var item = new NativeVerifiedEquipmentItem("crossbow", 1, Ref("item.crossbow"), -1, 3m, true);
         var supply = new NativeEquipmentAmmunitionSupply("supply", 1, Ref("item.arrow"), 3, true);
         var context = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
-            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply,
-            SteadyLoaderConstructionVerified: true);
+            new(item.HoldingId, item.Revision, item.Definition, null, 0), supply);
         var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow", 0, 10, 1);
-        Assert.Equal("steady-loader-construction-pending", engine.StageAmmunition(training, item, request,
+        var crossbowLoad = engine.StageAmmunition(training, item, request,
+            context, NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true);
+        Assert.Equal("staged", crossbowLoad.Status);
+        Assert.True(crossbowLoad.SteadyLoaderApplied);
+        Assert.Equal("object-interaction", crossbowLoad.ReloadCost);
+        Assert.Equal(1L, crossbowLoad.SupplyConsumed);
+        var untrained = engine.Resolve(f.Request());
+        Assert.Equal("steady-loader-inapplicable", engine.StageAmmunition(untrained, item, request,
             context, NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true).Status);
         item = new("loader", 1, Ref("item.action-loader"), -1, 3m, true);
         request = request with { EquipmentTypeId = "equipment.weapon.action-loader" };
@@ -1548,9 +1554,6 @@ public sealed class NativeEquipmentProfileTests
         Assert.True(load.SteadyLoaderApplied);
         Assert.Equal("action", load.ReloadCost);
         Assert.Equal(2L, load.SupplyConsumed);
-        Assert.Equal("steady-loader-construction-pending", engine.StageAmmunition(training, item, request,
-            context with { SteadyLoaderConstructionVerified = false },
-            NativeEquipmentAmmunitionOperation.Reload, useSteadyLoader: true).Status);
         Assert.Equal("insufficient-reload-hands", engine.StageAmmunition(training, item, request,
             context, NativeEquipmentAmmunitionOperation.Reload).Status);
     }
@@ -1712,7 +1715,7 @@ public sealed class NativeEquipmentProfileTests
                 {"id":"equipment.weapon.bow","name":"Bow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.distant-striker","requiredTrainingLevel":2},{"traitId":"trait.equipment.hail-of-ammunition","requiredTrainingLevel":2},{"traitId":"trait.equipment.piercing-shot","requiredTrainingLevel":2},{"traitId":"trait.equipment.hamstring","requiredTrainingLevel":2},{"traitId":"trait.equipment.reeling-blow","requiredTrainingLevel":2},{"traitId":"trait.equipment.concentrated-shot","requiredTrainingLevel":2},{"traitId":"trait.equipment.suppressive-shot","requiredTrainingLevel":2}],"attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":80,"maximum":320}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.sling","name":"Sling","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.all"],"bulk":-2,"weight":0.25,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":4},"damageTypes":["bludgeoning"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"integrated","minimumHands":2}}},
                 {"id":"equipment.weapon.crossbow","name":"Crossbow","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other","equipment.group.weapon.martial"],"traitGrants":[{"traitId":"trait.equipment.deadeye","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.close-quarters-combat","requiredTrainingLevel":2}],"bulk":-1,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"object-interaction","capacity":1,"quantity":1,"minimumHands":2}}},
-                {"id":"equipment.weapon.action-loader","name":"Test Action Loader","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"traitGrants":[{"traitId":"trait.equipment.rapid-reload","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2}],"bulk":0,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"action","capacity":2,"quantity":2,"minimumHands":2,"steadyLoaderMinimumHands":1}}},
+                {"id":"equipment.weapon.action-loader","name":"Test Action Loader","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.other"],"traitGrants":[{"traitId":"trait.equipment.rapid-reload","requiredTrainingLevel":2},{"traitId":"trait.equipment.speed-loader","requiredTrainingLevel":2},{"traitId":"trait.equipment.steady-loader","requiredTrainingLevel":2}],"bulk":0,"weight":3,"weightUnit":"lb","attackProfiles":[{"id":"projectile","delivery":"projectile","governingAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"],"rangeFeet":{"normal":30,"maximum":120}}],"ammunition":{"itemId":"item.arrow","perAttack":1,"replenishment":{"cost":"action","capacity":2,"quantity":2,"minimumHands":2}}},
                 {"id":"equipment.weapon.finesse","name":"Finesse","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.martial"],"bulk":0,"weight":2,"weightUnit":"lb","traitGrants":[{"traitId":"trait.equipment.finesse"}],"attackProfiles":[{"id":"melee","delivery":"melee","governingAbility":"strength","alternativeAbility":"dexterity","dice":{"count":1,"sides":8},"damageTypes":["piercing"]}]},
                 {"id":"equipment.weapon.conflict","name":"Conflict","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb"},
                 {"id":"equipment.weapon.override","name":"Override","kind":"equipment-type","equipmentCategory":"weapon","groupIds":["equipment.group.weapon.bow","equipment.group.weapon.other"],"bulk":0,"weight":1,"weightUnit":"lb","handlingPolicy":{"light":1,"normal":1,"heavy":2,"excessive":null}},
@@ -5912,8 +5915,15 @@ public sealed class NativeEquipmentProfileTests
                 CommittedMasteryUses = [use] } }, authority).Status);
         Assert.Equal("insufficient-reload-hands", engine.PlanProjectileRelease(actor, events, training, item, holds,
             request with { Source = source with { HandsUsed = 1 } }, authority).Status);
-        Assert.Equal("steady-loader-construction-pending", engine.PlanProjectileRelease(actor, events, training, item, holds,
-            request with { Source = source with { HandsUsed = 1 }, UseSteadyLoader = true }, authority).Status);
+        var oneHanded = engine.PlanProjectileRelease(actor, events, training, item, holds,
+            request with { Source = source with { HandsUsed = 1 }, UseSteadyLoader = true,
+                Occupation = request.Occupation with { LimbIds = ["left"] } }, authority);
+        Assert.Equal("resolved", oneHanded.Status);
+        Assert.True(oneHanded.Receipt!.Ammunition.SteadyLoaderApplied);
+        Assert.Equal(1L, oneHanded.Receipt.Ammunition.SupplyConsumed);
+        Assert.Equal(1, oneHanded.Activity!.AttackSequences[0].Remaining);
+        Assert.True(oneHanded.Activity.ObjectInteractionAvailable);
+        Assert.Equal(actor.Budget, oneHanded.Activity.Budget);
     }
 
     [Theory]

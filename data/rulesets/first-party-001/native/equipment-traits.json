@@ -228,7 +228,7 @@
     "name": "Steady Loader",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
-    "description": "Eligible one-handed weapon reload no longer requires a second free hand where construction supports authored exception.",
+    "description": "An available Steady Loader mastery grant permits reloading its eligible one-handed weapon with one hand instead of two. Reload cost, ammunition expenditure, actual occupation and other handling prerequisites remain unchanged.",
     "status": "approved-design; execution-pending"
   },
   {

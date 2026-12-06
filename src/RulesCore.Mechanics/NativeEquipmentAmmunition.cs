@@ -23,7 +23,7 @@ internal sealed record NativeEquipmentAmmunitionContext(
     NativeEquipmentAmmunitionSupply? Supply = null,
     bool OperationAlreadyCommitted = false,
     IReadOnlyList<NativeEquipmentMasteryUse>? CommittedMasteryUses = null,
-    string? AttackEventId = null, bool SteadyLoaderConstructionVerified = false);
+    string? AttackEventId = null);
 
 internal sealed record NativeEquipmentAmmunitionCandidate(
     string Status, Guid OperationId,
@@ -109,17 +109,14 @@ public sealed partial class NativeEquipmentQualifications
             baseline != "action" || !Available(rapidReload)))
             return Fail("rapid-reload-inapplicable");
 
-        // The authored construction exception is explicit; a trait grant
-        // alone never implies one-handed reload capability.
+        // An available authored mastery grant itself authorizes the
+        // one-handed reload. Actual weapon handling and occupation still apply.
         if (useSteadyLoader)
         {
             if (operation == NativeEquipmentAmmunitionOperation.Fire || integrated ||
                 !Available("trait.equipment.steady-loader") ||
                 profile.Handling?.RequiredHands != 1 || preparationHands != 2)
                 return Fail("steady-loader-inapplicable");
-            if (Number(reload, "steadyLoaderMinimumHands") != 1 ||
-                !context.SteadyLoaderConstructionVerified)
-                return Fail("steady-loader-construction-pending");
             preparationHands = 1;
         }
 

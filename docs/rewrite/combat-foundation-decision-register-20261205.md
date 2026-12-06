@@ -105,3 +105,7 @@ Apply additive Speed adjustments before multiplicative adjustments (strongest Sl
 ### P06 — owner-approved live Disengage and defensive activation
 
 For live extended Disengage protection, use the verified intended endpoint of the declared movement sequence per reactor, or actual/adjudicated turn-end evidence. Material changes or interruptions require DM adjudication; no whole-turn path declaration or automatic retrospective Reaction. Both Partial and Total Defense must activate before any attack attempt that turn; Partial also requires the selected unused Attack Action. Existing costs, durations, posture exclusions and both resource policies retained. Shared eligibility and tests updated; actual owner evidence and movement continuation integration remain required.
+
+### P07 — owner-approved Steady Loader access
+
+Explicit available mastery assignment authorizes one-handed reload of its eligible one-handed weapon; remove independent construction fact/flag gate. Ordinary two-hand reload remains for untrained use, and the actual weapon must require one hand and normally require two for separate reload. Existing reload costs, supply, occupation, Speed Loader refresh limit and exact owner receiving remain. Hand Crossbow's existing training level 4 grant is unchanged. No additional equipment grants.
