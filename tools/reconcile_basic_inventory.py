@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-time, reproducible basic inventory facts promotion from the two pinned SRDs.
 
-Do not promote source combat/use mechanics or change existing qualifications.
+Do not promote source combat/use mechanics; use reviewed native equipment mappings.
 The generated source divergence ledger entries are exact and independently
 checked by validate_ruleset_split.py. --write updates only the selected files;
 --emit additionally prints compact per-record JSON for candidate inspection.
@@ -69,6 +69,22 @@ LINKS = {
         "sling", "spear", "shortbow", "greataxe", "hand-crossbow", "longsword",
         "rapier", "shortsword", "scimitar", "whip", "greatclub", "handaxe",
         "light-hammer", "battleaxe", "longbow", "morningstar")},
+    "baseitem.blowgun": "equipment.weapon.short-blowgun",
+    "baseitem.flail": "equipment.weapon.one-handed-flail",
+    "baseitem.glaive": "equipment.weapon.glaive",
+    "baseitem.greatsword": "equipment.weapon.greatsword",
+    "baseitem.halberd": "equipment.weapon.halberd",
+    "baseitem.heavy-crossbow": "equipment.weapon.heavy-crossbow",
+    "baseitem.lance": "equipment.weapon.lance",
+    "baseitem.light-crossbow": "equipment.weapon.light-crossbow",
+    "baseitem.maul": "equipment.weapon.maul",
+    "baseitem.musket": "equipment.weapon.musket",
+    "baseitem.net": "equipment.weapon.weighted-net",
+    "baseitem.pike": "equipment.weapon.pike",
+    "baseitem.pistol": "equipment.weapon.flintlock-pistol",
+    "baseitem.trident": "equipment.weapon.trident",
+    "baseitem.war-pick": "equipment.weapon.war-pick",
+    "baseitem.warhammer": "equipment.weapon.warhammer",
     "baseitem.leather-armor": "equipment.armor.leather",
     "baseitem.chain-shirt": "equipment.armor.chain-shirt",
     "baseitem.chain-mail": "equipment.armor.chain-mail",
@@ -149,6 +165,10 @@ def generate():
         category = next(iter(kinds)) if len(kinds) == 1 else "unresolved"
         if category == "unresolved":
             categories_conflict.append({"id": identity, "sourceCategories": sorted(kinds)})
+        # Native Weighted Net is an entangling weapon; preserve the edition
+        # disagreement in source references and the reconciliation report.
+        if identity == "baseitem.net":
+            category = "weapon"
         item = {"id": identity, "name": name, "kind": "item", "inventoryCategory": category}
         if identity in LINKS:
             equipment = taxonomy[LINKS[identity]]

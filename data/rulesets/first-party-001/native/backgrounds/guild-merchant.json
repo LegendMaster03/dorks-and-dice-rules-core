@@ -49,7 +49,7 @@
               "description": "Gain proficiency with Navigator's Tools; this does not grant vehicle operation or ownership of the tools."
             }
           ],
-          "equipmentProficiencyGrants": {
+          "equipmentTrainingGrants": {
             "fixed": [
               {
                 "id": "guild-merchant-navigator-tools",

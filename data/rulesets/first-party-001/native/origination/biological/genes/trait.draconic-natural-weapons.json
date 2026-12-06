@@ -5,7 +5,7 @@
   "trait": {
     "id": "draconic-natural-weapons",
     "name": "Draconic Natural Weapons",
-    "description": "Your functional claws, bite, and tail are natural melee weapons. Each may replace an ordinary melee weapon attack when the corresponding anatomy is present: claws deal 1d6 Slashing, bite 1d6 Piercing, and tail 1d6 Bludgeoning. Use Strength for the attack and damage rolls, adding your Proficiency Bonus to the attack roll, with 5-foot reach. This trait grants no additional attacks, Bonus Action attack, or special Shove.",
+    "description": "Your functional claws, bite, and tail are natural melee weapons. Each may replace an ordinary melee weapon attack when the corresponding anatomy is present: claws deal 1d6 Slashing, bite 1d6 Piercing, and tail 1d6 Bludgeoning. Use Strength for the attack and damage rolls, adding your Base Attack Bonus to the attack roll, with 5-foot reach. This trait grants no additional attacks, Bonus Action attack, or special Shove.",
     "naturalWeapons": [
       {
         "id": "claws",

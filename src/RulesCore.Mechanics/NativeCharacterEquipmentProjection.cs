@@ -22,9 +22,9 @@ internal static class NativeCharacterEquipmentProjection
                 if (!catalog.TryGetById(track.ClassId, out var entity) || entity is null ||
                     !entity.Definition.TryGetProperty("definition", out var definition) ||
                     definition.ValueKind != JsonValueKind.Object ||
-                    (!entity.Definition.TryGetProperty("equipmentProficiencyGrants", out _) &&
-                     !definition.TryGetProperty("equipmentProficiencyGrants", out _))) continue;
-                sources.Add(new(track.ClassId, track.OccurrenceId, i == 0 ? "standard" : "multiclass"));
+                    (!entity.Definition.TryGetProperty("equipmentTrainingGrants", out _) &&
+                     !definition.TryGetProperty("equipmentTrainingGrants", out _))) continue;
+                sources.Add(new(track.ClassId, track.OccurrenceId, i == 0 ? "standard" : "multiclass", track.Level));
             }
         var entries = new NativeEquipmentQualifications(catalog).ResolveEstablished(
             new(catalog.RulesetId, catalog.Fingerprint, sources,

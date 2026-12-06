@@ -215,8 +215,6 @@ public sealed class NativeCatalogTests
     public void EveryNativeWeaponHasAnAuthoredFamilyBeneathTheWeaponCategory()
     {
         var catalog = NativeCatalogLoader.Load(RepositoryLocation());
-        // The catalog is actively expanded. Walk every page rather than
-        // checking only the first 100 records or a fixed expected count.
         var equipmentTypeCount = catalog.CountByCategory("equipment-type");
         var weapons = Enumerable.Range(0, (equipmentTypeCount + 99) / 100)
             .SelectMany(page => catalog.Search(category: "equipment-type",
@@ -225,47 +223,61 @@ public sealed class NativeCatalogTests
                 == "weapon").ToArray();
         Assert.NotEmpty(weapons);
 
+        const string prefix = "equipment.group.weapon.";
+        // The revised taxonomy is a DAG of nonexclusive classifications,
+        // not a single family directly beneath all weapons.
+        HashSet<string> Closure(IEnumerable<string> direct)
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            var visiting = new HashSet<string>(StringComparer.Ordinal);
+            void Visit(string id)
+            {
+                Assert.DoesNotContain(id, visiting);
+                if (!visited.Add(id)) return;
+                Assert.True(catalog.TryGetById(id, out var group));
+                Assert.Equal("equipment-group", group!.Category);
+                Assert.Equal("weapon", group.Definition.GetProperty("equipmentCategory").GetString());
+                visiting.Add(id);
+                if (group.Definition.TryGetProperty("parentGroupIds", out var parents))
+                    foreach (var parent in parents.EnumerateArray()) Visit(parent.GetString()!);
+                visiting.Remove(id);
+            }
+            foreach (var id in direct) Visit(id);
+            return visited;
+        }
+
+        HashSet<string> Memberships(NativeRuleEntity weapon) =>
+            Closure(weapon.Definition.GetProperty("groupIds").EnumerateArray().Select(x => x.GetString()!));
+
         foreach (var weapon in weapons)
         {
-            var memberships = weapon.Definition.GetProperty("groupIds")
-                .EnumerateArray().Select(id => id.GetString()!).ToArray();
-
-            // Families are hierarchical subcategories; Simple and Martial
-            // remain separate classification groups and do not replace them.
+            var memberships = Memberships(weapon);
+            Assert.Contains(prefix + "all", memberships);
+            Assert.Contains(memberships, id => id.StartsWith(prefix + "family.", StringComparison.Ordinal));
+            Assert.Single(memberships.Where(id => id is
+                "equipment.group.weapon.simple" or "equipment.group.weapon.martial"));
             Assert.Contains(memberships, id => id is
-                "equipment.group.weapon.simple" or "equipment.group.weapon.martial");
-            var families = memberships.Where(id => id.StartsWith(
-                "equipment.group.weapon.family.", StringComparison.Ordinal)).ToArray();
-            Assert.NotEmpty(families);
-            // Melee/Ranged is another independent classification used for
-            // Barbarian mastery eligibility, not a substitute weapon family.
-            var combatScopes = memberships.Where(id => id is
-                "equipment.group.weapon.melee" or "equipment.group.weapon.ranged").ToArray();
-            Assert.Single(combatScopes);
-            foreach (var familyId in families)
-            {
-                Assert.True(catalog.TryGetById(familyId, out var family));
-                Assert.Equal("equipment-group", family!.Category);
-                Assert.Equal("weapon", family.Definition.GetProperty(
-                    "equipmentCategory").GetString());
-                Assert.Contains("equipment.group.weapon.all",
-                    family.Definition.GetProperty("parentGroupIds")
-                        .EnumerateArray().Select(id => id.GetString()!));
-            }
+                "equipment.group.weapon.melee" or "equipment.group.weapon.ranged");
         }
 
         Assert.True(catalog.TryGetById("equipment.weapon.mace", out var mace));
         Assert.True(catalog.TryGetById("equipment.weapon.morningstar", out var morningstar));
-        var maceGroup = "equipment.group.weapon.family.mace";
-        Assert.Contains(maceGroup, mace!.Definition.GetProperty("groupIds")
-            .EnumerateArray().Select(id => id.GetString()));
-        Assert.Contains(maceGroup, morningstar!.Definition.GetProperty("groupIds")
-            .EnumerateArray().Select(id => id.GetString()));
-        Assert.Contains("equipment.group.weapon.simple", mace.Definition.GetProperty(
-            "groupIds").EnumerateArray().Select(id => id.GetString()));
-        Assert.Contains("equipment.group.weapon.martial", morningstar.Definition.GetProperty(
-            "groupIds").EnumerateArray().Select(id => id.GetString()));
+        Assert.Contains(prefix + "family.mace", Memberships(mace!));
+        Assert.Contains(prefix + "family.mace", Memberships(morningstar!));
+        Assert.Contains(prefix + "simple", Memberships(mace!));
+        Assert.Contains(prefix + "martial", Memberships(morningstar!));
 
+        Assert.True(catalog.TryGetById("equipment.weapon.hoopak", out var hoopak));
+        var hybrid = Memberships(hoopak!);
+        Assert.Contains(prefix + "melee", hybrid);
+        Assert.Contains(prefix + "ranged", hybrid);
+        Assert.Contains(prefix + "family.sling", hybrid);
+        Assert.Contains(prefix + "family.staff", hybrid);
+        Assert.True(catalog.TryGetById("equipment.weapon.musket", out var musket));
+        var firearm = Memberships(musket!);
+        Assert.Contains(prefix + "firearm", firearm);
+        Assert.Contains(prefix + "projectile", firearm);
+        Assert.Contains(prefix + "ranged", firearm);
     }
 
     [Fact]

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "baseitem.modern-firearm-supply",
+    "name": "Modern Firearm Supply",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "requiresAttunement": false,
+    "sourceReference": "docs/rewrite/firearm-ordinary-authoring-20261205.md",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.energy-charge",
+    "name": "Energy Charge",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "requiresAttunement": false,
+    "sourceReference": "docs/rewrite/firearm-ordinary-authoring-20261205.md",
+    "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.antimatter-charge",
+    "name": "Antimatter Charge",
+    "kind": "item",
+    "inventoryCategory": "ammunition",
+    "requiresAttunement": false,
+    "sourceReference": "docs/rewrite/firearm-ordinary-authoring-20261205.md",
+    "status": "inventory-facts-only"
+  }
+]

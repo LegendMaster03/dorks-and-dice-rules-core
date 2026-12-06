@@ -15,7 +15,7 @@
       "number": 1,
       "faces": 8
     },
-    "equipmentProficiencyGrants": {
+    "equipmentTrainingGrants": {
       "fixed": [
         {
           "id": "group-weapon-simple",

@@ -99,7 +99,7 @@
     "Approved selection scope: any one existing mundane base weapon type appropriate to the character's arena discipline. The equipment catalog enumerates base types and the DM judges arena suitability; software needs only enforce the specific selected weapon proficiency and matching ordinary starting item. This is neither a whole-family proficiency nor Weapon Mastery.",
     "The `gladiator-arena-weapon` benefit and first ordinary starting item both reference the executable choice `arena-weapon` through `equipmentTypeChoiceId`. Item requirements are authored constraints, not a claim that the current common equipment resolver validates mundane cost, arena context or inventory instances."
   ],
-  "equipmentProficiencyGrants": {
+  "equipmentTrainingGrants": {
     "choices": [
       {
         "id": "arena-weapon",

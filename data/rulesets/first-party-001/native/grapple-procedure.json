@@ -9,22 +9,22 @@
     {
       "order": 1,
       "name": "Initiate touch",
-      "rule": "Make a qualifying melee touch attack against the target's Touch AC; apply the eventually defined native attack cost and opportunity policy."
+      "rule": "Replace one eligible attack with a qualifying melee touch attack against the target's effective Touch AC. Apply the ordinary opportunity attack framework and specifically authorized exceptions."
     },
     {
       "order": 2,
       "name": "Establish hold",
-      "rule": "On successful contact, resolve an opposed grapple check involving combat ability, Strength and applicable size modifiers; contact alone is not a Grapple."
+      "rule": "On successful contact, resolve opposed grapple checks. The initiator must exceed the opposing result to establish a hold; contact alone is insufficient."
     },
     {
       "order": 3,
       "name": "Escape by force",
-      "rule": "Use an opposed grapple check against the grappler, respecting native attack-substitution timing when specified."
+      "rule": "Replace one eligible attack with an opposed grapple check against the holder. A strictly higher result breaks the selected hold."
     },
     {
       "order": 4,
       "name": "Escape by technique",
-      "rule": "Use a Dexterity-based Escape Artist check opposed by the holder's grapple check; armor check penalties can apply under the source comparison."
+      "rule": "Spend an Action for a Dexterity-based Escape Artist check opposed by the holder's grapple check. A strictly higher result breaks the selected hold."
     }
   ],
   "sourceIllustration": "Historical 3.5 grapple check uses BAB + Strength modifier + special grapple size modifier; this is not a completed blanket native attack-economy translation.",
@@ -34,6 +34,120 @@
     "Automatic application of every 3.5e opportunity or move-action cost"
   ],
   "unresolved": [
-    "Exact attack cost, opportunity triggers, native timing, occupied-space interactions, casting constraints, multiple grapplers and feature-specific bypasses."
-  ]
+    "Detailed physical prerequisites, exceptional cases, casting constraints, feature exceptions, occupied-space geometry and changes of anatomy/size during an established hold. Source-relative condition aggregation and complete position receiving require runtime integration.",
+    "Runtime execution, authorization, and integration with action economy and condition state."
+  ],
+  "relativeSize": {
+    "status": "owner-approved; runtime pending",
+    "rule": "For each opposed grapple check, compare the participants' applicable size categories. The larger participant receives +4 per category of difference; the smaller receives no size modifier. Equal sizes receive no size modifier.",
+    "examples": [
+      {
+        "participants": [
+          "Tiny",
+          "Tiny"
+        ],
+        "bonuses": [
+          0,
+          0
+        ]
+      },
+      {
+        "participants": [
+          "Small",
+          "Large"
+        ],
+        "bonuses": [
+          0,
+          8
+        ]
+      },
+      {
+        "participants": [
+          "Huge",
+          "Tiny"
+        ],
+        "bonuses": [
+          16,
+          0
+        ]
+      }
+    ],
+    "scope": "Applies to opposed grapple checks, including establishing a hold, pinning and escaping by force. Does not automatically add a size modifier to an Escape Artist skill check or to the initial touch attack.",
+    "boundary": "This replaces absolute historical grapple-size modifiers for native opposed grapple checks. Do not stack with them. Apply separately from the approved size eligibility rules."
+  },
+  "sizeEligibility": {
+    "status": "owner-approved; runtime pending",
+    "initiate": "Target may be no more than one applicable size category larger than the grappler.",
+    "pin": "Same maximum target size as Grapple.",
+    "maintain": "No additional size restriction or recurring action cost merely to maintain an established hold.",
+    "escape": "No size eligibility restriction; apply approved relative modifiers to opposed grapple checks.",
+    "moveGrappledCreature": "Movement costs twice the ordinary amount unless the grappled creature is at least two applicable size categories smaller; ordinary movement cost then applies.",
+    "exceptions": "Explicit scoped abilities may modify effective size or eligibility. Other physical prerequisites still apply.",
+    "unwillingMounting": "Use the separate native mounting procedure when the target is at least two categories larger and physically suitable. Mounting does not establish Grapple."
+  },
+  "check": {
+    "formula": "d20 + BAB + Strength modifier + applicable relative size modifier + other applicable modifiers",
+    "noAutomaticProficiencyModifier": true,
+    "ties": "Preserve the existing state. The creature attempting to establish, escape or modify the hold must exceed its opponent's result."
+  },
+  "activities": {
+    "initiate": {
+      "cost": "one eligible attack",
+      "resolution": "melee touch attack then opposed grapple check",
+      "access": "Ordinary Grapple initiation."
+    },
+    "escapeByForce": {
+      "cost": "one eligible attack",
+      "resolution": "opposed grapple check",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "The selected hold is not pinned; first escape its Pin if present. External effects can independently break the underlying hold."
+    },
+    "escapeArtist": {
+      "cost": "action",
+      "resolution": "Dexterity-based Escape Artist opposed by holder's grapple check",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "The selected hold is not pinned; first escape its Pin if present. External effects can independently break the underlying hold."
+    },
+    "pin": {
+      "cost": "one eligible attack",
+      "resolution": "opposed grapple check against creature held by the actor",
+      "outcome": "Apply existing Pinned condition linked to that hold.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "Existing eligible ordinary physical hold; a weapon-mediated hold requires an explicit applicable Pin grant."
+    },
+    "escapePinByForce": {
+      "cost": "one eligible attack",
+      "resolution": "opposed grapple check",
+      "outcome": "End selected pin; underlying grapple remains.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
+    },
+    "escapePinByTechnique": {
+      "cost": "action",
+      "resolution": "Dexterity-based Escape Artist opposed by pinner's grapple check",
+      "outcome": "End selected pin; underlying grapple remains.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
+    },
+    "release": {
+      "cost": "free activity",
+      "resolution": "automatic",
+      "outcome": "End own selected hold.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
+    },
+    "move": {
+      "cost": "movement",
+      "resolution": "approved size-dependent movement costs",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "Physically compatible hold and movement, preserving all applicable existing holds along the actual path. Resolve any conflicting hold separately before continuing; ordinary movement does not automatically overcome another holder."
+    }
+  },
+  "relationships": {
+    "directional": true,
+    "grappler": "Occupies a suitable limb; movement restricted by maintenance of hold. May attack with available limbs or equipment and perform physically compatible activities. Does not acquire Grappled merely for holding another creature.",
+    "grappled": "Apply existing Grappled condition with source-relative consequences.",
+    "mutual": "Independent reciprocal holds are allowed; both creatures then have Grappled.",
+    "multiple": "Each hold is independent. Escape ordinarily breaks one selected hold. No pooling of BAB, Strength or size; applicable existing assistance mechanics may be used. Held movement must preserve all applicable holds; separately overcome or break conflicts before continuing.",
+    "pin": "Reference the specific underlying grapple; ending the pin alone does not end it.",
+    "conditionComposition": "Evaluate each hold's attack-relative restrictions independently. A qualifying restriction applies if any relevant hold imposes it; identical penalties do not stack, including Grappled Disadvantage, positive Dexterity/dodge suppression, and the Pinned nonstacking AC penalty.",
+    "weaponMediated": "Wrap and Skewer do not inherently authorize Pin or Throw. Explicit applicable grants are required for those uses; maintaining, releasing, escaping and physically compatible movement retain existing procedures."
+  }
 }

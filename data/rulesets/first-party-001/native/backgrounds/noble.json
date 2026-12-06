@@ -92,7 +92,7 @@
     "The gaming-set choice is represented as one selected native equipment proficiency, not a ranked Competency; authorized choice execution remains Character-owned.",
     "Overlapping grants from Aristocratic Upbringing or other sources await general duplicate-grant semantics rather than automatic proficiency stacking."
   ],
-  "equipmentProficiencyGrants": {
+  "equipmentTrainingGrants": {
     "choices": [
       {
         "id": "noble-gaming-set",

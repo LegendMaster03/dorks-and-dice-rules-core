@@ -37,7 +37,7 @@ class CharacterOriginsCraftingCategoryTests(unittest.TestCase):
         self.assertEqual(1, self.trade["choiceCount"])
         self.assertEqual({"ranks": 1, "proficient": False},
                          self.trade["competencyTraining"])
-        self.assertNotIn("equipmentProficiencyGrants", self.artisan)
+        self.assertNotIn("equipmentTrainingGrants", self.artisan)
 
     def test_category_references_existing_methods_and_not_product_types(self):
         category = self.categories["competency-category.crafting-method"]

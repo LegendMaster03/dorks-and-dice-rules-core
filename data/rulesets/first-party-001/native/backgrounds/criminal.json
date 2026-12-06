@@ -87,14 +87,14 @@
   "reviewNotes": [
     "Native reconciliation follows the 2014 5e Criminal Background, rather than the 2024 definition preserved separately in working/backgrounds/criminal.json.",
     "The 2014 two-skill baseline is Deception and Stealth, not the 2024 Sleight of Hand and Stealth pairing.",
-    "One gaming-set type is a selectable equipment proficiency; it does not grant a ranked Competency. The native equipment evaluator uses the approved equipmentProficiencyGrants choice, subject to authorized character selection.",
+    "One gaming-set type is a selectable equipment proficiency; it does not grant a ranked Competency. The native equipment evaluator uses the approved equipmentTrainingGrants choice, subject to authorized character selection.",
     "No language grant is included. A character's Upbringing normally supplies formative languages, while later learned languages require another justification.",
     "Criminal Contact is a relationship-based social feature, not unrestricted underworld privilege.",
     "Specialties and suggested characteristics are optional narrative guidance without additional mechanical grants. Spy is a separately selectable native Background, not a Criminal variant.",
     "The 2014 starting equipment is descriptive pending native item identity matching and ordinary inventory materialization; no separate equipment bag is created.",
     "The 2024 Alert Origin feat and fixed ability adjustments are not automatically granted."
   ],
-  "equipmentProficiencyGrants": {
+  "equipmentTrainingGrants": {
     "fixed": [
       {
         "id": "criminal-thieves-tools",

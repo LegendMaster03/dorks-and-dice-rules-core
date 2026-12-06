@@ -184,7 +184,8 @@
         "valueCopper": 1000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.short-blowgun"
   },
   {
     "id": "baseitem.blowgun-needle",
@@ -853,7 +854,8 @@
         "valueCopper": 1000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.one-handed-flail"
   },
   {
     "id": "baseitem.flute",
@@ -916,7 +918,8 @@
         "valueCopper": 2000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.glaive"
   },
   {
     "id": "baseitem.glassblower-s-tools",
@@ -1042,7 +1045,8 @@
         "valueCopper": 5000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.greatsword"
   },
   {
     "id": "baseitem.halberd",
@@ -1073,7 +1077,8 @@
         "valueCopper": 2000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.halberd"
   },
   {
     "id": "baseitem.half-plate-armor",
@@ -1199,7 +1204,8 @@
         "valueCopper": 5000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.heavy-crossbow"
   },
   {
     "id": "baseitem.hide-armor",
@@ -1355,7 +1361,8 @@
         "valueCopper": 1000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.lance"
   },
   {
     "id": "baseitem.leather-armor",
@@ -1449,7 +1456,8 @@
         "valueCopper": 2500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.light-crossbow"
   },
   {
     "id": "baseitem.light-hammer",
@@ -1702,7 +1710,8 @@
         "valueCopper": 1000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.maul"
   },
   {
     "id": "baseitem.morningstar",
@@ -1756,13 +1765,14 @@
         "valueCopper": 50000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.musket"
   },
   {
     "id": "baseitem.net",
     "name": "Net",
     "kind": "item",
-    "inventoryCategory": "unresolved",
+    "inventoryCategory": "weapon",
     "weight": 3,
     "weightUnit": "lb",
     "requiresAttunement": false,
@@ -1787,7 +1797,8 @@
         "valueCopper": 100
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.weighted-net"
   },
   {
     "id": "baseitem.orb",
@@ -1942,7 +1953,8 @@
         "valueCopper": 500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.pike"
   },
   {
     "id": "baseitem.pistol",
@@ -1964,7 +1976,8 @@
         "valueCopper": 25000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.flintlock-pistol"
   },
   {
     "id": "baseitem.plate-armor",
@@ -2683,7 +2696,8 @@
         "valueCopper": 500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.trident"
   },
   {
     "id": "baseitem.viol",
@@ -2776,7 +2790,8 @@
         "valueCopper": 500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.war-pick"
   },
   {
     "id": "baseitem.warhammer",
@@ -2806,7 +2821,8 @@
         "valueCopper": 1500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "inventory-facts-only",
+    "equipmentTypeId": "equipment.weapon.warhammer"
   },
   {
     "id": "baseitem.weaver-s-tools",

@@ -8,7 +8,7 @@
     "massResolved": 195,
     "conflicts": 8,
     "unknown": 54,
-    "qualificationLinks": 34,
+    "qualificationLinks": 50,
     "stagedMirrors": 256,
     "missingWorking": 1
   },
@@ -22,8 +22,7 @@
     "tack": 7,
     "tool": 37,
     "trade-good": 18,
-    "unresolved": 1,
-    "weapon": 38
+    "weapon": 39
   },
   "renamedSourceIds": {
     "item.acid-vial": "item.acid",

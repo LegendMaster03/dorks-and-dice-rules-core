@@ -162,6 +162,11 @@ public sealed record NativeRollResolution(string Status, int? Selected, string? 
 /// <summary>Input dice are supplied by an authorized roller; the kernel never guesses rolls.</summary>
 public static class NativeRolls
 {
+    // Independent directional grants cancel before selecting Emphasis.
+    public static NativeRollMode Compose(bool advantage, bool disadvantage, bool emphasis = false) =>
+        advantage == disadvantage ? (emphasis ? NativeRollMode.Emphasis : NativeRollMode.Normal) :
+            advantage ? NativeRollMode.Advantage : NativeRollMode.Disadvantage;
+
     public static NativeRollResolution Resolve(NativeRollMode mode, int first, int? second = null,
         string? applicableCancellationEffect = null, int sides = 20)
     {

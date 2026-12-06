@@ -1,0 +1,463 @@
+{
+  "id": "rule.action-economy",
+  "name": "Shared Action Economy — Design Decisions",
+  "kind": "rule",
+  "status": "approved-unified-bonus-swift-baseline; other-action-details-pending",
+  "scope": "One native action economy used by all combatants regardless of Standard or Complex model, character options, or selected initiative mode.",
+  "approvedDecisions": {
+    "unifiedSystem": "Use one Dorks & Dice action economy for 3.x/PF1e and 5.x concepts rather than parallel edition-specific turns.",
+    "movement": "Independent 5.x-style movement allowance may be split around permitted activities, including between attacks when their procedures permit it.",
+    "fullTurnConstraints": "Explicitly authorized full-turn/full-round restrictions constrain ordinary movement and action usage when their own rules require them; they are not automatically erased by flexible movement.",
+    "nativeTerminology": {
+      "category": "bonus-action",
+      "displayName": "Bonus Action",
+      "formerWorkingName": "Quick Action",
+      "rationale": "Preserve the established D&D 5.x term for familiarity.",
+      "decisionDate": "2026-11-12",
+      "doesNotImply": [
+        "Imported Immediate Actions automatically inherit historical Swift Action costs or bypass native Reaction eligibility.",
+        "Every imported Swift Action feature overrides its own prerequisites, targets, resource costs, or other explicit restrictions.",
+        "Any actor may perform a Bonus Action without an applicable grant or rule."
+      ]
+    },
+    "initiative": "Standard initiative and optional Block Initiative use the same per-combatant action-economy rules; Block Initiative does not pool allied action budgets.",
+    "bonusActionSwiftUnification": {
+      "nativeCategory": "bonus-action",
+      "sourceActionTypes": [
+        "5x-bonus-action",
+        "3x-swift-action",
+        "pf1e-swift-action"
+      ],
+      "unifiedBudget": "One Bonus Action opportunity per combatant turn under the ordinary baseline. A qualifying Swift Action or Bonus Action spends that same opportunity; possessing options from both sources does not grant an additional action.",
+      "eligibility": "A feature, spell, item, or applicable rule must explicitly authorize the activity. Multiple authorized choices compete for the same allowance.",
+      "timing": "The ordinary allowance is used on the actor's turn unless a more specific approved rule establishes a valid exception; it does not grant out-of-turn activation.",
+      "preservation": "Preserve individual source-derived ability prerequisites, casting components, resource costs, effect limits, and explicitly authorized exceptions during conversion. Consolidating action categories does not erase those properties.",
+      "immediateActionBoundary": "Immediate Actions are reconciled into native Reactions; historical current/upcoming Swift Action expenditure is not automatically imported. Preserve individually approved additional costs; encounter budget selection remains separate.",
+      "initiative": "The allowance belongs to each combatant under either standard initiative or optional Block Initiative, not a shared allied block pool.",
+      "decisionDate": "2026-11-12"
+    },
+    "resourceSubstitution": {
+      "decisionDate": "2026-12-03",
+      "status": "owner reaffirmation; earlier exact approval not located",
+      "actionMayPay": [
+        "action",
+        "bonus-action",
+        "additional-movement-through-dash"
+      ],
+      "bonusActionMayPay": [
+        "bonus-action"
+      ],
+      "reactionMayPay": [
+        "reaction"
+      ],
+      "rule": "An Action may pay for an eligible Bonus Action without consuming the ordinary Bonus Action allowance as well. A Bonus Action cannot substitute for an Action. Substitution does not grant eligibility or waive prerequisites, timing, frequency, other resource costs or explicit restrictions.",
+      "boundary": "No decision on the experimental Bonus Action/Reaction budget policies or ability-specific exceptions is implied."
+    },
+    "moveEquivalentReconciliation": {
+      "decisionDate": "2026-12-03",
+      "rule": "Reconcile imported move-equivalent activities individually without introducing a separate move-action resource. Nonmovement activities may expressly consume movement allowance where justified.",
+      "availableCostCategories": [
+        "action",
+        "bonus-action",
+        "movement-allowance",
+        "free-activity"
+      ],
+      "pending": "Individual costs, amounts and restrictions."
+    },
+    "freeActivitiesAndObjectInteractions": {
+      "decisionDate": "2026-12-03",
+      "status": "owner-approved default; DM may adjudicate or override",
+      "freeActivities": {
+        "rule": "Reasonable negligible-cost activities do not consume an action resource; no fixed numerical allowance. Physical capability, conditions, available time and explicit activity restrictions still apply. Free cost does not imply permission to interrupt another turn.",
+        "examples": [
+          "brief speech",
+          "simple gestures",
+          "release a held object",
+          "cease a voluntary activity unless otherwise specified",
+          "look in another direction",
+          "end concentration"
+        ],
+        "outOfTurn": "Only where the activity or another applicable rule permits it."
+      },
+      "objectInteractions": {
+        "ordinaryAllowancePerTurn": 1,
+        "additionalCost": "action unless another rule establishes a different cost",
+        "rule": "A discrete accessible object manipulation not requiring substantial effort, precision or concentration. Activities incorporated into another procedure do not incur an additional interaction cost unless expressly required.",
+        "examples": [
+          "draw an accessible weapon",
+          "stow a weapon",
+          "open or close an unlocked door",
+          "retrieve an accessible item",
+          "pick up an accessible object",
+          "hand an item to another creature",
+          "pull an accessible lever"
+        ],
+        "actionExamples": [
+          "retrieve an item from inaccessible storage",
+          "force open a stuck door",
+          "don or remove a shield"
+        ],
+        "specificProcedureExamples": [
+          "reload a weapon",
+          "activate a magic item"
+        ],
+        "weaponSwapping": "Draw and stow are separate ordinary interactions; releasing a held weapon is free. Explicit equipment, feat and class rules may modify these costs. Do not assume 2024 per-attack weapon swaps apply universally."
+      },
+      "movementEquivalentDefaults": {
+        "standFromProne": "half applicable Speed",
+        "mountOrDismount": "half applicable Speed",
+        "crawl": "additional movement expenditure; exact rate belongs to movement rules",
+        "climbWithoutClimbSpeed": "additional movement expenditure; exact rate belongs to movement rules",
+        "swimWithoutSwimSpeed": "additional movement expenditure; exact rate belongs to movement rules",
+        "directControlledMount": "mounted combat procedure",
+        "moveHeavyObject": "Action and/or movement as circumstances and applicable rules require"
+      },
+      "tableDiscretion": "These are published defaults, not exhaustive or compulsory handling prescriptions. The DM may adjust accessibility, cost, timing and reasonable activity limits for the circumstances or table rules. No universal extra exceptions or hidden automatic waivers are implied; explicit tool overrides should remain distinguishable from default results.",
+      "conditionBoundary": "Conditions and physical capabilities can prohibit otherwise free or affordable activities. Reconciliation of Nauseated's permitted simple activity and other condition-specific exceptions remains separate."
+    },
+    "fullTurnAction": {
+      "decisionDate": "2026-12-03",
+      "rule": "A Full-Turn Action consumes the primary Action and imposes restrictions across the combatant's entire individual turn. It is not an additional resource or inherently a one-round duration.",
+      "defaultRestrictions": {
+        "otherActions": "prohibited unless expressly permitted",
+        "bonusActions": "prohibited unless expressly permitted",
+        "reactions": "prohibited during this turn unless expressly permitted",
+        "voluntaryMovement": "prohibited, including other expenditure of movement allowance, unless expressly permitted by the activity",
+        "objectInteractions": "ordinary allowance remains subject to activity-specific restrictions",
+        "freeActivities": "ordinary reasonable activities remain subject to activity-specific restrictions"
+      },
+      "eligibility": "Earlier activity in the same turn counts toward the restrictions; a combatant cannot commit to a Full-Turn Action if an incompatible activity already occurred. No advance declaration phase is required.",
+      "reactionBoundary": "The prohibition is a turn-local activity restriction, not automatic expenditure of the Reaction allowance or an additional restriction on Reactions after the turn ends. Apply the encounter's selected budget policy independently. Longer commitments may expressly extend restrictions.",
+      "duration": "Activity-specific resolution timing is independent of action cost. A Full-Turn Action need not take a full round to complete.",
+      "exceptions": "Explicit activity rules may authorize otherwise prohibited movement, movement expenditure, Actions, Bonus Actions or Reactions. No default five-foot step is granted. Forced displacement is not voluntary movement; its consequences follow the activity's interruption rules.",
+      "implementationBoundary": "Design only; charge, run, extended casting and individually authored offensive procedures remain separate. No generic Full Attack. Neither experimental budget policy is selected."
+    },
+    "turnBoundaries": {
+      "decisionDate": "2026-12-03",
+      "standardInitiative": "The combatant's turn begins and ends at its individual initiative turn boundaries.",
+      "blockInitiative": "By default, each combatant's turn begins when its block begins and ends when its block ends. Allies may interleave eligible activities without declaring separate internal turns.",
+      "resourceOwnership": "Resources, allowances, restrictions and effect state remain per combatant. Apply the selected resource policy at the corresponding start or end boundary; do not pool resources or refresh upon spending the last resource.",
+      "effects": "Resolve each combatant's applicable start-of-turn and end-of-turn effects at the corresponding boundary. The DM determines ordering when simultaneous effects require sequencing.",
+      "tableDiscretion": "The DM may adjudicate individual turn boundaries instead. An ordinary combatant receives one start and one end event per round; avoid duplicate boundary processing when using individual adjudication. Explicit extra turns or initiative-specific exceptions retain their own rules.",
+      "boundary": "Default synchronization does not select either experimental Bonus Action/Reaction policy or change initiative grouping/order. Apply approved shared duration and interruption rules."
+    },
+    "reactionsAndInterruptions": {
+      "decisionDate": "2026-12-03",
+      "eligibility": "A Reaction requires explicit authorization, its qualifying trigger, an available applicable resource, and satisfaction of all prerequisites and restrictions. May occur on or outside the actor's turn, including within the actor's block.",
+      "discretionaryTrigger": "An explicitly authored Reaction may specify the player's choice to activate it as its trigger, without requiring a separate external event. This is a permitted design extension, not a universal permission to use arbitrary abilities or ignore timing, resource costs or restrictions. An additional Reaction grant is governed by its own authorization and scope.",
+      "timing": [
+        "before resolution",
+        "during resolution at an explicitly authorized provisional result",
+        "after resolution"
+      ],
+      "defaultTiming": "Immediately after the triggering event finishes unless the applicable rule specifies otherwise. A discretionary trigger is resolved at an eligible chosen timing point; it does not automatically interrupt another event.",
+      "nestedReactions": "A Reaction may trigger another eligible Reaction. Resolve nested interruptions before resuming the interrupted event. The DM orders competing Reactions unless a specific rule establishes precedence.",
+      "interruption": "Re-evaluate the original activity against changed circumstances. Continue if still valid; modify, delay, fail or cancel as the applicable rules require. Resource commitment and settlement depend on the activity, not a universal refund or forfeiture rule.",
+      "immediateActions": "Reconcile imported Immediate Actions into native Reactions, with individual timing, prerequisites, effects and important additional costs reviewed. Do not automatically import historical next-Swift-Action spending; encounter resource policy remains separate.",
+      "boundary": "Triggered effects need not spend a Reaction unless expressly required; not every Reaction interrupts. No extra Reaction grant or choice-triggered ability is created by this framework. Ordinary opportunity attack and Disengage rules are separately approved; specific interruption settlement remains unresolved.",
+      "constituentDisposition": {
+        "status": "owner-confirmed reconciliation 2026-12-05",
+        "ordinaryAttackAction": "Re-evaluate remaining uncommitted attack opportunities after interruption. Eligible remaining attacks may select a different weapon, target or authorized anatomical profile under the ordinary Attack Action rules. No automatic forfeiture merely from changed weapon or target.",
+        "sourceDefinedSequence": "Re-evaluate each remaining constituent under the actual authored prerequisites. Continue only with eligible constituents; retargeting or substitution requires applicable source authorization. Do not convert a source-defined sequence into unrestricted Attack Action capacity.",
+        "individualAttack": "An already committed individual attack continues, modifies, delays, fails or cancels according to the applicable rules and verified changed circumstances. Preserve exact terminal or delayed disposition and any authorized continuation relationship.",
+        "settlement": "Preserve completed consequences and committed expenditures. Do not automatically refund committed costs or charge uncommitted costs. Record unused, cancelled, failed and delayed constituents as their actual dispositions, not successful completions or completed misses. No replacement Action, Reaction or attack entitlement is inferred. Source-specific commitment, refund, delay and cancellation rules control.",
+        "boundary": "This reconciles the existing event lifecycle and ordinary attack flexibility. Authoritative partial-parent closure and historical constituent disposition receiving remain implementation work; no new universal refund, forfeiture, trigger or priority rule."
+      }
+    },
+    "readyAndDelay": {
+      "decisionDate": "2026-12-03",
+      "ready": {
+        "preparationCost": "action",
+        "executionCost": "reaction",
+        "rule": "Prepare one eligible activity and specify a recognizable trigger. When that trigger occurs before expiration, the combatant may spend a Reaction to execute the activity. Declining a trigger does not end preparation; execution or expiration ends it. No change to initiative or turn boundaries. Unused preparation does not refund the Action.",
+        "ordinaryLimit": 1,
+        "expiration": "start of the combatant's next turn (ordinarily the next block start under Block Initiative)",
+        "eligibleActivities": [
+          "ordinary Action",
+          "eligible Bonus Action activity via Action substitution",
+          "movement up to applicable Speed"
+        ],
+        "exceptions": "Full-Turn Actions are not ordinarily eligible; multi-round activities, special casting procedures and other exceptions require explicit authorization. Normal prerequisites, feature-specific restrictions and resource costs remain applicable.",
+        "spellcasting": "Cast and expend applicable casting resources when preparing; maintain Concentration while holding the effect; release through the Reaction. Loss of Concentration or expiration loses the held spell without refund. Specific casting methods may establish exceptions; integration with native casting lifecycle remains pending.",
+        "standardInitiative": "May execute a prepared activity during another combatant's turn when eligible.",
+        "blockInitiative": "May execute a prepared activity during another block, including an enemy block, or during an eligible activity within the actor's block. Does not change block membership."
+      },
+      "delay": {
+        "rule": "Voluntarily postpone the turn before ordinary turn activities. This changes initiative participation, not the timing of an individual prepared activity, and does not itself grant or refresh resources or authorize interrupting an ongoing event.",
+        "standardInitiative": "Move to a later valid initiative position.",
+        "blockInitiative": "Available only when another eligible block of the combatant's Combat Group exists. Relinquish participation in the current block and move to an existing later block of the same Combat Group; do not create an arbitrary independent block or join a different Combat Group's block, even when those groups are allied. A destination scheduled to merge with the current block when that block ends is ineligible, including first-round cyclic grouping and later roster-driven merges. If no distinct eligible later block remains, Delay is unavailable. No need to Delay merely to interleave activities within the current block.",
+        "persistence": "The new initiative position persists in subsequent rounds, subject to initiative grouping rules. Destination determines the combatant's new turn boundaries.",
+        "antiExploitation": "No duplicate refresh, postponement of an already-due harmful effect, extension of a beneficial effect's intended duration, or additional turn in the same round absent explicit authorization.",
+        "pending": "Implementation of approved duration and refresh rules, including cross-round Delay; representation of the new initiative position and integration with existing block grouping. Handling a destination that becomes ineligible after a Delay was validly declared remains an integration edge case.",
+        "cyclicMergeBoundary": "Evaluate destination eligibility against the current circular initiative structure and all known pending merges, not just the first-round cyclic merge. Removing an intervening block may cause blocks of the same Combat Group to become adjacent and merge, including across the round boundary. Automatic merging is not voluntary Delay and does not independently grant or refresh resources or impose voluntary Delay penalties. This rule consumes the initiative system's grouping decisions; it does not define a new grouping algorithm.",
+        "combatGroupBoundary": "Use actual Combat Group membership and circular block order. Encounters may contain more than two Combat Groups. An alliance is a relationship between groups and does not by itself authorize merging or Delay between them. Defeating an intervening block causes a merge only when the resulting grouping rules require it."
+      },
+      "boundary": "Both mechanics are design approvals; native execution, duration arithmetic, initiative state integration, and specific spellcasting and feature exceptions remain pending."
+    },
+    "combatGroupTerminology": {
+      "decisionDate": "2026-12-03",
+      "combatGroup": "Distinct group of combatants participating together for encounter initiative grouping.",
+      "alliance": "Relationship between distinct Combat Groups; does not itself alter membership, merge blocks, or authorize Delay between groups.",
+      "initiativeBlock": "Contiguous combatants of one Combat Group in initiative order, including applicable circular merges.",
+      "tacticalGroup": "Existing separate grouping mechanism for shared or averaged initiative calculations.",
+      "membership": "Changing Combat Group membership is a distinct encounter-state change, not an automatic consequence of establishing or breaking an alliance.",
+      "implementationBoundary": "Block Initiative PR #56 renamed AllianceId to GroupId (JSON groupId) in place and merged at 3059c66748fcf8582958c63e0b9886626787c374 after passing validation. No legacy saved-state migration was required for the development/testing contract. TacticalGroupId is unchanged. No alliance relationship state or new grouping logic was introduced; live deployment and wider combat integration remain unverified."
+    },
+    "opportunityAttacksAndMovementReactions": {
+      "decisionDate": "2026-12-03",
+      "ordinaryOpportunityAttack": {
+        "trigger": "A combatant moves out of another combatant's applicable melee reach using its own movement or actions, including compelled movement using those resources.",
+        "cost": "reaction",
+        "response": "one eligible melee attack",
+        "timing": "Immediately before the target leaves applicable reach.",
+        "eligibility": "Sufficient perception, applicable melee attack eligibility, available Reaction, and no applicable prohibition. Flat-Footed prohibits opportunity attacks; other conditions and restrictions apply normally.",
+        "doesNotOrdinarilyProvoke": [
+          "entering reach",
+          "movement wholly within reach",
+          "teleportation",
+          "forced displacement not using the displaced creature's movement or actions",
+          "casting within reach",
+          "ranged attacks within reach"
+        ],
+        "consequence": "A hit does not inherently stop movement; apply its actual consequences and interruption rules."
+      },
+      "independentReactiveActivities": "Each reactive activity may define its own trigger, eligibility, cost, timing, consequences and avoidance rules. Reactive maneuvers need not be substitutions for ordinary opportunity attacks. Trip is a movement-triggered Reaction rather than an ordinary attack replacement: an enemy enters and then attempts to leave the same combatant's applicable melee reach using its own movement, intending to pass by; merely approaching or leaving does not qualify. Overrun provides a scoped bypass of Trip; exact checkpoint and settlement timing remain to be reconciled. Individual abilities may also grant alternative responses or specify additional opportunity-attack triggers.",
+      "disengage": {
+        "cost": "action",
+        "duration": "remainder of combatant's turn",
+        "ordinaryProtection": "Suppress ordinary opportunity attacks triggered by leaving melee reach.",
+        "extendedProtection": "Suppress other movement-triggered Reactions from a combatant when the disengaging combatant begins its turn within that combatant's melee reach and ends its turn outside that reach, subject to explicit specific exceptions.",
+        "evaluation": "Evaluate independently per reacting combatant. Use the individual turn boundaries under Standard Initiative and ordinarily block boundaries under Block Initiative. Movement is declared and resolved as a sequence; for live protection use its verified intended endpoint relative to each reactor. Do not require a whole-turn path, five-foot declarations, separate retreat declaration or special path. Materially altered or interrupted movement is subject to DM adjudication; do not retroactively resolve a Reaction by default.",
+        "boundary": "Does not universally suppress nonmovement-triggered Reactions or independent specific exceptions. A broader movement protection ability may be authored separately."
+      },
+      "pending": "Exact triggers, geometry, grants and effects for individual reactive maneuvers; unusual movement sequences and implementation of timing and position evidence. No separate five-foot step or additional Reaction allowance is universally granted."
+    },
+    "effectDurationAndExpiration": {
+      "decisionDate": "2026-12-03",
+      "scope": "Shared duration, expiration and termination semantics for combat, spellcasting, conditions, features, equipment and other persistent effects.",
+      "durationTypes": {
+        "instantaneous": "Immediate resolution; consequences may persist.",
+        "fixedTime": "Elapsed world time.",
+        "fixedRounds": "Six seconds per round measured from activation; expire at the equivalent point after the specified elapsed rounds, not simply when a round counter advances.",
+        "turnRelative": "Specified combatant's start or end of turn, including next or recurring boundaries as authored.",
+        "conditional": "Specified event or circumstance.",
+        "maintained": "Continued satisfaction of maintenance requirements; concentration is a maintenance requirement, not a time unit.",
+        "indefinite": "Continues until explicitly terminated."
+      },
+      "elapsedTime": "A round represents six seconds regardless of combatant count, initiative mode or block count. Fixed-time effects continue in and out of combat.",
+      "voluntaryDelay": {
+        "existingExpiration": "Retain original effect deadlines, including Ready expiration.",
+        "recurringEffects": "Resolve mandatory recurring turn-boundary effects at the original boundaries for the delayed turn; subsequent occurrences follow the new initiative schedule. Do not process the same boundary effect twice.",
+        "resourceRefresh": "Action and movement refresh at destination turn start. Bonus Action and Reaction refresh at the applicable destination boundary under the selected experimental policy. No independent refresh from delaying.",
+        "newEffects": "Newly applied turn-relative effects use the new initiative position.",
+        "crossRound": "Delaying into the next round forfeits the current round's ordinary turn; no accumulated extra turn."
+      },
+      "automaticRestructuring": "Automatic block merges and Combat Group membership changes do not impose voluntary Delay penalties. Fixed-time and fixed-round durations remain unchanged; turn-relative effects follow the resulting boundaries. No duplicate boundary effects or independent resource refresh from restructuring.",
+      "recurrence": "Each effect specifies its own recurring timing and frequency. Do not impose universal start/end timing, once-per-turn limits, or new recurrence grants.",
+      "termination": "An effect ends when any applicable termination criterion is met unless a specific rule requires a combination. Expiration, failed maintenance, removal, successful saves, voluntary termination and other events are effect-specific. Ending an effect does not inherently reverse completed consequences.",
+      "encounterTransitions": "Persistent effects continue through entry, exit and subsequent encounters where their requirements permit. Do not reset or refresh them. Combat Group changes or death of source or target do not universally terminate effects.",
+      "simultaneousOrdering": "DM determines order unless specific precedence applies.",
+      "tracking": "Retain effect identity, source, target, activation timing, duration, expiration criteria, and maintenance requirements. Preserve per-occurrence deadlines and boundary processing evidence.",
+      "pendingImplementation": "World-time and turn-relative scheduling, exact equivalent activation point representation, encounter transitions involving turn-relative effects, initiative restructuring and Delay state integration, persistent effect ownership and runtime enforcement. Specific exceptional timing cases remain subject to effect rules and DM adjudication."
+    },
+    "offensiveFullTurnProcedures": {
+      "status": "owner-approved design; 2026-12-03",
+      "rule": "No generic native Full Attack action or universal iterative attack procedure. Full-Turn Action is the established cost for individual abilities that require entire-turn commitment. Each ability specifies its own attacks, effects, restrictions and exceptions. No attack capacity derives automatically from BAB. Historical Full Attack references are conversion/research context, not native entitlements.",
+      "boundary": "Ordinary Attack Action and default Extra Attack composition are approved separately. No runtime changes."
+    },
+    "attackAction": {
+      "status": "owner-approved design; 2026-12-03",
+      "baseline": "Retain the 5e-style ordinary Attack Action as the shared native baseline. One Action permits one eligible attack unless an applicable entitlement increases capacity.",
+      "sequence": "Resolve attacks individually; eligible movement and changes of target or weapon are permitted between attacks, subject to existing movement, equipment and ability-specific restrictions. No advance declaration of the entire sequence is required.",
+      "extraAttack": "Use the highest applicable total ordinary Attack Action capacity among overlapping Extra Attack grants by default. Do not add duplicate capacities. An explicitly cumulative grant may increase capacity as authored.",
+      "individualAttacks": "An individual attack is not an Attack Action and does not inherit Extra Attack. Conditional additional attacks and specific attack sequences obey their own trigger, frequency, eligibility, cost and attack-count rules. An additional unrestricted Attack Action uses the ordinary applicable capacity, subject to grant and timing restrictions.",
+      "substitution": "An individual attack may be replaced or modified only by an explicitly authorized procedure; this does not settle the cost of any particular maneuver.",
+      "compatibility": "Retain native BAB, proficiency, defenses, action economy, initiative and resolution rules. Adoption of the Attack Action baseline is not wholesale adoption of an edition's other combat rules.",
+      "boundary": "Design only. Individual maneuver costs, equipment interactions, feature grants and runtime authorization remain to be authored or implemented."
+    }
+  },
+  "pendingDecisions": [
+    "Whether ordinary Reactions and Bonus Actions share an allowance, including a strict shared pool versus borrowing the next turn's Bonus Action.",
+    "Feature-specific exceptions to the ordinary one-Bonus-Action-per-turn allowance and timing, if justified by a distinct grant.",
+    "Precise conversion of atypical 3.x/PF1e Swift Action timing restrictions, and how swift casting interacts with native spellcasting limitations.",
+    "Individual Immediate Action conversion, including specific additional resource costs and exceptions. Native Reaction category mapping is approved.",
+    "Individual reactive activity triggers, response grants, avoidance exceptions and movement-resolution edge cases; ordinary opportunity attack and Disengage defaults are approved. Resource policy selection remains separate.",
+    "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
+    "Specific interruption precedence and resource settlement, exceptional duration/boundary interactions, and condition/activity exceptions. General duration, Delay timing and Reaction ordering are approved."
+  ],
+  "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
+  "openDesignInvestigation": {
+    "id": "shared-bonus-reaction-budget",
+    "status": "owner-proposed; undecided; not an approved gameplay rule",
+    "ownerHypothesis": "A shared Bonus Action and Reaction resource could make unused Bonus Action capacity feel like reactive insurance, reducing the need to assign routine Bonus Actions to all classes.",
+    "qualification": "In 5.x a character without an eligible Bonus Action already has a Reaction allowance. Coupling would primarily increase the cost of Bonus Actions for other characters; it grants no new Reaction.",
+    "candidates": [
+      {
+        "id": "independent",
+        "approval": "unapproved",
+        "rule": "Bonus Action and Reaction have separate allowances, as in 5.x.",
+        "risk": "Some characters have no Bonus Action choice; could address separately through class design."
+      },
+      {
+        "id": "strict-shared",
+        "approval": "unapproved",
+        "rule": "Using either Bonus Action or Reaction spends the same allowance until the next refresh.",
+        "risk": "Using a Bonus Action could disable opportunity attacks, defense and cooperative Reactions before the next turn."
+      },
+      {
+        "id": "future-borrowing",
+        "approval": "unapproved",
+        "rule": "One shared Bonus Action/Reaction allowance refreshes at the end of each combatant's own turn. An available allowance can pay for a qualifying Bonus Action on the combatant's turn or a qualifying Reaction when its trigger occurs. An out-of-turn Reaction spends the allowance until the end of the combatant's next turn, thereby displacing their next Bonus Action without recording a separate debt. Spending a Bonus Action during a turn does not block Reactions after that turn ends, because the allowance refreshes at turn end.",
+        "risk": "This is simple to track, but can still change 5.x conversion balance, penalize frequent Bonus Action users, and prevent multiple uses of this shared resource between refreshes. Reaction trigger eligibility, initial resource state, explicit extra grants, end-of-turn order, and Block Initiative semantics still need specification.",
+        "label": "One shared resource, end-of-turn refresh (future-borrowing behavior)"
+      },
+      {
+        "id": "selective-extra-cost",
+        "approval": "unapproved",
+        "rule": "Ordinary budgets are separate, but an explicitly identified high-impact Reaction can consume the upcoming Bonus Action.",
+        "risk": "Mechanics and source conversions must distinguish which abilities bear additional costs."
+      }
+    ],
+    "alternative": "Future class redesign could offer worthwhile eligible Bonus Action options; Warlock remains the only playable class experiment and no general class-design decision has been approved.",
+    "keyTests": [
+      "Character with no eligible Bonus Action, whether a Reaction trigger appears or not",
+      "Character uses Bonus Action on own turn and an enemy then provokes an opportunity attack",
+      "Dual-wielding, Rogue Cunning Action and defensive spell interactions",
+      "Out-of-turn Reaction followed by a desired Bonus Action on the next turn",
+      "On-turn Reaction, Ready, interruption and refresh timing",
+      "Cooperative combo contributors using Reactions",
+      "Standard versus Block Initiative per-actor timing and mixed Standard/Complex Combatants",
+      "Separate treatment of imported 3.x Immediate Actions and ordinary opportunity attacks"
+    ],
+    "decisionNeeded": [
+      "Whether any universal coupling is desirable",
+      "Strict shared allowance versus borrowing next turn versus independent baseline",
+      "Whether ordinary opportunity attacks and all other Reactions participate",
+      "Exact budget refresh, on-turn reactions, first-turn behavior and special grants",
+      "Interaction with future class redesign and mixed-complexity players"
+    ],
+    "implementationBoundary": "Comparison only; preserves prior approved one-Bonus-Action-per-turn category and changes no runtime action economy.",
+    "ownerComparativeAssessment": {
+      "status": "comparative preference only; no mechanics approved",
+      "preferredOverStrictShared": "future-borrowing",
+      "reason": "The 3.x-style model borrows from the next turn rather than denying a Reaction because of a Bonus Action already spent on the preceding turn. It can preserve the opportunity to react and make the subsequent tradeoff more meaningful.",
+      "boundary": "Owner prefers future borrowing to the earlier strict shared-resource proposal, but has NOT selected future borrowing as the native rule. Independent budgets, selective coupling, the scope of affected Reactions, and all timing/refresh details remain open."
+    },
+    "reactionOpportunityCostObservation": {
+      "status": "owner observation and comparative analysis; NOT an approved mechanics change",
+      "insight": "In 5.x, offensive opportunity attacks and defensive reactive abilities both consume the same Reaction. A combatant must choose whether to use that out-of-turn allowance to attack or to preserve it for defense. This offers a meaningful reactive choice without drawing on Bonus Action availability.",
+      "historicalDistinction": "In the ordinary 3.5e/PF1e models, attacks of opportunity have an allowance distinct from Swift/Immediate Actions. Immediate Actions borrow the next Swift Action when used out of turn; ordinary attacks of opportunity do not automatically make that exchange.",
+      "implication": "If the 5.x shared offensive/defensive Reaction remains native, making every Reaction also borrow the next Bonus Action would add a second cost to an already competing resource, not merely reproduce the original 3.x choice. Test the extra cost before endorsing universal borrowing.",
+      "doesNotDecide": [
+        "Whether the native Reaction allowance and default opportunity attack costs follow 5.x precisely",
+        "Whether future borrowing should apply to any or all native Reactions",
+        "Whether some defensive/offensive reactions justify explicit extra costs",
+        "Class-redesign policy for Bonus Action choices or any refresh timing"
+      ],
+      "sources": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat",
+        "https://www.d20srd.org/srd/combat/actionsInCombat.htm",
+        "https://www.35srd.com/combat/attacksofopportunity/"
+      ]
+    },
+    "ownerConversionAndAccessibilityConcerns": {
+      "status": "owner concern and option exploration; NOT approval to enable or implement a variant",
+      "expectedPrimaryUse": "Owner expects many adopters to convert 5.x characters, creatures, abilities, and encounters into Dorks & Dice. This is an expectation to test, not verified usage statistics.",
+      "desiredGameplayValue": "Future borrowing makes reacting a forward-looking opportunity-cost decision and may reward planning, positioning, and deliberate ability use; strict shared-pool coupling is less attractive to the owner.",
+      "obstacle": "An optional universal future-borrowing rule may change action costs and effective power across imported 5.x features that assumed independent Bonus Action and Reaction allowances. The rule could also create a substantial unfamiliarity barrier for players accustomed to 5.x.",
+      "asymmetricConsequences": [
+        "A combatant with a frequently useful Bonus Action loses more on future borrowing than a combatant with no useful Bonus Action.",
+        "Imported defensive Reactions, opportunity attacks, and cooperative Reaction contributions can become less attractive or unexpectedly expensive.",
+        "Converted enemy statblocks and mixed-complexity parties may also experience behavior changes; source conversion cannot guarantee original encounter balance under a different action economy.",
+        "A campaign-wide optional action economy could require a second supported balance/acceptance matrix for converted content, rather than becoming safe just by being optional."
+      ],
+      "ownerIntent": "Interested in retaining the tactical trade-off as an optional rule if viable, but currently considers the balance and onboarding implications serious enough that adopting it as an ordinary or supported optional rule may be unreasonable.",
+      "architectureBoundary": "A change to shared action budgets is an encounter/campaign rule, not an individual player's independent rules mode; the established single coherent encounter applies regardless of Standard/Complex Combatant model.",
+      "openAlternatives": [
+        {
+          "id": "familiar-default",
+          "status": "proposal",
+          "description": "Retain independent 5.x-like Bonus Action/Reaction costs as the ordinary native baseline; assess whether any variant is feasible separately."
+        },
+        {
+          "id": "experimental-campaign-variant",
+          "status": "proposal",
+          "description": "If design and playtests eventually justify it, offer explicit opt-in at campaign/encounter scope with visible compatibility and balancing warnings, not automatic activation for converted 5.x content."
+        },
+        {
+          "id": "feature-specific-advanced-tradeoffs",
+          "status": "proposal",
+          "description": "Consider explicitly granted native abilities that incur a future Bonus Action cost without making every standard 5.x Reaction or imported feature pay that cost."
+        },
+        {
+          "id": "tactical-depth-without-global-coupling",
+          "status": "proposal",
+          "description": "Investigate positioning, telegraphed behaviors, Ready-like commitments, defenses and advanced maneuvers as sources of planning decisions without altering all imported reaction costs."
+        }
+      ],
+      "decisionsNotMade": [
+        "No global or variant future-borrowing rule approved",
+        "No 5.x compatibility mode or campaign setting approved",
+        "No import rebalance/conversion algorithm approved",
+        "No feature-specific resource borrowing grant approved",
+        "No native default Reaction budget or refresh contract approved"
+      ],
+      "acceptanceQuestions": [
+        "Does the variant meaningfully improve ordinary encounter decisions rather than merely make reactions rarer?",
+        "What existing 5.x Bonus Action/Reaction-heavy builds or monster features become weaker or stronger, and is this acceptable?",
+        "Do converted 5.x encounters remain playable without manual rebalancing?",
+        "Can first-time 5.x players understand and consciously opt into a different cost model?",
+        "Can simpler and advanced players still participate in one coherent encounter?",
+        "Are the development, testing and support costs justified compared with targeted tactical features?"
+      ]
+    },
+    "ownerTimingSimplification": {
+      "status": "owner clarification of candidate mechanics; not approval",
+      "candidateId": "future-borrowing",
+      "suggestedRule": "A combatant has one shared allowance for an eligible Bonus Action or Reaction. The allowance refreshes at the end of that combatant's turn.",
+      "realization": "The future-turn cost follows directly from the refresh timing. There is no need for a 'borrowed next turn' ledger or separate future debt.",
+      "sequence": [
+        "Combatant enters their own turn with the allowance available, provided they have not reacted since their previous end-of-turn refresh.",
+        "If the combatant spends the allowance on an eligible Bonus Action during their turn, it refreshes when their turn ends.",
+        "If the combatant then uses a qualifying Reaction before their next turn, the allowance remains spent at the start of the next turn.",
+        "They cannot spend that allowance on a Bonus Action during the next turn; it refreshes again when that turn ends."
+      ],
+      "compatibilityWarning": "This simplifies state tracking but does not resolve differences in effective 5.x class power, imported monster reactions, cooperative actions, or player familiarity.",
+      "stillOpen": [
+        "Whether to adopt the shared end-of-turn-refresh allowance at all, even as an optional campaign rule",
+        "Whether all reactions or only a defined subset consume it",
+        "Start-of-encounter availability and turn-end ordering for reactions or triggers occurring at the boundary",
+        "Extra/replaced actions, reactions during one's own turn, and Block Initiative per-combatant turn boundaries",
+        "Compatibility and balancing tests for 5.x converted content"
+      ]
+    }
+  },
+  "playtestPrototype": {
+    "status": "experimental-code-slice; game-rule-selection-not-approved",
+    "implementation": "RulesCore.Mechanics.NativeActionBudgetExperiment",
+    "authenticatedEndpoint": "POST /api/mechanics/v1/experimental/combat/action-budget (delegated), or /api/private/mechanics/v1/experimental/combat/action-budget (private tunnel)",
+    "policies": [
+      {
+        "id": "independent",
+        "label": "Independent 5.x-style budgets",
+        "refresh": "Both Bonus Action and Reaction allowances refresh at the start of each individual combatant's turn.",
+        "cost": "A Bonus Action spends only the Bonus Action allowance. A Reaction spends only the Reaction allowance."
+      },
+      {
+        "id": "shared-end-turn",
+        "label": "Single shared allowance, end-of-turn refresh",
+        "refresh": "The combined Bonus Action/Reaction allowance refreshes at the end of each individual combatant's turn.",
+        "cost": "Either eligible Bonus Action or Reaction spends the combined allowance. Out-of-turn Reaction use can leave the next turn without an available Bonus Action."
+      }
+    ],
+    "use": "Explicitly opt into one policy for an entire playtest encounter; persist resource snapshots per combatant in the consumer. No policy is implicitly selected or activated for conversion.",
+    "constraints": [
+      "No changes to action kinds, named ability eligibility, legal triggers, costs other than action-resource accounting, or effects.",
+      "Applies equally to Standard and Complex Combatants and to either initiative mode.",
+      "Authorization of activities and reaction triggers remains the responsibility of the encounter consumer; a budget showing available is not permission to act.",
+      "This prototype cannot validate that the caller kept one policy for all combatants or that caller-submitted state is authentic; encounter tooling must enforce those boundaries.",
+      "No authoritative game-rule selection, state persistence, UI integration, source conversion, or release is implied."
+    ],
+    "review": "See docs/rewrite/combat-action-budget-playtest.md; neither profile is approved or balanced."
+  }
+}

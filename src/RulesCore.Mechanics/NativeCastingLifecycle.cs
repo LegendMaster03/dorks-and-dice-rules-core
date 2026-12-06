@@ -24,7 +24,9 @@ public sealed record NativeCastingContext(NativeCastingIdentity Identity, string
     string? ModificationId = null, NativeCastingAdjustment? Adjustment = null);
 public sealed record NativeCastingEvent(NativeCastingContext Context, NativeCastingEventState State,
     long InitiatedRevision, string ActionClaimId, string? PaymentClaimId,
-    bool SettlementPending = false);
+    bool SettlementPending = false, NativePinCastingCheckHandoff? PinCheck = null,
+    string? PinCheckReceiptId = null, string? PinScopeReceiptId = null,
+    NativePinCastingCheckHandoff? OriginalPinCheck = null);
 public sealed record NativeCastingMaterialDebit(string InventoryOccurrenceId, int ExpectedQuantity,
     int NextQuantity);
 public sealed record NativeCastingMaterialEvidence(NativeCastingMaterialMode Mode,
@@ -88,7 +90,8 @@ public sealed record NativeCastingTransition(string Status, string? Reason = nul
     NativeOrdinaryCastingResourcePlan? PaymentPreview = null,
     NativeOrdinaryCastingResourcePlan? CompletionPayment = null,
     IReadOnlyList<NativeCastingMaterialDebit>? CompletionMaterials = null,
-    NativeCompletedCast? CompletionHandoff = null, bool Committed = false);
+    NativeCompletedCast? CompletionHandoff = null, bool Committed = false,
+    NativePinCastingCheckHandoff? PinCheck = null);
 
 /// <summary>Pure transition planner. All event, action, payment, inventory and
 /// delivery changes must be committed atomically by the owning authority.</summary>
@@ -204,9 +207,84 @@ public static class NativeCastingLifecycle
         bool verbal = (facts.Verbal && adj?.WaiveVerbal != true) || id.Method == NativeCastingMethod.Vocal;
         bool gesture = facts.Somatic && adj?.WaiveSomatic != true && id.Method != NativeCastingMethod.Inscribed;
         if (evidence.ConditionIds is null) return Fail("unresolved", "condition-state-unavailable");
+        bool materialRequired = id.Method == NativeCastingMethod.Material || (facts.Material && adj?.WaiveMaterial != true);
+        NativePinCastingCheckHandoff? pinCheck = null;
+        string? pinCheckReceipt = null;
+        string? pinScopeReceipt = null;
+        NativePinCastingLifecycleEvidence? loadedPinEvidence = null;
+        INativePinCastingLifecycleAuthority? loadedPinAuthority = null;
+        bool pinned = evidence.ConditionIds.Contains("condition.pinned", StringComparer.Ordinal);
+        if (pinned || prior?.PinCheck is not null)
+        {
+            if (authority is not INativePinCastingLifecycleAuthority pinAuthority ||
+                pinAuthority.LoadPinCasting(request) is not { } pinEvidence ||
+                pinEvidence.Request is not { Speech: { } speech } pinRequest)
+                return Fail("unresolved", "pin-casting-evidence-required");
+            if (speech.EncounterId != id.EncounterId || speech.ActorId != id.CasterId ||
+                speech.ActivityId != id.EventId || pinRequest.SpellId != id.SpellId ||
+                pinRequest.RequiresVerbal != verbal || pinRequest.RequiresSomatic != gesture ||
+                pinRequest.RequiresMaterialOrFocus != materialRequired)
+                return Fail("invalid-input", "pin-casting-context-mismatch");
+            var pin = NativeGrapplePinCasting.Plan(catalog, pinEvidence.Current, pinRequest, pinAuthority);
+            if (pin.Status is not ("resolved" or "check-required"))
+                return Fail(pin.Status, pin.Reason ?? "pin-casting-unresolved");
+            pinCheck = pin.Check;
+            if (pinned != (pinCheck is not null))
+                return Fail("unresolved", "pin-condition-scope-mismatch");
+            // Retain the original activation scope. Revision-only changes
+            // may be received with an exact owner-verified continuity receipt;
+            // a newly applicable or removed activation is not silently waived.
+            if (prior?.PinCheck is { } original)
+            {
+                if (pinCheck is null || !SamePinActivations(original, pinCheck))
+                {
+                    if (request.Phase != NativeCastingPhase.Complete || pinEvidence.Scope is not null ||
+                        pinEvidence.ChangedScope is not { } change ||
+                        !SamePinRequirement(original, change.Original) ||
+                        (pinCheck is null ? change.Current is not null :
+                            change.Current is null || !SamePinRequirement(pinCheck, change.Current)) ||
+                        change.CurrentGrappleRevision != speech.ExpectedGrappleRevision ||
+                        change.CurrentConditionRevision != speech.ExpectedConditionRevision ||
+                        change.CurrentGrappleRevision < original.ExpectedGrappleRevision ||
+                        change.CurrentConditionRevision < original.ExpectedConditionRevision ||
+                        !SamePinRequirement(original, change.ApplicableCheck) &&
+                            (pinCheck is null || !SamePinRequirement(pinCheck, change.ApplicableCheck)) ||
+                        !Id(change.EvidenceId) || change.EvidenceId == id.EventId ||
+                        change.EvidenceId == evidence.ActionClaimId || change.EvidenceId == evidence.PaymentClaimId ||
+                        !pinAuthority.AuthorizesPinCastingChangedScope(catalog, request, prior, pinEvidence, change))
+                        return Fail("unresolved", "pin-casting-scope-changed");
+                    // The original obligation is not erased merely because
+                    // no Pin remains. Receive one verified applicable check.
+                    pinCheck = change.ApplicableCheck;
+                    pinScopeReceipt = change.EvidenceId;
+                }
+                else if (pinEvidence.ChangedScope is not null)
+                    return Fail("invalid-input", "pin-casting-unrelated-continuity");
+                else if (!SamePinRequirement(original, pinCheck))
+                {
+                    if (pinEvidence.Scope is not { } continuity ||
+                        !SamePinRequirement(original, continuity.Original) ||
+                        !SamePinRequirement(pinCheck, continuity.Current) ||
+                        !Id(continuity.EvidenceId) || continuity.EvidenceId == id.EventId ||
+                        continuity.EvidenceId == evidence.ActionClaimId ||
+                        continuity.EvidenceId == evidence.PaymentClaimId ||
+                        !pinAuthority.AuthorizesPinCastingContinuity(catalog, request, prior, pinEvidence, continuity))
+                        return Fail("unresolved", "pin-casting-scope-changed");
+                    pinScopeReceipt = continuity.EvidenceId;
+                }
+                else if (pinEvidence.Scope is not null)
+                    return Fail("invalid-input", "pin-casting-unrelated-continuity");
+            }
+            else if (pinEvidence.Scope is not null || pinEvidence.ChangedScope is not null)
+                return Fail("invalid-input", "pin-casting-unrelated-continuity");
+            loadedPinEvidence = pinEvidence;
+            loadedPinAuthority = pinAuthority;
+            if (request.Phase != NativeCastingPhase.Complete && pinEvidence.Check is not null)
+                return Fail("invalid-input", "pin-casting-check-not-yet-applicable");
+        }
         var restriction = NativeConditionEffects.CastingRestrictions(catalog, evidence.ConditionIds,
-            timing.Unit, verbal, gesture || id.Method == NativeCastingMethod.Inscribed ||
-                id.Method == NativeCastingMethod.Material || (facts.Material && adj?.WaiveMaterial != true));
+            timing.Unit, verbal, gesture || id.Method == NativeCastingMethod.Inscribed || materialRequired,
+            verifiedPinRestrictions: pinned && pinCheck is not null);
         if (restriction is not null) return restriction;
         if (verbal)
             if (Gate(q.VocalCapability, "vocal-capability") is { } error) return error;
@@ -311,17 +389,57 @@ public static class NativeCastingLifecycle
             if (spend.Status != "resolved") return Fail(spend.Status, spend.Reason ?? "ordinary-payment-failed");
         }
         if (request.Phase == NativeCastingPhase.Preflight)
-            return new("resolved", Context: context);
+            return pinCheck is null ? new("resolved", Context: context) :
+                new("check-required", "pin-casting-check-required", Context: context, PinCheck: pinCheck);
         if (request.Phase == NativeCastingPhase.Initiate)
             return new("resolved", Context: context, NextEvent: new(context,
                 NativeCastingEventState.Initiated, request.ExpectedRevision, evidence.ActionClaimId!,
-                evidence.PaymentClaimId), PaymentPreview: spend);
+                evidence.PaymentClaimId, PinCheck: pinCheck), PaymentPreview: spend, PinCheck: pinCheck);
         if (Gate(q.Completion, "casting-completion") is { } incomplete) return incomplete;
+        if (pinCheck is not null)
+        {
+            var receipt = loadedPinEvidence!.Check;
+            if (receipt is null)
+                return new("check-required", "pin-casting-check-required", Context: context, PinCheck: pinCheck);
+            if (!(SamePinRequirement(pinCheck, receipt.Requirement) ||
+                    pinScopeReceipt is not null && loadedPinEvidence.Scope is not null && prior!.PinCheck is { } original &&
+                    SamePinRequirement(original, receipt.Requirement)) ||
+                !Id(receipt.CheckEventId) || !Id(receipt.EvidenceId) ||
+                receipt.CheckEventId == pinScopeReceipt || receipt.EvidenceId == pinScopeReceipt ||
+                new[] { id.EventId, receipt.CheckEventId, receipt.EvidenceId }.Distinct(StringComparer.Ordinal).Count() != 3 ||
+                receipt.CheckEventId == evidence.ActionClaimId || receipt.CheckEventId == evidence.PaymentClaimId ||
+                receipt.EvidenceId == evidence.ActionClaimId || receipt.EvidenceId == evidence.PaymentClaimId ||
+                !loadedPinAuthority!.AuthorizesPinCastingCheck(catalog, request, prior!, loadedPinEvidence, pinCheck, receipt))
+                return Fail("unauthorized", "pin-casting-check-unverified");
+            if (!receipt.Succeeded)
+            {
+                // Use the existing interruption gate and pending settlement.
+                // No completion debit, delivery or refund is invented here.
+                if (Gate(q.Interruption, "interruption") is { } denied) return denied;
+                return new("resolved", "pin-casting-check-failed-requires-interruption",
+                    Context: prior!.Context, NextEvent: prior with {
+                        State = NativeCastingEventState.Interrupted, SettlementPending = true,
+                        PinCheck = pinCheck, PinCheckReceiptId = receipt.EvidenceId,
+                        PinScopeReceiptId = pinScopeReceipt, OriginalPinCheck = prior.OriginalPinCheck ?? prior.PinCheck }, PinCheck: pinCheck);
+            }
+            pinCheckReceipt = receipt.EvidenceId;
+        }
         return new("resolved", Context: context,
-            NextEvent: prior! with { State = NativeCastingEventState.Completed },
+            NextEvent: prior! with { State = NativeCastingEventState.Completed,
+                PinCheck = pinCheck, PinCheckReceiptId = pinCheckReceipt, PinScopeReceiptId = pinScopeReceipt,
+                OriginalPinCheck = prior.OriginalPinCheck ?? prior.PinCheck },
             CompletionPayment: spend, CompletionMaterials: debits,
-            CompletionHandoff: new(context, request.ExpectedRevision));
+            CompletionHandoff: new(context, request.ExpectedRevision), PinCheck: pinCheck);
     }
+
+    private static bool SamePinActivations(NativePinCastingCheckHandoff a, NativePinCastingCheckHandoff b) =>
+        a is not null && b is not null && a.EncounterId == b.EncounterId && a.CasterId == b.CasterId &&
+        a.CastEventId == b.CastEventId && a.SpellId == b.SpellId && a.Dc == b.Dc &&
+        a.PinHoldIds is not null && b.PinHoldIds is not null && a.PinHoldIds.SequenceEqual(b.PinHoldIds, StringComparer.Ordinal) &&
+        a.Activations is not null && b.Activations is not null && a.Activations.SequenceEqual(b.Activations);
+    private static bool SamePinRequirement(NativePinCastingCheckHandoff a, NativePinCastingCheckHandoff b) =>
+        SamePinActivations(a, b) && a.ExpectedGrappleRevision == b.ExpectedGrappleRevision &&
+        a.ExpectedConditionRevision == b.ExpectedConditionRevision;
 
     private static NativeCastingTransition? Gate(NativeCastingGate gate, string name) =>
         gate switch {

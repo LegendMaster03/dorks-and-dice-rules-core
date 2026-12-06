@@ -16,8 +16,16 @@ class HarvestingItemCatalogTests(unittest.TestCase):
         self.assertEqual(expected, actual)
         self.assertEqual(len(items), len({item["id"] for item in items}))
         for item in items:
-            self.assertNotIn("weight", item)
-            self.assertNotIn("equipmentTypeId", item)
+            if item["id"] != "baseitem.nunchaku":
+                self.assertNotIn("weight", item)
+                self.assertNotIn("equipmentTypeId", item)
+            else:
+                # Approved native standard mass and identity; the original
+                # source reference remains evidence, not a source weight.
+                self.assertEqual("equipment.weapon.nunchaku", item["equipmentTypeId"])
+                self.assertEqual(1, item["weight"])
+                self.assertEqual("lb", item["weightUnit"])
+                self.assertTrue(item["sourceReferences"])
             if item["inventoryCategory"] == "harvest-component":
                 self.assertEqual("item.harvest-component." + item["harvestComponentKey"], item["id"])
                 self.assertTrue(item["requiresOccurrenceProvenance"])
