@@ -569,6 +569,26 @@ public sealed class NativePhysicalManeuverResolutionTests
         NativeCombatTimedActivityScope Scope(string actor) => new(c.RulesetId, c.Fingerprint, actor + "-effects", 0, []);
         NativeCombatEventCommand RollCheckpoint(string receipt) => new(receipt + "-checkpoint", e.Revision,
             "encounter", NativeCombatEventOperation.Provisional, m.EventId, EvidenceId: receipt);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 3,
+            new("actor", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                "target", 0));
+        NativeContactReplacementCommitment? paidReplacement = null;
+        if (kind == NativePhysicalManeuverKind.Trip)
+        {
+            var declaration = new NativeContactReplacementRequest(NativeContactReplacementKind.Trip, mapping,
+                new(m.EventId, a.Revision, "encounter", "actor", a.TurnId, m.SourceId,
+                    NativeCombatActivityKind.ReplaceAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: m.AttackSequenceId),
+                RollCheckpoint("paid"), g.Revision, TripGrantId: m.TripAttackReplacementGrantId);
+            var paid = NativeContactReplacement.Plan(c, a, b, g, e, 3, declaration, authority);
+            Assert.Equal("ready-for-owner-commit", paid.Status);
+            paidReplacement = paid.Commitment!;
+            a = paid.Activity!;
+            e = paid.Events!;
+            m = m with { ExpectedActivityRevision = a.Revision };
+            Assert.Equal(1, a.AttackSequences[0].Remaining);
+        }
         NativeCombatTimedRollPlan? contact = null;
         NativeCombatTimedContestPlan? contest = null;
         NativeCombatTimedAbilityCheckPlan? skill = null;
@@ -582,7 +602,7 @@ public sealed class NativePhysicalManeuverResolutionTests
             contact = NativeCombatTimedRoll.Plan(c, a, e, 0,
                 new("actor-effects", 0, "touch", new("encounter", "touch", "actor",
                     NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"), RollCheckpoint("touch"),
-                    a.Revision, Attack: attack), authority);
+                    a.Revision, Attack: attack, PaidReplacement: paidReplacement), authority);
             Assert.Equal("ready-for-owner-commit", contact.Status);
             Assert.Equal(!missedContact, contact.Attack!.Attack!.Hit);
             e = contact.Events!;
@@ -610,7 +630,7 @@ public sealed class NativePhysicalManeuverResolutionTests
             Assert.Equal(!failed, contest.Contest!.Succeeded);
             e = contest.Events!;
         }
-        authority.History = new(contact, contest, skill);
+        authority.History = new(contact, contest, skill, PaidReplacement: paidReplacement);
         var cp = Complete(m) with { ExpectedRevision = e.Revision };
         var settlement = new NativePhysicalManeuverSettlementRequest(m, cp, s.Revision, g.Revision,
             ConditionEventId: !failed && kind == NativePhysicalManeuverKind.Trip ? "prone" : null,
@@ -619,11 +639,7 @@ public sealed class NativePhysicalManeuverResolutionTests
             Coupled: !failed && coupled ? new("actor-path", "path", []) : null,
             Passage: !failed && passage ? new("path", [],
                 OverrunScope: kind == NativePhysicalManeuverKind.Overrun ? new("passage-sequence", "entry") : null) : null);
-        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 3,
-            new("actor", "combatant-model.standard", "size.medium"),
-            new("target", "combatant-model.complex", "size.medium"),
-            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
-                "target", 0));
+
         var r = new NativePhysicalManeuverExecutionRequest(mapping, settlement, receipt);
         NativePhysicalManeuverExecutionPlan Plan(NativePhysicalManeuverExecutionRequest request,
             NativeCombatEventState? state = null) =>
@@ -811,7 +827,7 @@ public sealed class NativePhysicalManeuverResolutionTests
             x.OwnerId == "target" && x.ExpectedRevision == x.CandidateRevision);
         if (replace) Assert.Equal(1, result.Settlement.Maneuver.ActivityState!.AttackSequences[0].Remaining);
         else Assert.Equal(tumble, result.Settlement.Maneuver.ActivityState!.PrimaryActionAvailable);
-        if (tumble) Assert.DoesNotContain(m.EventId, result.Envelope.NewReceiptIds);
+        if (tumble || paidReplacement is not null) Assert.DoesNotContain(m.EventId, result.Envelope.NewReceiptIds);
         else Assert.Contains(m.EventId, result.Envelope.NewReceiptIds);
         Assert.Equal("invalid-timing", Plan(r with { HistoricalRollReceiptId = "wrong" }).Status);
         Assert.Equal("reevaluation-required", Plan(r,
