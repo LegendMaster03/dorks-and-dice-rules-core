@@ -59,11 +59,12 @@ public static class NativeMovementAttackSettlement
             attack.AttackerId != g.ReactorId || attack.DefenderId != g.TargetId ||
             attack.SourceId != g.SourceId || attack.AttackKind != "melee" || attack.OffensiveGrant is not null ||
             !Id(attack.EventId) || attack.EventId == g.ReactionEventId || attack.EventId == g.MovementEventId ||
+            attack.EventId == g.CheckpointId ||
             resolve.EncounterId != g.EncounterId || resolve.ActivityId != attack.EventId ||
             resolve.Operation != NativeCombatEventOperation.Resolve ||
             resolve.Outcome != NativeCombatEventOutcome.Completed ||
             resolve.CommandId == attack.EventId || resolve.CommandId == g.ReactionEventId ||
-            resolve.CommandId == g.MovementEventId)
+            resolve.CommandId == g.MovementEventId || resolve.CommandId == g.CheckpointId)
             return Fail("invalid-input", "Exact granted melee attack and distinct completion checkpoint required.");
         if (r.ExpectedReactorRevision != reactor.Revision || r.ExpectedMoverRevision != mover.Revision ||
             resolve.ExpectedRevision != events.Revision)
@@ -98,7 +99,7 @@ public static class NativeMovementAttackSettlement
                 return Fail("damage-required", "Supply the exact verified hit damage and consequences.");
             if (d.Origin != NativeDamageOriginKind.Attack || d.Attack != attack ||
                 d.EventId == g.MovementEventId || d.EventId == g.ReactionEventId ||
-                d.EventId == attack.EventId || d.EventId == resolve.CommandId)
+                d.EventId == attack.EventId || d.EventId == resolve.CommandId || d.EventId == g.CheckpointId)
                 return Fail("invalid-input", "Damage must refer to the exact granted attack and a separate event.");
          }
         else
