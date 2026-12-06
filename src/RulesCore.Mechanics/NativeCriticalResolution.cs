@@ -157,3 +157,55 @@ public static class NativeCriticalResolution
         return new("resolved", (int)total, diceSubtotal, staticModifier, supplementalDiceSubtotal);
     }
 }
+
+
+/// <summary>Exact once-only dice: critical-granted or expressly excluded
+/// originating supplemental dice. Their source/eligibility is verified by the
+/// attack/damage authority; no automatic eligibility or independent event merge.</summary>
+public sealed record NativeCriticalOnceDice(int Faces, IReadOnlyList<int> Rolls);
+public sealed record NativeTypedCriticalGroup(string DamageTypeId,
+    IReadOnlyList<NativeCriticalBaseDice> EligibleDice, int StaticModifier,
+    IReadOnlyList<NativeCriticalOnceDice> OnceDice);
+public sealed record NativeTypedCriticalDamage(int Tier, IReadOnlyList<NativeTypedCriticalGroup> Groups);
+public sealed record NativeTypedCriticalGroupResult(string DamageTypeId, int Subtotal);
+public sealed record NativeTypedCriticalResult(string Status,
+    IReadOnlyList<NativeTypedCriticalGroupResult>? Groups = null, string? Reason = null);
+
+public static class NativeTypedCriticalResolution
+{
+    /// <summary>Pure typed composition of one originating damage event.
+    /// Empty groups represent nondamaging contact, not weapon damage.
+    /// Separate authorized damage events are not included.</summary>
+    public static NativeTypedCriticalResult Resolve(NativeTypedCriticalDamage? request)
+    {
+        static NativeTypedCriticalResult Fail(string reason) => new("invalid-input", Reason: reason);
+        if (request is null || request.Tier is < 1 or > 2 || request.Groups is null ||
+            request.Groups.Count > 100)
+            return Fail("Exact single or double critical damage groups required.");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var results = new List<NativeTypedCriticalGroupResult>();
+        foreach (var group in request.Groups)
+        {
+            if (group is null || string.IsNullOrWhiteSpace(group.DamageTypeId) ||
+                group.DamageTypeId.Length > 160 || !seen.Add(group.DamageTypeId) ||
+                group.EligibleDice is null || group.OnceDice is null || group.OnceDice.Count > 100)
+                return Fail("Distinct typed groups and exact dice required.");
+            long once = 0;
+            foreach (var dice in group.OnceDice)
+            {
+                if (dice is null || dice.Faces is < 2 or > 100_000 || dice.Rolls is null ||
+                    dice.Rolls.Count is < 1 or > 100_000 ||
+                    dice.Rolls.Any(x => x < 1 || x > dice.Faces))
+                    return Fail("Exact once-only die rolls required.");
+                once += dice.Rolls.Sum(x => (long)x);
+                if (once > int.MaxValue) return Fail("Once-only damage exceeds supported range.");
+            }
+            var subtotal = NativeCriticalResolution.CalculateDamageSubtotal(request.Tier,
+                group.EligibleDice, group.StaticModifier, (int)once);
+            if (subtotal.Status != "resolved" || subtotal.Subtotal is not int amount)
+                return Fail(subtotal.Reason ?? "Critical dice unresolved.");
+            results.Add(new(group.DamageTypeId, amount));
+        }
+        return new("resolved", results.AsReadOnly());
+    }
+}
