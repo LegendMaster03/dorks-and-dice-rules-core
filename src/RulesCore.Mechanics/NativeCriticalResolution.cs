@@ -173,6 +173,26 @@ public sealed record NativeTypedCriticalResult(string Status,
 
 public static class NativeTypedCriticalResolution
 {
+    // The authority verifies actual historical dice, selected table policy and
+    // receipt identity. This evaluator additionally binds the resulting tier
+    // to the actual verified attack rather than a caller-selected multiplier.
+    internal static bool MatchesAttackCritical(NativeVerifiedCombatAttackRequest attack,
+        NativeVerifiedCombatAttackResult result, NativeCriticalChainRequest? chain,
+        NativeTypedCriticalDamage composition, object authority)
+    {
+        if (result.Status != "critical-resolution-required" || result.Attack is not { Hit: true } roll ||
+            chain is null || authority is not INativeCriticalAuthority criticalAuthority ||
+            chain.Scope != NativeCriticalRollScope.Attack || chain.EncounterId != attack.EncounterId ||
+            chain.RollEventId != attack.EventId || chain.ActorId != attack.AttackerId ||
+            chain.TargetId != attack.DefenderId || chain.InitialNaturalFace != roll.NaturalDie ||
+            chain.CriticalThreatMinimum != attack.CriticalThreatMinimum || !chain.InitialQualifies)
+            return false;
+        var resolved = NativeCriticalResolution.Resolve(chain, criticalAuthority);
+        return resolved.Status == "resolved" && resolved.Direction == NativeCriticalDirection.Success &&
+            resolved.Tier == composition.Tier && resolved.Outcome is
+                NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.BaseDiceDamage;
+    }
+
     internal static bool MatchesDamageGroups(NativeTypedCriticalResult critical,
         IReadOnlyList<NativeCombatDamageGroup> groups) =>
         critical.Status == "resolved" && critical.Groups is { } typed &&
