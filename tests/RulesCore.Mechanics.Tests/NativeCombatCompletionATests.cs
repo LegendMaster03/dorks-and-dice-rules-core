@@ -8,7 +8,8 @@ public sealed class NativeCombatCompletionATests
 {
     private sealed class Authority(bool grouped = true, bool profile = true, bool defeat = true,
         bool direct = true, bool health = true) : INativeCombatTargetExecutionAuthority,
-        INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority, INativeCriticalAuthority,
+        INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority, INativeCriticalAttackEvidenceAuthority,
+        INativeSpecializedZeroAuthority,
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority,
         INativeCoupDeGraceHealthExecutionAuthority
@@ -22,6 +23,11 @@ public sealed class NativeCombatCompletionATests
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => false;
         public bool Authorizes(NativeCriticalChainRequest r) => true;
+        public bool AuthorizesCriticalAttack(NativeCatalogSnapshot c, NativeVerifiedCriticalAttackRequest r) =>
+            r.CriticalEvidenceId == "critical-receipt";
+        public bool AuthorizesSpecializedZero(NativeCatalogSnapshot c, NativeCombatTargetContext t,
+            NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
+            long rev, NativeCombatSpecializedZeroRequest r) => direct;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => false;
         public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
             NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
@@ -644,6 +650,28 @@ public sealed class NativeCombatCompletionATests
             CriticalEvidenceId = "automatic-critical",
             AutomaticCriticalGrant = grant
         };
+        // The same paid constituent can be routed to an explicitly authored
+        // alternative-vitality receiver, without inventing ordinary HP.
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("attacker", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.SourceSpecific,
+                "special-owner", 7, "authored-vitality"));
+        var special = new NativeCombatSpecializedDamageRequest("special-damage", "source", "target",
+            new(c.RulesetId, c.Fingerprint, 10), new("special-settle", e.Revision, "encounter",
+                NativeCombatEventOperation.Resolve, strike.EventId, EvidenceId: "special-settled",
+                Outcome: NativeCombatEventOutcome.Completed),
+            DamageGroups: [new("slashing", [10])], AttackDisposition: NativeDamageAttackDisposition.ResolvedCriticalHit,
+            CriticalEvidenceId: "automatic-critical", TypedCritical: new(1, [new("slashing", [new(1,6,[[3]])],1,[])]),
+            AutomaticCriticalGrant: grant);
+        var handoff = NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 7, special, authority);
+        Assert.True(handoff.Status == "receiver-required", handoff.Status + ": " + handoff.Reason);
+        Assert.Equal(10, handoff.Specialized!.Mitigation.FinalDamage);
+        Assert.Null(handoff.Specialized.Attack);
+        Assert.Null(handoff.Specialized.AttackResult);
+        Assert.Equal(grant, handoff.Specialized.ExactEvidence!.AutomaticCriticalGrant);
+        Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 7,
+            special with { AutomaticCriticalGrant = grant with { ProcedureId = "other" } }, authority).Specialized);
         var settlement = f.Settlement(damage) with
         {
             AtZero = scenario is "at-zero" or "fatal-failures"
@@ -703,6 +731,73 @@ public sealed class NativeCombatCompletionATests
         if (scenario == "at-zero")
             Assert.Null(NativeCombatHealthExecution.Plan(c, state, request with
                 { Damage = settlement with { AtZero = settlement.AtZero! with { Critical = false } } }, new Authority()).Health);
+    }
+
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(1)]
+    public void CriticalContactReturnsActualConsequenceWithoutWeaponDamage(int die)
+    {
+        using var f = new Fixture();
+        var attack = f.Attack(die, NativeCombatAttackSourceKind.Unarmed) with
+        {
+            ContextualProfile = f.Unarmed() with { Kind = NativeContextualAttackKind.AnatomicalContact, DamageDice = [] }
+        };
+        var authority = new Authority { HistoricalAttack = attack };
+        var chain = Chain(attack);
+        var r = new NativeVerifiedCriticalAttackRequest(attack, chain, "critical-receipt");
+        var result = NativeVerifiedCriticalAttack.Resolve(f.Catalog, r, authority);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(die == 20, result.Attack!.Attack!.Hit);
+        Assert.Equal(NativeCriticalOutcome.OrdinaryCritical, result.Consequence!.Outcome);
+        Assert.Equal(die == 20 ? NativeCriticalDirection.Success : NativeCriticalDirection.Failure,
+            result.Consequence.Direction);
+        Assert.Null(NativeVerifiedCriticalAttack.Resolve(f.Catalog,
+            r with { CriticalEvidenceId = "unrelated" }, authority).Consequence);
+        Assert.Null(NativeVerifiedCriticalAttack.Resolve(f.Catalog,
+            r with { Chain = chain with { InitialNaturalFace = 19 } }, authority).Consequence);
+        var triple = NativeVerifiedCriticalAttack.Resolve(f.Catalog,
+            r with { Chain = Chain(attack, true, [die, die]) }, authority);
+        Assert.Equal(die == 20 ? "target" : "attacker", triple.Consequence!.ZeroHpOwnerId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SpecializedDirectZeroRetainsExactNonDamageEvidenceAndOwnerRevision(bool component)
+    {
+        using var f = new Fixture();
+        var c = f.Catalog;
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", NativeActionBudgetExperiment.Independent).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", NativeActionBudgetExperiment.Independent).State!;
+        var targetId = component ? "component" : "target";
+        var attack = f.Attack(20) with { DefenderId = targetId };
+        var authority = new Authority { HistoricalAttack = attack };
+        var e = new NativeCombatEventState("encounter", 2,
+            [new(new("attack", "attacker", "source", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "hit")]);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("attacker", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.complex", "size.medium"),
+            new(targetId, "target", component ? NativeCombatTargetKind.Component : NativeCombatTargetKind.Creature,
+                NativeCombatDamageReceiverKind.SourceSpecific, "special-owner", 7, "authored-procedure"));
+        var request = new NativeCombatSpecializedZeroRequest("zero", "source", targetId,
+            new("settle", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            new("attack", "critical-receipt", CriticalChain: Chain(attack, true, [20,20]), Attack: attack));
+        var result = NativeCombatTargetExecution.PrepareSpecializedDirectZero(c, mapping, 4, a, t, e, 7, request, authority);
+        Assert.Equal("receiver-required", result.Status);
+        Assert.Null(result.Ordinary);
+        Assert.Null(result.Specialized);
+        Assert.Equal(request, result.SpecializedZero!.ExactEvidence);
+        Assert.Equal(targetId, result.SpecializedZero.Critical!.Consequence!.ZeroHpOwnerId);
+        Assert.All(result.SpecializedZero.ReadDependencies, x => Assert.Equal(x.ExpectedRevision, x.CandidateRevision));
+        Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDirectZero(c, mapping, 4, a, t, e, 8, request, authority).SpecializedZero);
+        Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDirectZero(c, mapping, 4, a, t, e, 7,
+            request with { Evidence = request.Evidence with { CriticalChain = Chain(attack, true, [20,5]) } }, authority).SpecializedZero);
+        Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDirectZero(c, mapping, 4, a, t, e, 7,
+            request, new Authority(direct: false)).SpecializedZero);
     }
 
 }
