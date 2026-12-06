@@ -300,7 +300,7 @@
     "name": "Pole Vaulter",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
-    "description": "Eligible pole weapon extends ordinary jump distance by 5 ft; existing movement expenditure, clearance, and jump prerequisites remain.",
+    "description": "Eligible pole weapon extends automatic long-jump distance by 5 ft, not vertical height or exceptional check formula; existing movement expenditure, clearance, and jump prerequisites remain.",
     "status": "approved-design; execution-pending"
   },
   {

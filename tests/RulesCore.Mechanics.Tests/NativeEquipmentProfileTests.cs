@@ -6600,7 +6600,13 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(6m, NativeJumpResolution.Distance(NativeJumpKind.High, 16, 10, 6).AutomaticDistanceFeet);
         Assert.Equal(28m, NativeJumpResolution.Distance(NativeJumpKind.High, 16, 10, 7).ExceptionalCheckDc);
         Assert.Equal(32m, NativeJumpResolution.Distance(NativeJumpKind.High, 16, 0, 4).ExceptionalCheckDc);
-        Assert.Equal("adjudication-required", NativeJumpResolution.Distance(NativeJumpKind.High, 14, 0, 2).Status);
+        Assert.Equal(2.5m, NativeJumpResolution.Distance(NativeJumpKind.High, 14, 0, 2).AutomaticDistanceFeet);
+        Assert.Equal(14m, NativeJumpResolution.AchievableDistance(NativeJumpKind.Long, 10, 22, 12, 14));
+        Assert.Equal(12m, NativeJumpResolution.AchievableDistance(NativeJumpKind.Long, 10, 22, 12, -1));
+        Assert.Equal(22m, NativeJumpResolution.AchievableDistance(NativeJumpKind.Long, 10, 22, 12, 30));
+        Assert.Equal(7.5m, NativeJumpResolution.AchievableDistance(NativeJumpKind.Long, 0, 12, 6, 15));
+        Assert.Equal(3.5m, NativeJumpResolution.AchievableDistance(NativeJumpKind.High, 10, 6, 3, 14));
+        Assert.Equal(1.875m, NativeJumpResolution.AchievableDistance(NativeJumpKind.High, 0, 4, 1.5m, 15));
         Assert.Equal(0m, NativeJumpResolution.Distance(NativeJumpKind.High, 1, 10, 1).AutomaticDistanceFeet);
 
         var pole = new NativeJumpPoleSource(trained, item, source,
@@ -6615,6 +6621,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(30m, vaulted.Movement!.Activity!.MovementSpent);
         Assert.Contains(new NativeCombatExecutionRevision("equipment-holding", "pole", 3, 3), vaulted.Envelope!.Revisions);
         Assert.Equal("check-required", Plan(extended with { Pole = null }).Status);
+        Assert.Equal("ineligible", Plan(extended with { Kind = NativeJumpKind.High }).Status);
         Assert.Equal("unavailable", Plan(extended, g: holds with { Holds = [
             new("occupied", "mover", "other", "hand")] }).Status);
         Assert.Equal("unavailable", Plan(extended with { Movement = extended.Movement with {
@@ -6638,7 +6645,7 @@ public sealed class NativeEquipmentProfileTests
             var adapted = exceptional with { HistoricalCheckReceiptId = "check-roll", Movement = exceptional.Movement with {
                 Checkpoint = exceptional.Movement.Checkpoint with { ExpectedRevision = current.Revision } } };
             var received = Plan(adapted, current);
-            Assert.Equal(success ? "ready-for-owner-commit" : "adjudication-required", received.Status);
+            Assert.Equal(success ? "ready-for-owner-commit" : "evidence-required", received.Status);
             Assert.Equal(18m, received.ExceptionalCheckDc);
             if (success)
             {
@@ -6657,6 +6664,17 @@ public sealed class NativeEquipmentProfileTests
             {
                 Assert.Null(received.Envelope);
                 Assert.Null(received.Movement);
+                Assert.Equal(16m, received.AchievableDistanceFeet);
+                var shorter = adapted with { Geometry = geometry with { ActualJumpFeet = 16 },
+                    Movement = adapted.Movement with { Movement = adapted.Movement.Movement with { MovementCost = 16 } } };
+                var landed = Plan(shorter, current);
+                Assert.Equal("ready-for-owner-commit", landed.Status);
+                Assert.Equal(16m, landed.AchievableDistanceFeet);
+                Assert.Equal(26m, landed.Movement!.Activity!.MovementSpent);
+                var falling = Plan(shorter with { Geometry = shorter.Geometry with { StableLandingVerified = false } }, current);
+                Assert.Equal("adjudication-required", falling.Status);
+                Assert.Equal(16m, falling.AchievableDistanceFeet);
+                Assert.Null(falling.Envelope);
             }
             authority.JumpHistory = null;
             Assert.Equal("unauthorized", Plan(adapted, current).Status);

@@ -93,3 +93,7 @@ Strictly greater total releases the item; lower or tied retains it. Compare actu
 ### P03 — owner-approved Grapple interactions
 
 Escape a selected Pin before voluntary escape of its underlying hold; external break effects remain independent. Ordinary Pin stays a conditional Grapple activity; weapon-mediated Pin/Throw require explicit applicable grants. Wrap and Skewer grant neither automatically. Independently evaluate simultaneous holds, preserving every applicable hold during held movement; conflicting holds must be separately resolved first. Apply source-relative condition restrictions independently without stacking identical penalties. Shared pin gate and integrated compatible multi-hold movement receiving plus focused tests updated; source-relative effect aggregation, pin lifecycle/casting, anatomy changes and authored weapon-mediated extensions remain separate implementation dependencies. No new grants or condition penalties.
+
+### P04 — owner-approved jump resolution
+
+Retain fractional standing distances. Exceptional achievable distance is capped at intended distance and floored at automatic distance, using the existing check DC multiplier. Pole Vaulter adds five feet to automatic long-jump distance only. No automatic Reflex save for failed checks; actual falling, hazardous landing and other consequences remain separately received. Shared arithmetic and bounded stable shorter-jump receiving updated. Exact shorter path and actual movement cost require owner verification; fall/hazard receiving remains gated. No invented falling damage formula.

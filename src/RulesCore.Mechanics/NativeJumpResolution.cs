@@ -18,15 +18,22 @@ public static class NativeJumpResolution
         bool running = actualRunningStartFeet >= 10;
         decimal automatic = kind == NativeJumpKind.Long ? strengthScore :
             Math.Max(0, 3 + (int)Math.Floor((strengthScore - 10) / 2m));
-        if (!running)
-        {
-            // The exact standing high-jump rounding is not approved.
-            if (kind == NativeJumpKind.High && automatic % 2 != 0)
-                return new("adjudication-required", Reason: "Standing high-jump rounding is unresolved.");
-            automatic /= 2;
-        }
+        if (!running) automatic /= 2;
         decimal dc = attemptedFeet * (kind == NativeJumpKind.High ? 4 : 1) * (running ? 1 : 2);
         return new("resolved", automatic, attemptedFeet > automatic ? dc : null);
+    }
+
+    /// <summary>Achievable intended distance, before actual clearance, terrain,
+    /// movement capacity and landing/fall receiving. No extra movement grant.</summary>
+    public static decimal? AchievableDistance(NativeJumpKind kind, decimal actualRunningStartFeet,
+        decimal attemptedFeet, decimal automaticDistanceFeet, int? exceptionalCheckTotal)
+    {
+        if (!Enum.IsDefined(kind) || actualRunningStartFeet < 0 || attemptedFeet <= 0 ||
+            automaticDistanceFeet < 0) return null;
+        if (attemptedFeet <= automaticDistanceFeet) return attemptedFeet;
+        if (exceptionalCheckTotal is not int total) return null;
+        decimal factor = (kind == NativeJumpKind.High ? 4 : 1) * (actualRunningStartFeet >= 10 ? 1 : 2);
+        return Math.Min(attemptedFeet, Math.Max(automaticDistanceFeet, total / factor));
     }
 }
 
@@ -36,7 +43,7 @@ internal sealed record NativeJumpPoleSource(NativeEquipmentQualificationProjecti
 internal sealed record NativeJumpRunUp(string ReceiptId, decimal DistanceFeet);
 internal sealed record NativeJumpGeometry(string PositionOwnerId, long ExpectedPositionRevision,
     bool ClearanceVerified, bool StableLandingVerified, NativeJumpRunUp? RunUp = null,
-    bool AdditionalConsequencesRequired = false);
+    bool AdditionalConsequencesRequired = false, decimal? ActualJumpFeet = null);
 // The ordinary check request is retained as well as its result so the
 // skill identity and actual verified modifier are bound to the jump.
 internal sealed record NativeJumpCheckHistory(NativeCombatTimedAbilityCheckRequest Request,
@@ -46,7 +53,7 @@ internal sealed record NativeJumpExecutionRequest(NativeJumpKind Kind, int Stren
     long ExpectedGrappleRevision, string? HistoricalCheckReceiptId = null, NativeJumpPoleSource? Pole = null);
 internal sealed record NativeJumpExecutionPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeCombatTimedActivityPlan? Movement = null, decimal? AutomaticDistanceFeet = null,
-    decimal? ExceptionalCheckDc = null, string? Reason = null);
+    decimal? ExceptionalCheckDc = null, string? Reason = null, decimal? AchievableDistanceFeet = null);
 internal interface INativeJumpExecutionAuthority : INativeCombatTimedActivityAuthority, INativeGrappleEquipmentAuthority
 {
     // Verify actual committed contiguous run-up (already spent movement),
@@ -81,7 +88,7 @@ public sealed partial class NativeEquipmentQualifications
                 Departure: { } departure, Scope: { } scope } ||
             move.Kind != NativeCombatActivityKind.Move || move.Payment != NativeCombatPayment.None ||
             move.SourceId != rule || move.ActorId != mover.ActorId ||
-            move.MovementCost < r.AttemptedFeet || departure.Cause != NativeCombatMovementCause.OwnMovementOrAction ||
+            departure.Cause != NativeCombatMovementCause.OwnMovementOrAction ||
             !ValidId(operation) || !ValidId(cp.CommandId) || !ValidId(move.EventId) ||
             geometry.RunUp is { } run && (!ValidId(run.ReceiptId) || run.DistanceFeet is <= 0 or > 1000000 ||
                 run.DistanceFeet > mover.MovementSpent || run.ReceiptId == move.EventId))
@@ -119,10 +126,9 @@ public sealed partial class NativeEquipmentQualifications
             if (staged.Status != "staged" || staged.Effect != NativeEquipmentOperationalEffect.JumpDistanceExtension ||
                 staged.Amount != 5 || staged.Use is not null || staged.RequiredActivity is not null)
                 return Fail(staged.Status == "staged" ? "invalid-input" : staged.Status, "Exact authored passive extension required.");
-            // The approved trait extends ordinary distance, not the exceptional
-            // check formula. Vertical application is not separately specified.
+            // The extension applies to automatic long-jump distance only.
             if (r.Kind == NativeJumpKind.High)
-                return Fail("adjudication-required", "Pole Vaulter's vertical-height application is not explicitly authored.");
+                return Fail("ineligible", "Pole Vaulter applies only to long jumps.");
             automatic += 5;
         }
 
@@ -132,6 +138,7 @@ public sealed partial class NativeEquipmentQualifications
         foreach (var id in new[] { frame.ProvisionalEvidenceId, frame.ReevaluationEvidenceId,
             frame.Opening.ResourceAuthorizationId, frame.Opening.TriggerEvidenceId })
             if (id is not null) historical.Add(id);
+        int? checkTotal = null;
         if (dc is not null)
         {
             if (!ValidId(r.HistoricalCheckReceiptId) || frame.Phase != NativeCombatEventPhase.During ||
@@ -158,9 +165,7 @@ public sealed partial class NativeEquipmentQualifications
                 h.OperationId == h.CheckpointId || h.NewReceiptIds.Any(id => !ValidId(id) || id == move.EventId))
                 return Fail("invalid-input", "Exact historical exceptional Jump check and receipt required.");
             historical.UnionWith(h.NewReceiptIds);
-            if (total < dc.Value)
-                return new("adjudication-required", AutomaticDistanceFeet: automatic, ExceptionalCheckDc: dc,
-                    Reason: "Failed-jump consequences and Reflex integration remain unresolved; retain the actual check.");
+            checkTotal = total;
         }
         else
         {
@@ -172,9 +177,20 @@ public sealed partial class NativeEquipmentQualifications
             if (frame.Phase != NativeCombatEventPhase.Before)
                 return Fail("invalid-timing", "An automatic jump requires its unresolved pre-movement window.");
         }
+        if (NativeJumpResolution.AchievableDistance(r.Kind, geometry.RunUp?.DistanceFeet ?? 0,
+                r.AttemptedFeet, automatic, checkTotal) is not decimal achieved)
+            return Fail("invalid-input", "Actual jump distance requires the applicable check evidence.");
         if (!geometry.ClearanceVerified || !geometry.StableLandingVerified || geometry.AdditionalConsequencesRequired)
             return new("adjudication-required", AutomaticDistanceFeet: automatic, ExceptionalCheckDc: dc,
-                Reason: "Unresolved clearance, landing or additional consequences require their actual receiving procedure.");
+                Reason: "Unresolved clearance, landing or additional consequences require their actual receiving procedure.",
+                AchievableDistanceFeet: achieved);
+        if (geometry.ActualJumpFeet is { } actualFeet && actualFeet != achieved ||
+            achieved < r.AttemptedFeet && geometry.ActualJumpFeet is null)
+            return new("evidence-required", AutomaticDistanceFeet: automatic, ExceptionalCheckDc: dc,
+                Reason: "Verify the actual shorter jump path and its movement expenditure.",
+                AchievableDistanceFeet: achieved);
+        if (move.MovementCost < achieved)
+            return Fail("invalid-input", "Movement expenditure must cover the achieved jump distance.");
         if (r.Pole is { } usedPole) historical.Add(usedPole.Item.HoldingId);
         historical.UnionWith(grapples.Holds.Select(x => x.Id));
         if (historical.Contains(operation) || historical.Contains(cp.CommandId) || operation == cp.CommandId)
@@ -189,7 +205,8 @@ public sealed partial class NativeEquipmentQualifications
         if (r.Pole is { } held)
             revisions.Add(new("equipment-holding", held.Item.HoldingId, held.Item.Revision, held.Item.Revision));
         envelope = envelope with { Revisions = Array.AsReadOnly(revisions.ToArray()) };
-        var candidate = new NativeJumpExecutionPlan("ready-for-owner-commit", envelope, movement, automatic, dc);
+        var candidate = new NativeJumpExecutionPlan("ready-for-owner-commit", envelope, movement, automatic, dc,
+            AchievableDistanceFeet: achieved);
         return authority.CanReceiveAtomically(catalog, mover, events, grapples, positionRevision,
             effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Jump position, movement debit and timed effects require atomic receiving.");
