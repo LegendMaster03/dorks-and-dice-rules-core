@@ -5822,14 +5822,27 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(unrelatedDisadvantage, adjusted.DisadvantageGranted);
         Assert.Null(NativeEquipmentQualifications.ComposeReleasedRangedPenalties(paid.Receipt,
             attack with { DefenderId = "other" }));
-        var roll = NativeCombatTimedRoll.Plan(f.Catalog, paid.Activity, paid.Events!, 4,
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                health.OwnerId, health.Revision));
+        var rollRequest = new NativeReleasedPrecisionRollRequest(paid.Receipt, mapping, target.Revision,
             new("effects", 4, "roll", new("encounter", "roll", "actor", NativeEquipmentTimedUseKind.Attack,
                 [], AttackTargetId: "target", HoldingId: item.HoldingId),
                 new("roll-checkpoint", paid.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
-                    "shot", EvidenceId: "roll"), paid.Activity.Revision, Attack: adjusted), new TimedRollAuthority());
-        Assert.Equal("ready-for-owner-commit", roll.Status);
+                    "shot", EvidenceId: "roll"), paid.Activity.Revision, Attack: attack));
+        authority.ReceivePrecision = false;
+        Assert.Equal("owner-transaction-unavailable", engine.PlanReleasedRangedRoll(paid.Activity, target,
+            paid.Events!, 4, 4, rollRequest, authority).Status);
+        authority.ReceivePrecision = true;
+        var actual = engine.PlanReleasedRangedRoll(paid.Activity, target, paid.Events!, 4, 4, rollRequest, authority);
+        Assert.Equal("ready-for-owner-commit", actual.Status);
+        var roll = actual.Roll!;
         Assert.Equal(disadvantage ? NativeRollMode.Disadvantage : NativeRollMode.Normal, roll.Attack!.Attack!.RollMode);
-        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        Assert.Equal(20, roll.CommittedAttack!.CriticalThreatMinimum);
+        Assert.Equal(adjusted.PositionFacts, roll.CommittedAttack.PositionFacts);
         var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
         var hit = roll.CommittedAttack!;
         NativeCombatHealthSettlementRequest? damage = disadvantage ? null :
@@ -5838,7 +5851,14 @@ public sealed class NativeEquipmentProfileTests
                 Attack: hit, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), magic.ScopeId, magic.Revision, []);
         var outcome = new NativeProjectileHitRequest(paid.Receipt, paid.Activity.Revision, hit,
             new("finish", roll.Events!.Revision, "encounter", NativeCombatEventOperation.Resolve, "shot",
-                EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed), damage);
+                EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed), damage, HistoricalRangedRollReceiptId: "roll");
+        Assert.Equal("unauthorized", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic, outcome, authority).Status);
+        authority.ReleasedPrecisionHistory = actual;
+        Assert.Equal("invalid-timing", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic,
+            outcome with { HistoricalRangedRollReceiptId = "wrong" }, authority).Status);
+        if (trained || longRange)
+            Assert.Equal("invalid-timing", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic,
+                outcome with { HistoricalRangedRollReceiptId = null }, authority).Status);
         if (trained)
             Assert.Equal("invalid-input", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic,
                 outcome with { Attack = attack }, authority).Status);
