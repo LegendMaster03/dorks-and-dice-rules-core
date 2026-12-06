@@ -20,7 +20,12 @@ public enum NativeCombatPayment
     None, PrimaryAction, BonusAction, Reaction, AttackSlot, ObjectInteraction, GrantedAction, GrantedReaction
 }
 
-public sealed record NativeCombatAttackSequence(string Id, int Remaining, bool Attempted = false);
+/// <summary>Remaining records unspent opportunities, not fabricated attacks.
+/// Resolved prevents allocating an opportunity after parent resolution.
+/// InitialCapacity is absent only on older owner snapshots; their original
+/// paid declaration must be loaded by the owner at completion.</summary>
+public sealed record NativeCombatAttackSequence(string Id, int Remaining, bool Attempted = false,
+    int? InitialCapacity = null, bool Resolved = false);
 
 public enum NativeDefensePostureMode { Partial, Total }
 public sealed record NativeDefensePosture(string Id, string SourceId, NativeDefensePostureMode Mode,
@@ -163,7 +168,9 @@ public static class NativeCombatActivityResolution
         (s.OffensiveFullTurn is null || s.Budget.OnTurn && s.FullTurnAllowed is not null &&
             !s.PrimaryActionAvailable && s.AttackSequences is { Count: 0 }) && FlagsValid(s.Activities) && (s.FullTurnAllowed is null || FlagsValid(s.FullTurnAllowed.Value)) &&
         s.AttackSequences is not null && s.AttackSequences.Count <= MaxSequences &&
-        s.AttackSequences.All(x => x is not null && Id(x.Id) && x.Remaining is >= 0 and <= Bound) &&
+        s.AttackSequences.All(x => x is not null && Id(x.Id) && x.Remaining is >= 0 and <= Bound &&
+            (x.InitialCapacity is null || x.InitialCapacity is >= 1 and <= Bound &&
+                x.InitialCapacity >= x.Remaining && x.Attempted == (x.InitialCapacity > x.Remaining))) &&
         s.AttackSequences.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == s.AttackSequences.Count &&
         (s.Budget.OnTurn ? Id(s.TurnId) :
             s.TurnId is null && !s.PrimaryActionAvailable && !s.ObjectInteractionAvailable &&
@@ -283,7 +290,7 @@ public static class NativeCombatActivityResolution
             if (c.Kind == NativeCombatActivityKind.PartialDefense)
             {
                 var sequence = state.AttackSequences.SingleOrDefault(x => x.Id == c.DefenseAttackSequenceId);
-                if (sequence is null || sequence.Remaining == 0 || sequence.Attempted)
+                if (sequence is null || sequence.Resolved || sequence.Remaining == 0 || sequence.Attempted)
                     return Fail("invalid-timing", "Declare Partial Defense on an eligible Attack Action before its first attack.");
             }
             if (state.AttackAttemptedThisTurn)
@@ -412,7 +419,7 @@ public static class NativeCombatActivityResolution
             {
                 var sequence = state.AttackSequences.SingleOrDefault(x => x.Id == c.AttackSequenceId);
                 int cost = c.AttackOpportunityIds?.Count ?? 1;
-                if (sequence is null || sequence.Remaining < cost)
+                if (sequence is null || sequence.Resolved || sequence.Remaining < cost)
                     return Fail("unavailable", "The selected Attack Action lacks the required eligible attacks.");
                 next = next with { AttackSequences = state.AttackSequences.Select(x =>
                     x.Id == sequence.Id ? x with { Remaining = x.Remaining - cost, Attempted = true } : x).ToArray() };
@@ -431,7 +438,7 @@ public static class NativeCombatActivityResolution
                 if (capacity.Status != "resolved" || capacity.Capacity is not int total)
                     return Fail(capacity.Status, capacity.Reason ?? "Invalid attack capacity grants.");
                 next = next with { AttackSequences = state.AttackSequences.Append(
-                    new NativeCombatAttackSequence(c.EventId, total)).ToArray() };
+                    new NativeCombatAttackSequence(c.EventId, total, InitialCapacity: total)).ToArray() };
                 break;
             }
             case NativeCombatActivityKind.Move:
