@@ -59,5 +59,26 @@ public sealed class NativeGrapplePinSpeechTests
         var after = r with { ExpectedGrappleRevision = 3, ExpectedConditionRevision = 4, Elections = [b] };
         Assert.Empty(Resolve(after, s: expired).SilencingHoldIds!);
         Assert.Equal("evidence-required", Resolve(after with { Elections = [a, b] }, s: expired).Status);
+
+        var cast = new NativePinCastingRequest(r with { ActivityId = "cast" },
+            "spell.fire-bolt", 0, true, false, false, null);
+        NativePinCastingPlan Casting(NativePinCastingRequest q, Authority? auth = null) =>
+            NativeGrapplePinCasting.Plan(c, state, q, auth ?? new());
+        Assert.Equal("ineligible", Casting(cast).Status);
+        Assert.Equal("ineligible", Casting(cast with { RequiresVerbal = false, RequiresSomatic = true }).Status);
+        var permitted = cast with { RequiresVerbal = false };
+        var check = Casting(permitted);
+        Assert.Equal("check-required", check.Status);
+        Assert.Equal(20, check.Check!.Dc);
+        Assert.Equal(new[] { "pin-a", "pin-b" }, check.Check.PinHoldIds);
+        Assert.Equal("cast", check.Check.CastEventId);
+        Assert.Equal("evidence-required", Casting(permitted with { RequiresMaterialOrFocus = true }).Status);
+        Assert.Equal("ineligible", Casting(permitted with { RequiresMaterialOrFocus = true,
+            RequiredMaterialOrFocusAlreadyInHand = false }).Status);
+        Assert.Equal("invalid-input", Casting(permitted with { RequiresMaterialOrFocus = true,
+            RequiredMaterialOrFocusAlreadyInHand = true }).Status);
+        Assert.Equal("check-required", Casting(permitted with { RequiresMaterialOrFocus = true,
+            RequiredMaterialOrFocusAlreadyInHand = true, HeldComponentEvidenceId = "held-before-cast" }).Status);
+        Assert.Equal("unauthorized", Casting(permitted, new Authority(cast: false)).Status);
     }
 }
