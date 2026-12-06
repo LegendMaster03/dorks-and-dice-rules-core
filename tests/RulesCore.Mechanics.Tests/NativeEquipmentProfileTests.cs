@@ -2450,7 +2450,9 @@ public sealed class NativeEquipmentProfileTests
             NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan d) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeHealthState h,
-            NativeMagicLifecycleSnapshot m, NativeEquipmentTechniqueAttackRequest r) => allow;
+            NativeMagicLifecycleSnapshot m, NativeEquipmentTechniqueAttackRequest r) => allow &&
+                (r.Prefix?.Interrupted is not { Count: > 0 } || VerifiedInterruptedPrefix == r.Prefix);
+        public NativeEquipmentTechniquePrefix? VerifiedInterruptedPrefix { get; set; }
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeHealthState h,
             NativeMagicLifecycleSnapshot m, NativeEquipmentGrazeRequest r) => allow;
@@ -3040,13 +3042,15 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, false, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, true, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, true, true)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, true)]
-    public void WhirlingStrikeResolvesOrderedDistinctTargetsWithoutAnotherPayment(string policy, bool extend, bool critical)
+    [InlineData(NativeActionBudgetExperiment.Independent, false, false, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, false, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, false, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, false, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, true, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, true, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, false, false, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, false, true)]
+    public void WhirlingStrikeResolvesOrderedDistinctTargetsWithoutAnotherPayment(string policy, bool extend, bool critical, bool interruptFirst)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -3090,6 +3094,11 @@ public sealed class NativeEquipmentProfileTests
             return next.State!;
         }
         var history = new List<NativeEquipmentCompletedChild>();
+        var dispositionsHistory = new List<NativeCombatConstituentHistory>();
+        var interruptedHistory = new List<NativeEquipmentInterruptedChild>();
+        NativeEquipmentTechniquePrefix Prefix() => interruptFirst
+            ? new(history.ToArray(), dispositionsHistory.ToArray(), interruptedHistory.ToArray())
+            : new(history.ToArray());
         for (var i = 0; i < committed.Children!.Count; i++)
         {
             var child = committed.Children[i];
@@ -3105,6 +3114,38 @@ public sealed class NativeEquipmentProfileTests
                     3, 0, NativeCombatWeaponQualification.Proficient), i == 0 ? 2 : critical ? 20 : 15, null, NativeDefenseProfile.Normal,
                 new Dictionary<string, int>());
             var health = new NativeHealthState("owner-" + target, 5, 30, 20, null, false, false, []);
+            if (interruptFirst && i == 0)
+            {
+                // Receive an actual first roll, then interrupt delivery.
+                // Its paid history is not a completed miss. A later target
+                // remains eligible only under verified source-owner authority.
+                var rolled = NativeCombatTimedRoll.Plan(f.Catalog, actor, events, 4,
+                    new("effects", 4, "first-roll",
+                        new("encounter", "first-roll", "actor", NativeEquipmentTimedUseKind.Attack,
+                            [], AttackTargetId: target, HoldingId: item.HoldingId),
+                        new("first-roll-cp", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                            id, EvidenceId: "first-roll"), actor.Revision, Attack: attack), new TimedRollAuthority());
+                Assert.Equal("ready-for-owner-commit", rolled.Status);
+                events = rolled.Events!;
+                var terminal = Advance(new("stop-first", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                    id, EvidenceId: "first-cancelled", Outcome: NativeCombatEventOutcome.Cancelled));
+                var closure = NativeCombatEventResolution.Plan(terminal,
+                    new("close-interrupted-first", terminal.Revision, "encounter", NativeCombatEventOperation.Close,
+                        id, EvidenceId: "first-closed"), authority);
+                Assert.Equal("resolved", closure.Status);
+                dispositionsHistory.Add(new([id], NativeCombatConstituentDisposition.Cancelled,
+                    "first-cancelled", "first-roll", closure.ClosedEvent!, "first-closed"));
+                interruptedHistory.Add(new(child, terminal, closure.State!,
+                    "close-interrupted-first", "first-closed", ["first-roll-cp"]));
+                events = closure.State!;
+                Assert.True(events.Stack[^1].NeedsReevaluation);
+                events = Advance(new("resume-first", events.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
+                    "declaration", EvidenceId: "first-current", Reevaluation: NativeCombatReevaluation.Continue));
+                Assert.False(actor.PrimaryActionAvailable);
+                Assert.Empty(actor.AttackSequences);
+                Assert.Equal(20, health.CurrentHitPoints);
+                continue;
+            }
             NativeEquipmentTechniquePrecisionRollPlan? scoped = null;
             NativeEquipmentPrecisionEvidence? precision = null;
             IReadOnlyList<NativeEquipmentMasteryUse> uses = [committed.Technique.Use!];
@@ -3142,7 +3183,7 @@ public sealed class NativeEquipmentProfileTests
                         [], AttackTargetId: target, HoldingId: item.HoldingId),
                         new("tether-roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
                             id, EvidenceId: "tether-roll"), actor.Revision, Attack: attack),
-                    Prefix: new(history.ToArray()));
+                    Prefix: Prefix());
                 scoped = engine.PlanTechniquePrecisionRoll(actor, targetState, events, grapples, 4, 4, roll, authority);
                 Assert.Equal("ready-for-owner-commit", scoped.Status);
                 events = scoped.Roll!.Events!;
@@ -3173,10 +3214,24 @@ public sealed class NativeEquipmentProfileTests
                 actor.Revision, selected, attack,
                 new("resolve-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve, id,
                     EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed), damage, Precision: precision, PrecisionRoll: scoped,
-                Prefix: new(history.ToArray()));
+                Prefix: Prefix());
             if (i == 1)
                 Assert.Equal("invalid-child-order", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
                     request with { SettledChildEventIds = [] }, authority).Status);
+            if (interruptFirst)
+            {
+                NativeEquipmentTechniqueAttackPlan Try(NativeEquipmentTechniqueAttackRequest r) =>
+                    engine.PlanTechniqueAttack(actor, events, trained, item, health, magic, r, authority);
+                var prefix = request.Prefix!;
+                Assert.Equal("incomplete-procedure", Try(request with { Prefix = null }).Status);
+                Assert.Equal("incomplete-procedure", Try(request with { Prefix = prefix with { Interrupted = [] } }).Status);
+                Assert.Equal("invalid-input", Try(request with { Prefix = prefix with {
+                    Interrupted = [interruptedHistory[0] with { TerminalEvents = committed.Events! }] } }).Status);
+                Assert.Equal("duplicate-event", Try(request with { Resolution = request.Resolution with {
+                    EvidenceId = "first-roll-cp" } }).Status);
+                Assert.Equal("unauthorized", Try(request).Status);
+                authority.VerifiedInterruptedPrefix = prefix;
+            }
             if (scoped is not null)
                 Assert.Equal("invalid-input", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
                     request with { PrecisionRoll = null }, authority).Status);
@@ -3208,6 +3263,9 @@ public sealed class NativeEquipmentProfileTests
                     EvidenceId: "closed-" + id), authority);
             Assert.Equal("resolved", closed.Status);
             history.Add(new(child, closed.ClosedEvent!, "close-" + id, "closed-" + id, Attack: result));
+            if (interruptFirst)
+                dispositionsHistory.Add(new([id], NativeCombatConstituentDisposition.Completed,
+                    closed.ClosedEvent!.ResolutionEvidenceId!, id, closed.ClosedEvent, "closed-" + id));
             events = closed.State!;
             if (i == 0)
             {
@@ -3259,16 +3317,27 @@ public sealed class NativeEquipmentProfileTests
         var complete = new NativeEquipmentTechniqueCompletionRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
             actor.Revision, committed, history.ToArray(),
             new("complete-parent", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
-                "declaration", EvidenceId: "all-children-settled", Outcome: NativeCombatEventOutcome.Completed));
+                "declaration", EvidenceId: "all-children-settled", Outcome: NativeCombatEventOutcome.Completed),
+            interruptFirst ? dispositionsHistory.ToArray() : null,
+            interruptFirst ? interruptedHistory.ToArray() : null);
         NativeEquipmentTechniqueCompletionPlan Complete(NativeEquipmentTechniqueCompletionRequest r,
             TechniqueAttackAuthority? verifier = null, NativeCombatEventState? state = null) =>
             engine.PlanTechniqueCompletion(actor, state ?? events, r, verifier ?? authority);
-        Assert.Equal("incomplete-procedure", Complete(complete with { Children = [history[0]] }).Status);
-        Assert.Equal("invalid-child-order", Complete(complete with { Children = [history[1], history[0]] }).Status);
-        Assert.Equal("invalid-input", Complete(complete with { Children = [
-            history[0] with { Attack = null }, history[1]] }).Status);
-        Assert.Equal("duplicate-event", Complete(complete with { Checkpoint = complete.Checkpoint with {
-            CommandId = "close-first" } }).Status);
+        if (interruptFirst)
+        {
+            Assert.Equal("incomplete-procedure", Complete(complete with { InterruptedChildren = [] }).Status);
+            Assert.Equal("duplicate-event", Complete(complete with { Checkpoint = complete.Checkpoint with {
+                CommandId = "first-roll-cp" } }).Status);
+        }
+        else
+        {
+            Assert.Equal("incomplete-procedure", Complete(complete with { Children = [history[0]] }).Status);
+            Assert.Equal("invalid-child-order", Complete(complete with { Children = [history[1], history[0]] }).Status);
+            Assert.Equal("invalid-input", Complete(complete with { Children = [
+                history[0] with { Attack = null }, history[1]] }).Status);
+            Assert.Equal("duplicate-event", Complete(complete with { Checkpoint = complete.Checkpoint with {
+                CommandId = "close-first" } }).Status);
+        }
         Assert.Equal("stale-revision", Complete(complete with { ExpectedActivityRevision = actor.Revision - 1 }).Status);
         Assert.Equal("reevaluation-required", Complete(complete, state: events with {
             Stack = [events.Stack[0] with { NeedsReevaluation = true }] }).Status);
