@@ -20,7 +20,8 @@ public sealed record NativeMovementTripGrant(string EncounterId, string Movement
         EncounterId == actor.EncounterId && EncounterId == events.EncounterId &&
         ReactorId == actor.ActorId && TargetId == target && ReactorId != TargetId &&
         ReactionEventId == procedure && SourceId == source && SourceId == NativeSourceId &&
-        PaidActivityRevision >= 0 && PaidActivityRevision <= actor.Revision &&
+        PaidActivityRevision > 0 && PaidActivityRevision <= actor.Revision &&
+        actor.Budget is { ReactionAvailable: false } &&
         Passage is { Hostile: true, IntendsPassage: true, OverrunBypassReceiptId: null } &&
         Passage.EntryReactorId == actor.ActorId &&
         events.Stack is { Count: >= 2 } &&

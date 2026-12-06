@@ -31,7 +31,8 @@ public interface INativePhysicalManeuverAuthority : INativeCombatActivityAuthori
 {
     /// <summary>Verify exact source and entitlement, current actor/target,
     /// timing, reach/contact, suitable anatomy, actual size, selected rolls,
-    /// Trip melee Touch receipt (no additional payment), Tumble training and
+    /// Trip melee Touch receipt (no additional payment), actual explicit
+    /// attack-replacement grant if that path is selected, Tumble training and
     /// Reflex, approach and follow paths, legal destination, movement cost and
     /// remaining allowance, specific exceptions, and non-replay. Verify the
     /// required Bull Rush approach whether already paid or staged here.
