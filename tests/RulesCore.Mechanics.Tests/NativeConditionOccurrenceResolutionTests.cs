@@ -685,6 +685,9 @@ public sealed class NativeConditionOccurrenceResolutionTests
         public string? RollReceipt { get; set; }
         public bool GrantConsumed { get; set; }
         public bool AllowFinalReceive { get; set; } = true;
+        public bool AllowMovementReceive { get; set; } = true;
+        public NativeHealthState? ReceivedHealth { get; set; }
+        public NativeConditionOccurrenceSnapshot? ReceivedConditions { get; set; }
         public HashSet<string> Receipts { get; } = new(StringComparer.Ordinal);
         public void Receive(NativeCombatExecutionEnvelope envelope)
         {
@@ -700,12 +703,14 @@ public sealed class NativeConditionOccurrenceResolutionTests
         public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
             NativeCombatActivityCommand c, NativeCombatEventCommand cp) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m,
-            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, decimal speed) => true;
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, decimal speed) =>
+            ReceivedHealth is { CurrentHitPoints: > 0 } && ReceivedConditions is { } conditions &&
+            !conditions.Roots.Any(root => root.TargetId == m.ActorId && root.ConditionId == "condition.unconscious");
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
             NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r) => Issued is null;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m,
             NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, NativeCombatTimedActivityPlan p) =>
-            p.Envelope!.NewReceiptIds.All(id => !Receipts.Contains(id));
+            AllowMovementReceive && p.Envelope!.NewReceiptIds.All(id => !Receipts.Contains(id));
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
             NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r, NativeCombatTimedActivityPlan p) =>
             p.Envelope!.NewReceiptIds.All(id => !Receipts.Contains(id));
@@ -848,6 +853,8 @@ public sealed class NativeConditionOccurrenceResolutionTests
         if (zero) Assert.Contains(condition, hit.Health.Conditions!.Snapshot!.Roots);
         authority.Receive(hit.Health.Envelope);
         authority.GrantConsumed = true;
+        authority.ReceivedHealth = hit.Health.Health!;
+        authority.ReceivedConditions = hit.Health.Conditions?.Snapshot ?? conditions;
         e = hit.Health.Events!;
         Assert.Equal("unauthorized", Hit(request).Status);
         Advance(new("close-attack", e.Revision, "encounter", NativeCombatEventOperation.Close, "attack",
@@ -873,19 +880,37 @@ public sealed class NativeConditionOccurrenceResolutionTests
             Assert.Equal("invalid-timing", ContinueMove().Status);
         else
         {
+            authority.AllowMovementReceive = false;
+            var rejectedMove = ContinueMove();
+            Assert.Equal("owner-transaction-unavailable", rejectedMove.Status);
+            Assert.Null(rejectedMove.Envelope);
+            Assert.Null(rejectedMove.Activity);
+            Assert.Null(rejectedMove.Events);
+            Assert.Null(rejectedMove.Effects);
+            Assert.Equal(0m, mover.MovementSpent);
+            Assert.False(reactor.Budget.ReactionAvailable);
+            Assert.True(authority.GrantConsumed);
+            authority.AllowMovementReceive = true;
             var continued = ContinueMove();
             Assert.Equal("ready-for-owner-commit", continued.Status);
             Assert.Equal(5m, continued.Activity!.MovementSpent);
             authority.Receive(continued.Envelope!);
+            mover = continued.Activity!;
             e = continued.Events!;
+            Assert.Equal("stale-revision", ContinueMove().Status);
             Advance(new("resolve-move", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "move",
                 EvidenceId: "moved", Outcome: NativeCombatEventOutcome.Completed));
         }
+        Assert.Equal(zero ? NativeCombatEventOutcome.Cancelled : NativeCombatEventOutcome.Completed,
+            e.Stack[^1].Outcome);
         Advance(new("close-move", e.Revision, "encounter", NativeCombatEventOperation.Close, "move",
             EvidenceId: "close-evidence"));
         Assert.Empty(e.Stack);
         Assert.False(reactor.Budget.ReactionAvailable);
-        Assert.Equal(0m, mover.MovementSpent);
+        Assert.True(authority.GrantConsumed);
+        Assert.Equal(zero ? 0 : 12, authority.ReceivedHealth!.CurrentHitPoints);
+        Assert.Equal(zero, authority.ReceivedConditions!.Roots.Contains(condition));
+        Assert.Equal(zero ? 0m : 5m, mover.MovementSpent);
     }
     private sealed class OffensiveExecutionAuthority() : ExecutionAuthority(allowActivity: true),
         INativeOffensiveMissExecutionAuthority, INativeOffensiveCompletionAuthority, INativeCombatTimedRollAuthority
