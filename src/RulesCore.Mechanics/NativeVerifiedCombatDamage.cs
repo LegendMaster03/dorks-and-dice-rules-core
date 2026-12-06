@@ -5,9 +5,10 @@ namespace RulesCore.Mechanics;
 public enum NativeDamageOriginKind { Attack, Other, AutomaticCriticalAttack }
 public enum NativeDamageAttackDisposition { OrdinaryHit, OrdinaryMiss, ResolvedCriticalHit, ResolvedCriticalMiss }
 
-/// <summary>A single verified damage application. The owner determines the
-/// correct mitigation grouping and exact source-scoped non-bypassed DR.
-/// No universal grouping of damage types, dice or separate hits is implied.</summary>
+/// <summary>One verified damage event. The legacy fields describe a single
+/// effective group. Typed groups combine only contributions of this event;
+/// ApplicableDamageReduction then represents once-per-event general DR.
+/// All facts are source-filtered by the owner, not client entitlements.</summary>
 public sealed record NativeVerifiedDamageRequest(string EncounterId, string EventId,
     string SourceId, string TargetId, string HealthOwnerId, long ExpectedHealthRevision,
     string RulesetId, string Fingerprint, NativeDamageOriginKind Origin,
@@ -16,7 +17,9 @@ public sealed record NativeVerifiedDamageRequest(string EncounterId, string Even
     NativeVerifiedCombatAttackRequest? Attack = null,
     NativeDamageAttackDisposition? AttackDisposition = null,
     string? CriticalEvidenceId = null, NativeOffensiveAttackGrant? AutomaticCriticalGrant = null,
-    NativeDefensiveEffectGrant? DefensiveDamageGrant = null);
+    NativeDefensiveEffectGrant? DefensiveDamageGrant = null,
+    IReadOnlyList<NativeCombatDamageGroup>? DamageGroups = null, string? DefensiveGroupId = null,
+    NativeTypedCriticalDamage? TypedCritical = null);
 
 public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, INativeHealthAuthority
 {
@@ -33,10 +36,24 @@ public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, IN
     bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health, NativeVerifiedDamageRequest request);
 }
 
+/// <summary>New typed receiving requires explicit owner support. An existing
+/// single-group authority does not automatically authorize mixed damage.</summary>
+public interface INativeGroupedCombatDamageAuthority : INativeCombatDamageAuthority
+{
+    bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation,
+        NativeTypedCriticalResult? critical);
+}
+
+public sealed record NativeCombatDamageTriggers(bool SuccessfulHit, bool DamagingHit,
+    bool DamageTaken, int OrdinaryHitPointsLost, int TemporaryHitPointsLost,
+    bool ReachedZero, bool DamagedAtZero);
+
 public sealed record NativeVerifiedDamagePlan(string Status,
     NativeVerifiedCombatAttackResult? Attack = null,
     NativeCombatDamageResult? Mitigation = null, NativeHealthResult? Health = null,
-    string? Reason = null);
+    string? Reason = null, NativeGroupedCombatDamageResult? GroupedMitigation = null,
+    NativeCombatDamageTriggers? Triggers = null);
 
 /// <summary>Links the existing attack, mitigation and health evaluators.
 /// No critical arithmetic, fractional rounding, death, or automatic spillover
@@ -58,6 +75,11 @@ public static class NativeVerifiedCombatDamage
             !Id(r.SourceId) || !Id(r.TargetId) || !Id(r.HealthOwnerId) ||
             r.HealthOwnerId != health.OwnerId || !Enum.IsDefined(r.Origin) ||
             r.IncomingDamage < 0 || r.DamageModificationPercent is < -100 or > 100 ||
+            (r.DamageGroups is null
+                ? r.DefensiveGroupId is not null || r.TypedCritical is not null
+                : r.DamageModificationPercent != 0 ||
+                  (r.DefensiveDamageGrant is null) != (r.DefensiveGroupId is null) ||
+                  (r.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalHit) != (r.TypedCritical is not null)) ||
             (r.ApplicableDamageReduction?.Count ?? 0) > 100 ||
             (r.ApplicableDamageReduction?.Any(v => v < 0) ?? false) ||
             (r.Origin switch
@@ -87,7 +109,7 @@ public static class NativeVerifiedCombatDamage
             r.Attack is not { } attackSource || defense.EncounterId != r.EncounterId ||
             defense.AttackEventId != attackSource.EventId || defense.AttackerId != attackSource.AttackerId ||
             defense.ProtectedTargetId != r.TargetId || defense.DamageEventId != r.EventId ||
-            (r.ApplicableDamageReduction?.Count ?? 0) >= 100))
+            (r.DamageGroups is null && (r.ApplicableDamageReduction?.Count ?? 0) >= 100)))
             return new("invalid-input", Reason: "Defensive mitigation must match the exact grouped attack damage.");
         if (!authority.Authorizes(catalog, health, r))
             return new("unauthorized", Reason: "Exact current damage source and settlement not verified.");
@@ -118,11 +140,39 @@ public static class NativeVerifiedCombatDamage
                 return new(attack.Status, attack, Reason: attack.Reason);
         }
 
-        IReadOnlyList<int>? reductions = r.ApplicableDamageReduction;
-        if (r.DefensiveDamageGrant is { } reduction)
-            reductions = (reductions ?? []).Append(reduction.Amount).ToArray();
-        var mitigation = NativeCombatDamageResolver.Resolve(new(r.RulesetId, r.Fingerprint,
-            r.IncomingDamage, r.DamageModificationPercent, reductions));
+        NativeCombatDamageResult mitigation;
+        NativeGroupedCombatDamageResult? grouped = null;
+        if (r.DamageGroups is { } groups)
+        {
+            NativeTypedCriticalResult? critical = null;
+            if (r.TypedCritical is { } composition)
+            {
+                critical = NativeTypedCriticalResolution.Resolve(composition);
+                if (critical.Status != "resolved" || critical.Groups is not { } typed ||
+                    typed.Count != groups.Count || groups.Any(g => g is null || g.Contributions is null ||
+                        !typed.Any(t => t.DamageTypeId == g.DamageTypeId &&
+                            t.Subtotal == g.Contributions.Sum(x => (long)x))))
+                    return new("invalid-input", attack, Reason: "Typed critical dice must match the exact originating damage groups.");
+            }
+            grouped = NativeGroupedCombatDamage.Resolve(groups, r.ApplicableDamageReduction,
+                r.DefensiveGroupId, r.DefensiveDamageGrant?.Amount ?? 0);
+            if (grouped.Status != "resolved" || grouped.IncomingDamage != r.IncomingDamage ||
+                grouped.ModifiedDamage is not int modified || grouped.FinalDamage is not int final)
+                return new("invalid-input", attack, Reason: grouped.Reason ?? "Incoming damage must match grouped totals.");
+            if (authority is not INativeGroupedCombatDamageAuthority groupedAuthority ||
+                !groupedAuthority.AuthorizesGroupedDamage(catalog, health, r, grouped, critical))
+                return new("unauthorized", attack, Reason: "Exact typed damage, dice, mitigation and scoped grants not verified.");
+            mitigation = new("resolved", ModifiedDamage: modified,
+                AppliedDamageReduction: modified - final, FinalDamage: final);
+        }
+        else
+        {
+            IReadOnlyList<int>? reductions = r.ApplicableDamageReduction;
+            if (r.DefensiveDamageGrant is { } reduction)
+                reductions = (reductions ?? []).Append(reduction.Amount).ToArray();
+            mitigation = NativeCombatDamageResolver.Resolve(new(r.RulesetId, r.Fingerprint,
+                r.IncomingDamage, r.DamageModificationPercent, reductions));
+        }
         if (mitigation.Status != "resolved" || mitigation.FinalDamage is not int damage)
             return new(mitigation.Status, attack, mitigation, Reason: mitigation.Reason);
 
@@ -132,6 +182,10 @@ public static class NativeVerifiedCombatDamage
             NativeHealthOperation.ApplyDamage, damage), authority);
         if (applied.Status != "resolved")
             return new(applied.Status, attack, mitigation, Reason: applied.Reason);
-        return new("resolved", attack, mitigation, applied);
+        bool successfulHit = r.Origin == NativeDamageOriginKind.AutomaticCriticalAttack || attack?.Attack?.Hit == true;
+        var triggers = new NativeCombatDamageTriggers(successfulHit, successfulHit && damage > 0,
+            damage > 0, applied.HitPointsLost ?? 0, applied.TemporaryHitPointsLost ?? 0,
+            applied.ReachedZero, applied.DamagedAtZero);
+        return new("resolved", attack, mitigation, applied, GroupedMitigation: grouped, Triggers: triggers);
     }
 }
