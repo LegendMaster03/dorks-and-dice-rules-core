@@ -145,13 +145,20 @@ internal static class NativeGrappleExecution
         var history = authority.Load(catalog, actor, target, grapples, conditions, events, activities, mappingRevision, r);
         if (history is null)
             return Fail("unauthorized", "Actual attempt entitlement and historical roll evidence unavailable.");
+        var paidReplacement = history.PaidReplacement;
+        if (paidReplacement is not null && (!paidReplacement.MatchesGrapple(command) ||
+            !paidReplacement.Matches(catalog, actor, target, events, command.EventId, command.SourceId) ||
+            authority is not INativeContactReplacementAuthority replacementAuthority ||
+            !replacementAuthority.AuthorizesHistoricalContactReplacement(catalog, actor, target, events, paidReplacement)))
+            return Fail("invalid-input", "Exact verified historical Grapple replacement required.");
         var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
             command.EventId, command.SourceId, ab.SizeId, tb.SizeId, r.HistoricalRollReceiptId,
             command.Contact, command.Contest, null, command.Operation == NativeGrappleOperation.Initiate, history, authority);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical grapple evidence rejected.");
         var planned = NativeGrappleResolution.PlanWithPositionReceiving(grapples, actor, command, authority,
-            moveHeld && r.Position is not null && authority is INativeGrapplePositionExecutionAuthority);
+            moveHeld && r.Position is not null && authority is INativeGrapplePositionExecutionAuthority,
+            paidContactReplacement: paidReplacement is not null);
         if (planned.Status != "resolved" || planned.State is not { } next || planned.ActivityState is not { } nextActor ||
             planned.Conditions is not { } changes || planned.Succeeded is null)
             return Fail(planned.Status, planned.Reason ?? "Grapple procedure rejected.");
@@ -161,10 +168,12 @@ internal static class NativeGrappleExecution
             return Fail("invalid-input", "A non-moving or failed procedure cannot authorize position receiving.");
         if ((changes.Count != 0) != (r.ConditionEventId is not null))
             return Fail("invalid-input", "Receive exactly the procedure's condition changes.");
-        var receipts = new List<string> { command.EventId, cp.CommandId, cp.EvidenceId! };
+        var receipts = new List<string> { cp.CommandId, cp.EvidenceId! };
+        if (paidReplacement is null) receipts.Insert(0, command.EventId);
         if (r.ConditionEventId is { } conditionReceipt) receipts.Add(conditionReceipt);
         var references = new HashSet<string>(historical, StringComparer.Ordinal) { opening.EvidenceId, command.HoldId };
         references.UnionWith(grapples.Holds.Select(h => h.Id));
+        if (paidReplacement is not null) references.UnionWith(paidReplacement.Envelope.NewReceiptIds);
         foreach (var id in new[] { opening.TriggerEvidenceId, frame.ReevaluationEvidenceId,
             command.AttackSequenceId, command.GrantedActionId })
             if (id is not null) references.Add(id);
