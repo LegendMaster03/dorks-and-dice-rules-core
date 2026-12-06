@@ -25,7 +25,8 @@ public sealed record NativeCastingContext(NativeCastingIdentity Identity, string
 public sealed record NativeCastingEvent(NativeCastingContext Context, NativeCastingEventState State,
     long InitiatedRevision, string ActionClaimId, string? PaymentClaimId,
     bool SettlementPending = false, NativePinCastingCheckHandoff? PinCheck = null,
-    string? PinCheckReceiptId = null, string? PinScopeReceiptId = null);
+    string? PinCheckReceiptId = null, string? PinScopeReceiptId = null,
+    NativePinCastingCheckHandoff? OriginalPinCheck = null);
 public sealed record NativeCastingMaterialDebit(string InventoryOccurrenceId, int ExpectedQuantity,
     int NextQuantity);
 public sealed record NativeCastingMaterialEvidence(NativeCastingMaterialMode Mode,
@@ -236,8 +237,30 @@ public static class NativeCastingLifecycle
             if (prior?.PinCheck is { } original)
             {
                 if (pinCheck is null || !SamePinActivations(original, pinCheck))
-                    return Fail("unresolved", "pin-casting-scope-changed");
-                if (!SamePinRequirement(original, pinCheck))
+                {
+                    if (request.Phase != NativeCastingPhase.Complete || pinEvidence.Scope is not null ||
+                        pinEvidence.ChangedScope is not { } change ||
+                        !SamePinRequirement(original, change.Original) ||
+                        (pinCheck is null ? change.Current is not null :
+                            change.Current is null || !SamePinRequirement(pinCheck, change.Current)) ||
+                        change.CurrentGrappleRevision != speech.ExpectedGrappleRevision ||
+                        change.CurrentConditionRevision != speech.ExpectedConditionRevision ||
+                        change.CurrentGrappleRevision < original.ExpectedGrappleRevision ||
+                        change.CurrentConditionRevision < original.ExpectedConditionRevision ||
+                        !SamePinRequirement(original, change.ApplicableCheck) &&
+                            (pinCheck is null || !SamePinRequirement(pinCheck, change.ApplicableCheck)) ||
+                        !Id(change.EvidenceId) || change.EvidenceId == id.EventId ||
+                        change.EvidenceId == evidence.ActionClaimId || change.EvidenceId == evidence.PaymentClaimId ||
+                        !pinAuthority.AuthorizesPinCastingChangedScope(catalog, request, prior, pinEvidence, change))
+                        return Fail("unresolved", "pin-casting-scope-changed");
+                    // The original obligation is not erased merely because
+                    // no Pin remains. Receive one verified applicable check.
+                    pinCheck = change.ApplicableCheck;
+                    pinScopeReceipt = change.EvidenceId;
+                }
+                else if (pinEvidence.ChangedScope is not null)
+                    return Fail("invalid-input", "pin-casting-unrelated-continuity");
+                else if (!SamePinRequirement(original, pinCheck))
                 {
                     if (pinEvidence.Scope is not { } continuity ||
                         !SamePinRequirement(original, continuity.Original) ||
@@ -252,7 +275,7 @@ public static class NativeCastingLifecycle
                 else if (pinEvidence.Scope is not null)
                     return Fail("invalid-input", "pin-casting-unrelated-continuity");
             }
-            else if (pinEvidence.Scope is not null)
+            else if (pinEvidence.Scope is not null || pinEvidence.ChangedScope is not null)
                 return Fail("invalid-input", "pin-casting-unrelated-continuity");
             loadedPinEvidence = pinEvidence;
             loadedPinAuthority = pinAuthority;
@@ -379,7 +402,7 @@ public static class NativeCastingLifecycle
             if (receipt is null)
                 return new("check-required", "pin-casting-check-required", Context: context, PinCheck: pinCheck);
             if (!(SamePinRequirement(pinCheck, receipt.Requirement) ||
-                    pinScopeReceipt is not null && prior!.PinCheck is { } original &&
+                    pinScopeReceipt is not null && loadedPinEvidence.Scope is not null && prior!.PinCheck is { } original &&
                     SamePinRequirement(original, receipt.Requirement)) ||
                 !Id(receipt.CheckEventId) || !Id(receipt.EvidenceId) ||
                 receipt.CheckEventId == pinScopeReceipt || receipt.EvidenceId == pinScopeReceipt ||
@@ -397,13 +420,14 @@ public static class NativeCastingLifecycle
                     Context: prior!.Context, NextEvent: prior with {
                         State = NativeCastingEventState.Interrupted, SettlementPending = true,
                         PinCheck = pinCheck, PinCheckReceiptId = receipt.EvidenceId,
-                        PinScopeReceiptId = pinScopeReceipt }, PinCheck: pinCheck);
+                        PinScopeReceiptId = pinScopeReceipt, OriginalPinCheck = prior.OriginalPinCheck ?? prior.PinCheck }, PinCheck: pinCheck);
             }
             pinCheckReceipt = receipt.EvidenceId;
         }
         return new("resolved", Context: context,
             NextEvent: prior! with { State = NativeCastingEventState.Completed,
-                PinCheck = pinCheck, PinCheckReceiptId = pinCheckReceipt, PinScopeReceiptId = pinScopeReceipt },
+                PinCheck = pinCheck, PinCheckReceiptId = pinCheckReceipt, PinScopeReceiptId = pinScopeReceipt,
+                OriginalPinCheck = prior.OriginalPinCheck ?? prior.PinCheck },
             CompletionPayment: spend, CompletionMaterials: debits,
             CompletionHandoff: new(context, request.ExpectedRevision), PinCheck: pinCheck);
     }
