@@ -72,7 +72,7 @@ public sealed record NativeHitDiePool(NativeHitDieEntitlement Entitlement, int R
 public enum NativeHealthOperation
 {
     Heal, SpendHitDie, GrantTemporaryHitPoints, ExpireTemporaryHitPoints,
-    Stabilize, RecoverHitDice, ApplyDamage, DeathSave, RecordDamageAtZero, ReduceToZero
+    Stabilize, RecoverHitDice, ApplyDamage, DeathSave, RecordDamageAtZero, ReduceToZero, ResolveDmDefeat
 }
 public enum NativeTemporaryHitPointChoice { KeepExisting, AcceptNew }
 public sealed record NativeHitDieRecovery(string OccurrenceId, int Amount);
@@ -157,6 +157,7 @@ public static class NativeHealthResolution
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(authority);
         if (!Valid(state) || !Id(command.EventId) || !Enum.IsDefined(command.Operation) ||
+            command.Operation == NativeHealthOperation.ResolveDmDefeat ||
             command.Amount is < 0 or > Bound ||
             (command.DamageAtZeroExcess is not null && command.Operation != NativeHealthOperation.RecordDamageAtZero) ||
             (command.Operation is not (NativeHealthOperation.DeathSave or NativeHealthOperation.RecordDamageAtZero) &&
