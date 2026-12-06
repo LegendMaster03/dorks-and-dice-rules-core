@@ -56,7 +56,9 @@ internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string
     NativeEquipmentAmmunitionCandidate? Ammunition, decimal? NormalRangeFeet = null,
     NativeEquipmentTechniqueChild? Child = null, NativeProjectileSharedDelivery? SharedDelivery = null,
     NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null,
-    NativeEquipmentPrecisionGrant? Precision = null);
+    NativeEquipmentPrecisionGrant? Precision = null,
+    bool CloseQuartersCombatQualified = false, bool LongRange = false,
+    NativeCombatWeaponQualification Qualification = NativeCombatWeaponQualification.Unknown);
 internal sealed record NativeProjectileReleasePlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
@@ -70,7 +72,7 @@ internal sealed record NativeProjectileHitRequest(NativeProjectileReleaseReceipt
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest Attack,
     NativeCombatEventCommand Resolution, NativeCombatHealthSettlementRequest? Damage = null,
     NativeTechniqueAbilityDamage? AbilityDamage = null, NativeConcentratedShotDamage? ConcentratedDamage = null,
-    string? HistoricalPrecisionRollReceiptId = null);
+    string? HistoricalPrecisionRollReceiptId = null, string? HistoricalRangedRollReceiptId = null);
 internal sealed record NativeProjectileHitPlan(string Status,
     NativeCombatEventState? Events = null, NativeVerifiedCombatAttackResult? Attack = null,
     NativeCombatHealthSettlementPlan? Damage = null, Guid? ConsumedReleaseOperationId = null,
@@ -194,6 +196,8 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-input", "Distinct release, outcome and condition receipts required.");
         if (!authority.Authorizes(catalog, actor, events, conditions, r))
             return Fail("unauthorized", "Actual committed control release and consequences not verified.");
+        if (release.Qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != release.Qualification)
+            return Fail("qualification-required", "Use the actual released control weapon's verified training.");
         var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
         if (rolled.Status != "resolved" || rolled.Attack?.Hit is not bool hit)
             return Fail(rolled.Status, rolled.Reason ?? "Control attack unresolved; exceptional critical behavior is not inferred.");
@@ -297,12 +301,13 @@ public sealed partial class NativeEquipmentQualifications
             control = selected.Status == "control-effect-integration-pending";
         }
         if (profile.Delivery != "thrown" || profile.Ammunition is not null ||
-            profile.ProfileId is not { } profileId || profile.DistanceBand != "normal" ||
+            profile.ProfileId is not { } profileId ||
+            (profile.DistanceBand != "normal" && (control || profile.DistanceBand != "long")) ||
             (control ? profile.EffectTraitId != "trait.equipment.entangling" || profileId != "entangle" ||
                 profile.Defense != "touch" || profile.DamageType is not null || r.Entangling is null
                 : profile.EffectTraitId is not null || profile.DamageType is null ||
                 profile.Defense is not ("normal" or "touch") || r.Entangling is not null))
-            return Fail("adjudication-required", "Only approved normal-range damaging or Entangled Touch delivery is integrated.");
+            return Fail("adjudication-required", "Only approved in-range damaging or normal-range Entangled Touch delivery is integrated.");
         if (r.Entangling is { } eligibility && !EntanglingSizeEligible(source.SizeIndex, eligibility))
             return Fail("ineligible", "Control target requires suitable anatomy and applicable size eligibility.");
         var precision = ValidateReleasedPrecision(actor, events, projection, item, source, r.TargetId,
@@ -324,7 +329,8 @@ public sealed partial class NativeEquipmentQualifications
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType,
                 null, profile.NormalRangeFeet, Child: child, ThrownWeapon: weapon,
                 Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null,
-                Precision: precision.Grant));
+                Precision: precision.Grant, CloseQuartersCombatQualified: !control && HasCloseQuartersCombat(profile),
+                LongRange: profile.DistanceBand == "long", Qualification: AttackQualification(profile)));
     }
 
     internal NativeProjectileReleasePlan PlanProjectileRelease(NativeCombatActivityState actor,
@@ -422,8 +428,9 @@ public sealed partial class NativeEquipmentQualifications
             profile.EffectTraitId is not null || profile.ProfileId is not { } profileId ||
             profile.DamageType is not { } damageType || profile.Defense is not ("normal" or "touch"))
             return Fail("adjudication-required", "Use a specialized nonordinary delivery receiver.");
-        if (profile.DistanceBand != "normal")
-            return Fail("adjudication-required", "Long-range roll modifier receiving is not integrated here.");
+        if (profile.DistanceBand != "normal" && (profile.DistanceBand != "long" ||
+            child?.TraitId is "trait.equipment.hail-of-ammunition" or "trait.equipment.piercing-shot" or "trait.equipment.suppressive-shot"))
+            return Fail("adjudication-required", "Specialized delivery retains its normal-range restriction.");
         var precision = ValidateReleasedPrecision(actor, events, projection, item, r.Source, r.TargetId,
             pay.EventId, profile, r.Precision, constituent, authority);
         if (precision.Status != "resolved") return Fail(precision.Status, "Exact eligible Deadeye declaration required.");
@@ -452,7 +459,9 @@ public sealed partial class NativeEquipmentQualifications
         return new("resolved", committed.Activity, committed.Events,
             new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType, ammunition,
-                profile.NormalRangeFeet, child, Precision: precision.Grant));
+                profile.NormalRangeFeet, child, Precision: precision.Grant,
+                CloseQuartersCombatQualified: HasCloseQuartersCombat(profile), LongRange: profile.DistanceBand == "long",
+                Qualification: AttackQualification(profile)));
     }
 
 
@@ -521,7 +530,37 @@ public sealed partial class NativeEquipmentQualifications
         return new("resolved", committed.Activity, committed.Events,
             new(actor.EncounterId, actor.ActorId, child.ChildEventId, trait, child.Step.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, original.ProfileId, original.Defense, original.DamageType,
-                null, normal, child, new(first.ChildEventId, spent.OperationId, r.ContinuationOperationId)));
+                null, normal, child, new(first.ChildEventId, spent.OperationId, r.ContinuationOperationId),
+                CloseQuartersCombatQualified: original.CloseQuartersCombatQualified, Qualification: original.Qualification));
+    }
+
+    private static NativeCombatWeaponQualification AttackQualification(NativeStandardEquipmentAttackResult profile) =>
+        profile.Training?.Coverage.TrainingLevel is int level
+            ? level >= 1 ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient
+            : NativeCombatWeaponQualification.Unknown;
+
+    private static bool HasCloseQuartersCombat(NativeStandardEquipmentAttackResult profile) =>
+        profile.Training?.Traits.Traits.Any(t =>
+            t.TraitId == "trait.equipment.close-quarters-combat" && t.Status == "available") == true;
+
+    // The caller loads the actual paid release and independently verifies the
+    // live geometry and any other source exceptions before the shared roll.
+    // Do not use current equipment after release or alter a historical roll.
+    internal static NativeVerifiedCombatAttackRequest? ComposeReleasedRangedPenalties(
+        NativeProjectileReleaseReceipt release, NativeVerifiedCombatAttackRequest attack)
+    {
+        if (release.EncounterId != attack.EncounterId || release.ActorId != attack.AttackerId ||
+            release.AttackEventId != attack.EventId || release.TargetId != attack.DefenderId ||
+            release.SourceId != attack.SourceId || attack.AttackKind != "ranged" ||
+            attack.Training?.Kind != NativeCombatAttackSourceKind.Weapon || release.Entangling is not null)
+            return null;
+        var position = attack.PositionFacts ?? new NativeAttackPositionFacts();
+        var penalties = position.RangedPenalties ?? new NativeRangedAttackPenaltyFacts();
+        return attack with { PositionFacts = position with { RangedPenalties = penalties with {
+            LongRange = release.LongRange,
+            SuppressCloseRangePenalty = penalties.SuppressCloseRangePenalty ||
+                release.CloseQuartersCombatQualified && penalties.HostileMeleeThreat
+        } } };
     }
 
     internal NativeProjectileHitPlan VerifyProjectileHit(NativeCombatActivityState actor,
@@ -560,6 +599,15 @@ public sealed partial class NativeEquipmentQualifications
             checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != release.AttackEventId ||
             !ValidId(checkpoint.CommandId))
             return Fail("invalid-input", "Exact committed projectile release and matching attack required.");
+        if (release.Qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != release.Qualification)
+            return Fail("qualification-required", "Use the actual released weapon's verified training.");
+        // Receive the exact already-composed roll, never silently rewrite it
+        // during damage settlement. Other independently verified exceptions
+        // remain the shared attack authority's responsibility.
+        var ranged = attack.PositionFacts?.RangedPenalties;
+        if ((ranged?.LongRange ?? false) != release.LongRange ||
+            release.CloseQuartersCombatQualified && ranged is { HostileMeleeThreat: true, SuppressCloseRangePenalty: false })
+            return Fail("invalid-input", "Committed ranged roll must retain the release range and applicable mastery suppression.");
         bool concentrated = release.Child?.TraitId == "trait.equipment.concentrated-shot";
         if (concentrated)
         {
@@ -618,25 +666,33 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-timing", "Only the exact released unresolved projectile attack can settle.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted attack before outcome settlement.");
-        if (release.Precision is not null)
+        bool requiresRangedHistory = release.LongRange ||
+            release.CloseQuartersCombatQualified && ranged is { HostileMeleeThreat: true };
+        if (r.HistoricalPrecisionRollReceiptId is not null && (release.Precision is null || r.HistoricalRangedRollReceiptId is not null) ||
+            release.Precision is not null && r.HistoricalRangedRollReceiptId is not null)
+            return Fail("invalid-input", "Use exactly the applicable historical roll receipt.");
+        string? historicalRoll = release.Precision is not null
+            ? r.HistoricalPrecisionRollReceiptId : r.HistoricalRangedRollReceiptId;
+        if (release.Precision is not null || requiresRangedHistory || historicalRoll is not null)
         {
-            if (!ValidReleasedPrecision(release) || authority is not INativeReleasedPrecisionAuthority precisionAuthority)
-                return Fail("invalid-input", "Exact released precision grant and history authority required.");
-            if (!ValidId(r.HistoricalPrecisionRollReceiptId) || frame.ProvisionalEvidenceId != r.HistoricalPrecisionRollReceiptId)
-                return Fail("invalid-timing", "Exact historical released precision roll required.");
+            if (release.Precision is not null && !ValidReleasedPrecision(release) ||
+                authority is not INativeReleasedPrecisionAuthority precisionAuthority)
+                return Fail("invalid-input", "Exact released weapon and historical roll authority required.");
+            if (!ValidId(historicalRoll) || frame.ProvisionalEvidenceId != historicalRoll)
+                return Fail("invalid-timing", "Exact historical released ranged roll required.");
             var history = precisionAuthority.LoadReleasedPrecisionRoll(catalog, actor, events, r);
             if (history is null) return Fail("unauthorized", "Actual committed released precision roll unavailable.");
             if (history is not { Status: "ready-for-owner-commit", Envelope: { } h,
                     Release: { } previous, Roll: { Status: "ready-for-owner-commit",
                         Events: { } old, CommittedAttack: { } adjusted } } ||
-                previous != release || adjusted != attack || attack.CriticalThreatMinimum > 19 ||
+                previous != release || adjusted != attack || release.Precision is not null && attack.CriticalThreatMinimum > 19 ||
                 old.EncounterId != events.EncounterId || old.Revision > events.Revision ||
                 old.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } oldFrame ||
-                oldFrame.Opening != frame.Opening || oldFrame.ProvisionalEvidenceId != r.HistoricalPrecisionRollReceiptId ||
+                oldFrame.Opening != frame.Opening || oldFrame.ProvisionalEvidenceId != historicalRoll ||
                 h.RulesetId != catalog.RulesetId || h.Fingerprint != catalog.Fingerprint ||
                 h.EncounterId != events.EncounterId || h.ActorId != actor.ActorId || h.TargetId != release.TargetId ||
                 h.SourceId != release.SourceId || h.ActivityId != release.AttackEventId ||
-                h.OperationId != r.HistoricalPrecisionRollReceiptId || h.NewReceiptIds is not { Count: 2 } ||
+                h.OperationId != historicalRoll || h.NewReceiptIds is not { Count: 2 } ||
                 !h.NewReceiptIds.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { h.OperationId, h.CheckpointId }) ||
                 h.OperationId == h.CheckpointId ||
                 h.NewReceiptIds.Any(id => !ValidId(id) || id == release.ReleaseCommandId || id == release.ReleaseEvidenceId ||
@@ -644,8 +700,6 @@ public sealed partial class NativeEquipmentQualifications
                     id == checkpoint.CommandId || id == checkpoint.EvidenceId || id == r.Damage?.Damage.EventId))
                 return Fail("invalid-input", "Exact historical adjusted roll and distinct receipts required.");
         }
-        else if (r.HistoricalPrecisionRollReceiptId is not null)
-            return Fail("invalid-input", "Unrelated precision roll receipt.");
         // A later authorized provisional checkpoint may replace the release
         // evidence (e.g. before damage). The owner retains the actual release
         // receipt independently of the event's latest provisional evidence.

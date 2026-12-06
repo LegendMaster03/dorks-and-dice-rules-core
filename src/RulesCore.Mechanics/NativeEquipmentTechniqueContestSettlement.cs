@@ -10,7 +10,7 @@ internal sealed record NativeEquipmentTechniqueContestRequest(
     NativeGrappleContact Contact, NativePhysicalContestRequest? Contest,
     long ExpectedGrappleRevision, long ExpectedConditionRevision,
     bool VerifiedSizeException = false, string? ConditionEventId = null,
-    NativeForcedDisplacementRequest? Displacement = null, NativeGrappleWeaponBinding? WeaponHold = null);
+    NativeForcedDisplacementRequest? Displacement = null, NativeGrappleWeaponBinding? WeaponHold = null, NativeEquipmentPrecisionEvidence? Precision = null);
 
 internal interface INativeEquipmentTechniqueContestAuthority : INativeForcedDisplacementAuthority
 {
@@ -52,7 +52,8 @@ public sealed partial class NativeEquipmentQualifications
         static NativeEquipmentTechniqueContestPlan Fail(string status, string reason) => new(status, Reason: reason);
         var r = request;
         var validation = ValidateTechniqueChild(actor, events, projection, item, r.Commitment,
-            r.Child, r.SettledChildEventIds, r.CommittedUses, r.ExpectedActivityRevision, r.Source, r.Resolution);
+            r.Child, r.SettledChildEventIds, r.CommittedUses, r.ExpectedActivityRevision, r.Source, r.Resolution,
+            precision: r.Precision, precisionAuthority: authority as INativeEquipmentPrecisionAuthority);
         if (validation.Status != "resolved" || validation.Profile is not { } profile)
             return Fail(validation.Status, validation.Reason ?? "Constituent validation rejected.");
         var child = r.Child;

@@ -63,6 +63,7 @@ public sealed partial class NativeEquipmentQualifications
             (r.Melee is not null && r.Melee.Receipt is null) ||
             (r.Melee?.Receipt?.Precision is not null && r.Melee.HistoricalPrecisionRollReceiptId != r.RollReceiptId) ||
             (r.Projectile?.Release?.Precision is not null && r.Projectile.HistoricalPrecisionRollReceiptId != r.RollReceiptId) ||
+            (r.Projectile?.HistoricalRangedRollReceiptId is { } rangedReceipt && rangedReceipt != r.RollReceiptId) ||
             (r.Projectile is not null && r.Projectile.Release is null))
             return Fail("invalid-input", "Exact committed hit and damage evidence required.");
         if (mappingRevision != r.ExpectedMappingRevision || mappingRevision != context.ExpectedMappingRevision)
