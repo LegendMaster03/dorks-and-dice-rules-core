@@ -164,6 +164,13 @@ public static class NativeCombatHealthExecution
             return Fail("invalid-timing", "Exact current source activity and health operation required.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate the current activity before settlement.");
+        if (recovery?.Health.Operation == NativeHealthOperation.DeathSave && frame.Opening.ActorId != target)
+            return Fail("invalid-input", "The death save must belong to its exact dying actor.");
+        if (recovery is not null && health.CurrentHitPoints == 0 && !health.Dead &&
+            (!Id(recovery.ZeroConditionOccurrenceId) ||
+                !conditions.Roots.Contains(new NativeConditionOccurrence(target, "condition.unconscious",
+                    recovery.ZeroConditionOccurrenceId!))))
+            return Fail("invalid-input", "Exact live ordinary zero-HP condition root required.");
 
         INativeCoupDeGraceHealthExecutionAuthority? coupAuthority = null;
         if (r.CoupDeGrace is { } coupRequest)
