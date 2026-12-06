@@ -23,7 +23,9 @@ public interface INativeCombatBoundaryExecutionAuthority : INativeCombatTurnBoun
     // current effect coverage and due recurrence/expiry facts, all owner
     // snapshots, exact held cast/payload and non-replay. Verify complete
     // live Grapple/Pin coverage (including absence if scope omitted), exact
-    // game-world clock and ordinary Pin duration eligibility. No second scheduler.
+    // game-world clock and ordinary Pin duration eligibility. At End verify
+    // actual terminal parent histories, including older activity snapshots
+    // without stored original capacity. No second scheduler.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatBoundaryExecutionState current,
         long scheduleRevision, long effectRevision, NativeCombatBoundaryExecutionRequest request);
 
@@ -66,6 +68,10 @@ public static class NativeCombatBoundaryExecution
             return Fail("stale-revision", "Scheduler, events, effects or magic changed.");
         if (events.Stack.Count != 0)
             return Fail("invalid-timing", "Close or settle the active event before a logical turn boundary.");
+        if (boundary.Phase == NativeEffectBoundaryPhase.End && actor.Budget.OnTurn &&
+            actor.AttackSequences is { } sequences &&
+            sequences.Any(s => s is { InitialCapacity: not null, Resolved: false }))
+            return Fail("incomplete-procedure", "Receive actual ordinary Attack Action dispositions before the turn resets its opportunities.");
         if (!authority.Authorizes(catalog, current, scheduleRevision, effectRevision, r))
             return Fail("unauthorized", "Exact scheduler boundary and complete owner coverage not verified.");
 
