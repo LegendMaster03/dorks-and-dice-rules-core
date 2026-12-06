@@ -195,8 +195,34 @@ public sealed class NativePhysicalManeuverResolutionTests
         INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
         INativeCombatTimedAbilityCheckAuthority, INativeCombatTimedRollAuthority,
         INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority, INativeOverrunCancellationAuthority,
-        INativeCriticalAttackEvidenceAuthority
+        INativeCriticalAttackEvidenceAuthority, INativePaidTripCriticalZeroAuthority, INativeDirectZeroAuthority,
+        INativeSpecializedZeroAuthority
     {
+        public bool AuthorizesPaidTripCriticalZero(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatEventState e, NativePaidTripCriticalZeroRequest r) => VerifyCriticalContact;
+        public bool AuthorizesDirectZero(NativeCatalogSnapshot c, NativeHealthState h,
+            NativeCombatRecoveryRequest r, NativeHealthResult p) => VerifyCriticalContact;
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r,
+            NativeHealthResult p) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot m, NativeMagicConcentrationDamageEvidence r) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot m, NativeMagicLifecycleEvent r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => allowCondition;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
+            NativeConditionRelationshipRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => Receive;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatTargetContext t,
+            NativeCombatHealthExecutionState s, NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => Receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext t, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, long rev, NativeCombatSpecializedDamageRequest r) => true;
+        public bool AuthorizesSpecializedZero(NativeCatalogSnapshot c, NativeCombatTargetContext t, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, long rev, NativeCombatSpecializedZeroRequest r) => VerifyCriticalContact;
         internal bool VerifyCriticalContact { get; set; } = true;
         public bool Authorizes(NativeCriticalChainRequest r) => VerifyCriticalContact;
         public bool AuthorizesCriticalAttack(NativeCatalogSnapshot c, NativeVerifiedCriticalAttackRequest r) => VerifyCriticalContact;
@@ -936,4 +962,111 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.False(a.Budget.ReactionAvailable);
         Assert.Equal(0m, b.MovementSpent);
     }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, 20)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 1)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 20)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 1)]
+    public void PaidTripTripleCriticalReceivesActualMappedZeroBeforeFurtherManeuverDisposition(string policy, int die)
+    {
+        var c = Catalog();
+        var authority = new SettlementAuthority();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var b = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        b = NativeCombatActivityResolution.Plan(b, new("target-start", b.Revision, "encounter", "target",
+            "target-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        const string source = NativeMovementTripGrant.NativeSourceId;
+        var e = new NativeCombatEventState("encounter", 1,
+            [new(new("movement", "target", "move", NativeCombatEventKind.Activity, "path"), NativeCombatEventPhase.Before)]);
+        var response = new NativeCombatMovementResponseRequest("encounter", "movement", "exit", "exit-facts",
+            NativeCombatMovementResponseKind.OrdinaryTrip, NativeCombatMovementCause.OwnMovementOrAction,
+            true, false, true, true, false, TripPassage: new("path-sequence", "entry", "actor", true, true));
+        var opening = new NativeCombatEventOpening("trip-reaction", "actor", source, NativeCombatEventKind.Reaction,
+            "exit", NativeCombatTriggerKind.Event, "movement", NativeCombatEventPhase.Before, "exit-facts", "resource");
+        var begin = NativeMovementInterruptionResolution.Begin(b, a, e,
+            new(response, b.Revision, new("trip-reaction", a.Revision, "encounter", "actor",
+                a.TurnId, source, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction),
+                new("open-trip", e.Revision, "encounter", NativeCombatEventOperation.Open, "trip-reaction", opening)), authority);
+        Assert.Equal("resolved", begin.Status);
+        a = begin.Reactor!;
+        e = begin.Events!;
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "trip-reaction", "actor", "target", source,
+            c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 6, 0,
+                NativeCombatWeaponQualification.Proficient), die, null, NativeDefenseProfile.Touch, new Dictionary<string, int>());
+        var contact = NativeCombatTimedRoll.Plan(c, a, e, 0,
+            new("actor-effects", 0, "touch",
+                new("encounter", "touch", "actor", NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"),
+                new("touch-checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "trip-reaction", EvidenceId: "touch"),
+                a.Revision, Attack: attack, PaidTrip: begin.Trip), authority);
+        Assert.Equal("ready-for-owner-commit", contact.Status);
+        Assert.Equal("critical-resolution-required", contact.Attack!.Status);
+        e = contact.Events!;
+        attack = contact.CommittedAttack!;
+        var chain = new NativeCriticalChainRequest("encounter", "trip-reaction", "actor",
+            NativeCriticalRollScope.Attack, true, true, die, true, attack.CriticalThreatMinimum, [die, die], "target");
+        var critical = new NativeVerifiedCriticalAttackRequest(attack, chain, "critical-contact");
+        string recipient = die == 20 ? "target" : "actor";
+        var h = new NativeHealthState("hp-owner", 5, 30, 12, new("temporary", 7), false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
+        var state = new NativeCombatHealthExecutionState(h, magic, conditions, g, e, [a, b]);
+        var actorBinding = new NativeCombatantBinding("actor", "combatant-model.standard", "size.medium");
+        var targetBinding = die == 20 ? new NativeCombatantBinding("target", "combatant-model.complex", "size.medium") : actorBinding;
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 3,
+            actorBinding, targetBinding, new(recipient, recipient, NativeCombatTargetKind.Creature,
+                NativeCombatDamageReceiverKind.OrdinaryHealth, h.OwnerId, h.Revision));
+        var evidence = new NativeDirectZeroEvidence("trip-reaction", critical.CriticalEvidenceId, CriticalChain: chain, Attack: attack);
+        var recovery = new NativeCombatRecoveryRequest("encounter", recipient, h.OwnerId, source, c.RulesetId, c.Fingerprint,
+            new("direct-zero", h.Revision, NativeHealthOperation.ReduceToZero), "zero-root", DirectZero: evidence);
+        var cp = new NativeCombatEventCommand("zero-checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+            "trip-reaction", EvidenceId: "zero-received");
+        var consequences = new NativeConditionRelationshipRequest(new(
+            new("zero-condition", "encounter", conditions.Revision,
+                [new(new(recipient, "condition.unconscious", "zero-root"), true)]),
+            magic.ScopeId, magic.Revision, []), g.Revision, []);
+        var ordinary = new NativeCombatHealthExecutionRequest(cp, magic.ScopeId, magic.Revision, conditions.Revision, g.Revision,
+            Recovery: recovery, Consequences: consequences);
+        var request = new NativePaidTripCriticalZeroRequest(begin.Trip!, contact, critical, mapping, 3, Ordinary: ordinary);
+        NativeCombatTargetExecutionPlan Plan(NativePaidTripCriticalZeroRequest r) =>
+            NativePaidTripCriticalZero.Plan(c, a, b, e, 3, r, authority, state);
+        Assert.Equal("invalid-input", Plan(request with { PaidTrip = begin.Trip! with { TargetId = "other" } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Ordinary = ordinary with {
+            Checkpoint = cp with { EvidenceId = "touch" } } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedMappingRevision = 2 }).Status);
+        authority.Receive = false;
+        var denied = Plan(request);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Ordinary);
+        authority.Receive = true;
+        var settled = Plan(request);
+        Assert.True(settled.Status == "ready-for-owner-commit", settled.Status + ": " + settled.Reason);
+        Assert.Equal(0, settled.Ordinary!.Health!.CurrentHitPoints);
+        Assert.Equal(h.TemporaryHitPoints, settled.Ordinary.Health.TemporaryHitPoints);
+        Assert.Null(settled.Ordinary.Mitigation);
+        Assert.Null(settled.Ordinary.DamageTriggers);
+        Assert.Equal(recipient, settled.Ordinary.Envelope!.TargetId);
+        Assert.Contains(new NativeConditionOccurrence(recipient, "condition.unconscious", "zero-root"),
+            settled.Ordinary.Conditions!.Snapshot!.Roots);
+        Assert.DoesNotContain("touch", settled.Ordinary.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("trip-reaction", settled.Ordinary.Envelope.NewReceiptIds);
+        Assert.Equal(NativeCombatEventPhase.During, settled.Ordinary.Events!.Stack[^1].Phase);
+        Assert.Equal("zero-received", settled.Ordinary.Events.Stack[^1].ProvisionalEvidenceId);
+        Assert.False(a.Budget.ReactionAvailable);
+        Assert.Empty(a.AttackSequences);
+        Assert.Equal(12, h.CurrentHitPoints);
+        // Alternative vitality remains an exact source-specific handoff.
+        var special = new NativeCombatSpecializedZeroRequest("direct-zero", source, recipient, cp, evidence);
+        var specialized = NativePaidTripCriticalZero.Plan(c, a, b, e, 3, request with {
+            Recipient = mapping with { Target = mapping.Target with {
+                ReceiverKind = NativeCombatDamageReceiverKind.SourceSpecific, ReceiverOwnerId = "special-owner",
+                ProcedureId = "authored-vitality" } },
+            Ordinary = null, Specialized = special }, authority);
+        Assert.Equal("receiver-required", specialized.Status);
+        Assert.Equal(special, specialized.SpecializedZero!.ExactEvidence);
+        Assert.Null(specialized.Ordinary);
+    }
+
 }
