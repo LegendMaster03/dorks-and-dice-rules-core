@@ -881,7 +881,9 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal("invalid-input", Plan(request with { Attack = attack with { DefenderId = "b" } }).Status);
         Assert.Equal("invalid-input", Plan(request with { Damage = request.Damage with {
             CurrentHitPoints = 4, MaximumHitPoints = 10 } }).Status);
-        Assert.Equal("rounding-unresolved", Plan(request with { Damage = request.Damage with { IncomingDamage = 3 } }).Status);
+        var rounded = Plan(request with { Damage = request.Damage with { IncomingDamage = 3 } });
+        Assert.Equal("receiver-required", rounded.Status);
+        Assert.Equal(0, rounded.Specialized!.Mitigation.FinalDamage);
         Assert.Equal("critical-resolution-required", Plan(request with { Attack = attack with { FirstDie = 20 } }).Status);
         Assert.Equal("stale-revision", Plan(request, rev: 8).Status);
         Assert.Null(Plan(request, authority: new ExecutionAuthority(allowMapping: false)).Specialized);

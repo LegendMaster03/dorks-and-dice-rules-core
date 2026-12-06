@@ -4678,9 +4678,11 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
         Assert.Equal(0, actor.AttackSequences[0].Remaining);
         Assert.Equal(40, h.CurrentHitPoints);
-        // Flex makes this one-handed versatile profile a d10. Nine is
-        // a valid face, but the resulting 50% mitigation needs a rounding rule.
-        Assert.Equal("rounding-unresolved", Plan(request with { SupplementalFace = 9 }).Status);
+        // Flex makes this one-handed versatile profile a d10. Apply
+        // the approved integer percentage mitigation to the odd subtotal.
+        var rounded = Plan(request with { SupplementalFace = 9 });
+        Assert.Equal("resolved", rounded.Status);
+        Assert.Equal((subtotal + 9) / 2 - 1, rounded.Damage!.Damage!.Mitigation!.FinalDamage);
         Assert.Equal("invalid-input", Plan(request with { SupplementalFace = 11 }).Status);
         Assert.Equal("invalid-input", Plan(request with { SupplementalDamageType = "piercing" }).Status);
         Assert.Equal("invalid-input", Plan(request with { SupplementalRollId = "damage" }).Status);
@@ -4810,8 +4812,12 @@ public sealed class NativeEquipmentProfileTests
         Assert.False(result.Contest!.Succeeded);
         Assert.NotNull(result.Use);
         Assert.Null(result.Possession);
-        Assert.Equal("adjudication-required", Plan(request with { Defense = defense with
-            { VerifiedOtherAttackBonus = settled.Damage.Attack.Attack.AttackTotal!.Value - 10 } }).Status);
+        var tied = Plan(request with { Defense = defense with
+            { VerifiedOtherAttackBonus = settled.Damage.Attack.Attack.AttackTotal!.Value - 10 },
+            Disposition = null, PossessionEventId = null });
+        Assert.Equal("resolved", tied.Status);
+        Assert.False(tied.Contest!.Succeeded);
+        Assert.Null(tied.Possession);
         Assert.Equal("adjudication-required", Plan(request with { TargetHolding = holding with { Secured = true } }).Status);
         Assert.Equal("ineligible", Plan(request with { TargetHolding = holding with { NaturalOrIntegrated = true } }).Status);
         Assert.Equal("invalid-input", Plan(request with { TargetHolding = holding with { ItemOccurrenceId = "different" } }).Status);

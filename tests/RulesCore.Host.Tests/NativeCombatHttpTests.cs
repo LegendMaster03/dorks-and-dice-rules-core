@@ -233,7 +233,7 @@ public sealed class NativeCombatHttpTests
     }
 
     [Fact]
-    public async Task DamagePreviewIsNoncommittingAndRejectsUnknownRounding()
+    public async Task DamagePreviewIsNoncommittingAndUsesIntegerMitigation()
     {
         await using var f = new Fixture();
         await f.StartAsync();
@@ -248,10 +248,10 @@ public sealed class NativeCombatHttpTests
 
         using var fractional = await f.Post("damage-preview",
             input with { IncomingDamage = 3, DamageModificationPercent = 25 });
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, fractional.StatusCode);
-        var pending = await fractional.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("rounding-unresolved",
-            pending.GetProperty("result").GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.OK, fractional.StatusCode);
+        var rounded = await fractional.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("resolved", rounded.GetProperty("result").GetProperty("status").GetString());
+        Assert.Equal(20, rounded.GetProperty("result").GetProperty("proposedHitPoints").GetInt32());
     }
 
     [Fact]

@@ -103,7 +103,9 @@ public sealed class NativeEquipmentManeuverResolutionTests
         Assert.False(miss.Succeeded);
         Assert.Null(miss.Damage);
         Assert.Equal("invalid-input", Plan(a, c with { ObjectDamage = c.ObjectDamage! with { ObjectOccurrenceId = "other" } }).Status);
-        Assert.Equal("rounding-unresolved", Plan(a, c with { ObjectDamage = c.ObjectDamage! with { IncomingDamage = 3 } }).Status);
+        var rounded = Plan(a, c with { ObjectDamage = c.ObjectDamage! with { IncomingDamage = 3 } });
+        Assert.Equal("resolved", rounded.Status);
+        Assert.Equal(0, rounded.Damage!.FinalDamage);
         Assert.Equal("critical-resolution-required", Plan(a, c with { Attack = Weapon("attacker-roll", 20) }).Status);
         Assert.Equal("resolved", Plan(a, c with { Attack = Weapon("attacker-roll", 20),
             ObjectDamage = c.ObjectDamage! with { CriticalEvidenceId = "critical" } }).Status);
