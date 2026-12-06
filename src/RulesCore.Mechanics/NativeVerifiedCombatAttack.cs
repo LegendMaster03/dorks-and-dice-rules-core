@@ -83,6 +83,9 @@ public interface INativeCombatAttackAuthority
     /// complete hostile melee threat/perception/eligibility facts, including
     /// absence, verified close-range suppression and exact source entitlement;
     /// reject omitted applicable penalties and ineligible out-of-range delivery.
+    /// Verify effective cover, actual perception in both directions, guessed
+    /// location correctness and qualifying flank (including verified absence),
+    /// excluding duplicate position contributions from OtherModifiers.
     /// Verify exact settled defensive AC grant
     /// and its applicability (including absence, suppression, stacking and
     /// excluded duplicated contributions), condition facts and dice.
@@ -167,7 +170,7 @@ public static class NativeVerifiedCombatAttack
         };
         try
         {
-            bonus = checked(bonus + (r.AttackerPosture?.Mode == NativeDefensePostureMode.Partial ? -4 : 0) +
+            bonus = checked(bonus + position.FlankBonus + (r.AttackerPosture?.Mode == NativeDefensePostureMode.Partial ? -4 : 0) +
                 (r.OffensiveGrant?.Kind == NativeOffensiveFullTurnKind.Charge ? 2 : 0));
             if (r.DefenderPosture is { } posture)
                 contributions["dodge"] = checked(contributions.GetValueOrDefault("dodge") +
@@ -193,7 +196,7 @@ public static class NativeVerifiedCombatAttack
                 r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts),
             position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0) +
                 (r.PassiveEquipmentDefense?.BraceBonus ?? 0),
-            position.AttackerDisadvantage || r.DisadvantageGranted, r.AdvantageGranted);
+            position.AttackerDisadvantage || r.DisadvantageGranted, position.AttackerAdvantage || r.AdvantageGranted);
         return new(attack.Status, attack, training, relative, attack.Reason);
     }
 }

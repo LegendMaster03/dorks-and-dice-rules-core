@@ -566,4 +566,45 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         Assert.Equal("reroll-required", NativeVerifiedSavingThrow.Resolve(f.Catalog,
             r with { FirstDie = 1, SecondDie = 20, Emphasis = true }, new SaveAuthority()).Status);
     }
+    [Theory]
+    [InlineData(NativeDefenseProfile.Normal)]
+    [InlineData(NativeDefenseProfile.Touch)]
+    [InlineData(NativeDefenseProfile.FlatFooted)]
+    [InlineData(NativeDefenseProfile.TouchFlatFooted)]
+    public void CoverIsIndependentOfDefenseProfileAndFlankAddsOnce(NativeDefenseProfile profile)
+    {
+        using var f = new Fixture();
+        var r = Verified(f, profile);
+        var authority = new AttackAuthority();
+        var baseline = NativeVerifiedCombatAttack.Resolve(f.Catalog, r, authority);
+        var adjusted = NativeVerifiedCombatAttack.Resolve(f.Catalog, r with
+        {
+            PositionFacts = new(EffectiveCover: NativeCoverDegree.ThreeQuarters, QualifyingFlank: true)
+        }, authority);
+        Assert.Equal("resolved", adjusted.Status);
+        Assert.Equal(baseline.Attack!.ArmorClass + 5, adjusted.Attack!.ArmorClass);
+        Assert.Equal(baseline.Attack.AttackTotal + 2, adjusted.Attack.AttackTotal);
+        Assert.Equal("total-cover", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { FirstDie = 20, PositionFacts = new(EffectiveCover: NativeCoverDegree.Total) }, authority).Status);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { AttackKind = "ranged", PositionFacts = new(QualifyingFlank: true) }, authority).Status);
+    }
+
+    [Theory]
+    [InlineData(false, true, NativeRollMode.Disadvantage)]
+    [InlineData(true, false, NativeRollMode.Advantage)]
+    [InlineData(false, false, NativeRollMode.Normal)]
+    public void PerceptionUsesOrdinaryRollModeComposition(bool attackerPerceives,
+        bool defenderPerceives, NativeRollMode expected)
+    {
+        using var f = new Fixture();
+        var r = Verified(f) with
+        {
+            PositionFacts = new(Perception: new(attackerPerceives, defenderPerceives)),
+            SecondDie = expected == NativeRollMode.Normal ? null : 7
+        };
+        var result = NativeVerifiedCombatAttack.Resolve(f.Catalog, r, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.Attack!.RollMode);
+    }
 }

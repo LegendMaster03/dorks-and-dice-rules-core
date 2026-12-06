@@ -166,6 +166,18 @@
       "composition": "Close-range and long-range penalties are independent sources of Disadvantage, not cumulative extra dice. Use established roll-mode composition with other applicable effects. Cover is separate. Ranged attacks do not inherently provoke ordinary opportunity attacks.",
       "mastery": "Close-Quarters Combat suppresses only the applicable close-range penalty for its eligible weapon attack. It grants no Advantage and does not suppress long range or other Disadvantage. Distant Striker changes actual normal range as already authored.",
       "boundary": "Verified owner must establish actual range, source entitlement, all qualifying hostile reach/perception/threat facts and exceptions, including absence. Shared modifier calculation does not independently infer geometry or grant authority. Actual projectile/thrown/spell delivery and trait receiving need integration; preserve specialized normal-range-only eligibility."
+    },
+    "coverAndConcealment": {
+      "status": "owner-approved 2026-12-05; shared attack and Reflex modifiers implemented; exact geometry/perception/delivery receiving pending",
+      "cover": "No cover: no bonus; half cover: +2; three-quarters cover: +5; total cover: direct delivery prohibited. Use effective degree of physical obstruction relative to originating attack or effect, not additive bonuses. Apply partial cover across all four AC profiles and to Reflex saves where obstruction protects against the effect. No ordinary Dexterity save bonus. Preserve mounted cover and explicit authored penetration, indirect delivery and other exceptions.",
+      "concealment": "Evaluate actual target-relative perception using applicable senses. Partial obscuration may affect perception checks. Insufficient perception of target gives attack Disadvantage; target unable to sufficiently perceive attacker gives attacker Advantage. Compose both through existing roll modes. No inherent AC, Reflex or Flat-Footed grant. Unknown target location requires identification or selection of a suspected location; a wrong location fails regardless of roll. Preserve explicitly authored independent miss chances and source exceptions.",
+      "boundary": "Verify geometry, actual line of effect, degree of protection, perception, condition and sense interactions, selected target location and all source-specific exceptions, including absence. Never infer full geometry from a modifier or duplicate existing scoped bonuses. Total-cover and incorrect-location consequences require proper delivery/event receiving."
+    },
+    "flanking": {
+      "status": "owner-approved 2026-12-05; shared attack modifier implemented; geometry receiving pending",
+      "eligibility": "Universal positional benefit: attacker and at least one ally meaningfully threaten target in applicable melee reach from opposing sides of its actual occupied space. Both must be able to meaningfully threaten. Evaluate actual reach, footprint and geometry; not fixed adjacency.",
+      "effect": "+2 to qualifying melee attack rolls, once regardless of number of flanking allies. No automatic Advantage, Flat-Footed, ranged benefit or extra attack. Specific abilities may expressly modify or extend the benefit.",
+      "boundary": "Owner verifies actual eligibility and opposing-side geometry, including absence; no generic grant from mere adjacency or multiple allies."
     }
   },
   "researchReferences": [

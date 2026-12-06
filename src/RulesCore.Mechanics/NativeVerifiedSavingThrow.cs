@@ -14,7 +14,8 @@ public sealed record NativeVerifiedSavingThrowRequest(string EncounterId, string
     NativeSavingThrowTraining Training, int? FirstDie, int? SecondDie, bool CriticalExtremesEnabled,
     IReadOnlyList<string> ConditionIds, NativeEffectContext? Facts = null,
     NativeDefensePosture? Posture = null, bool AdvantageGranted = false,
-    bool DisadvantageGranted = false, bool Emphasis = false, bool VerifiedSqueezing = false);
+    bool DisadvantageGranted = false, bool Emphasis = false, bool VerifiedSqueezing = false,
+    NativeCoverDegree? ProtectiveReflexCover = null);
 
 public interface INativeSavingThrowAuthority
 {
@@ -22,7 +23,9 @@ public interface INativeSavingThrowAuthority
     /// and DC, effective governing ability (including condition changes),
     /// complete source-specific proficiency/class/other contributions, live
     /// conditions and posture, all roll grants, actual dice, and scope of the
-    /// campaign's critical rules. No replay or duplicate modifiers. Extended
+    /// campaign's critical rules. Verify applicable protective Reflex cover
+    /// including absence and exclude its bonus from other contributions.
+    /// No replay or duplicate modifiers. Extended
     /// save contributions and other modifiers exclude separately evaluated
     /// condition effects. Save consequences require owning settlement.</summary>
     bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedSavingThrowRequest request);
@@ -56,6 +59,8 @@ public static class NativeVerifiedSavingThrow
             ability is null || r.Training is not { } training || training.GoverningAbility != ability ||
             r.ConditionIds is null || r.ConditionIds.Count > 100 ||
             !NativeCombatActivityResolution.ValidPosture(r.Posture, r.ActorId) ||
+            (r.ProtectiveReflexCover is { } cover && (r.SaveId != "reflex" ||
+                cover is not (NativeCoverDegree.None or NativeCoverDegree.Half or NativeCoverDegree.ThreeQuarters))) ||
             (extended
                 ? training.ExtendedSaveModifier is null || training.Proficient is not null ||
                     training.ProgressionPolicyId is not null || training.Progression is not null
@@ -91,7 +96,13 @@ public static class NativeVerifiedSavingThrow
         var roll = NativeRolls.Resolve(rollMode, first, r.SecondDie);
         if (roll.Status != "resolved" || roll.Selected is not int natural)
             return new(roll.Status, Mode: rollMode, Reason: "Save roll not settled.");
-        long modifier = (long)training.AbilityModifier + contribution + training.OtherModifiers + condition;
+        int coverBonus = r.ProtectiveReflexCover switch
+        {
+            NativeCoverDegree.Half => 2,
+            NativeCoverDegree.ThreeQuarters => 5,
+            _ => 0
+        };
+        long modifier = (long)training.AbilityModifier + contribution + training.OtherModifiers + condition + coverBonus;
         long total = natural + modifier;
         if (modifier is < int.MinValue or > int.MaxValue || total is < int.MinValue or > int.MaxValue)
             return new("invalid-input", Reason: "Save total exceeds supported range.");
