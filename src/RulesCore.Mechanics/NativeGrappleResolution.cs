@@ -41,8 +41,17 @@ public sealed record NativeGrappleCommand(string EventId, long ExpectedRevision,
     decimal? ThrowDistance = null, NativeGrappleBreakCause? BreakCause = null,
     decimal? PinActivatedAtSeconds = null);
 
+public sealed record NativeGrappleCapabilityGrant(string GrantId, string EncounterId,
+    string HolderId, string HeldId, string SourceId, string EventId, string HoldId,
+    NativeGrappleOperation Operation, long ExpectedGrappleRevision, long ExpectedActivityRevision);
+
 public interface INativeGrappleAuthority : INativeCombatActivityAuthority, INativePhysicalContestAuthority
 {
+    // An existing hold alone does not confer Throw. Load an acquired
+    // applicable source occurrence for the actual selected hold and attempt.
+    NativeGrappleCapabilityGrant? LoadCapability(NativeGrappleState state,
+        NativeCombatActivityState activity, NativeGrappleCommand command) => null;
+
     /// <summary>Verify current relationship/activity revisions and actual
     /// source, anatomy/limb availability, contact receipt (including effective
     /// Touch AC and no separate payment), physical prerequisites, sizes,
@@ -189,6 +198,18 @@ public static class NativeGrappleResolution
                 return Fail("ineligible", "Escape the selected pin before voluntarily escaping its underlying hold.");
         }
 
+        if (throwing)
+        {
+            var grant = authority.LoadCapability(state, activity, c);
+            if (grant is null)
+                return Fail("ineligible", "Throw requires an acquired applicable capability.");
+            if (!Id(grant.GrantId) || grant.EncounterId != state.EncounterId ||
+                grant.HolderId != c.ActorId || grant.HeldId != c.TargetId ||
+                grant.SourceId != c.SourceId || grant.EventId != c.EventId || grant.HoldId != c.HoldId ||
+                grant.Operation != c.Operation || grant.ExpectedGrappleRevision != state.Revision ||
+                grant.ExpectedActivityRevision != activity.Revision)
+                return Fail("invalid-input", "Throw grant must match the exact existing hold and attempt.");
+        }
         if (!authority.Authorizes(state, activity, c))
             return Fail("unauthorized", "The exact procedure and current evidence were not verified.");
 

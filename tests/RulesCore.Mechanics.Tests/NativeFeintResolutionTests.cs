@@ -6,12 +6,29 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeFeintResolutionTests
 {
-    private sealed class Authority(bool allow = true) : INativeFeintAuthority
+    private sealed class Authority(bool allow = true, bool hasGrant = true) : INativeFeintAuthority
     {
         public bool Authorizes(NativeFeintState s, NativeCombatActivityState a, NativeFeintCommand c) => allow;
+        public NativeFeintCapabilityGrant? LoadCapability(NativeFeintState s, NativeCombatActivityState a,
+            NativeFeintCommand c) => hasGrant ? Grant(s, a, c) : null;
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allow;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allow;
     }
+    private static NativeFeintCapabilityGrant Grant(NativeFeintState s, NativeCombatActivityState a,
+        NativeFeintCommand c) => new("fixture-acquired-feint", s.EncounterId, a.ActorId, c.TargetId,
+            c.SourceId, c.EventId, s.Revision, a.Revision);
+
+    [Fact]
+    public void OrdinaryDeceptionCheckWithoutAcquiredFeintDoesNotAuthorizeAttempt()
+    {
+        var a = Activity();
+        var s = NativeFeintResolution.Initialize("encounter", "actor");
+        var denied = NativeFeintResolution.Plan(s, a, Attempt(s, a), new Authority(hasGrant: false));
+        Assert.Equal("ineligible", denied.Status);
+        Assert.Null(denied.State);
+        Assert.Null(denied.ActivityState);
+    }
+
     private static NativeCombatActivityState Activity(string policy = NativeActionBudgetExperiment.Independent)
     {
         var a = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
@@ -89,6 +106,8 @@ public sealed class NativeFeintResolutionTests
         public NativeFeintChecksPlan? History { get; set; }
         public bool Receive { get; set; } = true;
         public bool Authorizes(NativeFeintState s, NativeCombatActivityState a, NativeFeintCommand c) => true;
+        public NativeFeintCapabilityGrant? LoadCapability(NativeFeintState s, NativeCombatActivityState a,
+            NativeFeintCommand c) => Grant(s, a, c);
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
         public bool Authorizes(NativeCombatEventState e, NativeCombatEventCommand c) => true;
