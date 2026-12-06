@@ -85,7 +85,7 @@ internal sealed record NativePinCastingRequest(NativePinSpeechRequest Speech,
     bool RequiresMaterialOrFocus, bool? RequiredMaterialOrFocusAlreadyInHand,
     string? HeldComponentEvidenceId = null);
 
-internal sealed record NativePinCastingCheckHandoff(string EncounterId, string CasterId,
+public sealed record NativePinCastingCheckHandoff(string EncounterId, string CasterId,
     string CastEventId, string SpellId, int Dc, IReadOnlyList<string> PinHoldIds,
     long ExpectedGrappleRevision, long ExpectedConditionRevision);
 
@@ -142,4 +142,25 @@ internal static class NativeGrapplePinCasting
             r.Speech.ActivityId, r.SpellId, 20 + r.SpellLevel, Array.AsReadOnly(pins),
             r.Speech.ExpectedGrappleRevision, r.Speech.ExpectedConditionRevision));
     }
+}
+
+// Trusted casting-owner inputs. The actual component requirements are
+// independently derived from the selected casting context and cross-checked
+// by NativeCastingLifecycle. A check receipt is historical, not a new roll
+// or a replacement payment. Its governing procedure is the actual approved
+// concentration check; this bridge does not select a statistic or die.
+internal sealed record NativePinCastingCheckReceipt(NativePinCastingCheckHandoff Requirement,
+    string CheckEventId, string EvidenceId, bool Succeeded);
+internal sealed record NativePinCastingLifecycleEvidence(NativeGrappleBoundaryState Current,
+    NativePinCastingRequest Request, NativePinCastingCheckReceipt? Check = null);
+internal interface INativePinCastingLifecycleAuthority : INativeCastingAuthority, INativePinCastingAuthority
+{
+    NativePinCastingLifecycleEvidence? LoadPinCasting(NativeCastingRequest request);
+    // Verify actual paid casting occurrence, complete original and current
+    // Pin activation and revision coverage, actual governing check, roll,
+    // disposition and receipt non-replay. This predicate never rolls or
+    // settles a failed cast and never claims another casting payment.
+    bool AuthorizesPinCastingCheck(NativeCatalogSnapshot catalog, NativeCastingRequest request,
+        NativeCastingEvent prior, NativePinCastingLifecycleEvidence evidence,
+        NativePinCastingCheckHandoff requirement, NativePinCastingCheckReceipt receipt);
 }
