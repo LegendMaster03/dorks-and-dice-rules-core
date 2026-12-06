@@ -19,11 +19,21 @@ public interface INativeDirectZeroAuthority
         NativeCombatRecoveryRequest request, NativeHealthResult proposed);
 }
 
+/// <summary>An independently adjudicated ordinary defeat at zero HP. The
+/// authorization is an existing owner-issued decision, not damage or a die roll.</summary>
+public sealed record NativeDmDefeatEvidence(string AuthorizationId);
+
+public interface INativeDmDefeatAuthority
+{
+    bool AuthorizesDmDefeat(NativeCatalogSnapshot catalog, NativeHealthState before,
+        NativeCombatRecoveryRequest request, NativeHealthResult candidate);
+}
+
 public sealed record NativeCombatRecoveryRequest(string EncounterId, string TargetId,
     string HealthOwnerId, string SourceId, string RulesetId, string Fingerprint,
     NativeHealthCommand Health, string? ZeroConditionOccurrenceId = null,
     NativeEffectBoundary? DeathSaveBoundary = null, string? BoundaryReceiptId = null,
-    NativeDirectZeroEvidence? DirectZero = null);
+    NativeDirectZeroEvidence? DirectZero = null, NativeDmDefeatEvidence? DmDefeat = null);
 
 public interface INativeCombatRecoveryAuthority : INativeHealthAuthority
 {
@@ -61,7 +71,8 @@ public static class NativeCombatRecoverySettlement
             !Id(r.HealthOwnerId) || r.HealthOwnerId != health.OwnerId || !Id(r.SourceId) ||
             r.Health is not { } command || !Id(command.EventId) ||
             command.Operation is not (NativeHealthOperation.Heal or NativeHealthOperation.SpendHitDie or
-                NativeHealthOperation.Stabilize or NativeHealthOperation.DeathSave or NativeHealthOperation.ReduceToZero))
+                NativeHealthOperation.Stabilize or NativeHealthOperation.DeathSave or NativeHealthOperation.ReduceToZero or
+                NativeHealthOperation.ResolveDmDefeat))
             return Fail("invalid-input", "Exact ordinary recovery owner, source and operation required.");
         if (command.ExpectedRevision != health.Revision)
             return Fail("stale-revision", "Current health state changed.");
@@ -69,6 +80,9 @@ public static class NativeCombatRecoverySettlement
             return Fail("dead", "Ordinary recovery does not revive.");
         bool zero = health.CurrentHitPoints == 0;
         bool direct = command.Operation == NativeHealthOperation.ReduceToZero;
+        bool dm = command.Operation == NativeHealthOperation.ResolveDmDefeat;
+        if (dm != (r.DmDefeat is not null))
+            return Fail("invalid-input", "Independent DM defeat requires exact adjudication evidence.");
         if (direct != (r.DirectZero is not null))
             return Fail("invalid-input", "A direct-zero consequence requires its exact source evidence.");
         var directDefeat = r.DirectZero?.Defeat;
@@ -112,6 +126,24 @@ public static class NativeCombatRecoverySettlement
                 command.ConstitutionModifier is not null || command.MinimumDieHealing is not null) ||
             command.Operation == NativeHealthOperation.Stabilize && command.Amount != 0)
             return Fail("invalid-input", "Unrelated health operation inputs.");
+        if (dm)
+        {
+            if (!zero || !Id(r.DmDefeat!.AuthorizationId) ||
+                r.DmDefeat.AuthorizationId == command.EventId || command.Amount != 0 ||
+                command.DeathSavePolicyId is not null || command.DeathSaveNaturalFace is not null ||
+                command.DeathSaveTotal is not null || command.CriticalDamageAtZero is not null ||
+                command.DamageAtZeroExcess is not null || health.Revision >= long.MaxValue - 1)
+                return Fail("ineligible", "Independent defeat requires a living zero-HP owner and distinct adjudication evidence.");
+            var defeated = new NativeHealthResult("resolved",
+                NativeHealthResolution.SettleAuthorizedDefeat(health, NativeCombatDefeatKind.DmDefeat));
+            if (!authority.Authorizes(health, command) ||
+                !authority.Authorizes(catalog, health, r, defeated) ||
+                authority is not INativeDmDefeatAuthority dmAuthority ||
+                !dmAuthority.AuthorizesDmDefeat(catalog, health, r, defeated))
+                return Fail("unauthorized", "The actual DM defeat and all required consequences were not verified.");
+            return new("resolved", defeated, BecameDead: true,
+                Defeat: new(command.EventId, NativeCombatDefeatKind.DmDefeat));
+        }
         var outcome = NativeHealthResolution.Apply(health, command, authority);
         if (outcome.Status != "resolved" || outcome.State is not { } after)
             return Fail(outcome.Status, outcome.Reason ?? "Recovery rejected.");
