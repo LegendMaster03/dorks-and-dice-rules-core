@@ -1,3 +1,4 @@
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 
@@ -6,8 +7,8 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeMovementResponseGeometryTests
 {
     private sealed class Authority(NativeMovementResponseGeometry? geometry,
-        NativeOverrunBypassReceipt? bypass = null, bool allow = true) :
-        INativeMovementResponseGeometryAuthority, INativeMovementInterruptionAuthority
+        NativeOverrunBypassReceipt? bypass = null, bool allow = true, bool receive = true) :
+        INativeMovementResponseGeometryAuthority, INativeCombatTimedActivityAuthority
     {
         public NativeMovementResponseGeometry? LoadGeometry(NativeCombatActivityState m,
             NativeCombatActivityState r, NativeCombatEventState e, NativeMovementResponseGeometryRequest request) => geometry;
@@ -19,6 +20,31 @@ public sealed class NativeMovementResponseGeometryTests
             NativeCombatMovementResponseRequest c) => allow;
         public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
             NativeCombatEventState e, NativeMovementInterruptionRequest c) => allow;
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => allow;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allow;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
+            NativeCombatActivityCommand c, NativeCombatEventCommand cp) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, decimal speed) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r,
+            NativeCombatTimedActivityPlan p) => receive;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r,
+            NativeCombatTimedActivityPlan p) => receive;
+    }
+
+    private static NativeCatalogSnapshot Catalog()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var root = Path.Combine(dir.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "conditions.json")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        throw new InvalidOperationException("Native catalog unavailable.");
     }
     private static NativeMovementReachMeasurement Reach(decimal distance, string evidence) =>
         new("ordinary-melee-reach", distance, 5, evidence);
@@ -99,6 +125,33 @@ public sealed class NativeMovementResponseGeometryTests
         Assert.False(committed.Reactor!.Budget.ReactionAvailable);
         Assert.True(reactor.Budget.ReactionAvailable);
         Assert.Equal(0m, mover.MovementSpent);
+
+        // The same exact passage is projected and paid through the shared timed
+        // receiver; no second Reaction or ordinary damaging attack is granted.
+        var catalog = Catalog();
+        var timedRequest = new NativeCombatTimedReactionRequest(
+            new(catalog.RulesetId, catalog.Fingerprint, "effects", 4, []),
+            new(request.Response, mover.Revision, paid, opening), request);
+        var timed = NativeCombatTimedActivity.PlanMovementReaction(catalog, mover, reactor, events, 4,
+            timedRequest, new Authority(g));
+        Assert.Equal("ready-for-owner-commit", timed.Status);
+        Assert.Equal(committed.Trip, timed.Trip);
+        Assert.Null(timed.OrdinaryAttack);
+        Assert.False(timed.Activity!.Budget.ReactionAvailable);
+        Assert.Contains(trip.PositionRead!, timed.Envelope!.Revisions);
+        Assert.Equal(committed.Events!.Revision, timed.Events!.Revision);
+        var stale = NativeCombatTimedActivity.PlanMovementReaction(catalog, mover, reactor, events, 4,
+            timedRequest, new Authority(g with { PositionRevision = 6 }));
+        Assert.Equal("stale-revision", stale.Status);
+        Assert.Null(stale.Trip);
+        Assert.Null(stale.Envelope);
+        var refused = NativeCombatTimedActivity.PlanMovementReaction(catalog, mover, reactor, events, 4,
+            timedRequest, new Authority(g, receive: false));
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Trip);
+        Assert.Null(refused.Activity);
+        Assert.Null(refused.Envelope);
+        Assert.True(reactor.Budget.ReactionAvailable);
     }
 
     [Theory]
