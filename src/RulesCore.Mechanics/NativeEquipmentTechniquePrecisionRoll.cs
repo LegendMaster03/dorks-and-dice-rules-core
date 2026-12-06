@@ -8,7 +8,7 @@ internal sealed record NativeEquipmentTechniquePrecisionRollRequest(
     NativeCombatTargetContext Target, long ExpectedTargetRevision,
     NativeEquipmentTechniqueCommitmentPlan Commitment, NativeEquipmentTechniqueChild Child,
     IReadOnlyList<string> SettledChildEventIds, NativeManeuverPrecisionSource Source,
-    NativeCombatTimedRollRequest Roll);
+    NativeCombatTimedRollRequest Roll, NativeEquipmentTechniquePrefix? Prefix = null);
 internal sealed record NativeEquipmentTechniquePrecisionRollPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatTimedRollPlan? Roll = null,
     NativeEquipmentTechniqueChild? Child = null, NativeEquipmentPrecisionGrant? Grant = null,
@@ -95,7 +95,7 @@ public sealed partial class NativeEquipmentQualifications
         if (available.Status != "resolved") return Fail(available.Status, available.Reason ?? "Constituent source unavailable.");
         var eligibility = ValidateTechniqueChild(actor, events, r.Source.Projection, item, r.Commitment, child,
             r.SettledChildEventIds, precision.CommittedUses, actor.Revision, selected, cp,
-            precision: precision, precisionAuthority: authority, preRoll: true);
+            precision: precision, precisionAuthority: authority, preRoll: true, prefix: r.Prefix);
         if (eligibility.Status != "resolved" || eligibility.Profile is not { Delivery: "melee" } profile)
             return Fail(eligibility.Status == "resolved" ? "invalid-input" : eligibility.Status,
                 eligibility.Reason ?? "Selected constituent reach rejected.");
