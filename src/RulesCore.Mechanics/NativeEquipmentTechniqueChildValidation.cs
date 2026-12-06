@@ -12,10 +12,11 @@ public sealed partial class NativeEquipmentQualifications
         IReadOnlyList<string> settledChildEventIds, IReadOnlyList<NativeEquipmentMasteryUse> committedUses,
         long expectedActivityRevision, NativeStandardEquipmentAttackRequest source,
         NativeCombatEventCommand checkpoint, bool projectileRelease = false,
-        NativeEquipmentPrecisionEvidence? precision = null, INativeEquipmentPrecisionAuthority? precisionAuthority = null)
+        NativeEquipmentPrecisionEvidence? precision = null, INativeEquipmentPrecisionAuthority? precisionAuthority = null,
+        bool preRoll = false)
     {
         var envelope = ValidateTechniqueChildEnvelope(activity, events, commitment, child,
-            settledChildEventIds, committedUses, expectedActivityRevision, checkpoint, projectileRelease);
+            settledChildEventIds, committedUses, expectedActivityRevision, checkpoint, projectileRelease, preRoll);
         if (envelope.Status != "resolved") return envelope;
         static TechniqueChildValidation Fail(string status, string reason) => new(status, Reason: reason);
         var declared = commitment.Technique!.Source!;
@@ -60,7 +61,7 @@ public sealed partial class NativeEquipmentQualifications
         NativeCombatActivityState activity, NativeCombatEventState events,
         NativeEquipmentTechniqueCommitmentPlan commitment, NativeEquipmentTechniqueChild child,
         IReadOnlyList<string> settledChildEventIds, IReadOnlyList<NativeEquipmentMasteryUse> committedUses,
-        long expectedActivityRevision, NativeCombatEventCommand checkpoint, bool projectileRelease)
+        long expectedActivityRevision, NativeCombatEventCommand checkpoint, bool projectileRelease, bool preRoll = false)
     {
         static TechniqueChildValidation Fail(string status, string reason) => new(status, Reason: reason);
         if (!NativeCombatActivityResolution.Valid(activity) ||
@@ -79,7 +80,7 @@ public sealed partial class NativeEquipmentQualifications
             committedUses is null || !committedUses.Contains(activation) || settledChildEventIds is null ||
             activity.EncounterId != events.EncounterId ||
             checkpoint.EncounterId != events.EncounterId || checkpoint.ActivityId != child.ChildEventId ||
-            (projectileRelease
+            (projectileRelease || preRoll
                 ? checkpoint.Operation != NativeCombatEventOperation.Provisional || checkpoint.Outcome is not null
                 : checkpoint.Operation != NativeCombatEventOperation.Resolve || checkpoint.Outcome != NativeCombatEventOutcome.Completed) ||
             !ValidId(checkpoint.CommandId) || checkpoint.CommandId == child.DeclarationEventId ||
@@ -98,7 +99,7 @@ public sealed partial class NativeEquipmentQualifications
             frame.Opening.ActorId != child.ActorId || frame.Opening.SourceId != child.TraitId ||
             frame.Opening.ParentId != child.DeclarationEventId ||
             frame.Opening.Kind != NativeCombatEventKind.Activity ||
-            (projectileRelease ? frame.Phase != NativeCombatEventPhase.Before : frame.Phase == NativeCombatEventPhase.After))
+            (projectileRelease || preRoll ? frame.Phase != NativeCombatEventPhase.Before : frame.Phase == NativeCombatEventPhase.After))
             return Fail("invalid-timing", "The exact unresolved constituent of the paid declaration must be current.");
         if (frame.NeedsReevaluation || parent.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate the interrupted technique or attack first.");
