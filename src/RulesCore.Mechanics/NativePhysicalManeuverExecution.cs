@@ -9,7 +9,8 @@ internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPla
     NativeManeuverPrecisionContactPlan? PrecisionContact = null,
     NativeMovementTripGrant? PaidTrip = null, NativeOverrunCommitment? PaidOverrun = null,
     NativeVerifiedCriticalAttackRequest? CriticalContact = null,
-    NativeHistoricalContactAdjudication? ContactAdjudication = null);
+    NativeHistoricalContactAdjudication? ContactAdjudication = null,
+    NativeContactReplacementCommitment? PaidReplacement = null);
 
 // Actual owner-received GM consequence of the original failed contact.
 // The receipt records the consequence, not a generated fumble table,
@@ -128,6 +129,13 @@ internal static class NativePhysicalManeuverExecution
         var history = authority.Load(catalog, actor, target, events, r);
         if (history is null)
             return Fail("unauthorized", "Actual committed maneuver evidence unavailable.");
+        var paidReplacement = history.PaidReplacement;
+        if (paidReplacement is not null && (!paidReplacement.MatchesTrip(m) ||
+            !paidReplacement.Matches(catalog, actor, target, events, m.EventId, m.SourceId) ||
+            history.PaidTrip is not null || history.PaidOverrun is not null ||
+            authority is not INativeContactReplacementAuthority replacementAuthority ||
+            !replacementAuthority.AuthorizesHistoricalContactReplacement(catalog, actor, target, events, paidReplacement)))
+            return Fail("invalid-input", "Exact verified historical Trip replacement required.");
         var paidOverrun = history.PaidOverrun;
         bool preFollow = r.OverrunPreFollow is not null;
         if (paidOverrun is not null && (preFollow || r.Precision is not null ||
@@ -215,8 +223,11 @@ internal static class NativePhysicalManeuverExecution
             : paidOverrun is not null
                 ? NativePhysicalManeuverSettlement.PlanPaidOverrun(catalog, actor, grapples, conditions,
                     events, activities, settlement, authority, paidOverrun)
-                : NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
-                    events, activities, settlement, authority);
+                : paidReplacement is not null
+                    ? NativePhysicalManeuverSettlement.PlanPaidReplacementTrip(catalog, actor, grapples, conditions,
+                        events, activities, settlement, authority, paidReplacement)
+                    : NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
+                        events, activities, settlement, authority);
         if (result.Status != "resolved" || result.Maneuver is not { ActivityState: { } next } ||
             result.Events is not { } nextEvents || result.Grapples is not { } nextGrapples)
             return Fail(result.Status, result.Reason ?? "Maneuver settlement rejected.");
@@ -236,7 +247,8 @@ internal static class NativePhysicalManeuverExecution
             receipts.Add(pending.PassageEventId);
         }
         else receipts.Add(cp.EvidenceId!);
-        if (m.Kind != NativePhysicalManeuverKind.Tumble && !reaction && paidOverrun is null) receipts.Add(m.EventId);
+        if (paidReplacement is not null) references.UnionWith(paidReplacement.Envelope.NewReceiptIds);
+        if (m.Kind != NativePhysicalManeuverKind.Tumble && !reaction && paidOverrun is null && paidReplacement is null) receipts.Add(m.EventId);
         else references.Add(m.EventId);
         if (paidOverrun is not null)
         {
