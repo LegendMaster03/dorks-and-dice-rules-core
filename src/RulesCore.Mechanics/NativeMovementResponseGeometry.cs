@@ -6,7 +6,7 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeMovementReachMeasurement(string ReachScopeId, decimal DistanceFeet,
     decimal ReachFeet, string EvidenceId);
 internal sealed record NativeMovementEntryHistory(string EncounterId, string MoverId, string ReactorId,
-    string MovementSequenceId, string CheckpointId, string TurnId, long SequenceOrdinal,
+    string MovementSequenceId, string CheckpointId, string? TurnId, long SequenceOrdinal,
     NativeMovementReachMeasurement Before, NativeMovementReachMeasurement After,
     NativeCombatMovementCause Cause, bool ContinuousPassage);
 internal sealed record NativeMovementEndpointEvidence(string EncounterId, string MoverId, string ReactorId,
@@ -100,7 +100,7 @@ internal static class NativeMovementResponseGeometryReceiving
             var e = g.Entry;
             if (e.EncounterId != g.EncounterId || e.MoverId != g.MoverId || e.ReactorId != g.ReactorId ||
                 e.MovementSequenceId != g.MovementSequenceId || e.TurnId != mover.TurnId ||
-                !Id(e.TurnId) || !Id(e.CheckpointId) || e.CheckpointId == g.CheckpointId ||
+                e.TurnId is not null && !Id(e.TurnId) || !Id(e.CheckpointId) || e.CheckpointId == g.CheckpointId ||
                 e.SequenceOrdinal < 0 || e.SequenceOrdinal >= g.SequenceOrdinal ||
                 !Valid(e.Before) || !Valid(e.After) || e.Before.ReachScopeId != g.Before.ReachScopeId ||
                 e.After.ReachScopeId != g.Before.ReachScopeId || !Enum.IsDefined(e.Cause))
