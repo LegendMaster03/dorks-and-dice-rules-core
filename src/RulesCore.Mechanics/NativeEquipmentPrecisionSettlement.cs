@@ -501,7 +501,9 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("duplicate-event", "Actual roll receipts cannot alias declaration or release.");
         if (!authority.Authorizes(catalog, actor, target, events, mappingRevision, effectRevision, r))
             return Fail("unauthorized", "Actual released source, declared modifier and complete roll facts not verified.");
-        var adjusted = attack with { CriticalThreatMinimum = Math.Min(19, attack.CriticalThreatMinimum) };
+        var composed = ComposeReleasedRangedPenalties(release, attack);
+        if (composed is null) return Fail("invalid-input", "Exact released ranged penalty scope required.");
+        var adjusted = composed with { CriticalThreatMinimum = Math.Min(19, attack.CriticalThreatMinimum) };
         var timed = NativeCombatTimedRoll.Plan(catalog, actor, events, effectRevision, roll with { Attack = adjusted }, authority);
         if (timed.Status != "ready-for-owner-commit" || timed.Envelope is not { } envelope)
             return Fail(timed.Status, timed.Reason ?? "Released precision timed roll rejected.");
