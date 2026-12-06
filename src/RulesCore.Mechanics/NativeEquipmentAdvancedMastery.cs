@@ -39,7 +39,7 @@ internal sealed record NativeEquipmentTechniqueCandidate(
     string? RequiredActivity = null, bool RequiresBonusAction = false,
     IReadOnlyList<NativeEquipmentTechniqueStep>? Steps = null,
     NativeStandardEquipmentAttackRequest? Source = null,
-    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null);
+    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null, string? Delivery = null);
 
 internal enum NativeEquipmentTechniqueOutcomeEffect : byte
 {
@@ -218,7 +218,7 @@ public sealed partial class NativeEquipmentQualifications
         // Copy the evidence list so the returned plan retains the exact selected costs.
         var payment = commitment is null ? null : commitment with
             { OpportunityIds = Array.AsReadOnly(commitment.OpportunityIds.ToArray()) };
-        return new("staged", use, activity, bonus, steps, declaredSource, payment);
+        return new("staged", use, activity, bonus, steps, declaredSource, payment, profile.Delivery);
     }
 
     // For techniques that modify a constituent outcome, bind the previously
