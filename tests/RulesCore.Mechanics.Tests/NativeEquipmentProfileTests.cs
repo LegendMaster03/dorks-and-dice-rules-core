@@ -2969,6 +2969,38 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(5, health.CurrentHitPoints);
         Assert.Equal(20, recipient.CurrentHitPoints);
         VerifyCompletedTechnique(f.Catalog, engine, result.Activity!, committed, result.Events!, attack: result);
+
+        // Branch from the same paid Cleave constituent. Critical dice come
+        // from the shared A evaluator; the omitted positive ability term
+        // is bound to the actual static group, not reintroduced afterward.
+        var criticalAttack = attack with { FirstDie = 20 };
+        var criticalDamage = damage with { Damage = damage.Damage with {
+            IncomingDamage = 13, Attack = criticalAttack,
+            AttackDisposition = NativeDamageAttackDisposition.ResolvedCriticalHit,
+            CriticalEvidenceId = "cleave-critical",
+            CriticalChain = new("encounter", "child", "actor", NativeCriticalRollScope.Attack,
+                false, false, 20, true, criticalAttack.CriticalThreatMinimum, [], "recipient"),
+            TypedCritical = new(1, [new("slashing", [new(1, 8, [[5]])], 0, [])]),
+            DamageGroups = [new("slashing", [13])]
+        } };
+        var critical = request with { Attack = criticalAttack, Damage = criticalDamage,
+            AbilityDamage = heavy ? null : new(13, 0, "slashing", 0) };
+        if (heavy)
+        {
+            Assert.Equal("critical-resolution-required", Settle(critical).Status);
+        }
+        else
+        {
+            Assert.Equal("adjudication-required", Settle(critical with { Damage = criticalDamage with {
+                Damage = criticalDamage.Damage with { TypedCritical = null, DamageGroups = null, CriticalChain = null } } }).Status);
+            Assert.Equal("invalid-input", Settle(critical with { AbilityDamage = new(13, 0, "slashing", 3) }).Status);
+            Assert.Equal("invalid-input", Settle(critical with { AbilityDamage = new(10, 3, "slashing", 0) }).Status);
+            var received = Settle(critical);
+            Assert.Equal("resolved", received.Status);
+            Assert.Equal(9, received.Damage!.Health!.CurrentHitPoints);
+            Assert.Equal(1, received.Activity!.AttackSequences[0].Remaining);
+            VerifyCompletedTechnique(f.Catalog, engine, received.Activity, committed, received.Events!, attack: received);
+        }
     }
 
     [Theory]
@@ -6667,14 +6699,22 @@ public sealed class NativeEquipmentProfileTests
         var complete = new NativeCombatEventCommand("complete", events.Revision, "encounter",
             NativeCombatEventOperation.Resolve, "child", EvidenceId: "result", Outcome: NativeCombatEventOutcome.Completed);
         int ability = attack.Training.AbilityModifier;
-        int ordinary = die == 20 ? 12 : 5; // verified ordinary component; critical formula is not computed here
-        var composition = new NativeConcentratedShotDamage(ordinary, ability, "piercing", [4]);
+        int ordinary = die == 20 ? 12 : 5;
+        var composition = new NativeConcentratedShotDamage(ordinary, ability, "piercing", [4],
+            CriticalSupplementalDiceIndex: die == 20 ? 0 : null);
         var damage = new NativeCombatHealthSettlementRequest(
             new("encounter", "damage", trait, "target", health.OwnerId, health.Revision, f.Catalog.RulesetId,
                 f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, ordinary + ability + 4,
                 ApplicableDamageReduction: [2], Attack: attack, AttackDisposition: die == 20 ?
                     NativeDamageAttackDisposition.ResolvedCriticalHit : NativeDamageAttackDisposition.OrdinaryHit,
                 CriticalEvidenceId: die == 20 ? "critical" : null), magic.ScopeId, magic.Revision, []);
+        if (die == 20)
+            damage = damage with { Damage = damage.Damage with {
+                CriticalChain = new("encounter", "child", "actor", NativeCriticalRollScope.Attack,
+                    false, false, 20, true, attack.CriticalThreatMinimum, [], "target"),
+                TypedCritical = new(1, [new("piercing", [new(1, 8, [[4]])], ability, [new(8, [4])])]),
+                DamageGroups = [new("piercing", [ordinary + ability + 4])]
+            } };
         var request = new NativeProjectileHitRequest(physical.Receipt, actor.Revision, attack, complete,
             die == 2 ? null : damage, ConcentratedDamage: die == 2 ? null : composition,
             HistoricalRangedRollReceiptId: longRange ? "concentrated-roll" : null);
@@ -6696,6 +6736,16 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal("invalid-input", Plan(request with { Damage = damage with
                 { Damage = damage.Damage with { IncomingDamage = damage.Damage.IncomingDamage + 4 } } }).Status);
             Assert.Equal("invalid-input", Plan(request with { AbilityDamage = new(ordinary, ability) }).Status);
+            if (die == 20)
+            {
+                Assert.Equal("adjudication-required", Plan(request with {
+                    ConcentratedDamage = composition with { CriticalSupplementalDiceIndex = null } }).Status);
+                Assert.Equal("invalid-input", Plan(request with {
+                    ConcentratedDamage = composition with { CriticalSupplementalDiceIndex = 1 } }).Status);
+                Assert.Equal("invalid-input", Plan(request with { Damage = damage with { Damage = damage.Damage with {
+                    TypedCritical = new(1, [new("piercing", [new(1, 8, [[8]])], ability, [])]) }
+                } }).Status);
+            }
         }
         Assert.Equal("unauthorized", Plan(request, new TechniqueAttackAuthority(false)).Status);
         var terminal = Plan(request);
