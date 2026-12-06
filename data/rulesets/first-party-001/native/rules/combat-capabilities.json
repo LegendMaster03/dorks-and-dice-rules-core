@@ -184,6 +184,22 @@
       "rule": "The DM determines whether and how an object can be used as an improvised weapon, including any applicable existing weapon profile or bespoke properties. Do not prescribe a universal equivalence table, fallback damage dice, range, proficiency or breakage probability.",
       "profile": "Resolve the exact authorized attack profile, damage dice and type, Bulk, operating requirements, reach/range, applicable training and mastery, and any object-specific durability/breakage consequences as relevant. Use existing shared combat, relative Bulk, action economy, source entitlement and damage procedures. No implicit mastery grant, extra attack or permanent item conversion.",
       "boundary": "Support DM-authorized contextual profiles without requiring exhaustive object classification. Actual profile/authority receiving and object durability integration remain outstanding; no new generic profile or durability arithmetic selected."
+    },
+    "multipleWeaponFighting": {
+      "status": "owner-approved 2026-12-05",
+      "ordinary": "A creature may wield multiple eligible weapons subject to actual anatomy, grip, Size, relative Bulk and operating requirements. Allocate existing attack opportunities among any eligible wielded weapons, with ordinary applicable attack and damage calculations. No universal main-hand/off-hand assignment.",
+      "entitlement": "Additional attacks, coordinated benefits and modified resource costs require an explicit acquired capability. Additional limbs or weapons do not independently grant attack opportunities. Source definitions determine combinations, eligibility, costs and applicable modifiers.",
+      "damage": "No universal omission or reduction of positive ability damage modifiers for multiple-weapon attacks. Apply ordinary damage rules unless the actual source specifies an exception.",
+      "boundary": "No universal Bonus Action attack, Light-only eligibility rule, new technique grant, or automatic feature progression. Individual fighting capabilities remain authored separately."
+    },
+    "shieldNonproficiency": {
+      "status": "owner-approved 2026-12-05",
+      "passive": "An eligible wielded shield retains its ordinary passive AC and Speed penalty regardless of proficiency. Apply existing physical handling, occupation and other applicable equipment restrictions.",
+      "bash": "Ordinary Shield Bash uses existing weapon attack qualification: BAB minus PM contribution when nonproficient, plus other applicable modifiers.",
+      "trainedCapabilities": "Intrinsic Block and shield mastery capabilities are unavailable without their required proficiency and training. Preserve independently authorized source-specific exceptions.",
+      "otherAttacks": "No additional attack penalty or second PM subtraction merely for wielding an untrained shield. Other attacks use their normal applicable calculations.",
+      "casting": "No universal shield-nonproficiency spellcasting ban; ordinary component and occupation restrictions apply.",
+      "balance": "Evaluate passive protection, Speed penalties and opportunity costs during playtesting; do not add an unapproved compensating penalty."
     }
   },
   "researchReferences": [

@@ -1,6 +1,6 @@
 # Combined combat foundation — proposed owner rulings
 
-**Historical, unapproved proposals only.** The current [decision register](combat-foundation-decision-register-20261205.md) and subsequent explicit owner rulings control. Do not reuse this document as an implementation authorization or a current outstanding-decision checklist. P01–P08 and C01–C06 have been reconciled; G03/G08 proposals remain unapproved unless independently verified. G06/G07 are downstream work.
+**Historical, unapproved proposals only.** The current [decision register](combat-foundation-decision-register-20261205.md) and subsequent explicit owner rulings control. Do not reuse this document as an implementation authorization or a current outstanding-decision checklist. P01–P08 and C01–C06 have been reconciled; G03/G08 were resolved by subsequent explicit owner approval in the current decision register; the proposals below are historical and must not be implemented where inconsistent. G06/G07 are downstream work.
 
 Status: **UNAPPROVED — review packet only.** December 5, 2026. PR #278, branch `feature/combat-foundation-resume-20261203`. Consolidates the twelve proposal groups discussed after the bounded implementation review. A request to continue the review is not approval of a gameplay ruling. No canonical rule, runtime, training grant, or consumer contract is changed by this document.
 

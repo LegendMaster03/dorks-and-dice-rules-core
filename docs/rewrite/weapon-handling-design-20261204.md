@@ -82,3 +82,7 @@ Heavy and Tower Shields remain distinct through their defensive and other author
 - Full individual weapon statistics, mastery effects and unlock ranks; approved ordinary property and calibration baseline is in weapon-statistics-design-20261204.md.
 
 The existing verified handling fact adapter and trait inheritance contract will consume these resolved characteristics. Do not infer handling eligibility from a source-edition label or grant traits from a claimed client fact. No runtime mechanics or content statistics are changed by this approval record.
+
+## Multiple weapons and shield training — approved December 5, 2026
+
+Ordinary weapon selection is independent of a universal main/off-hand assignment. Use any eligible actually wielded weapon for an existing attack opportunity with normal attack and damage calculations. Additional attacks, coordinated benefits and modified costs require individually authored capabilities, not merely more weapons or limbs. An untrained eligible shield retains passive AC and Speed penalty; ordinary bash uses nonproficient attack training (BAB − PM). Intrinsic Block and mastery require their applicable training. Other attacks are not penalized solely for wielding the shield; ordinary occupation and spell component restrictions apply. See `rule.combat-capabilities`. No new universal attack entitlement or shield penalty.
