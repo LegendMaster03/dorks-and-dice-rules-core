@@ -299,12 +299,12 @@ public sealed partial class NativeEquipmentQualifications
         }
         if (profile.Delivery != "thrown" || profile.Ammunition is not null ||
             profile.ProfileId is not { } profileId ||
-            (profile.DistanceBand != "normal" && (constituent || control || profile.DistanceBand != "long")) ||
+            (profile.DistanceBand != "normal" && (control || profile.DistanceBand != "long")) ||
             (control ? profile.EffectTraitId != "trait.equipment.entangling" || profileId != "entangle" ||
                 profile.Defense != "touch" || profile.DamageType is not null || r.Entangling is null
                 : profile.EffectTraitId is not null || profile.DamageType is null ||
                 profile.Defense is not ("normal" or "touch") || r.Entangling is not null))
-            return Fail("adjudication-required", "Only approved normal-range damaging or Entangled Touch delivery is integrated.");
+            return Fail("adjudication-required", "Only approved in-range damaging or normal-range Entangled Touch delivery is integrated.");
         if (r.Entangling is { } eligibility && !EntanglingSizeEligible(source.SizeIndex, eligibility))
             return Fail("ineligible", "Control target requires suitable anatomy and applicable size eligibility.");
         var precision = ValidateReleasedPrecision(actor, events, projection, item, source, r.TargetId,
@@ -425,7 +425,8 @@ public sealed partial class NativeEquipmentQualifications
             profile.EffectTraitId is not null || profile.ProfileId is not { } profileId ||
             profile.DamageType is not { } damageType || profile.Defense is not ("normal" or "touch"))
             return Fail("adjudication-required", "Use a specialized nonordinary delivery receiver.");
-        if (profile.DistanceBand != "normal" && (constituent || profile.DistanceBand != "long"))
+        if (profile.DistanceBand != "normal" && (profile.DistanceBand != "long" ||
+            child?.TraitId is "trait.equipment.hail-of-ammunition" or "trait.equipment.piercing-shot" or "trait.equipment.suppressive-shot"))
             return Fail("adjudication-required", "Specialized delivery retains its normal-range restriction.");
         var precision = ValidateReleasedPrecision(actor, events, projection, item, r.Source, r.TargetId,
             pay.EventId, profile, r.Precision, constituent, authority);
