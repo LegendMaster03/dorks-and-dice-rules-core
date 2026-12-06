@@ -10,7 +10,7 @@ public sealed class NativeCombatCompletionATests
         bool direct = true, bool health = true) : INativeCombatTargetExecutionAuthority,
         INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority, INativeCriticalAuthority,
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
-        INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority
+        INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority
     {
         public NativeVerifiedCombatAttackRequest? HistoricalAttack { get; set; }
         public bool AllowCommit { get; set; } = true;
@@ -59,6 +59,8 @@ public sealed class NativeCombatCompletionATests
         public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r,
             NativeHealthResult o) => true;
+        public bool AuthorizesDmDefeat(NativeCatalogSnapshot c, NativeHealthState h,
+            NativeCombatRecoveryRequest r, NativeHealthResult o) => defeat;
         public bool AuthorizesDirectZero(NativeCatalogSnapshot c, NativeHealthState h,
             NativeCombatRecoveryRequest r, NativeHealthResult o) => direct;
     }
@@ -478,6 +480,86 @@ public sealed class NativeCombatCompletionATests
             request with { Attack = attack with { FirstDie = 19 } }, authority).Specialized);
         Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 7,
             request with { CriticalEvidenceId = "damage" }, authority).Specialized);
+    }
+
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void IndependentDmDefeatUsesExistingZeroRootAndAtomicOwnerGate(string policy)
+    {
+        using var f = new Fixture();
+        var c = f.Catalog;
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var h = Health(0, 7) with { StableAtZero = true };
+        var m = f.Magic();
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var root = new NativeConditionOccurrence("target", "condition.unconscious", "existing-root");
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, [root]);
+        var e = new NativeCombatEventState("encounter", 2,
+            [new(new("defeat", "attacker", "dm-source", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During)]);
+        var state = new NativeCombatHealthExecutionState(h, m, conditions, g, e, [a,t]);
+        var recovery = new NativeCombatRecoveryRequest("encounter", "target", h.OwnerId, "dm-source",
+            c.RulesetId, c.Fingerprint, new("defeat", h.Revision, NativeHealthOperation.ResolveDmDefeat),
+            "existing-root", DmDefeat: new("dm-authorization"));
+        var request = new NativeCombatHealthExecutionRequest(
+            new("settle", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "defeat",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            m.ScopeId, m.Revision, conditions.Revision, g.Revision, Recovery: recovery);
+        var authority = new Authority();
+        var result = NativeCombatHealthExecution.Plan(c, state, request, authority);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.True(result.Health!.Dead);
+        Assert.False(result.Health.StableAtZero);
+        Assert.Equal(h.TemporaryHitPoints, result.Health.TemporaryHitPoints);
+        Assert.Equal(h.DeathSaveFailures, result.Health.DeathSaveFailures);
+        Assert.Null(result.DamageTriggers);
+        Assert.Null(result.Mitigation);
+        Assert.Null(result.Conditions);
+        Assert.Equal(NativeCombatDefeatKind.DmDefeat, result.Defeat!.Kind);
+        Assert.DoesNotContain("dm-authorization", result.Envelope!.NewReceiptIds);
+        Assert.Contains("defeat", result.Envelope.NewReceiptIds);
+        Assert.False(state.Health.Dead);
+        Assert.Null(NativeHealthResolution.Apply(h, recovery.Health, authority).State);
+        Assert.Null(NativeCombatRecoverySettlement.Plan(c, Health(), recovery, authority).Health);
+        Assert.Null(NativeCombatHealthExecution.Plan(c, state, request, new Authority(defeat: false)).Health);
+        Assert.Null(NativeCombatHealthExecution.Plan(c, state, request with
+        { Recovery = recovery with { DmDefeat = new("settle") } }, authority).Health);
+        authority.Claimed.UnionWith(result.Envelope.NewReceiptIds);
+        Assert.Null(NativeCombatHealthExecution.Plan(c, state, request, authority).Health);
+    }
+
+    [Theory]
+    [InlineData(20, "target")]
+    [InlineData(1, "attacker")]
+    public void VerifiedTripleCriticalDirectZeroUsesExactRecipientWithoutDamage(int die, string target)
+    {
+        using var f = new Fixture();
+        var c = f.Catalog;
+        var h = Health();
+        var attack = f.Attack(die);
+        var chain = Chain(attack, true, [die,die]);
+        var evidence = new NativeDirectZeroEvidence(attack.EventId, "critical-receipt",
+            CriticalChain: chain, Attack: attack);
+        var request = new NativeCombatRecoveryRequest("encounter", target, h.OwnerId, attack.SourceId,
+            c.RulesetId, c.Fingerprint, new("direct-zero", h.Revision, NativeHealthOperation.ReduceToZero),
+            "new-root", DirectZero: evidence);
+        var authority = new Authority { HistoricalAttack = attack };
+        var plan = NativeCombatRecoverySettlement.Plan(c, h, request, authority);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(0, plan.Health!.State!.CurrentHitPoints);
+        Assert.Equal(h.TemporaryHitPoints, plan.Health.State.TemporaryHitPoints);
+        Assert.False(plan.Health.DamagedAtZero);
+        Assert.Null(plan.Health.ExcessDamage);
+        Assert.Equal(target, plan.Condition!.TargetId);
+        Assert.Null(NativeCombatRecoverySettlement.Plan(c, h, request with
+            { TargetId = target == "attacker" ? "target" : "attacker" }, authority).Health);
+        Assert.Null(NativeCombatRecoverySettlement.Plan(c, h, request with
+            { DirectZero = evidence with { CriticalChain = Chain(attack, true, [die, 5]) } }, authority).Health);
+        Assert.Null(NativeCombatRecoverySettlement.Plan(c, h, request with
+            { DirectZero = evidence with { Attack = attack with { FirstDie = 19 } } }, authority).Health);
     }
 
 }
