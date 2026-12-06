@@ -2952,7 +2952,8 @@ public sealed class NativeEquipmentProfileTests
                     new("effects", 4, "tether-roll", new("encounter", "tether-roll", "actor", NativeEquipmentTimedUseKind.Attack,
                         [], AttackTargetId: target, HoldingId: item.HoldingId),
                         new("tether-roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
-                            id, EvidenceId: "tether-roll"), actor.Revision, Attack: attack));
+                            id, EvidenceId: "tether-roll"), actor.Revision, Attack: attack),
+                    Prefix: new(history.ToArray()));
                 scoped = engine.PlanTechniquePrecisionRoll(actor, targetState, events, grapples, 4, 4, roll, authority);
                 Assert.Equal("ready-for-owner-commit", scoped.Status);
                 events = scoped.Roll!.Events!;
@@ -2982,7 +2983,8 @@ public sealed class NativeEquipmentProfileTests
                 committed.Children.Take(i).Select(x => x.ChildEventId).ToArray(), uses,
                 actor.Revision, selected, attack,
                 new("resolve-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve, id,
-                    EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed), damage, Precision: precision, PrecisionRoll: scoped);
+                    EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed), damage, Precision: precision, PrecisionRoll: scoped,
+                Prefix: new(history.ToArray()));
             if (i == 1)
                 Assert.Equal("invalid-child-order", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
                     request with { SettledChildEventIds = [] }, authority).Status);
@@ -3310,7 +3312,15 @@ public sealed class NativeEquipmentProfileTests
             magic.ScopeId, magic.Revision, []);
         var hit = new NativeEquipmentTechniqueAttackRequest(paid, second, ["first"], [paid.Technique.Use!],
             actor.Revision, declared with { DistanceFeet = 4 }, attack, Resolve(events, "second"),
-            damage, new(8, 0));
+            damage, new(8, 0), Prefix: new([new(first, firstTerminal.Events!.Stack[^1], "close-first", "closed", Attack: firstTerminal)]));
+        Assert.Equal("incomplete-procedure", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            hit with { Prefix = null }, authority).Status);
+        Assert.Equal("invalid-child-order", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            hit with { Prefix = new([]) }, authority).Status);
+        Assert.Equal("invalid-input", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            hit with { Prefix = new([hit.Prefix!.Completed[0] with { Attack = null }]) }, authority).Status);
+        Assert.Equal("duplicate-event", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+            hit with { Resolution = hit.Resolution with { EvidenceId = "closed" } }, authority).Status);
         result = engine.PlanTechniqueAttack(actor, events, trained, item, health, magic, hit, authority);
         Assert.Equal("resolved", result.Status);
         Assert.True(result.Attack!.Attack!.Hit);
@@ -3347,7 +3357,9 @@ public sealed class NativeEquipmentProfileTests
         events = Open(events, third.ChildEventId);
         var final = engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
             new(paid, third, ["first", "second"], [paid.Technique.Use!], actor.Revision,
-                declared with { DistanceFeet = 3 }, Attack("third", "c", 2), Resolve(events, "third")), authority);
+                declared with { DistanceFeet = 3 }, Attack("third", "c", 2), Resolve(events, "third"),
+                Prefix: new([new(first, firstTerminal.Events!.Stack[^1], "close-first", "closed", Attack: firstTerminal),
+                    new(second, secondTerminal.Events!.Stack[^1], "close-second", "closed-second", Attack: secondTerminal)])), authority);
         Assert.Equal("resolved", final.Status);
         Assert.False(final.Attack!.Attack!.Hit);
         Assert.Equal(2, final.Activity!.AttackSequences[0].Remaining);
@@ -6146,7 +6158,8 @@ public sealed class NativeEquipmentProfileTests
                 new("release-" + id, events.Revision, "encounter", NativeCombatEventOperation.Provisional, id, EvidenceId: "fired-" + id),
                 new("encounter", id, "actor", holds.Revision, [item.HoldingId], ["hand"]),
                 new(Guid.NewGuid(), item.HoldingId, item.Revision, "physical-" + id),
-                Technique: new(paid, child, prefix.Select(p => p.Child.ChildEventId).ToArray(), [paid.Technique.Use!]),
+                Technique: new(paid, child, prefix.Select(p => p.Child.ChildEventId).ToArray(), [paid.Technique.Use!],
+                    Prefix: new(prefix.ToArray())),
                 FlurryHistory: history.ToArray());
             NativeProjectileReleasePlan Release(NativeThrownReleaseRequest r, NativeVerifiedEquipmentItem? holding = null) =>
                 engine.PlanThrownRelease(actor, events, trained, holding ?? item, holds, r, authority);
@@ -6963,6 +6976,11 @@ public sealed class NativeEquipmentProfileTests
         var second = paid.Children[1];
         item = item with { Revision = 4 }; // owner-verified same holding after expenditure
         var secondRequest = Request(second, ["first"], 2, 2, 60);
+        secondRequest = secondRequest with { Technique = secondRequest.Technique! with {
+            Prefix = new([new(first, firstClosure.ClosedEvent!, "close-first", "closed-first", Projectile: missed)])
+        } };
+        Assert.Equal("incomplete-procedure", engine.PlanProjectileRelease(actor, events, training, item, holds,
+            secondRequest with { Technique = secondRequest.Technique! with { Prefix = null } }, authority).Status);
         NativeProjectileReleasePlan two;
         if (piercing)
         {
