@@ -5,7 +5,8 @@ namespace RulesCore.Mechanics;
 // Trusted receiver for a paid technique's ordinary melee attack. The
 // authority retains the declaration, child receipts and verified damage
 // composition. This is not a public grant or a second Attack Action.
-internal sealed record NativeTechniqueAbilityDamage(int DamageBeforeAbility, int AppliedAbilityModifier);
+internal sealed record NativeTechniqueAbilityDamage(int DamageBeforeAbility, int AppliedAbilityModifier,
+    string? CriticalAbilityGroupId = null, int? CriticalStaticBeforeAbility = null);
 // The original damage has already been committed by its actual health owner.
 // Retain the receipt and ordinary HP outcome; never replay that settlement.
 internal sealed record NativeTechniqueOriginatingHit(NativeVerifiedDamageRequest Damage,
@@ -145,12 +146,9 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail("invalid-input", "Transfer only the verified excess, before the recipient's ordinary mitigation.");
             if (child.Step.OmitPositiveAbilityDamage)
             {
-                if (rolled.Status != "resolved")
-                    return Fail("adjudication-required", "Critical damage with an omitted ability contribution requires verified composition.");
-                if (r.AbilityDamage is not { } ability || ability.DamageBeforeAbility < 0 ||
-                    ability.AppliedAbilityModifier != Math.Min(0, attack.Training.AbilityModifier) ||
-                    (long)ability.DamageBeforeAbility + ability.AppliedAbilityModifier != d.IncomingDamage)
-                    return Fail("invalid-input", "Retain any negative governing ability contribution but omit its positive damage.");
+                var omitted = ValidateOmittedAbilityDamage(rolled, attack, d, r.AbilityDamage, profile.DamageType);
+                if (omitted is not null)
+                    return Fail(omitted, "Retain any negative governing ability contribution but omit its positive damage in the exact typed composition.");
             }
             else if (r.AbilityDamage is not null)
                 return Fail("invalid-input", "No omission-specific composition on this child.");
@@ -175,4 +173,35 @@ public sealed partial class NativeEquipmentQualifications
             return Fail(committed.Status, committed.Reason ?? "Constituent completion rejected.");
         return new("resolved", committed.Activity, committed.Events, rolled, damage, child);
     }
+
+    // Shared with the released projectile constituent. The owner verifies
+    // the source of each static contribution; the typed critical group's
+    // actual static subtotal must include the permitted ability term once.
+    // Ordinary damage retains the established scalar receiving contract.
+    private static string? ValidateOmittedAbilityDamage(NativeVerifiedCombatAttackResult rolled,
+        NativeVerifiedCombatAttackRequest attack, NativeVerifiedDamageRequest damage,
+        NativeTechniqueAbilityDamage? ability, string? damageType)
+    {
+        if (rolled.Status == "critical-resolution-required" &&
+            (damage.TypedCritical is null || damage.DamageGroups is null || damage.CriticalChain is null))
+            return "adjudication-required";
+        if (ability is null || ability.DamageBeforeAbility < 0 ||
+            ability.AppliedAbilityModifier != Math.Min(0, attack.Training.AbilityModifier) ||
+            (long)ability.DamageBeforeAbility + ability.AppliedAbilityModifier != damage.IncomingDamage)
+            return "invalid-input";
+        if (rolled.Status == "resolved")
+            return ability.CriticalAbilityGroupId is null && ability.CriticalStaticBeforeAbility is null
+                ? null : "invalid-input";
+        if (rolled.Status != "critical-resolution-required" ||
+            damage.AttackDisposition != NativeDamageAttackDisposition.ResolvedCriticalHit ||
+            damageType is null || ability.CriticalAbilityGroupId != damageType ||
+            ability.CriticalStaticBeforeAbility is not int beforeStatic ||
+            damage.TypedCritical?.Groups is not { } groups || groups.Any(g => g is null))
+            return "invalid-input";
+        var matched = groups.Where(g => g.DamageTypeId == damageType).Take(2).ToArray();
+        return matched.Length == 1 &&
+            (long)beforeStatic + ability.AppliedAbilityModifier == matched[0].StaticModifier
+            ? null : "invalid-input";
+    }
+
 }
