@@ -451,7 +451,7 @@ public sealed partial class NativeEquipmentQualifications
             return (eligible.Status, null);
         return selected.Delivery == profile.Delivery && selected.ProfileId == profile.ProfileId &&
             selected.Defense == profile.Defense && selected.DamageType == profile.DamageType &&
-            selected.DistanceBand == "normal"
+            selected.DistanceBand == profile.DistanceBand && selected.DistanceBand is ("normal" or "long")
             ? ("resolved", precision.Grants[0]) : ("invalid-input", null);
     }
 
