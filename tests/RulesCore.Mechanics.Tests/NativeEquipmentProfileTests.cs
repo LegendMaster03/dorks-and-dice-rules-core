@@ -2402,6 +2402,8 @@ public sealed class NativeEquipmentProfileTests
             engine.PlanMeleeOutcome(actor, events, trained, item, holds, health, magic, r, authority);
         var missRequest = Outcome(launched, "first", 2);
         Assert.Equal("stale-revision", Settle(missRequest with { ExpectedActivityRevision = actor.Revision - 1 }).Status);
+        Assert.Equal("qualification-required", Settle(missRequest with { Attack = missRequest.Attack with {
+            Training = missRequest.Attack.Training with { WeaponQualification = NativeCombatWeaponQualification.Nonproficient } } }).Status);
         Assert.Equal("invalid-input", Settle(missRequest with { Attack = missRequest.Attack with { DefenderId = "other" } }).Status);
         Assert.Equal("unauthorized", engine.PlanMeleeOutcome(actor, events, trained, item, holds, health, magic,
             missRequest, new TechniqueAttackAuthority(false)).Status);
@@ -6003,6 +6005,8 @@ public sealed class NativeEquipmentProfileTests
         var paid = engine.PlanProjectileRelease(actor, events, projection, item, grapples, release, authority);
         Assert.Equal("resolved", paid.Status);
         Assert.Equal(trained, paid.Receipt!.CloseQuartersCombatQualified);
+        Assert.Equal(trained ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient,
+            paid.Receipt.Qualification);
         Assert.Equal(longRange, paid.Receipt.LongRange);
         Assert.Equal(1, paid.Receipt.Ammunition!.ProjectilesExpended);
         Assert.Equal(0, paid.Activity!.AttackSequences[0].Remaining);
@@ -6034,6 +6038,10 @@ public sealed class NativeEquipmentProfileTests
                 [], AttackTargetId: "target", HoldingId: item.HoldingId),
                 new("roll-checkpoint", paid.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
                     "shot", EvidenceId: "roll"), paid.Activity.Revision, Attack: attack));
+        var incorrect = attack with { Training = attack.Training with { WeaponQualification = trained
+            ? NativeCombatWeaponQualification.Nonproficient : NativeCombatWeaponQualification.Proficient } };
+        Assert.Equal("qualification-required", engine.PlanReleasedRangedRoll(paid.Activity, target, paid.Events!, 4, 4,
+            rollRequest with { Roll = rollRequest.Roll with { Attack = incorrect } }, authority).Status);
         authority.ReceivePrecision = false;
         Assert.Equal("owner-transaction-unavailable", engine.PlanReleasedRangedRoll(paid.Activity, target,
             paid.Events!, 4, 4, rollRequest, authority).Status);
@@ -6055,6 +6063,8 @@ public sealed class NativeEquipmentProfileTests
                 EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed), damage, HistoricalRangedRollReceiptId: "roll");
         Assert.Equal("unauthorized", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic, outcome, authority).Status);
         authority.ReleasedPrecisionHistory = actual;
+        Assert.Equal("qualification-required", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic,
+            outcome with { Attack = hit with { Training = incorrect.Training } }, authority).Status);
         Assert.Equal("invalid-timing", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic,
             outcome with { HistoricalRangedRollReceiptId = "wrong" }, authority).Status);
         if (trained || longRange)
