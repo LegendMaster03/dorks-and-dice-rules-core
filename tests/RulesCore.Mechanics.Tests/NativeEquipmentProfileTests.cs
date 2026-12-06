@@ -2374,7 +2374,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(14, received.Health!.Health!.CurrentHitPoints);
         Assert.Equal("commit-second", received.ConsumedMeleeCommitmentId);
         Assert.Null(received.ConsumedReleaseOperationId);
-        Assert.Equal(new NativeCombatExecutionRevision("equipment-holding", "sword", 3, 3),
+        Assert.Equal(new NativeCombatExecutionRevision("equipment-holding", item.HoldingId, item.Revision, item.Revision),
             received.Health.Envelope!.Revisions.Single(x => x.Domain == "equipment-holding"));
         Assert.DoesNotContain("roll", received.Health.Envelope.NewReceiptIds);
         Assert.Equal("invalid-timing", engine.PlanHitExecution(current, 4, composed with { RollReceiptId = "wrong" },
@@ -5713,6 +5713,93 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(operation, received.ConsumedReleaseOperationId);
         Assert.Equal(15, received.Damage!.Health!.CurrentHitPoints);
         Assert.Equal(0, actor.AttackSequences[0].Remaining);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, false, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, false, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, true, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, true, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, false, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, false, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, false, false, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, false, false)]
+    public void ReleasedCrossbowConsumesCloseQuartersOnlyForExactQualifiedAttack(
+        string policy, bool trained, bool longRange, bool unrelatedDisadvantage)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var projection = trained
+            ? engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")))
+            : engine.Resolve(f.Request());
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var item = new NativeVerifiedEquipmentItem("crossbow", 3, Ref("item.crossbow"), -1, 3m, true);
+        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.crossbow",
+            0, 10, 1, DistanceFeet: longRange ? 40 : 20);
+        var ammunition = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(item.HoldingId, item.Revision, item.Definition, Ref("item.arrow"), 1, true), AttackEventId: "shot");
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), authority).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("shot", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var release = new NativeProjectileReleaseRequest("target", source, ammunition,
+            new("shot", actor.Revision, "encounter", "actor", "turn", "weapon",
+                NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+            new("release", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "shot", EvidenceId: "fired"),
+            new("encounter", "shot", "actor", grapples.Revision, [item.HoldingId], ["left"]));
+        var paid = engine.PlanProjectileRelease(actor, events, projection, item, grapples, release, authority);
+        Assert.Equal("resolved", paid.Status);
+        Assert.Equal(trained, paid.Receipt!.CloseQuartersCombatQualified);
+        Assert.Equal(longRange, paid.Receipt.LongRange);
+        Assert.Equal(1, paid.Receipt.Ammunition!.ProjectilesExpended);
+        Assert.Equal(0, paid.Activity!.AttackSequences[0].Remaining);
+        Assert.Equal("out-of-range", engine.PlanProjectileRelease(actor, events, projection, item, grapples,
+            release with { Source = source with { DistanceFeet = 121 } }, authority).Status);
+        var disadvantage = !trained || longRange || unrelatedDisadvantage;
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "shot", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
+                trained ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient),
+            15, disadvantage ? 2 : null, NativeDefenseProfile.Normal, new Dictionary<string, int>(),
+            PositionFacts: new(RangedPenalties: new(HostileMeleeThreat: true)),
+            DisadvantageGranted: unrelatedDisadvantage);
+        var adjusted = NativeEquipmentQualifications.ComposeReleasedRangedPenalties(paid.Receipt, attack)!;
+        Assert.NotNull(adjusted);
+        Assert.Equal(trained, adjusted.PositionFacts!.RangedPenalties!.SuppressCloseRangePenalty);
+        Assert.Equal(longRange, adjusted.PositionFacts.RangedPenalties.LongRange);
+        Assert.Equal(unrelatedDisadvantage, adjusted.DisadvantageGranted);
+        Assert.Null(NativeEquipmentQualifications.ComposeReleasedRangedPenalties(paid.Receipt,
+            attack with { DefenderId = "other" }));
+        var roll = NativeCombatTimedRoll.Plan(f.Catalog, paid.Activity, paid.Events!, 4,
+            new("effects", 4, "roll", new("encounter", "roll", "actor", NativeEquipmentTimedUseKind.Attack,
+                [], AttackTargetId: "target", HoldingId: item.HoldingId),
+                new("roll-checkpoint", paid.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "shot", EvidenceId: "roll"), paid.Activity.Revision, Attack: adjusted), new TimedRollAuthority());
+        Assert.Equal("ready-for-owner-commit", roll.Status);
+        Assert.Equal(disadvantage ? NativeRollMode.Disadvantage : NativeRollMode.Normal, roll.Attack!.Attack!.RollMode);
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var hit = roll.CommittedAttack!;
+        NativeCombatHealthSettlementRequest? damage = disadvantage ? null :
+            new(new("encounter", "damage", "weapon", "target", health.OwnerId, health.Revision,
+                f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 6,
+                Attack: hit, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), magic.ScopeId, magic.Revision, []);
+        var outcome = new NativeProjectileHitRequest(paid.Receipt, paid.Activity.Revision, hit,
+            new("finish", roll.Events!.Revision, "encounter", NativeCombatEventOperation.Resolve, "shot",
+                EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed), damage);
+        if (trained)
+            Assert.Equal("invalid-input", engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic,
+                outcome with { Attack = attack }, authority).Status);
+        var received = engine.PlanProjectileHit(paid.Activity, roll.Events, health, magic, outcome, authority);
+        Assert.Equal("resolved", received.Status);
+        Assert.Equal(ammunition.OperationId, received.ConsumedReleaseOperationId);
+        Assert.Equal(!disadvantage, received.Attack!.Attack!.Hit);
+        Assert.Equal(0, paid.Activity.AttackSequences[0].Remaining);
     }
 
     [Theory]
