@@ -21,7 +21,11 @@ public sealed record NativeCombatTargetContext(string RulesetId, string Fingerpr
 // Separate from a health command: no fabricated ordinary health snapshot.
 public sealed record NativeCombatSpecializedDamageRequest(string EventId, string SourceId,
     string TargetId, NativeCombatDamageRequest Damage, NativeCombatEventCommand Checkpoint,
-    NativeVerifiedCombatAttackRequest? Attack = null);
+    NativeVerifiedCombatAttackRequest? Attack = null,
+    IReadOnlyList<NativeCombatDamageGroup>? DamageGroups = null,
+    NativeDamageAttackDisposition? AttackDisposition = null, string? CriticalEvidenceId = null,
+    NativeTypedCriticalDamage? TypedCritical = null, NativeDefensiveEffectGrant? DefensiveDamageGrant = null,
+    string? DefensiveGroupId = null, IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null);
 
 // A verified handoff is NOT a committed receipt, a state replacement,
 // a universal vitality rule or permission to advance the event. The actual
@@ -31,7 +35,9 @@ public sealed record NativeCombatSpecializedDamageHandoff(NativeCombatTargetCont
     string EventId, string SourceId, string ActivityId, string CheckpointId,
     long ExpectedEventRevision, NativeCombatDamageResult Mitigation,
     NativeVerifiedCombatAttackRequest? Attack, NativeVerifiedCombatAttackResult? AttackResult,
-    IReadOnlyList<NativeCombatExecutionRevision> ReadDependencies);
+    IReadOnlyList<NativeCombatExecutionRevision> ReadDependencies,
+    NativeGroupedCombatDamageResult? GroupedMitigation = null,
+    NativeCombatSpecializedDamageRequest? ExactEvidence = null);
 
 public sealed record NativeCombatTargetExecutionPlan(string Status,
     NativeCombatHealthExecutionPlan? Ordinary = null,
@@ -65,6 +71,17 @@ public interface INativeCombatTargetExecutionAuthority : INativeCombatHealthExec
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatTargetContext context,
         NativeCombatActivityState actor, NativeCombatActivityState target,
         NativeCombatEventState events, long receiverRevision, NativeCombatSpecializedDamageRequest request);
+}
+
+/// <summary>Exact grouped/critical receiving is distinct from the legacy
+/// ordinary single-group handoff. The source-specific receiver still owns
+/// all vitality, component and defeat semantics.</summary>
+public interface INativeSpecializedGroupedDamageAuthority
+{
+    bool AuthorizesSpecializedGroupedDamage(NativeCatalogSnapshot catalog, NativeCombatTargetContext context,
+        NativeCombatActivityState actor, NativeCombatActivityState target, NativeCombatEventState events,
+        long receiverRevision, NativeCombatSpecializedDamageRequest request,
+        NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical);
 }
 
 public static class NativeCombatTargetExecution
@@ -147,9 +164,9 @@ public static class NativeCombatTargetExecution
             : Fail("owner-transaction-unavailable", "Exact target routing and all consequences require atomic receiving.");
     }
 
-    // First specialized handoff supports ordinary hit or other verified
-    // damage only. No generic component/alternative HP arithmetic, automatic
-    // critical formula, phase ordering, defeat or spillover.
+    // Specialized damage receives the same grouped/typed calculation without
+    // inferring component HP, alternative vitality, phase ordering or spillover.
+    // Source-specific receiving must still settle the complete handoff.
     public static NativeCombatTargetExecutionPlan PrepareSpecializedDamage(NativeCatalogSnapshot catalog,
         NativeCombatTargetContext context, long mappingRevision, NativeCombatActivityState actor,
         NativeCombatActivityState target, NativeCombatEventState events, long receiverRevision,
@@ -180,6 +197,25 @@ public static class NativeCombatTargetExecution
             r.Attack is { } a && (a.EventId != checkpoint.ActivityId || a.AttackerId != actor.ActorId ||
                 a.DefenderId != r.TargetId || a.EncounterId != context.EncounterId || a.SourceId != r.SourceId))
             return Fail("invalid-input", "Exact actual specialized target, grouped damage and distinct checkpoint required.");
+        if (r.DamageGroups is null
+            ? r.AttackDisposition is not null || r.CriticalEvidenceId is not null ||
+                r.TypedCritical is not null || r.DefensiveDamageGrant is not null ||
+                r.DefensiveGroupId is not null || r.ContextualProfileRolls is not null
+            : damage.DamageModificationPercent != 0 ||
+                (r.DefensiveDamageGrant is null) != (r.DefensiveGroupId is null) ||
+                (r.Attack is null) != (r.AttackDisposition is null) ||
+                (r.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalHit) != (r.TypedCritical is not null) ||
+                (r.AttackDisposition is NativeDamageAttackDisposition.ResolvedCriticalHit or NativeDamageAttackDisposition.ResolvedCriticalMiss
+                    ? !Id(r.CriticalEvidenceId) : r.CriticalEvidenceId is not null) ||
+                r.CriticalEvidenceId == r.EventId || r.CriticalEvidenceId == checkpoint.CommandId)
+            return Fail("invalid-input", "Exact grouped damage, disposition and critical evidence required.");
+        if (r.DefensiveDamageGrant is { } defense &&
+            (!NativeDefensiveResponseResolution.ValidGrant(defense) ||
+             defense.Kind != NativeDefensiveEffectKind.FlatDamageReduction ||
+             r.Attack is not { } defenseAttack || defense.EncounterId != context.EncounterId ||
+             defense.AttackEventId != defenseAttack.EventId || defense.AttackerId != actor.ActorId ||
+             defense.ProtectedTargetId != r.TargetId || defense.DamageEventId != r.EventId))
+            return Fail("invalid-input", "Exact scoped defensive reduction required.");
         if (damage.RulesetId != catalog.RulesetId || damage.Fingerprint != catalog.Fingerprint)
             return Fail("ruleset-version-mismatch", "Current native catalog required.");
         if (checkpoint.ExpectedRevision != events.Revision)
@@ -196,12 +232,56 @@ public static class NativeCombatTargetExecution
         if (r.Attack is { } attack)
         {
             rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
-            if (rolled.Status != "resolved" || rolled.Attack?.Hit is not bool hit)
-                return Fail(rolled.Status, rolled.Reason ?? "Specialized attack requires ordinary settled hit evidence.");
-            if (!hit)
-                return Fail("miss", "An ordinary miss does not authorize specialized damage.");
+            if (rolled.Status == "resolved" && rolled.Attack?.Hit is bool hit)
+            {
+                if (r.AttackDisposition is { } disposition &&
+                    disposition != (hit ? NativeDamageAttackDisposition.OrdinaryHit : NativeDamageAttackDisposition.OrdinaryMiss))
+                    return Fail("invalid-input", "Exact historical attack disposition required.");
+                if (!hit) return Fail("miss", "An ordinary miss does not authorize specialized damage.");
+            }
+            else if (rolled.Status == "critical-resolution-required" &&
+                r.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalMiss && rolled.Attack?.Hit == false)
+                return Fail("miss", "A settled critical miss does not authorize specialized damage.");
+            else if (rolled.Status != "critical-resolution-required" ||
+                r.AttackDisposition != NativeDamageAttackDisposition.ResolvedCriticalHit || rolled.Attack?.Hit != true)
+                return Fail(rolled.Status, rolled.Reason ?? "Specialized attack requires settled hit evidence.");
         }
-        var mitigation = NativeCombatDamageResolver.Resolve(damage);
+        var profile = r.Attack?.ContextualProfile;
+        if (profile is null && r.Attack?.Training.Kind is NativeCombatAttackSourceKind.Unarmed or NativeCombatAttackSourceKind.Natural)
+            return Fail("profile-required", "Exact damaging anatomical profile required.");
+        if (profile is null && r.ContextualProfileRolls is not null ||
+            profile is not null && (r.DamageGroups is null ||
+                (r.TypedCritical is null) != (r.ContextualProfileRolls is not null)))
+            return Fail("invalid-input", "Contextual damage needs exact typed profile rolls or critical dice.");
+        if (profile is not null && profile.DamageDice.Count == 0)
+            return Fail("no-damage", "Non-damaging contact does not authorize a damage event.");
+        NativeGroupedCombatDamageResult? grouped = null;
+        NativeCombatDamageResult mitigation;
+        if (r.DamageGroups is { } groups)
+        {
+            NativeTypedCriticalResult? critical = null;
+            if (r.TypedCritical is { } composition)
+            {
+                critical = NativeTypedCriticalResolution.Resolve(composition);
+                if (!NativeTypedCriticalResolution.MatchesDamageGroups(critical, groups))
+                    return Fail("invalid-input", "Critical components must match actual typed damage groups.");
+            }
+            grouped = NativeGroupedCombatDamage.Resolve(groups, damage.ApplicableDamageReduction,
+                r.DefensiveGroupId, r.DefensiveDamageGrant?.Amount ?? 0);
+            if (grouped.Status != "resolved" || grouped.IncomingDamage != damage.IncomingDamage ||
+                grouped.ModifiedDamage is not int modified || grouped.FinalDamage is not int final)
+                return Fail("invalid-input", grouped.Reason ?? "Incoming damage must match grouped totals.");
+            if (profile is not null && (r.TypedCritical is { } criticalProfile
+                ? !NativeContextualAttackProfiles.MatchesCriticalDamage(profile, criticalProfile)
+                : !NativeContextualAttackProfiles.MatchesOrdinaryDamage(profile, r.ContextualProfileRolls, groups)))
+                return Fail("invalid-input", "Damage components do not match the verified contextual profile.");
+            if (authority is not INativeSpecializedGroupedDamageAuthority groupedAuthority ||
+                !groupedAuthority.AuthorizesSpecializedGroupedDamage(catalog, context, actor, target, events,
+                    receiverRevision, r, grouped, critical))
+                return Fail("unauthorized", "Exact specialized grouped damage and critical evidence not verified.");
+            mitigation = new("resolved", ModifiedDamage: modified, AppliedDamageReduction: modified - final, FinalDamage: final);
+        }
+        else mitigation = NativeCombatDamageResolver.Resolve(damage);
         if (mitigation.Status != "resolved" || mitigation.FinalDamage is null)
             return Fail(mitigation.Status, mitigation.Reason ?? "Specialized damage arithmetic unresolved.");
         var reads = new List<NativeCombatExecutionRevision> {
@@ -214,7 +294,7 @@ public static class NativeCombatTargetExecution
             reads.Add(new("activity", target.ActorId, target.Revision, target.Revision));
         var handoff = new NativeCombatSpecializedDamageHandoff(context, r.EventId, r.SourceId,
             checkpoint.ActivityId, checkpoint.CommandId, events.Revision, mitigation, r.Attack, rolled,
-            Array.AsReadOnly(reads.ToArray()));
+            Array.AsReadOnly(reads.ToArray()), grouped, r);
         return new("receiver-required", Specialized: handoff,
             Reason: "Explicit authored receiver must settle damage and all consequences before event commitment.");
     }
