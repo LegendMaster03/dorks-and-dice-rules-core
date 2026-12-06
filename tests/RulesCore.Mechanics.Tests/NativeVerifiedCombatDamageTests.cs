@@ -81,7 +81,7 @@ public sealed class NativeVerifiedCombatDamageTests
     }
 
     [Fact]
-    public void ImmunityAndFractionalRoundingDoNotInventDamage()
+    public void ImmunityAndIntegerDivisionPreserveDamageSettlement()
     {
         using var f = new Fixture();
         var h = Health();
@@ -90,10 +90,12 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Equal(0, result.Health!.HitPointsLost);
         Assert.Equal(h.TemporaryHitPoints, result.Health.State!.TemporaryHitPoints);
         Assert.False(result.Health.ReachedZero);
-        var unresolved = NativeVerifiedCombatDamage.Plan(f.Catalog, h,
+        var fractional = NativeVerifiedCombatDamage.Plan(f.Catalog, h,
             f.Request(3) with { DamageModificationPercent = 50 }, new Authority());
-        Assert.Equal("rounding-unresolved", unresolved.Status);
-        Assert.Null(unresolved.Health);
+        Assert.Equal("resolved", fractional.Status);
+        Assert.Equal(1, fractional.Mitigation!.FinalDamage);
+        Assert.Equal(1, fractional.Health!.TemporaryHitPointsLost);
+        Assert.Equal(0, fractional.Health.HitPointsLost);
     }
 
     [Fact]
@@ -214,8 +216,10 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Equal("unauthorized", NativeCoupDeGraceResolution.Plan(f.Catalog, h, new(d), new Authority(attack: false)).Status);
         Assert.Equal("adjudication-required", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
             new(d with { DamageModificationPercent = 100 }), new Authority()).Status);
-        Assert.Equal("rounding-unresolved", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
-            new(Coup(f, 3) with { DamageModificationPercent = 50 }), new Authority()).Status);
+        var fractional = NativeCoupDeGraceResolution.Plan(f.Catalog, h,
+            new(Coup(f, 3) with { DamageModificationPercent = 50 }), new Authority());
+        Assert.Equal("fortitude-save-required", fractional.Status);
+        Assert.Equal(11, fractional.FortitudeDc);
         Assert.Equal("invalid-input", NativeCoupDeGraceResolution.Plan(f.Catalog, h,
             new(d, new("save", 10)), new Authority()).Status);
     }

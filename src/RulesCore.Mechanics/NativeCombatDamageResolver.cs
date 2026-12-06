@@ -24,8 +24,8 @@ public sealed record NativeCombatDamageResult(
 
 /// <summary>
 /// Implements only the approved ordering: percentage change, then summed flat
-/// DR, then a nonnegative damage floor. Fractional rounding is deliberately
-/// unresolved in the native rules and is not invented here.
+/// DR, then a nonnegative damage floor. Percentage modification uses integer
+/// division after multiplication, discarding the nonnegative remainder.
 /// </summary>
 public static class NativeCombatDamageResolver
 {
@@ -44,10 +44,6 @@ public static class NativeCombatDamageResolver
         // Use 64-bit intermediates before narrowing the approved integer result.
         var numerator = (long)request.IncomingDamage *
             (100 - request.DamageModificationPercent);
-        if (numerator % 100 != 0)
-            return new("rounding-unresolved",
-                Reason: "The native fractional-damage rounding rule is not finalized.");
-
         var scaled = numerator / 100;
         if (scaled > int.MaxValue)
             return new("invalid-input", Reason: "Modified damage exceeds integer limits.");

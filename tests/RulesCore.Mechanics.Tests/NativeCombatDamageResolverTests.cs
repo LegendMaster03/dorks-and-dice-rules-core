@@ -45,13 +45,19 @@ public sealed class NativeCombatDamageResolverTests
         Assert.Equal(20, result.ProposedHitPoints);
     }
 
-    [Fact]
-    public void FractionalDamageReturnsUnresolvedWithoutGuessingRounding()
+    [Theory]
+    [InlineData(3, 25, 0, 2)]
+    [InlineData(15, 50, 0, 7)]
+    [InlineData(15, 50, 3, 4)]
+    [InlineData(1, 50, 0, 0)]
+    [InlineData(3, -50, 0, 4)]
+    public void PercentageModificationUsesIntegerDivisionBeforeFlatReduction(
+        int incoming, int percent, int dr, int expected)
     {
-        var result = NativeCombatDamageResolver.Resolve(Request(3, 25));
-        Assert.Equal("rounding-unresolved", result.Status);
-        Assert.Null(result.FinalDamage);
-        Assert.Null(result.ProposedHitPoints);
+        var result = NativeCombatDamageResolver.Resolve(Request(incoming, percent, [dr]));
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.FinalDamage);
+        Assert.Equal(20 - expected, result.ProposedHitPoints);
     }
 
     [Fact]

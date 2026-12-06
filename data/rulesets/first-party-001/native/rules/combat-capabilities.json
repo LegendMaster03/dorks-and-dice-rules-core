@@ -140,6 +140,14 @@
       },
       "naturalWeapons": "Use actual authorized functional anatomy and authored attack profile for ability, damage, reach and effects. Merely possessing additional anatomy does not grant a new attack profile or additional attacks. Specific exceptions remain authored.",
       "boundary": "No separate anatomical training progression, automatic equipment mastery, additional attack entitlement, or newly selected universal size-based damage scaling. Ordinary damage and critical rules apply; explicit source-specific exceptions remain available."
+    },
+    "damageMitigation": {
+      "status": "owner-confirmed reconciliation of existing damage rules; integer division; typed multi-group receiving integration pending",
+      "percentage": "For each damage type within one damage event, use the strongest applicable resistance and vulnerability, compose opposing signed percentages additively, and preserve absolute immunity unless explicitly bypassed. Express cumulative exceptions only where authored; retain existing source grant and Origins reconciliation requirements.",
+      "rounding": "Multiply incoming nonnegative grouped damage by (100 - effective signed modification percent), then use integer division by 100. Discard remainder. Use wide intermediate arithmetic; do not round the percentage reduction amount separately.",
+      "flatDamageReduction": "Apply applicable non-bypassed type-specific flat DR to its group after percentage modification. Sum remaining groups, then apply applicable general flat DR once per damage event. Scoped reductions such as Block apply once to their eligible grouped damage, not once per type or die. Distinct attacks and independent damage events resolve independently. Never reduce damage below zero or impose minimum one damage.",
+      "triggers": "On hit uses successful hit evidence even if damage is prevented. Damaging hit requires a hit and positive post-mitigation damage. Damage taken requires positive post-mitigation damage, including damage absorbed by temporary HP. HP lost requires actual ordinary HP reduction. Zero HP transition requires actual applicable transition. Explicit source trigger and concentration rules remain controlling; exceptional damage-at-zero is C04.",
+      "boundary": "Do not alter origin acquisition or expression rules, source-specific bypasses, scope of existing defensive grants or unsupported exceptional vitality. Current single-group receiver retains its authority gates; typed multi-group composition and persistent settlement require integration."
     }
   },
   "researchReferences": [
