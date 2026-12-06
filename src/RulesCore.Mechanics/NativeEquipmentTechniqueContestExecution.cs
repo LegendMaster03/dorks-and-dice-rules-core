@@ -83,6 +83,12 @@ public sealed partial class NativeEquipmentQualifications
                 planned.Reason ?? "Constituent settlement rejected.");
         void Reference(string? id) { if (id is not null) historical.Add(id); }
         Reference(child.DeclarationEventId);
+        if (settlement.Precision is { } precision)
+            foreach (var grant in precision.Grants)
+            {
+                Reference(grant.Use.EventId);
+                Reference(grant.Use.OperationId.ToString("D"));
+            }
         Reference(item.HoldingId);
         Reference(settlement.Commitment.BonusPaymentEventId);
         Reference(settlement.Commitment.Technique?.Use?.OperationId.ToString("D"));
