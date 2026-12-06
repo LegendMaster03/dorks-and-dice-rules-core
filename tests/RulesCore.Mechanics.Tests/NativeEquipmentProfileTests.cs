@@ -1975,6 +1975,9 @@ public sealed class NativeEquipmentProfileTests
     {
         public NativeManeuverHistoricalEvidence? ManeuverHistory { get; set; }
         public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => allow;
+        public NativePhysicalManeuverCapability? LoadCapability(NativeCombatActivityState a,
+            NativePhysicalManeuverRequest r) => r.TripAttackReplacementGrantId is { } grant
+                ? new(grant, r.EncounterId, r.ActorId, r.TargetId, r.SourceId, r.EventId, r.Kind, a.Revision) : null;
         public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
             NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a, NativeForcedDisplacementRequest r) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState actor, NativeGrappleState g,

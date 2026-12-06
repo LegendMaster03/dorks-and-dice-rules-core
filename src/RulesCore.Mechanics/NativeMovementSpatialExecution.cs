@@ -85,7 +85,7 @@ internal static class NativeMovementSpatialExecution
             r.CarriedPaths.Any(x => x is null || !Id(x.RelationshipId) || !Id(x.RiderId) ||
                 !Id(x.MountId) || !Id(x.EvidenceId)) ||
             r.CarriedPaths.Select(x => x.RelationshipId).Distinct(StringComparer.Ordinal).Count() != r.CarriedPaths.Count ||
-            r.HoldReach is null || activities.Count > 10000 ||
+            r.HoldReach is null || r.HoldReach.Count > 10000 || activities.Count > 10000 ||
             activities.Any(x => x is null || !NativeCombatActivityResolution.Valid(x) ||
                 x.EncounterId != events.EncounterId || x.Budget.PolicyId != mover.Budget.PolicyId) ||
             activities.Select(x => x.ActorId).Distinct(StringComparer.Ordinal).Count() != activities.Count ||

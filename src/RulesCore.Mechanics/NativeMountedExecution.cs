@@ -182,7 +182,7 @@ internal static class NativeMountedExecution
                     path.EvidenceId != departure.PathEvidenceId || observation.Operation != NativeBraceOperation.Observe ||
                     observation.SourceId != occurrence.SourceId || observation.Observation is not { } timing ||
                     timing.EventId != observation.EventId || timing.ScopeId != events.EncounterId ||
-                    timing.Facts is null || timing.Facts.Count(x => x.CriterionId == "brace-left-support" &&
+                    timing.Facts is null || timing.Facts.Count(x => x is not null && x.CriterionId == "brace-left-support" &&
                         x.State != NativeEffectCriterionState.Unknown && x.EvidenceId == path.EvidenceId) != 1 ||
                     save.BraceObservation?.Observation is not { } preTiming ||
                     timing.ElapsedWorldSeconds < preTiming.ElapsedWorldSeconds)
