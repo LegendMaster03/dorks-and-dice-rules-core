@@ -826,4 +826,34 @@ public sealed class NativeCombatCompletionATests
             request, new Authority(direct: false)).SpecializedZero);
     }
 
+
+    [Fact]
+    public void AutomaticCriticalAcceptsOnlyExactScopedSettledDefense()
+    {
+        using var f = new Fixture();
+        var grant = new NativeOffensiveAttackGrant("procedure", "encounter", "attack", "attacker",
+            "target", "source", NativeOffensiveFullTurnKind.CoupDeGrace);
+        var defense = new NativeDefensiveEffectGrant("encounter", "response", "ally", "attacker",
+            "target", "attack", "shield-source", "shield-grant", NativeDefensiveEffectKind.FlatDamageReduction,
+            2, "rolled", "damage", "shield");
+        var request = f.Damage(10) with
+        {
+            Origin = NativeDamageOriginKind.AutomaticCriticalAttack,
+            AttackDisposition = NativeDamageAttackDisposition.ResolvedCriticalHit,
+            AutomaticCriticalGrant = grant, CriticalEvidenceId = "critical-receipt",
+            DamageGroups = [new("slashing", [10], [50])],
+            TypedCritical = new(1, [new("slashing", [new(1,6,[[3]])],1,[])]),
+            DefensiveDamageGrant = defense, DefensiveGroupId = "slashing"
+        };
+        var plan = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), request, new Authority());
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(3, plan.Mitigation!.FinalDamage);
+        Assert.True(plan.Triggers!.SuccessfulHit);
+        Assert.Null(plan.Attack);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            request with { DefensiveDamageGrant = defense with { AttackEventId = "another" } }, new Authority()).Health);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            request with { DefensiveDamageGrant = defense with { DamageEventId = "other-damage" } }, new Authority()).Health);
+    }
+
 }
