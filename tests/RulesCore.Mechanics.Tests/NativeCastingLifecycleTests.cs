@@ -314,6 +314,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState state, NativePinCastingRequest r) => true;
         public bool AuthorizesPinCastingCheck(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
             NativePinCastingLifecycleEvidence e, NativePinCastingCheckHandoff requirement, NativePinCastingCheckReceipt receipt) => allowCheck;
+        public bool AuthorizesPinCastingContinuity(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
+            NativePinCastingLifecycleEvidence e, NativePinCastingScopeReceipt receipt) => allowCheck;
     }
 
     [Fact]
@@ -377,7 +379,14 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         Assert.Equal("pin-casting-check-failed-requires-interruption", failed.Reason);
         Assert.Null(failed.CompletionPayment);
         Assert.Null(failed.CompletionHandoff);
-        Assert.Null(failed.NextEvent);
+        Assert.Equal("resolved", failed.Status);
+        Assert.Equal(NativeCastingEventState.Interrupted, failed.NextEvent!.State);
+        Assert.True(failed.NextEvent.SettlementPending);
+        Assert.Equal("actual-check", failed.NextEvent.PinCheckReceiptId);
+        Assert.Equal(begun.NextEvent.ActionClaimId, failed.NextEvent.ActionClaimId);
+        Assert.Equal(begun.NextEvent.PaymentClaimId, failed.NextEvent.PaymentClaimId);
+        Assert.Null(Plan(complete, actual with { Qualification = actual.Qualification with {
+            Interruption = NativeCastingGate.Denied } }, verified with { Check = receipt with { Succeeded = false } }).NextEvent);
         var result = Plan(complete, actual, verified);
         Assert.Equal("resolved", result.Status);
         Assert.Equal("actual-check", result.NextEvent!.PinCheckReceiptId);
@@ -387,6 +396,25 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         var changed = pins with { Current = pins.Current with { Grapples = g with { Revision = 3 } },
             Request = pins.Request with { Speech = speech with { ExpectedGrappleRevision = 3 } } };
         Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, changed).Reason);
+        var refreshed = missing.PinCheck! with { ExpectedGrappleRevision = 3 };
+        var continuity = new NativePinCastingScopeReceipt(missing.PinCheck!, refreshed, "continuity");
+        var reconciled = changed with { Scope = continuity, Check = receipt };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, reconciled, allow: false).Reason);
+        var afterChange = Plan(complete, actual, reconciled);
+        Assert.Equal("resolved", afterChange.Status);
+        Assert.Equal("continuity", afterChange.NextEvent!.PinScopeReceiptId);
+        Assert.Equal("actual-check", afterChange.NextEvent.PinCheckReceiptId);
+        Assert.Equal(3, afterChange.NextEvent.PinCheck!.ExpectedGrappleRevision);
+        Assert.Equal("unauthorized", Plan(complete, actual, reconciled with {
+            Check = receipt with { EvidenceId = "continuity" } }).Status);
+        var replacement = reconciled with {
+            Current = reconciled.Current with { Grapples = g with { Revision = 3, Holds =
+                [g.Holds[0] with { Pin = g.Holds[0].Pin! with { EventId = "replacement" } }, g.Holds[1]] } },
+            Request = reconciled.Request with { Speech = reconciled.Request.Speech with {
+                Elections = [speech.Elections[0] with { ActivationEventId = "replacement" }, speech.Elections[1]]
+            } }
+        };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacement).Reason);
 
         // Interruption still uses the existing procedure and does not demand
         // access, components, or a second check. No failure refund policy.
