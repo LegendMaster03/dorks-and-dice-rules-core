@@ -1,6 +1,8 @@
 # Combat foundation — dependency and shared interface register
 
-## Current integration checkpoint — 2026-12-05
+> **Current E integration status:** [Integrated acceptance checkpoint](combat-foundation-integrated-acceptance-20261205.md) is the controlling implementation/validation inventory. All four branches are incorporated; code revision `8831a633cf47b6507d17d1ee83cbaff7e2ad1b06` passed all three workflows (3,101 Mechanics, 220 Host, 825 Python). Independent acceptance remains incomplete. The [current mastery audit](weapon-mastery-execution-audit-20261205.md) records 48 bounded paths, one partial (Flurry), zero staging/conditional-only; actual source prerequisites and owner authority remain mandatory. Earlier completion labels and pending CI statements below retain historical provenance, not current outstanding-task status. Approved gameplay decisions remain controlling. See the [consumer handoff](combat-foundation-consumer-implementation-handoff-20261205.md) for separate owner implementation.
+
+## Historical pre-E integration checkpoint — 2026-12-05
 
 Validated combined baseline: `efb8b162f697bbcd2492fe04acd705003c16f1b0` passed all three workflows (220/220 host, 2,950/2,950 mechanics, 825/825 Python, Release build, structure, catalogs and Docker). Earlier CI-pending statements below describe historical checkpoints. The equipment integration is complete as a branch integration; individual execution coverage and consumer authority remain separate. The [current per-trait execution audit](weapon-mastery-execution-audit-20261205.md) reconciles the 49 canonical mastery definitions as 47 B (bounded composed receiving with focused regressions), zero P, one S (staging only), one C (unavailable conditional prerequisite).
 
