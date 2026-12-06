@@ -186,16 +186,17 @@ public sealed partial class NativeEquipmentQualifications
         var steps = commitment.Technique.Steps!;
         var children = commitment.Children!;
         var committedEvents = commitment.Events!;
-        historical = new HashSet<string>(StringComparer.Ordinal) { activation.EventId };
-        if (!historical.Add(activation.OperationId.ToString("D")))
+        var history = new HashSet<string>(StringComparer.Ordinal) { activation.EventId };
+        historical = history;
+        if (!history.Add(activation.OperationId.ToString("D")))
             return Fail("duplicate-event", "Original activation operation must retain its own identity.");
-        if (activation.OriginatingAttackId is { } original && !historical.Add(original) ||
-            commitment.BonusPaymentEventId is { } bonus && !historical.Add(bonus))
+        if (activation.OriginatingAttackId is { } original && !history.Add(original) ||
+            commitment.BonusPaymentEventId is { } bonus && !history.Add(bonus))
             return Fail("invalid-input", "Original declaration and payment identities must be distinct.");
         if (commitment.Technique!.OrdinaryAttackCommitment is { } ordinary)
         {
-            if (!ValidId(ordinary.AttackActionId) || !historical.Add(ordinary.AttackActionId) ||
-                ordinary.OpportunityIds is null || ordinary.OpportunityIds.Any(x => !ValidId(x) || !historical.Add(x)))
+            if (!ValidId(ordinary.AttackActionId) || !history.Add(ordinary.AttackActionId) ||
+                ordinary.OpportunityIds is null || ordinary.OpportunityIds.Any(x => !ValidId(x) || !history.Add(x)))
                 return Fail("invalid-input", "Exact distinct original ordinary opportunity identities required.");
         }
         // Reserve all child IDs before inspecting result/closure IDs so an
@@ -209,12 +210,12 @@ public sealed partial class NativeEquipmentQualifications
                 child.DeclarationEventId != activation.EventId || child.TraitId != activation.TraitId ||
                 child.ActorId != actor.ActorId || child.HoldingId != activation.HoldingId ||
                 child.HoldingRevision != activation.HoldingRevision || !ValidId(child.ChildEventId) ||
-                !historical.Add(child.ChildEventId))
+                !history.Add(child.ChildEventId))
                 return Fail("invalid-input", "Exact ordered children of the original paid declaration required.");
         }
         foreach (var id in new[] { opening.EvidenceId, frame.ProvisionalEvidenceId,
             frame.ResolutionEvidenceId, frame.ReevaluationEvidenceId })
-            if (id is not null) historical.Add(id);
+            if (id is not null) history.Add(id);
         // A shared physical projectile may have multiple deliveries, but each
         // constituent must consume its own nonempty release/continuation receipt.
         var projectileDeliveries = new HashSet<Guid>();
@@ -236,8 +237,8 @@ public sealed partial class NativeEquipmentQualifications
                     disposition.ClosedEvent?.ProvisionalEvidenceId, disposition.ClosedEvent?.ReevaluationEvidenceId }
                     .Where(id => id is not null && id != child.ChildEventId).Distinct(StringComparer.Ordinal);
                 foreach (var id in ids)
-                    if (!historical.Add(id!))
-                        return Fail("duplicate-event", "Interrupted child evidence cannot alias another historical receipt.");
+                    if (!history.Add(id!))
+                        return Fail("duplicate-event", "Interrupted child evidence cannot alias another history receipt.");
                 if (disposition.ClosedEvent is { } interrupted)
                 {
                     var partial = interruptedChildren[interruptedIndex++];
@@ -263,12 +264,12 @@ public sealed partial class NativeEquipmentQualifications
                         return Fail("invalid-input", "Exact ordered interrupted terminal event, closure and consequence receipts required.");
                     foreach (var id in new[] { partial.CloseCommandId, partial.CloseEvidenceId }
                         .Where(id => id != disposition.ClosureReceiptId))
-                        if (!historical.Add(id))
+                        if (!history.Add(id))
                             return Fail("duplicate-event", "Interrupted closure evidence must be distinct.");
-                    if (!historical.Add(interrupted.Opening.EvidenceId))
+                    if (!history.Add(interrupted.Opening.EvidenceId))
                         return Fail("duplicate-event", "Interrupted opening evidence must be distinct.");
                     foreach (var id in other)
-                        if (!historical.Add(id))
+                        if (!history.Add(id))
                             return Fail("duplicate-event", "Partial consequence receipts must be distinct from other history.");
                     // An actually committed projectile/throw child with a
                     // provisional checkpoint must retain its physical delivery.
@@ -301,11 +302,11 @@ public sealed partial class NativeEquipmentQualifications
                         var delivery = physical.Ammunition?.OperationId ?? physical.ThrownWeapon?.OperationId ??
                             physical.SharedDelivery!.ContinuationOperationId;
                         if (delivery == Guid.Empty || !projectileDeliveries.Add(delivery) ||
-                            !historical.Add(delivery.ToString("D")))
+                            !history.Add(delivery.ToString("D")))
                             return Fail("duplicate-event", "Partial delivery may not alias another delivery or receipt.");
                         foreach (var id in new[] { physical.ReleaseCommandId, physical.ReleaseEvidenceId }
                             .Where(id => id != disposition.CommitmentReceiptId && id != interrupted.ProvisionalEvidenceId))
-                            if (!historical.Add(id))
+                            if (!history.Add(id))
                                 return Fail("duplicate-event", "Partial release evidence must be distinct.");
                     }
                     lastRevision = partial.ClosedEvents.Revision;
@@ -327,8 +328,8 @@ public sealed partial class NativeEquipmentQualifications
                 disposition.DispositionReceiptId == receipt.CloseCommandId || disposition.DispositionReceiptId == receipt.CloseEvidenceId ||
                 disposition.CommitmentReceiptId == receipt.CloseCommandId || disposition.CommitmentReceiptId == receipt.CloseEvidenceId))
                 return Fail("invalid-input", "Completed disposition must match the actual typed closed child.");
-            if (!historical.Add(closed.ResolutionEvidenceId!) ||
-                !historical.Add(receipt.CloseCommandId) || !historical.Add(receipt.CloseEvidenceId))
+            if (!history.Add(closed.ResolutionEvidenceId!) ||
+                !history.Add(receipt.CloseCommandId) || !history.Add(receipt.CloseEvidenceId))
                 return Fail("duplicate-event", "Child resolution and closure receipts must be distinct.");
             if (disposition is not null)
             {
@@ -336,7 +337,7 @@ public sealed partial class NativeEquipmentQualifications
                     .Where(id => id is not null && id != child.ChildEventId && id != closed.ResolutionEvidenceId &&
                         id != closed.ProvisionalEvidenceId && id != closed.ReevaluationEvidenceId &&
                         id != receipt.CloseCommandId && id != receipt.CloseEvidenceId).Distinct(StringComparer.Ordinal))
-                    if (!historical.Add(id!))
+                    if (!history.Add(id!))
                         return Fail("duplicate-event", "Completed disposition evidence cannot alias other history.");
             }
             bool attackStep = child.Step.Kind is NativeEquipmentTechniqueStepKind.Attack or
@@ -359,8 +360,8 @@ public sealed partial class NativeEquipmentQualifications
                 if (p.ConsumedReleaseOperationId == Guid.Empty)
                     return Fail("invalid-input", "Exact nonempty projectile delivery receipt required.");
                 if (!projectileDeliveries.Add(p.ConsumedReleaseOperationId!.Value) ||
-                    !historical.Add(p.ConsumedReleaseOperationId.Value.ToString("D")))
-                    return Fail("duplicate-event", "Projectile delivery receipt cannot alias another constituent or historical receipt.");
+                    !history.Add(p.ConsumedReleaseOperationId.Value.ToString("D")))
+                    return Fail("duplicate-event", "Projectile delivery receipt cannot alias another constituent or history receipt.");
                 settled = p.Events;
                 childHit = projectileHit;
             }
@@ -371,11 +372,11 @@ public sealed partial class NativeEquipmentQualifications
                 settled.Revision <= lastRevision || settled.Revision >= events.Revision ||
                 settled.Stack is not { Count: >= 2 } || settled.Stack[^1] != closed ||
                 settled.Stack[^2].Opening != opening || settled.Stack[^2].Phase != NativeCombatEventPhase.During)
-                return Fail("invalid-input", "Exact historical typed child settlement and resulting terminal event required.");
+                return Fail("invalid-input", "Exact history typed child settlement and resulting terminal event required.");
             lastRevision = settled.Revision;
-            historical.Add(childOpening.EvidenceId);
-            if (closed.ProvisionalEvidenceId is { } provisional) historical.Add(provisional);
-            if (closed.ReevaluationEvidenceId is { } reevaluation) historical.Add(reevaluation);
+            history.Add(childOpening.EvidenceId);
+            if (closed.ProvisionalEvidenceId is { } provisional) history.Add(provisional);
+            if (closed.ReevaluationEvidenceId is { } reevaluation) history.Add(reevaluation);
             allHits &= childHit == true;
             bool optional = activation.TraitId is "trait.equipment.battery-strike" or
                 "trait.equipment.shield-slam" or "trait.equipment.skewer";
@@ -404,13 +405,13 @@ public sealed partial class NativeEquipmentQualifications
                     !Enum.IsDefined(omitted.Disposition) ||
                     omitted.Disposition == NativeEquipmentFollowUpDisposition.Declined && !optional ||
                     !ValidId(omitted.ReceiptId))
-                    return Fail("invalid-input", "Exact historical nonexecution disposition required.");
-                if (!historical.Add(omitted.ReceiptId))
+                    return Fail("invalid-input", "Exact history nonexecution disposition required.");
+                if (!history.Add(omitted.ReceiptId))
                     return Fail("duplicate-event", "Nonexecution receipt must be distinct from child history.");
                 continue;
             }
             var checkedFollow = ReadCompletedFollowUp(actor, events, opening, activation, receipt,
-                optional, historical, lastRevision);
+                optional, history, lastRevision);
             if (checkedFollow.Status != "resolved")
                 return Fail(checkedFollow.Status, "Exact source-specific terminal and closed follow-up required.");
             lastRevision = checkedFollow.Revision;
