@@ -13,10 +13,27 @@ internal sealed record NativeCombatTimedMovementRequest(NativeCombatTimedActivit
 internal sealed record NativeCombatTimedReactionRequest(NativeCombatTimedActivityScope Scope,
     NativeMovementInterruptionRequest Interruption);
 
+// Shared actual Reaction commitment; the source owner verifies trigger,
+// eligibility, resource grant and all source-specific consequences. No
+// movement semantics or new Reaction is inferred by this receiver.
+internal sealed record NativeCombatTimedReactionCommitmentRequest(NativeCombatTimedActivityScope Scope,
+    NativeCombatActivityCommand Reaction, NativeCombatEventCommand Checkpoint);
+
+internal interface INativeCombatTimedReactionCommitmentAuthority : INativeEquipmentTimedUseAuthority,
+    INativeCombatActivityAuthority, INativeCombatEventAuthority
+{
+    bool AuthorizesReaction(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, long effectRevision, NativeCombatTimedReactionCommitmentRequest request);
+    bool CanReceiveReactionAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, long effectRevision, NativeCombatTimedReactionCommitmentRequest request,
+        NativeCombatTimedActivityPlan candidate);
+}
+
 internal sealed record NativeCombatTimedActivityPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatActivityState? Activity = null,
     NativeCombatEventState? Events = null, NativeEquipmentTimedUsePlan? Effects = null,
-    NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null);
+    NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null,
+    string? ConsumedGrantedReactionId = null);
 
 internal interface INativeCombatTimedActivityAuthority : INativeEquipmentTimedUseAuthority,
     INativeMovementContinuationAuthority, INativeMovementInterruptionAuthority
@@ -201,4 +218,55 @@ internal static class NativeCombatTimedActivity
         return authority.CanReceiveAtomically(catalog, mover, reactor, events, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Reaction payment, event and effect changes require atomic receiving.");
     }
+
+    // The ordinary and explicitly granted payment paths share timing and
+    // restriction observation. Later commitment is allowed only at an
+    // independently authorized checkpoint of the exact Reaction event.
+    internal static NativeCombatTimedActivityPlan PlanReaction(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatEventState events, long effectRevision,
+        NativeCombatTimedReactionCommitmentRequest request, INativeCombatTimedReactionCommitmentAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (!ValidScope(r.Scope, effectRevision) || !NativeCombatActivityResolution.Valid(actor) ||
+            r.Reaction is not { } pay || r.Checkpoint is not { } cp ||
+            pay.Kind != NativeCombatActivityKind.Reaction ||
+            pay.Payment is not (NativeCombatPayment.Reaction or NativeCombatPayment.GrantedReaction) ||
+            actor.EncounterId != events.EncounterId || pay.EncounterId != events.EncounterId ||
+            cp.EncounterId != events.EncounterId || pay.ActorId != actor.ActorId ||
+            cp.ActivityId != pay.EventId || !Id(pay.EventId) || !Id(pay.SourceId) || !Id(cp.CommandId) ||
+            pay.EventId == cp.CommandId ||
+            cp.EvidenceId is { } evidence && (!Id(evidence) || evidence == pay.EventId || evidence == cp.CommandId))
+            return Fail("invalid-input", "Exact Reaction, commitment checkpoint and effect scope required.");
+        if (r.Scope.RulesetId != catalog.RulesetId || r.Scope.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (actor.Revision != pay.ExpectedRevision || events.Revision != cp.ExpectedRevision ||
+            effectRevision != r.Scope.ExpectedEffectRevision)
+            return Fail("stale-revision", "Reaction, event or effect scope changed.");
+        if (!authority.AuthorizesReaction(catalog, actor, events, effectRevision, r))
+            return Fail("unauthorized", "Actual trigger, applicable payment, restrictions or effects not verified.");
+        var effects = NativeEquipmentTimedUse.Plan(new(actor.EncounterId, pay.EventId, actor.ActorId,
+            NativeEquipmentTimedUseKind.Reaction, r.Scope.Effects), authority);
+        if (effects.Status != "resolved" || effects.ConsumedOccurrenceIds is null || effects.ExpiredOccurrenceIds is null)
+            return Fail(effects.Status, effects.Reason ?? "Reaction restrictions unresolved.");
+        if (effects.ReactionsPrevented)
+            return Fail("ineligible", "An applicable effect prevents Reactions.");
+        var committed = NativeCombatCommitmentResolution.Plan(actor, events, pay, cp, authority, authority);
+        if (committed.Status != "resolved" || committed.Activity is not { } next || committed.Events is not { } nextEvents)
+            return Fail(committed.Status, committed.Reason ?? "Reaction commitment rejected.");
+        var receipts = cp.EvidenceId is { } checkpointEvidence
+            ? new[] { pay.EventId, cp.CommandId, checkpointEvidence } : new[] { pay.EventId, cp.CommandId };
+        var envelope = Envelope(catalog, actor, next, events, nextEvents, r.Scope,
+            effectRevision, actor.ActorId, pay.SourceId, pay.EventId, pay.EventId, cp.CommandId, effects)
+            with { NewReceiptIds = Array.AsReadOnly(receipts) };
+        var candidate = new NativeCombatTimedActivityPlan("ready-for-owner-commit", envelope,
+            next, nextEvents, effects, ConsumedGrantedReactionId: committed.ConsumedGrantedReactionId);
+        return authority.CanReceiveReactionAtomically(catalog, actor, events, effectRevision, r, candidate)
+            ? candidate : Fail("owner-transaction-unavailable", "Reaction payment, event, grant and effect changes require atomic receiving.");
+    }
+
 }
