@@ -306,6 +306,8 @@ public static class NativeCombatActivityResolution
             return Fail("incompatible-activity", "Earlier attack or unresolved Charge exposure prevents this commitment.");
         if (state.OffensiveFullTurn is { } offensive && (attackAttempt || c.Kind == NativeCombatActivityKind.Move))
         {
+            if (offensive.Resolved)
+                return Fail("unavailable", "The offensive procedure has reached its terminal outcome.");
             if (c.OffensiveProcedureId != offensive.Id || c.SourceId != offensive.SourceId)
                 return Fail("incompatible-activity", "Only exact constituent activities of the committed offensive Full-Turn procedure are permitted.");
             if (c.Kind == NativeCombatActivityKind.Move)

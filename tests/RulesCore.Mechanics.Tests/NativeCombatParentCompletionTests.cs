@@ -1,3 +1,4 @@
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 
@@ -6,11 +7,18 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeCombatParentCompletionTests
 {
     private sealed class Authority : INativeCombatAttackActionCompletionAuthority,
-        INativeCombatParentCompletionAuthority, INativeGrantedReactionCommitmentAuthority
+        INativeCombatParentCompletionAuthority, INativeGrantedReactionCommitmentAuthority,
+        INativeOffensiveCompletionAuthority
     {
         public bool Receive { get; set; } = true;
         public bool GrantAvailable { get; set; } = true;
         public IReadOnlyList<NativeCombatConstituentHistory>? History { get; set; }
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeOffensiveCompletionExecutionRequest request) =>
+            History is not null && request.Dispositions is not null && History.SequenceEqual(request.Dispositions);
+        public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeOffensiveCompletionExecutionRequest request,
+            NativeOffensiveCompletionExecutionPlan candidate) => Receive;
         public bool Authorizes(NativeCombatActivityState activity, NativeCombatActivityCommand command) => true;
         public bool Authorizes(NativeCombatEventState events, NativeCombatEventCommand command) => true;
         public bool AuthorizesGrantedReaction(NativeCombatActivityState activity, NativeCombatActivityCommand command) =>
@@ -242,5 +250,78 @@ public sealed class NativeCombatParentCompletionTests
         var (closed, _, _) = Close(resolved, extra.ActivityId, auth);
         Assert.True(closed.Stack[^1].NeedsReevaluation);
         Assert.Equal(a.Budget, accepted.Activity.Budget);
+    }
+
+    private static NativeCatalogSnapshot Catalog()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var root = Path.Combine(dir.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "conditions.json")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        throw new InvalidOperationException("Native catalog not found.");
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void PaidOffensiveParentCancellationPreservesActualGrantAndBlocksUnissuedTarget(string policy)
+    {
+        var auth = new Authority();
+        var catalog = Catalog();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        a = NativeCombatActivityResolution.Plan(a, Activity(a, "start", NativeCombatActivityKind.StartTurn,
+            NativeCombatPayment.None) with { TurnId = "turn" }, auth).State!;
+        var s = Open(NativeCombatEventResolution.Initialize("encounter").State!, Opening("parent", "source"), auth);
+        var begun = NativeCombatCommitmentResolution.Plan(a, s,
+            Activity(a, "parent", NativeCombatActivityKind.FullTurnAction, NativeCombatPayment.PrimaryAction, "source")
+                with { OffensiveDeclaration = new(NativeOffensiveFullTurnKind.WhirlwindAttack, ["target-a", "target-b"]) },
+            Checkpoint(s, "parent", NativeCombatEventOperation.Provisional), auth, auth);
+        Assert.Equal("resolved", begun.Status);
+        a = begun.Activity!;
+        s = Open(begun.Events!, Opening("child", "source", "parent"), auth);
+        var attempted = NativeCombatCommitmentResolution.Plan(a, s,
+            Activity(a, "child", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.None, "source")
+                with { OffensiveProcedureId = "parent", OffensiveTargetId = "target-a" },
+            Checkpoint(s, "child", NativeCombatEventOperation.Provisional), auth, auth);
+        Assert.Equal("resolved", attempted.Status);
+        a = attempted.Activity!;
+        s = Advance(attempted.Events!, Checkpoint(attempted.Events!, "child", NativeCombatEventOperation.Resolve,
+            NativeCombatEventOutcome.Completed), auth);
+        var (interrupted, child, closure) = Close(s, "child", auth);
+        var history = new NativeCombatConstituentHistory[] {
+            new(["target-a"], NativeCombatConstituentDisposition.Completed, child.ResolutionEvidenceId!,
+                "child", child, closure),
+            new(["target-b"], NativeCombatConstituentDisposition.Unused, "unused-target-b")
+        };
+        auth.History = history;
+        var request = new NativeOffensiveCompletionExecutionRequest(catalog.RulesetId, catalog.Fingerprint,
+            a.Revision, "parent", [new(attempted.OffensiveAttack!, child, closure)],
+            Checkpoint(interrupted, "parent", NativeCombatEventOperation.Reevaluate,
+                reevaluation: NativeCombatReevaluation.Cancel), history);
+        Assert.Equal("invalid-input", NativeOffensiveExecution.PlanCompletion(catalog, a, interrupted,
+            request with { Dispositions = history.Take(1).ToArray() }, auth).Status);
+        auth.Receive = false;
+        var refused = NativeOffensiveExecution.PlanCompletion(catalog, a, interrupted, request, auth);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Activity);
+        Assert.Null(refused.Events);
+        auth.Receive = true;
+        var result = NativeOffensiveExecution.PlanCompletion(catalog, a, interrupted, request, auth);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        var next = result.Activity!;
+        Assert.True(next.OffensiveFullTurn!.Resolved);
+        Assert.False(next.PrimaryActionAvailable);
+        Assert.Equal(a.Budget, next.Budget);
+        Assert.Equal("unavailable", NativeCombatActivityResolution.Plan(next,
+            Activity(next, "late", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.None, "source")
+                with { OffensiveProcedureId = "parent", OffensiveTargetId = "target-b" }, auth).Status);
+        var closed = NativeOffensiveExecution.PlanCompletion(catalog, next, result.Events!,
+            request with { ExpectedActorRevision = next.Revision, Checkpoint = Checkpoint(result.Events!, "parent",
+                NativeCombatEventOperation.Close) }, auth);
+        Assert.Equal("ready-for-owner-commit", closed.Status);
+        Assert.Empty(closed.Events!.Stack);
+        Assert.Equal(NativeCombatEventOutcome.Cancelled, closed.ClosedEvent!.Outcome);
     }
 }

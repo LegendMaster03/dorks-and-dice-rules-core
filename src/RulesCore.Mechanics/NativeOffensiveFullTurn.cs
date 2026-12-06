@@ -12,7 +12,7 @@ public sealed record NativeChargeApproach(decimal Distance, bool DirectTowardTar
     bool Unobstructed, bool DifficultTerrain = false, bool VerifiedTerrainException = false);
 public sealed record NativeOffensiveFullTurnOccurrence(string Id, string SourceId,
     NativeOffensiveFullTurnDeclaration Declaration, bool ApproachCompleted,
-    IReadOnlyList<string> AttemptedTargetIds);
+    IReadOnlyList<string> AttemptedTargetIds, bool Resolved = false);
 
 /// <summary>One already authorized and paid constituent attack, not an
 /// Attack Action or independent entitlement. Correlate with its exact roll,

@@ -76,7 +76,8 @@ public sealed record NativeOffensiveCompletionExecutionRequest(string RulesetId,
 
 public sealed record NativeOffensiveCompletionExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
-    NativeCombatEventFrame? ClosedEvent = null, string? Reason = null);
+    NativeCombatEventFrame? ClosedEvent = null, string? Reason = null,
+    NativeCombatActivityState? Activity = null);
 
 public interface INativeOffensiveCompletionAuthority : INativeCombatEventAuthority
 {
@@ -331,6 +332,9 @@ public static class NativeOffensiveExecution
             (cp.Operation == NativeCombatEventOperation.Close ? frame.Phase != NativeCombatEventPhase.After :
                 frame.Phase != NativeCombatEventPhase.During))
             return Fail("invalid-timing", "Current parent must be the exact paid procedure in its eligible window.");
+        if (cp.Operation != NativeCombatEventOperation.Close && procedure.Resolved ||
+            cp.Operation == NativeCombatEventOperation.Close && frame.Outcome != NativeCombatEventOutcome.Completed && !procedure.Resolved)
+            return Fail("invalid-timing", "The terminal procedure state must be received before final closure.");
         if (frame.NeedsReevaluation && cp.Operation != NativeCombatEventOperation.Reevaluate)
             return Fail("reevaluation-required", "Reevaluate the parent after the constituent closes.");
         var outcome = cp.Operation == NativeCombatEventOperation.Close ? frame.Outcome :
@@ -395,16 +399,21 @@ public static class NativeOffensiveExecution
         var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
         if (advanced.Status != "resolved" || advanced.State is not { } next)
             return Fail(advanced.Status, advanced.Reason ?? "Parent checkpoint rejected.");
+        var nextActor = cp.Operation == NativeCombatEventOperation.Close ? actor : actor with
+        {
+            Revision = actor.Revision + 1,
+            OffensiveFullTurn = procedure with { Resolved = true }
+        };
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             actor.EncounterId, actor.ActorId, actor.ActorId, procedure.SourceId,
             procedure.Id, cp.EvidenceId!, cp.CommandId,
             Array.AsReadOnly(new[] { cp.EvidenceId!, cp.CommandId }),
             Array.AsReadOnly(new NativeCombatExecutionRevision[] {
-                new("activity", actor.ActorId, actor.Revision, actor.Revision),
+                new("activity", actor.ActorId, actor.Revision, nextActor.Revision),
                 new("events", events.EncounterId, events.Revision, next.Revision)
             }));
         var candidate = new NativeOffensiveCompletionExecutionPlan("ready-for-owner-commit",
-            envelope, next, advanced.ClosedEvent);
+            envelope, next, advanced.ClosedEvent, Activity: nextActor);
         return authority.CanReceiveAtomically(catalog, actor, events, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Parent checkpoint and all receipts require atomic receiving.");
     }
