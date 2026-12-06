@@ -1,5 +1,7 @@
 # Combat execution and owner receiving contract — 2026-12-05
 
+> **Current E integration status:** [Integrated acceptance checkpoint](combat-foundation-integrated-acceptance-20261205.md) is the controlling implementation/validation inventory. All four branches are incorporated; code revision `8831a633cf47b6507d17d1ee83cbaff7e2ad1b06` passed all three workflows (3,101 Mechanics, 220 Host, 825 Python). Independent acceptance remains incomplete. The [current mastery audit](weapon-mastery-execution-audit-20261205.md) records 48 bounded paths, one partial (Flurry), zero staging/conditional-only; actual source prerequisites and owner authority remain mandatory. Earlier completion labels and pending CI statements below retain historical provenance, not current outstanding-task status. Approved gameplay decisions remain controlling. See the [consumer handoff](combat-foundation-consumer-implementation-handoff-20261205.md) for separate owner implementation.
+
 Status: shared trusted in-process receiving contract and first composed ordinary health operation. Not a public API, authentication mechanism, persistence service, merge approval or deployment.
 
 ## Existing authority boundaries (read-only audit)
