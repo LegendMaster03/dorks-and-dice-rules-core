@@ -1165,6 +1165,84 @@ public sealed class NativeEquipmentProfileTests
     [Theory]
     [InlineData(NativeActionBudgetExperiment.Independent)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void FlexibleWeaponryReceivesRangedSuccessorAndExactSingleAmmunitionExpenditure(string policy)
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("mixed", 3,
+            new NativeCraftingReference("item.mixed", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 4m, true);
+        var before = new NativeStandardEquipmentAttackRequest("equipment.weapon.mixed", 0, 10, 1,
+            ProfileId: "melee", NaturalReachFeet: 5);
+        var source = before with { ProfileId = "projectile", HandsUsed = 2, DistanceFeet = 20 };
+        var authority = new TechniqueAttackAuthority();
+        const string trait = "trait.equipment.flexible-weaponry";
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction), authority).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("attack", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var context = new NativeEquipmentOperationalContext("actor", "turn", Guid.NewGuid(), "transition",
+            NativeEquipmentOperationalWindow.AttackConfigurationTransition, true, [], AttackEventId: "attack",
+            TargetId: "target", PriorConfiguration: before, InteractionCostTransitionVerified: true);
+        var handling = new NativeHandlingRequest("encounter", "transition", "actor", trait, actor.Revision,
+            "mixed", 3, NativeHandlingOperation.ChangeGrip, true);
+        var after = item with { Revision = 4 };
+        var transition = new NativeFlexibleWeaponryTransition(context, after, handling,
+            new("encounter", "transition", "actor", holds.Revision, ["mixed"], ["left", "right"]));
+        var ammo = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
+            new(after.HoldingId, after.Revision, after.Definition, null, 0),
+            new("supply", 1, new NativeCraftingReference("item.arrow", f.Catalog.RulesetId, f.Catalog.Fingerprint), 3, true),
+            AttackEventId: "attack");
+        var projectile = new NativeProjectileReleaseRequest("target", source, ammo,
+            new("attack", actor.Revision, "encounter", "actor", "turn", "weapon",
+                NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+            new("commit", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "attack", EvidenceId: "paid"),
+            new("encounter", "attack", "actor", holds.Revision, ["mixed", "supply"], ["left", "right"]));
+        var request = new NativeFlexibleWeaponryRequest(transition, Projectile: projectile);
+        NativeFlexibleWeaponryPlan Plan(NativeFlexibleWeaponryRequest r) =>
+            engine.PlanFlexibleWeaponry(actor, events, training, item, holds, r, authority);
+        Assert.Equal("invalid-input", Plan(request with { Projectile = projectile with {
+            Ammunition = ammo with { OperationId = context.OperationId } } }).Status);
+        var refused = engine.PlanFlexibleWeaponry(actor, events, training, item, holds,
+            request, new TechniqueAttackAuthority(false));
+        Assert.Equal("unauthorized", refused.Status);
+        Assert.Null(refused.Activity);
+        Assert.Null(refused.Release);
+        var result = Plan(request);
+        Assert.True(result.Status == "resolved", result.Status + ": " + result.Reason);
+        Assert.Null(result.Melee);
+        Assert.Equal(1L, result.Release!.Ammunition!.SupplyConsumed);
+        Assert.Equal(ammo.OperationId, result.Release.Ammunition.OperationId);
+        Assert.Equal(0, result.Activity!.AttackSequences[0].Remaining);
+        Assert.True(result.Activity.ObjectInteractionAvailable);
+        Assert.Equal(3, result.Handoff!.ExpectedItemRevision);
+        Assert.Equal("attack", result.Handoff.IncorporatedActivityEventId);
+        Assert.Equal(1, actor.AttackSequences[0].Remaining);
+        var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
+                NativeCombatWeaponQualification.Proficient), 2, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
+        var received = engine.PlanProjectileHit(result.Activity, result.Events!, health, magic,
+            new(result.Release, result.Activity.Revision, attack,
+                new("finish", result.Events!.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                    EvidenceId: "outcome", Outcome: NativeCombatEventOutcome.Completed)), authority);
+        Assert.Equal("resolved", received.Status);
+        Assert.False(received.Attack!.Attack!.Hit);
+        Assert.Null(received.Damage);
+        Assert.Equal(ammo.OperationId, received.ConsumedReleaseOperationId);
+        Assert.Equal("mastery-operation-replayed", Plan(request with { Transition = transition with {
+            Context = context with { CommittedUses = [result.Use!] } } }).Status);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
     public void ConstantVigilanceBindsActualEntryToOnePaidMeleeAttack(string policy)
     {
         using var f = new Fixture();
