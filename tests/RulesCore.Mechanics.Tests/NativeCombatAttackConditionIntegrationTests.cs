@@ -101,13 +101,17 @@ public sealed class NativeCombatAttackConditionIntegrationTests
     }
 
     [Fact]
-    public void EmphasisDoesNotHideCompetingCancelledGrants()
+    public void EmphasisCompositionCancelsDirectionalGrantsFirst()
     {
         using var fixture = new Fixture();
         var result = NativeCombatAttackResolver.Resolve(fixture.Catalog,
             fixture.Attack(attacker: ["condition.attacker-hindered", "condition.attacker-assisted"],
                 baseMode: NativeRollMode.Emphasis));
-        Assert.Equal("unsupported", result.Status);
+        Assert.Equal("roll-required", result.Status);
+        Assert.Equal(NativeRollMode.Emphasis, NativeRolls.Compose(true, true, true));
+        Assert.Equal(NativeRollMode.Emphasis, NativeRolls.Compose(false, false, true));
+        Assert.Equal(NativeRollMode.Advantage, NativeRolls.Compose(true, false, true));
+        Assert.Equal(NativeRollMode.Disadvantage, NativeRolls.Compose(false, true, true));
     }
 
     [Fact]
@@ -331,8 +335,10 @@ public sealed class NativeCombatAttackConditionIntegrationTests
             "actor", posture, "dexterity", ["condition.save-hindered"], otherAdvantageGranted: true).Mode);
         Assert.Equal(NativeRollMode.Normal, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
             "actor", posture, "reflex", [], otherDisadvantageGranted: true).Mode);
-        Assert.Equal("unsupported", NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
-            "actor", posture, "reflex", [], emphasis: true).Status);
+        Assert.Equal(NativeRollMode.Advantage, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", posture, "reflex", [], emphasis: true).Mode);
+        Assert.Equal(NativeRollMode.Emphasis, NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
+            "actor", posture, "reflex", [], otherDisadvantageGranted: true, emphasis: true).Mode);
         Assert.Equal("invalid-input", NativeDefensePostureEffects.ResolveSaveMode(f.Catalog,
             "other", posture, "reflex", []).Status);
     }

@@ -139,7 +139,8 @@
         "shove": 1,
         "bullRush": 1,
         "trip": 1,
-        "drag": 1
+        "drag": 1,
+        "reposition": 1
       },
       "overrun": "No universal size restriction; its individual procedure determines eligibility and resolution.",
       "exceptions": "Explicit techniques, magic and creature-specific features may extend eligibility. Scoped effective-size grants apply only to the interactions they authorize.",
@@ -172,20 +173,21 @@
       "obstructions": "Solid obstructions stop displacement. Collision does not automatically deal damage and interrupted displacement does not automatically cause Prone.",
       "hazards": "Apply existing environmental hazard consequences.",
       "scope": "Shared by martial maneuvers, magic and creature capabilities; does not establish a universal forced movement distance."
-    }
+    },
+    "speedModifierComposition": "Apply additive Speed adjustments before multiplicative adjustments; floor additive result at zero. Strongest Slow applies once, and Hamstring halves the adjusted Speed once. Independently applicable hard caps and movement restrictions remain enforced."
   },
   "positioning": {
     "squeezing": {
       "status": "owner-approved initial playtest design; runtime pending",
       "eligibility": "May squeeze through a space accommodating a creature one size category smaller; narrower space requires suitable anatomy or explicit capability. Use physical dimensions when relevant; size categories with identical default footprints do not by themselves establish actual clearance.",
-      "movement": "Twice ordinary movement cost.",
+      "movement": "Twice ordinary movement cost; multiply with ordinary difficult terrain for four times ordinary cost. Duplicate difficult terrain classifications do not stack.",
       "effects": [
         "Disadvantage on attack rolls.",
         "Disadvantage on Reflex saving throws.",
         "Suppress applicable positive Dexterity and dodge AC contributions."
       ],
       "exceptions": "Unusual body shapes, flexible anatomy or explicit abilities may change eligibility or effects.",
-      "boundary": "Do not automatically add attacker Advantage for the same defensive impairment. Interaction with other terrain costs and detailed runtime enforcement remain pending."
+      "boundary": "Do not automatically add attacker Advantage for the same defensive impairment. Actual clearance and terrain cost receiving remain required."
     },
     "occupiedSpaces": {
       "status": "owner-approved initial playtest design; runtime pending",

@@ -68,9 +68,8 @@ public static class NativeSpatialResolution
             return new("invalid-input", Reason: "Valid sizes and movement cost required.");
         if (!physicallyPossible || difference > 1 && !verifiedNarrowerException)
             return new("ineligible", Reason: "The creature cannot squeeze through this space.");
-        if (otherTerrainCostApplies)
-            return new("adjudication-required", Reason: "Composition with other terrain costs is unresolved.");
-        return new("resolved", ordinaryMovementCost * 2, true, true, true);
+        // This flag denotes one applicable ordinary difficult-terrain multiplier.
+        return new("resolved", ordinaryMovementCost * (otherTerrainCostApplies ? 4 : 2), true, true, true);
     }
 
     public static NativeSpatialPassageResult Passage(string moverSize, string occupantSize,

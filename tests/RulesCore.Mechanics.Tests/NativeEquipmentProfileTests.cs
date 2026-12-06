@@ -6748,7 +6748,10 @@ public sealed class NativeEquipmentProfileTests
             Assert.Null(p.Effects);
         }
         Rejected("ineligible", Plan(r with { Scope = scope with { Effects = [slow, suppression, wall] } }));
-        Rejected("adjudication-required", Plan(r with { Scope = scope with { Effects = [slow, half] } }));
+        var combined = Plan(r with { Scope = scope with { Effects = [slow, half] },
+            Movement = move with { MovementLimit = 10 } });
+        Assert.Equal("ready-for-owner-commit", combined.Status);
+        Assert.Equal(10m, combined.Effects!.Speed);
         Rejected("invalid-input", Plan(r with { Movement = move with { MovementLimit = 30 } }));
         Rejected("unavailable", Plan(r with { Movement = move with { MovementCost = 25 } }));
         Rejected("invalid-input", Plan(r with { Departure = r.Departure with { Cause = NativeCombatMovementCause.Teleportation } }));
@@ -6899,7 +6902,9 @@ public sealed class NativeEquipmentProfileTests
         Rejected("invalid-input", Plan(r with { OpponentCheck = bc with { Ability = "strength" } }));
         Rejected("invalid-input", Plan(r with { Contest = contest with {
             Initiator = contest.Initiator with { NaturalFace = 15 } } }));
-        Rejected("unsupported", Plan(r with { InitiatorCheck = ac with { Emphasis = true } }));
+        var emphasis = Plan(r with { InitiatorCheck = ac with { Emphasis = true } });
+        Assert.Equal("ready-for-owner-commit", emphasis.Status);
+        Assert.Equal(NativeRollMode.Disadvantage, emphasis.Initiator!.Mode);
         Rejected("stale-revision", Plan(r, ar: 4));
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowContest: false)));
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowEvent: false)));

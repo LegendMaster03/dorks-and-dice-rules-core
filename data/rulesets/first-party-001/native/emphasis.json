@@ -45,5 +45,6 @@
   "criticalEscalationExempt": true,
   "unresolved": [
     "Simultaneous independent roll-mode grants and special cancellation outcomes must be resolved by their applicable rules."
-  ]
+  ],
+  "composition": "Cancel independently applicable Advantage and Disadvantage first. A remaining directional mode takes precedence over Emphasis; otherwise use Emphasis if granted, or Normal. No extra dice or stacking from duplicate grants."
 }

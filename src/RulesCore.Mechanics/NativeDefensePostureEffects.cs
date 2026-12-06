@@ -29,9 +29,6 @@ public static class NativeDefensePostureEffects
             otherDisadvantageGranted || verifiedSqueezing && saveId == "reflex",
             out var advantage, out var disadvantage);
         if (result.Status != "resolved" || !emphasis) return result;
-        return advantage || disadvantage
-            ? new("unsupported", null, [new("roll-mode-unsupported", "saving-throw",
-                "Combining Emphasis with Advantage or Disadvantage is not approved.")])
-            : result with { Mode = NativeRollMode.Emphasis };
+        return result with { Mode = NativeRolls.Compose(advantage, disadvantage, emphasis) };
     }
 }

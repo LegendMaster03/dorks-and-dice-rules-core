@@ -79,9 +79,7 @@ internal static class NativeCombatTimedContest
             out bool advantage, out bool disadvantage);
         if (mode.Status != "resolved" || mode.Mode is not { } effective)
             return (mode.Status, null, "Applicable condition roll mode unresolved.");
-        if (check.Emphasis && (advantage || disadvantage))
-            return ("unsupported", null, "Combining Emphasis with Advantage or Disadvantage is not approved.");
-        if (check.Emphasis) effective = NativeRollMode.Emphasis;
+        effective = NativeRolls.Compose(advantage, disadvantage, check.Emphasis);
         var roll = NativeRolls.Resolve(effective, check.FirstDie, check.SecondDie);
         if (roll.Status != "resolved" || roll.Selected is not int face)
             return (roll.Status, null, "Actual check dice required.");

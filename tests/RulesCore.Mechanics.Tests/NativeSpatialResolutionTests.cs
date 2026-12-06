@@ -33,7 +33,7 @@ public sealed class NativeSpatialResolutionTests
     }
 
     [Fact]
-    public void SqueezeRequiresClearanceAndDoesNotInventTerrainComposition()
+    public void SqueezeRequiresClearanceAndComposesDifficultTerrain()
     {
         var result = NativeSpatialResolution.Squeeze("size.medium", "size.small", true, 5);
         Assert.Equal("resolved", result.Status);
@@ -44,7 +44,9 @@ public sealed class NativeSpatialResolutionTests
         Assert.Equal("ineligible", NativeSpatialResolution.Squeeze("size.medium", "size.small", false, 5).Status);
         Assert.Equal("ineligible", NativeSpatialResolution.Squeeze("size.medium", "size.tiny", true, 5).Status);
         Assert.Equal("resolved", NativeSpatialResolution.Squeeze("size.medium", "size.tiny", true, 5, true).Status);
-        Assert.Equal("adjudication-required", NativeSpatialResolution.Squeeze("size.medium", "size.small", true, 5, otherTerrainCostApplies: true).Status);
+        var difficult = NativeSpatialResolution.Squeeze("size.medium", "size.small", true, 5, otherTerrainCostApplies: true);
+        Assert.Equal("resolved", difficult.Status);
+        Assert.Equal(20m, difficult.MovementCost);
     }
 
     [Theory]

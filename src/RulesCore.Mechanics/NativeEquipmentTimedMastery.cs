@@ -576,12 +576,9 @@ internal static class NativeEquipmentTimedUse
                 consumed.Add(t.Id);
             }
         }
-        // Duplicate Hamstring occurrences never multiply; the relative order
-        // of distinct additive and multiplicative speed effects is unresolved.
-        if (halfSpeed && slow != 0)
-            return Fail("adjudication-required", "Composition of Slow and Hamstring requires an approved modifier order.");
+        // Apply the strongest additive Slow before the single Hamstring multiplier.
         return new("resolved", advantage, disadvantage,
-            r.ApplicableSpeed is decimal speed ? halfSpeed ? speed / 2m : Math.Max(0m, speed - slow) : null,
+            r.ApplicableSpeed is decimal speed ? Math.Max(0m, speed - slow) / (halfSpeed ? 2m : 1m) : null,
             Array.AsReadOnly(consumed.ToArray()), Array.AsReadOnly(expired.ToArray()),
             ReactionsPrevented: reactionsPrevented, VoluntaryMovementPrevented: movementPrevented);
     }

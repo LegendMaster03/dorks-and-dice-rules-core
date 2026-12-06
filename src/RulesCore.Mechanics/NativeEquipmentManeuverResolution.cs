@@ -68,9 +68,7 @@ public static class NativeEquipmentManeuverResolution
     {
         bool advantage = roll.AdvantageGranted || gripAdvantage;
         bool disadvantage = roll.DisadvantageGranted || gripDisadvantage;
-        if (roll.Emphasis && (advantage || disadvantage)) return ("adjudication-required", null, null);
-        var mode = roll.Emphasis ? NativeRollMode.Emphasis : advantage == disadvantage ? NativeRollMode.Normal :
-            advantage ? NativeRollMode.Advantage : NativeRollMode.Disadvantage;
+        var mode = NativeRolls.Compose(advantage, disadvantage, roll.Emphasis);
         var selected = NativeRolls.Resolve(mode, roll.FirstDie, roll.SecondDie);
         if (selected.Status != "resolved" || selected.Selected is not int face)
             return (selected.Status, null, null);

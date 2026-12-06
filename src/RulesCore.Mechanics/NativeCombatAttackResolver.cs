@@ -120,16 +120,8 @@ public static class NativeCombatAttackResolver
             attackerAdvantage || defenderAdvantage || verifiedAttackerAdvantage;
         var disadvantageous = request.BaseRollMode == NativeRollMode.Disadvantage ||
             attackerDisadvantage || defenderDisadvantage || verifiedAttackerDisadvantage;
-        if (request.BaseRollMode == NativeRollMode.Emphasis &&
-            (advantageous || disadvantageous))
-            return Failure("unsupported",
-                "Combining Emphasis with Advantage or Disadvantage has no approved rule.");
-
-        var mode = request.BaseRollMode == NativeRollMode.Emphasis
-            ? NativeRollMode.Emphasis
-            : advantageous == disadvantageous
-                ? NativeRollMode.Normal
-                : advantageous ? NativeRollMode.Advantage : NativeRollMode.Disadvantage;
+        var mode = NativeRolls.Compose(advantageous, disadvantageous,
+            request.BaseRollMode == NativeRollMode.Emphasis);
 
         int effectiveAc;
         try { effectiveAc = checked(defense.Result.Value.Value + defenseAdjustment); }

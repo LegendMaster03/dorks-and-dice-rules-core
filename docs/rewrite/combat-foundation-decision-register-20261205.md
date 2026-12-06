@@ -97,3 +97,7 @@ Escape a selected Pin before voluntary escape of its underlying hold; external b
 ### P04 — owner-approved jump resolution
 
 Retain fractional standing distances. Exceptional achievable distance is capped at intended distance and floored at automatic distance, using the existing check DC multiplier. Pole Vaulter adds five feet to automatic long-jump distance only. No automatic Reflex save for failed checks; actual falling, hazardous landing and other consequences remain separately received. Shared arithmetic and bounded stable shorter-jump receiving updated. Exact shorter path and actual movement cost require owner verification; fall/hazard receiving remains gated. No invented falling damage formula.
+
+### P05 — owner-approved modifier composition
+
+Apply additive Speed adjustments before multiplicative adjustments (strongest Slow before single Hamstring), preserving independent caps and restrictions. Squeezing and difficult terrain multiply, duplicate classifications do not. Cancel independent Advantage and Disadvantage first, then use remaining directional mode in preference to Emphasis; otherwise Emphasis if granted. Shared roll helper integrated in attack, save, timed check/contest and equipment comparison paths; focused movement and roll regressions updated. Actual owner terrain evidence and source-specific effects remain required.
