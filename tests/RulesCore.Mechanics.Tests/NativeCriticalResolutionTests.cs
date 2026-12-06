@@ -100,4 +100,28 @@ public sealed class NativeCriticalResolutionTests
         Assert.Equal("invalid-input", NativeCriticalResolution.CalculateBaseDice(2, [new(1, 8, [[5]])]).Status);
         Assert.Equal("invalid-input", NativeCriticalResolution.CalculateBaseDice(3, [new(1, 8, [[5], [6], [7]])]).Status);
     }
+    [Theory]
+    [InlineData(1, 35)]
+    [InlineData(2, 44)]
+    public void CriticalSubtotalIncludesEligibleAdditionalDiceButCountsStaticAndSupplementalOnce(int tier, int expected)
+    {
+        IReadOnlyList<NativeCriticalBaseDice> groups = tier == 1
+            ? [new(1, 8, [[5]]), new(2, 6, [[2, 4]])]
+            : [new(1, 8, [[5], [3]]), new(2, 6, [[2, 4], [2, 4]])];
+        var result = NativeCriticalResolution.CalculateDamageSubtotal(tier, groups, 3, 1);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.Subtotal);
+        Assert.Equal(3, result.StaticModifier);
+        Assert.Equal(1, result.SupplementalDiceSubtotal);
+    }
+
+    [Fact]
+    public void CriticalSubtotalPreservesFlatOnlyAndRejectsTripleOrInvalidSupplementalDamage()
+    {
+        Assert.Equal(4, NativeCriticalResolution.CalculateDamageSubtotal(1, [], 4, 0).Subtotal);
+        Assert.Equal("invalid-input", NativeCriticalResolution.CalculateDamageSubtotal(3, [], 4, 0).Status);
+        Assert.Equal("invalid-input", NativeCriticalResolution.CalculateDamageSubtotal(1, [], 4, -1).Status);
+        Assert.Equal("invalid-input", NativeCriticalResolution.CalculateDamageSubtotal(1, [], int.MaxValue, 1).Status);
+        Assert.Equal("invalid-input", NativeCriticalResolution.CalculateDamageSubtotal(2, [new(1, 8, [[5]])], 0, 0).Status);
+    }
 }

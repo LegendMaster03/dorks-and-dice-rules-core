@@ -27,14 +27,18 @@ public sealed record NativeCriticalChainResult(string Status, NativeCriticalDire
     int? Tier = null, NativeCriticalOutcome? Outcome = null,
     string? ZeroHpOwnerId = null, string? Reason = null);
 
-/// <summary>Eligible base damage dice only. Each set contains exactly the
+/// <summary>Eligible originating-attack damage dice (base and other eligible dice). Each set contains exactly the
 /// individual natural faces for one additional roll of the base group.
-/// Static modifiers and supplemental dice are not covered by this formula.</summary>
+/// Static modifiers and expressly non-escalating supplemental dice are composed separately.</summary>
 public sealed record NativeCriticalBaseDice(int Count, int Faces,
     IReadOnlyList<IReadOnlyList<int>> AdditionalRolls);
 
 public sealed record NativeCriticalBaseDamageResult(string Status, int? BaseDiceSubtotal = null,
     int? MaximizedBase = null, int? AdditionalDiceTotal = null, string? Reason = null);
+
+public sealed record NativeCriticalDamageSubtotalResult(string Status, int? Subtotal = null,
+    int? EligibleDiceSubtotal = null, int? StaticModifier = null, int? SupplementalDiceSubtotal = null,
+    string? Reason = null);
 
 public static class NativeCriticalResolution
 {
@@ -126,5 +130,30 @@ public static class NativeCriticalResolution
                 return new("invalid-input", Reason: "Base damage exceeds the supported range.");
         }
         return new("resolved", (int)(maximum + extra), (int)maximum, (int)extra);
+    }
+    /// <summary>Pure subtotal for one owner-verified damage grouping. Eligible
+    /// attack dice maximize and repeat; flat modifiers and already verified
+    /// non-escalating supplemental rolls enter once. This does not select a
+    /// grouping, verify entitlement or perform mitigation/health settlement.</summary>
+    public static NativeCriticalDamageSubtotalResult CalculateDamageSubtotal(int tier,
+        IReadOnlyList<NativeCriticalBaseDice> eligibleDice, int staticModifier,
+        int supplementalDiceSubtotal)
+    {
+        if (tier is < 1 or > 2 || eligibleDice is null || supplementalDiceSubtotal < 0)
+            return new("invalid-input", Reason: "Single or double critical and valid once-only damage required.");
+        int diceSubtotal = 0;
+        if (eligibleDice.Count != 0)
+        {
+            var dice = CalculateBaseDice(tier, eligibleDice);
+            if (dice.Status != "resolved" || dice.BaseDiceSubtotal is not int resolved)
+                return new(dice.Status, Reason: dice.Reason);
+            diceSubtotal = resolved;
+        }
+        long total = (long)diceSubtotal + staticModifier + supplementalDiceSubtotal;
+        if (total is < int.MinValue or > int.MaxValue)
+            return new("invalid-input", Reason: "Damage subtotal exceeds supported range.");
+        // Keep signed subtotal: grouping, nonnegative damage floor and
+        // mitigation remain with the consuming damage procedure.
+        return new("resolved", (int)total, diceSubtotal, staticModifier, supplementalDiceSubtotal);
     }
 }
