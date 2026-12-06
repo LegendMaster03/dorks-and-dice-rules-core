@@ -209,6 +209,8 @@ public static class NativeCastingLifecycle
         bool materialRequired = id.Method == NativeCastingMethod.Material || (facts.Material && adj?.WaiveMaterial != true);
         NativePinCastingCheckHandoff? pinCheck = null;
         string? pinCheckReceipt = null;
+        NativePinCastingLifecycleEvidence? loadedPinEvidence = null;
+        INativePinCastingLifecycleAuthority? loadedPinAuthority = null;
         bool pinned = evidence.ConditionIds.Contains("condition.pinned", StringComparer.Ordinal);
         if (pinned || prior?.PinCheck is not null)
         {
@@ -233,23 +235,9 @@ public static class NativeCastingLifecycle
             if (prior?.PinCheck is { } original &&
                 (pinCheck is null || !SamePinRequirement(original, pinCheck)))
                 return Fail("unresolved", "pin-casting-scope-changed");
-            if (request.Phase == NativeCastingPhase.Complete && pinCheck is not null)
-            {
-                var receipt = pinEvidence.Check;
-                if (receipt is null)
-                    return new("check-required", "pin-casting-check-required", Context: context, PinCheck: pinCheck);
-                if (!SamePinRequirement(pinCheck, receipt.Requirement) ||
-                    !Id(receipt.CheckEventId) || !Id(receipt.EvidenceId) ||
-                    new[] { id.EventId, receipt.CheckEventId, receipt.EvidenceId,
-                        evidence.ActionClaimId, evidence.PaymentClaimId }.Where(x => x is not null)
-                        .Distinct(StringComparer.Ordinal).Count() != (evidence.PaymentClaimId is null ? 4 : 5) ||
-                    !pinAuthority.AuthorizesPinCastingCheck(catalog, request, prior!, pinEvidence, pinCheck, receipt))
-                    return Fail("unauthorized", "pin-casting-check-unverified");
-                if (!receipt.Succeeded)
-                    return Fail("unresolved", "pin-casting-check-failed-requires-interruption");
-                pinCheckReceipt = receipt.EvidenceId;
-            }
-            else if (pinEvidence.Check is not null)
+            loadedPinEvidence = pinEvidence;
+            loadedPinAuthority = pinAuthority;
+            if (request.Phase != NativeCastingPhase.Complete && pinEvidence.Check is not null)
                 return Fail("invalid-input", "pin-casting-check-not-yet-applicable");
         }
         var restriction = NativeConditionEffects.CastingRestrictions(catalog, evidence.ConditionIds,
@@ -366,6 +354,22 @@ public static class NativeCastingLifecycle
                 NativeCastingEventState.Initiated, request.ExpectedRevision, evidence.ActionClaimId!,
                 evidence.PaymentClaimId, PinCheck: pinCheck), PaymentPreview: spend, PinCheck: pinCheck);
         if (Gate(q.Completion, "casting-completion") is { } incomplete) return incomplete;
+        if (pinCheck is not null)
+        {
+            var receipt = loadedPinEvidence!.Check;
+            if (receipt is null)
+                return new("check-required", "pin-casting-check-required", Context: context, PinCheck: pinCheck);
+            if (!SamePinRequirement(pinCheck, receipt.Requirement) ||
+                !Id(receipt.CheckEventId) || !Id(receipt.EvidenceId) ||
+                new[] { id.EventId, receipt.CheckEventId, receipt.EvidenceId }.Distinct(StringComparer.Ordinal).Count() != 3 ||
+                receipt.CheckEventId == evidence.ActionClaimId || receipt.CheckEventId == evidence.PaymentClaimId ||
+                receipt.EvidenceId == evidence.ActionClaimId || receipt.EvidenceId == evidence.PaymentClaimId ||
+                !loadedPinAuthority!.AuthorizesPinCastingCheck(catalog, request, prior!, loadedPinEvidence, pinCheck, receipt))
+                return Fail("unauthorized", "pin-casting-check-unverified");
+            if (!receipt.Succeeded)
+                return Fail("unresolved", "pin-casting-check-failed-requires-interruption");
+            pinCheckReceipt = receipt.EvidenceId;
+        }
         return new("resolved", Context: context,
             NextEvent: prior! with { State = NativeCastingEventState.Completed,
                 PinCheck = pinCheck, PinCheckReceiptId = pinCheckReceipt },
