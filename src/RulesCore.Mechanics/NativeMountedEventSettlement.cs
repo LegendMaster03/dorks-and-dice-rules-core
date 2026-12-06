@@ -83,7 +83,16 @@ public static class NativeMountedEventSettlement
                 x.Type == NativeMountType.Unwilling).ToDictionary(x => x.Id, StringComparer.Ordinal);
             if (!unwilling.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(r.Saves.Select(x => x.RelationshipId)))
                 return Fail("invalid-input", "Every unwilling rider must settle exactly one verified save.");
-            var receipts = new HashSet<string>(StringComparer.Ordinal) { command.EventId, resolution.CommandId };
+            // These identities refer to existing events, relationships and
+            // posture occurrences; none may be claimed as a new save or
+            // brace observation, even by the standalone settlement path.
+            var receipts = new HashSet<string>(StringComparer.Ordinal)
+                { command.EventId, resolution.CommandId, frame.Opening.EvidenceId };
+            foreach (var id in new[] { resolution.EvidenceId, frame.Opening.TriggerEvidenceId,
+                frame.ProvisionalEvidenceId, frame.ReevaluationEvidenceId, command.GrantedActionId })
+                if (id is not null) receipts.Add(id);
+            receipts.UnionWith(mounted.Relationships.Select(x => x.Id));
+            receipts.UnionWith(r.Saves.Where(x => x.Brace.Occurrence is not null).Select(x => x.Brace.Occurrence!.Id));
             foreach (var entry in r.Saves)
             {
                 var relation = unwilling[entry.RelationshipId];
