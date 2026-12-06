@@ -165,8 +165,15 @@ public sealed class NativeGrappleResolutionTests
     }
 
     private sealed class ExecutionAuthority : INativeGrapplePositionExecutionAuthority,
-        INativeCombatTimedRollAuthority, INativeCombatTimedContestAuthority
+        INativeCombatTimedRollAuthority, INativeCombatTimedContestAuthority, INativeContactReplacementAuthority
     {
+        public bool AuthorizesContactReplacement(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeCombatEventState e, NativeContactReplacementRequest r) => true;
+        public bool CanReceiveContactReplacementAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeCombatEventState e, NativeContactReplacementRequest r,
+            NativeContactReplacementPlan p) => Receive;
+        public bool AuthorizesHistoricalContactReplacement(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeContactReplacementCommitment p) => true;
         internal NativeManeuverHistoricalEvidence? History { get; set; }
         internal bool Receive { get; set; } = true;
         internal bool AllowPosition { get; set; } = true;
@@ -412,9 +419,11 @@ public sealed class NativeGrappleResolutionTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void ActualHoldLifecycleRetainsIndependentSourcesAndClaimsEachAttemptOnce(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void ActualHoldLifecycleRetainsIndependentSourcesAndClaimsEachAttemptOnce(string policy, bool prepay)
     {
         var c = Catalog();
         var a = Activity("a", true, policy);
@@ -451,6 +460,29 @@ public sealed class NativeGrappleResolutionTests
                 id, new(id, actor.ActorId, command.SourceId, NativeCombatEventKind.Activity, "opening-" + id)));
             NativeCombatEventCommand Provisional(string receipt) => new(receipt + "-checkpoint",
                 events.Revision, "encounter", NativeCombatEventOperation.Provisional, id, EvidenceId: receipt);
+            var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 4,
+                new(actor.ActorId, "combatant-model.standard", "size.medium"),
+                new(target.ActorId, "combatant-model.complex", "size.medium"),
+                new(target.ActorId, target.ActorId, NativeCombatTargetKind.Creature,
+                    NativeCombatDamageReceiverKind.OrdinaryHealth, target.ActorId, 0));
+            NativeContactReplacementCommitment? paidReplacement = null;
+            if (prepay && operation == NativeGrappleOperation.Initiate)
+            {
+                var declaration = new NativeContactReplacementRequest(NativeContactReplacementKind.Grapple,
+                    mapping, new(id, actor.Revision, "encounter", actor.ActorId, actor.TurnId,
+                        command.SourceId, NativeCombatActivityKind.ReplaceAttack, NativeCombatPayment.AttackSlot,
+                        AttackSequenceId: command.AttackSequenceId), Provisional(id + "-paid"),
+                    g.Revision, command.HoldId, command.LimbId);
+                var paid = NativeContactReplacement.Plan(c, actor, target, g, events, 4, declaration, authority);
+                Assert.Equal("ready-for-owner-commit", paid.Status);
+                Claim(paid.Commitment!.Envelope);
+                paidReplacement = paid.Commitment;
+                actor = paid.Activity!;
+                a = actor;
+                command = command with { ExpectedActivityRevision = actor.Revision };
+                events = paid.Events!;
+                Assert.Equal(5, Assert.Single(actor.AttackSequences).Remaining);
+            }
             NativeCombatTimedRollPlan? contact = null;
             NativeCombatTimedContestPlan? contested = null;
             string? historical = null;
@@ -464,7 +496,7 @@ public sealed class NativeGrappleResolutionTests
                     new Dictionary<string, int>());
                 contact = NativeCombatTimedRoll.Plan(c, actor, events, 0, new(actor.ActorId + "-effects", 0, historical,
                     new("encounter", historical, actor.ActorId, NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: target.ActorId),
-                    Provisional(historical), actor.Revision, Attack: attack), authority);
+                    Provisional(historical), actor.Revision, Attack: attack, PaidReplacement: paidReplacement), authority);
                 Assert.Equal("ready-for-owner-commit", contact.Status);
                 Assert.True(contact.Attack!.Attack!.Hit);
                 Claim(contact.Envelope!);
@@ -483,12 +515,8 @@ public sealed class NativeGrappleResolutionTests
                 Claim(contested.Envelope!);
                 events = contested.Events!;
             }
-            authority.History = new(contact, contested);
-            var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 4,
-                new(actor.ActorId, "combatant-model.standard", "size.medium"),
-                new(target.ActorId, "combatant-model.complex", "size.medium"),
-                new(target.ActorId, target.ActorId, NativeCombatTargetKind.Creature,
-                    NativeCombatDamageReceiverKind.OrdinaryHealth, target.ActorId, 0));
+            authority.History = new(contact, contested, PaidReplacement: paidReplacement);
+
             var request = new NativeGrappleExecutionRequest(mapping, command,
                 new("complete-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve,
                     id, EvidenceId: "settled-" + id, Outcome: NativeCombatEventOutcome.Completed),
