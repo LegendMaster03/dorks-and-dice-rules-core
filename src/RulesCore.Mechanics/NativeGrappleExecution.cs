@@ -147,7 +147,7 @@ internal static class NativeGrappleExecution
             return Fail("unauthorized", "Actual attempt entitlement and historical roll evidence unavailable.");
         var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
             command.EventId, command.SourceId, ab.SizeId, tb.SizeId, r.HistoricalRollReceiptId,
-            command.Contact, command.Contest, null, command.Operation == NativeGrappleOperation.Initiate, history);
+            command.Contact, command.Contest, null, command.Operation == NativeGrappleOperation.Initiate, history, authority);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical grapple evidence rejected.");
         var planned = NativeGrappleResolution.PlanWithPositionReceiving(grapples, actor, command, authority,
