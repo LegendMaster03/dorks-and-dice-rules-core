@@ -6407,11 +6407,13 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, 2)]
-    [InlineData(NativeActionBudgetExperiment.Independent, 15)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 15)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 20)]
-    public void ConcentratedProjectileReceivesOneReleaseAndOneUnescalatedDiceSet(string policy, int die)
+    [InlineData(NativeActionBudgetExperiment.Independent, 2, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 15, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 15, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 20, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 2, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 15, true)]
+    public void ConcentratedProjectileReceivesOneReleaseAndOneUnescalatedDiceSet(string policy, int die, bool longRange)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -6429,7 +6431,7 @@ public sealed class NativeEquipmentProfileTests
             AttackCapacityGrants: [new("extra", 3)]), pay).State!;
         const string trait = "trait.equipment.concentrated-shot";
         var context = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
-            true, [new("target", 40)], [],
+            true, [new("target", longRange ? 121 : 40)], [],
             OrdinaryAttackCommitment: new("sequence", ["ordinary-one", "ordinary-two"], true));
         var events = new NativeCombatEventState("encounter", 1,
             [new(new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
@@ -6447,7 +6449,7 @@ public sealed class NativeEquipmentProfileTests
         var ammo = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
             new(item.HoldingId, item.Revision, item.Definition, null, 0),
             new("supply", 1, Ref("item.arrow"), 3, true), AttackEventId: "child");
-        var release = new NativeProjectileReleaseRequest("target", paid.Technique!.Source! with { DistanceFeet = 40 }, ammo,
+        var release = new NativeProjectileReleaseRequest("target", paid.Technique!.Source! with { DistanceFeet = longRange ? 121 : 40 }, ammo,
             new("child", actor.Revision, "encounter", "actor", "turn", trait, NativeCombatActivityKind.IndividualAttack),
             new("release", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "child", EvidenceId: "fired"),
             new("encounter", "child", "actor", 0, ["bow", "supply"], ["left", "right"]),
@@ -6464,10 +6466,30 @@ public sealed class NativeEquipmentProfileTests
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "child", "actor", "target", trait,
             f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
-                3, 0, NativeCombatWeaponQualification.Proficient), die, null, NativeDefenseProfile.Normal,
+                3, 0, NativeCombatWeaponQualification.Proficient), die, longRange ? 15 : null, NativeDefenseProfile.Normal,
             new Dictionary<string, int>());
         var health = new NativeHealthState("owner", 5, 50, 40, null, false, false, []);
         var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        Assert.Equal(longRange, physical.Receipt.LongRange);
+        if (longRange)
+        {
+            var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+            var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+                new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+                new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                    health.OwnerId, health.Revision));
+            var roll = engine.PlanReleasedRangedRoll(actor, target, events, 4, 4,
+                new(physical.Receipt, mapping, target.Revision,
+                    new("effects", 4, "concentrated-roll", new("encounter", "concentrated-roll", "actor",
+                        NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target", HoldingId: item.HoldingId),
+                        new("roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                            "child", EvidenceId: "concentrated-roll"), actor.Revision, Attack: attack)), authority);
+            Assert.Equal("ready-for-owner-commit", roll.Status);
+            Assert.Equal(NativeRollMode.Disadvantage, roll.Roll!.Attack!.Attack!.RollMode);
+            authority.ReleasedPrecisionHistory = roll;
+            events = roll.Roll.Events!;
+            attack = roll.Roll.CommittedAttack!;
+        }
         var complete = new NativeCombatEventCommand("complete", events.Revision, "encounter",
             NativeCombatEventOperation.Resolve, "child", EvidenceId: "result", Outcome: NativeCombatEventOutcome.Completed);
         int ability = attack.Training.AbilityModifier;
@@ -6480,7 +6502,8 @@ public sealed class NativeEquipmentProfileTests
                     NativeDamageAttackDisposition.ResolvedCriticalHit : NativeDamageAttackDisposition.OrdinaryHit,
                 CriticalEvidenceId: die == 20 ? "critical" : null), magic.ScopeId, magic.Revision, []);
         var request = new NativeProjectileHitRequest(physical.Receipt, actor.Revision, attack, complete,
-            die == 2 ? null : damage, ConcentratedDamage: die == 2 ? null : composition);
+            die == 2 ? null : damage, ConcentratedDamage: die == 2 ? null : composition,
+            HistoricalRangedRollReceiptId: longRange ? "concentrated-roll" : null);
         NativeProjectileHitPlan Plan(NativeProjectileHitRequest r, TechniqueAttackAuthority? verifier = null) =>
             engine.PlanProjectileHit(actor, events, health, magic, r, verifier ?? authority);
         if (die == 2)
