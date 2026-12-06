@@ -629,7 +629,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Rejected("unauthorized", Plan(r, new ExecutionAuthority(allowEvent: false)));
         Rejected("unauthorized", Plan(r, new ExecutionAuthority(allowBreak: false)));
         Rejected("stale-revision", Plan(r with { ExpectedConditionRevision = 1 }));
-        Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "end-a" } }));
+        Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "end-b" } }));
         Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "attack" } }));
         Rejected("invalid-input", Plan(r with { Consequences = consequences with {
             ConditionMagic = consequences.ConditionMagic with {

@@ -3408,7 +3408,7 @@ public sealed class NativeEquipmentProfileTests
         var complete = new NativeEquipmentTechniqueCompletionRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
             actor.Revision, committed, history.ToArray(),
             new("complete-parent", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
-                "declaration", EvidenceId: "all-children-settled", Outcome: NativeCombatEventOutcome.Completed),
+                "declaration", EvidenceId: "all-children-settled", Outcome: interruptFirst ? NativeCombatEventOutcome.Cancelled : NativeCombatEventOutcome.Completed),
             interruptFirst ? dispositionsHistory.ToArray() : null,
             interruptFirst ? interruptedHistory.ToArray() : null);
         NativeEquipmentTechniqueCompletionPlan Complete(NativeEquipmentTechniqueCompletionRequest r,
@@ -3450,7 +3450,7 @@ public sealed class NativeEquipmentProfileTests
         var closure = Complete(complete with { Checkpoint = new("close-parent", events.Revision, "encounter",
             NativeCombatEventOperation.Close, "declaration", EvidenceId: "parent-closed") });
         Assert.Equal("ready-for-owner-commit", closure.Status);
-        Assert.Equal(NativeCombatEventOutcome.Completed, closure.ClosedEvent!.Outcome);
+        Assert.Equal(interruptFirst ? NativeCombatEventOutcome.Cancelled : NativeCombatEventOutcome.Completed, closure.ClosedEvent!.Outcome);
         events = closure.Events!;
         Assert.Empty(events.Stack);
         Assert.False(actor.PrimaryActionAvailable);
