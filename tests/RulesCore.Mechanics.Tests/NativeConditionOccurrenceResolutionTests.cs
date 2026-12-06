@@ -348,6 +348,24 @@ public sealed class NativeConditionOccurrenceResolutionTests
             r with { ClearDistance = 0 }, new DisplacementAuthority()).Status);
         Assert.Equal("unauthorized", NativeForcedDisplacementSettlement.Plan(c, g, s, e, [a, target],
             r, new DisplacementAuthority(allowBreak: false)).Status);
+        foreach (var reserved in new[] { "displace", "complete", "path", "opening", "approach",
+            "pin", "keep", "outgoing", "unrelated", "reach-pin", "reach-keep", "reach-outgoing" })
+        {
+            void Reject(NativeForcedDisplacementRequest request)
+            {
+                var rejected = NativeForcedDisplacementSettlement.Plan(c, g, s, e, [a, target],
+                    request, new DisplacementAuthority());
+                Assert.Equal("invalid-input", rejected.Status);
+                Assert.Null(rejected.Grapples);
+                Assert.Null(rejected.Conditions);
+                Assert.Null(rejected.Position);
+                Assert.Null(rejected.Events);
+                Assert.Null(rejected.BreakReceiptIds);
+            }
+            Reject(r with { ConditionEventId = reserved });
+            Reject(r with { HoldReach = [r.HoldReach[0] with { BreakEventId = reserved },
+                r.HoldReach[1], r.HoldReach[2]] });
+        }
     }
 
     [Fact]
