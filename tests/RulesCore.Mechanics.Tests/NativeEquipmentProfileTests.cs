@@ -683,6 +683,53 @@ public sealed class NativeEquipmentProfileTests
             Assert.Null(late.Envelope);
             Assert.Null(late.Events);
             authority.ReceiveGroupedHealth = true;
+            // Branch from the actual paid defense with its original grant.
+            // One point each from general, typed and granted flat DR;
+            // resistance and the other damage group remain unchanged.
+            var attacker = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+            attacker = NativeCombatActivityResolution.Plan(attacker, new("attacker-start", attacker.Revision,
+                "encounter", "attacker", "attack-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+            var weapon = new NativeVerifiedEquipmentItem("sword", 3,
+                new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
+            var weaponTraining = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+            const string weakSpot = "trait.equipment.weak-spot";
+            var riderEvents = NativeCombatEventResolution.Plan(events, new("open-weak", events.Revision,
+                "encounter", NativeCombatEventOperation.Open, "weak", new("weak", "attacker", weakSpot,
+                    NativeCombatEventKind.TriggeredEffect, "weak-opening", NativeCombatTriggerKind.Event,
+                    "attack", NativeCombatEventPhase.During, "hit")), authority).State!;
+            var mixed = damage with {
+                IncomingDamage = 40, ApplicableDamageReduction = [2],
+                DamageGroups = [new("slashing", [30], Resistances: [50], TypeDamageReduction: [1]),
+                    new("fire", [10], ScopedDamageReduction: [1])], DefensiveGroupId = "slashing"
+            };
+            var bypassRequest = new NativeEquipmentWeakSpotRequest(
+                new("attacker", "attack-turn", Guid.NewGuid(), "weak", "attack", target,
+                    NativeEquipmentMasteryPhase.HitBeforeMitigation, true, []),
+                new("equipment.weapon.sword", 0, 16, 1, NaturalReachFeet: 5, DistanceFeet: 5),
+                attacker.Revision, new("weak-finish", riderEvents.Revision, "encounter",
+                    NativeCombatEventOperation.Resolve, "weak", EvidenceId: "weak-settled", Outcome: NativeCombatEventOutcome.Completed),
+                new(mixed, magic.ScopeId, magic.Revision, []), [1], DefensiveFlatBypass: 1,
+                GroupBypass: [new("slashing", [1], [])]);
+            NativeEquipmentWeakSpotPlan Bypass(NativeEquipmentWeakSpotRequest r) =>
+                engine.PlanWeakSpot(attacker, riderEvents, weaponTraining, weapon, health, magic, r, authority);
+            Assert.Equal("invalid-input", Bypass(bypassRequest with { DefensiveFlatBypass = 2 }).Status);
+            Assert.Equal("invalid-input", Bypass(bypassRequest with { GroupBypass = [new("unknown", [1], [])] }).Status);
+            authority.ReceiveDefensiveBypass = false;
+            var blocked = Bypass(bypassRequest);
+            Assert.Equal("unauthorized", blocked.Status);
+            Assert.Null(blocked.Damage);
+            Assert.Null(blocked.Events);
+            authority.ReceiveDefensiveBypass = true;
+            var bypassed = Bypass(bypassRequest);
+            Assert.True(bypassed.Status == "resolved", bypassed.Status + ": " + bypassed.Reason);
+            Assert.Equal(3, bypassed.BypassedReduction);
+            Assert.Equal(24 - result.Grant.Amount, bypassed.Damage!.Damage!.GroupedMitigation!.FinalDamage);
+            Assert.Equal(15, bypassed.Damage.Damage.GroupedMitigation.Groups![0].ModifiedDamage);
+            Assert.Equal(9, bypassed.Damage.Damage.GroupedMitigation.Groups[1].RemainingDamage);
+            Assert.Equal(20 - (24 - result.Grant.Amount), bypassed.Damage.Health!.CurrentHitPoints);
+            Assert.Equal(result.Grant, mixed.DefensiveDamageGrant);
+            Assert.Null(mixed.DefensiveBypass);
+            Assert.False(actor.Budget.ReactionAvailable);
             events = applied.Events!;
         }
         var completed = NativeCombatEventResolution.Plan(events,
@@ -2176,8 +2223,11 @@ public sealed class NativeEquipmentProfileTests
     private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority, INativePrecisionMeleeRollAuthority, INativePrecisionMeleeOutcomeAuthority, INativeReleasedPrecisionAuthority,
         INativeManeuverPrecisionAuthority, INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
         INativeEquipmentTechniquePrecisionRollAuthority, INativeEquipmentHandlingExecutionAuthority,
-        INativeGroupedCombatDamageAuthority, INativeCriticalAuthority, INativeThrownFlurryAuthority
+        INativeGroupedCombatDamageAuthority, INativeCriticalAuthority, INativeThrownFlurryAuthority, INativeDefensiveBypassAuthority
     {
+        public bool ReceiveDefensiveBypass { get; set; } = true;
+        public bool AuthorizesDefensiveBypass(NativeCatalogSnapshot c, NativeHealthState h,
+            NativeVerifiedDamageRequest r, NativeVerifiedDefensiveBypass bypass) => allow && ReceiveDefensiveBypass;
         public bool ReceiveFlurryContinuity { get; set; } = true;
         public bool AuthorizesFlurryContinuity(NativeCatalogSnapshot c, NativeCombatActivityState a,
             NativeCombatEventState e, NativeVerifiedEquipmentItem i, NativeThrownReleaseRequest r) => allow && ReceiveFlurryContinuity;
