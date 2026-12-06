@@ -2630,11 +2630,20 @@ public sealed class NativeEquipmentProfileTests
             new("second", "actor", "weapon", NativeCombatEventKind.Activity, "opening-second")), authority).State!;
         if (switchWeapon)
         {
-            item = item with { HoldingId = "second-sword", Revision = 4 };
+            item = new NativeVerifiedEquipmentItem("second-weapon", 4,
+                new NativeCraftingReference("item.harpoon", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 5m, true);
+            source = source with { EquipmentTypeId = "equipment.weapon.harpoon", ProfileId = "melee" };
             hand = "right";
         }
         var second = Begin(Commit("second"));
         Assert.Equal("resolved", second.Status);
+        Assert.Equal(item.HoldingId, second.Receipt!.HoldingId);
+        if (switchWeapon)
+        {
+            Assert.NotEqual(launched.Receipt!.HoldingId, second.Receipt.HoldingId);
+            Assert.Equal("piercing", second.Receipt.DamageType);
+            Assert.Equal("equipment.weapon.harpoon", second.Receipt.Source.EquipmentTypeId);
+        }
         actor = second.Activity!;
         events = second.Events!;
         Assert.Equal(0, actor.AttackSequences[0].Remaining);
@@ -2681,6 +2690,21 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(new NativeCombatExecutionRevision("equipment-holding", item.HoldingId, item.Revision, item.Revision),
             received.Health.Envelope!.Revisions.Single(x => x.Domain == "equipment-holding"));
         Assert.DoesNotContain("roll", received.Health.Envelope.NewReceiptIds);
+        var closedSecond = NativeCombatEventResolution.Plan(received.Health.Events!, new("close-second",
+            received.Health.Events!.Revision, "encounter", NativeCombatEventOperation.Close, "second",
+            EvidenceId: "closed-second"), authority);
+        Assert.Equal("resolved", closedSecond.Status);
+        var thirdOpen = NativeCombatEventResolution.Plan(closedSecond.State!, new("open-third",
+            closedSecond.State!.Revision, "encounter", NativeCombatEventOperation.Open, "third",
+            new("third", "actor", "weapon", NativeCombatEventKind.Activity, "opening-third")), authority);
+        Assert.Equal("resolved", thirdOpen.Status);
+        var third = Commit("third") with { Checkpoint = new("commit-third", thirdOpen.State!.Revision,
+            "encounter", NativeCombatEventOperation.Provisional, "third", EvidenceId: "paid-third") };
+        var exhausted = engine.PlanMeleeCommitment(actor, thirdOpen.State, trained, item, holds, third, authority);
+        Assert.NotEqual("resolved", exhausted.Status);
+        Assert.Null(exhausted.Activity);
+        Assert.Null(exhausted.Receipt);
+        Assert.Equal(0, actor.AttackSequences[0].Remaining);
         Assert.Equal("invalid-timing", engine.PlanHitExecution(current, 4, composed with { RollReceiptId = "wrong" },
             authority, trained, item).Status);
         authority.AllowHitReceive = false;
