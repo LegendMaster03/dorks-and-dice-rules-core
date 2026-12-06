@@ -544,11 +544,11 @@ public sealed class NativeConditionOccurrenceResolutionTests
             "fixture-actual-hp-lost", 2, 10, null);
         var evidence = new NativeMagicConcentrationDamageEvidence("maintenance-damage", "save-evidence",
             "a", "commitment", "target", "damage", 8, checkPolicy, "save", "constitution", 10, saveSucceeded);
-        var save = new NativeVerifiedSavingThrowRequest("encounter", "save", "target", checkPolicy.RuleId,
+        var maintenanceSave = new NativeVerifiedSavingThrowRequest("encounter", "save", "target", checkPolicy.RuleId,
             c.RulesetId, c.Fingerprint, "constitution", 10,
             new("constitution", 1, 0, false, NativeProficiencyPlaytest.PolicyId, []),
             saveSucceeded ? 9 : 8, null, false, []);
-        var check = new NativeCombatConcentrationCheck(NativeCombatDamageBasis.TemporaryAndOrdinaryHpLost, evidence, save);
+        var check = new NativeCombatConcentrationCheck(NativeCombatDamageBasis.TemporaryAndOrdinaryHpLost, evidence, maintenanceSave);
         var damage = new NativeCombatHealthSettlementRequest(
             new("encounter", "damage", "weapon", "target", h.OwnerId, h.Revision, c.RulesetId,
                 c.Fingerprint, NativeDamageOriginKind.Attack, 11, Attack: attack,
