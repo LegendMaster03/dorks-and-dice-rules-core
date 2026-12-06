@@ -85,9 +85,11 @@ internal sealed record NativePinCastingRequest(NativePinSpeechRequest Speech,
     bool RequiresMaterialOrFocus, bool? RequiredMaterialOrFocusAlreadyInHand,
     string? HeldComponentEvidenceId = null);
 
+public sealed record NativePinCastingActivation(string HoldId, string ActivationEventId);
 public sealed record NativePinCastingCheckHandoff(string EncounterId, string CasterId,
     string CastEventId, string SpellId, int Dc, IReadOnlyList<string> PinHoldIds,
-    long ExpectedGrappleRevision, long ExpectedConditionRevision);
+    long ExpectedGrappleRevision, long ExpectedConditionRevision,
+    IReadOnlyList<NativePinCastingActivation>? Activations = null);
 
 internal sealed record NativePinCastingPlan(string Status,
     NativePinCastingCheckHandoff? Check = null, string? Reason = null);
@@ -140,7 +142,9 @@ internal static class NativeGrapplePinCasting
         // check procedure, binding the receipt and outcome to this cast.
         return new("check-required", new(r.Speech.EncounterId, r.Speech.ActorId,
             r.Speech.ActivityId, r.SpellId, 20 + r.SpellLevel, Array.AsReadOnly(pins),
-            r.Speech.ExpectedGrappleRevision, r.Speech.ExpectedConditionRevision));
+            r.Speech.ExpectedGrappleRevision, r.Speech.ExpectedConditionRevision,
+            Array.AsReadOnly(r.Speech.Elections.OrderBy(e => e.HoldId, StringComparer.Ordinal)
+                .Select(e => new NativePinCastingActivation(e.HoldId, e.ActivationEventId)).ToArray())));
     }
 }
 
@@ -152,7 +156,13 @@ internal static class NativeGrapplePinCasting
 internal sealed record NativePinCastingCheckReceipt(NativePinCastingCheckHandoff Requirement,
     string CheckEventId, string EvidenceId, bool Succeeded);
 internal sealed record NativePinCastingLifecycleEvidence(NativeGrappleBoundaryState Current,
-    NativePinCastingRequest Request, NativePinCastingCheckReceipt? Check = null);
+    NativePinCastingRequest Request, NativePinCastingCheckReceipt? Check = null,
+    NativePinCastingScopeReceipt? Scope = null);
+
+// The owner proves continuity through revision-only changes; it cannot
+// substitute a new activation for the original or waive a required check.
+internal sealed record NativePinCastingScopeReceipt(NativePinCastingCheckHandoff Original,
+    NativePinCastingCheckHandoff Current, string EvidenceId);
 internal interface INativePinCastingLifecycleAuthority : INativeCastingAuthority, INativePinCastingAuthority
 {
     NativePinCastingLifecycleEvidence? LoadPinCasting(NativeCastingRequest request);
@@ -163,4 +173,10 @@ internal interface INativePinCastingLifecycleAuthority : INativeCastingAuthority
     bool AuthorizesPinCastingCheck(NativeCatalogSnapshot catalog, NativeCastingRequest request,
         NativeCastingEvent prior, NativePinCastingLifecycleEvidence evidence,
         NativePinCastingCheckHandoff requirement, NativePinCastingCheckReceipt receipt);
+
+    // Verify retained original activation identities and the full intervening
+    // history. Changes to the applicable Pin set remain procedure-specific.
+    bool AuthorizesPinCastingContinuity(NativeCatalogSnapshot catalog, NativeCastingRequest request,
+        NativeCastingEvent prior, NativePinCastingLifecycleEvidence evidence,
+        NativePinCastingScopeReceipt receipt) => false;
 }
