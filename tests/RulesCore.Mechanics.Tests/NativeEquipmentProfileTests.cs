@@ -1575,6 +1575,13 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(2, profile.ShieldAcBonus);
         Assert.True(profile.Untrained);
         Assert.False(profile.BlockEligibleByTraining);
+        var untrainedActual = engine.ResolveVerifiedShieldDefense(untrained, shield, request, true, false,
+            new("shield", 4, 3, -5));
+        Assert.Equal("resolved", untrainedActual.Status);
+        Assert.Equal(3, untrainedActual.ShieldAcBonus);
+        Assert.Equal(-5, untrainedActual.SpeedAdjustmentFeet);
+        Assert.True(untrainedActual.Untrained);
+        Assert.False(untrainedActual.BlockEligibleByTraining);
         Assert.Equal("unresolved-actual-shield-statistics",
             engine.ResolveVerifiedShieldDefense(trained, shield, request, true, false).Status);
         var actual = engine.ResolveVerifiedShieldDefense(trained, shield, request, true, false,
@@ -2239,9 +2246,11 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void OrdinaryMeleeCommitsEachSlotOnceAndReceivesExactOutcome(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void OrdinaryMeleeCommitsEachSlotOnceAndReceivesExactOutcome(string policy, bool switchWeapon)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -2262,11 +2271,13 @@ public sealed class NativeEquipmentProfileTests
         var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
         var events = new NativeCombatEventState("encounter", 1, [new(
             new("first", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        // Distinct wielded holdings use the same ordinary attack sequence.
+        string hand = "left";
         NativeMeleeCommitmentRequest Commit(string id) => new("target", source,
             new(id, actor.Revision, "encounter", "actor", "turn", "weapon",
                 NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
             new("commit-" + id, events.Revision, "encounter", NativeCombatEventOperation.Provisional,
-                id, EvidenceId: "paid-" + id), new("encounter", id, "actor", holds.Revision, ["sword"], ["left"]));
+                id, EvidenceId: "paid-" + id), new("encounter", id, "actor", holds.Revision, [item.HoldingId], [hand]));
         NativeMeleeCommitmentPlan Begin(NativeMeleeCommitmentRequest r) =>
             engine.PlanMeleeCommitment(actor, events, trained, item, holds, r, authority);
         var first = Commit("first");
@@ -2290,7 +2301,7 @@ public sealed class NativeEquipmentProfileTests
             new Dictionary<string, int>());
         NativeMeleeOutcomeRequest Outcome(NativeMeleeCommitmentPlan plan, string id, int die) =>
             new(plan.Receipt!, actor.Revision, source,
-                new("encounter", id, "actor", holds.Revision, ["sword"], ["left"]), Attack(id, die),
+                new("encounter", id, "actor", holds.Revision, [item.HoldingId], [hand]), Attack(id, die),
                 new("resolve-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve,
                     id, EvidenceId: "outcome-" + id, Outcome: NativeCombatEventOutcome.Completed));
         NativeMeleeOutcomePlan Settle(NativeMeleeOutcomeRequest r) =>
@@ -2313,6 +2324,11 @@ public sealed class NativeEquipmentProfileTests
         events = NativeCombatEventResolution.Plan(events, new("open-second", events.Revision, "encounter",
             NativeCombatEventOperation.Open, "second",
             new("second", "actor", "weapon", NativeCombatEventKind.Activity, "opening-second")), authority).State!;
+        if (switchWeapon)
+        {
+            item = item with { HoldingId = "second-sword", Revision = 4 };
+            hand = "right";
+        }
         var second = Begin(Commit("second"));
         Assert.Equal("resolved", second.Status);
         actor = second.Activity!;
@@ -2339,7 +2355,7 @@ public sealed class NativeEquipmentProfileTests
         var rollAuthority = new TimedRollAuthority();
         var roll = NativeCombatTimedRoll.Plan(f.Catalog, actor, events, 4,
             new("effects", 4, "roll", new("encounter", "roll", "actor", NativeEquipmentTimedUseKind.Attack,
-                [], AttackTargetId: "target", HoldingId: "sword"),
+                [], AttackTargetId: "target", HoldingId: item.HoldingId),
                 new("roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
                     "second", EvidenceId: "roll"), actor.Revision, Attack: hit.Attack), rollAuthority);
         Assert.Equal("ready-for-owner-commit", roll.Status);
