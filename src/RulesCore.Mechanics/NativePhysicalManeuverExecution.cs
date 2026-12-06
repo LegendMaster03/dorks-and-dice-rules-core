@@ -177,19 +177,19 @@ internal static class NativePhysicalManeuverExecution
                 return Fail("invalid-input", "Exact Overrun contest, current owners and movement child required.");
             if (!authority.Authorizes(catalog, actor, grapples, conditions, events, activities, settlement))
                 return Fail("unauthorized", "Actual Overrun commitment and passage scope not verified.");
-            var paid = NativePhysicalManeuverResolution.PlanOverrunPreFollow(actor, m, authority);
-            if (paid.Status != "resolved" || paid.ActivityState is null)
-                return Fail(paid.Status, paid.Reason ?? "Overrun commitment rejected.");
-            if (paid.Succeeded != true)
+            var prePaid = NativePhysicalManeuverResolution.PlanOverrunPreFollow(actor, m, authority);
+            if (prePaid.Status != "resolved" || prePaid.ActivityState is null)
+                return Fail(prePaid.Status, prePaid.Reason ?? "Overrun commitment rejected.");
+            if (prePaid.Succeeded != true)
                 return Fail("ineligible", "Settle unsuccessful Overrun through its ordinary failed-attempt receiver.");
             var opened = NativeCombatEventResolution.Plan(events, cp, authority);
             if (opened.Status != "resolved" || opened.State is null)
                 return Fail(opened.Status, opened.Reason ?? "Overrun passage opening rejected.");
             var bypass = new NativeOverrunBypassReceipt(cp.CommandId, events.EncounterId, actor.ActorId,
                 target.ActorId, actor.TurnId, scope.MovementSequenceId, scope.EntryCheckpointId,
-                m.EventId, child.ActivityId, child.EvidenceId, paid.ActivityState.Revision, PendingPassage: true);
+                m.EventId, child.ActivityId, child.EvidenceId, prePaid.ActivityState.Revision, PendingPassage: true);
             commitment = new(bypass, opening, m.Contest, r.HistoricalRollReceiptId, m.GrantedActionId);
-            result = new("resolved", paid, opened.State, grapples, OverrunBypass: bypass);
+            result = new("resolved", prePaid, opened.State, grapples, OverrunBypass: bypass);
         }
         else result = reaction
             ? NativePhysicalManeuverSettlement.PlanPaidTrip(catalog, actor, grapples, conditions,

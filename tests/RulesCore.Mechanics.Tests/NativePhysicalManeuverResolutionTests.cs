@@ -552,6 +552,98 @@ public sealed class NativePhysicalManeuverResolutionTests
         NativePhysicalManeuverExecutionPlan Plan(NativePhysicalManeuverExecutionRequest request,
             NativeCombatEventState? state = null) =>
             NativePhysicalManeuverExecution.Plan(c, a, b, g, s, state ?? e, [a, b], 3, request, authority);
+        if (kind == NativePhysicalManeuverKind.Overrun)
+        {
+            var savedHistory = authority.History!;
+            var scope = new NativeOverrunPassageScope("split-sequence", "split-entry");
+            var movementOpening = new NativeCombatEventOpening("passage-window", "actor", m.SourceId,
+                NativeCombatEventKind.Activity, "declared-path", ParentId: m.EventId, Timing: NativeCombatEventPhase.During);
+            var pre = r with { OverrunPreFollow = scope,
+                Settlement = new(m with { Follow = null }, new("open-passage", e.Revision, "encounter",
+                    NativeCombatEventOperation.Open, movementOpening.ActivityId, movementOpening), s.Revision, g.Revision) };
+            var prepared = Plan(pre);
+            if (failed)
+            {
+                Assert.Equal("ineligible", prepared.Status);
+                Assert.Null(prepared.Envelope);
+                Assert.Null(prepared.OverrunCommitment);
+            }
+            else
+            {
+                Assert.Equal("ready-for-owner-commit", prepared.Status);
+                var commitment = Assert.IsType<NativeOverrunCommitment>(prepared.OverrunCommitment);
+                var mover = prepared.Settlement!.Maneuver!.ActivityState!;
+                Assert.False(mover.PrimaryActionAvailable);
+                Assert.Equal(0m, mover.MovementSpent);
+                Assert.Null(prepared.Settlement.PassagePosition);
+                Assert.True(commitment.Bypass.PendingPassage);
+                Assert.Contains(commitment.Bypass.ReceiptId, prepared.Envelope!.NewReceiptIds);
+                Assert.DoesNotContain(receipt, prepared.Envelope.NewReceiptIds);
+                Assert.DoesNotContain("contest", prepared.Envelope.NewReceiptIds);
+                var current = prepared.Settlement.Events!;
+                var trip = new NativeCombatMovementResponseRequest("encounter", movementOpening.ActivityId,
+                    "exit", "exit-facts", NativeCombatMovementResponseKind.OrdinaryTrip,
+                    NativeCombatMovementCause.OwnMovementOrAction, true, false, true, true, false,
+                    TripPassage: new("split-sequence", "split-entry", "target", true, true, commitment.Bypass.ReceiptId));
+                authority.Bypass = commitment.Bypass;
+                Assert.Equal("suppressed", NativeCombatMovementResponses.Evaluate(mover, b, trip, authority).Status);
+                Assert.Equal("invalid-input", NativeCombatMovementResponses.Evaluate(mover, b,
+                    trip with { MovementEventId = "other" }, authority).Status);
+                var opportunity = trip with { Kind = NativeCombatMovementResponseKind.OrdinaryOpportunityAttack, TripPassage = null };
+                Assert.Equal("eligible", NativeCombatMovementResponses.Evaluate(mover, b, opportunity, authority).Status);
+                var reaction = NativeMovementInterruptionResolution.Begin(mover, b, current,
+                    new(opportunity, mover.Revision, new("opportunity", b.Revision, "encounter", "target",
+                        b.TurnId, "opportunity", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction),
+                        new("open-opportunity", current.Revision, "encounter", NativeCombatEventOperation.Open, "opportunity",
+                            new("opportunity", "target", "opportunity", NativeCombatEventKind.Reaction,
+                                "exit", NativeCombatTriggerKind.Event, movementOpening.ActivityId,
+                                NativeCombatEventPhase.Before, "exit-facts", "reaction-resource"))), authority);
+                Assert.Equal("resolved", reaction.Status);
+                var reactor = reaction.Reactor!;
+                Assert.False(reactor.Budget.ReactionAvailable);
+                current = reaction.Events!;
+                current = NativeCombatEventResolution.Plan(current, new("resolve-opportunity", current.Revision,
+                    "encounter", NativeCombatEventOperation.Resolve, "opportunity",
+                    EvidenceId: "opportunity-outcome", Outcome: NativeCombatEventOutcome.Completed), authority).State!;
+                current = NativeCombatEventResolution.Plan(current, new("close-opportunity", current.Revision,
+                    "encounter", NativeCombatEventOperation.Close, "opportunity", EvidenceId: "closed-opportunity"), authority).State!;
+                Assert.True(current.Stack[^1].NeedsReevaluation);
+                authority.History = savedHistory with { PaidOverrun = commitment };
+                NativePhysicalManeuverExecutionPlan Finish(NativeCombatEventState state, NativePhysicalManeuverRequest maneuver,
+                    NativeOverrunPassageScope requestedScope) =>
+                    NativePhysicalManeuverExecution.Plan(c, mover, reactor, g, s, state, [mover, reactor], 3,
+                        r with { Settlement = new(maneuver, new("finish-passage", state.Revision, "encounter",
+                            NativeCombatEventOperation.Resolve, movementOpening.ActivityId,
+                            EvidenceId: "actual-passage", Outcome: NativeCombatEventOutcome.Completed),
+                            s.Revision, g.Revision, Passage: new("actual-passage", [], OverrunScope: requestedScope)) }, authority);
+                var follow = m with { EventId = movementOpening.ActivityId, ExpectedActivityRevision = mover.Revision };
+                Assert.Equal("reevaluation-required", Finish(current, follow, scope).Status);
+                var cancelled = NativeCombatEventResolution.Plan(current, new("cancel-passage", current.Revision,
+                    "encounter", NativeCombatEventOperation.Reevaluate, movementOpening.ActivityId,
+                    EvidenceId: "no-longer-legal", Reevaluation: NativeCombatReevaluation.Cancel), authority).State!;
+                Assert.Equal("invalid-timing", Finish(cancelled, follow, scope).Status);
+                current = NativeCombatEventResolution.Plan(current, new("resume-passage", current.Revision,
+                    "encounter", NativeCombatEventOperation.Reevaluate, movementOpening.ActivityId,
+                    EvidenceId: "verified-remaining-path", Reevaluation: NativeCombatReevaluation.Continue), authority).State!;
+                Assert.Equal("invalid-input", Finish(current, follow, scope with { MovementSequenceId = "other" }).Status);
+                authority.Receive = false;
+                Assert.Equal("owner-transaction-unavailable", Finish(current, follow, scope).Status);
+                authority.Receive = true;
+                var finished = Finish(current, follow, scope);
+                Assert.Equal("ready-for-owner-commit", finished.Status);
+                Assert.False(finished.Settlement!.Maneuver!.ActivityState!.PrimaryActionAvailable);
+                Assert.Equal(10m, finished.Settlement.Maneuver.ActivityState.MovementSpent);
+                Assert.False(finished.Settlement.OverrunBypass!.PendingPassage);
+                Assert.Equal(m.EventId, finished.Settlement.OverrunBypass.OverrunEventId);
+                Assert.DoesNotContain(m.EventId, finished.Envelope!.NewReceiptIds);
+                Assert.DoesNotContain(movementOpening.ActivityId, finished.Envelope.NewReceiptIds);
+                Assert.DoesNotContain(receipt, finished.Envelope.NewReceiptIds);
+                Assert.Contains("follow", finished.Envelope.NewReceiptIds);
+                Assert.Equal("invalid-timing", Finish(finished.Settlement.Events!, follow, scope).Status);
+                authority.History = savedHistory;
+                authority.Bypass = null;
+            }
+        }
         var result = Plan(r);
         Assert.Equal("ready-for-owner-commit", result.Status);
         Assert.Equal(!failed, result.Settlement!.Maneuver!.Succeeded);
