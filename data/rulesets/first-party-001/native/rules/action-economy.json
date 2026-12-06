@@ -154,7 +154,15 @@
       "nestedReactions": "A Reaction may trigger another eligible Reaction. Resolve nested interruptions before resuming the interrupted event. The DM orders competing Reactions unless a specific rule establishes precedence.",
       "interruption": "Re-evaluate the original activity against changed circumstances. Continue if still valid; modify, delay, fail or cancel as the applicable rules require. Resource commitment and settlement depend on the activity, not a universal refund or forfeiture rule.",
       "immediateActions": "Reconcile imported Immediate Actions into native Reactions, with individual timing, prerequisites, effects and important additional costs reviewed. Do not automatically import historical next-Swift-Action spending; encounter resource policy remains separate.",
-      "boundary": "Triggered effects need not spend a Reaction unless expressly required; not every Reaction interrupts. No extra Reaction grant or choice-triggered ability is created by this framework. Ordinary opportunity attack and Disengage rules are separately approved; specific interruption settlement remains unresolved."
+      "boundary": "Triggered effects need not spend a Reaction unless expressly required; not every Reaction interrupts. No extra Reaction grant or choice-triggered ability is created by this framework. Ordinary opportunity attack and Disengage rules are separately approved; specific interruption settlement remains unresolved.",
+      "constituentDisposition": {
+        "status": "owner-confirmed reconciliation 2026-12-05",
+        "ordinaryAttackAction": "Re-evaluate remaining uncommitted attack opportunities after interruption. Eligible remaining attacks may select a different weapon, target or authorized anatomical profile under the ordinary Attack Action rules. No automatic forfeiture merely from changed weapon or target.",
+        "sourceDefinedSequence": "Re-evaluate each remaining constituent under the actual authored prerequisites. Continue only with eligible constituents; retargeting or substitution requires applicable source authorization. Do not convert a source-defined sequence into unrestricted Attack Action capacity.",
+        "individualAttack": "An already committed individual attack continues, modifies, delays, fails or cancels according to the applicable rules and verified changed circumstances. Preserve exact terminal or delayed disposition and any authorized continuation relationship.",
+        "settlement": "Preserve completed consequences and committed expenditures. Do not automatically refund committed costs or charge uncommitted costs. Record unused, cancelled, failed and delayed constituents as their actual dispositions, not successful completions or completed misses. No replacement Action, Reaction or attack entitlement is inferred. Source-specific commitment, refund, delay and cancellation rules control.",
+        "boundary": "This reconciles the existing event lifecycle and ordinary attack flexibility. Authoritative partial-parent closure and historical constituent disposition receiving remain implementation work; no new universal refund, forfeiture, trigger or priority rule."
+      }
     },
     "readyAndDelay": {
       "decisionDate": "2026-12-03",
