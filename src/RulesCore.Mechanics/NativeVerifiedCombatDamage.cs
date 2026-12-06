@@ -21,7 +21,21 @@ public sealed record NativeVerifiedDamageRequest(string EncounterId, string Even
     IReadOnlyList<NativeCombatDamageGroup>? DamageGroups = null, string? DefensiveGroupId = null,
     NativeTypedCriticalDamage? TypedCritical = null,
     IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null,
-    NativeCriticalChainRequest? CriticalChain = null);
+    NativeCriticalChainRequest? CriticalChain = null,
+    NativeVerifiedDefensiveBypass? DefensiveBypass = null);
+
+// Preserve the original settled response grant. A bypass is a separate
+// hit-scoped receipt, not a reduced or reissued defensive grant.
+public sealed record NativeVerifiedDefensiveBypass(string RiderEventId, Guid OperationId,
+    string DefensiveSettlementEvidenceId, int Amount);
+
+public interface INativeDefensiveBypassAuthority : INativeCombatDamageAuthority
+{
+    // Verify the original full mitigation, actual acquired rider and
+    // exact once-only allocation including all other bypassed flat DR.
+    bool AuthorizesDefensiveBypass(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeVerifiedDamageRequest request, NativeVerifiedDefensiveBypass bypass);
+}
 
 public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, INativeHealthAuthority
 {
@@ -118,6 +132,21 @@ public static class NativeVerifiedCombatDamage
             defense.ProtectedTargetId != r.TargetId || defense.DamageEventId != r.EventId ||
             (r.DamageGroups is null && (r.ApplicableDamageReduction?.Count ?? 0) >= 100)))
             return new("invalid-input", Reason: "Defensive mitigation must match the exact grouped attack damage.");
+        if (r.DefensiveBypass is { } bypass)
+        {
+            if (r.DefensiveDamageGrant is not { } originalDefense ||
+                r.Origin != NativeDamageOriginKind.Attack ||
+                r.AttackDisposition is not (NativeDamageAttackDisposition.OrdinaryHit or NativeDamageAttackDisposition.ResolvedCriticalHit) ||
+                bypass.Amount is < 1 or > 3 || bypass.Amount > originalDefense.Amount ||
+                bypass.DefensiveSettlementEvidenceId != originalDefense.SettlementEvidenceId ||
+                !Id(bypass.RiderEventId) || bypass.OperationId == Guid.Empty ||
+                new[] { r.EventId, r.Attack!.EventId, originalDefense.ResponseEventId,
+                    originalDefense.SettlementEvidenceId }.Contains(bypass.RiderEventId, StringComparer.Ordinal))
+                return new("invalid-input", Reason: "Exact original defensive grant and distinct hit-scoped bypass required.");
+            if (authority is not INativeDefensiveBypassAuthority bypassAuthority ||
+                !bypassAuthority.AuthorizesDefensiveBypass(catalog, health, r, bypass))
+                return new("unauthorized", Reason: "Actual defensive bypass allocation not verified.");
+        }
         if (!authority.Authorizes(catalog, health, r))
             return new("unauthorized", Reason: "Exact current damage source and settlement not verified.");
 
@@ -173,7 +202,7 @@ public static class NativeVerifiedCombatDamage
                     return new("invalid-input", attack, Reason: "Typed critical dice must match the exact originating damage groups.");
             }
             grouped = NativeGroupedCombatDamage.Resolve(groups, r.ApplicableDamageReduction,
-                r.DefensiveGroupId, r.DefensiveDamageGrant?.Amount ?? 0);
+                r.DefensiveGroupId, (r.DefensiveDamageGrant?.Amount ?? 0) - (r.DefensiveBypass?.Amount ?? 0));
             if (grouped.Status != "resolved" || grouped.IncomingDamage != r.IncomingDamage ||
                 grouped.ModifiedDamage is not int modified || grouped.FinalDamage is not int final)
                 return new("invalid-input", attack, Reason: grouped.Reason ?? "Incoming damage must match grouped totals.");
@@ -191,7 +220,7 @@ public static class NativeVerifiedCombatDamage
         {
             IReadOnlyList<int>? reductions = r.ApplicableDamageReduction;
             if (r.DefensiveDamageGrant is { } reduction)
-                reductions = (reductions ?? []).Append(reduction.Amount).ToArray();
+                reductions = (reductions ?? []).Append(reduction.Amount - (r.DefensiveBypass?.Amount ?? 0)).ToArray();
             mitigation = NativeCombatDamageResolver.Resolve(new(r.RulesetId, r.Fingerprint,
                 r.IncomingDamage, r.DamageModificationPercent, reductions));
         }
