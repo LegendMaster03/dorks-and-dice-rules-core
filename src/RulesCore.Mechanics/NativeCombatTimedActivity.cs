@@ -11,7 +11,7 @@ internal sealed record NativeCombatTimedMovementRequest(NativeCombatTimedActivit
     NativeCombatActivityCommand Movement, NativeCombatEventCommand Checkpoint,
     decimal ApplicableSpeed, NativeEquipmentMovementDeparture Departure);
 internal sealed record NativeCombatTimedReactionRequest(NativeCombatTimedActivityScope Scope,
-    NativeMovementInterruptionRequest Interruption);
+    NativeMovementInterruptionRequest Interruption, NativeMovementResponseGeometryRequest? Geometry = null);
 
 // Shared actual Reaction commitment; the source owner verifies trigger,
 // eligibility, resource grant and all source-specific consequences. No
@@ -33,7 +33,7 @@ internal sealed record NativeCombatTimedActivityPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatActivityState? Activity = null,
     NativeCombatEventState? Events = null, NativeEquipmentTimedUsePlan? Effects = null,
     NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null,
-    string? ConsumedGrantedReactionId = null);
+    string? ConsumedGrantedReactionId = null, NativeMovementTripGrant? Trip = null);
 
 internal interface INativeCombatTimedActivityAuthority : INativeEquipmentTimedUseAuthority,
     INativeMovementContinuationAuthority, INativeMovementInterruptionAuthority
@@ -204,6 +204,19 @@ internal static class NativeCombatTimedActivity
             return Fail("stale-revision", "Current actor, movement, event or effect scope changed.");
         if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, pay.EventId, cp.CommandId))
             return Fail("duplicate-event", "New Reaction receipts must not alias active event history.");
+        NativeCombatExecutionRevision? positionRead = null;
+        if (r.Geometry is { } geometry)
+        {
+            if (geometry.Response != response)
+                return Fail("invalid-input", "Geometry must describe the exact requested movement response.");
+            if (authority is not INativeMovementResponseGeometryAuthority spatial)
+                return Fail("evidence-required", "Verified movement geometry authority required.");
+            var projected = NativeMovementResponseGeometryReceiving.Plan(mover, reactor, events, geometry, spatial);
+            if (projected.Status != "eligible" || projected.Response is null || projected.PositionRead is null)
+                return Fail(projected.Status, projected.Reason ?? "Actual movement geometry unresolved.");
+            positionRead = projected.PositionRead;
+            r = r with { Interruption = r.Interruption with { Response = projected.Response } };
+        }
         if (!authority.Authorizes(catalog, mover, reactor, events, effectRevision, r))
             return Fail("unauthorized", "Actual movement Reaction and current effects not verified.");
         var effects = NativeEquipmentTimedUse.Plan(new(reactor.EncounterId, pay.EventId, reactor.ActorId,
@@ -217,8 +230,10 @@ internal static class NativeCombatTimedActivity
             return Fail(committed.Status, committed.Reason ?? "Movement Reaction rejected.");
         var envelope = Envelope(catalog, reactor, committed.Reactor, events, committed.Events, r.Scope,
             effectRevision, mover.ActorId, pay.SourceId, pay.EventId, pay.EventId, cp.CommandId, effects, mover);
+        if (positionRead is not null)
+            envelope = envelope with { Revisions = Array.AsReadOnly(envelope.Revisions.Append(positionRead).ToArray()) };
         var candidate = new NativeCombatTimedActivityPlan("ready-for-owner-commit", envelope,
-            committed.Reactor, committed.Events, effects, committed.OrdinaryAttack);
+            committed.Reactor, committed.Events, effects, committed.OrdinaryAttack, Trip: committed.Trip);
         return authority.CanReceiveAtomically(catalog, mover, reactor, events, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Reaction payment, event and effect changes require atomic receiving.");
     }
