@@ -6,7 +6,7 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeMovementSpatialExecutionTests
 {
-    private sealed class Authority(bool receive = true, bool allowSpatial = true) : INativeMovementSpatialAuthority
+    private sealed class Authority(bool receive = true, bool allowSpatial = true) : INativeMovementSpatialAuthority, INativeMovementSpeedAuthority
     {
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -15,6 +15,8 @@ public sealed class NativeMovementSpatialExecutionTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
             NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool AuthorizesSpeed(NativeCatalogSnapshot c, NativeCombatActivityState a, long revision,
+            NativeMovementSpeedRequest r) => true;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
         public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
             NativeCombatMovementResponseRequest c) => true;
@@ -131,5 +133,29 @@ public sealed class NativeMovementSpatialExecutionTests
         Assert.Null(denied.Envelope);
         Assert.Equal(0m, mover.MovementSpent);
         Assert.Equal(3, g.Holds.Count);
+
+        // Compose the same actual mixed-terrain commitment using the
+        // structured Speed receiver. The cap modifies the ceiling, not cost.
+        var structured = new NativeMovementSpeedRequest("encounter", "mount", "path", "movement.walk",
+            mover.Revision, timed.Scope, 30, [
+                new("feature.speed-bonus", "bonus", NativeMovementSpeedOperation.Add, 10),
+                new("feature.speed-cap", "cap", NativeMovementSpeedOperation.Cap, 25)
+            ], []);
+        var adjusted = timed with { StructuredSpeed = structured, Movement = timed.Movement with { MovementLimit = 25 } };
+        var composed = Plan(request with { TimedMovement = adjusted });
+        Assert.Equal("ready-for-owner-commit", composed.Status);
+        Assert.Equal(25m, composed.Movement!.Effects!.Speed);
+        Assert.Equal(22m, composed.Movement.Activity!.MovementSpent);
+        Assert.Equal("invalid-input", Plan(request with { TimedMovement = adjusted with {
+            Movement = adjusted.Movement with { MovementLimit = 30 } } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { TimedMovement = adjusted with {
+            StructuredSpeed = structured with { ExpectedActivityRevision = mover.Revision - 1 } } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { TimedMovement = adjusted with {
+            StructuredSpeed = structured with { EventId = "different-path" } } }).Status);
+        var lateRefusal = Plan(request with { TimedMovement = adjusted }, new Authority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", lateRefusal.Status);
+        Assert.Null(lateRefusal.Envelope);
+        Assert.Null(lateRefusal.Movement);
+        Assert.Equal(0m, mover.MovementSpent);
     }
 }
