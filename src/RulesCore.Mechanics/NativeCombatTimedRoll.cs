@@ -8,7 +8,8 @@ internal sealed record NativeCombatTimedRollRequest(
     string EffectOwnerId, long ExpectedEffectRevision, string RollReceiptId,
     NativeEquipmentTimedUseRequest Effects, NativeCombatEventCommand Checkpoint,
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest? Attack = null,
-    NativeVerifiedSavingThrowRequest? Save = null, NativeMovementTripGrant? PaidTrip = null);
+    NativeVerifiedSavingThrowRequest? Save = null, NativeMovementTripGrant? PaidTrip = null,
+    NativeContactReplacementCommitment? PaidReplacement = null);
 
 internal sealed record NativeCombatTimedRollPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
@@ -78,6 +79,25 @@ internal static class NativeCombatTimedRoll
             return Fail("invalid-timing", "Only the exact unresolved attack or save activity may commit its roll.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted roll eligibility first.");
+        if (r.PaidReplacement is { } replacement)
+        {
+            if (r.PaidTrip is not null || r.Attack is not { AttackKind: "melee",
+                DefenseProfile: NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted } ||
+                replacement.Opening != frame.Opening || replacement.PaidActivityRevision > actor.Revision ||
+                replacement.PaidEventRevision > events.Revision ||
+                replacement.Envelope.RulesetId != catalog.RulesetId ||
+                replacement.Envelope.Fingerprint != catalog.Fingerprint ||
+                replacement.Envelope.EncounterId != actor.EncounterId ||
+                replacement.Envelope.ActorId != actor.ActorId || replacement.Envelope.TargetId != target ||
+                replacement.Envelope.SourceId != source || replacement.Envelope.ActivityId != activity ||
+                replacement.Declaration.Payment.TurnId != actor.TurnId ||
+                !actor.AttackSequences.Any(s => s.Id == replacement.Declaration.Payment.AttackSequenceId &&
+                    s.Attempted && !s.Resolved) ||
+                replacement.Envelope.NewReceiptIds.Any(id => id == r.RollReceiptId || id == checkpoint.CommandId))
+                return Fail("invalid-input", "Exact previously committed contact replacement and distinct roll required.");
+            // The existing timed-roll owner verifies the retained payment
+            // and complete current target/eligibility in Authorizes below.
+        }
         if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, r.RollReceiptId, checkpoint.CommandId))
             return Fail("duplicate-event", "New checkpoint receipts must not alias active event history.");
         if (r.Attack is { } attack &&
