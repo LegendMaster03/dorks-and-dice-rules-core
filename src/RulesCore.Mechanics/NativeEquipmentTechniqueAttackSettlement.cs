@@ -109,6 +109,9 @@ public sealed partial class NativeEquipmentQualifications
             (profile.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
                 profile.Defense != "touch" || attack.DefenseProfile != NativeDefenseProfile.Touch))
             return Fail("adjudication-required", "This receiver is limited to ordinary damaging melee profiles and their authored defense.");
+        var qualification = AttackQualification(profile);
+        if (qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != qualification)
+            return Fail("qualification-required", "Use the verified selected weapon or shield's training.");
         if (CategoryOf(r.Source.EquipmentTypeId) == "shield" &&
             (profile.ProfileId != "bash" || profile.GoverningAbility != "strength" ||
                 profile.DamageType != "bludgeoning" || profile.Defense != "normal" ||
