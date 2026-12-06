@@ -2060,8 +2060,12 @@ public sealed class NativeEquipmentProfileTests
 
     private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority, INativePrecisionMeleeRollAuthority, INativePrecisionMeleeOutcomeAuthority, INativeReleasedPrecisionAuthority,
         INativeManeuverPrecisionAuthority, INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
-        INativeEquipmentTechniquePrecisionRollAuthority, INativeEquipmentHandlingExecutionAuthority
+        INativeEquipmentTechniquePrecisionRollAuthority, INativeEquipmentHandlingExecutionAuthority,
+        INativeGroupedCombatDamageAuthority, INativeCriticalAuthority
     {
+        public bool Authorizes(NativeCriticalChainRequest r) => allow;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r,
+            NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => allow;
         public bool ReceiveHandling { get; set; } = true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeGrappleState g, NativeEquipmentHandlingExecutionRequest r) => allow;
@@ -2622,11 +2626,13 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, true)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
-    public void WhirlingStrikeResolvesOrderedDistinctTargetsWithoutAnotherPayment(string policy, bool extend)
+    [InlineData(NativeActionBudgetExperiment.Independent, false, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, true)]
+    public void WhirlingStrikeResolvesOrderedDistinctTargetsWithoutAnotherPayment(string policy, bool extend, bool critical)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -2682,7 +2688,7 @@ public sealed class NativeEquipmentProfileTests
             var attack = new NativeVerifiedCombatAttackRequest("encounter", id, "actor", target, trait,
                 f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
                 new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
-                    3, 0, NativeCombatWeaponQualification.Proficient), i == 0 ? 2 : 15, null, NativeDefenseProfile.Normal,
+                    3, 0, NativeCombatWeaponQualification.Proficient), i == 0 ? 2 : critical ? 20 : 15, null, NativeDefenseProfile.Normal,
                 new Dictionary<string, int>());
             var health = new NativeHealthState("owner-" + target, 5, 30, 20, null, false, false, []);
             NativeEquipmentTechniquePrecisionRollPlan? scoped = null;
@@ -2731,6 +2737,22 @@ public sealed class NativeEquipmentProfileTests
                 new("encounter", "damage-" + id, trait, target, health.OwnerId, health.Revision,
                     f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 8,
                     Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), magic.ScopeId, magic.Revision, []);
+            if (i == 1 && critical)
+            {
+                // Actual historical Long Tether roll, one originating d8,
+                // single critical, typed mitigation and one general DR.
+                // No additional attack or independently invented rider.
+                damage = damage! with { Damage = damage.Damage with {
+                    IncomingDamage = 13,
+                    AttackDisposition = NativeDamageAttackDisposition.ResolvedCriticalHit,
+                    CriticalEvidenceId = "critical-chain-second",
+                    CriticalChain = new("encounter", id, "actor", NativeCriticalRollScope.Attack,
+                        false, false, 20, true, attack.CriticalThreatMinimum, [], target),
+                    TypedCritical = new(1, [new("slashing", [new(1, 8, [[5]])], 0, [])]),
+                    DamageGroups = [new("slashing", [13], Resistances: [25])],
+                    ApplicableDamageReduction = [1]
+                } };
+            }
             var request = new NativeEquipmentTechniqueAttackRequest(committed, child,
                 committed.Children.Take(i).Select(x => x.ChildEventId).ToArray(), uses,
                 actor.Revision, selected, attack,
@@ -2747,6 +2769,15 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal(i == 1, result.Attack!.Attack!.Hit);
             if (i == 0) Assert.Null(result.Damage);
             else Assert.Equal(12, result.Damage!.Health!.CurrentHitPoints);
+            if (i == 1 && critical)
+            {
+                Assert.Equal("critical-resolution-required", result.Attack!.Status);
+                Assert.Equal(13, result.Damage!.Damage!.GroupedMitigation!.IncomingDamage);
+                Assert.Equal(8, result.Damage.Damage.GroupedMitigation.FinalDamage);
+                Assert.Equal("invalid-input", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+                    request with { Damage = damage! with { Damage = damage.Damage with {
+                        TypedCritical = damage.Damage.TypedCritical! with { Tier = 2 } } } }, authority).Status);
+            }
             Assert.Equal(child, result.ConsumedChild);
             Assert.Equal(actor.Revision + 1, result.Activity!.Revision);
             Assert.True(result.Activity.AttackAttemptedThisTurn);
