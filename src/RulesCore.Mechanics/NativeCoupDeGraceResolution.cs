@@ -9,7 +9,8 @@ public sealed record NativeCoupDeGraceSave(string EventId, int FortitudeTotal);
 /// using the same ordinary HP state, never a second attack or damage pool.</summary>
 public sealed record NativeCoupDeGraceRequest(NativeVerifiedDamageRequest Damage,
     NativeCoupDeGraceSave? Save = null, string? ZeroConsequenceEventId = null,
-    NativeVerifiedSavingThrowRequest? VerifiedSave = null);
+    NativeVerifiedSavingThrowRequest? VerifiedSave = null,
+    NativeCombatDefeatEvidence? DirectZeroDefeat = null);
 
 public interface INativeCoupDeGraceAuthority : INativeCombatDamageAuthority
 {
@@ -25,7 +26,8 @@ public interface INativeCoupDeGraceAuthority : INativeCombatDamageAuthority
 public sealed record NativeCoupDeGracePlan(string Status, int? FortitudeDc = null,
     bool? FortitudeSucceeded = null, NativeVerifiedDamagePlan? Damage = null,
     NativeHealthState? Health = null, NativeHealthResult? DirectZero = null,
-    string? Reason = null);
+    string? Reason = null, NativeCombatDefeatEvidence? DirectZeroDefeat = null,
+    NativeCombatSurvivalSpend? SurvivalSpend = null);
 
 public static class NativeCoupDeGraceResolution
 {
@@ -40,31 +42,68 @@ public static class NativeCoupDeGraceResolution
         ArgumentNullException.ThrowIfNull(health);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(authority);
-        var r = request;
+        if (request.DirectZeroDefeat is not null)
+            return Fail("adjudication-required", "Use the composed health receiver for survival or defeat consequences.");
+        var invalid = Validate(catalog, health, request, authority);
+        if (invalid is not null) return invalid;
+        var hit = NativeVerifiedCombatDamage.Plan(catalog, health, request.Damage, authority);
+        if (hit.Status != "resolved" || hit.Mitigation?.FinalDamage is not int dealt ||
+            hit.Health?.State is not { } after)
+            return Fail(hit.Status, hit.Reason ?? "Critical damage requires settlement.");
+
+        // Standalone legacy adapter cannot receive the complete zero-HP,
+        // defeat, magic and relationship consequences. Use composed receiving.
+        if (dealt == 0 || hit.Health.DamagedAtZero || hit.Health.ExcessDamage >= health.MaximumHitPoints)
+            return Fail("adjudication-required", "Use composed receiving for exceptional damage.");
+        return PlanAfterDamage(catalog, request, authority, hit, after, null);
+    }
+
+    internal static NativeCoupDeGracePlan? Validate(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeCoupDeGraceRequest r, INativeCoupDeGraceAuthority authority)
+    {
         var saveEventId = r.VerifiedSave?.EventId ?? r.Save?.EventId;
         if (r.Save is not null && r.VerifiedSave is not null)
             return Fail("invalid-input", "Use one Fortitude evidence pathway, not both.");
         if (r.Damage is not { } damage || damage.Origin != NativeDamageOriginKind.AutomaticCriticalAttack ||
             damage.AutomaticCriticalGrant is not { Kind: NativeOffensiveFullTurnKind.CoupDeGrace } grant ||
             ((r.Save is not null || r.VerifiedSave is not null) &&
-                (!Id(saveEventId) || saveEventId == damage.EventId || saveEventId == grant.EventId)) ||
+                (!Id(saveEventId) || saveEventId == damage.EventId || saveEventId == grant.EventId ||
+                    saveEventId == damage.CriticalEvidenceId || saveEventId == grant.ProcedureId)) ||
             (r.ZeroConsequenceEventId is not null && (!Id(r.ZeroConsequenceEventId) || saveEventId is null ||
                 r.ZeroConsequenceEventId == saveEventId || r.ZeroConsequenceEventId == damage.EventId ||
-                r.ZeroConsequenceEventId == grant.EventId)))
+                r.ZeroConsequenceEventId == grant.EventId || r.ZeroConsequenceEventId == grant.ProcedureId ||
+                r.ZeroConsequenceEventId == damage.CriticalEvidenceId)) ||
+            r.DirectZeroDefeat is { } defeat && (r.ZeroConsequenceEventId is null || !Id(defeat.EventId) ||
+                new[] { damage.EventId, damage.CriticalEvidenceId, grant.EventId, grant.ProcedureId, saveEventId,
+                    r.ZeroConsequenceEventId }.Contains(defeat.EventId, StringComparer.Ordinal) ||
+                defeat.Kind is not (NativeCombatDefeatKind.DmDefeat or NativeCombatDefeatKind.RelentlessEndurance) ||
+                (defeat.Kind == NativeCombatDefeatKind.RelentlessEndurance
+                    ? !Id(defeat.SourceOccurrenceId) || defeat.SurvivalUse is null ||
+                        new[] { damage.EventId, damage.CriticalEvidenceId, grant.EventId, grant.ProcedureId, saveEventId,
+                            r.ZeroConsequenceEventId, defeat.EventId }.Contains(defeat.SourceOccurrenceId, StringComparer.Ordinal)
+                    : defeat.SourceOccurrenceId is not null || defeat.SurvivalUse is not null)))
             return Fail("invalid-input", "Exact automatic critical damage and distinct consequence receipts required.");
-        if (!authority.Authorizes(catalog, health, r))
-            return Fail("unauthorized", "The exact Coup de Grace and applicable consequences were not verified.");
+        return authority.Authorizes(catalog, health, r)
+            ? null : Fail("unauthorized", "The exact Coup de Grace and applicable consequences were not verified.");
+    }
 
-        var hit = NativeVerifiedCombatDamage.Plan(catalog, health, damage, authority);
-        if (hit.Status != "resolved" || hit.Mitigation?.FinalDamage is not int dealt ||
-            hit.Health?.State is not { } after)
-            return Fail(hit.Status, hit.Reason ?? "Critical damage requires settlement.");
-
-        // No default ruling for immunity/zero damage, massive damage, or
-        // special survival/alternative vitality. The owner must adjudicate
-        // the applicable consequences before an ordinary save is settled.
-        if (dealt == 0 || hit.Health.DamagedAtZero || hit.Health.ExcessDamage >= health.MaximumHitPoints)
-            return Fail("adjudication-required", "Resolve exceptional zero/massive damage or damage-at-zero consequences.");
+    // Called only with the internally settled damage and ordinary defeat
+    // state. A fatal damage consequence ends the procedure without a
+    // fabricated Fortitude roll; immunity/zero-damage cases remain gated.
+    internal static NativeCoupDeGracePlan PlanAfterDamage(NativeCatalogSnapshot catalog,
+        NativeCoupDeGraceRequest r, INativeCoupDeGraceAuthority authority, NativeVerifiedDamagePlan hit,
+        NativeHealthState after, string? zeroConditionOccurrenceId)
+    {
+        var damage = r.Damage;
+        if (hit.Mitigation?.FinalDamage is not int dealt)
+            return Fail("invalid-input", "Exact settled damage required.");
+        if (after.Dead)
+            return r.Save is null && r.VerifiedSave is null && r.ZeroConsequenceEventId is null &&
+                r.DirectZeroDefeat is null
+                ? new("resolved", Damage: hit, Health: after)
+                : Fail("invalid-input", "Fatal damage does not permit a subsequent Fortitude or zero consequence receipt.");
+        if (dealt == 0)
+            return Fail("adjudication-required", "Coup de Grace immunity and zero-damage cases require their exact ruling.");
         long dcLong = 10L + dealt;
         if (dcLong > int.MaxValue) return Fail("invalid-input", "Fortitude DC exceeds supported range.");
         int dc = (int)dcLong;
@@ -94,14 +133,30 @@ public static class NativeCoupDeGraceResolution
         if (needsZero != (r.ZeroConsequenceEventId is not null))
             return Fail("invalid-input", "Supply a distinct direct-zero receipt only when required.", dc);
         NativeHealthResult? zero = null;
+        NativeCombatSurvivalSpend? spend = null;
         if (needsZero)
         {
-            zero = NativeHealthResolution.Apply(after,
-                new(r.ZeroConsequenceEventId!, after.Revision, NativeHealthOperation.ReduceToZero), authority);
+            var command = new NativeHealthCommand(r.ZeroConsequenceEventId!, after.Revision, NativeHealthOperation.ReduceToZero);
+            if (r.DirectZeroDefeat is { } defeat)
+            {
+                if (authority is not INativeCombatRecoveryAuthority recoveryAuthority)
+                    return Fail("unauthorized", "Exact direct-zero defeat receiving authority required.", dc);
+                var recovery = new NativeCombatRecoveryRequest(damage.EncounterId, damage.TargetId,
+                    damage.HealthOwnerId, damage.SourceId, damage.RulesetId, damage.Fingerprint, command,
+                    defeat.Kind == NativeCombatDefeatKind.RelentlessEndurance ? null : zeroConditionOccurrenceId,
+                    DirectZero: new(damage.AutomaticCriticalGrant!.EventId, (r.VerifiedSave?.EventId ?? r.Save?.EventId)!, defeat));
+                var settled = NativeCombatRecoverySettlement.Plan(catalog, after, recovery, recoveryAuthority);
+                if (settled.Status != "resolved" || settled.Health is null)
+                    return Fail(settled.Status, settled.Reason ?? "Direct-zero defeat rejected.", dc);
+                zero = settled.Health;
+                spend = settled.SurvivalSpend;
+            }
+            else
+                zero = NativeHealthResolution.Apply(after, command, authority);
             if (zero.Status != "resolved" || zero.State is not { } reduced)
                 return Fail(zero.Status, zero.Reason ?? "Direct zero-HP consequence requires settlement.", dc);
             after = reduced;
         }
-        return new("resolved", dc, success, hit, after, zero);
+        return new("resolved", dc, success, hit, after, zero, DirectZeroDefeat: r.DirectZeroDefeat, SurvivalSpend: spend);
     }
 }

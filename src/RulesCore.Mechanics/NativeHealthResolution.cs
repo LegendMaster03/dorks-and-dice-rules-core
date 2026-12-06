@@ -72,7 +72,7 @@ public sealed record NativeHitDiePool(NativeHitDieEntitlement Entitlement, int R
 public enum NativeHealthOperation
 {
     Heal, SpendHitDie, GrantTemporaryHitPoints, ExpireTemporaryHitPoints,
-    Stabilize, RecoverHitDice, ApplyDamage, DeathSave, RecordDamageAtZero, ReduceToZero
+    Stabilize, RecoverHitDice, ApplyDamage, DeathSave, RecordDamageAtZero, ReduceToZero, ResolveDmDefeat
 }
 public enum NativeTemporaryHitPointChoice { KeepExisting, AcceptNew }
 public sealed record NativeHitDieRecovery(string OccurrenceId, int Amount);
@@ -88,7 +88,7 @@ public sealed record NativeHealthCommand(string EventId, long ExpectedRevision,
     string? TemporaryGrantId = null, NativeTemporaryHitPointChoice? TemporaryChoice = null,
     IReadOnlyList<NativeHitDieRecovery>? HitDieRecovery = null,
     string? DeathSavePolicyId = null, int? DeathSaveNaturalFace = null,
-    int? DeathSaveTotal = null, bool? CriticalDamageAtZero = null);
+    int? DeathSaveTotal = null, bool? CriticalDamageAtZero = null, int? DamageAtZeroExcess = null);
 
 public interface INativeHealthAuthority
 {
@@ -133,6 +133,23 @@ public static class NativeHealthResolution
             p.Remaining <= p.Entitlement.Maximum) &&
         state.HitDice.Select(p => p.Entitlement.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == state.HitDice.Count;
 
+    // Only the composed damage settlement calls this after verifying the
+    // actual excess, initial HP, exact choice and source-specific entitlement.
+    // No public generic death/revival command or survival resource is created.
+    internal static NativeHealthState SettleAuthorizedDefeat(NativeHealthState state,
+        NativeCombatDefeatKind kind) => kind switch
+    {
+        NativeCombatDefeatKind.MassiveDamage or NativeCombatDefeatKind.DmDefeat =>
+            state with { Revision = state.Revision + 1, Dead = true, StableAtZero = false },
+        NativeCombatDefeatKind.Knockout =>
+            state with { Revision = state.Revision + 1, StableAtZero = true,
+                DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
+        NativeCombatDefeatKind.RelentlessEndurance =>
+            state with { Revision = state.Revision + 1, CurrentHitPoints = 1, StableAtZero = false,
+                DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
     public static NativeHealthResult Apply(NativeHealthState state, NativeHealthCommand command,
         INativeHealthAuthority authority)
     {
@@ -140,7 +157,9 @@ public static class NativeHealthResolution
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(authority);
         if (!Valid(state) || !Id(command.EventId) || !Enum.IsDefined(command.Operation) ||
+            command.Operation == NativeHealthOperation.ResolveDmDefeat ||
             command.Amount is < 0 or > Bound ||
+            (command.DamageAtZeroExcess is not null && command.Operation != NativeHealthOperation.RecordDamageAtZero) ||
             (command.Operation is not (NativeHealthOperation.DeathSave or NativeHealthOperation.RecordDamageAtZero) &&
                 (command.DeathSavePolicyId is not null || command.DeathSaveNaturalFace is not null ||
                     command.DeathSaveTotal is not null || command.CriticalDamageAtZero is not null)))
@@ -212,8 +231,13 @@ public static class NativeHealthResolution
                     return Fail("invalid-input", "The exact prior qualifying damage and critical status are required.");
                 if (state.CurrentHitPoints != 0)
                     return Fail("ineligible", "Damage-at-zero settlement requires a creature already at zero HP.");
-                if (command.Amount >= state.MaximumHitPoints)
-                    return Fail("adjudication-required", "Resolve applicable massive-damage and special defeat rules before ordinary death-save settlement.");
+                // The composed damage receiver supplies actual excess after
+                // temporary HP absorption. Legacy standalone callers without
+                // that evidence retain the conservative amount-based gate.
+                if (command.DamageAtZeroExcess is int excess && (excess < 0 || excess > command.Amount))
+                    return Fail("invalid-input", "Actual excess must be within the prior verified damage.");
+                if ((command.DamageAtZeroExcess ?? command.Amount) >= state.MaximumHitPoints)
+                    return Fail("adjudication-required", "Settle massive damage before ordinary death-save settlement.");
                 // ApplyDamage is the damage mutation; this is the separately
                 // authorized once-only consequence of that already staged event.
                 return RecordFailures(critical ? 2 : 1);

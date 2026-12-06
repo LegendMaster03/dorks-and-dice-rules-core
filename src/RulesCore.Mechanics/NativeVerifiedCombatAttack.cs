@@ -65,7 +65,7 @@ public sealed record NativeVerifiedCombatAttackRequest(
     NativeDefensiveEffectGrant? DefensiveAcGrant = null,
     NativePassiveEquipmentDefenseGrant? PassiveEquipmentDefense = null,
     bool AdvantageGranted = false, bool DisadvantageGranted = false,
-    NativeGrappleAttackScope? GrappleScope = null);
+    NativeGrappleAttackScope? GrappleScope = null, NativeContextualAttackProfile? ContextualProfile = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -156,6 +156,15 @@ public static class NativeVerifiedCombatAttack
             return new("invalid-input", Reason: "Exact incoming attack and applicable passive posture required.");
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
+        if (r.ContextualProfile is { } profile)
+        {
+            var profileStatus = NativeContextualAttackProfiles.Validate(r, profile);
+            if (profileStatus is not null)
+                return new(profileStatus, Reason: "Exact eligible contextual attack profile required.");
+            if (authority is not INativeContextualAttackAuthority contextualAuthority ||
+                !contextualAuthority.AuthorizesProfile(catalog, r, profile))
+                return new("unauthorized", Reason: "Functional anatomy or DM-authorized profile not verified.");
+        }
 
         var grappleFacts = NativeGrappleAttackEffects.Resolve(catalog, r);
         if (grappleFacts.Status != "resolved")
@@ -206,5 +215,139 @@ public static class NativeVerifiedCombatAttack
                 (r.PassiveEquipmentDefense?.BraceBonus ?? 0),
             position.AttackerDisadvantage || r.DisadvantageGranted, position.AttackerAdvantage || r.AdvantageGranted);
         return new(attack.Status, attack, training, relative, attack.Reason);
+    }
+}
+
+/// <summary>An exact owner-projected profile for an existing attack
+/// occurrence, not a grant of an additional attack or a new equipment type.
+/// Contact deliberately carries no damage dice. Improvised construction and
+/// handling facts remain the responsibility of their equipment/DM owner.</summary>
+public enum NativeContextualAttackKind { OrdinaryUnarmed, Natural, Improvised, AnatomicalContact }
+public sealed record NativeContextualDamageDice(string DamageTypeId, int Count, int Faces,
+    int StaticModifier = 0);
+public sealed record NativeContextualAttackProfile(string EncounterId, string AttackEventId,
+    string ActorId, string TargetId, string SourceId, string ProfileOccurrenceId,
+    NativeContextualAttackKind Kind, string AbilityId, decimal DistanceFeet,
+    IReadOnlyList<NativeContextualDamageDice> DamageDice, decimal? ReachFeet = null,
+    decimal? NormalRangeFeet = null, decimal? MaximumRangeFeet = null,
+    IReadOnlyList<string>? FunctionalAnatomyOccurrenceIds = null,
+    string? ObjectOccurrenceId = null, string? DmAuthorizationId = null);
+
+public interface INativeContextualAttackAuthority : INativeCombatAttackAuthority
+{
+    // Verify the exact authored/ordinary/DM profile, governing ability,
+    // actual functional anatomy or object occurrence, reach/range, current
+    // or historical geometry, source authorization, existing attack slot
+    // and actual paid/committed occurrence. A profile is never an entitlement.
+    bool AuthorizesProfile(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest attack,
+        NativeContextualAttackProfile profile);
+}
+
+public static class NativeContextualAttackProfiles
+{
+    private static bool Id(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= 160;
+
+    // Returns an exact failure status; successful shape/eligibility still
+    // requires the independent owner authority above.
+    internal static string? Validate(NativeVerifiedCombatAttackRequest attack,
+        NativeContextualAttackProfile profile)
+    {
+        if (profile.EncounterId != attack.EncounterId || profile.AttackEventId != attack.EventId ||
+            profile.ActorId != attack.AttackerId || profile.TargetId != attack.DefenderId ||
+            profile.SourceId != attack.SourceId || !Id(profile.ProfileOccurrenceId) ||
+            !Id(profile.AbilityId) || !Enum.IsDefined(profile.Kind) || profile.DistanceFeet < 0 ||
+            profile.DamageDice is null || profile.DamageDice.Count > 100 ||
+            profile.DamageDice.Any(d => d is null || !Id(d.DamageTypeId) ||
+                d.Count is < 0 or > 100_000 ||
+                (d.Count == 0 ? d.Faces != 0 : d.Faces is < 2 or > 100_000)))
+            return "invalid-input";
+        bool improvised = profile.Kind == NativeContextualAttackKind.Improvised;
+        var anatomy = profile.FunctionalAnatomyOccurrenceIds;
+        if (improvised
+            ? attack.Training.Kind != NativeCombatAttackSourceKind.Weapon ||
+                !Id(profile.ObjectOccurrenceId) || !Id(profile.DmAuthorizationId)
+            : profile.ObjectOccurrenceId is not null || profile.DmAuthorizationId is not null ||
+                anatomy is null || anatomy.Count is < 1 or > 100 ||
+                anatomy.Any(x => !Id(x)) || anatomy.Distinct(StringComparer.Ordinal).Count() != anatomy.Count)
+            return "invalid-input";
+        if (profile.Kind == NativeContextualAttackKind.Natural &&
+            attack.Training.Kind != NativeCombatAttackSourceKind.Natural ||
+            profile.Kind == NativeContextualAttackKind.AnatomicalContact &&
+            (attack.Training.Kind is not (NativeCombatAttackSourceKind.Natural or NativeCombatAttackSourceKind.Unarmed) ||
+                profile.DamageDice.Count != 0) ||
+            profile.Kind == NativeContextualAttackKind.OrdinaryUnarmed &&
+            (attack.Training.Kind != NativeCombatAttackSourceKind.Unarmed || attack.AttackKind != "melee" ||
+                profile.AbilityId != "strength" || profile.DamageDice.Count != 1 ||
+                profile.DamageDice[0] != new NativeContextualDamageDice("bludgeoning", 1, 4,
+                    attack.Training.AbilityModifier)))
+            return "invalid-input";
+        if (attack.AttackKind == "melee")
+        {
+            if (profile.ReachFeet is not decimal reach || reach < 0 ||
+                profile.NormalRangeFeet is not null || profile.MaximumRangeFeet is not null)
+                return "invalid-input";
+            if (profile.DistanceFeet > reach) return "ineligible";
+        }
+        else if (attack.AttackKind == "ranged")
+        {
+            if (profile.ReachFeet is not null || profile.NormalRangeFeet is not decimal normal ||
+                profile.MaximumRangeFeet is not decimal maximum || normal < 0 || maximum < normal)
+                return "invalid-input";
+            if (profile.DistanceFeet > maximum) return "ineligible";
+            if (attack.PositionFacts?.RangedPenalties is not { } penalties ||
+                penalties.LongRange != (profile.DistanceFeet > normal))
+                return "invalid-input";
+        }
+        else return "invalid-input";
+        return null;
+    }
+
+    /// <summary>Exact ordinary rolls for the profile's own damage, in
+    /// profile order. Other independently entitled originating riders remain
+    /// separate contributions of the same event. The damage owner verifies
+    /// complete source coverage and actual dice before receiving.</summary>
+    internal static bool MatchesOrdinaryDamage(NativeContextualAttackProfile profile,
+        IReadOnlyList<IReadOnlyList<int>>? rolls, IReadOnlyList<NativeCombatDamageGroup> groups)
+    {
+        if (profile.DamageDice.Count == 0 || rolls is null || rolls.Count != profile.DamageDice.Count ||
+            groups.Any(g => g is null || g.Contributions is null) ||
+            groups.Select(g => g.DamageTypeId).Distinct(StringComparer.Ordinal).Count() != groups.Count)
+            return false;
+        var remaining = groups.ToDictionary(g => g.DamageTypeId,
+            g => g.Contributions.ToList(), StringComparer.Ordinal);
+        for (int i = 0; i < profile.DamageDice.Count; i++)
+        {
+            var d = profile.DamageDice[i];
+            var faces = rolls[i];
+            if (faces is null || faces.Count != d.Count || faces.Any(x => x < 1 || x > d.Faces) ||
+                !remaining.TryGetValue(d.DamageTypeId, out var amounts))
+                return false;
+            long subtotal = faces.Sum(x => (long)x) + d.StaticModifier;
+            if (subtotal is < int.MinValue or > int.MaxValue || !amounts.Remove((int)subtotal))
+                return false;
+        }
+        return true;
+    }
+
+    internal static bool MatchesCriticalDamage(NativeContextualAttackProfile profile,
+        NativeTypedCriticalDamage composition)
+    {
+        if (profile.DamageDice.Count == 0 || composition.Groups is null ||
+            composition.Groups.Any(g => g is null || g.EligibleDice is null) ||
+            composition.Groups.Select(g => g.DamageTypeId).Distinct(StringComparer.Ordinal).Count() != composition.Groups.Count)
+            return false;
+        var remaining = composition.Groups.ToDictionary(g => g.DamageTypeId,
+            g => g.EligibleDice.ToList(), StringComparer.Ordinal);
+        foreach (var d in profile.DamageDice)
+        {
+            if (!remaining.TryGetValue(d.DamageTypeId, out var dice))
+                return false;
+            if (d.Count == 0) continue;
+            int index = dice.FindIndex(x => x is not null && x.Count == d.Count && x.Faces == d.Faces);
+            if (index < 0) return false;
+            dice.RemoveAt(index);
+        }
+        return true;
     }
 }
