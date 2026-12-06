@@ -71,7 +71,8 @@ public sealed record NativeOffensiveCompletedConstituent(NativeOffensiveAttackGr
 
 public sealed record NativeOffensiveCompletionExecutionRequest(string RulesetId, string Fingerprint,
     long ExpectedActorRevision, string ProcedureId,
-    IReadOnlyList<NativeOffensiveCompletedConstituent> Constituents, NativeCombatEventCommand Checkpoint);
+    IReadOnlyList<NativeOffensiveCompletedConstituent> Constituents, NativeCombatEventCommand Checkpoint,
+    IReadOnlyList<NativeCombatConstituentHistory>? Dispositions = null);
 
 public sealed record NativeOffensiveCompletionExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
@@ -83,6 +84,10 @@ public interface INativeOffensiveCompletionAuthority : INativeCombatEventAuthori
     // grants and their historical closed outcomes, the Charge approach when
     // applicable, current eligibility, all applicable dependent consequences,
     // and that the requested parent checkpoint is authorized and not replayed.
+    // For interrupted parents, Dispositions records every original selected
+    // target, including actual nonexecution; Constituents retains every
+    // issued grant regardless of its terminal outcome. Verify both histories
+    // and any source-authorized resumption; never infer refunds or substitution.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
         NativeCombatEventState events, NativeOffensiveCompletionExecutionRequest request);
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
@@ -312,27 +317,39 @@ public static class NativeOffensiveExecution
             actor.EncounterId != events.EncounterId || !Id(r.ProcedureId) ||
             r.Checkpoint is not { } cp || cp.EncounterId != actor.EncounterId ||
             cp.ActivityId != r.ProcedureId || !Id(cp.CommandId) || !Id(cp.EvidenceId) ||
-            !(cp.Operation == NativeCombatEventOperation.Resolve && cp.Outcome == NativeCombatEventOutcome.Completed ||
+            !(cp.Operation == NativeCombatEventOperation.Resolve && cp.Outcome is not null ||
+                cp.Operation == NativeCombatEventOperation.Reevaluate &&
+                    cp.Reevaluation is NativeCombatReevaluation.Delay or NativeCombatReevaluation.Fail or NativeCombatReevaluation.Cancel ||
                 cp.Operation == NativeCombatEventOperation.Close && cp.Outcome is null) ||
             r.Constituents is null || r.Constituents.Count > procedure.Declaration.TargetIds.Count)
-            return Fail("invalid-input", "Exact paid Full-Turn occurrence and ordinary completion checkpoint required.");
+            return Fail("invalid-input", "Exact paid Full-Turn occurrence and terminal parent checkpoint required.");
         if (actor.Revision != r.ExpectedActorRevision || events.Revision != cp.ExpectedRevision)
             return Fail("stale-revision", "Activity or event changed.");
         if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
             opening.ActivityId != procedure.Id || opening.ActorId != actor.ActorId ||
             opening.SourceId != procedure.SourceId || opening.Kind != NativeCombatEventKind.Activity ||
-            (cp.Operation == NativeCombatEventOperation.Resolve ? frame.Phase != NativeCombatEventPhase.During :
-                frame.Phase != NativeCombatEventPhase.After || frame.Outcome != NativeCombatEventOutcome.Completed))
+            (cp.Operation == NativeCombatEventOperation.Close ? frame.Phase != NativeCombatEventPhase.After :
+                frame.Phase != NativeCombatEventPhase.During))
             return Fail("invalid-timing", "Current parent must be the exact paid procedure in its eligible window.");
-        if (frame.NeedsReevaluation)
+        if (frame.NeedsReevaluation && cp.Operation != NativeCombatEventOperation.Reevaluate)
             return Fail("reevaluation-required", "Reevaluate the parent after the constituent closes.");
-        if (procedure.AttemptedTargetIds.Count != procedure.Declaration.TargetIds.Count ||
-            procedure.Declaration.Kind == NativeOffensiveFullTurnKind.Charge && !procedure.ApproachCompleted)
+        var outcome = cp.Operation == NativeCombatEventOperation.Close ? frame.Outcome :
+            cp.Operation == NativeCombatEventOperation.Reevaluate ? cp.Reevaluation switch
+            {
+                NativeCombatReevaluation.Delay => NativeCombatEventOutcome.Delayed,
+                NativeCombatReevaluation.Fail => NativeCombatEventOutcome.Failed,
+                NativeCombatReevaluation.Cancel => NativeCombatEventOutcome.Cancelled,
+                _ => (NativeCombatEventOutcome?)null
+            } : cp.Outcome;
+        if (outcome == NativeCombatEventOutcome.Completed &&
+            (procedure.AttemptedTargetIds.Count != procedure.Declaration.TargetIds.Count ||
+                procedure.Declaration.Kind == NativeOffensiveFullTurnKind.Charge && !procedure.ApproachCompleted))
             return Fail("incomplete-procedure", "Not all selected constituents and prerequisites have been attempted.");
+        if (r.Dispositions is null && outcome != NativeCombatEventOutcome.Completed)
+            return Fail("incomplete-procedure", "Interrupted parents require exact historical disposition for every selected target.");
         if (r.Constituents.Count != procedure.AttemptedTargetIds.Count)
             return Fail("invalid-input", "Every attempted target requires its actual historical closed constituent.");
-        var targets = new HashSet<string>(StringComparer.Ordinal);
-        var historical = new HashSet<string>(StringComparer.Ordinal) { procedure.Id };
+        var grants = new Dictionary<string, NativeOffensiveCompletedConstituent>(StringComparer.Ordinal);
         foreach (var receipt in r.Constituents)
         {
             if (receipt is not { Grant: { } grant, ClosedEvent: { Opening: { } child } closed } ||
@@ -340,30 +357,39 @@ public static class NativeOffensiveExecution
                 grant.EncounterId != actor.EncounterId || grant.ActorId != actor.ActorId ||
                 grant.SourceId != procedure.SourceId || grant.Kind != procedure.Declaration.Kind ||
                 !procedure.AttemptedTargetIds.Contains(grant.TargetId, StringComparer.Ordinal) ||
-                !targets.Add(grant.TargetId) ||
+                !grants.TryAdd(grant.TargetId, receipt) ||
                 child.ActivityId != grant.EventId || child.ActorId != grant.ActorId ||
                 child.SourceId != grant.SourceId || child.ParentId != procedure.Id ||
                 child.Kind != NativeCombatEventKind.Activity || child.Timing != NativeCombatEventPhase.During ||
-                closed.Phase != NativeCombatEventPhase.After || closed.Outcome != NativeCombatEventOutcome.Completed ||
-                closed.NeedsReevaluation || !Id(closed.ResolutionEvidenceId) || !Id(receipt.ClosureReceiptId) ||
-                !historical.Add(grant.EventId) || !historical.Add(closed.ResolutionEvidenceId!) ||
-                !historical.Add(receipt.ClosureReceiptId))
-                return Fail("invalid-input", "Exact distinct completed child and closure receipt required per selected target.");
+                closed.Phase != NativeCombatEventPhase.After || closed.NeedsReevaluation ||
+                !Id(closed.ResolutionEvidenceId) || !Id(receipt.ClosureReceiptId))
+                return Fail("invalid-input", "Exact issued grant and actual closed child required per attempted target.");
         }
-        // Prior paid, roll, and closure evidence is referenced, never claimed
-        // as another completion receipt. Authority also verifies all ledger
-        // identities that are not represented in these native snapshots.
-        foreach (var id in new[] { opening.EvidenceId, frame.ProvisionalEvidenceId,
-            frame.ResolutionEvidenceId, frame.ReevaluationEvidenceId })
-            if (id is not null) historical.Add(id);
-        foreach (var receipt in r.Constituents)
+        // Backward-compatible successful callers already supply the complete
+        // child history. Interrupted callers must provide explicit
+        // nonexecution/disposition receipts, never fabricated missed attacks.
+        var dispositions = r.Dispositions ?? r.Constituents.Select(receipt =>
+            new NativeCombatConstituentHistory(new[] { receipt.Grant.TargetId },
+                NativeCombatConstituentDisposition.Completed, receipt.ClosedEvent.ResolutionEvidenceId!,
+                receipt.Grant.EventId, receipt.ClosedEvent, receipt.ClosureReceiptId)).ToArray();
+        foreach (var h in dispositions)
         {
-            historical.Add(receipt.ClosedEvent.Opening.EvidenceId);
-            if (receipt.ClosedEvent.ProvisionalEvidenceId is { } roll) historical.Add(roll);
-            if (receipt.ClosedEvent.ReevaluationEvidenceId is { } recheck) historical.Add(recheck);
+            if (h is null || h.OpportunityIds is not { Count: 1 } ||
+                !Id(h.OpportunityIds[0]))
+                return Fail("invalid-input", "Each selected offensive target is one source-defined constituent.");
+            bool attempted = grants.TryGetValue(h.OpportunityIds[0], out var receipt);
+            if (attempted != (h.CommitmentReceiptId is not null) ||
+                attempted && (h.CommitmentReceiptId != receipt!.Grant.EventId ||
+                    h.ClosedEvent != receipt.ClosedEvent || h.ClosureReceiptId != receipt.ClosureReceiptId))
+                return Fail("invalid-input", "Disposition must agree with the exact issued and attempted grant.");
+            if (outcome == NativeCombatEventOutcome.Completed &&
+                h.Disposition != NativeCombatConstituentDisposition.Completed)
+                return Fail("incomplete-procedure", "A completed offensive Full-Turn procedure requires completed source-defined constituents.");
         }
-        if (cp.CommandId == cp.EvidenceId || historical.Contains(cp.CommandId) || historical.Contains(cp.EvidenceId!))
-            return Fail("invalid-input", "Parent completion requires distinct new receipts.");
+        var historyError = NativeCombatParentCompletion.Validate(events,
+            new(actor.ActorId, procedure.SourceId, procedure.Declaration.TargetIds, dispositions, cp));
+        if (historyError is not null)
+            return Fail("invalid-input", historyError);
         if (!authority.Authorizes(catalog, actor, events, r))
             return Fail("unauthorized", "Actual paid declaration, closed constituent history or parent completion not verified.");
         var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
