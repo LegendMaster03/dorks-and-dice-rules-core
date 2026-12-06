@@ -25,7 +25,8 @@ public sealed record NativeCombatSpecializedDamageRequest(string EventId, string
     IReadOnlyList<NativeCombatDamageGroup>? DamageGroups = null,
     NativeDamageAttackDisposition? AttackDisposition = null, string? CriticalEvidenceId = null,
     NativeTypedCriticalDamage? TypedCritical = null, NativeDefensiveEffectGrant? DefensiveDamageGrant = null,
-    string? DefensiveGroupId = null, IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null);
+    string? DefensiveGroupId = null, IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null,
+    NativeCriticalChainRequest? CriticalChain = null);
 
 // A verified handoff is NOT a committed receipt, a state replacement,
 // a universal vitality rule or permission to advance the event. The actual
@@ -200,14 +201,16 @@ public static class NativeCombatTargetExecution
         if (r.DamageGroups is null
             ? r.AttackDisposition is not null || r.CriticalEvidenceId is not null ||
                 r.TypedCritical is not null || r.DefensiveDamageGrant is not null ||
-                r.DefensiveGroupId is not null || r.ContextualProfileRolls is not null
+                r.DefensiveGroupId is not null || r.ContextualProfileRolls is not null || r.CriticalChain is not null
             : damage.DamageModificationPercent != 0 ||
                 (r.DefensiveDamageGrant is null) != (r.DefensiveGroupId is null) ||
                 (r.Attack is null) != (r.AttackDisposition is null) ||
                 (r.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalHit) != (r.TypedCritical is not null) ||
+                (r.TypedCritical is not null) != (r.CriticalChain is not null) ||
                 (r.AttackDisposition is NativeDamageAttackDisposition.ResolvedCriticalHit or NativeDamageAttackDisposition.ResolvedCriticalMiss
                     ? !Id(r.CriticalEvidenceId) : r.CriticalEvidenceId is not null) ||
-                r.CriticalEvidenceId == r.EventId || r.CriticalEvidenceId == checkpoint.CommandId)
+                r.CriticalEvidenceId == r.EventId || r.CriticalEvidenceId == checkpoint.CommandId ||
+                r.CriticalEvidenceId == checkpoint.ActivityId)
             return Fail("invalid-input", "Exact grouped damage, disposition and critical evidence required.");
         if (r.DefensiveDamageGrant is { } defense &&
             (!NativeDefensiveResponseResolution.ValidGrant(defense) ||
@@ -262,6 +265,9 @@ public static class NativeCombatTargetExecution
             NativeTypedCriticalResult? critical = null;
             if (r.TypedCritical is { } composition)
             {
+                if (r.Attack is not { } originating || rolled is null ||
+                    !NativeTypedCriticalResolution.MatchesAttackCritical(originating, rolled, r.CriticalChain, composition, authority))
+                    return Fail("invalid-input", "Critical tier must match the verified originating attack and actual escalation dice.");
                 critical = NativeTypedCriticalResolution.Resolve(composition);
                 if (!NativeTypedCriticalResolution.MatchesDamageGroups(critical, groups))
                     return Fail("invalid-input", "Critical components must match actual typed damage groups.");
