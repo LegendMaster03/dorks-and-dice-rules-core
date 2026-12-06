@@ -930,6 +930,87 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeHandlingOperation.Draw, NativeCombatPayment.ObjectInteraction)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeHandlingOperation.Draw, NativeCombatPayment.ObjectInteraction)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeHandlingOperation.Stow, NativeCombatPayment.ObjectInteraction)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeHandlingOperation.Stow, NativeCombatPayment.ObjectInteraction)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeHandlingOperation.Drop, NativeCombatPayment.None)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeHandlingOperation.Drop, NativeCombatPayment.None)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeHandlingOperation.Transfer, NativeCombatPayment.ObjectInteraction)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeHandlingOperation.Transfer, NativeCombatPayment.ObjectInteraction)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeHandlingOperation.DonShield, NativeCombatPayment.PrimaryAction)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeHandlingOperation.DoffShield, NativeCombatPayment.PrimaryAction)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeHandlingOperation.PickUp, NativeCombatPayment.ObjectInteraction)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeHandlingOperation.Retrieve, NativeCombatPayment.PrimaryAction)]
+    public void OrdinaryHandlingReceivesExactGripAndCustodyWithPaymentAndEvent(
+        string policy, NativeHandlingOperation operation, NativeCombatPayment payment)
+    {
+        using var f = new Fixture();
+        var authority = new TechniqueAttackAuthority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var events = new NativeCombatEventState("encounter", 1, [new(
+            new("handling", "actor", "source", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        bool acquire = operation is NativeHandlingOperation.Draw or NativeHandlingOperation.PickUp or
+            NativeHandlingOperation.Retrieve or NativeHandlingOperation.DonShield;
+        var before = new NativeGrappleEquipmentGrip("item", 3,
+            operation == NativeHandlingOperation.PickUp ? null : "actor", acquire ? [] : ["hand"]);
+        var after = new NativeGrappleEquipmentGrip("item", 4,
+            operation == NativeHandlingOperation.Transfer ? "receiver" : operation == NativeHandlingOperation.Drop ? null : "actor",
+            acquire || operation == NativeHandlingOperation.Transfer ? ["hand"] : []);
+        var request = new NativeEquipmentHandlingExecutionRequest(
+            new("encounter", "handling", "actor", "source", actor.Revision, "item", 3, operation,
+                operation != NativeHandlingOperation.Retrieve, RecipientId: operation == NativeHandlingOperation.Transfer ? "receiver" : null,
+                DestinationId: "destination"),
+            new("encounter", "handling", "actor", grapples.Revision, ["item"], ["hand"]),
+            before, after, new("resolve", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                "handling", EvidenceId: "handled", Outcome: NativeCombatEventOutcome.Completed));
+        NativeEquipmentHandlingExecutionPlan Plan(NativeEquipmentHandlingExecutionRequest r,
+            NativeGrappleState? state = null, NativeCombatActivityState? current = null, NativeCombatEventState? eventState = null) =>
+            NativeEquipmentHandlingExecution.Plan(f.Catalog, current ?? actor, eventState ?? events, state ?? grapples, r, authority);
+        Assert.Equal("invalid-input", Plan(request with { After = after with { Revision = 5 } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Before = before with { HoldingId = "different" } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { Handling = request.Handling with
+            { ExpectedActivityRevision = actor.Revision - 1 } }).Status);
+        Assert.Equal("unavailable", Plan(request, grapples with
+            { Holds = [new("grip", "actor", "target", "hand")] }).Status);
+        Assert.Equal("reevaluation-required", Plan(request, eventState: events with
+            { Stack = [events.Stack[0] with { NeedsReevaluation = true }] }).Status);
+        authority.ReceiveHandling = false;
+        var refused = Plan(request);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Activity);
+        Assert.Null(refused.Handoff);
+        Assert.Null(refused.Envelope);
+        authority.ReceiveHandling = true;
+        var result = Plan(request);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(payment, result.Payment);
+        Assert.Equal(before, result.Before);
+        Assert.Equal(after, result.After);
+        Assert.Equal(operation, result.Handoff!.Operation);
+        Assert.Equal(3, result.Handoff.ExpectedItemRevision);
+        Assert.Contains(new NativeCombatExecutionRevision("equipment-holding", "item", 3, 4),
+            result.Envelope!.Revisions);
+        Assert.Equal(new[] { "handling", "resolve", "handled" }, result.Envelope.NewReceiptIds);
+        Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
+        Assert.Equal(payment != NativeCombatPayment.PrimaryAction, result.Activity!.PrimaryActionAvailable);
+        Assert.Equal(payment != NativeCombatPayment.ObjectInteraction, result.Activity.ObjectInteractionAvailable);
+        Assert.Equal(actor.Budget, result.Activity.Budget);
+        Assert.Equal("invalid-timing", Plan(request with {
+            Handling = request.Handling with { ExpectedActivityRevision = result.Activity.Revision },
+            Resolution = request.Resolution with { ExpectedRevision = result.Events.Revision }
+        }, current: result.Activity, eventState: result.Events).Status);
+        if (operation == NativeHandlingOperation.Stow)
+        {
+            var spent = actor with { ObjectInteractionAvailable = false };
+            Assert.Equal(NativeCombatPayment.PrimaryAction, Plan(request, current: spent).Payment);
+        }
+    }
+
+    [Theory]
     [InlineData(NativeActionBudgetExperiment.Independent)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
     public void QuickDrawCommitsExactAccessibleHoldingOnceWithoutOrdinaryInteraction(string policy)
@@ -1979,8 +2060,14 @@ public sealed class NativeEquipmentProfileTests
 
     private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority, INativePrecisionMeleeRollAuthority, INativePrecisionMeleeOutcomeAuthority, INativeReleasedPrecisionAuthority,
         INativeManeuverPrecisionAuthority, INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
-        INativeEquipmentTechniquePrecisionRollAuthority
+        INativeEquipmentTechniquePrecisionRollAuthority, INativeEquipmentHandlingExecutionAuthority
     {
+        public bool ReceiveHandling { get; set; } = true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeGrappleState g, NativeEquipmentHandlingExecutionRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            NativeGrappleState g, NativeEquipmentHandlingExecutionRequest r, NativeEquipmentHandlingExecutionPlan p) =>
+            allow && ReceiveHandling;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
             NativeCombatEventState e, NativeGrappleState g, long mapping, long effects,
             NativeEquipmentTechniquePrecisionRollRequest r) => allow;
