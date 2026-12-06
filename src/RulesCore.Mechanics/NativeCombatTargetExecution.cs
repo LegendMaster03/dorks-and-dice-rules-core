@@ -245,8 +245,8 @@ public static class NativeCombatTargetExecution
         if (r.DefensiveDamageGrant is { } defense &&
             (!NativeDefensiveResponseResolution.ValidGrant(defense) ||
              defense.Kind != NativeDefensiveEffectKind.FlatDamageReduction ||
-             r.Attack is not { } defenseAttack || defense.EncounterId != context.EncounterId ||
-             defense.AttackEventId != defenseAttack.EventId || defense.AttackerId != actor.ActorId ||
+             (r.Attack is null && r.AutomaticCriticalGrant is null) || defense.EncounterId != context.EncounterId ||
+             defense.AttackEventId != (r.Attack?.EventId ?? r.AutomaticCriticalGrant?.EventId) || defense.AttackerId != actor.ActorId ||
              defense.ProtectedTargetId != r.TargetId || defense.DamageEventId != r.EventId))
             return Fail("invalid-input", "Exact scoped defensive reduction required.");
         if (damage.RulesetId != catalog.RulesetId || damage.Fingerprint != catalog.Fingerprint)
