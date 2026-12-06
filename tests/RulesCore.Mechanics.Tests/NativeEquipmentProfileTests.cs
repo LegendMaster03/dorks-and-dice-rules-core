@@ -2762,6 +2762,50 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal("resolved", closed.Status);
             history.Add(new(child, closed.ClosedEvent!, "close-" + id, "closed-" + id, Attack: result));
             events = closed.State!;
+            if (i == 0)
+            {
+                // Branch from actual paid declaration and first resolved miss.
+                // The owner has recorded the second opportunity as unused.
+                // Neither cancellation nor closure supplies another attack.
+                var dispositions = new NativeCombatConstituentHistory[] {
+                    new([child.ChildEventId], NativeCombatConstituentDisposition.Completed,
+                        closed.ClosedEvent!.ResolutionEvidenceId!, child.ChildEventId, closed.ClosedEvent, "closed-" + id),
+                    new([committed.Children[1].ChildEventId], NativeCombatConstituentDisposition.Unused, "unused-second")
+                };
+                var interrupted = new NativeEquipmentTechniqueCompletionRequest(f.Catalog.RulesetId,
+                    f.Catalog.Fingerprint, actor.Revision, committed, history.ToArray(),
+                    new("cancel-parent", events.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
+                        "declaration", EvidenceId: "cancel-result", Reevaluation: NativeCombatReevaluation.Cancel),
+                    dispositions);
+                NativeEquipmentTechniqueCompletionPlan Interrupt(NativeEquipmentTechniqueCompletionRequest r) =>
+                    engine.PlanTechniqueCompletion(actor, events, r, authority);
+                Assert.Equal("incomplete-procedure", Interrupt(interrupted with { Dispositions = [dispositions[0]] }).Status);
+                Assert.Equal("invalid-child-order", Interrupt(interrupted with {
+                    Dispositions = [dispositions[1], dispositions[0]] }).Status);
+                Assert.Equal("invalid-input", Interrupt(interrupted with { Dispositions = [dispositions[0],
+                    dispositions[1] with { CommitmentReceiptId = "imaginary-payment" }] }).Status);
+                Assert.Equal("invalid-input", Interrupt(interrupted with { Checkpoint = interrupted.Checkpoint with {
+                    EvidenceId = "unused-second" } }).Status);
+                authority.ReceiveTechniqueCompletion = false;
+                var denied = Interrupt(interrupted);
+                Assert.Equal("owner-transaction-unavailable", denied.Status);
+                Assert.Null(denied.Envelope);
+                Assert.Null(denied.Events);
+                authority.ReceiveTechniqueCompletion = true;
+                var cancelled = Interrupt(interrupted);
+                Assert.Equal("ready-for-owner-commit", cancelled.Status);
+                Assert.Equal(NativeCombatEventOutcome.Cancelled, cancelled.Events!.Stack[^1].Outcome);
+                Assert.Equal(new[] { "cancel-parent", "cancel-result" }, cancelled.Envelope!.NewReceiptIds);
+                var closedParent = engine.PlanTechniqueCompletion(actor, cancelled.Events, interrupted with {
+                    Checkpoint = new("cancel-close", cancelled.Events.Revision, "encounter", NativeCombatEventOperation.Close,
+                        "declaration", EvidenceId: "cancel-closed") }, authority);
+                Assert.Equal("ready-for-owner-commit", closedParent.Status);
+                Assert.Equal(NativeCombatEventOutcome.Cancelled, closedParent.ClosedEvent!.Outcome);
+                Assert.Empty(closedParent.Events!.Stack);
+                Assert.False(actor.PrimaryActionAvailable);
+                Assert.True(actor.Budget.BonusActionAvailable);
+                Assert.Empty(actor.AttackSequences);
+            }
             events = Advance(new("reevaluate-" + id, events.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
                 "declaration", EvidenceId: "current-" + id, Reevaluation: NativeCombatReevaluation.Continue));
         }
