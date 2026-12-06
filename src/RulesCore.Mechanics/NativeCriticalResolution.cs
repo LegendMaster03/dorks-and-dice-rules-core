@@ -1,3 +1,5 @@
+using RulesCore.Content;
+
 namespace RulesCore.Mechanics;
 
 public enum NativeCriticalDirection { Success, Failure }
@@ -170,6 +172,50 @@ public sealed record NativeTypedCriticalDamage(int Tier, IReadOnlyList<NativeTyp
 public sealed record NativeTypedCriticalGroupResult(string DamageTypeId, int Subtotal);
 public sealed record NativeTypedCriticalResult(string Status,
     IReadOnlyList<NativeTypedCriticalGroupResult>? Groups = null, string? Reason = null);
+
+/// <summary>Historical critical evidence for a single actual attack/contact.
+/// This contract does not grant an attack or apply a damage or health mutation.</summary>
+public sealed record NativeVerifiedCriticalAttackRequest(NativeVerifiedCombatAttackRequest Attack,
+    NativeCriticalChainRequest Chain, string CriticalEvidenceId);
+
+public interface INativeCriticalAttackEvidenceAuthority : INativeCombatAttackAuthority, INativeCriticalAuthority
+{
+    // Load the exact settled critical evidence for this committed roll and
+    // procedure, including the table option, follow-up dice and receipt.
+    bool AuthorizesCriticalAttack(NativeCatalogSnapshot catalog, NativeVerifiedCriticalAttackRequest request);
+}
+
+public sealed record NativeVerifiedCriticalAttackPlan(string Status,
+    NativeVerifiedCombatAttackResult? Attack = null, NativeCriticalChainResult? Consequence = null,
+    string? Reason = null);
+
+public static class NativeVerifiedCriticalAttack
+{
+    /// <summary>Shared critical receiving for physical contact, damaging
+    /// attacks and direct-zero handoffs. The procedure owner still receives
+    /// the consequence, including GM adjudication, atomically.</summary>
+    public static NativeVerifiedCriticalAttackPlan Resolve(NativeCatalogSnapshot catalog,
+        NativeVerifiedCriticalAttackRequest request, INativeCriticalAttackEvidenceAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        if (request.Attack is not { } a || request.Chain is not { } chain ||
+            string.IsNullOrWhiteSpace(request.CriticalEvidenceId) || request.CriticalEvidenceId.Length > 160 ||
+            request.CriticalEvidenceId == a.EventId || chain.Scope != NativeCriticalRollScope.Attack ||
+            chain.EncounterId != a.EncounterId || chain.RollEventId != a.EventId ||
+            chain.ActorId != a.AttackerId || chain.TargetId != a.DefenderId ||
+            chain.CriticalThreatMinimum != a.CriticalThreatMinimum || !chain.InitialQualifies)
+            return new("invalid-input", Reason: "Exact historical critical evidence and originating attack required.");
+        var roll = NativeVerifiedCombatAttack.Resolve(catalog, a, authority);
+        if (roll.Status != "critical-resolution-required" || roll.Attack?.NaturalDie != chain.InitialNaturalFace)
+            return new("invalid-input", Reason: "The historical attack does not match the critical chain.");
+        if (!authority.AuthorizesCriticalAttack(catalog, request))
+            return new("unauthorized", Reason: "The actual historical critical receipt was not verified.");
+        var consequence = NativeCriticalResolution.Resolve(chain, authority);
+        return new(consequence.Status, roll, consequence, consequence.Reason);
+    }
+}
 
 public static class NativeTypedCriticalResolution
 {
