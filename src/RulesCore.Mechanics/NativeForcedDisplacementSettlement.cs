@@ -96,10 +96,14 @@ public static class NativeForcedDisplacementSettlement
 
         if (!authority.Authorizes(catalog, grapples, conditions, events, activities, r))
             return Fail("unauthorized", "Actual displacement and complete consequence evidence not verified.");
+        var receipts = new HashSet<string>(StringComparer.Ordinal)
+            { r.EventId, resolve.CommandId, r.PathEvidenceId, current.Opening.EvidenceId };
+        foreach (var id in new[] { current.Opening.TriggerEvidenceId, current.ProvisionalEvidenceId,
+            current.ReevaluationEvidenceId })
+            if (id is not null) receipts.Add(id);
         var reach = PlanReachBreaks(catalog, grapples, conditions, activities,
             new HashSet<string>(StringComparer.Ordinal) { r.TargetId }, moved > 0,
-            r.SourceId, r.HoldReach, r.ConditionEventId,
-            new HashSet<string>(StringComparer.Ordinal) { r.EventId, resolve.CommandId }, authority, authority);
+            r.SourceId, r.HoldReach, r.ConditionEventId, receipts, authority, authority);
         if (reach.Status != "resolved" || reach.Grapples is null)
             return Fail(reach.Status, reach.Reason ?? "Reach-dependent settlement rejected.");
         var settled = NativeCombatEventResolution.Plan(events, resolve, authority);
@@ -135,6 +139,11 @@ public static class NativeForcedDisplacementSettlement
         var roots = conditions.Roots.ToHashSet();
         var activityByActor = activities.ToDictionary(x => x.ActorId, StringComparer.Ordinal);
         var due = new List<NativeDisplacementHoldReach>();
+        // Hold identities and path observations are references, never new
+        // condition or automatic-break receipt claims. Protect all of them
+        // before examining any individual break, independent of input order.
+        receipts.UnionWith(grapples.Holds.Select(h => h.Id));
+        receipts.UnionWith(holdReach.Select(h => h.EvidenceId));
         if (conditionEventId is not null && (!Id(conditionEventId) || !receipts.Add(conditionEventId)))
             return Reject("invalid-input", "Condition receiving requires a distinct event receipt.");
         foreach (var evidence in holdReach)
