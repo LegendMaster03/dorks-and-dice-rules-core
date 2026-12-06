@@ -101,3 +101,7 @@ Retain fractional standing distances. Exceptional achievable distance is capped 
 ### P05 — owner-approved modifier composition
 
 Apply additive Speed adjustments before multiplicative adjustments (strongest Slow before single Hamstring), preserving independent caps and restrictions. Squeezing and difficult terrain multiply, duplicate classifications do not. Cancel independent Advantage and Disadvantage first, then use remaining directional mode in preference to Emphasis; otherwise Emphasis if granted. Shared roll helper integrated in attack, save, timed check/contest and equipment comparison paths; focused movement and roll regressions updated. Actual owner terrain evidence and source-specific effects remain required.
+
+### P06 — owner-approved live Disengage and defensive activation
+
+For live extended Disengage protection, use the verified intended endpoint of the declared movement sequence per reactor, or actual/adjudicated turn-end evidence. Material changes or interruptions require DM adjudication; no whole-turn path declaration or automatic retrospective Reaction. Both Partial and Total Defense must activate before any attack attempt that turn; Partial also requires the selected unused Attack Action. Existing costs, durations, posture exclusions and both resource policies retained. Shared eligibility and tests updated; actual owner evidence and movement continuation integration remain required.

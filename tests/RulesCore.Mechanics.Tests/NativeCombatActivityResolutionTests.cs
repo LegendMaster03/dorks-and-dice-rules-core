@@ -241,10 +241,12 @@ public sealed class NativeCombatActivityResolutionTests
         Assert.Null(s.DefensePosture);
     }
 
-    [Fact]
-    public void PartialDefenseCannotStartAfterFirstAttackAndEarlierOtherAttacksRequireAdjudication()
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void DefensivePosturesCannotStartAfterAnEarlierAttack(string policy)
     {
-        var s = Start(Initial());
+        var s = Start(Initial(policy));
         var begin = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction)
             with { AttackCapacityGrants = [new("extra", 2)] };
         s = Apply(s, begin);
@@ -253,6 +255,11 @@ public sealed class NativeCombatActivityResolutionTests
         Reject(s, Command(s, NativeCombatActivityKind.PartialDefense)
             with { DefenseAttackSequenceId = begin.EventId, DefenseDeadline = DefenseDeadline }, "invalid-timing");
         Reject(s, Command(s, NativeCombatActivityKind.TotalDefense, NativeCombatPayment.GrantedAction)
-            with { GrantedActionId = "extra", DefenseDeadline = DefenseDeadline }, "adjudication-required");
+            with { GrantedActionId = "extra", DefenseDeadline = DefenseDeadline }, "incompatible-activity");
+        var later = Command(s, NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.GrantedAction)
+            with { GrantedActionId = "later-action" };
+        s = Apply(s, later);
+        Reject(s, Command(s, NativeCombatActivityKind.PartialDefense)
+            with { DefenseAttackSequenceId = later.EventId, DefenseDeadline = DefenseDeadline }, "incompatible-activity");
     }
 }

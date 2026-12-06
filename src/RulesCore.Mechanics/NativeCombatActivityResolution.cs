@@ -270,7 +270,7 @@ public static class NativeCombatActivityResolution
                     return Fail("invalid-timing", "Declare Partial Defense on an eligible Attack Action before its first attack.");
             }
             if (state.AttackAttemptedThisTurn)
-                return Fail("adjudication-required", "Activation after an earlier attack in this turn is not finalized.");
+                return Fail("incompatible-activity", "Defensive posture cannot be activated after an attack attempt this turn.");
         }
 
         bool chargeMovement = false;

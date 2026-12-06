@@ -5,11 +5,12 @@ public enum NativeCombatMovementCause
     OwnMovementOrAction, CompelledUsingOwnMovementOrAction, ForcedDisplacement, Teleportation
 }
 public enum NativeCombatMovementResponseKind { OrdinaryOpportunityAttack, AuthoredMovementReaction }
-public enum NativeCombatReachEndEvidence { Unknown, WithinReach, OutsideReach }
+public enum NativeCombatReachEndEvidence { Unknown, WithinReach, OutsideReach, IntendedWithinReach, IntendedOutsideReach }
 
 /// <summary>Facts for one reactor and one actual movement checkpoint, not a
-/// five-foot step or a predicted universal path. End-of-turn reach evidence
-/// must be known or explicitly adjudicated, never inferred from this segment.</summary>
+/// five-foot step or a required whole-turn path. For live movement the
+/// verified intended sequence endpoint supplies provisional protection;
+/// changed intentions or interruptions require DM adjudication.</summary>
 public sealed record NativeCombatMovementResponseRequest(
     string EncounterId, string MovementEventId, string CheckpointId, string EvidenceId,
     NativeCombatMovementResponseKind Kind, NativeCombatMovementCause Cause,
@@ -27,8 +28,9 @@ public interface INativeCombatMovementResponseAuthority
     /// movement/cause/checkpoint, reach and perception, applicable source,
     /// all condition restrictions (including Flat-Footed for opportunity
     /// attacks), and explicit exceptions or additional Reaction grants.
-    /// Verify turn-start reach and actual or adjudicated turn-end reach.
-    /// No client assertion or future path prediction proves these facts.</summary>
+    /// Verify turn-start reach and the actual/adjudicated turn-end or
+    /// declared intended sequence endpoint relative to this reactor.
+    /// Reevaluate material changes; no unverified client assertion suffices.</summary>
     bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
         NativeCombatMovementResponseRequest request);
 }
@@ -95,9 +97,10 @@ public static class NativeCombatMovementResponses
             {
                 if (r.WithinReachAtMoverTurnStart is null ||
                     (r.WithinReachAtMoverTurnStart == true && r.ReachAtMoverTurnEnd == NativeCombatReachEndEvidence.Unknown))
-                    return Reject("adjudication-required", "Extended Disengage protection requires verified or adjudicated turn-boundary reach.");
+                    return Reject("adjudication-required", "Extended Disengage protection requires verified turn-start reach and intended sequence endpoint or actual/adjudicated end reach.");
                 if (r.WithinReachAtMoverTurnStart == true &&
-                    r.ReachAtMoverTurnEnd == NativeCombatReachEndEvidence.OutsideReach)
+                    r.ReachAtMoverTurnEnd is NativeCombatReachEndEvidence.OutsideReach or
+                        NativeCombatReachEndEvidence.IntendedOutsideReach)
                     return Reject("suppressed", "Disengage suppresses this movement Reaction for this reactor.");
             }
         }

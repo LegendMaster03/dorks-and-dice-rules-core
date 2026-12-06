@@ -420,7 +420,8 @@
       },
       "shared": "Movement and eligible nonoffensive Reactions remain available. Dodge AC contributions are lost when applicable Dexterity defenses are denied. Other restrictions and resource policies still apply.",
       "extensions": "Specific features such as Combat Expertise may modify the tradeoff; no unrestricted conversion of attack bonus to AC.",
-      "pending": "Runtime authorization, activation overlap/earlier attacks and exceptional feature interactions; balance testing."
+      "pending": "Runtime authorization, exceptional explicitly authored feature interactions, balance testing.",
+      "activation": "Both modes require activation before any attack attempt during the actor's current turn. Partial Defense additionally requires an eligible Attack Action before its first attack; Total Defense prohibits attacks until expiration. Additional Actions do not bypass this restriction."
     }
   }
 }

@@ -108,6 +108,13 @@ public sealed class NativeCombatMovementResponsesTests
         Assert.Equal("eligible", Evaluate(mover, b, outside with { WithinReachAtMoverTurnStart = false }).Status);
         Assert.Equal("eligible", Evaluate(mover, a, outside with { ReachAtMoverTurnEnd = NativeCombatReachEndEvidence.WithinReach }).Status);
         Assert.Equal("eligible", Evaluate(mover, a, outside with { SpecificDisengageException = true }).Status);
+        var intended = outside with { ReachAtMoverTurnEnd = NativeCombatReachEndEvidence.IntendedOutsideReach };
+        Assert.Equal("suppressed", Evaluate(mover, a, intended).Status);
+        Assert.Equal("eligible", Evaluate(mover, b, intended with { WithinReachAtMoverTurnStart = false }).Status);
+        Assert.Equal("eligible", Evaluate(mover, a, intended with {
+            ReachAtMoverTurnEnd = NativeCombatReachEndEvidence.IntendedWithinReach }).Status);
+        Assert.Equal("adjudication-required", Evaluate(mover, a, intended with {
+            ReachAtMoverTurnEnd = NativeCombatReachEndEvidence.Unknown }).Status);
     }
 
     [Theory]
