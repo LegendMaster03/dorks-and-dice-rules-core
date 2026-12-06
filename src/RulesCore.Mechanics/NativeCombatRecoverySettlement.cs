@@ -51,7 +51,7 @@ public interface INativeCombatRecoveryAuthority : INativeHealthAuthority
 
 public sealed record NativeCombatRecoveryPlan(string Status, NativeHealthResult? Health = null,
     NativeHealthConditionChange? Condition = null, bool BecameDead = false, string? Reason = null,
-    NativeCombatDefeatEvidence? Defeat = null);
+    NativeCombatDefeatEvidence? Defeat = null, NativeCombatSurvivalSpend? SurvivalSpend = null);
 
 public static class NativeCombatRecoverySettlement
 {
@@ -96,8 +96,8 @@ public static class NativeCombatRecoverySettlement
               defeat.EventId == evidence.SourceActivityId || defeat.EventId == evidence.EvidenceId ||
               (defeat.Kind switch
               {
-                  NativeCombatDefeatKind.DmDefeat => defeat.SourceOccurrenceId is not null,
-                  NativeCombatDefeatKind.RelentlessEndurance => zero || !Id(defeat.SourceOccurrenceId) ||
+                  NativeCombatDefeatKind.DmDefeat => defeat.SourceOccurrenceId is not null || defeat.SurvivalUse is not null,
+                  NativeCombatDefeatKind.RelentlessEndurance => zero || !Id(defeat.SourceOccurrenceId) || defeat.SurvivalUse is null ||
                       defeat.SourceOccurrenceId == defeat.EventId || defeat.SourceOccurrenceId == command.EventId ||
                       defeat.SourceOccurrenceId == evidence.SourceActivityId || defeat.SourceOccurrenceId == evidence.EvidenceId,
                   _ => true
@@ -159,6 +159,13 @@ public static class NativeCombatRecoverySettlement
             if (authority is not INativeDirectZeroAuthority directAuthority ||
                 !directAuthority.AuthorizesDirectZero(catalog, health, r, outcome))
                 return Fail("unauthorized", "The exact direct-zero source and consequences were not verified.");
+            NativeCombatSurvivalSpend? spend = null;
+            if (survival)
+            {
+                spend = NativeCombatSurvivalResolution.Prepare(catalog, health, r.TargetId, directDefeat!, authority);
+                if (spend is null)
+                    return Fail("survival-resource-unavailable", "Exact acquired survival grant and available resource required.");
+            }
             if (directDefeat is not null)
             {
                 if (after.Revision >= long.MaxValue - 1)
@@ -170,7 +177,7 @@ public static class NativeCombatRecoverySettlement
             var added = outcome.ReachedZero
                 ? new NativeHealthConditionChange(r.TargetId, "condition.unconscious", r.ZeroConditionOccurrenceId!, true)
                 : null;
-            return new("resolved", outcome, added, !health.Dead && after.Dead, Defeat: directDefeat);
+            return new("resolved", outcome, added, !health.Dead && after.Dead, Defeat: directDefeat, SurvivalSpend: spend);
         }
         // Recovery ends only the ordinary zero-HP occurrence. Native
         // Unconscious persists Prone after ending; the condition owner
