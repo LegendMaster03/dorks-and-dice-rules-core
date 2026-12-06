@@ -518,6 +518,111 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal(4, s.Roots.Count);
         Assert.Equal(NativeMagicEffectPhase.Active, m.Occurrences[0].Phase);
         Assert.Equal(NativeCombatEventPhase.During, e.Stack[^1].Phase);
+
+        // Carry the accepted zero-HP candidate into subsequent operations.
+        // Scheduler receipt eligibility is supplied by this test owner;
+        // this does not implement an authoritative scheduler or persistence.
+        var received = new NativeCombatHealthExecutionState(result.Health!, result.Magic!,
+            result.Conditions.Snapshot!, result.Grapples!, result.Events!, current.Activities);
+        var claims = result.Envelope.NewReceiptIds.ToHashSet(StringComparer.Ordinal);
+        var receiver = new ExecutionAuthority();
+        void Advance(NativeCombatEventCommand command)
+        {
+            var planned = NativeCombatEventResolution.Plan(received.Events, command, receiver);
+            Assert.Equal("resolved", planned.Status);
+            Assert.True(claims.Add(command.CommandId));
+            received = received with { Events = planned.State! };
+        }
+        void Close(string id) => Advance(new("close-" + id, received.Events.Revision, "encounter",
+            NativeCombatEventOperation.Close, id, EvidenceId: "closed-" + id));
+        void Open(string id, string actorId, string source) =>
+            Advance(new("open-" + id, received.Events.Revision, "encounter", NativeCombatEventOperation.Open,
+                id, new(id, actorId, source, NativeCombatEventKind.Activity, "opening-" + id)));
+        NativeCombatHealthExecutionRequest Recovery(string id, NativeHealthOperation operation,
+            int amount = 0, int? face = null, bool recover = false)
+        {
+            var command = new NativeHealthCommand(id, received.Health.Revision, operation, amount,
+                DeathSavePolicyId: face is null ? null : NativeHealthResolution.OrdinaryDeathSavePolicy,
+                DeathSaveNaturalFace: face, DeathSaveTotal: face);
+            var recovery = new NativeCombatRecoveryRequest("encounter", "target", received.Health.OwnerId,
+                "recovery-source", c.RulesetId, c.Fingerprint, command, "hp",
+                face is null ? null : new("target", "start-" + id, NativeEffectBoundaryPhase.Start),
+                face is null ? null : "boundary-" + id);
+            return new(new("resolve-" + id, received.Events.Revision, "encounter",
+                    NativeCombatEventOperation.Resolve, id, EvidenceId: "outcome-" + id,
+                    Outcome: NativeCombatEventOutcome.Completed),
+                received.Magic.ScopeId, received.Magic.Revision, received.Conditions.Revision,
+                received.Grapples.Revision, Recovery: recovery,
+                Consequences: recover ? new(new(new("remove-hp-" + id, received.Conditions.ScopeId,
+                    received.Conditions.Revision, [new(root, false)]), received.Magic.ScopeId,
+                    received.Magic.Revision, []), received.Grapples.Revision, []) : null);
+        }
+        void Receive(NativeCombatHealthExecutionRequest request)
+        {
+            var before = received;
+            var denied = Plan(request, new ExecutionAuthority(receive: false), before);
+            Rejected("owner-transaction-unavailable", denied);
+            var accepted = Plan(request, receiver, before);
+            Assert.Equal("ready-for-owner-commit", accepted.Status);
+            Assert.All(accepted.Envelope!.NewReceiptIds, id => Assert.True(claims.Add(id)));
+            received = new(accepted.Health!, accepted.Magic!, accepted.Conditions?.Snapshot ?? before.Conditions,
+                accepted.Grapples!, accepted.Events!, before.Activities);
+            Assert.Equal("stale-revision", Plan(request, receiver, received).Status);
+            Close(request.Checkpoint.ActivityId);
+        }
+
+        Close("attack");
+        for (var index = 1; index <= 3; index++)
+        {
+            var id = "death-save-" + index;
+            Open(id, "target", "recovery-source");
+            var save = Recovery(id, NativeHealthOperation.DeathSave, face: 12);
+            Assert.True(claims.Add(save.Recovery!.BoundaryReceiptId!));
+            var wrongActor = received with { Events = received.Events with { Stack =
+                [received.Events.Stack[^1] with { Opening = received.Events.Stack[^1].Opening with { ActorId = "other" } }] } };
+            Rejected("invalid-input", Plan(save, receiver, wrongActor));
+            Rejected("invalid-input", Plan(save with { Recovery = save.Recovery with { ZeroConditionOccurrenceId = "missing" } },
+                receiver, received));
+            Rejected("invalid-input", Plan(save with { Checkpoint = save.Checkpoint with
+                { CommandId = save.Recovery.BoundaryReceiptId! } }, receiver, received));
+            Receive(save);
+            Assert.Equal(index == 3, received.Health.StableAtZero);
+            Assert.Equal(index == 3 ? 0 : index, received.Health.DeathSaveSuccesses);
+            Assert.Contains(root, received.Conditions.Roots);
+        }
+
+        Open("renewed-damage", "attacker", "weapon");
+        var renewed = new NativeCombatHealthExecutionRequest(new("resolve-renewed-damage", received.Events.Revision,
+            "encounter", NativeCombatEventOperation.Resolve, "renewed-damage", EvidenceId: "renewed-outcome",
+            Outcome: NativeCombatEventOutcome.Completed), received.Magic.ScopeId, received.Magic.Revision,
+            received.Conditions.Revision, received.Grapples.Revision,
+            Damage: new(new("encounter", "renewed-damage", "weapon", "target", received.Health.OwnerId,
+                received.Health.Revision, c.RulesetId, c.Fingerprint, NativeDamageOriginKind.Other, 2),
+                received.Magic.ScopeId, received.Magic.Revision, [],
+                AtZero: new("renewed-failure", NativeHealthResolution.OrdinaryDeathSavePolicy, false)));
+        Receive(renewed);
+        Assert.False(received.Health.StableAtZero);
+        Assert.Equal(1, received.Health.DeathSaveFailures);
+        Assert.Contains(root, received.Conditions.Roots);
+
+        Open("stabilize", "healer", "recovery-source");
+        Receive(Recovery("stabilize", NativeHealthOperation.Stabilize));
+        Assert.True(received.Health.StableAtZero);
+        Assert.Equal(0, received.Health.DeathSaveFailures);
+        Assert.Contains(root, received.Conditions.Roots);
+
+        Open("heal", "healer", "recovery-source");
+        Receive(Recovery("heal", NativeHealthOperation.Heal, 4, recover: true));
+        Assert.Equal(4, received.Health.CurrentHitPoints);
+        Assert.False(received.Health.StableAtZero);
+        Assert.DoesNotContain(root, received.Conditions.Roots);
+        Assert.Contains(O("prone", "hp"), received.Conditions.Roots);
+        Assert.Contains(O("helpless", "spell"), received.Conditions.Roots);
+        Assert.Equal("incoming", Assert.Single(received.Grapples.Holds).Id);
+        Assert.All(received.Magic.Occurrences.Where(x => x.Id != "other"),
+            x => Assert.Equal(NativeMagicEffectPhase.Terminated, x.Phase));
+        Assert.Equal(NativeMagicEffectPhase.Active, received.Magic.Occurrences.Single(x => x.Id == "other").Phase);
+        Assert.Empty(received.Events.Stack);
     }
 
     [Fact]
