@@ -1,6 +1,6 @@
 # Combat foundation E — consumer implementation handoff
 
-Status: updated planning and source audit; not authorization to implement. December 6, 2026 (local). Rules Core draft PR #288 remains incomplete. Latest fully validated code at this checkpoint: `2f433328dbd6c226be359bde40497fbaa6186ad2`. Latest reviewed code candidate: `c3818836207f451cd1d3278c5964ee556f95dc8e` (structure/catalogs passed; Native API CI in progress at this checkpoint). See the integrated acceptance report for exact evidence and outstanding cases. Pin the completed independently accepted Rules Core revision before implementing against its contracts; the exact PR head and native acceptance remain gates.
+Status: updated planning and source audit; not authorization to implement. December 6, 2026 (local). Rules Core draft PR #288 remains isolated. Latest fully validated code: `491bedf24d22248c37557834618fa5e98647a023`. Latest reviewed code candidate: `5c6526b971e57d0b7bb09402cd8aabce709de6f0` (47622770967 in_progress; 47622770964 success; 47622770969 success). Pin the completed independently accepted Rules Core revision before implementing against its contracts; the exact PR head and native acceptance remain gates.
 
 ## Actual source boundaries rechecked
 
