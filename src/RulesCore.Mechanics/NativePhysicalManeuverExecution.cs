@@ -340,6 +340,7 @@ internal static class NativeHistoricalManeuverRolls
                 attack.AttackerSizeId != actorSizeId || attack.DefenderSizeId != targetSizeId ||
                 attack.AttackKind != "melee" ||
                 attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
+                actual.PaidReplacement != history.PaidReplacement ||
                 hit != contact.Hit || !ReadReceipt(actual.Envelope, actual.Events, contact.EventId))
                 return new("invalid-input", "Exact historical melee Touch contact required.");
             last = contact.EventId;
@@ -391,7 +392,7 @@ internal static class NativeHistoricalManeuverRolls
             else if (history.CriticalContact is not null || history.ContactAdjudication is not null)
                 return new("invalid-input", "Unrelated critical evidence on ordinary contact.");
         }
-        else if (history.Contact is not null || history.CriticalContact is not null || history.ContactAdjudication is not null)
+        else if (history.Contact is not null || history.CriticalContact is not null || history.ContactAdjudication is not null || history.PaidReplacement is not null)
             return new("invalid-input", "Unrelated contact receipt.");
         if (contest is not null)
         {
