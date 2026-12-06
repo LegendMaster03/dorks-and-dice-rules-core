@@ -157,12 +157,22 @@ internal sealed record NativePinCastingCheckReceipt(NativePinCastingCheckHandoff
     string CheckEventId, string EvidenceId, bool Succeeded);
 internal sealed record NativePinCastingLifecycleEvidence(NativeGrappleBoundaryState Current,
     NativePinCastingRequest Request, NativePinCastingCheckReceipt? Check = null,
-    NativePinCastingScopeReceipt? Scope = null);
+    NativePinCastingScopeReceipt? Scope = null,
+    NativePinCastingChangedScopeReceipt? ChangedScope = null);
 
 // The owner proves continuity through revision-only changes; it cannot
 // substitute a new activation for the original or waive a required check.
 internal sealed record NativePinCastingScopeReceipt(NativePinCastingCheckHandoff Original,
     NativePinCastingCheckHandoff Current, string EvidenceId);
+// Actual scope change (expiry, escape, additional/replaced activation).
+// Preserve the original check obligation and exact current live scope.
+// The owner establishes which one check is applicable to this cast and
+// verifies the entire intervening history; this never waives the original
+// obligation or creates one extra check per hold.
+internal sealed record NativePinCastingChangedScopeReceipt(NativePinCastingCheckHandoff Original,
+    NativePinCastingCheckHandoff? Current, long CurrentGrappleRevision, long CurrentConditionRevision,
+    NativePinCastingCheckHandoff ApplicableCheck, string EvidenceId);
+
 internal interface INativePinCastingLifecycleAuthority : INativeCastingAuthority, INativePinCastingAuthority
 {
     NativePinCastingLifecycleEvidence? LoadPinCasting(NativeCastingRequest request);
@@ -179,4 +189,8 @@ internal interface INativePinCastingLifecycleAuthority : INativeCastingAuthority
     bool AuthorizesPinCastingContinuity(NativeCatalogSnapshot catalog, NativeCastingRequest request,
         NativeCastingEvent prior, NativePinCastingLifecycleEvidence evidence,
         NativePinCastingScopeReceipt receipt) => false;
+
+    bool AuthorizesPinCastingChangedScope(NativeCatalogSnapshot catalog, NativeCastingRequest request,
+        NativeCastingEvent prior, NativePinCastingLifecycleEvidence evidence,
+        NativePinCastingChangedScopeReceipt receipt) => false;
 }
