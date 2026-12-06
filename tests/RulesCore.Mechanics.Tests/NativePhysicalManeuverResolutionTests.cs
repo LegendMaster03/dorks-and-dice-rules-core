@@ -1107,6 +1107,40 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.Equal("receiver-required", specialized.Status);
         Assert.Equal(special, specialized.SpecializedZero!.ExactEvidence);
         Assert.Null(specialized.Ordinary);
+
+        // Actual fixture owner elects terminal cancellation after the
+        // received zero consequence. This is not an automatic rule that
+        // every triple contact cancels a maneuver or its parent movement.
+        var receivedEvents = settled.Ordinary.Events!;
+        var receivedState = state with {
+            Health = settled.Ordinary.Health!, Magic = settled.Ordinary.Magic!,
+            Conditions = settled.Ordinary.Conditions!.Snapshot!, Grapples = settled.Ordinary.Grapples!,
+            Events = receivedEvents
+        };
+        Assert.Equal("invalid-input", NativePaidTripCriticalZero.Plan(c, a, b, receivedEvents,
+            3, request, authority, receivedState).Status);
+        var stop = new NativeCombatEventCommand("stop-trip", receivedEvents.Revision,
+            "encounter", NativeCombatEventOperation.Resolve, "trip-reaction",
+            EvidenceId: "trip-terminal", Outcome: NativeCombatEventOutcome.Cancelled);
+        var terminal = NativeCombatEventResolution.Plan(receivedEvents, stop, authority);
+        Assert.Equal("resolved", terminal.Status);
+        Assert.Equal(NativeCombatEventOutcome.Cancelled, terminal.State!.Stack[^1].Outcome);
+        var closed = NativeCombatEventResolution.Plan(terminal.State,
+            new("close-trip", terminal.State.Revision, "encounter", NativeCombatEventOperation.Close,
+                "trip-reaction", EvidenceId: "trip-closed"), authority);
+        Assert.Equal("resolved", closed.Status);
+        Assert.Equal(NativeCombatEventOutcome.Cancelled, closed.ClosedEvent!.Outcome);
+        Assert.True(closed.State!.Stack[^1].NeedsReevaluation);
+        var movement = new NativeCombatActivityCommand("movement", b.Revision, "encounter", "target",
+            b.TurnId, "move", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 30);
+        Assert.Equal("reevaluation-required", NativeMovementContinuation.Commit(b, closed.State, movement,
+            new("continue-move", closed.State.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "movement", EvidenceId: "remaining-path"), authority).Status);
+        Assert.Equal(0, receivedState.Health.CurrentHitPoints);
+        Assert.Equal(h.TemporaryHitPoints, receivedState.Health.TemporaryHitPoints);
+        Assert.False(a.Budget.ReactionAvailable);
+        Assert.Empty(a.AttackSequences);
+        Assert.Equal(0m, b.MovementSpent);
     }
 
 }
