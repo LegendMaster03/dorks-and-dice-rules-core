@@ -18,7 +18,7 @@ internal sealed record NativeEquipmentTechniqueAttackRequest(
     NativeVerifiedCombatAttackRequest Attack, NativeCombatEventCommand Resolution,
     NativeCombatHealthSettlementRequest? Damage = null, NativeTechniqueAbilityDamage? AbilityDamage = null,
     NativeTechniqueOriginatingHit? OriginatingHit = null, NativeEquipmentPrecisionEvidence? Precision = null,
-    NativeEquipmentTechniquePrecisionRollPlan? PrecisionRoll = null);
+    NativeEquipmentTechniquePrecisionRollPlan? PrecisionRoll = null, NativeEquipmentTechniquePrefix? Prefix = null);
 internal interface INativeEquipmentTechniqueAttackAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatActivityAuthority, INativeCombatEventAuthority
 {
@@ -60,7 +60,7 @@ public sealed partial class NativeEquipmentQualifications
         var r = request;
         var validation = ValidateTechniqueChild(activity, events, projection, item, r.Commitment,
             r.Child, r.SettledChildEventIds, r.CommittedUses, r.ExpectedActivityRevision, r.Source, r.Resolution,
-            precision: r.Precision, precisionAuthority: authority as INativeEquipmentPrecisionAuthority);
+            precision: r.Precision, precisionAuthority: authority as INativeEquipmentPrecisionAuthority, prefix: r.Prefix);
         if (validation.Status != "resolved" || validation.Profile is not { } profile)
             return Fail(validation.Status, validation.Reason ?? "Constituent validation rejected.");
         var child = r.Child;
