@@ -9,9 +9,42 @@ public sealed class NativePhysicalManeuverResolutionTests
     private sealed class Authority(bool allowed = true) : INativePhysicalManeuverAuthority
     {
         public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => allowed;
+        public NativePhysicalManeuverCapability? LoadCapability(NativeCombatActivityState a, NativePhysicalManeuverRequest r) =>
+            Grant(a, r);
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allowed;
         public bool Authorizes(NativePhysicalContestRequest r) => allowed;
     }
+    private static NativePhysicalManeuverCapability Grant(NativeCombatActivityState a, NativePhysicalManeuverRequest r) =>
+        new(r.TripAttackReplacementGrantId ?? "fixture-acquired-capability", r.EncounterId, r.ActorId, r.TargetId,
+            r.SourceId, r.EventId, r.Kind, a.Revision);
+
+    private sealed class MissingGrantAuthority : INativePhysicalManeuverAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => true;
+        public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+    }
+
+    [Fact]
+    public void StandaloneDragAndAcquiredManeuversWithoutGrantDoNotSpendActivity()
+    {
+        var actor = Activity();
+        var drag = Request(actor, NativePhysicalManeuverKind.Drag, Contest(NativePhysicalContestKind.Drag));
+        Assert.Equal("ineligible", NativePhysicalManeuverResolution.Plan(actor, drag, new Authority()).Status);
+        var overrun = Request(actor, NativePhysicalManeuverKind.Overrun, Contest(NativePhysicalContestKind.Overrun))
+            with { Follow = new("follow", 5, 5, 30) };
+        var denied = NativePhysicalManeuverResolution.Plan(actor, overrun, new MissingGrantAuthority());
+        Assert.Equal("ineligible", denied.Status);
+        Assert.Null(denied.ActivityState);
+        Assert.True(actor.PrimaryActionAvailable);
+        Assert.Equal(0m, actor.MovementSpent);
+        var attack = Activity(true);
+        var trip = Request(attack, NativePhysicalManeuverKind.Trip, Contest(NativePhysicalContestKind.Trip));
+        Assert.Equal("ineligible", NativePhysicalManeuverResolution.Plan(attack, trip, new MissingGrantAuthority()).Status);
+        var reposition = Request(attack, NativePhysicalManeuverKind.Reposition, Contest(NativePhysicalContestKind.Reposition));
+        Assert.Equal("ineligible", NativePhysicalManeuverResolution.Plan(attack, reposition, new MissingGrantAuthority()).Status);
+    }
+
     private static NativeCombatActivityState Activity(bool attack = false,
         string policy = NativeActionBudgetExperiment.Independent)
     {
@@ -93,7 +126,6 @@ public sealed class NativePhysicalManeuverResolutionTests
 
     [Theory]
     [InlineData(NativePhysicalManeuverKind.BullRush, NativePhysicalContestKind.BullRush)]
-    [InlineData(NativePhysicalManeuverKind.Drag, NativePhysicalContestKind.Drag)]
     public void TogetherMovementPaysActionApproachAndActualFollow(
         NativePhysicalManeuverKind kind, NativePhysicalContestKind check)
     {
@@ -162,7 +194,7 @@ public sealed class NativePhysicalManeuverResolutionTests
     private sealed class SettlementAuthority(bool allowCondition = true, bool allowEvent = true) :
         INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
         INativeCombatTimedAbilityCheckAuthority, INativeCombatTimedRollAuthority,
-        INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority
+        INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority, INativeOverrunCancellationAuthority
     {
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
             NativeCombatMovementResponseRequest request) => true;
@@ -174,6 +206,8 @@ public sealed class NativePhysicalManeuverResolutionTests
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatEventState events,
             NativeCombatActivityCommand movement, NativeCombatEventCommand checkpoint) => true;
         public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => true;
+        public NativePhysicalManeuverCapability? LoadCapability(NativeCombatActivityState a, NativePhysicalManeuverRequest r) =>
+            Grant(a, r);
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand r) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => true;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => true;
@@ -185,6 +219,11 @@ public sealed class NativePhysicalManeuverResolutionTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState actor, NativeGrappleState g,
             NativeConditionOccurrenceSnapshot s, NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> a,
             NativePhysicalManeuverSettlementRequest r) => true;
+        public NativeOverrunCommitment? LoadPendingOverrun(NativeCatalogSnapshot c, NativeCombatActivityState mover,
+            NativeCombatActivityState target, NativeCombatEventState events, string receiptId) => History?.PaidOverrun;
+        public bool CanReceiveCancellationAtomically(NativeCatalogSnapshot c, NativeCombatActivityState mover,
+            NativeCombatActivityState target, NativeCombatEventState events, NativeOverrunCancellationRequest request,
+            NativeOverrunCancellationPlan candidate) => Receive;
         internal NativeManeuverHistoricalEvidence? History { get; set; }
         internal bool Receive { get; set; } = true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
@@ -310,7 +349,6 @@ public sealed class NativePhysicalManeuverResolutionTests
 
     [Theory]
     [InlineData(NativePhysicalManeuverKind.BullRush, NativePhysicalContestKind.BullRush)]
-    [InlineData(NativePhysicalManeuverKind.Drag, NativePhysicalContestKind.Drag)]
     public void CoupledMovementEvaluatesBothMovingEndpointsOnceAndSpendsOnlyActorMovement(
         NativePhysicalManeuverKind kind, NativePhysicalContestKind contest)
     {
@@ -445,28 +483,24 @@ public sealed class NativePhysicalManeuverResolutionTests
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Trip, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush, true)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush, true)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble, true)]
     public void ActualTimedRollReceivesManeuverWithoutReclaimingHistoricalEvidence(string policy, NativePhysicalManeuverKind kind, bool failed)
@@ -618,13 +652,61 @@ public sealed class NativePhysicalManeuverResolutionTests
                             s.Revision, g.Revision, Passage: new("actual-passage", [], OverrunScope: requestedScope)) }, authority);
                 var follow = m with { EventId = movementOpening.ActivityId, ExpectedActivityRevision = mover.Revision };
                 Assert.Equal("reevaluation-required", Finish(current, follow, scope).Status);
-                var cancelled = NativeCombatEventResolution.Plan(current, new("cancel-passage", current.Revision,
-                    "encounter", NativeCombatEventOperation.Reevaluate, movementOpening.ActivityId,
-                    EvidenceId: "no-longer-legal", Reevaluation: NativeCombatReevaluation.Cancel), authority).State!;
-                Assert.Equal("invalid-timing", Finish(cancelled, follow, scope).Status);
+                var cancellation = new NativeOverrunCancellationRequest(commitment.Bypass.ReceiptId,
+                    mover.Revision, reactor.Revision, new("cancel-passage", current.Revision,
+                        "encounter", NativeCombatEventOperation.Reevaluate, movementOpening.ActivityId,
+                        EvidenceId: "no-longer-legal", Reevaluation: NativeCombatReevaluation.Cancel));
+                NativeOverrunCancellationPlan Cancel(NativeOverrunCancellationRequest request) =>
+                    NativePhysicalOverrunCancellation.Plan(c, mover, reactor, current, request, authority);
+                Assert.Equal("stale-revision", Cancel(cancellation with { ExpectedMoverRevision = mover.Revision - 1 }).Status);
+                Assert.Equal("unauthorized", Cancel(cancellation with { BypassReceiptId = "other" }).Status);
+                authority.Receive = false;
+                var refused = Cancel(cancellation);
+                Assert.Equal("owner-transaction-unavailable", refused.Status);
+                Assert.Null(refused.Events);
+                Assert.Null(refused.InvalidatedBypassReceiptId);
+                authority.Receive = true;
+                var cancelled = Cancel(cancellation);
+                Assert.Equal("ready-for-owner-commit", cancelled.Status);
+                Assert.Equal(commitment.Bypass.ReceiptId, cancelled.InvalidatedBypassReceiptId);
+                Assert.Equal(m.EventId, cancelled.ParentEventId);
+                Assert.Equal(NativeCombatEventOutcome.Cancelled, cancelled.Events!.Stack[^1].Outcome);
+                Assert.Equal(NativeCombatEventOutcome.Cancelled, cancelled.Outcome);
+                foreach (var (reevaluate, outcome) in new[] {
+                    (NativeCombatReevaluation.Fail, NativeCombatEventOutcome.Failed),
+                    (NativeCombatReevaluation.Delay, NativeCombatEventOutcome.Delayed) })
+                {
+                    var terminal = Cancel(cancellation with { Cancellation = cancellation.Cancellation with {
+                        CommandId = "settle-" + outcome, EvidenceId = "disposition-" + outcome, Reevaluation = reevaluate } });
+                    Assert.Equal("ready-for-owner-commit", terminal.Status);
+                    Assert.Equal(outcome, terminal.Outcome);
+                    Assert.Equal(outcome, terminal.Events!.Stack[^1].Outcome);
+                    Assert.Equal(commitment.Bypass.ReceiptId, terminal.InvalidatedBypassReceiptId);
+                    Assert.Equal("invalid-timing", Finish(terminal.Events!, follow, scope).Status);
+                }
+                Assert.Equal("invalid-timing", Cancel(cancellation with { Cancellation = cancellation.Cancellation with {
+                    Reevaluation = NativeCombatReevaluation.Continue } }).Status);
+                Assert.False(mover.PrimaryActionAvailable);
+                Assert.Equal(0m, mover.MovementSpent);
+                Assert.False(reactor.Budget.ReactionAvailable);
+                Assert.Equal("invalid-timing", Finish(cancelled.Events!, follow, scope).Status);
                 current = NativeCombatEventResolution.Plan(current, new("resume-passage", current.Revision,
                     "encounter", NativeCombatEventOperation.Reevaluate, movementOpening.ActivityId,
                     EvidenceId: "verified-remaining-path", Reevaluation: NativeCombatReevaluation.Continue), authority).State!;
+                foreach (var outcome in new[] { NativeCombatEventOutcome.Failed,
+                    NativeCombatEventOutcome.Delayed, NativeCombatEventOutcome.Cancelled })
+                {
+                    var terminal = Cancel(cancellation with { Cancellation = new("terminal-" + outcome, current.Revision,
+                        "encounter", NativeCombatEventOperation.Resolve, movementOpening.ActivityId,
+                        EvidenceId: "terminal-evidence-" + outcome, Outcome: outcome) });
+                    Assert.Equal("ready-for-owner-commit", terminal.Status);
+                    Assert.Equal(outcome, terminal.Outcome);
+                    Assert.Equal(commitment.Bypass.ReceiptId, terminal.InvalidatedBypassReceiptId);
+                    Assert.Equal("invalid-timing", Finish(terminal.Events!, follow, scope).Status);
+                }
+                Assert.Equal("invalid-timing", Cancel(cancellation with { Cancellation = new("terminal-completed",
+                    current.Revision, "encounter", NativeCombatEventOperation.Resolve, movementOpening.ActivityId,
+                    EvidenceId: "completed", Outcome: NativeCombatEventOutcome.Completed) }).Status);
                 Assert.Equal("invalid-input", Finish(current, follow, scope with { MovementSequenceId = "other" }).Status);
                 authority.Receive = false;
                 Assert.Equal("owner-transaction-unavailable", Finish(current, follow, scope).Status);

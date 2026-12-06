@@ -6,12 +6,18 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeGrappleResolutionTests
 {
-    private sealed class Authority(bool allowed = true) : INativeGrappleAuthority
+    private sealed class Authority(bool allowed = true, bool hasThrowGrant = true) : INativeGrappleAuthority
     {
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => allowed;
+        public NativeGrappleCapabilityGrant? LoadCapability(NativeGrappleState s, NativeCombatActivityState a,
+            NativeGrappleCommand c) => hasThrowGrant ? ThrowGrant(s, a, c) : null;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allowed;
         public bool Authorizes(NativePhysicalContestRequest c) => allowed;
     }
+    private static NativeGrappleCapabilityGrant ThrowGrant(NativeGrappleState s, NativeCombatActivityState a,
+        NativeGrappleCommand c) => new("fixture-throw", s.EncounterId, c.ActorId, c.TargetId,
+            c.SourceId, c.EventId, c.HoldId, c.Operation, s.Revision, a.Revision);
+
     private static NativeCombatActivityState Activity(string actor, bool attack = true,
         string policy = NativeActionBudgetExperiment.Independent)
     {
@@ -110,6 +116,11 @@ public sealed class NativeGrappleResolutionTests
         var a = Activity("a"); var b = Activity("b");
         var escaped = Apply(s, b, Command(s, b, NativeGrappleOperation.EscapeForce, "a"));
         Assert.Equal("other", Assert.Single(escaped.State!.Holds).Id);
+        var denied = NativeGrappleResolution.Plan(s, a, Command(s, a, NativeGrappleOperation.Throw, "b"),
+            new Authority(hasThrowGrant: false));
+        Assert.Equal("ineligible", denied.Status);
+        Assert.Null(denied.ActivityState);
+        Assert.Null(denied.State);
         var r = Apply(s, a, Command(s, a, NativeGrappleOperation.Throw, "b"));
         Assert.Equal("other", Assert.Single(r.State!.Holds).Id);
         Assert.Equal(5m, r.Position!.Distance);
@@ -163,6 +174,8 @@ public sealed class NativeGrappleResolutionTests
             NativeGrappleState g, NativeConditionOccurrenceSnapshot s, NativeCombatEventState e,
             NativeGrappleExecutionRequest r, NativeGrapplePlan p) => AllowPosition;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
+        public NativeGrappleCapabilityGrant? LoadCapability(NativeGrappleState s, NativeCombatActivityState a,
+            NativeGrappleCommand c) => ThrowGrant(s, a, c);
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativePhysicalContestRequest c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;

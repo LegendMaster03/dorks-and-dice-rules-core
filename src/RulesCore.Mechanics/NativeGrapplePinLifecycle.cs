@@ -20,10 +20,19 @@ public static class NativeGrapplePinLifecycle
     internal static NativeGrapplePinExpiryPlan Plan(NativeCatalogSnapshot catalog,
         NativeGrappleBoundaryState current, NativeGrappleBoundaryRequest request,
         NativeTurnBoundaryCommand boundary, INativeEffectTimingAuthority timingAuthority,
-        INativeConditionOccurrenceAuthority? conditionAuthority)
+        INativeConditionOccurrenceAuthority? conditionAuthority) =>
+        PlanAtClock(catalog, current, request, boundary.EncounterId, boundary.EventId,
+            boundary.ElapsedWorldSeconds, timingAuthority, conditionAuthority);
+
+    // The non-boundary receiver uses the same duration and removal path;
+    // it must independently verify the complete owner snapshot and clock.
+    internal static NativeGrapplePinExpiryPlan PlanAtClock(NativeCatalogSnapshot catalog,
+        NativeGrappleBoundaryState current, NativeGrappleBoundaryRequest request,
+        string encounterId, string eventId, decimal elapsedWorldSeconds,
+        INativeEffectTimingAuthority timingAuthority, INativeConditionOccurrenceAuthority? conditionAuthority)
     {
         if (current is not { Grapples: { } g, Conditions: { } conditions } ||
-            !NativeGrappleResolution.Valid(g) || g.EncounterId != boundary.EncounterId ||
+            !NativeGrappleResolution.Valid(g) || g.EncounterId != encounterId ||
             conditions.ScopeId != g.EncounterId || conditions.Revision is < 0 or long.MaxValue ||
             conditions.Roots is null || conditions.Roots.Count > 10000 ||
             conditions.Roots.Any(x => x is null) || conditions.Roots.Distinct().Count() != conditions.Roots.Count)
@@ -46,7 +55,7 @@ public static class NativeGrapplePinLifecycle
                 h.Id, h.HeldId, activation.EventId, activation.ActivatedAtSeconds,
                 [new("pin-duration", NativeEffectCriterionKind.FixedRounds, Duration: 1)]);
             var result = NativeEffectTiming.Evaluate(timing,
-                new(g.EncounterId, boundary.EventId, boundary.ElapsedWorldSeconds, []), timingAuthority);
+                new(g.EncounterId, eventId, elapsedWorldSeconds, []), timingAuthority);
             if (result.Status is not ("retain" or "terminate"))
                 return Fail(result.Status, result.Reason ?? "Pin timing unresolved.");
             if (result.Status == "terminate") expired.Add(h.Id);
@@ -54,7 +63,7 @@ public static class NativeGrapplePinLifecycle
         if (expired.Count == 0) return new("resolved", g, ExpiredHoldIds: []);
         if (conditionAuthority is null)
             return Fail("receiver-required", "Exact linked Pin condition removal requires its owner.");
-        var receipt = boundary.EventId + ":pins";
+        var receipt = eventId + ":pins";
         var changes = g.Holds.Where(h => expired.Contains(h.Id))
             .Select(h => new NativeConditionOccurrenceChange(new(h.HeldId, "condition.pinned", h.Id), false)).ToArray();
         var received = NativeConditionOccurrenceResolution.Plan(catalog, conditions,
