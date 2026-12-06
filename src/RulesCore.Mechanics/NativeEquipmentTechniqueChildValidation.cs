@@ -11,7 +11,8 @@ public sealed partial class NativeEquipmentQualifications
         NativeEquipmentTechniqueCommitmentPlan commitment, NativeEquipmentTechniqueChild child,
         IReadOnlyList<string> settledChildEventIds, IReadOnlyList<NativeEquipmentMasteryUse> committedUses,
         long expectedActivityRevision, NativeStandardEquipmentAttackRequest source,
-        NativeCombatEventCommand checkpoint, bool projectileRelease = false)
+        NativeCombatEventCommand checkpoint, bool projectileRelease = false,
+        NativeEquipmentPrecisionEvidence? precision = null, INativeEquipmentPrecisionAuthority? precisionAuthority = null)
     {
         var envelope = ValidateTechniqueChildEnvelope(activity, events, commitment, child,
             settledChildEventIds, committedUses, expectedActivityRevision, checkpoint, projectileRelease);
@@ -29,6 +30,26 @@ public sealed partial class NativeEquipmentQualifications
             source.DamageType != declared.DamageType || source.HandsUsed != declared.HandsUsed ||
             source.OperatingMode != declared.OperatingMode || source.DistanceFeet is null || source.DistanceFeet < 0)
             return Fail("invalid-input", "Use the declared profile, grip, ability and damage choice with current distance.");
+        if (child.Step.LongTetherSelected)
+        {
+            if (projectileRelease || precisionAuthority is null ||
+                precision is not { Grants: { Count: 1 } grants, CommittedUses: { } uses } ||
+                grants[0]?.Use?.TraitId != LongTetherTrait ||
+                !uses.SequenceEqual(committedUses))
+                return Fail("invalid-input", "Exact committed selected Long Tether declaration required.");
+            bool maneuver = child.Step.Kind is NativeEquipmentTechniqueStepKind.DisplacementContest or
+                NativeEquipmentTechniqueStepKind.TripContest or NativeEquipmentTechniqueStepKind.WeaponGrappleContest;
+            var applied = ApplyPrecisionCore(activity, events, projection, item,
+                new(child.ChildEventId, child.Step.TargetId, maneuver, source,
+                    expectedActivityRevision, checkpoint.ExpectedRevision, committedUses, grants),
+                precisionAuthority, eligibilityOnly: !maneuver,
+                committedWindow: events.Stack[^1].Phase == NativeCombatEventPhase.During);
+            return applied.Status == "resolved" && applied.BaseProfile is { } extendedProfile
+                ? new("resolved", extendedProfile)
+                : Fail(applied.Status, applied.Reason ?? "Selected reach declaration rejected.");
+        }
+        if (precision is not null)
+            return Fail("invalid-input", "No Long Tether selection for this constituent.");
         var current = ResolveVerifiedItemAttackProfile(projection, item, source);
         if (current.Status != "resolved" || current.Profile is not { } profile)
             return Fail(current.Status, "Current attack profile is unavailable.");
@@ -46,7 +67,7 @@ public sealed partial class NativeEquipmentQualifications
             commitment is not { Status: "resolved", Technique: { Status: "staged", Use: { } activation,
                 Source: { } declared, Steps: { } steps }, Children: { } children } ||
             child is null || child.Step is null || checkpoint is null || children.Count != steps.Count ||
-            children.Count is < 1 or > 3 || child.StepIndex < 0 || child.StepIndex >= children.Count ||
+            children.Count is < 1 or > 3 || steps.Count(x => x.LongTetherSelected) > 1 || child.StepIndex < 0 || child.StepIndex >= children.Count ||
             children.Any(x => x is null || !ValidId(x.ChildEventId)) ||
             children.Select(x => x.ChildEventId).Distinct(StringComparer.Ordinal).Count() != children.Count ||
             children[child.StepIndex] != child || steps[child.StepIndex] != child.Step ||
