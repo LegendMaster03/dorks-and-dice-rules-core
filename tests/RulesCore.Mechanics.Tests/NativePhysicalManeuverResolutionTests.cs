@@ -197,8 +197,19 @@ public sealed class NativePhysicalManeuverResolutionTests
         INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority, INativeOverrunCancellationAuthority,
         INativeCriticalAttackEvidenceAuthority, INativePaidTripCriticalZeroAuthority, INativeDirectZeroAuthority,
         INativeSpecializedZeroAuthority, INativeContactAdjudicationAuthority, INativeContactReplacementAuthority,
-        INativeHistoricalContactZeroAuthority, INativeGrappleExecutionAuthority
+        INativeHistoricalContactZeroAuthority, INativeGrappleExecutionAuthority,
+        INativeMovementResponseGeometryAuthority, INativeMovementAttackSettlementAuthority
     {
+        internal NativeMovementResponseGeometry? Geometry { get; set; }
+        internal NativeMovementAttackGrant? IssuedMovementAttack { get; set; }
+        internal NativeVerifiedCombatAttackRequest? HistoricalMovementAttack { get; set; }
+        internal bool MovementAttackConsumed { get; set; }
+        public NativeMovementResponseGeometry? LoadGeometry(NativeCombatActivityState mover,
+            NativeCombatActivityState reactor, NativeCombatEventState events, NativeMovementResponseGeometryRequest request) => Geometry;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState reactor, NativeCombatActivityState mover,
+            NativeCombatEventState events, NativeHealthState health, NativeMagicLifecycleSnapshot magic,
+            NativeMovementAttackSettlementRequest r) =>
+            Receive && !MovementAttackConsumed && r.Grant == IssuedMovementAttack && r.Attack == HistoricalMovementAttack;
         internal bool VerifyZeroContinuation { get; set; } = true;
         public bool AuthorizesHistoricalContactZero(NativeCatalogSnapshot c, NativeCombatActivityState a,
             NativeCombatActivityState b, NativeCombatEventState e, NativeHistoricalContactZero zero) => VerifyZeroContinuation;
@@ -695,8 +706,22 @@ public sealed class NativePhysicalManeuverResolutionTests
                     trip with { MovementEventId = "other" }, authority).Status);
                 var opportunity = trip with { Kind = NativeCombatMovementResponseKind.OrdinaryOpportunityAttack, TripPassage = null };
                 Assert.Equal("eligible", NativeCombatMovementResponses.Evaluate(mover, b, opportunity, authority).Status);
+                NativeMovementReachMeasurement Reach(decimal feet, string id) => new("ordinary-reach", feet, 5, id);
+                authority.Geometry = new("encounter", movementOpening.ActivityId, "actor", "target",
+                    "exit", "exit-facts", "positions", 7, "split-sequence", 3, NativeCombatMovementCause.OwnMovementOrAction,
+                    Reach(5, "before"), Reach(10, "after"), true, true, true, true, false,
+                    new("encounter", "actor", "target", "split-sequence", "split-entry", mover.TurnId, 1,
+                        Reach(10, "entry-before"), Reach(5, "entry-after"), NativeCombatMovementCause.OwnMovementOrAction, true),
+                    commitment.Bypass.ReceiptId);
+                var geometryRequest = new NativeMovementResponseGeometryRequest("positions", 7, current.Revision,
+                    mover.Revision, b.Revision, trip);
+                Assert.Equal("suppressed", NativeMovementResponseGeometryReceiving.Plan(mover, b, current, geometryRequest, authority).Status);
+                var geometryAttack = NativeMovementResponseGeometryReceiving.Plan(mover, b, current,
+                    geometryRequest with { Response = opportunity }, authority);
+                Assert.Equal("eligible", geometryAttack.Status);
+                Assert.Equal(new NativeCombatExecutionRevision("position", "positions", 7, 7), geometryAttack.PositionRead);
                 var reaction = NativeMovementInterruptionResolution.Begin(mover, b, current,
-                    new(opportunity, mover.Revision, new("opportunity", b.Revision, "encounter", "target",
+                    new(geometryAttack.Response!, mover.Revision, new("opportunity", b.Revision, "encounter", "target",
                         b.TurnId, "opportunity", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction),
                         new("open-opportunity", current.Revision, "encounter", NativeCombatEventOperation.Open, "opportunity",
                             new("opportunity", "target", "opportunity", NativeCombatEventKind.Reaction,
@@ -706,6 +731,63 @@ public sealed class NativePhysicalManeuverResolutionTests
                 var reactor = reaction.Reactor!;
                 Assert.False(reactor.Budget.ReactionAvailable);
                 current = reaction.Events!;
+                authority.IssuedMovementAttack = reaction.OrdinaryAttack!;
+                NativeCombatEventState AdvanceOpportunity(NativeCombatEventCommand command)
+                {
+                    var advanced = NativeCombatEventResolution.Plan(current, command, authority);
+                    Assert.Equal("resolved", advanced.Status);
+                    return advanced.State!;
+                }
+                current = AdvanceOpportunity(new("opportunity-ready", current.Revision, "encounter",
+                    NativeCombatEventOperation.Provisional, "opportunity", EvidenceId: "grant-ready"));
+                current = AdvanceOpportunity(new("open-opportunity-attack", current.Revision, "encounter",
+                    NativeCombatEventOperation.Open, "opportunity-attack", new("opportunity-attack", "target",
+                        "opportunity", NativeCombatEventKind.Activity, "attack-opening", ParentId: "opportunity",
+                        Timing: NativeCombatEventPhase.During)));
+                var attack = new NativeVerifiedCombatAttackRequest("encounter", "opportunity-attack", "target", "actor",
+                    "opportunity", c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
+                    new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
+                        NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
+                var rolled = NativeCombatTimedRoll.Plan(c, reactor, current, 0,
+                    new("target-effects", 0, "opportunity-roll",
+                        new("encounter", "opportunity-roll", "target", NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "actor"),
+                        new("opportunity-roll-cp", current.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                            "opportunity-attack", EvidenceId: "opportunity-roll"), reactor.Revision, Attack: attack), authority);
+                Assert.Equal("ready-for-owner-commit", rolled.Status);
+                current = rolled.Events!;
+                authority.HistoricalMovementAttack = rolled.CommittedAttack!;
+                var health = new NativeHealthState("actor-health", 5, 30, 20, null, false, false, []);
+                var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+                var damage = new NativeCombatHealthSettlementRequest(new("encounter", "opportunity-damage", "opportunity",
+                    "actor", health.OwnerId, health.Revision, c.RulesetId, c.Fingerprint, NativeDamageOriginKind.Attack,
+                    5, Attack: rolled.CommittedAttack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit),
+                    magic.ScopeId, magic.Revision, []);
+                var attackRequest = new NativeMovementAttackSettlementRequest(reaction.OrdinaryAttack!, reactor.Revision,
+                    mover.Revision, rolled.CommittedAttack!, new("finish-opportunity-attack", current.Revision, "encounter",
+                        NativeCombatEventOperation.Resolve, "opportunity-attack", EvidenceId: "opportunity-hit",
+                        Outcome: NativeCombatEventOutcome.Completed), damage);
+                NativeMovementAttackSettlementPlan SettleAttack() =>
+                    NativeMovementAttackSettlement.Plan(c, reactor, mover, current, health, magic, attackRequest, authority);
+                authority.Receive = false;
+                var refusedAttack = SettleAttack();
+                Assert.Equal("unauthorized", refusedAttack.Status);
+                Assert.Null(refusedAttack.Damage);
+                Assert.Null(refusedAttack.ConsumedGrant);
+                authority.Receive = true;
+                var acceptedAttack = SettleAttack();
+                Assert.Equal("resolved", acceptedAttack.Status);
+                Assert.Equal(15, acceptedAttack.Damage!.Health!.CurrentHitPoints);
+                Assert.Equal(reaction.OrdinaryAttack, acceptedAttack.ConsumedGrant);
+                authority.MovementAttackConsumed = true;
+                Assert.Equal("unauthorized", SettleAttack().Status);
+                var receivedHealth = acceptedAttack.Damage.Health!;
+                current = acceptedAttack.Events!;
+                current = AdvanceOpportunity(new("close-opportunity-attack", current.Revision, "encounter",
+                    NativeCombatEventOperation.Close, "opportunity-attack", EvidenceId: "attack-closed"));
+                Assert.True(current.Stack[^1].NeedsReevaluation);
+                current = AdvanceOpportunity(new("reevaluate-opportunity", current.Revision, "encounter",
+                    NativeCombatEventOperation.Reevaluate, "opportunity", EvidenceId: "attack-received",
+                    Reevaluation: NativeCombatReevaluation.Continue));
                 current = NativeCombatEventResolution.Plan(current, new("resolve-opportunity", current.Revision,
                     "encounter", NativeCombatEventOperation.Resolve, "opportunity",
                     EvidenceId: "opportunity-outcome", Outcome: NativeCombatEventOutcome.Completed), authority).State!;
@@ -791,6 +873,10 @@ public sealed class NativePhysicalManeuverResolutionTests
                 Assert.DoesNotContain(movementOpening.ActivityId, finished.Envelope.NewReceiptIds);
                 Assert.DoesNotContain(receipt, finished.Envelope.NewReceiptIds);
                 Assert.Contains("follow", finished.Envelope.NewReceiptIds);
+                Assert.DoesNotContain("opportunity-damage", finished.Envelope.NewReceiptIds);
+                Assert.DoesNotContain("opportunity-roll", finished.Envelope.NewReceiptIds);
+                Assert.Equal(15, receivedHealth.CurrentHitPoints);
+                Assert.True(authority.MovementAttackConsumed);
                 Assert.Equal("invalid-timing", Finish(finished.Settlement.Events!, follow, scope).Status);
                 authority.History = savedHistory;
                 authority.Bypass = null;
@@ -885,12 +971,51 @@ public sealed class NativePhysicalManeuverResolutionTests
         var b = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
         b = NativeCombatActivityResolution.Plan(b, new("target-start", b.Revision, "encounter", "target",
             "target-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        // Disengage paid on this turn does not protect against Trip from a
+        // reactor whose reach the mover entered after the turn began.
+        bool disengage = outcome is 0 or 2;
+        if (disengage)
+        {
+            var paidDisengage = NativeCombatActivityResolution.Plan(b, new("disengage", b.Revision,
+                "encounter", "target", "target-turn", "disengage", NativeCombatActivityKind.Disengage,
+                NativeCombatPayment.PrimaryAction), authority);
+            Assert.Equal("resolved", paidDisengage.Status);
+            b = paidDisengage.State!;
+        }
         const string source = NativeMovementTripGrant.NativeSourceId;
         var e = new NativeCombatEventState("encounter", 1,
             [new(new("movement", "target", "move", NativeCombatEventKind.Activity, "path"), NativeCombatEventPhase.Before)]);
         var response = new NativeCombatMovementResponseRequest("encounter", "movement", "exit", "exit-facts",
             NativeCombatMovementResponseKind.OrdinaryTrip, NativeCombatMovementCause.OwnMovementOrAction,
             true, false, true, true, false, TripPassage: new("path-sequence", "entry", "actor", true, true));
+        NativeMovementReachMeasurement Reach(decimal feet, string id) => new("ordinary-reach", feet, 5, id);
+        var geometry = new NativeMovementResponseGeometry("encounter", "movement", "target", "actor",
+            "exit", "exit-facts", "positions", 7, "path-sequence", 3, NativeCombatMovementCause.OwnMovementOrAction,
+            Reach(5, "before"), Reach(10, "after"), true, true, true, true, false,
+            new("encounter", "target", "actor", "path-sequence", "entry", b.TurnId, 1,
+                Reach(10, "entry-before"), Reach(5, "entry-after"), NativeCombatMovementCause.OwnMovementOrAction, true));
+        var geometryRequest = new NativeMovementResponseGeometryRequest("positions", 7, e.Revision,
+            b.Revision, a.Revision, response);
+        if (disengage)
+        {
+            authority.Geometry = geometry;
+            Assert.Equal("adjudication-required", NativeMovementResponseGeometryReceiving.Plan(b, a, e, geometryRequest, authority).Status);
+            var start = new NativeMovementEndpointEvidence("encounter", "target", "actor", b.TurnId!, "turn-start",
+                Reach(5, "start"), true);
+            var end = new NativeMovementEndpointEvidence("encounter", "target", "actor", b.TurnId!, "path-sequence",
+                Reach(10, "end"), false);
+            authority.Geometry = geometry with { TurnStart = start, Endpoint = end };
+            Assert.Equal("suppressed", NativeMovementResponseGeometryReceiving.Plan(b, a, e, geometryRequest, authority).Status);
+            Assert.Equal("suppressed", NativeMovementResponseGeometryReceiving.Plan(b, a, e,
+                geometryRequest with { Response = response with { Kind = NativeCombatMovementResponseKind.OrdinaryOpportunityAttack,
+                    TripPassage = null } }, authority).Status);
+            geometry = geometry with { TurnStart = start with { Reach = Reach(10, "outside-at-start") }, Endpoint = end };
+        }
+        authority.Geometry = geometry;
+        var projected = NativeMovementResponseGeometryReceiving.Plan(b, a, e, geometryRequest, authority);
+        Assert.Equal("eligible", projected.Status);
+        Assert.Equal(new NativeCombatExecutionRevision("position", "positions", 7, 7), projected.PositionRead);
+        response = projected.Response!;
         var opening = new NativeCombatEventOpening("trip-reaction", "actor", source, NativeCombatEventKind.Reaction,
             "exit", NativeCombatTriggerKind.Event, "movement", NativeCombatEventPhase.Before, "exit-facts", "resource");
         var begin = NativeMovementInterruptionResolution.Begin(b, a, e,
@@ -1037,6 +1162,42 @@ public sealed class NativePhysicalManeuverResolutionTests
                 "movement", EvidenceId: "remaining-path"), authority).Status);
         Assert.False(a.Budget.ReactionAvailable);
         Assert.Equal(0m, b.MovementSpent);
+        // The fixture owner adjudicates the current path after receiving the
+        // actual Trip or GM consequence, not a universal stop-on-prone rule.
+        bool cancel = success || fumble;
+        var retainedConditions = result.Settlement.Conditions?.Snapshot ?? s;
+        Assert.Equal(success, retainedConditions.Roots.Contains(new("target", "condition.prone", m.EventId)));
+        var resumed = NativeCombatEventResolution.Plan(closed.State, new("reevaluate-move", closed.State.Revision,
+            "encounter", NativeCombatEventOperation.Reevaluate, "movement", EvidenceId: cancel ? "path-cancelled" : "path-reverified",
+            Reevaluation: cancel ? NativeCombatReevaluation.Cancel : NativeCombatReevaluation.Continue), authority);
+        Assert.Equal("resolved", resumed.Status);
+        e = resumed.State!;
+        var movementCheckpoint = new NativeCombatEventCommand("resume-move", e.Revision, "encounter",
+            NativeCombatEventOperation.Provisional, "movement", EvidenceId: "remaining-path");
+        var continued = NativeMovementContinuation.Commit(b, e, move, movementCheckpoint, authority);
+        if (cancel)
+        {
+            Assert.Equal("invalid-input", continued.Status);
+            Assert.Null(continued.Activity);
+        }
+        else
+        {
+            Assert.Equal("resolved", continued.Status);
+            b = continued.Activity!;
+            e = continued.Events!;
+            Assert.Equal(5m, b.MovementSpent);
+            Assert.Equal("stale-revision", NativeMovementContinuation.Commit(b, e, move, movementCheckpoint, authority).Status);
+            e = NativeCombatEventResolution.Plan(e, new("finish-move", e.Revision, "encounter",
+                NativeCombatEventOperation.Resolve, "movement", EvidenceId: "moved",
+                Outcome: NativeCombatEventOutcome.Completed), authority).State!;
+        }
+        var final = NativeCombatEventResolution.Plan(e, new("close-move", e.Revision, "encounter",
+            NativeCombatEventOperation.Close, "movement", EvidenceId: "move-closed"), authority);
+        Assert.Equal("resolved", final.Status);
+        Assert.Empty(final.State!.Stack);
+        Assert.Equal(cancel ? 0m : 5m, b.MovementSpent);
+        Assert.False(a.Budget.ReactionAvailable);
+        Assert.Equal(!disengage, b.PrimaryActionAvailable);
     }
 
     [Theory]

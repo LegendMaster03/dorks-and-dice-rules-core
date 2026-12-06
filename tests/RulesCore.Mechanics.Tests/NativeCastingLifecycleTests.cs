@@ -625,6 +625,83 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             "encounter", "caster", committedActivity.TurnId, "initiative", NativeCombatActivityKind.EndTurn), owner);
         Assert.Equal("resolved", ended.Status);
         committedActivity = ended.State!;
+        if (spell is "fire-bolt" or "bless")
+        {
+            // Alternate from the actual paid, completed held cast, not a
+            // fabricated Ready/magic snapshot. The scheduler and receipt
+            // ledger are test-owner fixtures, not live persistence.
+            var spent = NativeCombatActivityResolution.Plan(committedActivity,
+                new("other-reaction", committedActivity.Revision, "encounter", "caster", committedActivity.TurnId,
+                    "other-source", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction), owner);
+            Assert.Equal("resolved", spent.Status);
+            var delayActivity = spent.State!;
+            foreach (var mode in new[] { NativeDelayInitiativeMode.Standard, NativeDelayInitiativeMode.Block })
+            {
+                string? group = mode == NativeDelayInitiativeMode.Block ? "group" : null;
+                var delay = NativeDelayResolution.Initialize("encounter", "caster").State!;
+                var declaration = new NativeDelayDeclaration(mode, new("original", prep.Deadline.OccurrenceId, 2, 1, group),
+                    new("destination", "delayed-turn", 2, 3, group));
+                var declared = NativeDelayResolution.Plan(delay, delayActivity,
+                    new("declare-delay", delay.Revision, delayActivity.Revision, NativeDelayOperation.Declare, declaration), owner);
+                Assert.Equal("resolved", declared.Status);
+                var boundaryState = new NativeCombatBoundaryExecutionState(delayActivity, committedReady,
+                    declared.State!, committedEvents, committedMagic);
+                var claims = result.Ready.Envelope!.NewReceiptIds.ToHashSet(StringComparer.Ordinal);
+                long schedule = 3;
+                NativeCombatBoundaryExecutionRequest Boundary(NativeEffectBoundary boundary, string id, NativeDelayOperation op) =>
+                    new(catalog.RulesetId, catalog.Fingerprint, mode, "schedule", schedule, boundaryState.Events.Revision,
+                        "effects", 4, boundaryState.Magic.Revision,
+                        new(id, "encounter", "initiative", boundary, 60, boundaryState.Activity.Revision,
+                            boundaryState.Ready.Revision, boundaryState.Delay.Revision, [], op),
+                        op == NativeDelayOperation.OriginalStart ? new("held-expiry", boundaryState.Magic.Revision,
+                            NativeMagicLifecycleEventKind.Expire, boundaryState.Magic.Tick, "caster", "ready-deadline",
+                            TargetId: pending.Id, EvidenceId: id) : null);
+                NativeCombatBoundaryExecutionPlan PlanBoundary(NativeCombatBoundaryExecutionRequest r, HeldAuthority verifier) =>
+                    NativeCombatBoundaryExecution.Plan(catalog, boundaryState, schedule, 4, r, verifier);
+                void ReceiveBoundary(NativeCombatBoundaryExecutionRequest r)
+                {
+                    var rejected = PlanBoundary(r, new HeldAuthority(null, receive: false));
+                    Assert.Equal("owner-transaction-unavailable", rejected.Status);
+                    Assert.Null(rejected.Envelope);
+                    Assert.Null(rejected.Boundary);
+                    Assert.Null(rejected.Magic);
+                    var accepted = PlanBoundary(r, owner);
+                    Assert.True(accepted.Status == "ready-for-owner-commit", accepted.Status + ": " + accepted.Reason);
+                    Assert.All(accepted.Envelope!.NewReceiptIds, id => Assert.True(claims.Add(id)));
+                    Assert.DoesNotContain("event", accepted.Envelope.NewReceiptIds);
+                    Assert.DoesNotContain(accepted.Envelope.Revisions, x => x.Domain == "casting");
+                    boundaryState = new(accepted.Boundary!.Activity!, accepted.Boundary.Ready!,
+                        accepted.Boundary.Delay!, boundaryState.Events, accepted.Magic!);
+                    schedule++;
+                    Assert.Equal("stale-revision", PlanBoundary(r, owner).Status);
+                }
+                var original = Boundary(prep.Deadline, "original-start", NativeDelayOperation.OriginalStart);
+                Assert.Equal("receiver-required", PlanBoundary(original with { EndHeldPayload = null }, owner).Status);
+                Assert.Equal("invalid-input", PlanBoundary(original with { EndHeldPayload = original.EndHeldPayload! with {
+                    TargetId = "unrelated" } }, owner).Status);
+                ReceiveBoundary(original);
+                Assert.Null(boundaryState.Ready.Preparation);
+                Assert.False(boundaryState.Activity.Budget.ReactionAvailable);
+                Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(boundaryState.Magic.Occurrences).Phase);
+                Assert.Equal(new[] { "event", "held-expiry" }, boundaryState.Magic.Receipts.Select(x => x.EventId));
+                var destination = prep.Deadline with { OccurrenceId = "delayed-turn" };
+                Assert.Equal("effects-pending", PlanBoundary(Boundary(destination, "too-early",
+                    NativeDelayOperation.DestinationStart), owner).Status);
+                ReceiveBoundary(Boundary(prep.Deadline with { Phase = NativeEffectBoundaryPhase.End },
+                    "original-end", NativeDelayOperation.OriginalEnd));
+                Assert.False(boundaryState.Activity.Budget.ReactionAvailable);
+                ReceiveBoundary(Boundary(destination, "destination-start", NativeDelayOperation.DestinationStart));
+                Assert.True(boundaryState.Activity.PrimaryActionAvailable);
+                Assert.Equal(policy == NativeActionBudgetExperiment.Independent, boundaryState.Activity.Budget.ReactionAvailable);
+                ReceiveBoundary(Boundary(destination with { Phase = NativeEffectBoundaryPhase.End },
+                    "destination-end", NativeDelayOperation.DestinationEnd));
+                Assert.True(boundaryState.Activity.Budget.ReactionAvailable);
+                Assert.Null(boundaryState.Ready.Preparation);
+                Assert.Equal(new[] { "event", "held-expiry" }, boundaryState.Magic.Receipts.Select(x => x.EventId));
+                Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(boundaryState.Magic.Occurrences).Phase);
+                Assert.Equal(NativeCastingEventState.Completed, result.Casting.NextEvent!.State);
+            }
+        }
         var trigger = NativeCombatEventResolution.Plan(committedEvents, new("open-trigger", committedEvents.Revision,
             "encounter", NativeCombatEventOperation.Open, "trigger",
             new("trigger", "other", "source", NativeCombatEventKind.Activity, "trigger-opening")), owner);
@@ -915,8 +992,14 @@ public sealed class NativeCastingLifecycleTests : IDisposable
 
     private sealed class HeldAuthority(NativeCastingEvidence? evidence, bool receive = true, bool allowMagic = true) :
         INativeHeldReadyCastingAuthority, INativeReadyExecutionAuthority, INativeHeldReadyPayloadHealthAuthority,
-        INativeOngoingMagicModifierAuthority
+        INativeOngoingMagicModifierAuthority, INativeCombatBoundaryExecutionAuthority
     {
+        public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand r) => true;
+        public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand command) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r, NativeCombatBoundaryExecutionPlan p) => receive;
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => true;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
