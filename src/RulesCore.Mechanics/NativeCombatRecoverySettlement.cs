@@ -7,7 +7,8 @@ namespace RulesCore.Mechanics;
 /// The zero condition occurrence identifies only the ordinary HP-derived
 /// Unconscious grant, never all sources of unconsciousness.</summary>
 public sealed record NativeDirectZeroEvidence(string SourceActivityId, string EvidenceId,
-    NativeCombatDefeatEvidence? Defeat = null);
+    NativeCombatDefeatEvidence? Defeat = null, NativeCriticalChainRequest? CriticalChain = null,
+    NativeVerifiedCombatAttackRequest? Attack = null);
 
 public interface INativeDirectZeroAuthority
 {
@@ -151,6 +152,10 @@ public static class NativeCombatRecoverySettlement
             return Fail("unauthorized", "Exact recovery, condition source and timing consequences not verified.");
         if (direct)
         {
+            if (r.DirectZero is { } exact &&
+                (exact.CriticalChain is not null || exact.Attack is not null) &&
+                !MatchesTriple(catalog, r, exact, authority))
+                return Fail("invalid-input", "Direct-zero target must match the actual verified triple critical consequence.");
             if (authority is not INativeDirectZeroAuthority directAuthority ||
                 !directAuthority.AuthorizesDirectZero(catalog, health, r, outcome))
                 return Fail("unauthorized", "The exact direct-zero source and consequences were not verified.");
@@ -175,4 +180,26 @@ public static class NativeCombatRecoverySettlement
             : null;
         return new("resolved", outcome, condition, !health.Dead && after.Dead);
     }
+
+    private static bool MatchesTriple(NativeCatalogSnapshot catalog, NativeCombatRecoveryRequest request,
+        NativeDirectZeroEvidence evidence, INativeCombatRecoveryAuthority authority)
+    {
+        if (evidence.Attack is not { } attack || evidence.CriticalChain is not { } chain ||
+            authority is not INativeCombatAttackAuthority attackAuthority ||
+            authority is not INativeCriticalAuthority criticalAuthority ||
+            attack.EncounterId != request.EncounterId || attack.SourceId != request.SourceId ||
+            attack.EventId != evidence.SourceActivityId || chain.EncounterId != attack.EncounterId ||
+            chain.RollEventId != attack.EventId || chain.ActorId != attack.AttackerId ||
+            chain.TargetId != attack.DefenderId || chain.Scope != NativeCriticalRollScope.Attack ||
+            chain.CriticalThreatMinimum != attack.CriticalThreatMinimum || !chain.InitialQualifies)
+            return false;
+        var roll = NativeVerifiedCombatAttack.Resolve(catalog, attack, attackAuthority);
+        if (roll.Status != "critical-resolution-required" || roll.Attack?.NaturalDie != chain.InitialNaturalFace)
+            return false;
+        var resolved = NativeCriticalResolution.Resolve(chain, criticalAuthority);
+        return resolved.Status == "resolved" && resolved.Tier == 3 &&
+            resolved.Outcome is NativeCriticalOutcome.ReduceTargetToZero or NativeCriticalOutcome.ReduceActorToZero &&
+            resolved.ZeroHpOwnerId == request.TargetId;
+    }
+
 }
