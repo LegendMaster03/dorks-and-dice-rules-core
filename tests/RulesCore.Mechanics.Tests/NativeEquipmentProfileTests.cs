@@ -5594,7 +5594,43 @@ public sealed class NativeEquipmentProfileTests
             engine.PlanThrownRelease(actor, events, training, item, holds, r, authority);
         Assert.Equal("stale-revision", Begin(release with { Weapon = release.Weapon with { ExpectedHoldingRevision = 2 } }).Status);
         Assert.Equal("out-of-range", Begin(release with { Source = source with { DistanceFeet = 61 } }).Status);
-        Assert.Equal("adjudication-required", Begin(release with { Source = source with { DistanceFeet = 21 } }).Status);
+        var distant = Begin(release with { Source = source with { DistanceFeet = 21 } });
+        Assert.Equal("resolved", distant.Status);
+        Assert.True(distant.Receipt!.LongRange);
+        Assert.Equal(release.Weapon, distant.Receipt.ThrownWeapon);
+        Assert.Equal(0, distant.Activity!.AttackSequences[0].Remaining);
+        var distantHealth = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
+        var distantMagic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var distantTarget = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var distantMapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                distantHealth.OwnerId, distantHealth.Revision));
+        var distantAttack = new NativeVerifiedCombatAttackRequest("encounter", "throw", "actor", "target", "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                3, 0, NativeCombatWeaponQualification.Proficient), 15, 2, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var distantRoll = engine.PlanReleasedRangedRoll(distant.Activity, distantTarget, distant.Events!, 4, 4,
+            new(distant.Receipt, distantMapping, distantTarget.Revision,
+                new("effects", 4, "distance-roll", new("encounter", "distance-roll", "actor", NativeEquipmentTimedUseKind.Attack,
+                    [], AttackTargetId: "target", HoldingId: item.HoldingId),
+                    new("distance-checkpoint", distant.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                        "throw", EvidenceId: "distance-roll"), distant.Activity.Revision, Attack: distantAttack)), authority);
+        Assert.Equal("ready-for-owner-commit", distantRoll.Status);
+        Assert.Equal(NativeRollMode.Disadvantage, distantRoll.Roll!.Attack!.Attack!.RollMode);
+        Assert.False(distantRoll.Roll.Attack.Attack.Hit);
+        authority.ReleasedPrecisionHistory = distantRoll;
+        var distantOutcome = new NativeProjectileHitRequest(distant.Receipt, distant.Activity.Revision,
+            distantRoll.Roll.CommittedAttack!, new("distance-finish", distantRoll.Roll.Events!.Revision, "encounter",
+                NativeCombatEventOperation.Resolve, "throw", EvidenceId: "distance-result",
+                Outcome: NativeCombatEventOutcome.Completed), HistoricalRangedRollReceiptId: "distance-roll");
+        var distantReceived = engine.PlanProjectileHit(distant.Activity, distantRoll.Roll.Events, distantHealth, distantMagic,
+            distantOutcome, authority);
+        Assert.Equal("resolved", distantReceived.Status);
+        Assert.Equal(release.Weapon.OperationId, distantReceived.ConsumedReleaseOperationId);
+        Assert.Null(distantReceived.Damage);
+        authority.ReleasedPrecisionHistory = null;
         var denied = engine.PlanThrownRelease(actor, events, training, item, holds, release, new TechniqueAttackAuthority(false));
         Assert.Null(denied.Receipt);
         Assert.Null(denied.Activity);
