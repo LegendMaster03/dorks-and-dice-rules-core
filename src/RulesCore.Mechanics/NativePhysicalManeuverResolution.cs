@@ -85,8 +85,17 @@ public static class NativePhysicalManeuverResolution
         NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority) =>
         PlanCore(activity, r, authority, true);
 
+    internal static NativePhysicalManeuverPlan PlanOverrunPreFollow(NativeCombatActivityState activity,
+        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority) =>
+        PlanCore(activity, r, authority, false, overrunPreFollow: true);
+
+    internal static NativePhysicalManeuverPlan PlanPaidOverrun(NativeCombatActivityState activity,
+        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority) =>
+        PlanCore(activity, r, authority, false, paidOverrun: true);
+
     private static NativePhysicalManeuverPlan PlanCore(NativeCombatActivityState activity,
-        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority, bool paidTrip)
+        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority, bool paidTrip,
+        bool overrunPreFollow = false, bool paidOverrun = false)
     {
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(r);
@@ -98,7 +107,11 @@ public static class NativePhysicalManeuverResolution
         bool together = r.Kind is NativePhysicalManeuverKind.BullRush or NativePhysicalManeuverKind.Drag;
         bool attackPayment = !paidTrip && (r.Kind is NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove
             or NativePhysicalManeuverKind.Reposition);
-        bool actionPayment = !attackPayment && !tumble && !paidTrip;
+        bool actionPayment = !attackPayment && !tumble && !paidTrip && !paidOverrun;
+        if ((overrunPreFollow || paidOverrun) &&
+            (r.Kind != NativePhysicalManeuverKind.Overrun || r.Approach is not null ||
+                overrunPreFollow && r.Follow is not null || paidOverrun && r.GrantedActionId is not null))
+            return Fail("invalid-input", "Use the exact Overrun contest commitment or already paid follow path.");
         if (trip && !paidTrip && !Id(r.TripAttackReplacementGrantId))
             return Fail("ineligible", "Trip requires a paid movement Reaction or explicit attack-replacement grant.");
         if (paidTrip && (!trip || r.Approach is not null || r.Follow is not null) ||
@@ -170,7 +183,7 @@ public static class NativePhysicalManeuverResolution
             if (together && (actual == 0 ? r.Follow is not null : r.Follow?.Distance != actual))
                 return Fail("invalid-input", "Bull Rush and Drag require matching actual follow movement.");
         }
-        if (success && passage && r.Follow is null)
+        if (success && passage && r.Follow is null && !overrunPreFollow)
             return Fail("invalid-input", "Successful passage needs its actual movement segment.");
 
         // Compose resource candidates in procedure order. The owning host
@@ -192,7 +205,7 @@ public static class NativePhysicalManeuverResolution
 
         var failure = Move(r.Approach);
         if (failure is not null) return failure;
-        if (!tumble && !paidTrip)
+        if (!tumble && !paidTrip && !paidOverrun)
         {
             failure = Pay(new(r.EventId, next.Revision, next.EncounterId, next.ActorId, next.TurnId,
                 r.SourceId, attackPayment ? NativeCombatActivityKind.ReplaceAttack : NativeCombatActivityKind.Action,

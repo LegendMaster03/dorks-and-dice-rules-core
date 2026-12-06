@@ -7,13 +7,38 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPlan? Contact = null,
     NativeCombatTimedContestPlan? Contest = null, NativeCombatTimedAbilityCheckPlan? Tumble = null,
     NativeManeuverPrecisionContactPlan? PrecisionContact = null,
-    NativeMovementTripGrant? PaidTrip = null);
+    NativeMovementTripGrant? PaidTrip = null, NativeOverrunCommitment? PaidOverrun = null);
+
+// Historical successful paid contest and exact pending movement child.
+// A retained candidate is not proof that the movement has completed.
+internal sealed record NativeOverrunCommitment(NativeOverrunBypassReceipt Bypass,
+    NativeCombatEventOpening Parent, NativePhysicalContestRequest Contest, string HistoricalRollReceiptId,
+    string? GrantedActionId)
+{
+    internal bool Matches(NativeCombatActivityState actor, NativeCombatEventState events,
+        NativePhysicalManeuverRequest maneuver, NativePassageManeuverEvidence? passage, string rollReceipt) =>
+        Bypass is { PendingPassage: true } b && b.EncounterId == actor.EncounterId &&
+        b.MoverId == actor.ActorId && b.ReactorId == maneuver.TargetId && b.TurnId == actor.TurnId &&
+        b.PaidActivityRevision > 0 && b.PaidActivityRevision <= actor.Revision &&
+        maneuver.Kind == NativePhysicalManeuverKind.Overrun && maneuver.Contest == Contest &&
+        maneuver.SourceId == Parent.SourceId && maneuver.GrantedActionId is null &&
+        maneuver.EventId == b.PassageEventId && rollReceipt == HistoricalRollReceiptId &&
+        passage?.OverrunScope is { } scope && scope.MovementSequenceId == b.MovementSequenceId &&
+        scope.EntryCheckpointId == b.EntryCheckpointId &&
+        events.Stack is { Count: >= 2 } && events.Stack[^2].Opening == Parent &&
+        events.Stack[^2].Phase == NativeCombatEventPhase.During &&
+        events.Stack[^2].ProvisionalEvidenceId == rollReceipt &&
+        events.Stack[^1].Opening is { Kind: NativeCombatEventKind.Activity } child &&
+        child.ActivityId == b.PassageEventId && child.ParentId == b.OverrunEventId &&
+        child.ActorId == actor.ActorId && child.SourceId == Parent.SourceId &&
+        child.EvidenceId == b.PathEvidenceId && events.Stack[^1].Phase != NativeCombatEventPhase.After;
+}
 internal sealed record NativePhysicalManeuverExecutionRequest(NativeCombatTargetContext Target,
     NativePhysicalManeuverSettlementRequest Settlement, string HistoricalRollReceiptId,
-    NativeManeuverPrecisionSource? Precision = null);
+    NativeManeuverPrecisionSource? Precision = null, NativeOverrunPassageScope? OverrunPreFollow = null);
 internal sealed record NativePhysicalManeuverExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativePhysicalManeuverSettlementPlan? Settlement = null,
-    string? Reason = null);
+    string? Reason = null, NativeOverrunCommitment? OverrunCommitment = null);
 
 internal interface INativePhysicalManeuverExecutionAuthority : INativePhysicalManeuverSettlementAuthority,
     INativeCombatTargetMappingAuthority
@@ -78,20 +103,29 @@ internal static class NativePhysicalManeuverExecution
         if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
             opening.ActivityId != m.EventId || opening.ActorId != actor.ActorId ||
             opening.SourceId != m.SourceId || opening.Kind is not (NativeCombatEventKind.Activity or NativeCombatEventKind.Reaction) ||
-            frame.Phase != NativeCombatEventPhase.During || frame.ProvisionalEvidenceId != r.HistoricalRollReceiptId)
+            frame.Phase == NativeCombatEventPhase.After)
             return Fail("invalid-timing", "Actual current provisional maneuver roll required.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted maneuver first.");
         var history = authority.Load(catalog, actor, target, events, r);
         if (history is null)
             return Fail("unauthorized", "Actual committed maneuver evidence unavailable.");
+        var paidOverrun = history.PaidOverrun;
+        bool preFollow = r.OverrunPreFollow is not null;
+        if (paidOverrun is not null && (preFollow || r.Precision is not null ||
+            !paidOverrun.Matches(actor, events, m, settlement.Passage, r.HistoricalRollReceiptId)))
+            return Fail("invalid-input", "Exact owner-loaded paid Overrun and pending passage required.");
+        if (paidOverrun is null && (frame.Phase != NativeCombatEventPhase.During ||
+            frame.ProvisionalEvidenceId != r.HistoricalRollReceiptId))
+            return Fail("invalid-timing", "Actual current provisional maneuver roll required.");
+        var rollFrame = paidOverrun is null ? frame : events.Stack[^2];
         bool reaction = opening.Kind == NativeCombatEventKind.Reaction;
         if (reaction ? m.Kind != NativePhysicalManeuverKind.Trip || r.Precision is not null ||
             history.PaidTrip is not { } paid || !paid.Matches(actor, events, m.EventId, m.TargetId, m.SourceId)
             : history.PaidTrip is not null)
             return Fail("invalid-input", "Exact owner-loaded paid Trip Reaction evidence required.");
-        var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
-            m.EventId, m.SourceId, m.ActorSizeId, m.TargetSizeId, r.HistoricalRollReceiptId,
+        var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, rollFrame,
+            rollFrame.Opening.ActivityId, m.SourceId, m.ActorSizeId, m.TargetSizeId, r.HistoricalRollReceiptId,
             m.Contact, m.Contest, m.Tumble, m.Kind == NativePhysicalManeuverKind.Trip, history);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical roll evidence rejected.");
@@ -120,11 +154,51 @@ internal static class NativePhysicalManeuverExecution
         }
         else if (history.PrecisionContact is not null)
             return Fail("invalid-input", "Historical scoped contact requires its exact precision source.");
-        var result = reaction
+        NativeOverrunCommitment? commitment = null;
+        NativePhysicalManeuverSettlementPlan result;
+        if (preFollow)
+        {
+            var scope = r.OverrunPreFollow!;
+            if (reaction || m.Kind != NativePhysicalManeuverKind.Overrun || m.Contest is null ||
+                m.Approach is not null || m.Follow is not null || r.Precision is not null ||
+                settlement.ConditionEventId is not null || settlement.Displacement is not null ||
+                settlement.Coupled is not null || settlement.Passage is not null ||
+                !Id(scope.MovementSequenceId) || !Id(scope.EntryCheckpointId) ||
+                cp.Operation != NativeCombatEventOperation.Open || cp.Opening is not { } child ||
+                child.Kind != NativeCombatEventKind.Activity || child.ParentId != m.EventId ||
+                child.ActorId != actor.ActorId || child.SourceId != m.SourceId ||
+                child.Timing != NativeCombatEventPhase.During || !Id(child.ActivityId) || !Id(child.EvidenceId) ||
+                !NativeGrappleResolution.Valid(grapples) || grapples.EncounterId != actor.EncounterId ||
+                conditions.ScopeId != actor.EncounterId || conditions.RulesetId != catalog.RulesetId ||
+                conditions.Fingerprint != catalog.Fingerprint ||
+                conditions.Revision < 0 || conditions.Roots is null ||
+                activities.Any(a => !NativeCombatActivityResolution.Valid(a) ||
+                    a.EncounterId != actor.EncounterId || a.Budget.PolicyId != actor.Budget.PolicyId))
+                return Fail("invalid-input", "Exact Overrun contest, current owners and movement child required.");
+            if (!authority.Authorizes(catalog, actor, grapples, conditions, events, activities, settlement))
+                return Fail("unauthorized", "Actual Overrun commitment and passage scope not verified.");
+            var paid = NativePhysicalManeuverResolution.PlanOverrunPreFollow(actor, m, authority);
+            if (paid.Status != "resolved" || paid.ActivityState is null)
+                return Fail(paid.Status, paid.Reason ?? "Overrun commitment rejected.");
+            if (paid.Succeeded != true)
+                return Fail("ineligible", "Settle unsuccessful Overrun through its ordinary failed-attempt receiver.");
+            var opened = NativeCombatEventResolution.Plan(events, cp, authority);
+            if (opened.Status != "resolved" || opened.State is null)
+                return Fail(opened.Status, opened.Reason ?? "Overrun passage opening rejected.");
+            var bypass = new NativeOverrunBypassReceipt(cp.CommandId, events.EncounterId, actor.ActorId,
+                target.ActorId, actor.TurnId, scope.MovementSequenceId, scope.EntryCheckpointId,
+                m.EventId, child.ActivityId, child.EvidenceId, paid.ActivityState.Revision, PendingPassage: true);
+            commitment = new(bypass, opening, m.Contest, r.HistoricalRollReceiptId, m.GrantedActionId);
+            result = new("resolved", paid, opened.State, grapples, OverrunBypass: bypass);
+        }
+        else result = reaction
             ? NativePhysicalManeuverSettlement.PlanPaidTrip(catalog, actor, grapples, conditions,
                 events, activities, settlement, authority, history.PaidTrip!)
-            : NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
-                events, activities, settlement, authority);
+            : paidOverrun is not null
+                ? NativePhysicalManeuverSettlement.PlanPaidOverrun(catalog, actor, grapples, conditions,
+                    events, activities, settlement, authority, paidOverrun)
+                : NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
+                    events, activities, settlement, authority);
         if (result.Status != "resolved" || result.Maneuver is not { ActivityState: { } next } ||
             result.Events is not { } nextEvents || result.Grapples is not { } nextGrapples)
             return Fail(result.Status, result.Reason ?? "Maneuver settlement rejected.");
@@ -134,9 +208,26 @@ internal static class NativePhysicalManeuverExecution
         foreach (var id in new[] { opening.TriggerEvidenceId, frame.ReevaluationEvidenceId,
             m.AttackSequenceId, m.GrantedActionId })
             if (id is not null) references.Add(id);
-        var receipts = new List<string> { cp.CommandId, cp.EvidenceId! };
-        if (m.Kind != NativePhysicalManeuverKind.Tumble && !reaction) receipts.Add(m.EventId);
+        var receipts = new List<string> { cp.CommandId };
+        if (preFollow)
+        {
+            var pending = commitment!.Bypass;
+            references.Add(pending.MovementSequenceId);
+            references.Add(pending.EntryCheckpointId);
+            references.Add(pending.PathEvidenceId);
+            receipts.Add(pending.PassageEventId);
+        }
+        else receipts.Add(cp.EvidenceId!);
+        if (m.Kind != NativePhysicalManeuverKind.Tumble && !reaction && paidOverrun is null) receipts.Add(m.EventId);
         else references.Add(m.EventId);
+        if (paidOverrun is not null)
+        {
+            references.Add(paidOverrun.Bypass.ReceiptId);
+            references.Add(paidOverrun.Bypass.OverrunEventId);
+            references.Add(paidOverrun.Bypass.MovementSequenceId);
+            references.Add(paidOverrun.Bypass.EntryCheckpointId);
+            references.Add(paidOverrun.Bypass.PathEvidenceId);
+        }
         if (history.PaidTrip is { } paidTrip)
         {
             references.Add(paidTrip.MovementEventId);
@@ -165,7 +256,8 @@ internal static class NativePhysicalManeuverExecution
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             events.EncounterId, actor.ActorId, target.ActorId, m.SourceId, m.EventId,
             m.EventId, cp.CommandId, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
-        var candidate = new NativePhysicalManeuverExecutionPlan("ready-for-owner-commit", envelope, result);
+        var candidate = new NativePhysicalManeuverExecutionPlan("ready-for-owner-commit", envelope, result,
+            OverrunCommitment: commitment);
         return authority.CanReceiveAtomically(catalog, actor, target, grapples, conditions, events,
             activities, mappingRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Maneuver payment, position, condition and relationship changes require atomic receiving.");

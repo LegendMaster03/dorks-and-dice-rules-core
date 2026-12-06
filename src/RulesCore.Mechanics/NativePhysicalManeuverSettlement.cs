@@ -65,20 +65,27 @@ public static class NativePhysicalManeuverSettlement
         NativeConditionOccurrenceSnapshot conditions, NativeCombatEventState events,
         IReadOnlyList<NativeCombatActivityState> activities,
         NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority) =>
-        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, null);
+        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, null, null);
 
     internal static NativePhysicalManeuverSettlementPlan PlanPaidTrip(NativeCatalogSnapshot catalog,
         NativeCombatActivityState actor, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
         NativeCombatEventState events, IReadOnlyList<NativeCombatActivityState> activities,
         NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority,
         NativeMovementTripGrant paidTrip) =>
-        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, paidTrip);
+        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, paidTrip, null);
+
+    internal static NativePhysicalManeuverSettlementPlan PlanPaidOverrun(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
+        NativeCombatEventState events, IReadOnlyList<NativeCombatActivityState> activities,
+        NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority,
+        NativeOverrunCommitment paidOverrun) =>
+        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, null, paidOverrun);
 
     private static NativePhysicalManeuverSettlementPlan PlanCore(NativeCatalogSnapshot catalog,
         NativeCombatActivityState actor, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
         NativeCombatEventState events, IReadOnlyList<NativeCombatActivityState> activities,
         NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority,
-        NativeMovementTripGrant? paidTrip)
+        NativeMovementTripGrant? paidTrip, NativeOverrunCommitment? paidOverrun)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(actor);
@@ -144,8 +151,11 @@ public static class NativePhysicalManeuverSettlement
 
         if (paidTrip is not null && !paidTrip.Matches(actor, events, m.EventId, m.TargetId, m.SourceId))
             return Fail("invalid-input", "Exact historical paid Trip Reaction required.");
-        var planned = paidTrip is null ? NativePhysicalManeuverResolution.Plan(actor, m, authority) :
-            NativePhysicalManeuverResolution.PlanPaidTrip(actor, m, authority);
+        if (paidOverrun is not null && !paidOverrun.Matches(actor, events, m, r.Passage, paidOverrun.HistoricalRollReceiptId))
+            return Fail("invalid-input", "Exact committed Overrun contest and movement child required.");
+        var planned = paidTrip is not null ? NativePhysicalManeuverResolution.PlanPaidTrip(actor, m, authority) :
+            paidOverrun is not null ? NativePhysicalManeuverResolution.PlanPaidOverrun(actor, m, authority) :
+            NativePhysicalManeuverResolution.Plan(actor, m, authority);
         if (planned.Status != "resolved" || planned.ActivityState is null || planned.Succeeded is null)
             return Fail(planned.Status, planned.Reason ?? "Maneuver unresolved.");
         if ((planned.Condition is not null) != (r.ConditionEventId is not null) ||
@@ -175,7 +185,8 @@ public static class NativePhysicalManeuverSettlement
                 return Fail(settled.Status, settled.Reason ?? "Passage event completion rejected.");
             var bypass = through.OverrunScope is { } scoped
                 ? new NativeOverrunBypassReceipt(checkpoint.CommandId, m.EncounterId, m.ActorId, m.TargetId,
-                    actor.TurnId, scoped.MovementSequenceId, scoped.EntryCheckpointId, m.EventId,
+                    actor.TurnId, scoped.MovementSequenceId, scoped.EntryCheckpointId,
+                    paidOverrun?.Bypass.OverrunEventId ?? m.EventId,
                     movement.EventId, through.PathEvidenceId, planned.ActivityState.Revision)
                 : null;
             return new("resolved", planned, settled.State, reach.Grapples, reach.Conditions,

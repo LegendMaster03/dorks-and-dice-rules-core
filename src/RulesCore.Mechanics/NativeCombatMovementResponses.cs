@@ -16,7 +16,7 @@ public sealed record NativeTripPassageEvidence(string MovementSequenceId, string
 public sealed record NativeOverrunBypassReceipt(string ReceiptId, string EncounterId,
     string MoverId, string ReactorId, string? TurnId, string MovementSequenceId,
     string EntryCheckpointId, string OverrunEventId, string PassageEventId, string PathEvidenceId,
-    long PaidActivityRevision);
+    long PaidActivityRevision, bool PendingPassage = false);
 
 public enum NativeCombatReachEndEvidence { Unknown, WithinReach, OutsideReach, IntendedWithinReach, IntendedOutsideReach }
 
@@ -50,8 +50,10 @@ public interface INativeCombatMovementResponseAuthority
     bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
         NativeCombatMovementResponseRequest request);
 
-    /// <summary>Load the actual retained successful Overrun receipt, verifying
-    /// that this is still the same passage, not a later reentry or changed path.
+    /// <summary>Load the actual retained successful Overrun contest or passage
+    /// receipt, verifying that this is still the same passage, not a later
+    /// reentry or changed path. A pending receipt must refer to the current
+    /// unsettled movement child; do not load after cancellation or completion.
     /// Unimplemented owners fail closed; a client-supplied ID is not proof.</summary>
     NativeOverrunBypassReceipt? LoadOverrunBypass(NativeCombatActivityState mover,
         NativeCombatActivityState reactor, NativeCombatMovementResponseRequest request) => null;
@@ -126,7 +128,8 @@ public static class NativeCombatMovementResponses
                     receipt.TurnId != mover.TurnId || receipt.MovementSequenceId != passage.MovementSequenceId ||
                     receipt.EntryCheckpointId != passage.EntryCheckpointId ||
                     !Id(receipt.OverrunEventId) || !Id(receipt.PassageEventId) || !Id(receipt.PathEvidenceId) ||
-                    receipt.PaidActivityRevision <= 0 || receipt.PaidActivityRevision > mover.Revision)
+                    receipt.PaidActivityRevision <= 0 || receipt.PaidActivityRevision > mover.Revision ||
+                    receipt.PendingPassage && receipt.PassageEventId != r.MovementEventId)
                     return Reject("invalid-input", "Overrun receipt does not match this paid passage.");
                 return Reject("suppressed", "The verified scoped Overrun passage bypasses Trip.");
             }
