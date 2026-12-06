@@ -1,0 +1,197 @@
+# Workstream A isolated CI; remove from the integration patch after validation.
+# Exact job commands copied from baseline ba185d759295e98edfe863efbd0900998f3ffaa9.
+name: Combat Completion A Isolated Validation
+on:
+  push:
+    branches: [feature/combat-completion-a-attack-health]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-native-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore and build release
+        run: |
+          dotnet restore RulesCore.slnx
+          dotnet build RulesCore.slnx -c Release --no-restore
+      - name: Complete C# test suite (includes real HTTP public/private ingress tests)
+        run: dotnet test RulesCore.slnx -c Release --no-build
+      # Full discovery includes Character Origins and adjacent source contracts.
+      - name: Complete Python validation suite
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Validate authoritative/working split
+        run: |
+          python3 tools/audit_native_baseline.py --native data/rulesets/first-party-001/native --strict
+          python3 tools/validate_ruleset_split.py
+      - name: Build native-only Docker image
+        run: docker build -t rules-core-phase3b:ci .
+      - name: Verify content-only Docker layering preserves the native catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f Dockerfile.content-update \
+            --build-arg RULES_CORE_BASE_IMAGE=rules-core-phase3b:ci \
+            -t rules-core-content-only:ci .
+          docker run -d --rm --name rules-core-content-only-smoke \
+            -p 127.0.0.1:18769:8080 rules-core-content-only:ci
+          trap 'docker rm -f rules-core-content-only-smoke >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18769/ready >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18769/ready)" = 200
+          curl -fsS http://127.0.0.1:18769/api/rulesets | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"rulesets": []}'
+          original=$(docker image inspect rules-core-phase3b:ci --format '{{.Config.User}}')
+          updated=$(docker image inspect rules-core-content-only:ci --format '{{.Config.User}}')
+          test -n "$original" && test "$original" != "root" && test "$updated" = "$original"
+          test -n "$(docker logs rules-core-content-only-smoke 2>&1 | grep -oE 'fingerprint [0-9a-f]{64}' | head -1)"
+      - name: Docker public/private and readiness smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name rules-core-phase3b-public -p 127.0.0.1:18765:8080 rules-core-phase3b:ci
+          docker run -d --rm --name rules-core-phase3b-private -e RulesCore__ApiSurface=PrivateOnly -p 127.0.0.1:18766:8080 rules-core-phase3b:ci
+          docker run -d --rm --name rules-core-phase3b-missing -e Rulesets__ContentRoot=/app/missing -p 127.0.0.1:18767:8080 rules-core-phase3b:ci
+          trap 'docker rm -f rules-core-phase3b-public rules-core-phase3b-private rules-core-phase3b-missing >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18765/ready >/dev/null && curl -fsS http://127.0.0.1:18766/ready >/dev/null; then break; fi
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/ready)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/ready)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18767/ready)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/api/private/rulesets)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/api/rulesets)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/api/private/rulesets)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/api/rulesets/first-party-001/rules)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/api/rulesets/first-party-001/rules/condition.blinded)" = 404
+          curl -fsS http://127.0.0.1:18765/api/rulesets | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"rulesets": []}'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/api/rules)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/health)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/health)" = 200
+          # This positive check is loopback-only and explicitly enables a CI snapshot.
+          # It is NOT rights approval for production distribution.
+          fingerprint=$(docker logs rules-core-phase3b-public 2>&1 | grep -oE 'fingerprint [0-9a-f]{64}' | tail -1 | cut -d ' ' -f2)
+          test "${#fingerprint}" = 64
+          docker run -d --rm --name rules-core-phase3b-ci-approved \
+            -e RulesCore__PublicDistribution__Packages__first-party-001__Enabled=true \
+            -e RulesCore__PublicDistribution__Packages__first-party-001__ApprovedFingerprint="$fingerprint" \
+            -e RulesCore__PublicDistribution__Packages__first-party-001__RightsReviewReference="CI-ISOLATED-SMOKE-ONLY" \
+            -e RulesCore__PublicDistribution__Packages__first-party-001__AttributionStatement="CI only; no distribution authorization" \
+            -p 127.0.0.1:18768:8080 rules-core-phase3b:ci
+          trap 'docker rm -f rules-core-phase3b-public rules-core-phase3b-private rules-core-phase3b-missing rules-core-phase3b-ci-approved >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18768/ready >/dev/null; then break; fi
+            sleep 1
+          done
+          catalog_count=$(curl -fsS http://127.0.0.1:18768/api/rulesets | python3 -c 'import json,sys; j=json.load(sys.stdin); assert len(j["rulesets"])==1; r=j["rulesets"][0]; assert r["id"]=="first-party-001" and r["entityCount"]>0 and len(r["fingerprint"])==64; print(r["entityCount"])')
+          # Test the complete live inventory and fingerprint without a fixed content size.
+          curl -fsS http://127.0.0.1:18768/api/rulesets/first-party-001/rules | python3 -c 'import json,sys; j=json.load(sys.stdin); assert j["total"]==int(sys.argv[1]) and j["fingerprint"]==sys.argv[2]; assert sum(f["count"] for f in j["categoryFacets"])==j["total"]' "$catalog_count" "$fingerprint"
+          curl -fsS http://127.0.0.1:18768/api/rulesets/first-party-001/rules/condition.blinded | python3 -c 'import json,sys; j=json.load(sys.stdin); assert j["rule"]["id"]=="condition.blinded" and "definition" in j["rule"]'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18768/api/private/rulesets)" = 404
+  structure:
+    name: Check clean-slate structure and JSON
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate JSON syntax without asserting draft schemas or content counts
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          paths = sorted(Path("data").rglob("*.json"))
+          if not paths:
+              raise SystemExit("Expected JSON source files under data/.")
+          for path in paths:
+              with path.open(encoding="utf-8") as stream:
+                  json.load(stream)
+          print(f"Validated JSON syntax in {len(paths)} files.")
+          PY
+  build-review-catalogs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated edition review catalogs
+        run: python3 tools/stage_srd_editions.py --output build/srd-review
+      - name: Verify legacy deity table projection
+        run: node tools/promote_srd_deities.mjs --check
+      - name: Verify supplementary rule source projection
+        run: node tools/promote_srd_supplementary.mjs --check
+      - name: Verify selected structured book rules and tables
+        run: node tools/promote_srd_book_rules.mjs --check
+      - name: Verify structured general-rule source projection
+        run: node tools/promote_srd_general.mjs --check
+      - name: Verify structured feats and optional features source projection
+        run: node tools/promote_srd_features.mjs --check
+      - name: Verify structured class source projection
+        run: node tools/promote_srd_classes.mjs --check
+      - name: Test literal character relationship linker
+        run: node --test tests/test_srd_character_relationships.mjs
+      - name: Verify structured character origins source projection
+        run: node tools/promote_srd_origins.mjs --check
+      - name: Verify structured item source projection
+        run: node tools/promote_srd_items.mjs --check
+      - name: Verify structured bestiary source projection
+        run: node tools/promote_srd_bestiary.mjs --check
+      - name: Verify finite spell-summon variant projection
+        run: node tools/promote_srd_bestiary_variants.mjs --check
+      - name: Verify publisher-only group and rule recovery
+        run: node tools/recover_srd_publisher_rules.mjs --check
+      - name: Verify concrete numbered magic item variants
+        run: node tools/promote_srd_numbered_item_variants.mjs --check
+      - name: Reconcile native promotion coverage (diagnostic only)
+        run: python3 tools/report_srd_promotion.py --output build/srd-review/promotion-coverage.json
+      - name: Test expanded upstream comparison
+        run: python3 -m unittest discover -s tests -p test_srd_upstream_audit.py
+      - name: Checkout pinned upstream data for comparison only
+        uses: actions/checkout@v4
+        with:
+          repository: 5etools-mirror-3/5etools-src
+          ref: 2512db75eb48ef06f6190b086a82430887906dca
+          path: build/5etools-upstream
+          sparse-checkout: data
+          persist-credentials: false
+      - name: Verify expanded upstream occurrence dispositions
+        run: python3 tools/audit_srd_upstream.py --checkout build/5etools-upstream --output build/srd-review/upstream-comparison.json --require-classified-coverage
+      - name: Test semantic reference audit
+        run: python3 -m unittest discover -s tests -p test_srd_native_reference_audit.py
+      - name: Audit edition-local inline references (diagnostic only)
+        run: python3 tools/audit_srd_native_references.py --output build/srd-review/native-reference-audit.json
+      - name: Test structured relationship audit
+        run: python3 -m unittest discover -s tests -p test_srd_structured_relationships.py
+      - name: Verify literal structured character dependencies and inventory selectors
+        run: python3 tools/audit_srd_structured_relationships.py --output build/srd-review/structured-relationship-audit.json --require-literal-links --require-reviewed-selectors
+      - name: Publish review inventory to summary
+        run: |
+          echo '## Unreviewed SRD candidate inventory' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The artifact is reference-only; no runtime promotion.' >> "$GITHUB_STEP_SUMMARY"
+          python3 -c 'import json; d=json.load(open("build/srd-review/srd-review-summary.json")); print("\n".join("- {}: {} candidates".format(k, v["count"]) for k,v in d.items()))' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate complete candidate-sized isolated catalogs with the C# loader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/build_srd_loader_fixtures.py
+          for id in dnd-5e dnd-5-5e; do
+            result=$(dotnet run --project tests/NativeCatalogFingerprint/NativeCatalogFingerprint.csproj --configuration Release -- build/srd-loader-fixtures "$id")
+            printf '%s\n' "$result"
+            grep -qx "RULESET_ID=$id" <<< "$result"
+            grep -qx 'CONTENT_FINGERPRINT_VALIDATED=true' <<< "$result"
+            expected=$(python3 -c 'import json,sys; print(json.load(open("build/srd-loader-fixtures/expected-counts.json"))[sys.argv[1]])' "$id")
+            grep -qx "NATIVE_ENTITY_COUNT=$expected" <<< "$result"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: srd-edition-review-catalogs
+          path: build/srd-review/
+          retention-days: 30
+          if-no-files-found: error
