@@ -10,7 +10,19 @@ internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPla
     NativeMovementTripGrant? PaidTrip = null, NativeOverrunCommitment? PaidOverrun = null,
     NativeVerifiedCriticalAttackRequest? CriticalContact = null,
     NativeHistoricalContactAdjudication? ContactAdjudication = null,
-    NativeContactReplacementCommitment? PaidReplacement = null);
+    NativeContactReplacementCommitment? PaidReplacement = null,
+    NativeHistoricalContactZero? ContactZero = null);
+
+// Actual ordinary non-damage consequence receipt, not a preview or a
+// specialized handoff. The owner must verify it was committed and that
+// continuing the exact maneuver is still eligible. No automatic contest.
+internal sealed record NativeHistoricalContactZero(NativePaidTripCriticalZeroRequest Request,
+    NativeCombatTargetExecutionPlan Received);
+internal interface INativeHistoricalContactZeroAuthority
+{
+    bool AuthorizesHistoricalContactZero(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, NativeHistoricalContactZero zero);
+}
 
 // Actual owner-received GM consequence of the original failed contact.
 // The receipt records the consequence, not a generated fumble table,
@@ -330,6 +342,7 @@ internal static class NativeHistoricalManeuverRolls
             return e.NewReceiptIds.All(id => Id(id) && id != activityId && historical.Add(id));
         }
         string? last = null;
+        long? zeroRevision = null;
         if (contact is not null)
         {
             if (!contactEligible ||
@@ -360,10 +373,52 @@ internal static class NativeHistoricalManeuverRolls
                 // A failed contact with an actual GM consequence may settle
                 // as the original miss only after the owner verifies it.
                 // Triple zero remains a distinct health receiver.
-                if (!hit && consequence.Direction == NativeCriticalDirection.Failure &&
+                if (consequence.Tier == 3 &&
+                    consequence.Outcome is NativeCriticalOutcome.ReduceActorToZero or NativeCriticalOutcome.ReduceTargetToZero)
+                {
+                    if (history.ContactZero is not { } zero)
+                        return new("receiver-required", "Actual committed direct-zero contact consequence required.");
+                    if (history.ContactAdjudication is not null ||
+                        zero.Request is not { Ordinary: { Recovery: { Health.Operation: NativeHealthOperation.ReduceToZero,
+                            DirectZero: { } evidence } recovery, Checkpoint: { } cp } } original ||
+                        original.Critical != critical || original.Contact != actual ||
+                        original.PaidTrip != history.PaidTrip || original.Replacement != history.PaidReplacement ||
+                        (original.PaidTrip is null) == (original.Replacement is null) || original.Specialized is not null ||
+                        evidence.Attack != attack || evidence.CriticalChain != critical.Chain ||
+                        evidence.EvidenceId != critical.CriticalEvidenceId || evidence.SourceActivityId != activityId ||
+                        recovery.TargetId != consequence.ZeroHpOwnerId || recovery.SourceId != sourceId ||
+                        zero.Received is not { Status: "ready-for-owner-commit",
+                            Ordinary: { Status: "ready-for-owner-commit", Envelope: { } received,
+                                Events: { } after, Health: { }, Mitigation: null, DamageTriggers: null } } ||
+                        cp.Operation != NativeCombatEventOperation.Provisional || cp.ActivityId != activityId ||
+                        cp.EncounterId != events.EncounterId || !Id(cp.EvidenceId) ||
+                        cp.ExpectedRevision < actual.Events!.Revision || cp.ExpectedRevision == long.MaxValue ||
+                        after.Revision != cp.ExpectedRevision + 1 || after.Revision > events.Revision ||
+                        after.EncounterId != events.EncounterId ||
+                        after.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } zeroFrame ||
+                        zeroFrame.Opening != opening || zeroFrame.ProvisionalEvidenceId != cp.EvidenceId ||
+                        received.RulesetId != catalog.RulesetId || received.Fingerprint != catalog.Fingerprint ||
+                        received.EncounterId != events.EncounterId || received.ActorId != actor.ActorId ||
+                        received.TargetId != recovery.TargetId || received.SourceId != sourceId ||
+                        received.ActivityId != activityId || received.OperationId != recovery.Health.EventId ||
+                        received.CheckpointId != cp.CommandId || received.NewReceiptIds is not { Count: >= 2 and <= 4096 } zeroReceipts ||
+                        !zeroReceipts.Contains(received.OperationId, StringComparer.Ordinal) ||
+                        !zeroReceipts.Contains(received.CheckpointId, StringComparer.Ordinal) ||
+                        !zeroReceipts.All(id => Id(id) && id != activityId && historical.Add(id)) ||
+                        !zeroReceipts.Contains(cp.EvidenceId, StringComparer.Ordinal) && !historical.Add(cp.EvidenceId))
+                        return new("invalid-input", "Exact committed non-damage consequence and distinct receipt history required.");
+                    if (authority is not INativeHistoricalContactZeroAuthority zeroAuthority ||
+                        !zeroAuthority.AuthorizesHistoricalContactZero(catalog, actor, target, events, zero))
+                        return new("unauthorized", "Actual committed zero consequence or continued maneuver eligibility not verified.");
+                    last = cp.EvidenceId;
+                    zeroRevision = after.Revision;
+                }
+                else if (!hit && consequence.Direction == NativeCriticalDirection.Failure &&
                     consequence.Tier is 1 or 2 &&
                     consequence.Outcome is NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.GmAdjudication)
                 {
+                    if (history.ContactZero is not null)
+                        return new("invalid-input", "Unrelated direct-zero receipt on non-triple critical.");
                     if (history.ContactAdjudication is not { } gm)
                         return new("receiver-required", "Actual GM contact consequence required.");
                     if (gm.CriticalEvidenceId != critical.CriticalEvidenceId || gm.Consequence != consequence ||
@@ -382,17 +437,17 @@ internal static class NativeHistoricalManeuverRolls
                 }
                 else
                 {
-                    if (history.ContactAdjudication is not null)
-                        return new("invalid-input", "GM receipt belongs only to an applicable failed contact.");
+                    if (history.ContactAdjudication is not null || history.ContactZero is not null)
+                        return new("invalid-input", "Exceptional receipt belongs only to its applicable critical consequence.");
                     if (!hit || consequence.Direction != NativeCriticalDirection.Success ||
                         consequence.Outcome is not (NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.BaseDiceDamage))
                         return new("receiver-required", "Actual exceptional critical contact consequences require their procedure owner.");
                 }
             }
-            else if (history.CriticalContact is not null || history.ContactAdjudication is not null)
+            else if (history.CriticalContact is not null || history.ContactAdjudication is not null || history.ContactZero is not null)
                 return new("invalid-input", "Unrelated critical evidence on ordinary contact.");
         }
-        else if (history.Contact is not null || history.CriticalContact is not null || history.ContactAdjudication is not null || history.PaidReplacement is not null)
+        else if (history.Contact is not null || history.CriticalContact is not null || history.ContactAdjudication is not null || history.PaidReplacement is not null || history.ContactZero is not null)
             return new("invalid-input", "Unrelated contact receipt.");
         if (contest is not null)
         {
@@ -401,7 +456,8 @@ internal static class NativeHistoricalManeuverRolls
                 actual != contest || actual.Initiator?.ActorId != actor.ActorId || actual.Opponent?.ActorId != target.ActorId ||
                 actual.Initiator.SizeId != actorSizeId || actual.Opponent.SizeId != targetSizeId || recorded.Envelope is not { } ce ||
                 !ReadReceipt(ce, recorded.Events, ce.OperationId, contest.EventId) ||
-                history.Contact is { Events: { } contactEvents } && recorded.Events!.Revision <= contactEvents.Revision)
+                history.Contact is { Events: { } contactEvents } && recorded.Events!.Revision <= contactEvents.Revision ||
+                zeroRevision is long receivedZeroRevision && recorded.Events!.Revision <= receivedZeroRevision)
                 return new("invalid-input", "Exact historical opposed checks required.");
             last = ce.OperationId;
         }
