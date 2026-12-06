@@ -568,6 +568,26 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.Equal(hit ? "damage-required" : "invalid-input",
             NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, e, h, m,
                 command with { Damage = hit ? null : damage }, new MovementAttackAuthority()).Status);
+        void RejectAlias(NativeMovementAttackSettlementRequest request, NativeCombatEventState? state = null)
+        {
+            var rejected = NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, state ?? e, h, m,
+                request, new MovementAttackAuthority());
+            Assert.Equal("invalid-input", rejected.Status);
+            Assert.Null(rejected.Events);
+            Assert.Null(rejected.Damage);
+            Assert.Null(rejected.ConsumedGrant);
+        }
+        RejectAlias(command with { Resolution = command.Resolution with { CommandId = grant.CheckpointId } });
+        var aliasedAttack = attack with { EventId = grant.CheckpointId };
+        var aliasedStack = e.Stack.Take(2).Append(e.Stack[^1] with
+            { Opening = e.Stack[^1].Opening with { ActivityId = grant.CheckpointId } }).ToArray();
+        RejectAlias(command with { Attack = aliasedAttack,
+            Resolution = command.Resolution with { ActivityId = grant.CheckpointId },
+            Damage = hit ? damage with { Damage = damage.Damage with { Attack = aliasedAttack } } : null },
+            e with { Stack = aliasedStack });
+        if (hit)
+            RejectAlias(command with { Damage = damage with
+                { Damage = damage.Damage with { EventId = grant.CheckpointId } } });
         Assert.Equal("invalid-timing", NativeMovementAttackSettlement.Plan(f.Catalog, reactor, mover, result.Events, h, m,
             command with { Resolution = command.Resolution with { ExpectedRevision = result.Events.Revision } },
             new MovementAttackAuthority()).Status);
