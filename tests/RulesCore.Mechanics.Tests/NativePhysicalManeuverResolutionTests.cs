@@ -671,6 +671,21 @@ public sealed class NativePhysicalManeuverResolutionTests
                 Assert.Equal(commitment.Bypass.ReceiptId, cancelled.InvalidatedBypassReceiptId);
                 Assert.Equal(m.EventId, cancelled.ParentEventId);
                 Assert.Equal(NativeCombatEventOutcome.Cancelled, cancelled.Events!.Stack[^1].Outcome);
+                Assert.Equal(NativeCombatEventOutcome.Cancelled, cancelled.Outcome);
+                foreach (var (reevaluate, outcome) in new[] {
+                    (NativeCombatReevaluation.Fail, NativeCombatEventOutcome.Failed),
+                    (NativeCombatReevaluation.Delay, NativeCombatEventOutcome.Delayed) })
+                {
+                    var terminal = Cancel(cancellation with { Cancellation = cancellation.Cancellation with {
+                        CommandId = "settle-" + outcome, EvidenceId = "disposition-" + outcome, Reevaluation = reevaluate } });
+                    Assert.Equal("ready-for-owner-commit", terminal.Status);
+                    Assert.Equal(outcome, terminal.Outcome);
+                    Assert.Equal(outcome, terminal.Events!.Stack[^1].Outcome);
+                    Assert.Equal(commitment.Bypass.ReceiptId, terminal.InvalidatedBypassReceiptId);
+                    Assert.Equal("invalid-timing", Finish(terminal.Events!, follow, scope).Status);
+                }
+                Assert.Equal("invalid-timing", Cancel(cancellation with { Cancellation = cancellation.Cancellation with {
+                    Reevaluation = NativeCombatReevaluation.Continue } }).Status);
                 Assert.False(mover.PrimaryActionAvailable);
                 Assert.Equal(0m, mover.MovementSpent);
                 Assert.False(reactor.Budget.ReactionAvailable);
@@ -678,6 +693,20 @@ public sealed class NativePhysicalManeuverResolutionTests
                 current = NativeCombatEventResolution.Plan(current, new("resume-passage", current.Revision,
                     "encounter", NativeCombatEventOperation.Reevaluate, movementOpening.ActivityId,
                     EvidenceId: "verified-remaining-path", Reevaluation: NativeCombatReevaluation.Continue), authority).State!;
+                foreach (var outcome in new[] { NativeCombatEventOutcome.Failed,
+                    NativeCombatEventOutcome.Delayed, NativeCombatEventOutcome.Cancelled })
+                {
+                    var terminal = Cancel(cancellation with { Cancellation = new("terminal-" + outcome, current.Revision,
+                        "encounter", NativeCombatEventOperation.Resolve, movementOpening.ActivityId,
+                        EvidenceId: "terminal-evidence-" + outcome, Outcome: outcome) });
+                    Assert.Equal("ready-for-owner-commit", terminal.Status);
+                    Assert.Equal(outcome, terminal.Outcome);
+                    Assert.Equal(commitment.Bypass.ReceiptId, terminal.InvalidatedBypassReceiptId);
+                    Assert.Equal("invalid-timing", Finish(terminal.Events!, follow, scope).Status);
+                }
+                Assert.Equal("invalid-timing", Cancel(cancellation with { Cancellation = new("terminal-completed",
+                    current.Revision, "encounter", NativeCombatEventOperation.Resolve, movementOpening.ActivityId,
+                    EvidenceId: "completed", Outcome: NativeCombatEventOutcome.Completed) }).Status);
                 Assert.Equal("invalid-input", Finish(current, follow, scope with { MovementSequenceId = "other" }).Status);
                 authority.Receive = false;
                 Assert.Equal("owner-transaction-unavailable", Finish(current, follow, scope).Status);
