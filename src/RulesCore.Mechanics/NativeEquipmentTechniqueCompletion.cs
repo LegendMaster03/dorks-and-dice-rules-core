@@ -70,6 +70,7 @@ public sealed partial class NativeEquipmentQualifications
             !ValidId(activation.HoldingId) || activation.HoldingRevision < 0 ||
             !catalog.TryGetById(activation.TraitId, out var trait) || trait?.Category != "trait" ||
             source.ProfileId != activation.ProfileId || children.Count != steps.Count ||
+            children.Any(c => c is null || c.Step is null || !ValidId(c.ChildEventId)) ||
             r.Children is null || r.Children.Count > children.Count ||
             r.Checkpoint is not { } cp || cp.EncounterId != actor.EncounterId ||
             cp.ActivityId != activation.EventId || !ValidId(cp.CommandId) || !ValidId(cp.EvidenceId) ||
@@ -105,13 +106,13 @@ public sealed partial class NativeEquipmentQualifications
             {
                 var h = dispositions[i];
                 if (h is null || h.OpportunityIds is not { Count: 1 } ids || ids[0] != children[i].ChildEventId ||
-                    h.ClosedEvent is { } closed && (closed.Opening.ActivityId != children[i].ChildEventId ||
+                    h.ClosedEvent is { } closed && (closed.Opening is null || closed.Opening.ActivityId != children[i].ChildEventId ||
                         closed.Opening.SourceId != activation.TraitId))
                     return Fail("invalid-child-order", "Actual dispositions must match the original ordered constituent identities.");
             }
             var completedIds = dispositions.Where(h => h.Disposition == NativeCombatConstituentDisposition.Completed)
                 .Select(h => h.OpportunityIds[0]);
-            if (r.Children.Any(c => c is null) || !r.Children.Select(c => c.Child.ChildEventId).SequenceEqual(completedIds))
+            if (r.Children.Any(c => c is null || c.Child is null) || !r.Children.Select(c => c.Child.ChildEventId).SequenceEqual(completedIds, StringComparer.Ordinal))
                 return Fail("invalid-child-order", "Only actually completed constituents have typed completed-child records, in order.");
             if ((cp.Outcome == NativeCombatEventOutcome.Completed ||
                  cp.Operation == NativeCombatEventOperation.Close && frame.Outcome == NativeCombatEventOutcome.Completed) &&
@@ -189,7 +190,9 @@ public sealed partial class NativeEquipmentQualifications
                 !ValidId(closed.ResolutionEvidenceId) || !ValidId(receipt.CloseCommandId) || !ValidId(receipt.CloseEvidenceId))
                 return Fail("invalid-child-order", "Exact completed and closed child required in declaration order.");
             if (disposition is not null && (disposition.ClosedEvent != closed ||
-                disposition.ClosureReceiptId != receipt.CloseEvidenceId && disposition.ClosureReceiptId != receipt.CloseCommandId))
+                disposition.ClosureReceiptId != receipt.CloseEvidenceId && disposition.ClosureReceiptId != receipt.CloseCommandId ||
+                disposition.DispositionReceiptId == receipt.CloseCommandId || disposition.DispositionReceiptId == receipt.CloseEvidenceId ||
+                disposition.CommitmentReceiptId == receipt.CloseCommandId || disposition.CommitmentReceiptId == receipt.CloseEvidenceId))
                 return Fail("invalid-input", "Completed disposition must match the actual typed closed child.");
             if (!historical.Add(closed.ResolutionEvidenceId!) ||
                 !historical.Add(receipt.CloseCommandId) || !historical.Add(receipt.CloseEvidenceId))
