@@ -276,15 +276,19 @@ public sealed class NativeMountedResolutionTests
         var catalog = Catalog();
         var a = Activity("rider", policy);
         var b = Activity("mount", policy);
-        var g = NativeGrappleResolution.Initialize("encounter");
+        var held = NativeCombatActivityResolution.Initialize("encounter", "held", policy).State!;
+        var g = new NativeGrappleState("encounter", 0, [new("hold", "rider", "held", "hand")]);
         var s = NativeMountedResolution.Initialize("encounter");
-        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var root = new NativeConditionOccurrence("held", "condition.grappled", "hold");
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, [root]);
+        long positionRevision = 7;
+        var claims = new HashSet<string>(StringComparer.Ordinal);
         var authority = new EventAuthority();
         var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "mapping", 4,
             new("rider", "combatant-model.standard", "size.medium"), new("mount", "combatant-model.complex", "size.huge"),
             new("mount", "mount", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth, "mount", 0));
         var events = new NativeCombatEventState("encounter", 0, []);
-        NativeMountedExecutionPlan Execute(NativeMountedCommand command)
+        NativeMountedExecutionPlan Execute(NativeMountedCommand command, bool breakHold = false)
         {
             var prefix = command.EventId;
             var opened = NativeCombatEventResolution.Plan(events,
@@ -296,12 +300,41 @@ public sealed class NativeMountedResolutionTests
             var checkpoint = new NativeCombatEventCommand(prefix + "-complete", events.Revision, "encounter",
                 NativeCombatEventOperation.Resolve, prefix, EvidenceId: prefix + "-settled",
                 Outcome: NativeCombatEventOutcome.Completed);
-            var r = new NativeMountedExecutionRequest(new(command, checkpoint, []), [mapping], 0, 0,
-                new("position-owner", s.Revision, [new("rider", "relation", prefix + "-path", true,
-                    NativeCombatMovementCause.OwnMovementOrAction)], []));
-            var result = NativeMountedExecution.Plan(catalog, s, a, events, g, conditions, [a, b], 4, r, authority);
+            // Exact path evidence: the held creature remains stationary;
+            // the rider's own traversal exits the originating hold's reach.
+            var reach = g.Holds.Count == 0 ? Array.Empty<NativeDisplacementHoldReach>() :
+                new[] { new NativeDisplacementHoldReach("hold", 5, 5, breakHold ? 10 : 5, 5,
+                    prefix + "-reach", breakHold ? prefix + "-break" : null) };
+            var position = new NativeMountedPositionEvidence("position-owner", positionRevision,
+                [new("rider", "relation", prefix + "-path", true, NativeCombatMovementCause.OwnMovementOrAction)],
+                reach, breakHold ? prefix + "-reach-condition" : null);
+            var r = new NativeMountedExecutionRequest(new(command, checkpoint, []), [mapping],
+                conditions.Revision, g.Revision, position);
+            NativeMountedExecutionPlan Plan(NativeMountedExecutionRequest request) =>
+                NativeMountedExecution.Plan(catalog, s, a, events, g, conditions, [a, b, held], 4, request, authority);
+            if (reach.Length != 0)
+                Assert.Equal("adjudication-required", Plan(r with { Position = position with { HoldReach = [] } }).Status);
+            authority.Receive = false;
+            var denied = Plan(r);
+            Assert.Equal("owner-transaction-unavailable", denied.Status);
+            Assert.Null(denied.Envelope);
+            Assert.Null(denied.Mounted);
+            Assert.Null(denied.Grapples);
+            Assert.Null(denied.ReachConditions);
+            Assert.Null(denied.Position);
+            authority.Receive = true;
+            var result = Plan(r);
             Assert.Equal("ready-for-owner-commit", result.Status);
+            Assert.All(result.Envelope!.NewReceiptIds, id => Assert.True(claims.Add(id)));
+            Assert.Contains(result.Envelope.Revisions, x => x == new NativeCombatExecutionRevision(
+                "position", "position-owner", positionRevision, positionRevision + 1));
+            Assert.Contains(result.Envelope.Revisions, x => x == new NativeCombatExecutionRevision(
+                "activity", held.ActorId, held.Revision, held.Revision));
+            positionRevision++;
+            g = result.Grapples!;
+            conditions = result.ReachConditions?.Snapshot ?? result.Conditions?.Snapshot ?? conditions;
             events = result.Mounted!.Events!;
+            Assert.Equal("stale-revision", Plan(r).Status);
             var closed = NativeCombatEventResolution.Plan(events,
                 new(prefix + "-close", events.Revision, "encounter", NativeCombatEventOperation.Close, prefix,
                     EvidenceId: prefix + "-close-evidence"), authority);
@@ -314,20 +347,29 @@ public sealed class NativeMountedResolutionTests
         a = mount.Mounted!.Mounted!.ActivityState!;
         s = mount.Mounted.Mounted.State!;
         Assert.Equal(15m, a.MovementSpent);
+        Assert.Equal(root, Assert.Single(conditions.Roots));
+        Assert.Equal("hold", Assert.Single(g.Holds).Id);
         var traversed = Execute(new("traverse", s.Revision, a.Revision, "rider", "mount-source",
             NativeMountedOperation.Traverse, "relation", Movement: new("size.medium", "size.huge", 30, 45, 5),
-            BodyLocationId: "shoulder"));
+            BodyLocationId: "shoulder"), breakHold: true);
         Assert.Equal("ready-for-owner-commit", traversed.Status);
         a = traversed.Mounted!.Mounted!.ActivityState!;
         s = traversed.Mounted.Mounted.State!;
         Assert.Equal(25m, a.MovementSpent);
         Assert.Equal("shoulder", Assert.Single(s.Relationships).BodyLocationId);
+        Assert.Empty(g.Holds);
+        Assert.Empty(conditions.Roots);
+        Assert.Contains("traverse-break", traversed.Envelope!.NewReceiptIds);
+        Assert.Contains("traverse-reach-condition", traversed.Envelope.NewReceiptIds);
         var dismounted = Execute(new("dismount", s.Revision, a.Revision, "rider", "mount-source",
             NativeMountedOperation.Dismount, "relation", Movement: new("size.medium", "size.huge", 30, 45)));
         Assert.Equal("ready-for-owner-commit", dismounted.Status);
         Assert.Empty(dismounted.Mounted!.Mounted!.State!.Relationships);
         Assert.Equal(40m, dismounted.Mounted.Mounted.ActivityState!.MovementSpent);
         Assert.Equal(0m, b.MovementSpent);
+        Assert.Equal(0m, held.MovementSpent);
+        Assert.Equal(10, positionRevision);
+        Assert.Empty(events.Stack);
         Assert.Null(dismounted.Conditions);
     }
 }
