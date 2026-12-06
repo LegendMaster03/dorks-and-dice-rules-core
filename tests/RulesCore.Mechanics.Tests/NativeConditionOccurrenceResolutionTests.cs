@@ -102,7 +102,8 @@ public sealed class NativeConditionOccurrenceResolutionTests
                 "melee", "size.medium", "size.medium",
                 new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
                     NativeCombatWeaponQualification.Proficient),
-                12, 10, NativeDefenseProfile.Normal, armor, Ids(attacker), Ids(defender),
+                12, holds.Holds.Any(h => h.HeldId == attacker && h.HolderId != defender) ? 10 : null,
+                NativeDefenseProfile.Normal, armor, Ids(attacker), Ids(defender),
                 GrappleScope: new(holds, conditions));
         }
         NativeVerifiedCombatAttackResult Resolve(NativeVerifiedCombatAttackRequest r, bool allow = true) =>
@@ -139,7 +140,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal(6, Resolve(negative).Attack!.ArmorClass);
         var touch = request with { DefenseProfile = NativeDefenseProfile.Touch };
         Assert.Equal(6, Resolve(touch).Attack!.ArmorClass);
-        var cancelled = Attack("target", "holder-a", g, roots) with { AdvantageGranted = true };
+        var cancelled = Attack("target", "holder-a", g, roots) with { AdvantageGranted = true, SecondDie = null };
         Assert.Equal(NativeRollMode.Normal, Resolve(cancelled).Attack!.RollMode);
         // Merely holding a creature imposes no Grappled condition on its holder.
         Assert.Equal(NativeRollMode.Normal, Resolve(request).Attack!.RollMode);
