@@ -88,7 +88,7 @@ public sealed record NativeHealthCommand(string EventId, long ExpectedRevision,
     string? TemporaryGrantId = null, NativeTemporaryHitPointChoice? TemporaryChoice = null,
     IReadOnlyList<NativeHitDieRecovery>? HitDieRecovery = null,
     string? DeathSavePolicyId = null, int? DeathSaveNaturalFace = null,
-    int? DeathSaveTotal = null, bool? CriticalDamageAtZero = null);
+    int? DeathSaveTotal = null, bool? CriticalDamageAtZero = null, int? DamageAtZeroExcess = null);
 
 public interface INativeHealthAuthority
 {
@@ -141,6 +141,7 @@ public static class NativeHealthResolution
         ArgumentNullException.ThrowIfNull(authority);
         if (!Valid(state) || !Id(command.EventId) || !Enum.IsDefined(command.Operation) ||
             command.Amount is < 0 or > Bound ||
+            (command.DamageAtZeroExcess is not null && command.Operation != NativeHealthOperation.RecordDamageAtZero) ||
             (command.Operation is not (NativeHealthOperation.DeathSave or NativeHealthOperation.RecordDamageAtZero) &&
                 (command.DeathSavePolicyId is not null || command.DeathSaveNaturalFace is not null ||
                     command.DeathSaveTotal is not null || command.CriticalDamageAtZero is not null)))
@@ -212,8 +213,13 @@ public static class NativeHealthResolution
                     return Fail("invalid-input", "The exact prior qualifying damage and critical status are required.");
                 if (state.CurrentHitPoints != 0)
                     return Fail("ineligible", "Damage-at-zero settlement requires a creature already at zero HP.");
-                if (command.Amount >= state.MaximumHitPoints)
-                    return Fail("adjudication-required", "Resolve applicable massive-damage and special defeat rules before ordinary death-save settlement.");
+                // The composed damage receiver supplies actual excess after
+                // temporary HP absorption. Legacy standalone callers without
+                // that evidence retain the conservative amount-based gate.
+                if (command.DamageAtZeroExcess is int excess && (excess < 0 || excess > command.Amount))
+                    return Fail("invalid-input", "Actual excess must be within the prior verified damage.");
+                if ((command.DamageAtZeroExcess ?? command.Amount) >= state.MaximumHitPoints)
+                    return Fail("adjudication-required", "Settle massive damage before ordinary death-save settlement.");
                 // ApplyDamage is the damage mutation; this is the separately
                 // authorized once-only consequence of that already staged event.
                 return RecordFailures(critical ? 2 : 1);
