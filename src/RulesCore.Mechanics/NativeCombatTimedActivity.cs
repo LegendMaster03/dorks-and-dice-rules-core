@@ -9,14 +9,31 @@ internal sealed record NativeCombatTimedActivityScope(string RulesetId, string F
     IReadOnlyList<NativeEquipmentTimedObservation> Effects);
 internal sealed record NativeCombatTimedMovementRequest(NativeCombatTimedActivityScope Scope,
     NativeCombatActivityCommand Movement, NativeCombatEventCommand Checkpoint,
-    decimal ApplicableSpeed, NativeEquipmentMovementDeparture Departure);
+    decimal ApplicableSpeed, NativeEquipmentMovementDeparture Departure, NativeMovementSpeedRequest? StructuredSpeed = null);
 internal sealed record NativeCombatTimedReactionRequest(NativeCombatTimedActivityScope Scope,
-    NativeMovementInterruptionRequest Interruption);
+    NativeMovementInterruptionRequest Interruption, NativeMovementResponseGeometryRequest? Geometry = null);
+
+// Shared actual Reaction commitment; the source owner verifies trigger,
+// eligibility, resource grant and all source-specific consequences. No
+// movement semantics or new Reaction is inferred by this receiver.
+internal sealed record NativeCombatTimedReactionCommitmentRequest(NativeCombatTimedActivityScope Scope,
+    NativeCombatActivityCommand Reaction, NativeCombatEventCommand Checkpoint);
+
+internal interface INativeCombatTimedReactionCommitmentAuthority : INativeEquipmentTimedUseAuthority,
+    INativeCombatActivityAuthority, INativeCombatEventAuthority
+{
+    bool AuthorizesReaction(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, long effectRevision, NativeCombatTimedReactionCommitmentRequest request);
+    bool CanReceiveReactionAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, long effectRevision, NativeCombatTimedReactionCommitmentRequest request,
+        NativeCombatTimedActivityPlan candidate);
+}
 
 internal sealed record NativeCombatTimedActivityPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatActivityState? Activity = null,
     NativeCombatEventState? Events = null, NativeEquipmentTimedUsePlan? Effects = null,
-    NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null);
+    NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null,
+    string? ConsumedGrantedReactionId = null, NativeMovementTripGrant? Trip = null);
 
 internal interface INativeCombatTimedActivityAuthority : INativeEquipmentTimedUseAuthority,
     INativeMovementContinuationAuthority, INativeMovementInterruptionAuthority
@@ -112,12 +129,35 @@ internal static class NativeCombatTimedActivity
             return Fail("invalid-timing", "Exact unresolved movement activity required.");
         if (parent.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted movement before committing departure.");
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, operation, cp.CommandId))
+            return Fail("duplicate-event", "New checkpoint receipts must not alias active event history.");
 
         var observation = new NativeEquipmentTimedUseRequest(mover.EncounterId, operation, mover.ActorId,
             NativeEquipmentTimedUseKind.Speed, r.Scope.Effects, ApplicableSpeed: r.ApplicableSpeed);
-        var speed = NativeEquipmentTimedUse.Plan(observation, authority);
-        if (speed.Status != "resolved" || speed.Speed is not decimal effectiveSpeed)
-            return Fail(speed.Status, speed.Reason ?? "Effective movement Speed unresolved.");
+        NativeEquipmentTimedUsePlan speed;
+        decimal effectiveSpeed;
+        if (r.StructuredSpeed is { } structured)
+        {
+            if (structured.Scope != r.Scope || structured.EventId != operation ||
+                structured.BaseSpeed != r.ApplicableSpeed || structured.ActorId != mover.ActorId ||
+                structured.EncounterId != mover.EncounterId)
+                return Fail("invalid-input", "Structured Speed must match the exact movement and current effect scope.");
+            if (authority is not INativeMovementSpeedAuthority speedAuthority)
+                return Fail("evidence-required", "Verified structured Speed authority required.");
+            var composed = NativeMovementSpeedResolution.Plan(catalog, mover, effectRevision, structured, speedAuthority);
+            if (composed.Status != "resolved" || composed.EffectiveSpeed is not decimal actual || composed.Timed is not { } timed)
+                return Fail(composed.Status, composed.Reason ?? "Structured movement Speed unresolved.");
+            speed = timed;
+            effectiveSpeed = actual;
+        }
+        else
+        {
+            // Existing callers retain the verified pre-equipment input.
+            speed = NativeEquipmentTimedUse.Plan(observation, authority);
+            if (speed.Status != "resolved" || speed.Speed is not decimal legacySpeed)
+                return Fail(speed.Status, speed.Reason ?? "Effective movement Speed unresolved.");
+            effectiveSpeed = legacySpeed;
+        }
 
         var guard = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.VoluntaryMovement,
             ApplicableSpeed = null }, authority);
@@ -183,6 +223,21 @@ internal static class NativeCombatTimedActivity
         if (r.Scope.ExpectedEffectRevision != effectRevision || pay.ExpectedRevision != reactor.Revision ||
             r.Interruption.ExpectedMoverRevision != mover.Revision || cp.ExpectedRevision != events.Revision)
             return Fail("stale-revision", "Current actor, movement, event or effect scope changed.");
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, pay.EventId, cp.CommandId))
+            return Fail("duplicate-event", "New Reaction receipts must not alias active event history.");
+        NativeCombatExecutionRevision? positionRead = null;
+        if (r.Geometry is { } geometry)
+        {
+            if (geometry.Response != response)
+                return Fail("invalid-input", "Geometry must describe the exact requested movement response.");
+            if (authority is not INativeMovementResponseGeometryAuthority spatial)
+                return Fail("evidence-required", "Verified movement geometry authority required.");
+            var projected = NativeMovementResponseGeometryReceiving.Plan(mover, reactor, events, geometry, spatial);
+            if (projected.Status != "eligible" || projected.Response is null || projected.PositionRead is null)
+                return Fail(projected.Status, projected.Reason ?? "Actual movement geometry unresolved.");
+            positionRead = projected.PositionRead;
+            r = r with { Interruption = r.Interruption with { Response = projected.Response } };
+        }
         if (!authority.Authorizes(catalog, mover, reactor, events, effectRevision, r))
             return Fail("unauthorized", "Actual movement Reaction and current effects not verified.");
         var effects = NativeEquipmentTimedUse.Plan(new(reactor.EncounterId, pay.EventId, reactor.ActorId,
@@ -196,9 +251,68 @@ internal static class NativeCombatTimedActivity
             return Fail(committed.Status, committed.Reason ?? "Movement Reaction rejected.");
         var envelope = Envelope(catalog, reactor, committed.Reactor, events, committed.Events, r.Scope,
             effectRevision, mover.ActorId, pay.SourceId, pay.EventId, pay.EventId, cp.CommandId, effects, mover);
+        if (positionRead is not null)
+            envelope = envelope with { Revisions = Array.AsReadOnly(envelope.Revisions.Append(positionRead).ToArray()) };
         var candidate = new NativeCombatTimedActivityPlan("ready-for-owner-commit", envelope,
-            committed.Reactor, committed.Events, effects, committed.OrdinaryAttack);
+            committed.Reactor, committed.Events, effects, committed.OrdinaryAttack, Trip: committed.Trip);
         return authority.CanReceiveAtomically(catalog, mover, reactor, events, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Reaction payment, event and effect changes require atomic receiving.");
     }
+
+    // The ordinary and explicitly granted payment paths share timing and
+    // restriction observation. Later commitment is allowed only at an
+    // independently authorized checkpoint of the exact Reaction event.
+    internal static NativeCombatTimedActivityPlan PlanReaction(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatEventState events, long effectRevision,
+        NativeCombatTimedReactionCommitmentRequest request, INativeCombatTimedReactionCommitmentAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (!ValidScope(r.Scope, effectRevision) || !NativeCombatActivityResolution.Valid(actor) ||
+            r.Reaction is not { } pay || r.Checkpoint is not { } cp ||
+            pay.Kind != NativeCombatActivityKind.Reaction ||
+            pay.Payment is not (NativeCombatPayment.Reaction or NativeCombatPayment.GrantedReaction) ||
+            actor.EncounterId != events.EncounterId || pay.EncounterId != events.EncounterId ||
+            cp.EncounterId != events.EncounterId || pay.ActorId != actor.ActorId ||
+            cp.ActivityId != pay.EventId || !Id(pay.EventId) || !Id(pay.SourceId) || !Id(cp.CommandId) ||
+            pay.EventId == cp.CommandId ||
+            cp.EvidenceId is { } evidence && (!Id(evidence) || evidence == pay.EventId || evidence == cp.CommandId))
+            return Fail("invalid-input", "Exact Reaction, commitment checkpoint and effect scope required.");
+        if (r.Scope.RulesetId != catalog.RulesetId || r.Scope.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (actor.Revision != pay.ExpectedRevision || events.Revision != cp.ExpectedRevision ||
+            effectRevision != r.Scope.ExpectedEffectRevision)
+            return Fail("stale-revision", "Reaction, event or effect scope changed.");
+        var checkpointReceipts = cp.EvidenceId is { } freshEvidence
+            ? new[] { cp.CommandId, freshEvidence } : new[] { cp.CommandId };
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, checkpointReceipts) ||
+            cp.Operation == NativeCombatEventOperation.Open &&
+                !NativeCombatEventResolution.FreshCheckpointReceipts(events, pay.EventId))
+            return Fail("duplicate-event", "New Reaction receipts must not alias active event history.");
+        if (!authority.AuthorizesReaction(catalog, actor, events, effectRevision, r))
+            return Fail("unauthorized", "Actual trigger, applicable payment, restrictions or effects not verified.");
+        var effects = NativeEquipmentTimedUse.Plan(new(actor.EncounterId, pay.EventId, actor.ActorId,
+            NativeEquipmentTimedUseKind.Reaction, r.Scope.Effects), authority);
+        if (effects.Status != "resolved" || effects.ConsumedOccurrenceIds is null || effects.ExpiredOccurrenceIds is null)
+            return Fail(effects.Status, effects.Reason ?? "Reaction restrictions unresolved.");
+        if (effects.ReactionsPrevented)
+            return Fail("ineligible", "An applicable effect prevents Reactions.");
+        var committed = NativeCombatCommitmentResolution.Plan(actor, events, pay, cp, authority, authority);
+        if (committed.Status != "resolved" || committed.Activity is not { } next || committed.Events is not { } nextEvents)
+            return Fail(committed.Status, committed.Reason ?? "Reaction commitment rejected.");
+        var receipts = cp.EvidenceId is { } checkpointEvidence
+            ? new[] { pay.EventId, cp.CommandId, checkpointEvidence } : new[] { pay.EventId, cp.CommandId };
+        var envelope = Envelope(catalog, actor, next, events, nextEvents, r.Scope,
+            effectRevision, actor.ActorId, pay.SourceId, pay.EventId, pay.EventId, cp.CommandId, effects)
+            with { NewReceiptIds = Array.AsReadOnly(receipts) };
+        var candidate = new NativeCombatTimedActivityPlan("ready-for-owner-commit", envelope,
+            next, nextEvents, effects, ConsumedGrantedReactionId: committed.ConsumedGrantedReactionId);
+        return authority.CanReceiveReactionAtomically(catalog, actor, events, effectRevision, r, candidate)
+            ? candidate : Fail("owner-transaction-unavailable", "Reaction payment, event, grant and effect changes require atomic receiving.");
+    }
+
 }

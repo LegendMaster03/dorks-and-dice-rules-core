@@ -5,12 +5,23 @@ namespace RulesCore.Mechanics;
 /// both original revisions and commit both replacements and receipts together.</summary>
 public sealed record NativeCombatCommitmentPlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
-    NativeOffensiveAttackGrant? OffensiveAttack = null, string? Reason = null);
+    NativeOffensiveAttackGrant? OffensiveAttack = null, string? Reason = null,
+    string? ConsumedGrantedReactionId = null);
+
+/// <summary>Additional Reaction resource owners must verify and receive the
+/// exact grant use with the event and activity candidates atomically.</summary>
+public interface INativeGrantedReactionCommitmentAuthority : INativeGrantedReactionActivityAuthority
+{
+    bool CanReceiveGrantedReactionAtomically(NativeCombatActivityState activity,
+        NativeCombatEventState events, NativeCombatActivityCommand commitment,
+        NativeCombatEventCommand checkpoint, NativeCombatCommitmentPlan candidate);
+}
 
 /// <summary>Compose the existing activity and event planners at an explicitly
 /// verified commitment point. Neither opening nor a provisional or final
 /// checkpoint universally incurs a cost. An activity occurrence may be
 /// committed only once; the authority must verify and retain that receipt.
+/// Independently granted Reaction resources require their exact owner gate.
 /// No new Reaction allowance, trigger, outcome, refund or persistence policy.</summary>
 public static class NativeCombatCommitmentResolution
 {
@@ -45,8 +56,12 @@ public static class NativeCombatCommitmentResolution
             ? checkpoint.Opening : events.Stack?.LastOrDefault()?.Opening;
         if (opening is null || opening.ActivityId != commitment.EventId ||
             opening.ActorId != commitment.ActorId || opening.SourceId != commitment.SourceId ||
-            opening.Kind != (commitment.Payment == NativeCombatPayment.Reaction
-                ? NativeCombatEventKind.Reaction : NativeCombatEventKind.Activity))
+            opening.Kind != (commitment.Payment is NativeCombatPayment.Reaction or NativeCombatPayment.GrantedReaction
+                ? NativeCombatEventKind.Reaction : NativeCombatEventKind.Activity) ||
+            commitment.Payment == NativeCombatPayment.GrantedReaction &&
+                (opening.ResourceAuthorizationId != commitment.GrantedReactionId ||
+                 commitment.GrantedReactionId == checkpoint.CommandId ||
+                 commitment.GrantedReactionId == checkpoint.EvidenceId))
             return Fail("invalid-input", "The event must identify the exact actor, source, activity and ordinary payment kind.");
 
         if (activity.Revision != commitment.ExpectedRevision ||
@@ -63,6 +78,12 @@ public static class NativeCombatCommitmentResolution
         if (advanced.Status != "resolved" || advanced.State is not { } nextEvents)
             return Fail(advanced.Status, advanced.Reason ?? "Event checkpoint rejected.");
 
-        return new("resolved", nextActivity, nextEvents, paid.OffensiveAttack);
+        var candidate = new NativeCombatCommitmentPlan("resolved", nextActivity, nextEvents,
+            paid.OffensiveAttack, ConsumedGrantedReactionId: paid.ConsumedGrantedReactionId);
+        if (commitment.Payment == NativeCombatPayment.GrantedReaction &&
+            (activityAuthority is not INativeGrantedReactionCommitmentAuthority grantAuthority ||
+             !grantAuthority.CanReceiveGrantedReactionAtomically(activity, events, commitment, checkpoint, candidate)))
+            return Fail("owner-transaction-unavailable", "The exact additional Reaction grant and event require atomic receiving.");
+        return candidate;
     }
 }

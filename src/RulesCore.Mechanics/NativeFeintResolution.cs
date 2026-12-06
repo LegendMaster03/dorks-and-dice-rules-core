@@ -19,8 +19,16 @@ public sealed record NativeFeintCommand(string EventId, long ExpectedRevision,
     NativeEffectTimingObservation? Timing = null, string? AttackEventId = null,
     string? AttackKind = null);
 
+public sealed record NativeFeintCapabilityGrant(string GrantId, string EncounterId,
+    string ActorId, string TargetId, string SourceId, string EventId,
+    long ExpectedFeintRevision, long ExpectedActivityRevision);
+
 public interface INativeFeintAuthority : INativeCombatActivityAuthority, INativeEffectTimingAuthority
 {
+    // An ordinary Deception modifier is not a Feint entitlement.
+    NativeFeintCapabilityGrant? LoadCapability(NativeFeintState state,
+        NativeCombatActivityState activity, NativeFeintCommand command) => null;
+
     /// <summary>Verify actor/target and source, ability to perceive/react,
     /// actual skill checks, next logical end deadline, effect observation,
     /// first eligible melee attempt, exact attack event and non-replay.
@@ -49,6 +57,19 @@ public static class NativeFeintResolution
         s.Occurrences.Select(o => o.Id).Distinct(StringComparer.Ordinal).Count() == s.Occurrences.Count &&
         s.Occurrences.Select(o => o.TargetId).Distinct(StringComparer.Ordinal).Count() == s.Occurrences.Count;
 
+    internal static string? CapabilityFailure(NativeFeintState state, NativeCombatActivityState activity,
+        NativeFeintCommand c, INativeFeintAuthority authority)
+    {
+        if (c.Operation != NativeFeintOperation.Attempt) return null;
+        var grant = authority.LoadCapability(state, activity, c);
+        if (grant is null) return "ineligible";
+        return Id(grant.GrantId) && grant.EncounterId == state.EncounterId &&
+            grant.ActorId == activity.ActorId && grant.TargetId == c.TargetId &&
+            grant.SourceId == c.SourceId && grant.EventId == c.EventId &&
+            grant.ExpectedFeintRevision == state.Revision && grant.ExpectedActivityRevision == activity.Revision
+            ? null : "invalid-input";
+    }
+
     public static NativeFeintPlan Plan(NativeFeintState state, NativeCombatActivityState activity,
         NativeFeintCommand c, INativeFeintAuthority authority)
     {
@@ -68,6 +89,8 @@ public static class NativeFeintResolution
             return Fail("invalid-input", "Exact Feint procedure and evidence required.");
         if (state.Revision != c.ExpectedRevision || activity.Revision != c.ExpectedActivityRevision)
             return Fail("stale-revision", "Feint or activity state changed.");
+        if (CapabilityFailure(state, activity, c, authority) is { } access)
+            return Fail(access, "Exact acquired Feint capability required.");
         if (!authority.Authorizes(state, activity, c))
             return Fail("unauthorized", "Exact Feint and current evidence not verified.");
         var occurrences = state.Occurrences.ToList();

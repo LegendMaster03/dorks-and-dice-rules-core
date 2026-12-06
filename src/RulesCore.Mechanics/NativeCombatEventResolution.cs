@@ -59,6 +59,26 @@ public static class NativeCombatEventResolution
     private static bool OptionalId(string? s) => s is null || Id(s);
     private static NativeCombatEventPlan Fail(string status, string reason) => new(status, Reason: reason);
 
+    /// <summary>Reject fresh receipt claims that alias a still-visible event
+    /// occurrence, trigger, payment authorization or recorded checkpoint.
+    /// Historical receipts that are no longer in the active stack remain
+    /// an exact non-replay obligation of the existing owner.</summary>
+    internal static bool FreshCheckpointReceipts(NativeCombatEventState events, params string[] ids)
+    {
+        if (events.Stack is null || ids.Any(id => !Id(id)) ||
+            ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
+            return false;
+        foreach (var f in events.Stack)
+        {
+            if (f is not { Opening: { } o }) return false;
+            var prior = new[] { o.ActivityId, o.EvidenceId, o.TriggerEvidenceId,
+                o.ResourceAuthorizationId, o.ResumesActivityId, f.ProvisionalEvidenceId,
+                f.ResolutionEvidenceId, f.ReevaluationEvidenceId };
+            if (ids.Any(id => prior.Contains(id, StringComparer.Ordinal))) return false;
+        }
+        return true;
+    }
+
     public static NativeCombatEventPlan Initialize(string encounterId) =>
         Id(encounterId)
             ? new("resolved", new(encounterId, 0, Array.Empty<NativeCombatEventFrame>()))

@@ -507,9 +507,15 @@ public sealed class NativeConditionOccurrenceResolutionTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void HealthExecutionReceivesZeroConditionMagicAndHoldsAsOneCandidate(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, false, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, false, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, true)]
+    public void HealthExecutionReceivesZeroConditionMagicAndHoldsAsOneCandidate(string policy, bool reverse, bool saveSucceeded)
     {
         var c = Catalog();
         var h = new NativeHealthState("health-owner", 5, 30, 5, new("temporary-grant", 3), false, false, []);
@@ -522,33 +528,59 @@ public sealed class NativeConditionOccurrenceResolutionTests
         var e = new NativeCombatEventState("encounter", 4,
             [new(new("attack", "attacker", "weapon", NativeCombatEventKind.Activity, "opening"),
                 NativeCombatEventPhase.During, ProvisionalEvidenceId: "hit")]);
-        var current = new NativeCombatHealthExecutionState(h, m, s, g, e, [actor]);
+        var attacker = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+        var holder = NativeCombatActivityResolution.Initialize("encounter", "b", policy).State!;
+        var healer = NativeCombatActivityResolution.Initialize("encounter", "healer", policy).State!;
+        var current = new NativeCombatHealthExecutionState(h, m, s, g, e, [actor, attacker, holder, healer]);
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "attacker", "target", "weapon",
             c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
                 3, 0, NativeCombatWeaponQualification.Proficient), 15, null, NativeDefenseProfile.Normal,
             new Dictionary<string, int>());
+        // Keep the actual damage-driven maintenance check and subsequent
+        // condition-driven terminations in the same accepted owner history.
+        // The explicit check policy is a fixture, not a new universal rule.
+        var checkPolicy = new NativeMagicConcentrationDamagePolicy("fixture-rule", "constitution",
+            "fixture-actual-hp-lost", 2, 10, null);
+        var evidence = new NativeMagicConcentrationDamageEvidence("maintenance-damage", "save-evidence",
+            "a", "commitment", "target", "damage", 8, checkPolicy, "save", "constitution", 10, saveSucceeded);
+        var maintenanceSave = new NativeVerifiedSavingThrowRequest("encounter", "save", "target", checkPolicy.RuleId,
+            c.RulesetId, c.Fingerprint, "constitution", 10,
+            new("constitution", 1, 0, false, NativeProficiencyPlaytest.PolicyId, []),
+            saveSucceeded ? 9 : 8, null, false, []);
+        var check = new NativeCombatConcentrationCheck(NativeCombatDamageBasis.TemporaryAndOrdinaryHpLost, evidence, maintenanceSave);
         var damage = new NativeCombatHealthSettlementRequest(
             new("encounter", "damage", "weapon", "target", h.OwnerId, h.Revision, c.RulesetId,
                 c.Fingerprint, NativeDamageOriginKind.Attack, 11, Attack: attack,
-                AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), m.ScopeId, m.Revision, [],
+                AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), m.ScopeId, m.Revision, [check],
             OrdinaryZeroPolicyId: NativeHealthResolution.OrdinaryDeathSavePolicy, ZeroConditionOccurrenceId: "hp");
         var root = O("unconscious", "hp");
         var end = new NativeConditionConcentrationEnd("target", "condition.incapacitated", "hp");
+        var endA = new NativeConditionMagicTermination("end-a", "evidence-a", "a", "commitment", end);
+        var endB = new NativeConditionMagicTermination("end-b", "evidence-b", "b", "commitment", end);
         var consequences = new NativeConditionRelationshipRequest(
             new(new("condition", s.ScopeId, s.Revision, [new(root, true),
                 new(new("b", "condition.grappled", "hold"), false),
                 new(new("b", "condition.pinned", "hold"), false)]), m.ScopeId, m.Revision,
-                [new("end-a", "evidence-a", "a", "commitment", end),
-                 new("end-b", "evidence-b", "b", "commitment", end)]),
+                saveSucceeded ? [endA, endB] : [endB]),
             g.Revision, [new("break", "hold", new(root, "condition.incapacitated"))]);
         var r = new NativeCombatHealthExecutionRequest(
             new("checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
                 EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
             m.ScopeId, m.Revision, s.Revision, g.Revision, Damage: damage, Consequences: consequences);
+        NativeCombatantBinding Binding(string id) =>
+            new(id, (id == "target") == reverse ? "combatant-model.standard" : "combatant-model.complex", "size.medium");
         NativeCombatHealthExecutionPlan Plan(NativeCombatHealthExecutionRequest request,
-            ExecutionAuthority? authority = null, NativeCombatHealthExecutionState? state = null) =>
-            NativeCombatHealthExecution.Plan(c, state ?? current, request, authority ?? new());
+            ExecutionAuthority? authority = null, NativeCombatHealthExecutionState? state = null)
+        {
+            var before = state ?? current;
+            var context = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+                Binding(before.Events.Stack[^1].Opening.ActorId), Binding("target"),
+                new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                    before.Health.OwnerId, before.Health.Revision));
+            var mapped = NativeCombatTargetExecution.PlanOrdinary(c, context, 4, before, request, authority ?? new());
+            return mapped.Ordinary ?? new(mapped.Status, Reason: mapped.Reason);
+        }
         var result = Plan(r);
         Assert.Equal("ready-for-owner-commit", result.Status);
         Assert.Equal(0, result.Health!.CurrentHitPoints);
@@ -567,12 +599,17 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.Equal("attacker", result.Envelope.ActorId);
         Assert.Equal("target", result.Envelope.TargetId);
         Assert.Equal(c.Fingerprint, result.Envelope.Fingerprint);
-        Assert.Equal(new[] { "damage", "checkpoint", "condition", "end-a", "end-b", "break" },
+        Assert.Equal(saveSucceeded
+            ? new[] { "damage", "checkpoint", "maintenance-damage", "save", "condition", "end-a", "end-b", "break" }
+            : new[] { "damage", "checkpoint", "maintenance-damage", "save", "condition", "end-b", "break" },
             result.Envelope.NewReceiptIds);
+        Assert.Equal(saveSucceeded ? "Condition" : "Damage", result.Magic.Occurrences.Single(x => x.Id == "a").EndReason);
+        Assert.Equal("Condition", result.Magic.Occurrences.Single(x => x.Id == "b").EndReason);
+        Assert.Contains(new NativeCombatExecutionRevision("target-mapping", "roster", 4, 4), result.Envelope.Revisions);
         Assert.Equal(new NativeCombatExecutionRevision("health", h.OwnerId, h.Revision, result.Health.Revision),
             result.Envelope.Revisions.Single(x => x.Domain == "health"));
         Assert.Equal(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
-            result.Envelope.Revisions.Single(x => x.Domain == "activity"));
+            result.Envelope.Revisions.Single(x => x.Domain == "activity" && x.OwnerId == actor.ActorId));
 
         void Rejected(string expected, NativeCombatHealthExecutionPlan rejected)
         {
@@ -586,10 +623,13 @@ public sealed class NativeConditionOccurrenceResolutionTests
         }
         Rejected("adjudication-required", Plan(r with { Consequences = null }));
         Rejected("owner-transaction-unavailable", Plan(r, new ExecutionAuthority(receive: false)));
+        Rejected("owner-transaction-unavailable", Plan(r, new ExecutionAuthority(allowTargetReceive: false)));
+        Rejected("invalid-input", Plan(r with { Damage = damage with {
+            Concentration = [check with { Evidence = evidence with { SaveSucceeded = !saveSucceeded } }] } }));
         Rejected("unauthorized", Plan(r, new ExecutionAuthority(allowEvent: false)));
         Rejected("unauthorized", Plan(r, new ExecutionAuthority(allowBreak: false)));
         Rejected("stale-revision", Plan(r with { ExpectedConditionRevision = 1 }));
-        Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "end-a" } }));
+        Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "end-b" } }));
         Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "attack" } }));
         Rejected("invalid-input", Plan(r with { Consequences = consequences with {
             ConditionMagic = consequences.ConditionMagic with {
@@ -597,7 +637,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
                     [.. consequences.ConditionMagic.Conditions.Changes, new(O("prone", "unrelated"), true)] }
             } } }));
         Rejected("adjudication-required", Plan(r with { Consequences = consequences with {
-            ConditionMagic = consequences.ConditionMagic with { Terminations = [consequences.ConditionMagic.Terminations[0]] }
+            ConditionMagic = consequences.ConditionMagic with { Terminations = saveSucceeded ? [endB] : [endA, endB] }
         } }));
         Rejected("stale-revision", Plan(r, state: current with { Health = result.Health }));
         Assert.Equal(5, h.CurrentHitPoints);
@@ -653,6 +693,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
             var accepted = Plan(request, receiver, before);
             Assert.Equal("ready-for-owner-commit", accepted.Status);
             Assert.All(accepted.Envelope!.NewReceiptIds, id => Assert.True(claims.Add(id)));
+            Assert.Contains(new NativeCombatExecutionRevision("target-mapping", "roster", 4, 4), accepted.Envelope.Revisions);
             received = new(accepted.Health!, accepted.Magic!, accepted.Conditions?.Snapshot ?? before.Conditions,
                 accepted.Grapples!, accepted.Events!, before.Activities);
             Assert.Equal("stale-revision", Plan(request, receiver, received).Status);
@@ -710,6 +751,9 @@ public sealed class NativeConditionOccurrenceResolutionTests
         Assert.All(received.Magic.Occurrences.Where(x => x.Id != "other"),
             x => Assert.Equal(NativeMagicEffectPhase.Terminated, x.Phase));
         Assert.Equal(NativeMagicEffectPhase.Active, received.Magic.Occurrences.Single(x => x.Id == "other").Phase);
+        Assert.Equal(saveSucceeded ? "Condition" : "Damage", received.Magic.Occurrences.Single(x => x.Id == "a").EndReason);
+        Assert.Equal(saveSucceeded ? new[] { "maintenance-damage", "end-a", "end-b" } :
+            new[] { "maintenance-damage", "end-b" }, received.Magic.Receipts.Select(x => x.EventId));
         Assert.Empty(received.Events.Stack);
     }
 

@@ -253,13 +253,9 @@ public sealed partial class NativeEquipmentQualifications
         if (!SupportedOrdinaryMeleeSource(source, profile) || profile.ProfileId != receipt.ProfileId ||
             profile.Defense != receipt.Defense || profile.DamageType != receipt.DamageType)
             return Fail("invalid-input", "Current profile no longer matches the committed attack.");
-        if (CategoryOf(source.EquipmentTypeId) == "shield")
-        {
-            var qualification = profile.Training!.Coverage.TrainingLevel >= 1
-                ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient;
-            if (attack.Training.WeaponQualification != qualification)
-                return Fail("qualification-required", "Shield bash must use the verified shield type's training.");
-        }
+        var qualification = AttackQualification(profile);
+        if (qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != qualification)
+            return Fail("qualification-required", "Use the verified selected weapon or shield's training.");
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, r.Occupation, authority);
         if (available.Status != "resolved")
             return Fail(available.Status, available.Reason ?? "Required equipment or limbs unavailable.");

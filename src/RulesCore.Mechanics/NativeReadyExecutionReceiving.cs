@@ -15,7 +15,7 @@ internal sealed record NativeReadyExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeReadyPlan? Ready = null,
     NativeCombatEventState? Events = null, NativeMagicLifecycleSnapshot? Magic = null,
     NativeMagicActivation? Payload = null, NativeEquipmentTimedUsePlan? Effects = null,
-    string? Reason = null);
+    string? Reason = null, NativeCombatEventFrame? ClosedEvent = null);
 
 internal interface INativeReadyExecutionAuthority : INativeReadyAuthority,
     INativeEquipmentTimedUseAuthority, INativeCombatEventAuthority, INativeMagicalLifecycleAuthority
@@ -90,6 +90,27 @@ internal interface INativeHeldReadyCastingAuthority : INativeReadyPreparationExe
     // event claim. Map all resource/inventory/root before-values in the owner.
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
         NativeHeldReadyCastingRequest request, NativeHeldReadyCastingPlan candidate);
+}
+
+// Ordinary prepared payload settlement references the actual consumed
+// release and the already received payload result, not a second Action,
+// Reaction, movement allowance or cast. The source/geometry owner supplies
+// actual consequence evidence; this receiver closes the shared event.
+internal sealed record NativeReadyOrdinaryCompletionRequest(string RulesetId, string Fingerprint,
+    long ExpectedReadyRevision, long ExpectedActivityRevision, long ExpectedMagicRevision,
+    NativeReadyPreparation Preparation, NativeReadyExecution Execution,
+    NativeCombatExecutionEnvelope PaidRelease, string PayloadDispositionReceiptId,
+    NativeCombatEventOutcome PayloadOutcome, NativeCombatEventCommand Checkpoint);
+
+internal interface INativeReadyOrdinaryCompletionAuthority : INativeCombatEventAuthority
+{
+    // Verify the actual historical preparation, paid release/receipt,
+    // exact executed or interrupted payload and all settled effects, including
+    // any position, check or attack history. Do not reroll or pay again.
+    bool AuthorizesOrdinaryCompletion(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
+        NativeReadyOrdinaryCompletionRequest request);
+    bool CanReceiveOrdinaryCompletionAtomically(NativeCatalogSnapshot catalog, NativeReadyExecutionState current,
+        NativeReadyOrdinaryCompletionRequest request, NativeReadyExecutionPlan candidate);
 }
 
 internal static class NativeReadyExecutionReceiving
@@ -538,4 +559,101 @@ internal static class NativeReadyExecutionReceiving
         return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Ready expiry and its exact magical termination must receive atomically.");
     }
+
+    internal static NativeReadyExecutionPlan PlanOrdinaryCompletion(NativeCatalogSnapshot catalog,
+        NativeReadyExecutionState current, NativeReadyOrdinaryCompletionRequest request,
+        INativeReadyOrdinaryCompletionAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        var r = request;
+        if (current is not { Ready: { Preparation: null } ready, Activity: { } actor,
+                Events: { } events, Magic: { } magic } ||
+            !NativeCombatActivityResolution.Valid(actor) || !NativeMagicalPersistence.Valid(magic) ||
+            ready.EncounterId != actor.EncounterId || ready.ActorId != actor.ActorId ||
+            events.EncounterId != actor.EncounterId ||
+            r.Preparation is not { } prepared || !NativeReadyResolution.ValidPreparation(prepared, actor.ActorId) ||
+            prepared.Kind is not (NativeReadyActivityKind.Action or NativeReadyActivityKind.BonusActivity or NativeReadyActivityKind.Movement) ||
+            r.Execution is not { } execution || execution.Kind != prepared.Kind ||
+            execution.PreparationId != prepared.Id || execution.ActivityId != prepared.ActivityId ||
+            !Id(execution.TriggerEventId) ||
+            (prepared.Kind == NativeReadyActivityKind.Movement ? execution.MovementCost is not > 0 : execution.MovementCost is not null) ||
+            r.PaidRelease is not { } paid || paid.EncounterId != actor.EncounterId ||
+            paid.ActorId != actor.ActorId || paid.TargetId != actor.ActorId || paid.SourceId != prepared.SourceId ||
+            paid.ActivityId != paid.OperationId || !Id(paid.ActivityId) || !Id(paid.CheckpointId) ||
+            paid.ActivityId == paid.CheckpointId || paid.NewReceiptIds is not { Count: 2 } ||
+            !paid.NewReceiptIds.Contains(paid.ActivityId, StringComparer.Ordinal) ||
+            !paid.NewReceiptIds.Contains(paid.CheckpointId, StringComparer.Ordinal) ||
+            paid.Revisions is null || !Id(r.PayloadDispositionReceiptId) || !Enum.IsDefined(r.PayloadOutcome) ||
+            r.Checkpoint is not { } cp || cp.ActivityId != paid.ActivityId || cp.EncounterId != actor.EncounterId ||
+            !Id(cp.CommandId) || !Id(cp.EvidenceId) || cp.CommandId == cp.EvidenceId)
+            return Fail("invalid-input", "Exact ordinary preparation, historically paid release and actual payload disposition required.");
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint ||
+            paid.RulesetId != catalog.RulesetId || paid.Fingerprint != catalog.Fingerprint ||
+            magic.RulesetId != catalog.RulesetId || magic.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (ready.Revision != r.ExpectedReadyRevision || actor.Revision != r.ExpectedActivityRevision ||
+            magic.Revision != r.ExpectedMagicRevision || events.Revision != cp.ExpectedRevision)
+            return Fail("stale-revision", "Ready, activity, magic or event changed.");
+        bool HistoricalRevision(string domain, string owner, long revision) =>
+            paid.Revisions.Count(x => x is not null && x.Domain == domain && x.OwnerId == owner &&
+                x.ExpectedRevision >= 0 && x.CandidateRevision > x.ExpectedRevision &&
+                x.CandidateRevision <= revision) == 1;
+        if (!HistoricalRevision("activity", actor.ActorId, actor.Revision) ||
+            !HistoricalRevision("ready", actor.ActorId, ready.Revision) ||
+            !HistoricalRevision("events", events.EncounterId, events.Revision))
+            return Fail("invalid-input", "The historical release must have actually advanced Ready, payment and event owners.");
+        if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
+            opening.ActivityId != paid.ActivityId || opening.ActorId != actor.ActorId ||
+            opening.SourceId != prepared.SourceId || opening.Kind != NativeCombatEventKind.Reaction ||
+            opening.Trigger != NativeCombatTriggerKind.Event || opening.ParentId != execution.TriggerEventId ||
+            opening.ResourceAuthorizationId != paid.ActivityId)
+            return Fail("invalid-timing", "The exact active paid Ready Reaction is required.");
+        var outcome = cp.Operation switch
+        {
+            NativeCombatEventOperation.Resolve => cp.Outcome,
+            NativeCombatEventOperation.Close => frame.Outcome,
+            NativeCombatEventOperation.Reevaluate => cp.Reevaluation switch
+            {
+                NativeCombatReevaluation.Delay => NativeCombatEventOutcome.Delayed,
+                NativeCombatReevaluation.Fail => NativeCombatEventOutcome.Failed,
+                NativeCombatReevaluation.Cancel => NativeCombatEventOutcome.Cancelled,
+                _ => (NativeCombatEventOutcome?)null
+            },
+            _ => (NativeCombatEventOutcome?)null
+        };
+        if (outcome != r.PayloadOutcome)
+            return Fail("invalid-input", "Terminal event outcome must match the actual payload disposition.");
+        var references = new[] { prepared.Id, prepared.ActivityId, execution.TriggerEventId,
+            paid.ActivityId, paid.CheckpointId, opening.EvidenceId, opening.TriggerEvidenceId,
+            frame.ProvisionalEvidenceId, frame.ResolutionEvidenceId, frame.ReevaluationEvidenceId };
+        var receipts = new[] { cp.CommandId, cp.EvidenceId! };
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, receipts) ||
+            references.Contains(r.PayloadDispositionReceiptId, StringComparer.Ordinal) &&
+                r.PayloadDispositionReceiptId != frame.ResolutionEvidenceId ||
+            receipts.Any(id => references.Contains(id, StringComparer.Ordinal) ||
+                id == r.PayloadDispositionReceiptId || magic.Receipts.Any(x => x.EventId == id)))
+            return Fail("duplicate-event", "Terminal receipts must not replay preparation, release or payload evidence.");
+        if (!authority.AuthorizesOrdinaryCompletion(catalog, current, r))
+            return Fail("unauthorized", "Actual paid release, payload disposition or dependent consequences not verified.");
+        var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
+        if (advanced.Status != "resolved" || advanced.State is not { } next)
+            return Fail(advanced.Status, advanced.Reason ?? "Ready terminal checkpoint rejected.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            actor.EncounterId, actor.ActorId, actor.ActorId, prepared.SourceId, paid.ActivityId,
+            cp.EvidenceId!, cp.CommandId, Array.AsReadOnly(receipts),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("ready", actor.ActorId, ready.Revision, ready.Revision),
+                new("activity", actor.ActorId, actor.Revision, actor.Revision),
+                new("magic", magic.ScopeId, magic.Revision, magic.Revision),
+                new("events", events.EncounterId, events.Revision, next.Revision)
+            }));
+        var candidate = new NativeReadyExecutionPlan("ready-for-owner-commit", envelope,
+            Events: next, Magic: magic, ClosedEvent: advanced.ClosedEvent);
+        return authority.CanReceiveOrdinaryCompletionAtomically(catalog, current, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Ready payload and terminal event require atomic receiving.");
+    }
+
 }

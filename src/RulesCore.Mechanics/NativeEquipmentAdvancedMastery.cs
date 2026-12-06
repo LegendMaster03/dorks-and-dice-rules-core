@@ -16,7 +16,7 @@ internal sealed record NativeEquipmentTechniqueStep(
     string TargetId, NativeEquipmentTechniqueStepKind Kind, string ProfileId,
     bool OmitPositiveAbilityDamage = false, int? MaximumDisplacementFeet = null,
     bool SharesPriorProjectile = false, int? IncomingDamageCap = null,
-    NativeEquipmentDamageDice? UnescalatedSupplementalDiceOnHit = null, string? SupplementalDamageType = null);
+    NativeEquipmentDamageDice? UnescalatedSupplementalDiceOnHit = null, string? SupplementalDamageType = null, bool LongTetherSelected = false);
 
 internal sealed record NativeEquipmentTechniqueContext(
     string ActorId, string TurnRefreshId, Guid OperationId, string EventId,
@@ -27,7 +27,8 @@ internal sealed record NativeEquipmentTechniqueContext(
     bool AdjacentToOriginalTargetVerified = false, bool AlignedDeliveryVerified = false,
     bool OriginalOrdinaryZeroHpDamageVerified = false, int? ExcessHpDamage = null,
     decimal? DistanceFromOriginalTargetFeet = null,
-    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null);
+    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null,
+    int? LongTetherStepIndex = null);
 
 // RequiredActivity refers to a single existing shared commitment, not an
 // Attack Action. ExtraAttackCapacity is never inherited by these steps.
@@ -38,7 +39,7 @@ internal sealed record NativeEquipmentTechniqueCandidate(
     string? RequiredActivity = null, bool RequiresBonusAction = false,
     IReadOnlyList<NativeEquipmentTechniqueStep>? Steps = null,
     NativeStandardEquipmentAttackRequest? Source = null,
-    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null);
+    NativeEquipmentOrdinaryAttackCommitment? OrdinaryAttackCommitment = null, string? Delivery = null);
 
 internal enum NativeEquipmentTechniqueOutcomeEffect : byte
 {
@@ -104,8 +105,14 @@ public sealed partial class NativeEquipmentQualifications
         bool melee = profile.Delivery == "melee";
         bool projectile = profile.Delivery == "projectile";
         bool damage = profile.DamageType is not null && (profile.Dice is not null || profile.FlatDamage is not null);
+        if (context.LongTetherStepIndex is int extended &&
+            (extended < 0 || extended >= context.Targets.Count || !melee ||
+             profile.ReachFeet is null ||
+             profile.Training?.Traits.Traits.Any(t => t.TraitId == LongTetherTrait && t.Status == "available") != true))
+            return Fail("mastery-trait-unavailable");
         bool withinReach = profile.ReachFeet is decimal reach &&
-            context.Targets.All(t => t.DistanceFeet <= reach);
+            context.Targets.Select((t, i) => t.DistanceFeet <= reach ||
+                (context.LongTetherStepIndex == i && t.DistanceFeet - reach <= 5)).All(x => x);
         bool withinNormal = profile.NormalRangeFeet is decimal normal &&
             context.Targets.All(t => t.DistanceFeet <= normal);
         bool withinRange = melee ? withinReach : profile.MaximumRangeFeet is decimal maximum &&
@@ -202,7 +209,8 @@ public sealed partial class NativeEquipmentQualifications
         var steps = context.Targets.Select((t, i) => new NativeEquipmentTechniqueStep(
             t.TargetId, kind, profileId, i > omitAfter, displacement,
             sharedProjectile && i > 0, cap, supplemental,
-            supplemental is not null ? profile.DamageType : null)).ToArray();
+            supplemental is not null ? profile.DamageType : null,
+            context.LongTetherStepIndex == i)).ToArray();
         // Preserve the exact declared grip, selected profile, ability and
         // damage choice rather than reselecting defaults at each child.
         var declaredSource = source with { ProfileId = profileId, Ability = profile.GoverningAbility,
@@ -210,7 +218,7 @@ public sealed partial class NativeEquipmentQualifications
         // Copy the evidence list so the returned plan retains the exact selected costs.
         var payment = commitment is null ? null : commitment with
             { OpportunityIds = Array.AsReadOnly(commitment.OpportunityIds.ToArray()) };
-        return new("staged", use, activity, bonus, steps, declaredSource, payment);
+        return new("staged", use, activity, bonus, steps, declaredSource, payment, profile.Delivery);
     }
 
     // For techniques that modify a constituent outcome, bind the previously

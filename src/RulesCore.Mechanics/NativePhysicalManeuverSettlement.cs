@@ -81,11 +81,19 @@ public static class NativePhysicalManeuverSettlement
         NativeOverrunCommitment paidOverrun) =>
         PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, null, paidOverrun);
 
+    internal static NativePhysicalManeuverSettlementPlan PlanPaidReplacementTrip(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
+        NativeCombatEventState events, IReadOnlyList<NativeCombatActivityState> activities,
+        NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority,
+        NativeContactReplacementCommitment paidReplacement) =>
+        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, null, null, paidReplacement);
+
     private static NativePhysicalManeuverSettlementPlan PlanCore(NativeCatalogSnapshot catalog,
         NativeCombatActivityState actor, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
         NativeCombatEventState events, IReadOnlyList<NativeCombatActivityState> activities,
         NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority,
-        NativeMovementTripGrant? paidTrip, NativeOverrunCommitment? paidOverrun)
+        NativeMovementTripGrant? paidTrip, NativeOverrunCommitment? paidOverrun,
+        NativeContactReplacementCommitment? paidReplacement = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(actor);
@@ -153,7 +161,10 @@ public static class NativePhysicalManeuverSettlement
             return Fail("invalid-input", "Exact historical paid Trip Reaction required.");
         if (paidOverrun is not null && !paidOverrun.Matches(actor, events, m, r.Passage, paidOverrun.HistoricalRollReceiptId))
             return Fail("invalid-input", "Exact committed Overrun contest and movement child required.");
-        var planned = paidTrip is not null ? NativePhysicalManeuverResolution.PlanPaidTrip(actor, m, authority) :
+        if (paidReplacement is not null && !paidReplacement.MatchesTrip(m))
+            return Fail("invalid-input", "Exact retained Trip replacement commitment required.");
+        var planned = paidReplacement is not null ? NativePhysicalManeuverResolution.PlanPaidReplacementTrip(actor, m, authority) :
+            paidTrip is not null ? NativePhysicalManeuverResolution.PlanPaidTrip(actor, m, authority) :
             paidOverrun is not null ? NativePhysicalManeuverResolution.PlanPaidOverrun(actor, m, authority) :
             NativePhysicalManeuverResolution.Plan(actor, m, authority);
         if (planned.Status != "resolved" || planned.ActivityState is null || planned.Succeeded is null)

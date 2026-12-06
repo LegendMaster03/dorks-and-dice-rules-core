@@ -133,6 +133,8 @@ internal static class NativeCombatTimedContest
             return Fail("invalid-timing", "Exact unresolved contest activity required.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted contest eligibility first.");
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, contest.EventId, r.RollReceiptId, checkpoint.CommandId))
+            return Fail("duplicate-event", "New checkpoint receipts must not alias active event history.");
         if (!authority.Authorizes(catalog, initiator, opponent, events, initiatorEffectRevision, opponentEffectRevision, r))
             return Fail("unauthorized", "Actual contest, applicable checks and complete effect coverage not verified.");
 

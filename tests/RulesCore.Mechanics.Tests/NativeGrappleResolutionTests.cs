@@ -6,12 +6,18 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeGrappleResolutionTests
 {
-    private sealed class Authority(bool allowed = true) : INativeGrappleAuthority
+    private sealed class Authority(bool allowed = true, bool hasThrowGrant = true) : INativeGrappleAuthority
     {
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => allowed;
+        public NativeGrappleCapabilityGrant? LoadCapability(NativeGrappleState s, NativeCombatActivityState a,
+            NativeGrappleCommand c) => hasThrowGrant ? ThrowGrant(s, a, c) : null;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allowed;
         public bool Authorizes(NativePhysicalContestRequest c) => allowed;
     }
+    private static NativeGrappleCapabilityGrant ThrowGrant(NativeGrappleState s, NativeCombatActivityState a,
+        NativeGrappleCommand c) => new("fixture-throw", s.EncounterId, c.ActorId, c.TargetId,
+            c.SourceId, c.EventId, c.HoldId, c.Operation, s.Revision, a.Revision);
+
     private static NativeCombatActivityState Activity(string actor, bool attack = true,
         string policy = NativeActionBudgetExperiment.Independent)
     {
@@ -110,6 +116,11 @@ public sealed class NativeGrappleResolutionTests
         var a = Activity("a"); var b = Activity("b");
         var escaped = Apply(s, b, Command(s, b, NativeGrappleOperation.EscapeForce, "a"));
         Assert.Equal("other", Assert.Single(escaped.State!.Holds).Id);
+        var denied = NativeGrappleResolution.Plan(s, a, Command(s, a, NativeGrappleOperation.Throw, "b"),
+            new Authority(hasThrowGrant: false));
+        Assert.Equal("ineligible", denied.Status);
+        Assert.Null(denied.ActivityState);
+        Assert.Null(denied.State);
         var r = Apply(s, a, Command(s, a, NativeGrappleOperation.Throw, "b"));
         Assert.Equal("other", Assert.Single(r.State!.Holds).Id);
         Assert.Equal(5m, r.Position!.Distance);
@@ -154,8 +165,18 @@ public sealed class NativeGrappleResolutionTests
     }
 
     private sealed class ExecutionAuthority : INativeGrapplePositionExecutionAuthority,
-        INativeCombatTimedRollAuthority, INativeCombatTimedContestAuthority
+        INativeCombatTimedRollAuthority, INativeCombatTimedContestAuthority, INativeContactReplacementAuthority,
+        INativePinCastingAuthority
     {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState s, NativePinSpeechRequest r) => Receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState s, NativePinCastingRequest r) => Receive;
+        public bool AuthorizesContactReplacement(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeCombatEventState e, NativeContactReplacementRequest r) => true;
+        public bool CanReceiveContactReplacementAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeCombatEventState e, NativeContactReplacementRequest r,
+            NativeContactReplacementPlan p) => Receive;
+        public bool AuthorizesHistoricalContactReplacement(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeContactReplacementCommitment p) => true;
         internal NativeManeuverHistoricalEvidence? History { get; set; }
         internal bool Receive { get; set; } = true;
         internal bool AllowPosition { get; set; } = true;
@@ -163,6 +184,8 @@ public sealed class NativeGrappleResolutionTests
             NativeGrappleState g, NativeConditionOccurrenceSnapshot s, NativeCombatEventState e,
             NativeGrappleExecutionRequest r, NativeGrapplePlan p) => AllowPosition;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
+        public NativeGrappleCapabilityGrant? LoadCapability(NativeGrappleState s, NativeCombatActivityState a,
+            NativeGrappleCommand c) => ThrowGrant(s, a, c);
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativePhysicalContestRequest c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -399,9 +422,11 @@ public sealed class NativeGrappleResolutionTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void ActualHoldLifecycleRetainsIndependentSourcesAndClaimsEachAttemptOnce(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void ActualHoldLifecycleRetainsIndependentSourcesAndClaimsEachAttemptOnce(string policy, bool prepay)
     {
         var c = Catalog();
         var a = Activity("a", true, policy);
@@ -430,7 +455,9 @@ public sealed class NativeGrappleResolutionTests
         {
             var actor = escape ? b : a;
             var target = escape ? a : b;
+            bool moveHeld = operation == NativeGrappleOperation.MoveHeld;
             var command = Command(g, actor, operation, target.ActorId);
+            if (moveHeld) command = command with { Movement = new("size.medium", "size.medium", 5, 5, 30) };
             string id = command.EventId;
             if (command.Contact is { } touch) command = command with { Contact = touch with { EventId = id + "-touch" } };
             if (command.Contest is { } contest) command = command with { Contest = contest with { EventId = id + "-contest" } };
@@ -438,6 +465,29 @@ public sealed class NativeGrappleResolutionTests
                 id, new(id, actor.ActorId, command.SourceId, NativeCombatEventKind.Activity, "opening-" + id)));
             NativeCombatEventCommand Provisional(string receipt) => new(receipt + "-checkpoint",
                 events.Revision, "encounter", NativeCombatEventOperation.Provisional, id, EvidenceId: receipt);
+            var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 4,
+                new(actor.ActorId, "combatant-model.standard", "size.medium"),
+                new(target.ActorId, "combatant-model.complex", "size.medium"),
+                new(target.ActorId, target.ActorId, NativeCombatTargetKind.Creature,
+                    NativeCombatDamageReceiverKind.OrdinaryHealth, target.ActorId, 0));
+            NativeContactReplacementCommitment? paidReplacement = null;
+            if (prepay && operation == NativeGrappleOperation.Initiate)
+            {
+                var declaration = new NativeContactReplacementRequest(NativeContactReplacementKind.Grapple,
+                    mapping, new(id, actor.Revision, "encounter", actor.ActorId, actor.TurnId,
+                        command.SourceId, NativeCombatActivityKind.ReplaceAttack, NativeCombatPayment.AttackSlot,
+                        AttackSequenceId: command.AttackSequenceId), Provisional(id + "-paid"),
+                    g.Revision, command.HoldId, command.LimbId);
+                var paid = NativeContactReplacement.Plan(c, actor, target, g, events, 4, declaration, authority);
+                Assert.Equal("ready-for-owner-commit", paid.Status);
+                Claim(paid.Commitment!.Envelope);
+                paidReplacement = paid.Commitment;
+                actor = paid.Activity!;
+                a = actor;
+                command = command with { ExpectedActivityRevision = actor.Revision };
+                events = paid.Events!;
+                Assert.Equal(5, Assert.Single(actor.AttackSequences).Remaining);
+            }
             NativeCombatTimedRollPlan? contact = null;
             NativeCombatTimedContestPlan? contested = null;
             string? historical = null;
@@ -451,7 +501,7 @@ public sealed class NativeGrappleResolutionTests
                     new Dictionary<string, int>());
                 contact = NativeCombatTimedRoll.Plan(c, actor, events, 0, new(actor.ActorId + "-effects", 0, historical,
                     new("encounter", historical, actor.ActorId, NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: target.ActorId),
-                    Provisional(historical), actor.Revision, Attack: attack), authority);
+                    Provisional(historical), actor.Revision, Attack: attack, PaidReplacement: paidReplacement), authority);
                 Assert.Equal("ready-for-owner-commit", contact.Status);
                 Assert.True(contact.Attack!.Attack!.Hit);
                 Claim(contact.Envelope!);
@@ -470,16 +520,14 @@ public sealed class NativeGrappleResolutionTests
                 Claim(contested.Envelope!);
                 events = contested.Events!;
             }
-            authority.History = new(contact, contested);
-            var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 4,
-                new(actor.ActorId, "combatant-model.standard", "size.medium"),
-                new(target.ActorId, "combatant-model.complex", "size.medium"),
-                new(target.ActorId, target.ActorId, NativeCombatTargetKind.Creature,
-                    NativeCombatDamageReceiverKind.OrdinaryHealth, target.ActorId, 0));
+            authority.History = new(contact, contested, PaidReplacement: paidReplacement);
+
             var request = new NativeGrappleExecutionRequest(mapping, command,
                 new("complete-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve,
                     id, EvidenceId: "settled-" + id, Outcome: NativeCombatEventOutcome.Completed),
-                conditions.Revision, historical, "conditions-" + id);
+                conditions.Revision, historical, moveHeld ? null : "conditions-" + id,
+                Position: moveHeld ? new("position-owner", 4, "settled-" + id, 5, "actor-path-" + id,
+                    [new("hold", 5, 5, 5, 5, "hold-reach"), new("other", 5, 5, 5, 5, "other-reach")]) : null);
             NativeGrappleExecutionPlan Plan(NativeGrappleExecutionRequest r) =>
                 NativeGrappleExecution.Plan(c, escape ? b : a, escape ? a : b, g, conditions,
                     events, [a, b, third], 4, r, authority);
@@ -491,7 +539,24 @@ public sealed class NativeGrappleResolutionTests
                 Assert.Null(candidate.Conditions);
                 Assert.Null(candidate.Events);
             }
-            Reject("duplicate-event", Plan(request with { ConditionEventId = "other" }));
+            if (paidReplacement is not null)
+            {
+                var saved = authority.History!;
+                authority.History = saved with { PaidReplacement = null };
+                Reject("invalid-input", Plan(request));
+                authority.History = saved;
+            }
+            if (moveHeld)
+            {
+                Reject("receiver-required", Plan(request with { Position = null }));
+                Reject("adjudication-required", Plan(request with { Position = request.Position! with {
+                    HoldReach = [request.Position.HoldReach[0]] } }));
+                Reject("reevaluation-required", Plan(request with { Position = request.Position! with {
+                    HoldReach = [request.Position.HoldReach[0],
+                        new("other", 5, 5, 10, 5, "other-exit", "other-break")],
+                    ReachConditionEventId = "remove-other" } }));
+            }
+            else Reject("duplicate-event", Plan(request with { ConditionEventId = "other" }));
             Reject("duplicate-event", Plan(request with
                 { Checkpoint = request.Checkpoint with { CommandId = "other" } }));
             authority.Receive = false;
@@ -504,7 +569,17 @@ public sealed class NativeGrappleResolutionTests
             if (escape) b = accepted.Grapple.ActivityState!;
             else a = accepted.Grapple.ActivityState!;
             g = accepted.Grapple.State!;
-            conditions = accepted.Conditions!.Snapshot!;
+            conditions = accepted.Conditions?.Snapshot ?? conditions;
+            if (moveHeld)
+            {
+                Assert.Null(accepted.Conditions);
+                Assert.True(accepted.Position!.Movement.MoveTogether);
+                Assert.Equal(NativeCombatMovementCause.ForcedDisplacement, accepted.Position.TargetCause);
+                Assert.Equal(10m, a.MovementSpent);
+                Assert.Equal(0m, b.MovementSpent);
+                Assert.Contains(new NativeCombatExecutionRevision("position", "position-owner", 4, 5),
+                    accepted.Envelope!.Revisions);
+            }
             events = accepted.Events!;
             Reject("stale-revision", Plan(request));
             Advance(new("close-" + id, events.Revision, "encounter", NativeCombatEventOperation.Close,
@@ -519,7 +594,32 @@ public sealed class NativeGrappleResolutionTests
         Attempt(NativeGrappleOperation.Pin);
         Assert.Contains(pinnedRoot, conditions.Roots);
         Assert.Equal(4, Assert.Single(a.AttackSequences).Remaining);
+        var pin = g.Holds.Single(h => h.Id == "hold").Pin!;
+        var speech = new NativePinSpeechRequest("encounter", "b", "cast", g.Revision, conditions.Revision,
+            [new("hold", pin.EventId, "a", "b", false, "election")]);
+        var cast = new NativePinCastingRequest(speech, "spell.bless", 1, true, false, false, null);
+        NativePinCastingPlan CheckCast(NativePinCastingRequest r) =>
+            NativeGrapplePinCasting.Plan(c, new(g, conditions), r, authority);
+        Assert.Equal("evidence-required", CheckCast(cast with { Speech = speech with { Elections = [] } }).Status);
+        Assert.Equal("ineligible", CheckCast(cast with { RequiresSomatic = true }).Status);
+        Assert.Equal("ineligible", CheckCast(cast with { Speech = speech with {
+            Elections = [speech.Elections[0] with { ElectsSilence = true }] } }).Status);
+        var requirement = CheckCast(cast);
+        Assert.Equal("check-required", requirement.Status);
+        Assert.Equal(21, requirement.Check!.Dc);
+        Assert.Equal(new NativePinCastingActivation("hold", pin.EventId), Assert.Single(requirement.Check.Activations!));
+        Attempt(NativeGrappleOperation.MoveHeld);
+        Assert.Equal("stale-revision", CheckCast(cast).Status);
+        cast = cast with { Speech = speech with { ExpectedGrappleRevision = g.Revision,
+            ExpectedConditionRevision = conditions.Revision } };
+        Assert.Equal("check-required", CheckCast(cast).Status);
+        Assert.Contains(pinnedRoot, conditions.Roots);
         Attempt(NativeGrappleOperation.EscapePinArtist, escape: true);
+        Assert.Equal("stale-revision", CheckCast(cast).Status);
+        cast = cast with { Speech = cast.Speech with { ExpectedGrappleRevision = g.Revision,
+            ExpectedConditionRevision = conditions.Revision, Elections = [] } };
+        Assert.Equal("resolved", CheckCast(cast).Status);
+        Assert.Null(CheckCast(cast).Check);
         Assert.Contains(heldRoot, conditions.Roots);
         Assert.DoesNotContain(pinnedRoot, conditions.Roots);
         Assert.False(b.PrimaryActionAvailable);
@@ -527,7 +627,7 @@ public sealed class NativeGrappleResolutionTests
         Assert.Equal("other", Assert.Single(g.Holds).Id);
         Assert.Equal(otherRoot, Assert.Single(conditions.Roots));
         Assert.Equal(4, Assert.Single(a.AttackSequences).Remaining);
-        Assert.Equal(0m, a.MovementSpent);
+        Assert.Equal(10m, a.MovementSpent);
         Assert.Equal(0m, b.MovementSpent);
     }
 

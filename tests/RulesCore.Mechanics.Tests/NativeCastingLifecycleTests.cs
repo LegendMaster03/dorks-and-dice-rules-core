@@ -305,6 +305,184 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
     }
 
+    private sealed class PinAuthority(NativeCastingEvidence casting, NativePinCastingLifecycleEvidence? pin,
+        bool allowCheck = true) : INativePinCastingLifecycleAuthority, INativeGrapplePinObservationAuthority
+    {
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState s, NativeGrapplePinObservationRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeGrappleBoundaryState s,
+            NativeGrapplePinObservationRequest r, NativeGrapplePinObservationPlan p) => allowCheck;
+        public NativeCastingEvidence? Load(NativeCastingRequest request) => casting;
+        public NativePinCastingLifecycleEvidence? LoadPinCasting(NativeCastingRequest request) => pin;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState state, NativePinSpeechRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState state, NativePinCastingRequest r) => true;
+        public bool AuthorizesPinCastingCheck(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
+            NativePinCastingLifecycleEvidence e, NativePinCastingCheckHandoff requirement, NativePinCastingCheckReceipt receipt) => allowCheck;
+        public bool AuthorizesPinCastingContinuity(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
+            NativePinCastingLifecycleEvidence e, NativePinCastingScopeReceipt receipt) => allowCheck;
+        public bool AuthorizesPinCastingChangedScope(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
+            NativePinCastingLifecycleEvidence e, NativePinCastingChangedScopeReceipt receipt) => allowCheck;
+    }
+
+    [Fact]
+    public void ActualPinnedCastRetainsOneCheckRequirementAndVerifiesItsHistoricalReceipt()
+    {
+        var start = Request(phase: NativeCastingPhase.Initiate);
+        var g = new NativeGrappleState("encounter", 2, [
+            new("pin-a", "pinner-a", "caster", "hand", true, Pin: new("activation-a", "grapple", 54)),
+            new("pin-b", "pinner-b", "caster", "hand", true, Pin: new("activation-b", "grapple", 55))]);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 3,
+            [new("caster", "condition.grappled", "pin-a"), new("caster", "condition.pinned", "pin-a"),
+             new("caster", "condition.grappled", "pin-b"), new("caster", "condition.pinned", "pin-b")]);
+        var speech = new NativePinSpeechRequest("encounter", "caster", "event", 2, 3,
+            [new("pin-a", "activation-a", "pinner-a", "caster", false, "election-a"),
+             new("pin-b", "activation-b", "pinner-b", "caster", false, "election-b")]);
+        var pins = new NativePinCastingLifecycleEvidence(new(g, conditions),
+            new(speech, start.Identity.SpellId, 1, true, false, false, null));
+        var casting = Evidence(start) with {
+            Adjustment = new("somatic-waiver", WaiveSomatic: true),
+            ConditionIds = ["condition.pinned", "condition.grappled"]
+        };
+        NativeCastingTransition Plan(NativeCastingRequest r, NativeCastingEvidence e,
+            NativePinCastingLifecycleEvidence? p, bool allow = true) =>
+            NativeCastingLifecycle.Resolve(catalog, r, new PinAuthority(e, p, allow));
+        Assert.Equal("pin-casting-evidence-required", Plan(start, casting, null).Reason);
+        Assert.Equal("pin-casting-context-mismatch", Plan(start, casting with { Adjustment = null }, pins).Reason);
+        Assert.Equal("ineligible", Plan(start, casting with { Adjustment = null },
+            pins with { Request = pins.Request with { RequiresSomatic = true } }).Status);
+        Assert.Equal("ineligible", Plan(start, casting, pins with { Request = pins.Request with {
+            Speech = speech with { Elections = [speech.Elections[0] with { ElectsSilence = true }, speech.Elections[1]] }
+        } }).Status);
+        Assert.Equal("condition-action-prohibited", Plan(start,
+            casting with { ConditionIds = ["condition.pinned", "condition.fixture-dazed"] }, pins).Reason);
+
+        var preflight = start with { Phase = NativeCastingPhase.Preflight };
+        var staged = Plan(preflight, casting with { Request = preflight }, pins);
+        Assert.Equal("check-required", staged.Status);
+        Assert.Equal(21, staged.PinCheck!.Dc);
+        Assert.Equal(new[] { "pin-a", "pin-b" }, staged.PinCheck.PinHoldIds);
+        Assert.Null(staged.NextEvent);
+        Assert.Null(staged.CompletionPayment);
+        var begun = Plan(start, casting, pins);
+        Assert.Equal("resolved", begun.Status);
+        Assert.NotNull(begun.NextEvent!.PinCheck);
+        Assert.NotNull(begun.PaymentPreview);
+        Assert.Null(begun.CompletionPayment);
+
+        var complete = start with { Phase = NativeCastingPhase.Complete, ExpectedRevision = 8 };
+        var actual = casting with { Request = complete, CurrentRevision = 8, PriorEvent = begun.NextEvent };
+        var missing = Plan(complete, actual, pins);
+        Assert.Equal("check-required", missing.Status);
+        Assert.Null(missing.CompletionHandoff);
+        var receipt = new NativePinCastingCheckReceipt(missing.PinCheck!, "concentration-check", "actual-check", true);
+        var verified = pins with { Check = receipt };
+        Assert.Equal("unauthorized", Plan(complete, actual, verified, allow: false).Status);
+        Assert.Equal("unauthorized", Plan(complete, actual, verified with {
+            Check = receipt with { Requirement = receipt.Requirement with { Dc = 20 } } }).Status);
+        Assert.Equal("unauthorized", Plan(complete, actual, verified with {
+            Check = receipt with { EvidenceId = actual.ActionClaimId! } }).Status);
+        var failed = Plan(complete, actual, verified with { Check = receipt with { Succeeded = false } });
+        Assert.Equal("pin-casting-check-failed-requires-interruption", failed.Reason);
+        Assert.Null(failed.CompletionPayment);
+        Assert.Null(failed.CompletionHandoff);
+        Assert.Equal("resolved", failed.Status);
+        Assert.Equal(NativeCastingEventState.Interrupted, failed.NextEvent!.State);
+        Assert.True(failed.NextEvent.SettlementPending);
+        Assert.Equal("actual-check", failed.NextEvent.PinCheckReceiptId);
+        Assert.Equal(begun.NextEvent.ActionClaimId, failed.NextEvent.ActionClaimId);
+        Assert.Equal(begun.NextEvent.PaymentClaimId, failed.NextEvent.PaymentClaimId);
+        Assert.Null(Plan(complete, actual with { Qualification = actual.Qualification with {
+            Interruption = NativeCastingGate.Denied } }, verified with { Check = receipt with { Succeeded = false } }).NextEvent);
+        var result = Plan(complete, actual, verified);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("actual-check", result.NextEvent!.PinCheckReceiptId);
+        Assert.NotNull(result.CompletionPayment);
+        Assert.NotNull(result.CompletionHandoff);
+        Assert.False(result.Committed);
+        var changed = pins with { Current = pins.Current with { Grapples = g with { Revision = 3 } },
+            Request = pins.Request with { Speech = speech with { ExpectedGrappleRevision = 3 } } };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, changed).Reason);
+        var refreshed = missing.PinCheck! with { ExpectedGrappleRevision = 3 };
+        var continuity = new NativePinCastingScopeReceipt(missing.PinCheck!, refreshed, "continuity");
+        var reconciled = changed with { Scope = continuity, Check = receipt };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, reconciled, allow: false).Reason);
+        var afterChange = Plan(complete, actual, reconciled);
+        Assert.Equal("resolved", afterChange.Status);
+        Assert.Equal("continuity", afterChange.NextEvent!.PinScopeReceiptId);
+        Assert.Equal("actual-check", afterChange.NextEvent.PinCheckReceiptId);
+        Assert.Equal(3, afterChange.NextEvent.PinCheck!.ExpectedGrappleRevision);
+        Assert.Equal("unauthorized", Plan(complete, actual, reconciled with {
+            Check = receipt with { EvidenceId = "continuity" } }).Status);
+        var replacement = reconciled with {
+            Current = reconciled.Current with { Grapples = g with { Revision = 3, Holds =
+                [g.Holds[0] with { Pin = g.Holds[0].Pin! with { EventId = "replacement" } }, g.Holds[1]] } },
+            Request = reconciled.Request with { Speech = reconciled.Request.Speech with {
+                Elections = [speech.Elections[0] with { ActivationEventId = "replacement" }, speech.Elections[1]]
+            } }
+        };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacement).Reason);
+        var replacementRequirement = refreshed with { Activations =
+            [new("pin-a", "replacement"), new("pin-b", "activation-b")] };
+        var replacementScope = new NativePinCastingChangedScopeReceipt(missing.PinCheck!, replacementRequirement,
+            3, 3, replacementRequirement, "changed-activation");
+        var replacementEvidence = replacement with { Scope = null, ChangedScope = replacementScope,
+            Check = receipt with { Requirement = replacementRequirement } };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence, allow: false).Reason);
+        var completedReplacement = Plan(complete, actual, replacementEvidence);
+        Assert.Equal("resolved", completedReplacement.Status);
+        Assert.Equal("changed-activation", completedReplacement.NextEvent!.PinScopeReceiptId);
+        Assert.Equal("actual-check", completedReplacement.NextEvent.PinCheckReceiptId);
+        Assert.Same(begun.NextEvent.PinCheck, completedReplacement.NextEvent.OriginalPinCheck);
+        Assert.Equal(replacementRequirement.Activations, completedReplacement.NextEvent.PinCheck!.Activations);
+        Assert.Equal("unauthorized", Plan(complete, actual, replacementEvidence with { Check = receipt }).Status);
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence with {
+            ChangedScope = replacementScope with { CurrentGrappleRevision = 2 } }).Reason);
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence with {
+            ChangedScope = replacementScope with { ApplicableCheck = refreshed } }).Reason);
+        // Receive actual clock expiry through the existing observation
+        // planner rather than fabricate an updated hold/condition snapshot.
+        var clockAuthority = new PinAuthority(actual, pins);
+        var observation = NativeGrapplePinObservation.Plan(catalog, pins.Current,
+            new("encounter", "expire-pins", "clock", 61m, 2, 3), clockAuthority);
+        Assert.Equal("ready-for-owner-commit", observation.Status);
+        Assert.Equal(2, observation.Pins!.ExpiredHoldIds!.Count);
+        Assert.All(observation.Pins.Grapples!.Holds, h => Assert.False(h.Pinned));
+        var released = pins with {
+            Current = new(observation.Pins.Grapples, observation.Pins.Conditions!.Snapshot!),
+            Request = pins.Request with { Speech = speech with {
+                ExpectedGrappleRevision = observation.Pins.Grapples.Revision,
+                ExpectedConditionRevision = observation.Pins.Conditions.Snapshot!.Revision, Elections = [] } }
+        };
+        var unpinned = actual with { ConditionIds = ["condition.grappled"] };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, unpinned, released).Reason);
+        var releasedScope = new NativePinCastingChangedScopeReceipt(missing.PinCheck!, null,
+            released.Current.Grapples.Revision, released.Current.Conditions.Revision,
+            missing.PinCheck!, "released-pins");
+        released = released with { ChangedScope = releasedScope };
+        Assert.Equal("check-required", Plan(complete, unpinned, released).Status);
+        var completedRelease = Plan(complete, unpinned, released with { Check = receipt });
+        Assert.Equal("resolved", completedRelease.Status);
+        Assert.Equal("released-pins", completedRelease.NextEvent!.PinScopeReceiptId);
+        Assert.Equal("actual-check", completedRelease.NextEvent.PinCheckReceiptId);
+        Assert.Same(begun.NextEvent.PinCheck, completedRelease.NextEvent.OriginalPinCheck);
+        var failedRelease = Plan(complete, unpinned, released with { Check = receipt with { Succeeded = false } });
+        Assert.Equal(NativeCastingEventState.Interrupted, failedRelease.NextEvent!.State);
+        Assert.True(failedRelease.NextEvent.SettlementPending);
+        Assert.Equal("released-pins", failedRelease.NextEvent.PinScopeReceiptId);
+        Assert.Null(failedRelease.CompletionPayment);
+        Assert.Null(failedRelease.CompletionHandoff);
+
+        // Interruption still uses the existing procedure and does not demand
+        // access, components, or a second check. No failure refund policy.
+        var stop = complete with { Phase = NativeCastingPhase.Interrupt };
+        var interrupted = Plan(stop, actual with { Request = stop }, null);
+        Assert.Equal("resolved", interrupted.Status);
+        Assert.True(interrupted.NextEvent!.SettlementPending);
+        Assert.Null(interrupted.CompletionHandoff);
+    }
+
     [Theory]
     [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "bless")]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "bless")]
@@ -447,6 +625,83 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             "encounter", "caster", committedActivity.TurnId, "initiative", NativeCombatActivityKind.EndTurn), owner);
         Assert.Equal("resolved", ended.Status);
         committedActivity = ended.State!;
+        if (spell is "fire-bolt" or "bless")
+        {
+            // Alternate from the actual paid, completed held cast, not a
+            // fabricated Ready/magic snapshot. The scheduler and receipt
+            // ledger are test-owner fixtures, not live persistence.
+            var spent = NativeCombatActivityResolution.Plan(committedActivity,
+                new("other-reaction", committedActivity.Revision, "encounter", "caster", committedActivity.TurnId,
+                    "other-source", NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction), owner);
+            Assert.Equal("resolved", spent.Status);
+            var delayActivity = spent.State!;
+            foreach (var mode in new[] { NativeDelayInitiativeMode.Standard, NativeDelayInitiativeMode.Block })
+            {
+                string? group = mode == NativeDelayInitiativeMode.Block ? "group" : null;
+                var delay = NativeDelayResolution.Initialize("encounter", "caster").State!;
+                var declaration = new NativeDelayDeclaration(mode, new("original", prep.Deadline.OccurrenceId, 2, 1, group),
+                    new("destination", "delayed-turn", 2, 3, group));
+                var declared = NativeDelayResolution.Plan(delay, delayActivity,
+                    new("declare-delay", delay.Revision, delayActivity.Revision, NativeDelayOperation.Declare, declaration), owner);
+                Assert.Equal("resolved", declared.Status);
+                var boundaryState = new NativeCombatBoundaryExecutionState(delayActivity, committedReady,
+                    declared.State!, committedEvents, committedMagic);
+                var claims = result.Ready.Envelope!.NewReceiptIds.ToHashSet(StringComparer.Ordinal);
+                long schedule = 3;
+                NativeCombatBoundaryExecutionRequest Boundary(NativeEffectBoundary boundary, string id, NativeDelayOperation op) =>
+                    new(catalog.RulesetId, catalog.Fingerprint, mode, "schedule", schedule, boundaryState.Events.Revision,
+                        "effects", 4, boundaryState.Magic.Revision,
+                        new(id, "encounter", "initiative", boundary, 60, boundaryState.Activity.Revision,
+                            boundaryState.Ready.Revision, boundaryState.Delay.Revision, [], op),
+                        op == NativeDelayOperation.OriginalStart ? new("held-expiry", boundaryState.Magic.Revision,
+                            NativeMagicLifecycleEventKind.Expire, boundaryState.Magic.Tick, "caster", "ready-deadline",
+                            TargetId: pending.Id, EvidenceId: id) : null);
+                NativeCombatBoundaryExecutionPlan PlanBoundary(NativeCombatBoundaryExecutionRequest r, HeldAuthority verifier) =>
+                    NativeCombatBoundaryExecution.Plan(catalog, boundaryState, schedule, 4, r, verifier);
+                void ReceiveBoundary(NativeCombatBoundaryExecutionRequest r)
+                {
+                    var rejected = PlanBoundary(r, new HeldAuthority(null, receive: false));
+                    Assert.Equal("owner-transaction-unavailable", rejected.Status);
+                    Assert.Null(rejected.Envelope);
+                    Assert.Null(rejected.Boundary);
+                    Assert.Null(rejected.Magic);
+                    var accepted = PlanBoundary(r, owner);
+                    Assert.True(accepted.Status == "ready-for-owner-commit", accepted.Status + ": " + accepted.Reason);
+                    Assert.All(accepted.Envelope!.NewReceiptIds, id => Assert.True(claims.Add(id)));
+                    Assert.DoesNotContain("event", accepted.Envelope.NewReceiptIds);
+                    Assert.DoesNotContain(accepted.Envelope.Revisions, x => x.Domain == "casting");
+                    boundaryState = new(accepted.Boundary!.Activity!, accepted.Boundary.Ready!,
+                        accepted.Boundary.Delay!, boundaryState.Events, accepted.Magic!);
+                    schedule++;
+                    Assert.Equal("stale-revision", PlanBoundary(r, owner).Status);
+                }
+                var original = Boundary(prep.Deadline, "original-start", NativeDelayOperation.OriginalStart);
+                Assert.Equal("receiver-required", PlanBoundary(original with { EndHeldPayload = null }, owner).Status);
+                Assert.Equal("invalid-input", PlanBoundary(original with { EndHeldPayload = original.EndHeldPayload! with {
+                    TargetId = "unrelated" } }, owner).Status);
+                ReceiveBoundary(original);
+                Assert.Null(boundaryState.Ready.Preparation);
+                Assert.False(boundaryState.Activity.Budget.ReactionAvailable);
+                Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(boundaryState.Magic.Occurrences).Phase);
+                Assert.Equal(new[] { "event", "held-expiry" }, boundaryState.Magic.Receipts.Select(x => x.EventId));
+                var destination = prep.Deadline with { OccurrenceId = "delayed-turn" };
+                Assert.Equal("effects-pending", PlanBoundary(Boundary(destination, "too-early",
+                    NativeDelayOperation.DestinationStart), owner).Status);
+                ReceiveBoundary(Boundary(prep.Deadline with { Phase = NativeEffectBoundaryPhase.End },
+                    "original-end", NativeDelayOperation.OriginalEnd));
+                Assert.False(boundaryState.Activity.Budget.ReactionAvailable);
+                ReceiveBoundary(Boundary(destination, "destination-start", NativeDelayOperation.DestinationStart));
+                Assert.True(boundaryState.Activity.PrimaryActionAvailable);
+                Assert.Equal(policy == NativeActionBudgetExperiment.Independent, boundaryState.Activity.Budget.ReactionAvailable);
+                ReceiveBoundary(Boundary(destination with { Phase = NativeEffectBoundaryPhase.End },
+                    "destination-end", NativeDelayOperation.DestinationEnd));
+                Assert.True(boundaryState.Activity.Budget.ReactionAvailable);
+                Assert.Null(boundaryState.Ready.Preparation);
+                Assert.Equal(new[] { "event", "held-expiry" }, boundaryState.Magic.Receipts.Select(x => x.EventId));
+                Assert.Equal(NativeMagicEffectPhase.Terminated, Assert.Single(boundaryState.Magic.Occurrences).Phase);
+                Assert.Equal(NativeCastingEventState.Completed, result.Casting.NextEvent!.State);
+            }
+        }
         var trigger = NativeCombatEventResolution.Plan(committedEvents, new("open-trigger", committedEvents.Revision,
             "encounter", NativeCombatEventOperation.Open, "trigger",
             new("trigger", "other", "source", NativeCombatEventKind.Activity, "trigger-opening")), owner);
@@ -737,8 +992,14 @@ public sealed class NativeCastingLifecycleTests : IDisposable
 
     private sealed class HeldAuthority(NativeCastingEvidence? evidence, bool receive = true, bool allowMagic = true) :
         INativeHeldReadyCastingAuthority, INativeReadyExecutionAuthority, INativeHeldReadyPayloadHealthAuthority,
-        INativeOngoingMagicModifierAuthority
+        INativeOngoingMagicModifierAuthority, INativeCombatBoundaryExecutionAuthority
     {
+        public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand r) => true;
+        public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand command) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r, NativeCombatBoundaryExecutionPlan p) => receive;
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => true;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;

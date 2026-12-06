@@ -102,6 +102,8 @@ internal static class NativeFeintExecution
             frame.Opening.Kind != NativeCombatEventKind.Activity || frame.Phase != NativeCombatEventPhase.Before)
             return Reject("invalid-timing", "Exact unresolved Feint before its opposed checks required.");
         if (frame.NeedsReevaluation) return Reject("reevaluation-required", "Reevaluate interrupted Feint first.");
+        if (NativeFeintResolution.CapabilityFailure(feint, actor, command, authority) is { } access)
+            return Reject(access, "Exact acquired Feint capability required before rolling.");
         var fresh = new[] { cp.CommandId, r.RollReceiptId, attempt.DeceptionEventId, attempt.InsightEventId };
         if (fresh.Any(id => id == frame.Opening.EvidenceId || id == attempt.AttackSequenceId ||
             id == frame.ReevaluationEvidenceId || id == frame.Opening.TriggerEvidenceId))

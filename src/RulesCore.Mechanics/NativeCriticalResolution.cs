@@ -1,3 +1,5 @@
+using RulesCore.Content;
+
 namespace RulesCore.Mechanics;
 
 public enum NativeCriticalDirection { Success, Failure }
@@ -155,5 +157,129 @@ public static class NativeCriticalResolution
         // Keep signed subtotal: grouping, nonnegative damage floor and
         // mitigation remain with the consuming damage procedure.
         return new("resolved", (int)total, diceSubtotal, staticModifier, supplementalDiceSubtotal);
+    }
+}
+
+
+/// <summary>Exact once-only dice: critical-granted or expressly excluded
+/// originating supplemental dice. Their source/eligibility is verified by the
+/// attack/damage authority; no automatic eligibility or independent event merge.</summary>
+public sealed record NativeCriticalOnceDice(int Faces, IReadOnlyList<int> Rolls);
+public sealed record NativeTypedCriticalGroup(string DamageTypeId,
+    IReadOnlyList<NativeCriticalBaseDice> EligibleDice, int StaticModifier,
+    IReadOnlyList<NativeCriticalOnceDice> OnceDice);
+public sealed record NativeTypedCriticalDamage(int Tier, IReadOnlyList<NativeTypedCriticalGroup> Groups);
+public sealed record NativeTypedCriticalGroupResult(string DamageTypeId, int Subtotal);
+public sealed record NativeTypedCriticalResult(string Status,
+    IReadOnlyList<NativeTypedCriticalGroupResult>? Groups = null, string? Reason = null);
+
+/// <summary>Historical critical evidence for a single actual attack/contact.
+/// This contract does not grant an attack or apply a damage or health mutation.</summary>
+public sealed record NativeVerifiedCriticalAttackRequest(NativeVerifiedCombatAttackRequest Attack,
+    NativeCriticalChainRequest Chain, string CriticalEvidenceId);
+
+public interface INativeCriticalAttackEvidenceAuthority : INativeCombatAttackAuthority, INativeCriticalAuthority
+{
+    // Load the exact settled critical evidence for this committed roll and
+    // procedure, including the table option, follow-up dice and receipt.
+    bool AuthorizesCriticalAttack(NativeCatalogSnapshot catalog, NativeVerifiedCriticalAttackRequest request);
+}
+
+public sealed record NativeVerifiedCriticalAttackPlan(string Status,
+    NativeVerifiedCombatAttackResult? Attack = null, NativeCriticalChainResult? Consequence = null,
+    string? Reason = null);
+
+public static class NativeVerifiedCriticalAttack
+{
+    /// <summary>Shared critical receiving for physical contact, damaging
+    /// attacks and direct-zero handoffs. The procedure owner still receives
+    /// the consequence, including GM adjudication, atomically.</summary>
+    public static NativeVerifiedCriticalAttackPlan Resolve(NativeCatalogSnapshot catalog,
+        NativeVerifiedCriticalAttackRequest request, INativeCriticalAttackEvidenceAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(authority);
+        if (request.Attack is not { } a || request.Chain is not { } chain ||
+            string.IsNullOrWhiteSpace(request.CriticalEvidenceId) || request.CriticalEvidenceId.Length > 160 ||
+            request.CriticalEvidenceId == a.EventId || chain.Scope != NativeCriticalRollScope.Attack ||
+            chain.EncounterId != a.EncounterId || chain.RollEventId != a.EventId ||
+            chain.ActorId != a.AttackerId || chain.TargetId != a.DefenderId ||
+            chain.CriticalThreatMinimum != a.CriticalThreatMinimum || !chain.InitialQualifies)
+            return new("invalid-input", Reason: "Exact historical critical evidence and originating attack required.");
+        var roll = NativeVerifiedCombatAttack.Resolve(catalog, a, authority);
+        if (roll.Status != "critical-resolution-required" || roll.Attack?.NaturalDie != chain.InitialNaturalFace)
+            return new("invalid-input", Reason: "The historical attack does not match the critical chain.");
+        if (!authority.AuthorizesCriticalAttack(catalog, request))
+            return new("unauthorized", Reason: "The actual historical critical receipt was not verified.");
+        var consequence = NativeCriticalResolution.Resolve(chain, authority);
+        return new(consequence.Status, roll, consequence, consequence.Reason);
+    }
+}
+
+public static class NativeTypedCriticalResolution
+{
+    // The authority verifies actual historical dice, selected table policy and
+    // receipt identity. This evaluator additionally binds the resulting tier
+    // to the actual verified attack rather than a caller-selected multiplier.
+    internal static bool MatchesAttackCritical(NativeVerifiedCombatAttackRequest attack,
+        NativeVerifiedCombatAttackResult result, NativeCriticalChainRequest? chain,
+        NativeTypedCriticalDamage composition, object authority)
+    {
+        if (result.Status != "critical-resolution-required" || result.Attack is not { Hit: true } roll ||
+            chain is null || authority is not INativeCriticalAuthority criticalAuthority ||
+            chain.Scope != NativeCriticalRollScope.Attack || chain.EncounterId != attack.EncounterId ||
+            chain.RollEventId != attack.EventId || chain.ActorId != attack.AttackerId ||
+            chain.TargetId != attack.DefenderId || chain.InitialNaturalFace != roll.NaturalDie ||
+            chain.CriticalThreatMinimum != attack.CriticalThreatMinimum || !chain.InitialQualifies)
+            return false;
+        var resolved = NativeCriticalResolution.Resolve(chain, criticalAuthority);
+        return resolved.Status == "resolved" && resolved.Direction == NativeCriticalDirection.Success &&
+            resolved.Tier == composition.Tier && resolved.Outcome is
+                NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.BaseDiceDamage;
+    }
+
+    internal static bool MatchesDamageGroups(NativeTypedCriticalResult critical,
+        IReadOnlyList<NativeCombatDamageGroup> groups) =>
+        critical.Status == "resolved" && critical.Groups is { } typed &&
+        typed.Count == groups.Count && groups.Count <= 100 &&
+        groups.All(g => g is not null && g.Contributions is { Count: >= 1 and <= 100 } &&
+            typed.Any(t => t.DamageTypeId == g.DamageTypeId &&
+                t.Subtotal == g.Contributions.Sum(x => (long)x)));
+
+    /// <summary>Pure typed composition of one originating damage event.
+    /// Empty groups represent nondamaging contact, not weapon damage.
+    /// Separate authorized damage events are not included.</summary>
+    public static NativeTypedCriticalResult Resolve(NativeTypedCriticalDamage? request)
+    {
+        static NativeTypedCriticalResult Fail(string reason) => new("invalid-input", Reason: reason);
+        if (request is null || request.Tier is < 1 or > 2 || request.Groups is null ||
+            request.Groups.Count > 100)
+            return Fail("Exact single or double critical damage groups required.");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var results = new List<NativeTypedCriticalGroupResult>();
+        foreach (var group in request.Groups)
+        {
+            if (group is null || string.IsNullOrWhiteSpace(group.DamageTypeId) ||
+                group.DamageTypeId.Length > 160 || !seen.Add(group.DamageTypeId) ||
+                group.EligibleDice is null || group.OnceDice is null || group.OnceDice.Count > 100)
+                return Fail("Distinct typed groups and exact dice required.");
+            long once = 0;
+            foreach (var dice in group.OnceDice)
+            {
+                if (dice is null || dice.Faces is < 2 or > 100_000 || dice.Rolls is null ||
+                    dice.Rolls.Count is < 1 or > 100_000 ||
+                    dice.Rolls.Any(x => x < 1 || x > dice.Faces))
+                    return Fail("Exact once-only die rolls required.");
+                once += dice.Rolls.Sum(x => (long)x);
+                if (once > int.MaxValue) return Fail("Once-only damage exceeds supported range.");
+            }
+            var subtotal = NativeCriticalResolution.CalculateDamageSubtotal(request.Tier,
+                group.EligibleDice, group.StaticModifier, (int)once);
+            if (subtotal.Status != "resolved" || subtotal.Subtotal is not int amount)
+                return Fail(subtotal.Reason ?? "Critical dice unresolved.");
+            results.Add(new(group.DamageTypeId, amount));
+        }
+        return new("resolved", results.AsReadOnly());
     }
 }

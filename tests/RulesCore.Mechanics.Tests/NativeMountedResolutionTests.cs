@@ -112,8 +112,14 @@ public sealed class NativeMountedResolutionTests
         Assert.Equal("unavailable", NativeMountedResolution.Plan(s, a, Mount(s, a, NativeMountType.Controlled), new Authority()).Status);
     }
 
-    private sealed class EventAuthority(bool allowEvent = true) : INativeMountedExecutionAuthority
+    private sealed class EventAuthority(bool allowEvent = true) : INativeMountedExecutionAuthority, INativeMountedSupportLossAuthority
     {
+        public bool AuthorizesSupportLoss(NativeCatalogSnapshot c, NativeMountedState m, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> a, long position,
+            NativeMountedSupportLossRequest r) => allowEvent;
+        public bool CanReceiveSupportLossAtomically(NativeCatalogSnapshot c, NativeMountedState m, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot s, IReadOnlyList<NativeCombatActivityState> a, long position,
+            NativeMountedSupportLossRequest r, NativeMountedSupportLossPlan p) => Receive;
         public bool Authorizes(NativeMountedState s, NativeCombatActivityState a, NativeMountedCommand c) => true;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => allowEvent;
@@ -290,6 +296,33 @@ public sealed class NativeMountedResolutionTests
         Assert.Null(unresolvedDeparture.Mounted);
         Assert.Null(unresolvedDeparture.Conditions);
         Assert.Null(unresolvedDeparture.Position);
+        var departure = new NativeMountedBraceDeparture("rider-b", "two", "mount", "path-b",
+            new("depart-brace", b2.Revision + 1, second.Revision, "brace-source", NativeBraceOperation.Observe,
+                Observation: new("encounter", "depart-brace", 1,
+                    [new("brace-next-start", NativeEffectCriterionState.Unsatisfied, "boundary", b2.Occurrence!.Deadline),
+                     new("brace-left-support", NativeEffectCriterionState.Satisfied, "path-b"),
+                     new("brace-incapacitated", NativeEffectCriterionState.Unsatisfied, "condition")])));
+        var withDeparture = request with { Event = failedBraceSave, Position = bothFall, BraceDepartures = [departure] };
+        var departed = Execute(withDeparture);
+        Assert.Equal("ready-for-owner-commit", departed.Status);
+        Assert.Null(Assert.Single(departed.Mounted!.Braces!).Occurrence);
+        Assert.Equal(2, departed.Conditions!.Snapshot!.Roots.Count);
+        Assert.Contains("depart-brace", departed.Envelope!.NewReceiptIds);
+        Assert.Contains(new NativeCombatExecutionRevision("brace", "rider-b", b2.Revision, b2.Revision + 2),
+            departed.Envelope.Revisions);
+        Assert.Equal("stale-revision", Execute(withDeparture with { BraceDepartures = [
+            departure with { Observation = departure.Observation with { ExpectedRevision = b2.Revision } }] }).Status);
+        Assert.Equal("invalid-input", Execute(withDeparture with { BraceDepartures = [
+            departure with { SupportId = "other" }] }).Status);
+        Assert.Equal("invalid-input", Execute(withDeparture with { BraceDepartures = [
+            departure with { PathEvidenceId = "other" }] }).Status);
+        Assert.Equal("receiver-required", Execute(request with { BraceDepartures = [departure] }).Status);
+        authority.Receive = false;
+        var deniedDeparture = Execute(withDeparture);
+        Assert.Equal("owner-transaction-unavailable", deniedDeparture.Status);
+        Assert.Null(deniedDeparture.Mounted);
+        Assert.Null(deniedDeparture.Envelope);
+        authority.Receive = true;
         Assert.Equal(15m, second.MovementSpent);
         Assert.NotNull(b2.Occurrence);
         Assert.True(a.Budget.BonusActionAvailable);
@@ -398,6 +431,30 @@ public sealed class NativeMountedResolutionTests
         Assert.Empty(conditions.Roots);
         Assert.Contains("traverse-break", traversed.Envelope!.NewReceiptIds);
         Assert.Contains("traverse-reach-condition", traversed.Envelope.NewReceiptIds);
+        // Branch from the actual received traversal. The source owner
+        // observes support loss; no generic fall damage or completed landing
+        // is fabricated from movement or mount classification.
+        var support = new NativeMountedSupportLossRequest("encounter", "support-receive", "support-source",
+            "traverse", "traverse-path", "position-owner", positionRevision, s.Revision, g.Revision,
+            conditions.Revision, ["rider", "mount"], ["rider"],
+            [new("relation", "rider", "mount", "support-path", true, true,
+                PendingConsequence: new("authored-landing", "support-occurrence"))], []);
+        NativeMountedSupportLossPlan Support(NativeMountedSupportLossRequest r) =>
+            NativeMountedSupportLoss.Plan(catalog, s, g, conditions, [a, b, held], positionRevision, r, authority);
+        var handoff = Support(support);
+        Assert.Equal("receiver-required", handoff.Status);
+        var fall = Assert.Single(handoff.PendingConsequences!);
+        Assert.Equal("relation", fall.RelationshipId);
+        Assert.Equal("traverse", fall.TransitionEventId);
+        Assert.Equal(positionRevision, fall.ExpectedPositionRevision);
+        Assert.Equal(g.Revision, fall.ExpectedGrappleRevision);
+        Assert.Null(handoff.Mounted);
+        Assert.Null(handoff.NewReceiptIds);
+        Assert.Equal("stale-revision", Support(support with { ExpectedPositionRevision = positionRevision - 1 }).Status);
+        Assert.Equal("evidence-required", Support(support with { Observations = [] }).Status);
+        Assert.Equal(25m, a.MovementSpent);
+        Assert.Empty(g.Holds);
+        // The ordinary voluntary Dismount remains a separate valid branch.
         var dismounted = Execute(new("dismount", s.Revision, a.Revision, "rider", "mount-source",
             NativeMountedOperation.Dismount, "relation", Movement: new("size.medium", "size.huge", 30, 45)));
         Assert.Equal("ready-for-owner-commit", dismounted.Status);

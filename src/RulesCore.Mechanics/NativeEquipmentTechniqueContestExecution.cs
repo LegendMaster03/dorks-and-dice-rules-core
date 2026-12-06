@@ -7,7 +7,8 @@ namespace RulesCore.Mechanics;
 // contacts and unresolved contest dispositions remain separate.
 internal sealed record NativeEquipmentTechniqueContestExecutionRequest(NativeCombatTargetContext Target,
     long ExpectedTargetRevision, string HistoricalRollReceiptId, NativeEquipmentTechniqueContestRequest Child,
-    string? PositionOwnerId = null, long? ExpectedPositionRevision = null);
+    string? PositionOwnerId = null, long? ExpectedPositionRevision = null,
+    NativeEquipmentTechniquePrecisionRollPlan? PrecisionRoll = null);
 internal sealed record NativeEquipmentTechniqueContestExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeEquipmentTechniqueContestPlan? Settlement = null,
     string? Reason = null);
@@ -70,9 +71,14 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("reevaluation-required", "Reevaluate interrupted constituent first.");
         var history = authority.Load(catalog, actor, target, events, r);
         if (history is null) return Fail("unauthorized", "Actual committed constituent rolls unavailable.");
+        if (history.PaidReplacement is not null)
+            return Fail("invalid-input", "A paid equipment constituent cannot also claim ordinary replacement payment.");
+        if (!MatchesTechniquePrecisionRoll(actor, events, child, settlement.Precision, r.PrecisionRoll) ||
+            r.PrecisionRoll is { } scoped && scoped.Roll != history.Contact)
+            return Fail("invalid-input", "Selected constituent requires the exact historical precision contact.");
         var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
             child.ChildEventId, child.TraitId, settlement.ActorSizeId, settlement.TargetSizeId, r.HistoricalRollReceiptId,
-            contact, settlement.Contest, null, true, history);
+            contact, settlement.Contest, null, true, history, authority);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical contact or contest rejected.");
         var planned = PlanTechniqueContest(actor, events, projection, item, grapples, conditions, activities, settlement, authority);
@@ -83,6 +89,12 @@ public sealed partial class NativeEquipmentQualifications
                 planned.Reason ?? "Constituent settlement rejected.");
         void Reference(string? id) { if (id is not null) historical.Add(id); }
         Reference(child.DeclarationEventId);
+        if (settlement.Precision is { } precision)
+            foreach (var grant in precision.Grants)
+            {
+                Reference(grant.Use.EventId);
+                Reference(grant.Use.OperationId.ToString("D"));
+            }
         Reference(item.HoldingId);
         Reference(settlement.Commitment.BonusPaymentEventId);
         Reference(settlement.Commitment.Technique?.Use?.OperationId.ToString("D"));

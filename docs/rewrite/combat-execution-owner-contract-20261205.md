@@ -1,5 +1,7 @@
 # Combat execution and owner receiving contract — 2026-12-05
 
+> **Current E integration status:** [Integrated acceptance checkpoint](combat-foundation-integrated-acceptance-20261205.md) is the controlling implementation/validation inventory. All four branches are incorporated; the original typed-prefix regression is fixed. Latest fully validated code at this checkpoint: `c4fff93ce561ff219306b463430db0e63daffba1` (3,143 Mechanics, 220 Host, 825 Python at the validated positioned sequence; workflows 47620016917, 47620016959, 47620016912). Independent acceptance remains incomplete. The [current mastery audit](weapon-mastery-execution-audit-20261205.md) records 49 bounded paths, zero partial/staging/conditional-only. P07 removes the independent Steady Loader construction gate; actual source eligibility and owner authority remain mandatory. Earlier completion labels and pending CI statements below retain historical provenance, not current outstanding-task status. See the [consumer handoff](combat-foundation-consumer-implementation-handoff-20261205.md) for separate owner implementation.
+
 Status: shared trusted in-process receiving contract and first composed ordinary health operation. Not a public API, authentication mechanism, persistence service, merge approval or deployment.
 
 ## Existing authority boundaries (read-only audit)

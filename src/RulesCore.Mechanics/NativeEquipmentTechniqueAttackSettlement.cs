@@ -5,7 +5,8 @@ namespace RulesCore.Mechanics;
 // Trusted receiver for a paid technique's ordinary melee attack. The
 // authority retains the declaration, child receipts and verified damage
 // composition. This is not a public grant or a second Attack Action.
-internal sealed record NativeTechniqueAbilityDamage(int DamageBeforeAbility, int AppliedAbilityModifier);
+internal sealed record NativeTechniqueAbilityDamage(int DamageBeforeAbility, int AppliedAbilityModifier,
+    string? CriticalAbilityGroupId = null, int? CriticalStaticBeforeAbility = null);
 // The original damage has already been committed by its actual health owner.
 // Retain the receipt and ordinary HP outcome; never replay that settlement.
 internal sealed record NativeTechniqueOriginatingHit(NativeVerifiedDamageRequest Damage,
@@ -16,13 +17,14 @@ internal sealed record NativeEquipmentTechniqueAttackRequest(
     long ExpectedActivityRevision, NativeStandardEquipmentAttackRequest Source,
     NativeVerifiedCombatAttackRequest Attack, NativeCombatEventCommand Resolution,
     NativeCombatHealthSettlementRequest? Damage = null, NativeTechniqueAbilityDamage? AbilityDamage = null,
-    NativeTechniqueOriginatingHit? OriginatingHit = null);
+    NativeTechniqueOriginatingHit? OriginatingHit = null, NativeEquipmentPrecisionEvidence? Precision = null,
+    NativeEquipmentTechniquePrecisionRollPlan? PrecisionRoll = null, NativeEquipmentTechniquePrefix? Prefix = null);
 internal interface INativeEquipmentTechniqueAttackAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatActivityAuthority, INativeCombatEventAuthority
 {
     // Verify actual paid declaration and complete ordered terminal child
     // history, exact unconsumed child, current holding/profile/target and
-    // geometry, training, rolls, damage components and all dependencies.
+    // geometry, training, actual retained precision roll and grant, damage components and all dependencies.
     // Suppress optional attack riders and recursive advanced techniques on
     // this child, including effects supplied through other adapters.
     // For Cleave verify the actual originating committed damage receipt, its
@@ -57,7 +59,8 @@ public sealed partial class NativeEquipmentQualifications
         NativeEquipmentTechniqueAttackPlan Fail(string status, string reason) => new(status, Reason: reason);
         var r = request;
         var validation = ValidateTechniqueChild(activity, events, projection, item, r.Commitment,
-            r.Child, r.SettledChildEventIds, r.CommittedUses, r.ExpectedActivityRevision, r.Source, r.Resolution);
+            r.Child, r.SettledChildEventIds, r.CommittedUses, r.ExpectedActivityRevision, r.Source, r.Resolution,
+            precision: r.Precision, precisionAuthority: authority as INativeEquipmentPrecisionAuthority, prefix: r.Prefix);
         if (validation.Status != "resolved" || validation.Profile is not { } profile)
             return Fail(validation.Status, validation.Reason ?? "Constituent validation rejected.");
         var child = r.Child;
@@ -70,6 +73,8 @@ public sealed partial class NativeEquipmentQualifications
             attack.Training is not { Kind: NativeCombatAttackSourceKind.Weapon } ||
             attack.OffensiveGrant is not null || attack.AttackerPosture != activity.DefensePosture)
             return Fail("invalid-input", "Exact constituent attack and current health and magic required.");
+        if (!MatchesTechniquePrecisionRoll(activity, events, child, r.Precision, r.PrecisionRoll, attack))
+            return Fail("invalid-input", "Selected constituent requires its exact historically received precision roll.");
         bool heavy = child.TraitId == "trait.equipment.heavy-cleave";
         bool cleave = child.TraitId == "trait.equipment.cleave";
         if (child.Step.Kind != (heavy ? NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack :
@@ -105,6 +110,9 @@ public sealed partial class NativeEquipmentQualifications
             (profile.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
                 profile.Defense != "touch" || attack.DefenseProfile != NativeDefenseProfile.Touch))
             return Fail("adjudication-required", "This receiver is limited to ordinary damaging melee profiles and their authored defense.");
+        var qualification = AttackQualification(profile);
+        if (qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != qualification)
+            return Fail("qualification-required", "Use the verified selected weapon or shield's training.");
         if (CategoryOf(r.Source.EquipmentTypeId) == "shield" &&
             (profile.ProfileId != "bash" || profile.GoverningAbility != "strength" ||
                 profile.DamageType != "bludgeoning" || profile.Defense != "normal" ||
@@ -138,12 +146,9 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail("invalid-input", "Transfer only the verified excess, before the recipient's ordinary mitigation.");
             if (child.Step.OmitPositiveAbilityDamage)
             {
-                if (rolled.Status != "resolved")
-                    return Fail("adjudication-required", "Critical damage with an omitted ability contribution requires verified composition.");
-                if (r.AbilityDamage is not { } ability || ability.DamageBeforeAbility < 0 ||
-                    ability.AppliedAbilityModifier != Math.Min(0, attack.Training.AbilityModifier) ||
-                    (long)ability.DamageBeforeAbility + ability.AppliedAbilityModifier != d.IncomingDamage)
-                    return Fail("invalid-input", "Retain any negative governing ability contribution but omit its positive damage.");
+                var omitted = ValidateOmittedAbilityDamage(rolled, attack, d, r.AbilityDamage, profile.DamageType);
+                if (omitted is not null)
+                    return Fail(omitted, "Retain any negative governing ability contribution but omit its positive damage in the exact typed composition.");
             }
             else if (r.AbilityDamage is not null)
                 return Fail("invalid-input", "No omission-specific composition on this child.");
@@ -168,4 +173,35 @@ public sealed partial class NativeEquipmentQualifications
             return Fail(committed.Status, committed.Reason ?? "Constituent completion rejected.");
         return new("resolved", committed.Activity, committed.Events, rolled, damage, child);
     }
+
+    // Shared with the released projectile constituent. The owner verifies
+    // the source of each static contribution; the typed critical group's
+    // actual static subtotal must include the permitted ability term once.
+    // Ordinary damage retains the established scalar receiving contract.
+    private static string? ValidateOmittedAbilityDamage(NativeVerifiedCombatAttackResult rolled,
+        NativeVerifiedCombatAttackRequest attack, NativeVerifiedDamageRequest damage,
+        NativeTechniqueAbilityDamage? ability, string? damageType)
+    {
+        if (rolled.Status == "critical-resolution-required" &&
+            (damage.TypedCritical is null || damage.DamageGroups is null || damage.CriticalChain is null))
+            return "adjudication-required";
+        if (ability is null || ability.DamageBeforeAbility < 0 ||
+            ability.AppliedAbilityModifier != Math.Min(0, attack.Training.AbilityModifier) ||
+            (long)ability.DamageBeforeAbility + ability.AppliedAbilityModifier != damage.IncomingDamage)
+            return "invalid-input";
+        if (rolled.Status == "resolved")
+            return ability.CriticalAbilityGroupId is null && ability.CriticalStaticBeforeAbility is null
+                ? null : "invalid-input";
+        if (rolled.Status != "critical-resolution-required" ||
+            damage.AttackDisposition != NativeDamageAttackDisposition.ResolvedCriticalHit ||
+            damageType is null || ability.CriticalAbilityGroupId != damageType ||
+            ability.CriticalStaticBeforeAbility is not int beforeStatic ||
+            damage.TypedCritical?.Groups is not { } groups || groups.Any(g => g is null))
+            return "invalid-input";
+        var matched = groups.Where(g => g.DamageTypeId == damageType).Take(2).ToArray();
+        return matched.Length == 1 &&
+            (long)beforeStatic + ability.AppliedAbilityModifier == matched[0].StaticModifier
+            ? null : "invalid-input";
+    }
+
 }

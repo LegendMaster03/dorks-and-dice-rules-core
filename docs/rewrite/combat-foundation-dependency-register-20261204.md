@@ -1,6 +1,8 @@
 # Combat foundation — dependency and shared interface register
 
-## Current integration checkpoint — 2026-12-05
+> **Current E integration status:** [Integrated acceptance checkpoint](combat-foundation-integrated-acceptance-20261205.md) is the controlling implementation/validation inventory. All four branches are incorporated; the original typed-prefix regression is fixed. Latest fully validated code at this checkpoint: `c4fff93ce561ff219306b463430db0e63daffba1` (3,143 Mechanics, 220 Host, 825 Python at the validated positioned sequence; workflows 47620016917, 47620016959, 47620016912). Independent acceptance remains incomplete. The [current mastery audit](weapon-mastery-execution-audit-20261205.md) records 49 bounded paths, zero partial/staging/conditional-only. P07 removes the independent Steady Loader construction gate; actual source eligibility and owner authority remain mandatory. Earlier completion labels and pending CI statements below retain historical provenance, not current outstanding-task status. See the [consumer handoff](combat-foundation-consumer-implementation-handoff-20261205.md) for separate owner implementation.
+
+## Historical pre-E integration checkpoint — 2026-12-05
 
 Validated combined baseline: `efb8b162f697bbcd2492fe04acd705003c16f1b0` passed all three workflows (220/220 host, 2,950/2,950 mechanics, 825/825 Python, Release build, structure, catalogs and Docker). Earlier CI-pending statements below describe historical checkpoints. The equipment integration is complete as a branch integration; individual execution coverage and consumer authority remain separate. The [current per-trait execution audit](weapon-mastery-execution-audit-20261205.md) reconciles the 49 canonical mastery definitions as 47 B (bounded composed receiving with focused regressions), zero P, one S (staging only), one C (unavailable conditional prerequisite).
 

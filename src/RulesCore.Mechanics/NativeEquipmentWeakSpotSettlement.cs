@@ -8,7 +8,11 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeEquipmentWeakSpotRequest(NativeEquipmentMasteryContext Context,
     NativeStandardEquipmentAttackRequest Source, long ExpectedActivityRevision,
     NativeCombatEventCommand Resolution, NativeCombatHealthSettlementRequest Damage,
-    IReadOnlyList<int> FlatBypass);
+    IReadOnlyList<int> FlatBypass, int DefensiveFlatBypass = 0,
+    IReadOnlyList<NativeWeakSpotGroupBypass>? GroupBypass = null);
+
+internal sealed record NativeWeakSpotGroupBypass(string DamageTypeId,
+    IReadOnlyList<int> TypeBypass, IReadOnlyList<int> ScopedBypass);
 internal interface INativeEquipmentWeakSpotAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatEventAuthority
 {
@@ -91,20 +95,59 @@ public sealed partial class NativeEquipmentQualifications
                 !receipts.Add(evidence.EventId) || !receipts.Add(evidence.SaveEventId)))
             return Fail("invalid-input", "Distinct damage, effect and dependent receipts required.");
 
-        // A separately received defensive grant has its own verified amount
-        // and applicability. Do not silently subtract from it or exclude it
-        // from the authored bypass; require its exact interaction separately.
-        if (damage.DefensiveDamageGrant is not null)
-            return Fail("adjudication-required", "Resolve Weak Spot interaction with the separate defensive grant first.");
+        // All allocations refer to actual applicable flat DR; retain the
+        // full original defensive grant and separate its hit-scoped bypass.
+        if (damage.DefensiveBypass is not null || r.DefensiveFlatBypass < 0 ||
+            r.DefensiveFlatBypass > (damage.DefensiveDamageGrant?.Amount ?? 0) ||
+            damage.DefensiveDamageGrant is not null &&
+                !NativeDefensiveResponseResolution.ValidGrant(damage.DefensiveDamageGrant))
+            return Fail("invalid-input", "Exact original defensive grant and applicable bypass required.");
         var original = damage.ApplicableDamageReduction ?? [];
         if (original.Count != r.FlatBypass.Count || original.Count > 100 ||
             original.Any(x => x < 0) || r.FlatBypass.Where((x, i) => x < 0 || x > original[i]).Any())
             return Fail("invalid-input", "Each bypass must refer to an applicable flat reduction.");
-        long bypass = r.FlatBypass.Sum(x => (long)x);
+        long bypass = r.FlatBypass.Sum(x => (long)x) + r.DefensiveFlatBypass;
+        IReadOnlyList<NativeCombatDamageGroup>? adjustedGroups = damage.DamageGroups;
+        if (r.GroupBypass is { } allocations)
+        {
+            if (allocations.Count > 100 || damage.DamageGroups is not { Count: <= 100 } groups ||
+                groups.Any(g => g is null) ||
+                allocations.Any(a => a is null || !ValidId(a.DamageTypeId)) ||
+                allocations.Select(a => a.DamageTypeId).Distinct(StringComparer.Ordinal).Count() != allocations.Count ||
+                allocations.Any(a => groups.Count(g => g.DamageTypeId == a.DamageTypeId) != 1))
+                return Fail("invalid-input", "Exact distinct applicable damage-group allocations required.");
+            var modified = new List<NativeCombatDamageGroup>();
+            foreach (var group in groups)
+            {
+                var allocation = allocations.SingleOrDefault(a => a.DamageTypeId == group.DamageTypeId);
+                if (allocation is null)
+                {
+                    modified.Add(group);
+                    continue;
+                }
+                var type = group.TypeDamageReduction ?? [];
+                var scoped = group.ScopedDamageReduction ?? [];
+                static bool ValidAllocation(IReadOnlyList<int> original, IReadOnlyList<int>? allocated) =>
+                    allocated is not null && original.Count <= 100 && original.Count == allocated.Count &&
+                    original.All(v => v >= 0) && allocated.Where((v, i) => v < 0 || v > original[i]).Any() == false;
+                if (!ValidAllocation(type, allocation.TypeBypass) || !ValidAllocation(scoped, allocation.ScopedBypass))
+                    return Fail("invalid-input", "Each group bypass must refer to an applicable flat reduction.");
+                bypass += allocation.TypeBypass.Sum(v => (long)v) + allocation.ScopedBypass.Sum(v => (long)v);
+                modified.Add(group with {
+                    TypeDamageReduction = Array.AsReadOnly(type.Select((v, i) => v - allocation.TypeBypass[i]).ToArray()),
+                    ScopedDamageReduction = Array.AsReadOnly(scoped.Select((v, i) => v - allocation.ScopedBypass[i]).ToArray())
+                });
+            }
+            adjustedGroups = modified.AsReadOnly();
+        }
         if (bypass > 3)
             return Fail("invalid-input", "Weak Spot ignores at most three total points of flat reduction.");
-        var adjusted = r.Damage with { Damage = damage with
-            { ApplicableDamageReduction = Array.AsReadOnly(original.Select((x, i) => x - r.FlatBypass[i]).ToArray()) } };
+        var adjusted = r.Damage with { Damage = damage with {
+            ApplicableDamageReduction = Array.AsReadOnly(original.Select((x, i) => x - r.FlatBypass[i]).ToArray()),
+            DamageGroups = adjustedGroups,
+            DefensiveBypass = r.DefensiveFlatBypass == 0 ? null : new(context.EventId, context.OperationId,
+                damage.DefensiveDamageGrant!.SettlementEvidenceId, r.DefensiveFlatBypass)
+        } };
         if (!authority.Authorizes(catalog, actor, events, projection, item, health, magic, r, adjusted))
             return Fail("unauthorized", "Exact hit, complete mitigation and bypass eligibility not verified.");
         var staged = StageMastery(projection, item, r.Source, trait, context);
