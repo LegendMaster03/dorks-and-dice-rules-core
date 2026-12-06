@@ -195,10 +195,17 @@ public sealed class NativeMountedResolutionTests
         var first = Activity("rider-a", policy);
         var second = Activity("rider-b", policy);
         var b1 = NativeBraceResolution.Initialize("encounter", "rider-a");
-        var b2 = new NativeBraceState("encounter", "rider-b", 1, new("brace", "brace-source",
-            "mount", NativeBraceSupportKind.Creature, 0,
-            new("rider-b", "next-turn", NativeEffectBoundaryPhase.Start)));
-        var observation = new NativeBraceCommand("observe", 1, second.Revision, "brace-source",
+        var unbraced = NativeBraceResolution.Initialize("encounter", "rider-b");
+        var activated = NativeBraceResolution.Plan(unbraced, second,
+            new("brace", unbraced.Revision, second.Revision, "brace-source", NativeBraceOperation.Activate,
+                new("mount", NativeBraceSupportKind.Creature, 30, 30, 0,
+                    new("rider-b", "next-turn", NativeEffectBoundaryPhase.Start), "size.medium", "size.huge")),
+            new EventAuthority());
+        Assert.Equal("resolved", activated.Status);
+        var b2 = activated.State!;
+        second = activated.ActivityState!;
+        Assert.Equal(15m, second.MovementSpent);
+        var observation = new NativeBraceCommand("observe", b2.Revision, second.Revision, "brace-source",
             NativeBraceOperation.Observe, Observation: new("encounter", "observe", 1,
                 [new("brace-next-start", NativeEffectCriterionState.Unsatisfied, "boundary", b2.Occurrence!.Deadline),
                  new("brace-left-support", NativeEffectCriterionState.Unsatisfied, "position"),
@@ -227,6 +234,23 @@ public sealed class NativeMountedResolutionTests
                 { AdvantageGranted = false } }] }, new EventAuthority()).Status);
         Assert.Equal("invalid-input", NativeMountedEventSettlement.Plan(catalog, s, a, Event(c),
             r with { Saves = [r.Saves[0]] }, new EventAuthority()).Status);
+        foreach (var reserved in new[] { "shake", "complete", "opening", "settled", "one", "two", "three", "brace" })
+        {
+            var alias = NativeMountedEventSettlement.Plan(catalog, s, a, Event(c),
+                r with { Saves = [r.Saves[0] with { Save = r.Saves[0].Save with { EventId = reserved } }, r.Saves[1]] },
+                new EventAuthority());
+            Assert.Equal("invalid-input", alias.Status);
+            Assert.Null(alias.Mounted);
+            Assert.Null(alias.Braces);
+            Assert.Null(alias.Conditions);
+            Assert.Null(alias.Events);
+            var observationAlias = NativeMountedEventSettlement.Plan(catalog, s, a, Event(c),
+                r with { Saves = [r.Saves[0], r.Saves[1] with
+                    { BraceObservation = observation with { EventId = reserved } }] }, new EventAuthority());
+            Assert.Equal("invalid-input", observationAlias.Status);
+            Assert.Null(observationAlias.Braces);
+            Assert.Null(observationAlias.Events);
+        }
         var automatic = r with { Saves = [r.Saves[0] with
             { Save = Save("rider-a", "strength", null, null, false, ["condition.paralyzed"]) }, r.Saves[1]] };
         result = NativeMountedEventSettlement.Plan(catalog, s, a, Event(c), automatic, new EventAuthority());
@@ -256,6 +280,19 @@ public sealed class NativeMountedResolutionTests
         Assert.Contains(settled.Envelope.Revisions, x => x.Domain == "activity" && x.OwnerId == "rider-a" &&
             x.ExpectedRevision == x.CandidateRevision);
         Assert.Equal("receiver-required", Execute(request with { Position = null }).Status);
+        var failedBraceSave = r with { Saves = [r.Saves[0], r.Saves[1] with
+            { Save = Save("rider-b", "dexterity", 9, 10, true) }] };
+        var bothFall = path with { Paths = [path.Paths[0],
+            new("rider-b", "two", "path-b", true, NativeCombatMovementCause.ForcedDisplacement, "fall-b")] };
+        var unresolvedDeparture = Execute(request with { Event = failedBraceSave, Position = bothFall });
+        Assert.Equal("receiver-required", unresolvedDeparture.Status);
+        Assert.Null(unresolvedDeparture.Envelope);
+        Assert.Null(unresolvedDeparture.Mounted);
+        Assert.Null(unresolvedDeparture.Conditions);
+        Assert.Null(unresolvedDeparture.Position);
+        Assert.Equal(15m, second.MovementSpent);
+        Assert.NotNull(b2.Occurrence);
+        Assert.True(a.Budget.BonusActionAvailable);
         Assert.Equal("invalid-input", Execute(request with { Mappings = [Map("rider-a")] }).Status);
         Assert.Equal("invalid-input", Execute(request with { ConditionEventId = null }).Status);
         Assert.Equal("duplicate-event", Execute(request with { Position = path with {
