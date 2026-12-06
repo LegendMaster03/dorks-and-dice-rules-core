@@ -434,7 +434,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         Assert.Equal("resolved", completedReplacement.Status);
         Assert.Equal("changed-activation", completedReplacement.NextEvent!.PinScopeReceiptId);
         Assert.Equal("actual-check", completedReplacement.NextEvent.PinCheckReceiptId);
-        Assert.Equal(missing.PinCheck, completedReplacement.NextEvent.OriginalPinCheck);
+        Assert.Same(begun.NextEvent.PinCheck, completedReplacement.NextEvent.OriginalPinCheck);
         Assert.Equal(replacementRequirement.Activations, completedReplacement.NextEvent.PinCheck!.Activations);
         Assert.Equal("unauthorized", Plan(complete, actual, replacementEvidence with { Check = receipt }).Status);
         Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence with {
@@ -466,7 +466,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         Assert.Equal("resolved", completedRelease.Status);
         Assert.Equal("released-pins", completedRelease.NextEvent!.PinScopeReceiptId);
         Assert.Equal("actual-check", completedRelease.NextEvent.PinCheckReceiptId);
-        Assert.Equal(missing.PinCheck, completedRelease.NextEvent.OriginalPinCheck);
+        Assert.Same(begun.NextEvent.PinCheck, completedRelease.NextEvent.OriginalPinCheck);
         var failedRelease = Plan(complete, unpinned, released with { Check = receipt with { Succeeded = false } });
         Assert.Equal(NativeCastingEventState.Interrupted, failedRelease.NextEvent!.State);
         Assert.True(failedRelease.NextEvent.SettlementPending);
