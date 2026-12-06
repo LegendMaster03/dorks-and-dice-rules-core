@@ -532,6 +532,13 @@ public sealed class NativeGrappleResolutionTests
                 Assert.Null(candidate.Conditions);
                 Assert.Null(candidate.Events);
             }
+            if (paidReplacement is not null)
+            {
+                var saved = authority.History!;
+                authority.History = saved with { PaidReplacement = null };
+                Reject("invalid-input", Plan(request));
+                authority.History = saved;
+            }
             Reject("duplicate-event", Plan(request with { ConditionEventId = "other" }));
             Reject("duplicate-event", Plan(request with
                 { Checkpoint = request.Checkpoint with { CommandId = "other" } }));
