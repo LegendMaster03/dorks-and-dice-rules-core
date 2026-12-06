@@ -157,7 +157,8 @@ public static class NativeCombatHealthExecution
         var automatic = damage?.AutomaticCriticalGrant;
         if ((automatic is not null) != (r.CoupDeGrace is not null))
             return Fail("adjudication-required", "Automatic critical damage requires its exact specialized consequence procedure.");
-        string activity = damage?.Attack?.EventId ?? automatic?.EventId ?? linkedSpellActivity ?? operation;
+        string activity = damage?.Attack?.EventId ?? automatic?.EventId ?? linkedSpellActivity ??
+            recovery?.DirectZero?.SourceActivityId ?? operation;
         if (encounter != events.EncounterId || !Id(target) || !Id(source) || !Id(operation) ||
             checkpoint.ActivityId != activity ||
             events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != activity ||
@@ -204,6 +205,15 @@ public static class NativeCombatHealthExecution
         if (activity != operation) references.Add(activity);
         if (recovery?.BoundaryReceiptId is { } boundary) references.Add(boundary);
         if (damage?.CriticalEvidenceId is { } critical) references.Add(critical);
+        if (recovery?.DirectZero is { } direct)
+        {
+            references.Add(direct.EvidenceId);
+            if (direct.Defeat is { } defeat)
+            {
+                receipts.Add(defeat.EventId);
+                if (defeat.SourceOccurrenceId is { } survival) references.Add(survival);
+            }
+        }
         if (r.CoupDeGrace is { } c)
         {
             references.Add(automatic!.ProcedureId);
@@ -283,6 +293,7 @@ public static class NativeCombatHealthExecution
                 return Fail(staged.Status, staged.Reason ?? "Recovery settlement rejected.");
             nextHealth = after;
             change = staged.Condition;
+            defeatEvidence = staged.Defeat;
         }
 
         NativeConditionOccurrencePlan? nextConditions = null;
