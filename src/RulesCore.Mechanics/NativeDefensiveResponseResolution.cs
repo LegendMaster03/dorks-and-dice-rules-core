@@ -124,6 +124,7 @@ public static class NativeDefensiveResponseResolution
         var r = pending.Request;
         if (!Valid(r) || events.EncounterId != r.EncounterId || !Id(s.CommandId) || !Id(s.EvidenceId) ||
             s.CommandId == r.OpenCommandId || s.CommandId == r.ResponseEventId || s.CommandId == r.AttackEventId ||
+            s.CommandId == r.DamageEventId ||
             s.Amount is < 0 or > MaxAmount)
             return Fail("invalid-input", "Exact pending response and verified magnitude required.");
         if (events.Revision != s.ExpectedEventRevision)
