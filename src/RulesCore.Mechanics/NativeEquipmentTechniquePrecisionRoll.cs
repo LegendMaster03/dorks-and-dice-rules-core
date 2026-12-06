@@ -30,6 +30,37 @@ internal interface INativeEquipmentTechniquePrecisionRollAuthority : INativeEqui
 
 public sealed partial class NativeEquipmentQualifications
 {
+    // Historical roll evidence is read-only; the terminal owner independently
+    // loads/verifies its provenance and exact grant. A later opposed check may
+    // advance the current child beyond the contact's provisional checkpoint.
+    private bool MatchesTechniquePrecisionRoll(NativeCombatActivityState actor, NativeCombatEventState events,
+        NativeEquipmentTechniqueChild child, NativeEquipmentPrecisionEvidence? precision,
+        NativeEquipmentTechniquePrecisionRollPlan? history, NativeVerifiedCombatAttackRequest? attack = null)
+    {
+        if (!child.Step.LongTetherSelected) return history is null && precision is null;
+        return precision is { Grants: { Count: 1 } grants } &&
+            history is { Status: "ready-for-owner-commit", Envelope: { } envelope,
+                Child: { } rolledChild, Grant: { } grant,
+                Roll: { Status: "ready-for-owner-commit", CommittedAttack: { } actual,
+                    Events: { } prior, Envelope: { } rollEnvelope } } &&
+            child == rolledChild && grant == grants[0] &&
+            envelope.RulesetId == catalog.RulesetId && envelope.Fingerprint == catalog.Fingerprint &&
+            envelope.EncounterId == actor.EncounterId && envelope.ActorId == actor.ActorId &&
+            envelope.SourceId == child.TraitId && envelope.ActivityId == child.ChildEventId &&
+            envelope.TargetId == child.Step.TargetId && envelope.OperationId == rollEnvelope.OperationId &&
+            envelope.CheckpointId == rollEnvelope.CheckpointId &&
+            envelope.NewReceiptIds is { Count: 2 } &&
+            envelope.NewReceiptIds.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { envelope.OperationId, envelope.CheckpointId }) &&
+            envelope.OperationId != envelope.CheckpointId &&
+            prior.EncounterId == events.EncounterId && prior.Revision <= events.Revision &&
+            prior.Stack?.LastOrDefault() is { Phase: NativeCombatEventPhase.During } old &&
+            events.Stack?.LastOrDefault() is { Phase: NativeCombatEventPhase.During } current &&
+            old.Opening == current.Opening && old.ProvisionalEvidenceId == envelope.OperationId &&
+            actual.EventId == child.ChildEventId && actual.AttackerId == actor.ActorId &&
+            actual.DefenderId == child.Step.TargetId && actual.SourceId == child.TraitId &&
+            (attack is null || actual == attack && current.ProvisionalEvidenceId == envelope.OperationId);
+    }
+
     internal NativeEquipmentTechniquePrecisionRollPlan PlanTechniquePrecisionRoll(NativeCombatActivityState actor,
         NativeCombatActivityState target, NativeCombatEventState events, NativeGrappleState grapples,
         long mappingRevision, long effectRevision, NativeEquipmentTechniquePrecisionRollRequest request,
