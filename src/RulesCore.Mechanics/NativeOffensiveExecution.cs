@@ -399,7 +399,11 @@ public static class NativeOffensiveExecution
         var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
         if (advanced.Status != "resolved" || advanced.State is not { } next)
             return Fail(advanced.Status, advanced.Reason ?? "Parent checkpoint rejected.");
-        var nextActor = cp.Operation == NativeCombatEventOperation.Close ? actor : actor with
+        // A successful procedure has already exhausted every prescribed grant
+        // and approach. Preserve its historical read-only completion contract.
+        // An interrupted procedure must explicitly disable unissued constituents.
+        var nextActor = cp.Operation == NativeCombatEventOperation.Close || outcome == NativeCombatEventOutcome.Completed
+            ? actor : actor with
         {
             Revision = actor.Revision + 1,
             OffensiveFullTurn = procedure with { Resolved = true }
