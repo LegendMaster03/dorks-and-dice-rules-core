@@ -133,6 +133,23 @@ public static class NativeHealthResolution
             p.Remaining <= p.Entitlement.Maximum) &&
         state.HitDice.Select(p => p.Entitlement.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == state.HitDice.Count;
 
+    // Only the composed damage settlement calls this after verifying the
+    // actual excess, initial HP, exact choice and source-specific entitlement.
+    // No public generic death/revival command or survival resource is created.
+    internal static NativeHealthState SettleAuthorizedDefeat(NativeHealthState state,
+        NativeCombatDefeatKind kind) => kind switch
+    {
+        NativeCombatDefeatKind.MassiveDamage or NativeCombatDefeatKind.DmDefeat =>
+            state with { Revision = state.Revision + 1, Dead = true, StableAtZero = false },
+        NativeCombatDefeatKind.Knockout =>
+            state with { Revision = state.Revision + 1, StableAtZero = true,
+                DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
+        NativeCombatDefeatKind.RelentlessEndurance =>
+            state with { Revision = state.Revision + 1, CurrentHitPoints = 1, StableAtZero = false,
+                DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
     public static NativeHealthResult Apply(NativeHealthState state, NativeHealthCommand command,
         INativeHealthAuthority authority)
     {
