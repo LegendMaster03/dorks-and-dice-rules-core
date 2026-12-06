@@ -5959,16 +5959,38 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void ThrownFlurryRetainsPaidChildrenAndRequiresActualSuccessorCustody(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void ThrownFlurryRetainsPaidChildrenAndRequiresActualSuccessorCustody(string policy, bool canonical)
     {
         using var f = new Fixture(thrownFlurry: true);
-        var engine = new NativeEquipmentQualifications(f.Catalog);
-        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var catalog = f.Catalog;
+        if (canonical)
+        {
+            DirectoryInfo? directory = new(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "data", "rulesets",
+                "first-party-001", "native", "equipment-qualifications.json")))
+                directory = directory.Parent;
+            Assert.NotNull(directory);
+            catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+                Path.Combine(directory!.FullName, "data", "rulesets"), "first-party-001"));
+        }
+        var engine = new NativeEquipmentQualifications(catalog);
+        // Actual canonical item, type, Light handling and mastery threshold.
+        // The character's earned training remains a trusted owner fixture,
+        // not a new authored class grant or advancement decision.
+        var type = canonical ? "equipment.weapon.dagger" : "equipment.weapon.harpoon";
+        var trained = canonical
+            ? new NativeEquipmentQualificationProjection(1, catalog.RulesetId, catalog.Fingerprint, "resolved",
+                [new(type, "weapon", [new("fixture.training", "earned-training", "training", 4)])], [], [])
+            : engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        if (canonical) Assert.Equal(4, engine.Covers(trained, type).TrainingLevel);
         var item = new NativeVerifiedEquipmentItem("holding", 3,
-            new NativeCraftingReference("item.harpoon", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 5m, true);
-        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.harpoon", 0, 16, 1,
+            new NativeCraftingReference(canonical ? "baseitem.dagger" : "item.harpoon", catalog.RulesetId, catalog.Fingerprint),
+            -1, canonical ? 1m : 5m, true);
+        var source = new NativeStandardEquipmentAttackRequest(type, 0, 16, 1,
             ProfileId: "thrown", DistanceFeet: 10);
         var authority = new TechniqueAttackAuthority();
         var payAuthority = new TechniqueCommitmentAuthority();
@@ -5995,7 +6017,7 @@ public sealed class NativeEquipmentProfileTests
         var budget = actor.Budget;
         var holds = NativeGrappleResolution.Initialize("encounter");
         var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
-        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
         var history = new List<NativeThrownFlurryContinuity>();
         var prefix = new List<NativeEquipmentCompletedChild>();
         NativeCombatEventPlan Advance(NativeCombatEventCommand c)
@@ -6074,7 +6096,7 @@ public sealed class NativeEquipmentProfileTests
                     };
                     var interrupted = new NativeEquipmentInterruptedChild(child, terminal.State!, closure.State!,
                         "close-interrupted", "closed-interrupted", [], released);
-                    var complete = new NativeEquipmentTechniqueCompletionRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+                    var complete = new NativeEquipmentTechniqueCompletionRequest(catalog.RulesetId, catalog.Fingerprint,
                         actor.Revision, paid, [], new("parent-terminal", closure.State!.Revision,
                             "encounter", NativeCombatEventOperation.Reevaluate, "declaration", EvidenceId: "parent-result",
                             Reevaluation: outcome switch {
@@ -6114,13 +6136,13 @@ public sealed class NativeEquipmentProfileTests
             }
             bool hit = i != 0;
             var attack = new NativeVerifiedCombatAttackRequest("encounter", id, "actor", "target", trait,
-                f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+                catalog.RulesetId, catalog.Fingerprint, "ranged", "size.medium", "size.medium",
                 new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
                     NativeCombatWeaponQualification.Proficient), hit ? 15 : 2, null, NativeDefenseProfile.Normal,
                 new Dictionary<string, int>());
             var damage = hit ? new NativeCombatHealthSettlementRequest(
                 new("encounter", "damage-" + id, trait, "target", health.OwnerId, health.Revision,
-                    f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 5,
+                    catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Attack, 5,
                     Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit),
                 magic.ScopeId, magic.Revision, []) : null;
             var receive = new NativeProjectileHitRequest(released.Receipt, actor.Revision, attack,
