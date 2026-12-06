@@ -112,6 +112,17 @@ public static class NativeCombatParentCompletion
                 frame.Phase == NativeCombatEventPhase.After && !frame.NeedsReevaluation))
             return "The parent requires an eligible terminal resolution, reevaluation or final closure.";
 
+        return ValidateHistory(events, frame, expected, histories, cp);
+    }
+
+    // Reuse the same disposition/receipt rules while a subsequent child is
+    // current. The source-specific receiver validates parent/child timing,
+    // ordered membership and the actual owner ledger independently.
+    internal static string? ValidateHistory(NativeCombatEventState events, NativeCombatEventFrame frame,
+        IReadOnlyList<string> expected, IReadOnlyList<NativeCombatConstituentHistory> histories,
+        NativeCombatEventCommand cp)
+    {
+        var parent = frame.Opening;
         var remaining = new HashSet<string>(expected, StringComparer.Ordinal);
         var historical = new HashSet<string>(expected, StringComparer.Ordinal);
         var exclusive = new HashSet<string>(StringComparer.Ordinal) { parent.ActivityId };
