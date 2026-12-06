@@ -4,7 +4,13 @@ public enum NativeCombatMovementCause
 {
     OwnMovementOrAction, CompelledUsingOwnMovementOrAction, ForcedDisplacement, Teleportation
 }
-public enum NativeCombatMovementResponseKind { OrdinaryOpportunityAttack, AuthoredMovementReaction }
+public enum NativeCombatMovementResponseKind { OrdinaryOpportunityAttack, AuthoredMovementReaction, OrdinaryTrip }
+
+// Actual entry into this reactor's ordinary melee reach and declared passage.
+// The owner verifies that the entry and exit belong to the same movement
+// sequence, and any successful Overrun receipt applies to this opponent.
+public sealed record NativeTripPassageEvidence(string MovementSequenceId, string EntryCheckpointId,
+    string EntryReactorId, bool Hostile, bool IntendsPassage, string? OverrunBypassReceiptId = null);
 public enum NativeCombatReachEndEvidence { Unknown, WithinReach, OutsideReach, IntendedWithinReach, IntendedOutsideReach }
 
 /// <summary>Facts for one reactor and one actual movement checkpoint, not a
@@ -20,7 +26,7 @@ public sealed record NativeCombatMovementResponseRequest(
     NativeCombatEventPhase? AuthoredTiming = null, bool SpecificDisengageException = false,
     bool? WithinReachAtMoverTurnStart = null,
     NativeCombatReachEndEvidence ReachAtMoverTurnEnd = NativeCombatReachEndEvidence.Unknown,
-    string? AdditionalReactionGrantId = null);
+    string? AdditionalReactionGrantId = null, NativeTripPassageEvidence? TripPassage = null);
 
 public interface INativeCombatMovementResponseAuthority
 {
@@ -30,7 +36,10 @@ public interface INativeCombatMovementResponseAuthority
     /// attacks), and explicit exceptions or additional Reaction grants.
     /// Verify turn-start reach and the actual/adjudicated turn-end or
     /// declared intended sequence endpoint relative to this reactor.
-    /// Reevaluate material changes; no unverified client assertion suffices.</summary>
+    /// Reevaluate material changes; no unverified client assertion suffices.
+    /// For Trip verify actual entry from outside, same sequence/reactor,
+    /// intent, hostility, exact contact eligibility and any successful paid
+    /// Overrun exception for this reactor; no global movement immunity.</summary>
     bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
         NativeCombatMovementResponseRequest request);
 }
@@ -64,10 +73,17 @@ public static class NativeCombatMovementResponses
             !Enum.IsDefined(r.Kind) || !Enum.IsDefined(r.Cause) ||
             !Enum.IsDefined(r.ReachAtMoverTurnEnd) ||
             (r.AdditionalReactionGrantId is not null && !Id(r.AdditionalReactionGrantId)) ||
-            (r.Kind == NativeCombatMovementResponseKind.OrdinaryOpportunityAttack
-                ? r.AuthoredGrantId is not null || r.AuthoredTiming is not null ||
-                    r.AuthoredTriggerSatisfied || r.SpecificDisengageException || r.AdditionalReactionGrantId is not null
-                : !Id(r.AuthoredGrantId) || r.AuthoredTiming is not { } timing || !Enum.IsDefined(timing)))
+            (r.Kind == NativeCombatMovementResponseKind.AuthoredMovementReaction
+                ? !Id(r.AuthoredGrantId) || r.AuthoredTiming is not { } timing || !Enum.IsDefined(timing) ||
+                    r.TripPassage is not null
+                : r.AuthoredGrantId is not null || r.AuthoredTiming is not null ||
+                    r.AuthoredTriggerSatisfied || r.SpecificDisengageException || r.AdditionalReactionGrantId is not null) ||
+            (r.Kind == NativeCombatMovementResponseKind.OrdinaryTrip
+                ? r.TripPassage is not { } trip || !Id(trip.MovementSequenceId) ||
+                    !Id(trip.EntryCheckpointId) || trip.EntryCheckpointId == r.CheckpointId ||
+                    trip.EntryReactorId != reactor.ActorId ||
+                    trip.OverrunBypassReceiptId is not null && !Id(trip.OverrunBypassReceiptId)
+                : r.TripPassage is not null))
             return Reject("invalid-input", "Invalid movement response identity, policy or source.");
         if (!authority.Authorizes(mover, reactor, r))
             return Reject("unauthorized", "The exact movement and response evidence was not verified.");
@@ -80,10 +96,21 @@ public static class NativeCombatMovementResponses
                     NativeCombatMovementCause.CompelledUsingOwnMovementOrAction))
                 return Reject("not-triggered", "Ordinary opportunity attacks require leaving melee reach using the mover's movement or action.");
         }
+        else if (r.Kind == NativeCombatMovementResponseKind.OrdinaryTrip)
+        {
+            var passage = r.TripPassage!;
+            if (!passage.Hostile || !passage.IntendsPassage || !r.WithinReachBefore || r.WithinReachAfter ||
+                r.Cause is not (NativeCombatMovementCause.OwnMovementOrAction or
+                    NativeCombatMovementCause.CompelledUsingOwnMovementOrAction))
+                return Reject("not-triggered", "Trip requires actual hostile passage into and then out of this reactor's reach.");
+            if (passage.OverrunBypassReceiptId is not null)
+                return Reject("suppressed", "The verified scoped Overrun passage bypasses Trip.");
+        }
         else if (!r.AuthoredTriggerSatisfied)
             return Reject("not-triggered", "The independently authored movement trigger is not satisfied.");
 
-        if (!r.ResponseEligible || (ordinary && (!r.PerceivesMover || r.OpportunityAttackProhibited)))
+        if (!r.ResponseEligible || (ordinary && (!r.PerceivesMover || r.OpportunityAttackProhibited)) ||
+            r.Kind == NativeCombatMovementResponseKind.OrdinaryTrip && !r.PerceivesMover)
             return Reject("ineligible", "Applicable perception, attack eligibility or response restrictions prevent activation.");
         if (reactor.Budget.OnTurn && reactor.FullTurnAllowed is { } allowed &&
             (allowed & NativeCombatTurnActivity.Reaction) == 0)
@@ -110,6 +137,7 @@ public static class NativeCombatMovementResponses
 
         return ordinary
             ? new("eligible", NativeCombatEventPhase.Before, 1)
-            : new("eligible", r.AuthoredTiming);
+            : new("eligible", r.Kind == NativeCombatMovementResponseKind.OrdinaryTrip
+                ? NativeCombatEventPhase.Before : r.AuthoredTiming);
     }
 }

@@ -37,6 +37,42 @@ public sealed class NativeCombatMovementResponsesTests
         AuthoredGrantId = "exact-grant", AuthoredTriggerSatisfied = true,
         AuthoredTiming = NativeCombatEventPhase.During
     };
+    private static NativeCombatMovementResponseRequest Trip() => Ordinary() with
+    {
+        Kind = NativeCombatMovementResponseKind.OrdinaryTrip,
+        TripPassage = new("sequence", "entry", "reactor", true, true)
+    };
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void TripRequiresPassageAndScopedOverrunDoesNotSuppressOpportunityAttack(string policy)
+    {
+        var mover = Start(Initial("mover", policy));
+        var reactor = Initial("reactor", policy);
+        var trip = Trip();
+        Assert.Equal("eligible", Evaluate(mover, reactor, trip).Status);
+        Assert.Null(Evaluate(mover, reactor, trip).OrdinaryMeleeAttacks);
+        Assert.Equal("not-triggered", Evaluate(mover, reactor, trip with { WithinReachBefore = false, WithinReachAfter = true }).Status);
+        Assert.Equal("not-triggered", Evaluate(mover, reactor, trip with { WithinReachAfter = true }).Status);
+        Assert.Equal("not-triggered", Evaluate(mover, reactor, trip with {
+            TripPassage = trip.TripPassage! with { IntendsPassage = false } }).Status);
+        Assert.Equal("not-triggered", Evaluate(mover, reactor, trip with { Cause = NativeCombatMovementCause.ForcedDisplacement }).Status);
+        Assert.Equal("not-triggered", Evaluate(mover, reactor, trip with { Cause = NativeCombatMovementCause.Teleportation }).Status);
+        Assert.Equal("invalid-input", Evaluate(mover, reactor, trip with { TripPassage = null }).Status);
+        Assert.Equal("invalid-input", Evaluate(mover, reactor, trip with {
+            TripPassage = trip.TripPassage! with { EntryReactorId = "other" } }).Status);
+        Assert.Equal("suppressed", Evaluate(mover, reactor, trip with {
+            TripPassage = trip.TripPassage! with { OverrunBypassReceiptId = "paid-overrun" } }).Status);
+        Assert.Equal("eligible", Evaluate(mover, reactor, Ordinary()).Status);
+        var disengaged = Apply(mover, NativeCombatActivityKind.Disengage, NativeCombatPayment.PrimaryAction);
+        Assert.Equal("eligible", Evaluate(disengaged, reactor, trip with { WithinReachAtMoverTurnStart = false }).Status);
+        Assert.Equal("suppressed", Evaluate(disengaged, reactor, trip with { WithinReachAtMoverTurnStart = true,
+            ReachAtMoverTurnEnd = NativeCombatReachEndEvidence.IntendedOutsideReach }).Status);
+        var spent = Apply(reactor, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction);
+        Assert.Equal("unavailable", Evaluate(mover, spent, trip).Status);
+    }
+
     private static NativeCombatMovementResponseResult Evaluate(NativeCombatActivityState mover,
         NativeCombatActivityState reactor, NativeCombatMovementResponseRequest r, bool allowed = true) =>
         NativeCombatMovementResponses.Evaluate(mover, reactor, r, new Authority(allowed));
@@ -195,6 +231,18 @@ public sealed class NativeCombatMovementResponsesTests
             "reactor", "mover", "opportunity"), result.OrdinaryAttack);
         Assert.Equal(0m, mover.MovementSpent);
         Assert.True(reactor.Budget.ReactionAvailable);
+
+        var trip = Trip();
+        var tripRequest = request with { Response = trip,
+            Reaction = pay with { SourceId = NativeMovementTripGrant.NativeSourceId },
+            Opening = opening with { Opening = opening.Opening! with { SourceId = NativeMovementTripGrant.NativeSourceId } } };
+        var paidTrip = NativeMovementInterruptionResolution.Begin(mover, reactor, events, tripRequest, new SettlementAuthority());
+        Assert.Equal("resolved", paidTrip.Status);
+        Assert.Null(paidTrip.OrdinaryAttack);
+        Assert.NotNull(paidTrip.Trip);
+        Assert.False(paidTrip.Reactor!.Budget.ReactionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, paidTrip.Reactor.Budget.BonusActionAvailable);
+        Assert.Equal("unavailable", Evaluate(mover, paidTrip.Reactor, Ordinary()).Status);
 
         var move = new NativeCombatActivityCommand("move", mover.Revision, "encounter", "mover",
             mover.TurnId, "movement", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 30);

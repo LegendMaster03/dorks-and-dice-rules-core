@@ -8,7 +8,7 @@ internal sealed record NativeCombatTimedRollRequest(
     string EffectOwnerId, long ExpectedEffectRevision, string RollReceiptId,
     NativeEquipmentTimedUseRequest Effects, NativeCombatEventCommand Checkpoint,
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest? Attack = null,
-    NativeVerifiedSavingThrowRequest? Save = null);
+    NativeVerifiedSavingThrowRequest? Save = null, NativeMovementTripGrant? PaidTrip = null);
 
 internal sealed record NativeCombatTimedRollPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
@@ -70,7 +70,11 @@ internal static class NativeCombatTimedRoll
         if (activity != checkpoint.ActivityId || !Id(source) || !Id(target) ||
             events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != activity ||
             frame.Opening.ActorId != actor.ActorId || frame.Opening.SourceId != source ||
-            frame.Phase == NativeCombatEventPhase.After || frame.Opening.Kind != NativeCombatEventKind.Activity)
+            frame.Phase == NativeCombatEventPhase.After ||
+            (r.PaidTrip is null ? frame.Opening.Kind != NativeCombatEventKind.Activity :
+                frame.Opening.Kind != NativeCombatEventKind.Reaction || r.Attack is not { AttackKind: "melee",
+                    DefenseProfile: NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted } ||
+                !r.PaidTrip.Matches(actor, events, activity, target, source)))
             return Fail("invalid-timing", "Only the exact unresolved attack or save activity may commit its roll.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted roll eligibility first.");

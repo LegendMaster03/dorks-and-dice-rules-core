@@ -6,7 +6,8 @@ namespace RulesCore.Mechanics;
 // supplied by a browser as permission to replay a timed check.
 internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPlan? Contact = null,
     NativeCombatTimedContestPlan? Contest = null, NativeCombatTimedAbilityCheckPlan? Tumble = null,
-    NativeManeuverPrecisionContactPlan? PrecisionContact = null);
+    NativeManeuverPrecisionContactPlan? PrecisionContact = null,
+    NativeMovementTripGrant? PaidTrip = null);
 internal sealed record NativePhysicalManeuverExecutionRequest(NativeCombatTargetContext Target,
     NativePhysicalManeuverSettlementRequest Settlement, string HistoricalRollReceiptId,
     NativeManeuverPrecisionSource? Precision = null);
@@ -76,7 +77,7 @@ internal static class NativePhysicalManeuverExecution
         if (mapped is not null) return Fail(mapped, "Exact current combatant mapping required.");
         if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
             opening.ActivityId != m.EventId || opening.ActorId != actor.ActorId ||
-            opening.SourceId != m.SourceId || opening.Kind != NativeCombatEventKind.Activity ||
+            opening.SourceId != m.SourceId || opening.Kind is not (NativeCombatEventKind.Activity or NativeCombatEventKind.Reaction) ||
             frame.Phase != NativeCombatEventPhase.During || frame.ProvisionalEvidenceId != r.HistoricalRollReceiptId)
             return Fail("invalid-timing", "Actual current provisional maneuver roll required.");
         if (frame.NeedsReevaluation)
@@ -84,6 +85,11 @@ internal static class NativePhysicalManeuverExecution
         var history = authority.Load(catalog, actor, target, events, r);
         if (history is null)
             return Fail("unauthorized", "Actual committed maneuver evidence unavailable.");
+        bool reaction = opening.Kind == NativeCombatEventKind.Reaction;
+        if (reaction ? m.Kind != NativePhysicalManeuverKind.Trip || r.Precision is not null ||
+            history.PaidTrip is not { } paid || !paid.Matches(actor, events, m.EventId, m.TargetId, m.SourceId)
+            : history.PaidTrip is not null)
+            return Fail("invalid-input", "Exact owner-loaded paid Trip Reaction evidence required.");
         var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
             m.EventId, m.SourceId, m.ActorSizeId, m.TargetSizeId, r.HistoricalRollReceiptId,
             m.Contact, m.Contest, m.Tumble, m.Kind == NativePhysicalManeuverKind.Trip, history);
@@ -114,8 +120,11 @@ internal static class NativePhysicalManeuverExecution
         }
         else if (history.PrecisionContact is not null)
             return Fail("invalid-input", "Historical scoped contact requires its exact precision source.");
-        var result = NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
-            events, activities, settlement, authority);
+        var result = reaction
+            ? NativePhysicalManeuverSettlement.PlanPaidTrip(catalog, actor, grapples, conditions,
+                events, activities, settlement, authority, history.PaidTrip!)
+            : NativePhysicalManeuverSettlement.Plan(catalog, actor, grapples, conditions,
+                events, activities, settlement, authority);
         if (result.Status != "resolved" || result.Maneuver is not { ActivityState: { } next } ||
             result.Events is not { } nextEvents || result.Grapples is not { } nextGrapples)
             return Fail(result.Status, result.Reason ?? "Maneuver settlement rejected.");
@@ -126,8 +135,14 @@ internal static class NativePhysicalManeuverExecution
             m.AttackSequenceId, m.GrantedActionId })
             if (id is not null) references.Add(id);
         var receipts = new List<string> { cp.CommandId, cp.EvidenceId! };
-        if (m.Kind != NativePhysicalManeuverKind.Tumble) receipts.Add(m.EventId);
+        if (m.Kind != NativePhysicalManeuverKind.Tumble && !reaction) receipts.Add(m.EventId);
         else references.Add(m.EventId);
+        if (history.PaidTrip is { } paidTrip)
+        {
+            references.Add(paidTrip.MovementEventId);
+            references.Add(paidTrip.Passage.EntryCheckpointId);
+            references.Add(paidTrip.Passage.MovementSequenceId);
+        }
         if (m.Follow is { } follow) receipts.Add(follow.EventId);
         foreach (var id in new[] { settlement.ConditionEventId, settlement.Displacement?.ConditionEventId,
             settlement.Coupled?.ConditionEventId, settlement.Passage?.ConditionEventId })

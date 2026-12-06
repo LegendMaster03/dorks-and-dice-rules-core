@@ -16,7 +16,8 @@ public sealed record NativeManeuverTumbleCheck(string EventId, int SkillTotal, i
 /// <summary>One ordinary maneuver attempt. Approach is newly spent
 /// movement before the contest; prior approach already paid is not repeated.
 /// Follow is newly spent movement after a successful contest. Contact
-/// receipt is only used for Trip, as part of its single attack replacement.</summary>
+/// receipt is only used for Trip, through a separately granted replacement
+/// or a previously paid movement Reaction.</summary>
 public sealed record NativePhysicalManeuverRequest(string EncounterId, string EventId,
     string ActorId, string TargetId, string SourceId, long ExpectedActivityRevision,
     NativePhysicalManeuverKind Kind, string ActorSizeId, string TargetSizeId,
@@ -24,7 +25,7 @@ public sealed record NativePhysicalManeuverRequest(string EncounterId, string Ev
     NativeGrappleContact? Contact = null, NativePhysicalContestRequest? Contest = null,
     NativeManeuverTumbleCheck? Tumble = null, bool VerifiedSizeException = false,
     NativeManeuverMovement? Approach = null, NativeManeuverMovement? Follow = null,
-    NativeManeuverDisplacement? Displacement = null);
+    NativeManeuverDisplacement? Displacement = null, string? TripAttackReplacementGrantId = null);
 
 public interface INativePhysicalManeuverAuthority : INativeCombatActivityAuthority, INativePhysicalContestAuthority
 {
@@ -74,7 +75,17 @@ public static class NativePhysicalManeuverResolution
     };
 
     public static NativePhysicalManeuverPlan Plan(NativeCombatActivityState activity,
-        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority)
+        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority) =>
+        PlanCore(activity, r, authority, false);
+
+    // Only the integrated historical Reaction receiver may use the already
+    // paid path. Public callers cannot waive the ordinary payment checks.
+    internal static NativePhysicalManeuverPlan PlanPaidTrip(NativeCombatActivityState activity,
+        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority) =>
+        PlanCore(activity, r, authority, true);
+
+    private static NativePhysicalManeuverPlan PlanCore(NativeCombatActivityState activity,
+        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority, bool paidTrip)
     {
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(r);
@@ -84,9 +95,14 @@ public static class NativePhysicalManeuverResolution
         bool passage = tumble || r.Kind == NativePhysicalManeuverKind.Overrun;
         bool displacement = !trip && !passage;
         bool together = r.Kind is NativePhysicalManeuverKind.BullRush or NativePhysicalManeuverKind.Drag;
-        bool attackPayment = r.Kind is NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove
-            or NativePhysicalManeuverKind.Reposition;
-        bool actionPayment = !attackPayment && !tumble;
+        bool attackPayment = !paidTrip && (r.Kind is NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove
+            or NativePhysicalManeuverKind.Reposition);
+        bool actionPayment = !attackPayment && !tumble && !paidTrip;
+        if (trip && !paidTrip && !Id(r.TripAttackReplacementGrantId))
+            return Fail("ineligible", "Trip requires a paid movement Reaction or explicit attack-replacement grant.");
+        if (paidTrip && (!trip || r.Approach is not null || r.Follow is not null) ||
+            (!trip || paidTrip) && r.TripAttackReplacementGrantId is not null)
+            return Fail("invalid-input", "The selected Trip payment path does not accept this grant or movement.");
         bool needsContest = !tumble && (!trip || r.Contact?.Hit == true);
         if (!Enum.IsDefined(r.Kind) || !Id(r.EncounterId) || !Id(r.ActorId) ||
             !Id(r.TargetId) || r.ActorId == r.TargetId || !Id(r.EventId) || !Id(r.SourceId) ||
@@ -175,7 +191,7 @@ public static class NativePhysicalManeuverResolution
 
         var failure = Move(r.Approach);
         if (failure is not null) return failure;
-        if (!tumble)
+        if (!tumble && !paidTrip)
         {
             failure = Pay(new(r.EventId, next.Revision, next.EncounterId, next.ActorId, next.TurnId,
                 r.SourceId, attackPayment ? NativeCombatActivityKind.ReplaceAttack : NativeCombatActivityKind.Action,

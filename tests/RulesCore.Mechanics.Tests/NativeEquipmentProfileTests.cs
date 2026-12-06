@@ -4595,7 +4595,8 @@ public sealed class NativeEquipmentProfileTests
             authority.ManeuverHistory = new(contact.Contact, opposed, PrecisionContact: contact);
             var maneuver = new NativePhysicalManeuverRequest("encounter", "maneuver", "actor", "target", "trip",
                 actor.Revision, NativePhysicalManeuverKind.Trip, "size.medium", "size.medium", "sequence",
-                Contact: new("contact", hit), Contest: contest);
+                Contact: new("contact", hit), Contest: contest,
+                TripAttackReplacementGrantId: "fixture-explicit-trip-grant");
             var terminal = new NativePhysicalManeuverExecutionRequest(mapping, new(maneuver,
                 new("finish", events.Revision, "encounter", NativeCombatEventOperation.Resolve, "maneuver",
                     EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),

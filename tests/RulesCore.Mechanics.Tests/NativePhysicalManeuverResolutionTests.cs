@@ -33,7 +33,8 @@ public sealed class NativePhysicalManeuverResolutionTests
             kind, "size.medium", "size.medium",
             AttackSequenceId: kind is NativePhysicalManeuverKind.Trip or NativePhysicalManeuverKind.Shove
                 or NativePhysicalManeuverKind.Reposition ? "sequence" : null,
-            Contact: kind == NativePhysicalManeuverKind.Trip ? new("touch", true) : null, Contest: contest);
+            Contact: kind == NativePhysicalManeuverKind.Trip ? new("touch", true) : null, Contest: contest,
+            TripAttackReplacementGrantId: kind == NativePhysicalManeuverKind.Trip ? "fixture-explicit-trip-grant" : null);
     private static NativePhysicalManeuverPlan Apply(NativeCombatActivityState a, NativePhysicalManeuverRequest r)
     {
         var result = NativePhysicalManeuverResolution.Plan(a, r, new Authority());
@@ -54,6 +55,7 @@ public sealed class NativePhysicalManeuverResolutionTests
     {
         var a = Activity(true);
         var r = Request(a, NativePhysicalManeuverKind.Trip, Contest(NativePhysicalContestKind.Trip));
+        Reject(a, r with { TripAttackReplacementGrantId = null }, "ineligible");
         var hit = Apply(a, r);
         Assert.True(hit.Succeeded);
         Assert.Equal("condition.prone", hit.Condition!.ConditionId);

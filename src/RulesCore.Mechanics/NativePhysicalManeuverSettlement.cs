@@ -58,7 +58,21 @@ public static class NativePhysicalManeuverSettlement
         NativeCombatActivityState actor, NativeGrappleState grapples,
         NativeConditionOccurrenceSnapshot conditions, NativeCombatEventState events,
         IReadOnlyList<NativeCombatActivityState> activities,
-        NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority)
+        NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority) =>
+        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, null);
+
+    internal static NativePhysicalManeuverSettlementPlan PlanPaidTrip(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
+        NativeCombatEventState events, IReadOnlyList<NativeCombatActivityState> activities,
+        NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority,
+        NativeMovementTripGrant paidTrip) =>
+        PlanCore(catalog, actor, grapples, conditions, events, activities, request, authority, paidTrip);
+
+    private static NativePhysicalManeuverSettlementPlan PlanCore(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeGrappleState grapples, NativeConditionOccurrenceSnapshot conditions,
+        NativeCombatEventState events, IReadOnlyList<NativeCombatActivityState> activities,
+        NativePhysicalManeuverSettlementRequest request, INativePhysicalManeuverSettlementAuthority authority,
+        NativeMovementTripGrant? paidTrip)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(actor);
@@ -105,7 +119,8 @@ public static class NativePhysicalManeuverSettlement
             return Fail("invalid-input", "Use the receiver matching the exact maneuver.");
         if (events.Stack?.LastOrDefault() is not { } current ||
             current.Opening.ActivityId != m.EventId || current.Opening.ActorId != m.ActorId ||
-            current.Opening.SourceId != m.SourceId || current.Opening.Kind != NativeCombatEventKind.Activity ||
+            current.Opening.SourceId != m.SourceId || current.Opening.Kind !=
+                (paidTrip is null ? NativeCombatEventKind.Activity : NativeCombatEventKind.Reaction) ||
             current.Phase == NativeCombatEventPhase.After)
             return Fail("invalid-timing", "The exact unresolved maneuver event must be current.");
         if (current.NeedsReevaluation)
@@ -121,7 +136,10 @@ public static class NativePhysicalManeuverSettlement
         if (!authority.Authorizes(catalog, actor, grapples, conditions, events, activities, r))
             return Fail("unauthorized", "Complete maneuver commitment and dependent effects not verified.");
 
-        var planned = NativePhysicalManeuverResolution.Plan(actor, m, authority);
+        if (paidTrip is not null && !paidTrip.Matches(actor, events, m.EventId, m.TargetId, m.SourceId))
+            return Fail("invalid-input", "Exact historical paid Trip Reaction required.");
+        var planned = paidTrip is null ? NativePhysicalManeuverResolution.Plan(actor, m, authority) :
+            NativePhysicalManeuverResolution.PlanPaidTrip(actor, m, authority);
         if (planned.Status != "resolved" || planned.ActivityState is null || planned.Succeeded is null)
             return Fail(planned.Status, planned.Reason ?? "Maneuver unresolved.");
         if ((planned.Condition is not null) != (r.ConditionEventId is not null) ||

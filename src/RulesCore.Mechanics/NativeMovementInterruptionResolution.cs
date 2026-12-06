@@ -8,6 +8,29 @@ public sealed record NativeMovementInterruptionRequest(NativeCombatMovementRespo
     NativeCombatEventCommand Opening);
 public sealed record NativeMovementAttackGrant(string EncounterId, string MovementEventId,
     string CheckpointId, string ReactionEventId, string ReactorId, string TargetId, string SourceId);
+// Historical paid Trip entitlement, not an ordinary damaging attack grant.
+public sealed record NativeMovementTripGrant(string EncounterId, string MovementEventId,
+    string CheckpointId, string ReactionEventId, string ReactorId, string TargetId,
+    string SourceId, string TriggerEvidenceId, long PaidActivityRevision,
+    NativeTripPassageEvidence Passage)
+{
+    public const string NativeSourceId = "rule.combat-capabilities";
+    internal bool Matches(NativeCombatActivityState actor, NativeCombatEventState events,
+        string procedure, string target, string source) =>
+        EncounterId == actor.EncounterId && EncounterId == events.EncounterId &&
+        ReactorId == actor.ActorId && TargetId == target && ReactorId != TargetId &&
+        ReactionEventId == procedure && SourceId == source && SourceId == NativeSourceId &&
+        PaidActivityRevision >= 0 && PaidActivityRevision <= actor.Revision &&
+        Passage is { Hostile: true, IntendsPassage: true, OverrunBypassReceiptId: null } &&
+        Passage.EntryReactorId == actor.ActorId &&
+        events.Stack is { Count: >= 2 } &&
+        events.Stack[^2].Opening.ActivityId == MovementEventId &&
+        events.Stack[^2].Opening.ActorId == target &&
+        events.Stack[^1].Opening is { Kind: NativeCombatEventKind.Reaction } opening &&
+        opening.ActivityId == procedure && opening.ActorId == actor.ActorId &&
+        opening.SourceId == source && opening.ParentId == MovementEventId &&
+        opening.EvidenceId == CheckpointId && opening.TriggerEvidenceId == TriggerEvidenceId;
+}
 public interface INativeMovementInterruptionAuthority : INativeCombatMovementResponseAuthority,
     INativeCombatActivityAuthority, INativeCombatEventAuthority
 {
@@ -21,7 +44,8 @@ public interface INativeMovementInterruptionAuthority : INativeCombatMovementRes
 }
 public sealed record NativeMovementInterruptionPlan(string Status,
     NativeCombatActivityState? Reactor = null, NativeCombatEventState? Events = null,
-    NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null);
+    NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null,
+    NativeMovementTripGrant? Trip = null);
 
 public static class NativeMovementInterruptionResolution
 {
@@ -50,7 +74,9 @@ public static class NativeMovementInterruptionResolution
             checkpoint.Operation != NativeCombatEventOperation.Open ||
             payment.Kind != NativeCombatActivityKind.Reaction || payment.Payment != NativeCombatPayment.Reaction ||
             response.Kind == NativeCombatMovementResponseKind.AuthoredMovementReaction &&
-                payment.SourceId != response.AuthoredGrantId)
+                payment.SourceId != response.AuthoredGrantId ||
+            response.Kind == NativeCombatMovementResponseKind.OrdinaryTrip &&
+                payment.SourceId != NativeMovementTripGrant.NativeSourceId)
             return Fail("invalid-input", "Exact movement parent, trigger, checkpoint and ordinary Reaction required.");
         if (mover.Revision != r.ExpectedMoverRevision || reactor.Revision != payment.ExpectedRevision ||
             events.Revision != checkpoint.ExpectedRevision)
@@ -73,7 +99,12 @@ public static class NativeMovementInterruptionResolution
             ? new NativeMovementAttackGrant(events.EncounterId, response.MovementEventId,
                 response.CheckpointId, payment.EventId, reactor.ActorId, mover.ActorId, payment.SourceId)
             : null;
-        return new("resolved", committed.Activity, committed.Events, attack);
+        var trip = response.Kind == NativeCombatMovementResponseKind.OrdinaryTrip
+            ? new NativeMovementTripGrant(events.EncounterId, response.MovementEventId,
+                response.CheckpointId, payment.EventId, reactor.ActorId, mover.ActorId, payment.SourceId,
+                response.EvidenceId, committed.Activity.Revision, response.TripPassage!)
+            : null;
+        return new("resolved", committed.Activity, committed.Events, attack, Trip: trip);
     }
 }
 
