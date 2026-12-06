@@ -60,12 +60,14 @@ public sealed class NativeGrapplePinObservationTests
         Assert.Null(next.Holds[0].Pin);
         Assert.True(next.Holds[1].Pinned);
         Assert.Equal(g.Holds[2], next.Holds[2]);
-        Assert.Equal(roots.Roots.Where(o => o != new NativeConditionOccurrence("held", "condition.pinned", "due")),
+        Assert.Equal(roots.Roots.Where(o => o != new NativeConditionOccurrence("held", "condition.pinned", "due"))
+                .OrderBy(o => o.TargetId, StringComparer.Ordinal).ThenBy(o => o.ConditionId, StringComparer.Ordinal)
+                .ThenBy(o => o.SourceOccurrenceId, StringComparer.Ordinal),
             result.Pins.Conditions!.Snapshot!.Roots);
         Assert.Contains(new NativeCombatExecutionRevision("grapples", "encounter", 2, 3), result.Revisions!);
         Assert.Contains(new NativeCombatExecutionRevision("conditions", "encounter", 3, 4), result.Revisions!);
         Assert.Contains("observation:pins", result.NewReceiptIds!);
-        Assert.Equal("stale-revision", Plan(request, s: new(next, result.Pins.Conditions.Snapshot)).Status);
+        Assert.Equal("stale-revision", Plan(request, s: new(next, result.Pins.Conditions.Snapshot!)).Status);
         Assert.Equal("stale-revision", Plan(request with { ExpectedConditionRevision = 1 }).Status);
         Assert.Equal("duplicate-event", Plan(request with { EventId = "pin-a" }).Status);
         Assert.Equal("duplicate-event", Plan(request with { ClockEvidenceId = "observation:pins" }).Status);
