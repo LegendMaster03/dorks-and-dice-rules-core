@@ -34,7 +34,14 @@ internal sealed record NativeThrownReleaseRequest(string TargetId,
     NativeCombatEventCommand Checkpoint, NativeGrappleEquipmentUse Occupation,
     NativeThrownWeaponRelease Weapon, NativeEntanglingEligibility? Entangling = null,
     NativeProjectileTechniqueEvidence? Technique = null,
-    NativeEquipmentPrecisionEvidence? Precision = null);
+    NativeEquipmentPrecisionEvidence? Precision = null,
+    IReadOnlyList<NativeThrownFlurryContinuity>? FlurryHistory = null);
+
+// Historical prior physical release, actual completed and closed child,
+// and owner-verified subsequent custody/regrip transition. Not an action
+// grant, automatic retrieval, landing rule, or permission to change source.
+internal sealed record NativeThrownFlurryContinuity(NativeProjectileReleaseReceipt Release,
+    NativeEquipmentCompletedChild Completed, string CustodyReceiptId, long NextHoldingRevision);
 
 // Anatomy and scoped exceptions are independently verified by the owner.
 // Size uses the canonical signed index, not a fixed set of named categories.
@@ -58,7 +65,8 @@ internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string
     NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null,
     NativeEquipmentPrecisionGrant? Precision = null,
     bool CloseQuartersCombatQualified = false, bool LongRange = false,
-    NativeCombatWeaponQualification Qualification = NativeCombatWeaponQualification.Unknown);
+    NativeCombatWeaponQualification Qualification = NativeCombatWeaponQualification.Unknown,
+    IReadOnlyList<NativeThrownFlurryContinuity>? FlurryHistory = null);
 internal sealed record NativeProjectileReleasePlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
@@ -125,6 +133,15 @@ internal interface INativeEquipmentThrownAuthority : INativeEquipmentProjectileA
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
         NativeCombatEventState events, NativeEquipmentQualificationProjection projection,
         NativeVerifiedEquipmentItem item, NativeGrappleState grapples, NativeThrownReleaseRequest request);
+}
+
+// Verify the actual committed ordered release/closure/custody history,
+// exact successor holding and currently occupied grip. No free recovery,
+// regrip, new item or omitted cost is inferred by the planner.
+internal interface INativeThrownFlurryAuthority : INativeEquipmentThrownAuthority
+{
+    bool AuthorizesFlurryContinuity(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeVerifiedEquipmentItem item, NativeThrownReleaseRequest request);
 }
 
 internal interface INativeEntanglingOutcomeAuthority : INativeCombatAttackAuthority,
@@ -282,18 +299,32 @@ public sealed partial class NativeEquipmentQualifications
             if (checkedChild.Status != "resolved" || checkedChild.Profile is not { } current)
                 return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
             child = technique.Child;
-            if (child.TraitId is not ("trait.equipment.hamstring" or "trait.equipment.reeling-blow") ||
+            bool flurry = child.TraitId == "trait.equipment.flurry";
+            if (child.TraitId is not ("trait.equipment.hamstring" or "trait.equipment.reeling-blow" or "trait.equipment.flurry") ||
                 child.ChildEventId != pay.EventId || child.TraitId != pay.SourceId ||
-                child.StepIndex != 0 || child.HoldingRevision != item.Revision ||
+                (!flurry && (child.StepIndex != 0 || child.HoldingRevision != item.Revision ||
+                    child.Step.OmitPositiveAbilityDamage || r.FlurryHistory is not null)) ||
                 child.Step.TargetId != r.TargetId || child.Step.Kind != NativeEquipmentTechniqueStepKind.Attack ||
                 child.Step.SharesPriorProjectile || child.Step.IncomingDamageCap is not null ||
-                child.Step.OmitPositiveAbilityDamage ||
                 technique.CommittedUses.Any(x => x.OperationId == weapon.OperationId))
                 return Fail("invalid-input", "Exact paid damaging thrown child and distinct release operation required.");
+            if (flurry)
+            {
+                if (current.Handling?.Handling != NativeEquipmentHandlingCategory.Light ||
+                    child.Step.OmitPositiveAbilityDamage != (child.StepIndex > 0))
+                    return Fail("ineligible", "Flurry requires the currently Light source and its declared ability treatment.");
+                if (!ValidThrownFlurryHistory(child, weapon, r.FlurryHistory, events.Revision, technique.Commitment.Children))
+                    return Fail("invalid-input", "Exact completed thrown Flurry prefix and successor custody required.");
+                if (authority is not INativeThrownFlurryAuthority flurryAuthority ||
+                    !flurryAuthority.AuthorizesFlurryContinuity(catalog, actor, events, item, r))
+                    return Fail("unauthorized", "Actual Flurry release and custody continuity not verified.");
+            }
             profile = current;
         }
         else
         {
+            if (r.FlurryHistory is not null)
+                return Fail("invalid-input", "Flurry history belongs only to an exact paid constituent.");
             var selected = ResolveVerifiedItemAttackProfile(projection, item, source);
             if (selected.Status is not ("resolved" or "control-effect-integration-pending") ||
                 selected.Profile is not { } current)
@@ -331,7 +362,58 @@ public sealed partial class NativeEquipmentQualifications
                 null, profile.NormalRangeFeet, Child: child, ThrownWeapon: weapon,
                 Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null,
                 Precision: precision.Grant, CloseQuartersCombatQualified: !control && HasCloseQuartersCombat(profile),
-                LongRange: profile.DistanceBand == "long", Qualification: AttackQualification(profile)));
+                LongRange: profile.DistanceBand == "long", Qualification: AttackQualification(profile),
+                FlurryHistory: r.FlurryHistory is null ? null : Array.AsReadOnly(r.FlurryHistory.ToArray())));
+    }
+
+    // All prior children must be actually completed and closed, and the
+    // custody owner must establish the exact intervening successor revision.
+    // The same declared holding may contain a newly drawn unit or a recovered
+    // unit only when the owner verifies the real physical transition.
+    private static bool ValidThrownFlurryHistory(NativeEquipmentTechniqueChild child,
+        NativeThrownWeaponRelease weapon, IReadOnlyList<NativeThrownFlurryContinuity>? history,
+        long eventRevision, IReadOnlyList<NativeEquipmentTechniqueChild>? declared = null)
+    {
+        if (child.TraitId != "trait.equipment.flurry" || child.StepIndex is < 0 or > 2 ||
+            child.HoldingId != weapon.HoldingId || child.HoldingRevision > weapon.ExpectedHoldingRevision ||
+            child.Step.OmitPositiveAbilityDamage != (child.StepIndex > 0))
+            return false;
+        if (child.StepIndex == 0)
+            return (history is null || history.Count == 0) && child.HoldingRevision == weapon.ExpectedHoldingRevision;
+        if (history is null || history.Count != child.StepIndex) return false;
+        var operationIds = new HashSet<Guid> { child.ParentOperationId, weapon.OperationId };
+        if (operationIds.Count != 2) return false;
+        var evidence = new HashSet<string>(StringComparer.Ordinal) { child.ChildEventId, child.DeclarationEventId };
+        long expectedHolding = child.HoldingRevision;
+        long lastEventRevision = -1;
+        for (int i = 0; i < history.Count; i++)
+        {
+            if (history[i] is not { Release: { Child: { } priorChild, ThrownWeapon: { } prior } released,
+                    Completed: { Projectile: { Status: "resolved", Events: { } terminal } result,
+                        ClosedEvent: { Phase: NativeCombatEventPhase.After, Outcome: NativeCombatEventOutcome.Completed,
+                            NeedsReevaluation: false } closed } completed } h ||
+                priorChild.ParentOperationId != child.ParentOperationId || priorChild.DeclarationEventId != child.DeclarationEventId ||
+                priorChild.ActorId != child.ActorId || priorChild.HoldingId != child.HoldingId ||
+                priorChild.HoldingRevision != child.HoldingRevision || priorChild.TraitId != child.TraitId ||
+                priorChild.StepIndex != i || declared is not null && (declared.Count <= i || declared[i] != priorChild) ||
+                released.ActorId != child.ActorId || released.AttackEventId != priorChild.ChildEventId ||
+                released.SourceId != child.TraitId || released.TargetId != priorChild.Step.TargetId ||
+                released.ProfileId != child.Step.ProfileId || released.Ammunition is not null || released.SharedDelivery is not null ||
+                prior.HoldingId != child.HoldingId || prior.ExpectedHoldingRevision != expectedHolding ||
+                !ValidId(prior.ReleasedOccurrenceId) || prior.OperationId == Guid.Empty || !operationIds.Add(prior.OperationId) ||
+                completed.Child != priorChild || result.ConsumedChild != priorChild || result.ConsumedReleaseOperationId != prior.OperationId ||
+                terminal.EncounterId != released.EncounterId || terminal.Revision <= lastEventRevision || terminal.Revision >= eventRevision ||
+                terminal.Stack?.LastOrDefault() != closed || closed.Opening.ActivityId != priorChild.ChildEventId ||
+                closed.Opening.ParentId != child.DeclarationEventId || closed.Opening.ActorId != child.ActorId ||
+                closed.Opening.SourceId != child.TraitId || h.NextHoldingRevision <= expectedHolding ||
+                new[] { priorChild.ChildEventId, released.ReleaseEvidenceId, released.ReleaseCommandId,
+                    completed.CloseCommandId, completed.CloseEvidenceId, h.CustodyReceiptId }
+                    .Any(id => !ValidId(id) || !evidence.Add(id)))
+                return false;
+            expectedHolding = h.NextHoldingRevision;
+            lastEventRevision = terminal.Revision;
+        }
+        return expectedHolding == weapon.ExpectedHoldingRevision;
     }
 
     internal NativeProjectileReleasePlan PlanProjectileRelease(NativeCombatActivityState actor,
@@ -625,11 +707,14 @@ public sealed partial class NativeEquipmentQualifications
         {
             if (release.Ammunition is not null || release.SharedDelivery is not null ||
                 (release.Child is { } thrownChild && (thrownChild.TraitId is not
-                    ("trait.equipment.hamstring" or "trait.equipment.reeling-blow") ||
-                    thrownChild.StepIndex != 0 || thrownChild.Step.OmitPositiveAbilityDamage ||
-                    thrownChild.HoldingId != thrown.HoldingId ||
-                    thrownChild.HoldingRevision != thrown.ExpectedHoldingRevision ||
+                    ("trait.equipment.hamstring" or "trait.equipment.reeling-blow" or "trait.equipment.flurry") ||
+                    (thrownChild.TraitId == "trait.equipment.flurry"
+                        ? !ValidThrownFlurryHistory(thrownChild, thrown, release.FlurryHistory, events.Revision)
+                        : thrownChild.StepIndex != 0 || thrownChild.Step.OmitPositiveAbilityDamage ||
+                          thrownChild.HoldingId != thrown.HoldingId ||
+                          thrownChild.HoldingRevision != thrown.ExpectedHoldingRevision || release.FlurryHistory is not null) ||
                     thrownChild.ParentOperationId == thrown.OperationId)) ||
+                (release.Child is null && release.FlurryHistory is not null) ||
                 thrown.OperationId == Guid.Empty || !ValidId(thrown.HoldingId) ||
                 thrown.ExpectedHoldingRevision < 0 || !ValidId(thrown.ReleasedOccurrenceId))
                 return Fail("invalid-input", "Thrown delivery requires exactly one physical weapon release and any exact authorized damaging child.");
@@ -637,7 +722,7 @@ public sealed partial class NativeEquipmentQualifications
         }
         else if (release.SharedDelivery is { } shared)
         {
-            if (release.Ammunition is not null ||
+            if (release.FlurryHistory is not null || release.Ammunition is not null ||
                 release.Child is not { TraitId: "trait.equipment.piercing-shot", StepIndex: 1,
                     Step: { SharesPriorProjectile: true, OmitPositiveAbilityDamage: true } } ||
                 !ValidId(shared.PriorAttackEventId) || shared.PriorAttackEventId == release.AttackEventId ||
@@ -648,7 +733,7 @@ public sealed partial class NativeEquipmentQualifications
         }
         else
         {
-            if (release.Ammunition is not { Status: "staged", ProjectilesExpended: > 0,
+            if (release.FlurryHistory is not null || release.Ammunition is not { Status: "staged", ProjectilesExpended: > 0,
                     RequiresAttackCommitment: true, Before: { }, After: { } } ammunition ||
                 ammunition.OperationId == Guid.Empty || ammunition.ActorId != release.ActorId ||
                 ammunition.AttackEventId != release.AttackEventId || ammunition.ProfileId != release.ProfileId)
