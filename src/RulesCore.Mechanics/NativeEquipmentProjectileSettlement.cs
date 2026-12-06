@@ -7,7 +7,7 @@ namespace RulesCore.Mechanics;
 // a missed attack nor a later rejected consequence repeats expenditure.
 internal sealed record NativeProjectileTechniqueEvidence(NativeEquipmentTechniqueCommitmentPlan Commitment,
     NativeEquipmentTechniqueChild Child, IReadOnlyList<string> SettledChildEventIds,
-    IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses);
+    IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses, NativeEquipmentTechniquePrefix? Prefix = null);
 
 // A second target's delivery receipt identifies the already-expended
 // projectile, never an additional ammunition debit.
@@ -295,7 +295,7 @@ public sealed partial class NativeEquipmentQualifications
         {
             var checkedChild = ValidateTechniqueChild(actor, events, projection, item, technique.Commitment,
                 technique.Child, technique.SettledChildEventIds, technique.CommittedUses, pay.ExpectedRevision,
-                source, checkpoint, projectileRelease: true);
+                source, checkpoint, projectileRelease: true, prefix: technique.Prefix);
             if (checkedChild.Status != "resolved" || checkedChild.Profile is not { } current)
                 return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
             child = technique.Child;
@@ -468,7 +468,7 @@ public sealed partial class NativeEquipmentQualifications
         {
             var checkedChild = ValidateTechniqueChild(actor, events, projection, item, technique.Commitment,
                 technique.Child, technique.SettledChildEventIds, technique.CommittedUses, pay.ExpectedRevision,
-                r.Source, checkpoint, projectileRelease: true);
+                r.Source, checkpoint, projectileRelease: true, prefix: technique.Prefix);
             if (checkedChild.Status != "resolved" || checkedChild.Profile is not { } current)
                 return Fail(checkedChild.Status, checkedChild.Reason ?? "Constituent validation rejected.");
             child = technique.Child;
@@ -582,7 +582,8 @@ public sealed partial class NativeEquipmentQualifications
             !ValidId(checkpoint.CommandId) || !ValidId(checkpoint.EvidenceId))
             return Fail("invalid-input", "Exact committed single projectile, first terminal receipt and normal-range continuation required.");
         var envelope = ValidateTechniqueChildEnvelope(actor, events, technique.Commitment, technique.Child,
-            technique.SettledChildEventIds, technique.CommittedUses, r.ExpectedActivityRevision, checkpoint, true);
+            technique.SettledChildEventIds, technique.CommittedUses, r.ExpectedActivityRevision, checkpoint, true,
+            prefix: technique.Prefix);
         if (envelope.Status != "resolved")
             return Fail(envelope.Status, envelope.Reason ?? "Constituent validation rejected.");
         var child = technique.Child;
