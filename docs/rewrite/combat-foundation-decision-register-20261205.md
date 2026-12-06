@@ -1,5 +1,7 @@
 # Combined combat foundation — outstanding owner decisions
 
+> **Current E integration status:** [Integrated acceptance checkpoint](combat-foundation-integrated-acceptance-20261205.md) is the controlling implementation/validation inventory. All four branches are incorporated; code revision `8831a633cf47b6507d17d1ee83cbaff7e2ad1b06` passed all three workflows (3,101 Mechanics, 220 Host, 825 Python). Independent acceptance remains incomplete. The [current mastery audit](weapon-mastery-execution-audit-20261205.md) records 48 bounded paths, one partial (Flurry), zero staging/conditional-only; actual source prerequisites and owner authority remain mandatory. Earlier completion labels and pending CI statements below retain historical provenance, not current outstanding-task status. Approved gameplay decisions remain controlling. See the [consumer handoff](combat-foundation-consumer-implementation-handoff-20261205.md) for separate owner implementation.
+
 Review checkpoint: 2026-12-05; reconciliation at `5a504a5917ed95146a27c8c0a94575237dbf6756`. PR #278, branch `feature/combat-foundation-resume-20261203`. This is the current decision inventory, not approval of new rules. Earlier proposals and historical status labels are not controlling. The owner-approved entries below supersede older unresolved rows. A bounded success path is not full execution. No consumer repo mutation.
 
 ## A. Cross-cutting gameplay decisions
