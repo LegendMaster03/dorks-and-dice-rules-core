@@ -158,6 +158,14 @@
       "knockout": "An eligible melee attack that would reduce a creature to zero without killing it outright may instead knock the creature unconscious and stabilize it at the attacker's choice. Ordinary damage resolution is unchanged. No independent nonlethal damage pool.",
       "exceptions": "Apply verified source-specific survival, reversion, regeneration, alternative vitality and special defeat rules at their relevant transition. Relentless Endurance can replace a qualifying non-instant-death reduction to zero with 1 HP; retain its use and recharge restrictions. Do not infer transfer or component spillover.",
       "boundary": "The pure direct-zero operation preserves temporary HP; current composed receivers must be reconciled with actual excess damage, temporary-HP damage-at-zero triggers, instant-death/defeat, knockout and survival replacement consequences, condition provenance, and receipt/owner authority before accepting these expanded paths. No consumer mutation or universal special vitality procedure."
+    },
+    "rangedAttackPenalties": {
+      "status": "owner-approved 2026-12-05; shared roll-mode composition implemented; delivery receiving pending",
+      "range": "An otherwise eligible ranged attack beyond its actual normal range but within maximum range has Disadvantage. Beyond maximum range is ineligible. Source-defined ranges and delivery restrictions remain controlling.",
+      "closeRange": "A ranged attack has Disadvantage if the attacker is within applicable melee reach of at least one hostile creature that can perceive and meaningfully threaten the attacker. Incapacitated or nonperceiving creatures do not qualify. Use actual reach and geometry, not a fixed five-foot distance, and not only the intended attack target. Applies to projectile, thrown and ranged spell attacks unless explicitly excepted.",
+      "composition": "Close-range and long-range penalties are independent sources of Disadvantage, not cumulative extra dice. Use established roll-mode composition with other applicable effects. Cover is separate. Ranged attacks do not inherently provoke ordinary opportunity attacks.",
+      "mastery": "Close-Quarters Combat suppresses only the applicable close-range penalty for its eligible weapon attack. It grants no Advantage and does not suppress long range or other Disadvantage. Distant Striker changes actual normal range as already authored.",
+      "boundary": "Verified owner must establish actual range, source entitlement, all qualifying hostile reach/perception/threat facts and exceptions, including absence. Shared modifier calculation does not independently infer geometry or grant authority. Actual projectile/thrown/spell delivery and trait receiving need integration; preserve specialized normal-range-only eligibility."
     }
   },
   "researchReferences": [

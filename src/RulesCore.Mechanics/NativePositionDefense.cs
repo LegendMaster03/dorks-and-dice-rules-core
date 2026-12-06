@@ -8,7 +8,15 @@ public sealed record NativeAttackPositionFacts(
     bool AttackerSqueezing = false, bool DefenderSqueezing = false,
     NativeMountedRelationship? DefenderMountedRelationship = null,
     bool? MountAttackCanReachRider = null,
-    bool AdditionalCoverApplies = false);
+    bool AdditionalCoverApplies = false,
+    NativeRangedAttackPenaltyFacts? RangedPenalties = null);
+
+/// <summary>Exact attack-relative facts verified by the owning authority.
+/// Threat includes hostile applicable melee reach, perception and ability to
+/// meaningfully threaten. Suppression is a verified source exception for this
+/// attack, including eligible Close-Quarters Combat; not a free entitlement.</summary>
+public sealed record NativeRangedAttackPenaltyFacts(bool LongRange = false,
+    bool HostileMeleeThreat = false, bool SuppressCloseRangePenalty = false);
 
 public sealed record NativePositionDefenseResult(string Status, int CoverBonus = 0,
     bool AttackerDisadvantage = false, bool SuppressDefenderDexterityAndDodge = false,
@@ -20,6 +28,11 @@ public static class NativePositionDefense
     {
         var f = request.PositionFacts;
         if (f is null) return new("resolved");
+        var ranged = f.RangedPenalties;
+        if (ranged is not null && request.AttackKind != "ranged")
+            return new("invalid-input", Reason: "Ranged penalty evidence requires a ranged attack.");
+        bool rangedDisadvantage = ranged is not null &&
+            (ranged.LongRange || ranged.HostileMeleeThreat && !ranged.SuppressCloseRangePenalty);
         var relation = f.DefenderMountedRelationship;
         bool ownMount = relation is not null && relation.MountId == request.AttackerId;
         if (relation is not null && (string.IsNullOrWhiteSpace(relation.Id) ||
@@ -35,6 +48,6 @@ public static class NativePositionDefense
             request.AttackKind == "melee" && request.Training.Kind == NativeCombatAttackSourceKind.Weapon ? 2 : 0;
         if (f.AdditionalCoverApplies)
             return new("adjudication-required", Reason: "Other physical cover and its composition require the applicable cover ruling.");
-        return new("resolved", cover, f.AttackerSqueezing, f.DefenderSqueezing);
+        return new("resolved", cover, f.AttackerSqueezing || rangedDisadvantage, f.DefenderSqueezing);
     }
 }

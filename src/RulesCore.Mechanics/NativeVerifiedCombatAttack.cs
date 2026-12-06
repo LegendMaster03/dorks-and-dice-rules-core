@@ -79,7 +79,11 @@ public interface INativeCombatAttackAuthority
     /// and defender Charge exposure (including verified absence), exact consumed
     /// Feint grant (including verified absence), exact current position facts,
     /// actual mounted relationship, cover/access and squeezing (including verified
-    /// absence and applicable exceptions), exact settled defensive AC grant
+    /// absence and applicable exceptions), actual ranged distance band and
+    /// complete hostile melee threat/perception/eligibility facts, including
+    /// absence, verified close-range suppression and exact source entitlement;
+    /// reject omitted applicable penalties and ineligible out-of-range delivery.
+    /// Verify exact settled defensive AC grant
     /// and its applicability (including absence, suppression, stacking and
     /// excluded duplicated contributions), condition facts and dice.
     /// Verify exact passive equipment grant and current source/posture applicability,

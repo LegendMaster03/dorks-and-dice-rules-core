@@ -412,6 +412,29 @@ public sealed class NativeCombatAttackConditionIntegrationTests
     }
 
     [Theory]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, false, false, false)]
+    public void RangedPenaltiesComposeWithoutCancellingLongRange(bool longRange, bool threat,
+        bool suppressClose, bool disadvantage)
+    {
+        using var f = new Fixture();
+        var r = Verified(f) with
+        {
+            AttackKind = "ranged",
+            PositionFacts = new(RangedPenalties: new(longRange, threat, suppressClose)),
+            SecondDie = disadvantage ? 5 : null
+        };
+        var result = NativeVerifiedCombatAttack.Resolve(f.Catalog, r, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(disadvantage ? NativeRollMode.Disadvantage : NativeRollMode.Normal, result.Attack!.RollMode);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+            r with { AttackKind = "melee" }, new AttackAuthority()).Status);
+    }
+
+    [Theory]
     [InlineData(NativeDefenseProfile.Normal, 19)]
     [InlineData(NativeDefenseProfile.Touch, 17)]
     [InlineData(NativeDefenseProfile.FlatFooted, 16)]
