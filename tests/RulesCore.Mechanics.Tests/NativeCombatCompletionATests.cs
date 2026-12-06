@@ -503,7 +503,7 @@ public sealed class NativeCombatCompletionATests
         var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, [root]);
         var e = new NativeCombatEventState("encounter", 2,
             [new(new("defeat", "attacker", "dm-source", NativeCombatEventKind.Activity, "opening"),
-                NativeCombatEventPhase.During)]);
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "adjudicated")]);
         var state = new NativeCombatHealthExecutionState(h, m, conditions, g, e, [a,t]);
         var recovery = new NativeCombatRecoveryRequest("encounter", "target", h.OwnerId, "dm-source",
             c.RulesetId, c.Fingerprint, new("defeat", h.Revision, NativeHealthOperation.ResolveDmDefeat),
@@ -514,7 +514,7 @@ public sealed class NativeCombatCompletionATests
             m.ScopeId, m.Revision, conditions.Revision, g.Revision, Recovery: recovery);
         var authority = new Authority();
         var result = NativeCombatHealthExecution.Plan(c, state, request, authority);
-        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
         Assert.True(result.Health!.Dead);
         Assert.False(result.Health.StableAtZero);
         Assert.Equal(h.TemporaryHitPoints, result.Health.TemporaryHitPoints);
@@ -668,12 +668,12 @@ public sealed class NativeCombatCompletionATests
                 EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
             m.ScopeId, m.Revision, conditions.Revision, g.Revision, Damage: settlement, CoupDeGrace: coup);
         var result = NativeCombatHealthExecution.Plan(c, state, request, authority);
-        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
         Assert.Equal(fatal, result.Health!.Dead);
         Assert.Equal(scenario.EndsWith("survival", StringComparison.Ordinal) ? 1 : 0, result.Health.CurrentHitPoints);
         Assert.Equal(fatal ? (int?)null : 10 + amount, result.CoupDeGrace!.FortitudeDc);
         Assert.Equal(!fatal, result.Envelope!.NewReceiptIds.Contains("fortitude"));
-        Assert.Equal(scenario is "at-zero" or "fatal-failures", result.DamageTriggers!.DamagedAtZero);
+        Assert.Equal(h.CurrentHitPoints == 0, result.DamageTriggers!.DamagedAtZero);
         Assert.Null(result.Conditions);
         Assert.Null(result.CoupDeGrace.Damage!.Attack);
         if (scenario == "at-zero") Assert.Equal(2, result.Health.DeathSaveFailures);
