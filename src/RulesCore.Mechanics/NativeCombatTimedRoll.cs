@@ -78,6 +78,8 @@ internal static class NativeCombatTimedRoll
             return Fail("invalid-timing", "Only the exact unresolved attack or save activity may commit its roll.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted roll eligibility first.");
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, r.RollReceiptId, checkpoint.CommandId))
+            return Fail("duplicate-event", "New checkpoint receipts must not alias active event history.");
         if (r.Attack is { } attack &&
             (attack.EncounterId != actor.EncounterId || attack.AttackerId != actor.ActorId ||
              effects.Kind != NativeEquipmentTimedUseKind.Attack || effects.AttackTargetId != attack.DefenderId) ||

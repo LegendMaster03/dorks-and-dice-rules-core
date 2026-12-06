@@ -86,6 +86,8 @@ public static class NativeCombatParentCompletion
     /// No successful structural validation establishes actual receipt history.</summary>
     public static string? Validate(NativeCombatEventState events, NativeCombatParentCompletionRequest r)
     {
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(r);
         if (r.Checkpoint is not { } cp || !Id(r.ActorId) || !Id(r.SourceId) ||
             cp.EncounterId != events.EncounterId || !Id(cp.ActivityId) ||
             !Id(cp.CommandId) || !Id(cp.EvidenceId) || cp.CommandId == cp.EvidenceId ||
@@ -163,6 +165,12 @@ public static class NativeCombatParentCompletion
                         payment == h.ClosureReceiptId ||
                         payment != child.ActivityId && !claims.Add(payment)))
                     return "Commitment evidence must not alias a terminal or closure receipt.";
+                if (h.ClosureReceiptId == child.EvidenceId || h.ClosureReceiptId == closed.ProvisionalEvidenceId ||
+                    h.ClosureReceiptId == closed.ReevaluationEvidenceId)
+                    return "Closure receipt must be distinct from prior child checkpoints.";
+                foreach (var id in new[] { closed.ProvisionalEvidenceId, closed.ReevaluationEvidenceId })
+                    if (id is not null && id != h.CommitmentReceiptId && id != closed.ResolutionEvidenceId && !claims.Add(id))
+                        return "Child checkpoints must have distinct historical receipt identities.";
                 foreach (var id in new[] { child.EvidenceId, closed.ProvisionalEvidenceId, closed.ReevaluationEvidenceId })
                     if (id is not null) childReferences.Add(id);
             }
@@ -180,7 +188,8 @@ public static class NativeCombatParentCompletion
             return "Every expected opportunity requires an actual disposition; omissions are not unused opportunities.";
         historical.UnionWith(exclusive);
         historical.UnionWith(childReferences);
-        if (historical.Contains(cp.CommandId) || historical.Contains(cp.EvidenceId!))
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, cp.CommandId, cp.EvidenceId!) ||
+            historical.Contains(cp.CommandId) || historical.Contains(cp.EvidenceId!))
             return "Parent resolution and closure require fresh receipts, not historical evidence.";
         return null;
     }

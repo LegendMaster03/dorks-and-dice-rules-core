@@ -89,6 +89,8 @@ internal static class NativeCombatTimedAbilityCheck
             return Fail("invalid-timing", "Exact unresolved check activity required.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted check eligibility first.");
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, r.RollReceiptId, checkpoint.CommandId))
+            return Fail("duplicate-event", "New checkpoint receipts must not alias active event history.");
         if (!authority.Authorizes(catalog, actor, occupant, events, effectRevision, r))
             return Fail("unauthorized", "Actual eligible check, modifier and complete effect coverage not verified.");
 

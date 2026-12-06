@@ -129,6 +129,8 @@ internal static class NativeCombatTimedActivity
             return Fail("invalid-timing", "Exact unresolved movement activity required.");
         if (parent.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted movement before committing departure.");
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, operation, cp.CommandId))
+            return Fail("duplicate-event", "New checkpoint receipts must not alias active event history.");
 
         var observation = new NativeEquipmentTimedUseRequest(mover.EncounterId, operation, mover.ActorId,
             NativeEquipmentTimedUseKind.Speed, r.Scope.Effects, ApplicableSpeed: r.ApplicableSpeed);
@@ -200,6 +202,8 @@ internal static class NativeCombatTimedActivity
         if (r.Scope.ExpectedEffectRevision != effectRevision || pay.ExpectedRevision != reactor.Revision ||
             r.Interruption.ExpectedMoverRevision != mover.Revision || cp.ExpectedRevision != events.Revision)
             return Fail("stale-revision", "Current actor, movement, event or effect scope changed.");
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, pay.EventId, cp.CommandId))
+            return Fail("duplicate-event", "New Reaction receipts must not alias active event history.");
         if (!authority.Authorizes(catalog, mover, reactor, events, effectRevision, r))
             return Fail("unauthorized", "Actual movement Reaction and current effects not verified.");
         var effects = NativeEquipmentTimedUse.Plan(new(reactor.EncounterId, pay.EventId, reactor.ActorId,
@@ -247,6 +251,12 @@ internal static class NativeCombatTimedActivity
         if (actor.Revision != pay.ExpectedRevision || events.Revision != cp.ExpectedRevision ||
             effectRevision != r.Scope.ExpectedEffectRevision)
             return Fail("stale-revision", "Reaction, event or effect scope changed.");
+        var checkpointReceipts = cp.EvidenceId is { } freshEvidence
+            ? new[] { cp.CommandId, freshEvidence } : new[] { cp.CommandId };
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, checkpointReceipts) ||
+            cp.Operation == NativeCombatEventOperation.Open &&
+                !NativeCombatEventResolution.FreshCheckpointReceipts(events, pay.EventId))
+            return Fail("duplicate-event", "New Reaction receipts must not alias active event history.");
         if (!authority.AuthorizesReaction(catalog, actor, events, effectRevision, r))
             return Fail("unauthorized", "Actual trigger, applicable payment, restrictions or effects not verified.");
         var effects = NativeEquipmentTimedUse.Plan(new(actor.EncounterId, pay.EventId, actor.ActorId,

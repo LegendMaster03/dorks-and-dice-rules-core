@@ -598,7 +598,7 @@ internal static class NativeReadyExecutionReceiving
             magic.Revision != r.ExpectedMagicRevision || events.Revision != cp.ExpectedRevision)
             return Fail("stale-revision", "Ready, activity, magic or event changed.");
         bool HistoricalRevision(string domain, string owner, long revision) =>
-            paid.Revisions.Count(x => x.Domain == domain && x.OwnerId == owner &&
+            paid.Revisions.Count(x => x is not null && x.Domain == domain && x.OwnerId == owner &&
                 x.ExpectedRevision >= 0 && x.CandidateRevision > x.ExpectedRevision &&
                 x.CandidateRevision <= revision) == 1;
         if (!HistoricalRevision("activity", actor.ActorId, actor.Revision) ||
@@ -630,7 +630,8 @@ internal static class NativeReadyExecutionReceiving
             paid.ActivityId, paid.CheckpointId, opening.EvidenceId, opening.TriggerEvidenceId,
             frame.ProvisionalEvidenceId, frame.ResolutionEvidenceId, frame.ReevaluationEvidenceId };
         var receipts = new[] { cp.CommandId, cp.EvidenceId! };
-        if (references.Contains(r.PayloadDispositionReceiptId, StringComparer.Ordinal) &&
+        if (!NativeCombatEventResolution.FreshCheckpointReceipts(events, receipts) ||
+            references.Contains(r.PayloadDispositionReceiptId, StringComparer.Ordinal) &&
                 r.PayloadDispositionReceiptId != frame.ResolutionEvidenceId ||
             receipts.Any(id => references.Contains(id, StringComparer.Ordinal) ||
                 id == r.PayloadDispositionReceiptId || magic.Receipts.Any(x => x.EventId == id)))
