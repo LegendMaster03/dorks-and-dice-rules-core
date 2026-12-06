@@ -145,7 +145,7 @@ public static class NativeGrappleResolution
     // it must subsequently verify all affected holds and preserve them.
     internal static NativeGrapplePlan PlanWithPositionReceiving(NativeGrappleState state,
         NativeCombatActivityState activity, NativeGrappleCommand c, INativeGrappleAuthority authority,
-        bool completePositionReceiving)
+        bool completePositionReceiving, bool paidContactReplacement = false)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(activity);
@@ -233,7 +233,9 @@ public static class NativeGrappleResolution
         }
 
         var nextActivity = activity;
-        if (!broken)
+        if (paidContactReplacement && !initiate)
+            return Fail("invalid-input", "Only actual paid Grapple initiation can skip repeat payment.");
+        if (!broken && !paidContactReplacement)
         {
             var kind = replaceAttack ? NativeCombatActivityKind.ReplaceAttack :
                 technique ? NativeCombatActivityKind.Action :
