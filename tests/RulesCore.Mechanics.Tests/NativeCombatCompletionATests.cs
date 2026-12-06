@@ -9,7 +9,7 @@ public sealed class NativeCombatCompletionATests
     private sealed class Authority(bool grouped = true, bool profile = true, bool defeat = true,
         bool direct = true, bool health = true) : INativeCombatTargetExecutionAuthority,
         INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority, INativeCriticalAttackEvidenceAuthority,
-        INativeSpecializedZeroAuthority,
+        INativeSpecializedZeroAuthority, INativeCombatSurvivalResourceAuthority,
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority,
         INativeCoupDeGraceHealthExecutionAuthority
@@ -23,6 +23,9 @@ public sealed class NativeCombatCompletionATests
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => false;
         public bool Authorizes(NativeCriticalChainRequest r) => true;
+        public bool AuthorizesSurvival(NativeCatalogSnapshot c, NativeHealthState h,
+            NativeCombatDefeatEvidence e, NativeCombatSurvivalSpend spend) =>
+            defeat && spend.Before.ResourceOwnerId == "resource-owner" && spend.Before.ExpectedRevision == 11;
         public bool AuthorizesCriticalAttack(NativeCatalogSnapshot c, NativeVerifiedCriticalAttackRequest r) =>
             r.CriticalEvidenceId == "critical-receipt";
         public bool AuthorizesSpecializedZero(NativeCatalogSnapshot c, NativeCombatTargetContext t,
@@ -117,6 +120,11 @@ public sealed class NativeCombatCompletionATests
         bool enabled = false, IReadOnlyList<int>? followups = null) =>
         new(attack.EncounterId, attack.EventId, attack.AttackerId, NativeCriticalRollScope.Attack,
             enabled, enabled, attack.FirstDie, true, attack.CriticalThreatMinimum, followups ?? [], attack.DefenderId);
+
+    private static NativeCombatSurvivalUse SurvivalUse(string grant = "trait-use", int current = 1) =>
+        new("resource-owner", 11, new(grant, "species.fixture", "source/trait",
+            "reduced-to-zero-hit-points-but-not-killed-outright", 1, 1, "long-rest"),
+            new("actual-resource", 1, current, "long-rest"));
 
     private static NativeHealthState Health(int hp = 12, int temporary = 7) =>
         new("hp-owner", 5, 30, hp, temporary > 0 ? new("temp", temporary) : null, false, false, []);
@@ -326,10 +334,20 @@ public sealed class NativeCombatCompletionATests
             request with { Defeat = new("defeat", NativeCombatDefeatKind.DmDefeat) }, new Authority());
         Assert.True(dm.Health!.Dead);
         var survival = request with { OrdinaryZeroPolicyId = null, ZeroConditionOccurrenceId = null,
-            Defeat = new("defeat", NativeCombatDefeatKind.RelentlessEndurance, "actual-available-trait-use") };
+            Defeat = new("defeat", NativeCombatDefeatKind.RelentlessEndurance, "actual-available-trait-use", SurvivalUse("actual-available-trait-use")) };
         var saved = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(), survival, new Authority());
         Assert.Equal("resolved", saved.Status);
         Assert.Equal(1, saved.Health!.CurrentHitPoints);
+        Assert.Equal(0, saved.SurvivalSpend!.Change.Current);
+        Assert.Equal(1, saved.SurvivalSpend.Before.Resource.Current);
+        Assert.Equal(0, NativeResourceResolution.Recover(saved.SurvivalSpend.Before.Resource, 0, NativeRecoveryEvent.ShortRest).Current);
+        Assert.Equal(1, NativeResourceResolution.Recover(saved.SurvivalSpend.Before.Resource, 0, NativeRecoveryEvent.LongRest).Current);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(),
+            survival with { Defeat = survival.Defeat! with { SurvivalUse = SurvivalUse("actual-available-trait-use", 0) } },
+            new Authority()).Health);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(),
+            survival with { Defeat = survival.Defeat! with { SurvivalUse = SurvivalUse("actual-available-trait-use") with { ExpectedRevision = 10 } } },
+            new Authority()).Health);
         Assert.Null(saved.Condition);
         Assert.False(saved.Damage!.Triggers!.ReachedZero);
         Assert.Equal(4, saved.Damage.Triggers.OrdinaryHitPointsLost);
@@ -679,7 +697,7 @@ public sealed class NativeCombatCompletionATests
             Defeat = scenario switch
             {
                 "massive" => new("massive-death", NativeCombatDefeatKind.MassiveDamage),
-                "damage-survival" => new("survive-damage", NativeCombatDefeatKind.RelentlessEndurance, "trait-use"),
+                "damage-survival" => new("survive-damage", NativeCombatDefeatKind.RelentlessEndurance, "trait-use", SurvivalUse()),
                 _ => null
             }
         };
@@ -690,7 +708,7 @@ public sealed class NativeCombatCompletionATests
         var coup = new NativeCoupDeGraceRequest(damage,
             ZeroConsequenceEventId: scenario == "direct-survival" ? "direct-zero" : null, VerifiedSave: save,
             DirectZeroDefeat: scenario == "direct-survival"
-                ? new("survive-direct", NativeCombatDefeatKind.RelentlessEndurance, "trait-use") : null);
+                ? new("survive-direct", NativeCombatDefeatKind.RelentlessEndurance, "trait-use", SurvivalUse()) : null);
         var request = new NativeCombatHealthExecutionRequest(
             new("settle", e.Revision, "encounter", NativeCombatEventOperation.Resolve, strike.EventId,
                 EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
@@ -704,6 +722,14 @@ public sealed class NativeCombatCompletionATests
         Assert.Equal(h.CurrentHitPoints == 0, result.DamageTriggers!.DamagedAtZero);
         Assert.Null(result.Conditions);
         Assert.Null(result.CoupDeGrace.Damage!.Attack);
+        if (scenario.EndsWith("survival", StringComparison.Ordinal))
+        {
+            Assert.Equal(0, result.SurvivalSpend!.Change.Current);
+            Assert.Equal(new NativeCombatExecutionRevision("survival-resource", "resource-owner", 11, 12),
+                result.Envelope.Revisions.Single(x => x.Domain == "survival-resource"));
+            Assert.DoesNotContain("trait-use", result.Envelope.NewReceiptIds);
+        }
+        else Assert.Null(result.SurvivalSpend);
         if (scenario == "at-zero") Assert.Equal(2, result.Health.DeathSaveFailures);
         if (scenario == "fatal-failures") Assert.Equal(3, result.Health.DeathSaveFailures);
         if (scenario == "direct-survival")
