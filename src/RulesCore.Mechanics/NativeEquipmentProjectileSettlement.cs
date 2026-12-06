@@ -71,7 +71,7 @@ internal sealed record NativeProjectileHitRequest(NativeProjectileReleaseReceipt
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest Attack,
     NativeCombatEventCommand Resolution, NativeCombatHealthSettlementRequest? Damage = null,
     NativeTechniqueAbilityDamage? AbilityDamage = null, NativeConcentratedShotDamage? ConcentratedDamage = null,
-    string? HistoricalPrecisionRollReceiptId = null);
+    string? HistoricalPrecisionRollReceiptId = null, string? HistoricalRangedRollReceiptId = null);
 internal sealed record NativeProjectileHitPlan(string Status,
     NativeCombatEventState? Events = null, NativeVerifiedCombatAttackResult? Attack = null,
     NativeCombatHealthSettlementPlan? Damage = null, Guid? ConsumedReleaseOperationId = null,
@@ -654,25 +654,33 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-timing", "Only the exact released unresolved projectile attack can settle.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate interrupted attack before outcome settlement.");
-        if (release.Precision is not null)
+        bool requiresRangedHistory = release.LongRange ||
+            release.CloseQuartersCombatQualified && ranged is { HostileMeleeThreat: true };
+        if (r.HistoricalPrecisionRollReceiptId is not null && (release.Precision is null || r.HistoricalRangedRollReceiptId is not null) ||
+            release.Precision is not null && r.HistoricalRangedRollReceiptId is not null)
+            return Fail("invalid-input", "Use exactly the applicable historical roll receipt.");
+        string? historicalRoll = release.Precision is not null
+            ? r.HistoricalPrecisionRollReceiptId : r.HistoricalRangedRollReceiptId;
+        if (release.Precision is not null || requiresRangedHistory || historicalRoll is not null)
         {
-            if (!ValidReleasedPrecision(release) || authority is not INativeReleasedPrecisionAuthority precisionAuthority)
-                return Fail("invalid-input", "Exact released precision grant and history authority required.");
-            if (!ValidId(r.HistoricalPrecisionRollReceiptId) || frame.ProvisionalEvidenceId != r.HistoricalPrecisionRollReceiptId)
-                return Fail("invalid-timing", "Exact historical released precision roll required.");
+            if (release.Precision is not null && !ValidReleasedPrecision(release) ||
+                authority is not INativeReleasedPrecisionAuthority precisionAuthority)
+                return Fail("invalid-input", "Exact released weapon and historical roll authority required.");
+            if (!ValidId(historicalRoll) || frame.ProvisionalEvidenceId != historicalRoll)
+                return Fail("invalid-timing", "Exact historical released ranged roll required.");
             var history = precisionAuthority.LoadReleasedPrecisionRoll(catalog, actor, events, r);
             if (history is null) return Fail("unauthorized", "Actual committed released precision roll unavailable.");
             if (history is not { Status: "ready-for-owner-commit", Envelope: { } h,
                     Release: { } previous, Roll: { Status: "ready-for-owner-commit",
                         Events: { } old, CommittedAttack: { } adjusted } } ||
-                previous != release || adjusted != attack || attack.CriticalThreatMinimum > 19 ||
+                previous != release || adjusted != attack || release.Precision is not null && attack.CriticalThreatMinimum > 19 ||
                 old.EncounterId != events.EncounterId || old.Revision > events.Revision ||
                 old.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } oldFrame ||
-                oldFrame.Opening != frame.Opening || oldFrame.ProvisionalEvidenceId != r.HistoricalPrecisionRollReceiptId ||
+                oldFrame.Opening != frame.Opening || oldFrame.ProvisionalEvidenceId != historicalRoll ||
                 h.RulesetId != catalog.RulesetId || h.Fingerprint != catalog.Fingerprint ||
                 h.EncounterId != events.EncounterId || h.ActorId != actor.ActorId || h.TargetId != release.TargetId ||
                 h.SourceId != release.SourceId || h.ActivityId != release.AttackEventId ||
-                h.OperationId != r.HistoricalPrecisionRollReceiptId || h.NewReceiptIds is not { Count: 2 } ||
+                h.OperationId != historicalRoll || h.NewReceiptIds is not { Count: 2 } ||
                 !h.NewReceiptIds.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { h.OperationId, h.CheckpointId }) ||
                 h.OperationId == h.CheckpointId ||
                 h.NewReceiptIds.Any(id => !ValidId(id) || id == release.ReleaseCommandId || id == release.ReleaseEvidenceId ||
@@ -680,8 +688,6 @@ public sealed partial class NativeEquipmentQualifications
                     id == checkpoint.CommandId || id == checkpoint.EvidenceId || id == r.Damage?.Damage.EventId))
                 return Fail("invalid-input", "Exact historical adjusted roll and distinct receipts required.");
         }
-        else if (r.HistoricalPrecisionRollReceiptId is not null)
-            return Fail("invalid-input", "Unrelated precision roll receipt.");
         // A later authorized provisional checkpoint may replace the release
         // evidence (e.g. before damage). The owner retains the actual release
         // receipt independently of the event's latest provisional evidence.
