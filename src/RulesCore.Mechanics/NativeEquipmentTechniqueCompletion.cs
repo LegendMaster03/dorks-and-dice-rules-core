@@ -90,6 +90,8 @@ public sealed partial class NativeEquipmentQualifications
         if (r.Children.Count != children.Count)
             return Fail("incomplete-procedure", "Every declared constituent requires its actual terminal and closure receipt.");
         var historical = new HashSet<string>(StringComparer.Ordinal) { activation.EventId };
+        if (!historical.Add(activation.OperationId.ToString("D")))
+            return Fail("duplicate-event", "Original activation operation must retain its own identity.");
         if (activation.OriginatingAttackId is { } original && !historical.Add(original) ||
             r.Commitment.BonusPaymentEventId is { } bonus && !historical.Add(bonus))
             return Fail("invalid-input", "Original declaration and payment identities must be distinct.");
@@ -155,8 +157,9 @@ public sealed partial class NativeEquipmentQualifications
             {
                 if (p.ConsumedReleaseOperationId == Guid.Empty)
                     return Fail("invalid-input", "Exact nonempty projectile delivery receipt required.");
-                if (!projectileDeliveries.Add(p.ConsumedReleaseOperationId!.Value))
-                    return Fail("duplicate-event", "Projectile delivery receipt cannot complete multiple constituents.");
+                if (!projectileDeliveries.Add(p.ConsumedReleaseOperationId!.Value) ||
+                    !historical.Add(p.ConsumedReleaseOperationId.Value.ToString("D")))
+                    return Fail("duplicate-event", "Projectile delivery receipt cannot alias another constituent or historical receipt.");
                 settled = p.Events;
                 childHit = projectileHit;
             }
