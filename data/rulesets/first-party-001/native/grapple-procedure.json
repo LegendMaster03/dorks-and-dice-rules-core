@@ -93,39 +93,47 @@
   "activities": {
     "initiate": {
       "cost": "one eligible attack",
-      "resolution": "melee touch attack then opposed grapple check"
+      "resolution": "melee touch attack then opposed grapple check",
+      "access": "Ordinary Grapple initiation."
     },
     "escapeByForce": {
       "cost": "one eligible attack",
-      "resolution": "opposed grapple check"
+      "resolution": "opposed grapple check",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
     },
     "escapeArtist": {
       "cost": "action",
-      "resolution": "Dexterity-based Escape Artist opposed by holder's grapple check"
+      "resolution": "Dexterity-based Escape Artist opposed by holder's grapple check",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
     },
     "pin": {
       "cost": "one eligible attack",
       "resolution": "opposed grapple check against creature held by the actor",
-      "outcome": "Apply existing Pinned condition linked to that hold."
+      "outcome": "Apply existing Pinned condition linked to that hold.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
     },
     "escapePinByForce": {
       "cost": "one eligible attack",
       "resolution": "opposed grapple check",
-      "outcome": "End selected pin; underlying grapple remains."
+      "outcome": "End selected pin; underlying grapple remains.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
     },
     "escapePinByTechnique": {
       "cost": "action",
       "resolution": "Dexterity-based Escape Artist opposed by pinner's grapple check",
-      "outcome": "End selected pin; underlying grapple remains."
+      "outcome": "End selected pin; underlying grapple remains.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
     },
     "release": {
       "cost": "free activity",
       "resolution": "automatic",
-      "outcome": "End own selected hold."
+      "outcome": "End own selected hold.",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
     },
     "move": {
       "cost": "movement",
-      "resolution": "approved size-dependent movement costs"
+      "resolution": "approved size-dependent movement costs",
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
     }
   },
   "relationships": {

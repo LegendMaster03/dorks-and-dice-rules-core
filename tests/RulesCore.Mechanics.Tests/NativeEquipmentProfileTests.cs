@@ -1297,6 +1297,22 @@ public sealed class NativeEquipmentProfileTests
             engine.PlanEquipmentSunder(actor, events, trained, item, holds, r, authority);
         Assert.Equal("invalid-input", Plan(request with { Composition = request.Composition! with {
             AdditionalDieFace = 11 } }).Status);
+        Assert.Equal("invalid-input", Plan(request with { Composition = request.Composition! with {
+            ShatteredSteel = null, AdditionalDieFace = null } }).Status);
+        var untrained = engine.Resolve(f.Request());
+        var untrainedManeuver = maneuver with { Attack = maneuver.Attack with {
+            Training = maneuver.Attack.Training! with {
+                WeaponQualification = NativeCombatWeaponQualification.Nonproficient } } };
+        var denied = engine.PlanEquipmentSunder(actor, events, untrained, item, holds,
+            request with { Maneuver = untrainedManeuver }, authority);
+        Assert.Equal("mastery-trait-unavailable", denied.Status);
+        Assert.Null(denied.Activity);
+        Assert.Null(denied.Events);
+        var deniedMiss = engine.PlanEquipmentSunder(actor, events, untrained, item, holds,
+            request with { Maneuver = untrainedManeuver with { ObjectArmorClass = 30, ObjectDamage = null },
+                Composition = null }, authority);
+        Assert.Equal("mastery-trait-unavailable", deniedMiss.Status);
+        Assert.Null(deniedMiss.Activity);
         Assert.Equal("invalid-input", Plan(request with { Maneuver = maneuver with {
             ObjectDamage = maneuver.ObjectDamage! with { IncomingDamage = 56 } } }).Status);
         Assert.Equal("invalid-input", Plan(request with { Composition = request.Composition! with {

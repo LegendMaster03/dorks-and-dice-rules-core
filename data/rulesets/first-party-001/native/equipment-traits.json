@@ -204,7 +204,7 @@
     "name": "Shattered Steel",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
-    "description": "During eligible Sunder, increase base weapon damage dice by one ordinary base die of the same size. Object-specific resolution/durability remains pending. Apply approved Impact and mitigation once; do not auto-destroy object.",
+    "description": "Replace one eligible attack to target accessible equipment of another combatant using the eligible mastered weapon (Sunder). On a successful Sunder, increase base weapon damage dice by one ordinary base die of the same size. Object-specific resolution/durability remains pending. Apply approved Impact and mitigation once; do not auto-destroy object. Does not restrict ordinary attacks against unattended objects.",
     "status": "approved-design; execution-pending"
   },
   {

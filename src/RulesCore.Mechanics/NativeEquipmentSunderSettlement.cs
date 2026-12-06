@@ -17,7 +17,7 @@ internal sealed record NativeEquipmentSunderPlan(string Status,
 internal interface INativeEquipmentSunderAuthority : INativeEquipmentManeuverAuthority,
     INativeCombatEventAuthority, INativeGrappleEquipmentAuthority
 {
-    // Verify exact source/profile, ordinary Sunder entitlement, reachable
+    // Verify exact source/profile, unlocked Shattered Steel entitlement, reachable
     // actual target item and current revision, object AC, target eligibility
     // for Impact (not inferred from creature classification), grouped damage
     // and die evidence without duplicate modifiers, applicable mitigation,
@@ -79,6 +79,12 @@ public sealed partial class NativeEquipmentQualifications
             training.WeaponQualification != (proficient
                 ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient))
             return Fail("qualification-required", "Exact eligible melee profile and qualification required.");
+        // Sunder against an opponent's equipment is a mastery capability, not
+        // an ordinary attack replacement. Verify the actual current weapon's
+        // unlocked trait even on a miss, when no damage context is present.
+        if (!qualification.Traits.Traits.Any(x =>
+                x.TraitId == "trait.equipment.shattered-steel" && x.Status == "available"))
+            return Fail("mastery-trait-unavailable", "Sunder requires unlocked Shattered Steel on the eligible weapon.");
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, r.Occupation, authority);
         if (available.Status != "resolved")
             return Fail(available.Status, available.Reason ?? "Required weapon or limbs unavailable.");
@@ -89,7 +95,7 @@ public sealed partial class NativeEquipmentQualifications
             if (composition.OrdinaryDamage < 0 ||
                 composition.ImpactApplicable && !qualification.Traits.Traits.Any(x =>
                     x.TraitId == "trait.equipment.impact" && x.Status == "available") ||
-                (composition.ShatteredSteel is null) != (composition.AdditionalDieFace is null))
+                composition.ShatteredSteel is null || composition.AdditionalDieFace is null)
                 return Fail("invalid-input", "Exact eligible modifiers and grouped damage required.");
             long total = composition.OrdinaryDamage;
             if (composition.ShatteredSteel is { } context)

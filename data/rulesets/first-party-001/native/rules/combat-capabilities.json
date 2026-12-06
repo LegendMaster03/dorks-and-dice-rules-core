@@ -6,7 +6,7 @@
   "scope": "Ordinary combat maneuvers, Weapon Mastery and learned martial techniques",
   "approvedDecisions": {
     "unifiedSystem": "One native capability system encompasses ordinary maneuvers, Weapon Mastery and learned martial techniques; supersedes separate-system architecture.",
-    "access": "Ordinary availability, unlocked equipment mastery traits, class features, feats and other explicitly authored sources may authorize shared combat capabilities. No separate generic martial specialization progression is required.",
+    "access": "Ordinary availability is limited to explicitly designated general capabilities. Unlocked equipment mastery, class features, species/anatomy, skill capabilities, feats and other explicit sources may grant additional capabilities. A shared resolution procedure, skill check, available attack slot or equipment proficiency is not itself an access grant. No separate generic martial specialization progression is required.",
     "specialization": [
       "equipment category",
       "equipment family",
@@ -17,7 +17,7 @@
     "categories": "Control, offense, defense and handling are organizational categories only.",
     "crossSystem": "Reuse authoritative damage, condition, movement, equipment, crafting and magic operations; do not duplicate underlying systems.",
     "combos": "Cooperative combo attacks remain a distinct optional collaborative procedure; share underlying operations and retain established initiative compatibility.",
-    "ordinaryCombat": "Ordinary Attack Action and approved action economy remain independently usable; advanced training is not required for ordinary play.",
+    "ordinaryCombat": "Ordinary Attack Action and approved action economy remain independently usable. Limit universal combat options to explicitly designated ordinary capabilities; preserve character-specific combat identity and source-specific acquisition. Conditional activities within an established hold do not constitute independent universal maneuvers.",
     "sourceConversion": "Preserve distinct mechanics and provenance; consolidate only genuinely equivalent procedures. Source examples are not native grants.",
     "equipmentTraining": {
       "status": "owner-approved design; runtime and content migration pending",
@@ -218,7 +218,8 @@
   "approvedProcedures": {
     "grapple": {
       "ruleId": "rule.grapple-procedure",
-      "status": "approved ordinary procedure; runtime and edge cases pending"
+      "status": "approved ordinary procedure; runtime and edge cases pending",
+      "access": "Ordinary Grapple initiation; Pin, Escape, Release and moving a held creature are conditional activities of the Grapple procedure, not independent general maneuvers."
     },
     "trip": {
       "status": "owner-corrected activation 2026-12-05; shared contest retained; Reaction receiving pending",
@@ -244,24 +245,23 @@
         "contact": "No preceding Touch Attack; resolve the physical contest directly.",
         "success": "Attacker exceeds defender's result; ties preserve existing state."
       },
-      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove, Bull Rush or Drag. Reposition shares this whole-body-control limit provisionally; explicit confirmation remains pending.",
+      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove or granted Bull Rush. Reposition shares this whole-body-control limit provisionally; explicit confirmation remains pending.",
       "procedures": {
         "shove": {
           "cost": "Replace one eligible attack.",
-          "outcome": "Displace target 5 feet away from attacker; attacker may follow using ordinary movement."
+          "outcome": "Displace target 5 feet away from attacker; attacker may follow using ordinary movement.",
+          "access": "Ordinary capability."
         },
         "bullRush": {
           "cost": "Action and applicable movement.",
           "requirement": "Move toward target and have sufficient remaining movement to follow.",
-          "outcome": "Drive target backward and follow; 5 feet plus 5 feet for every full 5 points of margin of success; limited by available movement, terrain and obstructions."
-        },
-        "drag": {
-          "cost": "Action and applicable movement.",
-          "outcome": "Pull target while moving with it; 5 feet plus 5 feet per full 5 points of margin of success; limited by movement and obstructions. No established or resulting Grapple required. Existing grapple movement remains independently available."
+          "outcome": "Drive target backward and follow; 5 feet plus 5 feet for every full 5 points of margin of success; limited by available movement, terrain and obstructions.",
+          "access": "Not universal; class or species capability, or other explicitly authored grant. Acquisition and progression remain pending."
         },
         "reposition": {
-          "cost": "Replace one eligible attack.",
-          "outcome": "Move target 5 feet to a nearby legal position, including lateral movement; attacker movement optional. Does not establish or maintain a Grapple by itself."
+          "cost": "Source-defined; the previously authored one-attack replacement is not a universal permission.",
+          "outcome": "Move target 5 feet to a nearby legal position, including lateral movement; attacker movement optional. Does not establish or maintain a Grapple by itself.",
+          "access": "Shared procedure only, not a general attack replacement. Redirect Strike retains its existing mastery grant and its own activation and cost. Other uses require an explicit authored capability."
         }
       },
       "pending": "Exact contact, path, follow movement cost and physical clearance details; explicit confirmation of Reposition size limit; runtime integration."
@@ -277,20 +277,22 @@
           "contact": "No preceding Touch Attack; resolve the physical contest directly.",
           "success": "Attacker exceeds defender's result; ties preserve existing state."
         },
-        "outcome": "On success, pass through otherwise prohibited occupied space where physically possible. On failure, movement stops before entering that space. No universal size restriction or inherent damage."
+        "outcome": "On success, pass through otherwise prohibited occupied space where physically possible. On failure, movement stops before entering that space. No universal size restriction or inherent damage.",
+        "access": "Not universal; class or species capability, or other explicit authored grant. Acquisition and progression remain pending."
       },
       "tumble": {
         "cost": "Applicable movement.",
         "resolution": "Dexterity-based Tumble skill check against DC 10 + defender's Reflex saving throw modifier. No relative size modifier. Success on meeting or exceeding DC.",
         "eligibility": "Physical clearance.",
-        "outcome": "On success, pass through otherwise prohibited occupied space. On failure, movement stops before entering that space. No inherent damage."
+        "outcome": "On success, pass through otherwise prohibited occupied space. On failure, movement stops before entering that space. No inherent damage.",
+        "access": "Ordinary skill application within the movement system; not an independently acquired martial maneuver."
       },
       "boundary": "Neither automatically prevents ordinary opportunity attacks or specifically granted movement reactions. Ordinary occupancy and movement rules remain in effect."
     },
     "disarm": {
       "status": "owner-approved initial playtest procedure; runtime pending",
-      "access": "Ordinary capability.",
-      "cost": "Replace one eligible attack.",
+      "access": "Shared equipment contest only; no ordinary Disarm attack replacement. Disarming Strike retains its existing damage-triggered mastery activation and cost. Other uses require an explicit authored capability.",
+      "cost": "Source-defined; no universal attack replacement.",
       "eligibility": "Accessible held item within reach; no universal creature size restriction. Natural weapons and integrated construct components are not ordinarily eligible. Secured items require overcoming the securing mechanism.",
       "resolution": "Opposed attack rolls using applicable attack modifiers, including ability and weapon proficiency treatment under native attack rules. Defender has Advantage for two-handed grip and Disadvantage for loosely held item; applicable specific capabilities may modify resolution.",
       "success": "Target releases item; armed attacker causes item to drop, unarmed attacker may take possession if physically capable.",
@@ -300,15 +302,15 @@
     },
     "sunder": {
       "status": "owner-approved initial playtest procedure; runtime pending",
-      "access": "Ordinary capability.",
-      "cost": "Replace one eligible attack.",
+      "access": "Specialized attacks against another combatant's accessible equipment require unlocked Shattered Steel on the eligible weapon, or a separately authored explicit capability. Ordinary attacks against unattended objects remain possible under the shared object-damage rules.",
+      "cost": "Replace one eligible attack when authorized by Shattered Steel; other explicit grants may define their own costs.",
       "eligibility": "Accessible equipment within applicable reach; no universal creature size restriction.",
       "resolution": "Attack against the selected item; on hit apply damage to item using shared object damage system, not creature HP.",
       "dependency": "Object AC, HP, durability, material hardness and resistance, damage/broken/destroyed states, repair; complete resolution pending equipment/object system."
     },
     "feint": {
       "status": "owner-approved initial playtest procedure; runtime pending",
-      "access": "Ordinary capability.",
+      "access": "Not universal; a separately acquired Deception skill capability. Using Deception does not automatically grant Feint. Weapon-specific or class-granted alternatives may be authored separately; acquisition is pending.",
       "cost": "Replace one eligible attack.",
       "eligibility": "Opponent capable of perceiving and reacting to deception.",
       "resolution": "Attacker Deception opposed by defender Insight. No relative size modifier.",
@@ -319,7 +321,7 @@
     },
     "dirtyTrick": {
       "status": "owner-approved family architecture; individual procedures pending",
-      "rule": "No universal selectable condition maneuver. Define each capability's prerequisites, cost, resistance, duration and removal; reuse existing conditions.",
+      "rule": "No universal selectable condition maneuver. Individually granted capabilities are owned by the appropriate mastery, class, species, skill, feat or other source according to method. Define each capability's prerequisites, cost, resistance, duration and removal; reuse existing conditions.",
       "candidates": {
         "distract": "Impair attention or defensive reactions.",
         "obscureVision": "Dazzled or Blinded depending on method.",
@@ -330,7 +332,7 @@
     },
     "charge": {
       "status": "owner-approved initial playtest procedure; runtime pending",
-      "access": "Ordinary capability.",
+      "access": "Not universal; class, species, equipment-specific or other explicit authored capability. Acquisition and progression remain pending.",
       "cost": "Full-Turn Action.",
       "movement": "Move directly toward target at least 10 feet, up to twice applicable Speed; direct unobstructed path. No difficult terrain unless explicitly permitted. No movement after attack.",
       "attack": "One melee attack after approach, +2 to attack roll. Additional attacks only when expressly authorized.",
@@ -384,7 +386,7 @@
     },
     "throw": {
       "status": "owner-approved initial playtest procedure; runtime pending",
-      "access": "Ordinary capability.",
+      "access": "Not universal; unarmed mastery or class capability, or other explicit authored grant. Requires an existing applicable Grapple. Acquisition and progression remain pending.",
       "cost": "Replace one eligible attack.",
       "eligibility": "Existing grapple established by actor.",
       "resolution": "Opposed grapple check.",

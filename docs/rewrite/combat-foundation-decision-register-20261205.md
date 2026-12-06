@@ -66,3 +66,14 @@ Reviewed the current native `rule.combat-capabilities`, `rule.action-economy`, `
 No permanent action-budget selection, no new gameplay values, no change to current source definitions. The remaining consumer owner transaction and scheduler-driven acceptance boundaries are documented in the execution and dependency registers. Current bounded in-process acceptance is not live encounter acceptance.
 
 The decision register is a working inventory. Review each against any newly supplied owner ruling before implementing; do not mark a row resolved merely because a bounded implementation or test exists.
+
+## December 5 owner-approved maneuver access reconciliation
+
+Universal capability availability is intentionally narrow to preserve the mechanical identity of character classes, equipment, species and skills. The following access decisions supersede earlier ordinary access labels; existing arithmetic and shared outcomes are retained unless separately revised.
+
+- Ordinary: Grapple, Shove, and movement-triggered Trip (no ordinary on-turn replacement). Tumble remains a skill application. Pin, escape by force/technique, release and moving a held creature are conditional Grapple activities.
+- Remove general Disarm and Reposition; preserve Disarming Strike and Redirect Strike without changing their activation or costs. Remove standalone Drag; preserve Pull, Wrap and Grapple movement. Cleave remains explicitly granted.
+- Shattered Steel grants the specialized Sunder attack replacement against an opponent's accessible equipment, retaining its existing additional die and Impact composition. Ordinary attacks against unattended objects are not restricted. Other future source-specific methods require explicit authoring.
+- Bull Rush and Overrun: class/species capabilities; Throw: unarmed mastery/class; Feint: acquired Deception skill capability (not granted simply by possessing a skill modifier); Charge: class/species/equipment-specific. Do not invent acquisition requirements, progression or new traits here. Dirty Trick remains individually granted by method.
+- Shared planners remain reusable and require exact source entitlement verified by the owning authority; a planner, available resource, generic rule or skill check is not permission. No implicit general action from an old receiver. Existing tests of shared candidate resolution are not proof of ordinary availability.
+- P01/G05 Trip trigger/timing, tie and actual Reaction settlement remain outstanding. Other existing physical edge cases and source/consumer integration remain open; no historical attack-slot Trip is a general grant. The actual consumer owner still must project and verify source-specific permissions before execution. This is not live application acceptance.
