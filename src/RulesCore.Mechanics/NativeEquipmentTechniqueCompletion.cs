@@ -27,6 +27,11 @@ internal sealed record NativeEquipmentInterruptedChild(NativeEquipmentTechniqueC
     string CloseCommandId, string CloseEvidenceId,
     IReadOnlyList<string> OtherConsequenceReceiptIds,
     NativeProjectileReleasePlan? ProjectileRelease = null);
+internal sealed record NativeEquipmentTechniquePrefix(
+    IReadOnlyList<NativeEquipmentCompletedChild> Completed,
+    IReadOnlyList<NativeCombatConstituentHistory>? Dispositions = null,
+    IReadOnlyList<NativeEquipmentInterruptedChild>? Interrupted = null);
+
 internal sealed record NativeEquipmentTechniqueCompletionRequest(string RulesetId, string Fingerprint,
     long ExpectedActivityRevision, NativeEquipmentTechniqueCommitmentPlan Commitment,
     IReadOnlyList<NativeEquipmentCompletedChild> Children, NativeCombatEventCommand Checkpoint,
@@ -141,13 +146,53 @@ public sealed partial class NativeEquipmentQualifications
             if (historyError is not null)
                 return Fail("invalid-input", historyError);
         }
-        var historical = new HashSet<string>(StringComparer.Ordinal) { activation.EventId };
+        var historyFailure = ReadTechniqueHistory(actor, events, frame, r.Commitment, r.Children,
+            dispositions, interruptedChildren, children.Count, out var historical);
+        if (historyFailure is not null) return historyFailure;
+        // Include every historical roll/opening in the new receipt check.
+        // The authoritative ledger verifies identities not carried in these
+        // snapshots (including source-specific consequences and payments).
+        if (cp.CommandId == cp.EvidenceId || historical.Contains(cp.CommandId) || historical.Contains(cp.EvidenceId!))
+            return Fail("duplicate-event", "Parent completion requires distinct new receipts.");
+        if (!authority.Authorizes(catalog, actor, events, r))
+            return Fail("unauthorized", "Actual paid declaration, closed history or complete consequences not verified.");
+        var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
+        if (advanced.Status != "resolved" || advanced.State is not { } next)
+            return Fail(advanced.Status, advanced.Reason ?? "Parent checkpoint rejected.");
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            actor.EncounterId, actor.ActorId, actor.ActorId, activation.TraitId, activation.EventId,
+            cp.EvidenceId!, cp.CommandId, Array.AsReadOnly(new[] { cp.CommandId, cp.EvidenceId! }),
+            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
+                new("activity", actor.ActorId, actor.Revision, actor.Revision),
+                new("events", events.EncounterId, events.Revision, next.Revision)
+            }));
+        var candidate = new NativeEquipmentTechniqueCompletionPlan("ready-for-owner-commit", envelope, next, advanced.ClosedEvent);
+        return authority.CanReceiveAtomically(catalog, actor, events, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Parent completion and new receipts require atomic receiving.");
+    }
+    // The same actual historical settlement and follow-up reader is used
+    // both before another constituent and at terminal parent completion.
+    // All declared IDs are reserved even when only a prefix is being read.
+    private NativeEquipmentTechniqueCompletionPlan? ReadTechniqueHistory(NativeCombatActivityState actor,
+        NativeCombatEventState events, NativeCombatEventFrame frame, NativeEquipmentTechniqueCommitmentPlan commitment,
+        IReadOnlyList<NativeEquipmentCompletedChild> completed,
+        IReadOnlyList<NativeCombatConstituentHistory>? dispositions,
+        IReadOnlyList<NativeEquipmentInterruptedChild> interruptedChildren, int prefixCount,
+        out HashSet<string> historical)
+    {
+        static NativeEquipmentTechniqueCompletionPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var opening = frame.Opening;
+        var activation = commitment.Technique!.Use!;
+        var steps = commitment.Technique.Steps!;
+        var children = commitment.Children!;
+        var committedEvents = commitment.Events!;
+        historical = new HashSet<string>(StringComparer.Ordinal) { activation.EventId };
         if (!historical.Add(activation.OperationId.ToString("D")))
             return Fail("duplicate-event", "Original activation operation must retain its own identity.");
         if (activation.OriginatingAttackId is { } original && !historical.Add(original) ||
-            r.Commitment.BonusPaymentEventId is { } bonus && !historical.Add(bonus))
+            commitment.BonusPaymentEventId is { } bonus && !historical.Add(bonus))
             return Fail("invalid-input", "Original declaration and payment identities must be distinct.");
-        if (r.Commitment.Technique!.OrdinaryAttackCommitment is { } ordinary)
+        if (commitment.Technique!.OrdinaryAttackCommitment is { } ordinary)
         {
             if (!ValidId(ordinary.AttackActionId) || !historical.Add(ordinary.AttackActionId) ||
                 ordinary.OpportunityIds is null || ordinary.OpportunityIds.Any(x => !ValidId(x) || !historical.Add(x)))
@@ -176,7 +221,7 @@ public sealed partial class NativeEquipmentQualifications
         long lastRevision = committedEvents.Revision;
         bool allHits = true;
         int completedIndex = 0, interruptedIndex = 0;
-        for (int i = 0; i < children.Count; i++)
+        for (int i = 0; i < prefixCount; i++)
         {
             var child = children[i];
             var disposition = dispositions?[i];
@@ -228,7 +273,7 @@ public sealed partial class NativeEquipmentQualifications
                     // An actually committed projectile/throw child with a
                     // provisional checkpoint must retain its physical delivery.
                     // An unopened or uncommitted declaration is not a release.
-                    bool releasedDelivery = r.Commitment.Technique!.Delivery is "projectile" or "thrown" &&
+                    bool releasedDelivery = commitment.Technique!.Delivery is "projectile" or "thrown" &&
                         child.Step.Kind == NativeEquipmentTechniqueStepKind.Attack &&
                         disposition.CommitmentReceiptId is not null && interrupted.ProvisionalEvidenceId is not null;
                     if (releasedDelivery && partial.ProjectileRelease is null)
@@ -268,7 +313,7 @@ public sealed partial class NativeEquipmentQualifications
                 allHits = false;
                 continue;
             }
-            var receipt = r.Children[completedIndex++];
+            var receipt = completed[completedIndex++];
             if (receipt is null || receipt.Child != child ||
                 receipt.ClosedEvent is not { Opening: { } childOpening, Phase: NativeCombatEventPhase.After,
                     Outcome: NativeCombatEventOutcome.Completed, NeedsReevaluation: false } closed ||
@@ -370,27 +415,9 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail(checkedFollow.Status, "Exact source-specific terminal and closed follow-up required.");
             lastRevision = checkedFollow.Revision;
         }
-        // Include every historical roll/opening in the new receipt check.
-        // The authoritative ledger verifies identities not carried in these
-        // snapshots (including source-specific consequences and payments).
-        if (cp.CommandId == cp.EvidenceId || historical.Contains(cp.CommandId) || historical.Contains(cp.EvidenceId!))
-            return Fail("duplicate-event", "Parent completion requires distinct new receipts.");
-        if (!authority.Authorizes(catalog, actor, events, r))
-            return Fail("unauthorized", "Actual paid declaration, closed history or complete consequences not verified.");
-        var advanced = NativeCombatEventResolution.Plan(events, cp, authority);
-        if (advanced.Status != "resolved" || advanced.State is not { } next)
-            return Fail(advanced.Status, advanced.Reason ?? "Parent checkpoint rejected.");
-        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
-            actor.EncounterId, actor.ActorId, actor.ActorId, activation.TraitId, activation.EventId,
-            cp.EvidenceId!, cp.CommandId, Array.AsReadOnly(new[] { cp.CommandId, cp.EvidenceId! }),
-            Array.AsReadOnly(new NativeCombatExecutionRevision[] {
-                new("activity", actor.ActorId, actor.Revision, actor.Revision),
-                new("events", events.EncounterId, events.Revision, next.Revision)
-            }));
-        var candidate = new NativeEquipmentTechniqueCompletionPlan("ready-for-owner-commit", envelope, next, advanced.ClosedEvent);
-        return authority.CanReceiveAtomically(catalog, actor, events, r, candidate) ? candidate :
-            Fail("owner-transaction-unavailable", "Parent completion and new receipts require atomic receiving.");
+        return null;
     }
+
     private (string Status, long Revision) ReadCompletedFollowUp(NativeCombatActivityState actor,
         NativeCombatEventState events, NativeCombatEventOpening parent, NativeEquipmentMasteryUse activation,
         NativeEquipmentCompletedChild receipt, bool optional, HashSet<string> historical, long lastRevision)
