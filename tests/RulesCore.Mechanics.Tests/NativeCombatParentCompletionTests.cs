@@ -8,7 +8,7 @@ public sealed class NativeCombatParentCompletionTests
 {
     private sealed class Authority : INativeCombatAttackActionCompletionAuthority,
         INativeCombatParentCompletionAuthority, INativeGrantedReactionCommitmentAuthority,
-        INativeOffensiveCompletionAuthority
+        INativeOffensiveCompletionAuthority, INativeCombatTimedReactionCommitmentAuthority
     {
         public bool Receive { get; set; } = true;
         public bool GrantAvailable { get; set; } = true;
@@ -19,6 +19,13 @@ public sealed class NativeCombatParentCompletionTests
         public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
             NativeCombatEventState events, NativeOffensiveCompletionExecutionRequest request,
             NativeOffensiveCompletionExecutionPlan candidate) => Receive;
+        public bool Authorizes(NativeEffectTimingOccurrence occurrence, NativeEffectTimingObservation evidence) => true;
+        public bool Authorizes(NativeEquipmentTimedUseRequest request) => true;
+        public bool AuthorizesReaction(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, long effectRevision, NativeCombatTimedReactionCommitmentRequest request) => true;
+        public bool CanReceiveReactionAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, long effectRevision, NativeCombatTimedReactionCommitmentRequest request,
+            NativeCombatTimedActivityPlan candidate) => Receive;
         public bool Authorizes(NativeCombatActivityState activity, NativeCombatActivityCommand command) => true;
         public bool Authorizes(NativeCombatEventState events, NativeCombatEventCommand command) => true;
         public bool AuthorizesGrantedReaction(NativeCombatActivityState activity, NativeCombatActivityCommand command) =>
@@ -323,5 +330,52 @@ public sealed class NativeCombatParentCompletionTests
         Assert.Equal("ready-for-owner-commit", closed.Status);
         Assert.Empty(closed.Events!.Stack);
         Assert.Equal(NativeCombatEventOutcome.Cancelled, closed.ClosedEvent!.Outcome);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void SharedTimedReactionReceivesOrdinaryAndIndependentlyGrantedPayment(string policy)
+    {
+        var auth = new Authority();
+        var catalog = Catalog();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var s = Open(NativeCombatEventResolution.Initialize("encounter").State!, Opening("trigger", "source"), auth);
+        var scope = new NativeCombatTimedActivityScope(catalog.RulesetId, catalog.Fingerprint, "effects", 4, []);
+        var ordinary = new NativeCombatEventOpening("ordinary", "actor", "ordinary",
+            NativeCombatEventKind.Reaction, "ordinary-opening", NativeCombatTriggerKind.Event,
+            "trigger", NativeCombatEventPhase.Before, "trigger-evidence", "ordinary-payment");
+        var pay = Activity(a, ordinary.ActivityId, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction);
+        var cp = Checkpoint(s, ordinary.ActivityId, NativeCombatEventOperation.Open) with { Opening = ordinary };
+        var request = new NativeCombatTimedReactionCommitmentRequest(scope, pay, cp);
+        Assert.Equal("duplicate-event", NativeCombatTimedActivity.PlanReaction(catalog, a, s, 4,
+            request with { Checkpoint = cp with { CommandId = "open-trigger" } }, auth).Status);
+        Assert.Equal("stale-revision", NativeCombatTimedActivity.PlanReaction(catalog, a, s, 5, request, auth).Status);
+        auth.Receive = false;
+        var refused = NativeCombatTimedActivity.PlanReaction(catalog, a, s, 4, request, auth);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Envelope);
+        Assert.Null(refused.Activity);
+        auth.Receive = true;
+        var paid = NativeCombatTimedActivity.PlanReaction(catalog, a, s, 4, request, auth);
+        Assert.Equal("ready-for-owner-commit", paid.Status);
+        Assert.False(paid.Activity!.Budget.ReactionAvailable);
+        Assert.Empty(paid.Effects!.ConsumedOccurrenceIds!);
+        a = paid.Activity;
+        s = paid.Events!;
+        var extra = new NativeCombatEventOpening("extra", "actor", "specific-response",
+            NativeCombatEventKind.Reaction, "extra-opening", NativeCombatTriggerKind.Event,
+            ordinary.ActivityId, NativeCombatEventPhase.Before, "extra-trigger", "specific-grant");
+        var granted = Activity(a, extra.ActivityId, NativeCombatActivityKind.Reaction, NativeCombatPayment.GrantedReaction,
+            "specific-response") with { GrantedReactionId = "specific-grant" };
+        var extraRequest = new NativeCombatTimedReactionCommitmentRequest(scope, granted,
+            Checkpoint(s, extra.ActivityId, NativeCombatEventOperation.Open) with { Opening = extra });
+        var next = NativeCombatTimedActivity.PlanReaction(catalog, a, s, 4, extraRequest, auth);
+        Assert.Equal("ready-for-owner-commit", next.Status);
+        Assert.Equal("specific-grant", next.ConsumedGrantedReactionId);
+        Assert.Equal(a.Budget, next.Activity!.Budget);
+        Assert.Equal(new[] { "extra", extraRequest.Checkpoint.CommandId }, next.Envelope!.NewReceiptIds);
+        auth.GrantAvailable = false;
+        Assert.Equal("unauthorized", NativeCombatTimedActivity.PlanReaction(catalog, a, s, 4, extraRequest, auth).Status);
     }
 }
