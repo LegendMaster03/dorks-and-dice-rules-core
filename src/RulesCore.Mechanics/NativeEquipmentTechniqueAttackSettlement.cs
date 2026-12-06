@@ -16,13 +16,14 @@ internal sealed record NativeEquipmentTechniqueAttackRequest(
     long ExpectedActivityRevision, NativeStandardEquipmentAttackRequest Source,
     NativeVerifiedCombatAttackRequest Attack, NativeCombatEventCommand Resolution,
     NativeCombatHealthSettlementRequest? Damage = null, NativeTechniqueAbilityDamage? AbilityDamage = null,
-    NativeTechniqueOriginatingHit? OriginatingHit = null, NativeEquipmentPrecisionEvidence? Precision = null);
+    NativeTechniqueOriginatingHit? OriginatingHit = null, NativeEquipmentPrecisionEvidence? Precision = null,
+    NativeEquipmentTechniquePrecisionRollPlan? PrecisionRoll = null);
 internal interface INativeEquipmentTechniqueAttackAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatActivityAuthority, INativeCombatEventAuthority
 {
     // Verify actual paid declaration and complete ordered terminal child
     // history, exact unconsumed child, current holding/profile/target and
-    // geometry, training, rolls, damage components and all dependencies.
+    // geometry, training, actual retained precision roll and grant, damage components and all dependencies.
     // Suppress optional attack riders and recursive advanced techniques on
     // this child, including effects supplied through other adapters.
     // For Cleave verify the actual originating committed damage receipt, its
@@ -71,6 +72,8 @@ public sealed partial class NativeEquipmentQualifications
             attack.Training is not { Kind: NativeCombatAttackSourceKind.Weapon } ||
             attack.OffensiveGrant is not null || attack.AttackerPosture != activity.DefensePosture)
             return Fail("invalid-input", "Exact constituent attack and current health and magic required.");
+        if (!MatchesTechniquePrecisionRoll(activity, events, child, r.Precision, r.PrecisionRoll, attack))
+            return Fail("invalid-input", "Selected constituent requires its exact historically received precision roll.");
         bool heavy = child.TraitId == "trait.equipment.heavy-cleave";
         bool cleave = child.TraitId == "trait.equipment.cleave";
         if (child.Step.Kind != (heavy ? NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack :
