@@ -12,7 +12,52 @@ public enum NativeCombatDefeatKind { MassiveDamage, Knockout, DmDefeat, Relentle
 /// the actual acquired, available source use; the owning transaction must
 /// spend/recharge that existing resource, not create a new ledger.</summary>
 public sealed record NativeCombatDefeatEvidence(string EventId, NativeCombatDefeatKind Kind,
-    string? SourceOccurrenceId = null);
+    string? SourceOccurrenceId = null, NativeCombatSurvivalUse? SurvivalUse = null);
+
+/// <summary>Existing owner resource snapshot and the verified Origin
+/// projection for the actual acquired Relentless Endurance occurrence.
+/// No separate combat resource ledger or recovery schedule.</summary>
+public sealed record NativeCombatSurvivalUse(string ResourceOwnerId, long ExpectedRevision,
+    NativeOriginRestSurvivalProjector.RelentlessEnduranceEffect Grant, NativeResource Resource);
+
+public sealed record NativeCombatSurvivalSpend(string TargetId, string EventId,
+    NativeCombatSurvivalUse Before, NativeResourceChange Change);
+
+public interface INativeCombatSurvivalResourceAuthority
+{
+    // Verify the actual effective Origin/source projection and exact resource
+    // binding, current revision and count, entitlement, and non-replay.
+    // The final atomic owner must receive the resource replacement along
+    // with health, event and all other consequences.
+    bool AuthorizesSurvival(NativeCatalogSnapshot catalog, NativeHealthState before,
+        NativeCombatDefeatEvidence evidence, NativeCombatSurvivalSpend candidate);
+}
+
+internal static class NativeCombatSurvivalResolution
+{
+    private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 160;
+    internal static NativeCombatSurvivalSpend? Prepare(NativeCatalogSnapshot catalog,
+        NativeHealthState before, string targetId, NativeCombatDefeatEvidence evidence, object authority)
+    {
+        if (evidence.Kind != NativeCombatDefeatKind.RelentlessEndurance ||
+            before.Dead || before.CurrentHitPoints <= 0 || !Id(targetId) ||
+            evidence.SurvivalUse is not { Grant: { } grant, Resource: { } resource } use ||
+            !Id(use.ResourceOwnerId) || use.ExpectedRevision is < 0 or >= long.MaxValue - 1 ||
+            !Id(grant.GrantId) || !Id(grant.SourceId) || !Id(grant.OccurrencePath) ||
+            grant.GrantId != evidence.SourceOccurrenceId ||
+            grant.Trigger != "reduced-to-zero-hit-points-but-not-killed-outright" ||
+            grant.HitPointsInstead != 1 || grant.Uses != 1 || grant.Recharge != "long-rest" ||
+            !Id(resource.Id) || resource.Maximum != grant.Uses || resource.Recovery != grant.Recharge ||
+            resource.SpellLevel is not null || resource.Current is not int current ||
+            authority is not INativeCombatSurvivalResourceAuthority resourceAuthority)
+            return null;
+        var change = NativeResourceResolution.Spend(resource, current, 1);
+        if (change.Status != "resolved" || change.Current != 0)
+            return null;
+        var candidate = new NativeCombatSurvivalSpend(targetId, evidence.EventId, use, change);
+        return resourceAuthority.AuthorizesSurvival(catalog, before, evidence, candidate) ? candidate : null;
+    }
+}
 
 public interface INativeCombatDefeatAuthority
 {
@@ -52,7 +97,8 @@ public sealed record NativeCombatHealthSettlementPlan(string Status,
     NativeHealthState? Health = null, NativeMagicLifecycleSnapshot? Magic = null,
     NativeVerifiedDamagePlan? Damage = null, NativeHealthResult? ZeroConsequence = null,
     NativeHealthConditionChange? Condition = null, string? Reason = null,
-    NativeCombatDefeatEvidence? Defeat = null, NativeCoupDeGracePlan? CoupDeGrace = null);
+    NativeCombatDefeatEvidence? Defeat = null, NativeCoupDeGracePlan? CoupDeGrace = null,
+    NativeCombatSurvivalSpend? SurvivalSpend = null);
 
 /// <summary>Ordinary damage settlement candidate. No new HP or magic store,
 /// automatic concentration formula, exceptional survival or defeat ruling.</summary>
@@ -116,7 +162,8 @@ public static class NativeCombatHealthSettlement
         {
             if (!Id(defeat.EventId) || !Enum.IsDefined(defeat.Kind) ||
                 (defeat.Kind == NativeCombatDefeatKind.RelentlessEndurance
-                    ? !Id(defeat.SourceOccurrenceId) : defeat.SourceOccurrenceId is not null) ||
+                    ? !Id(defeat.SourceOccurrenceId) || defeat.SurvivalUse is null
+                    : defeat.SourceOccurrenceId is not null || defeat.SurvivalUse is not null) ||
                 (defeat.Kind switch
                 {
                     NativeCombatDefeatKind.MassiveDamage => !massive,
@@ -133,6 +180,13 @@ public static class NativeCombatHealthSettlement
                 return Fail("unauthorized", "Exact defeat choice, survival entitlement and dependent consequences not verified.");
         }
         bool survival = r.Defeat?.Kind == NativeCombatDefeatKind.RelentlessEndurance;
+        NativeCombatSurvivalSpend? survivalSpend = null;
+        if (survival)
+        {
+            survivalSpend = NativeCombatSurvivalResolution.Prepare(catalog, health, damage.TargetId, r.Defeat!, authority);
+            if (survivalSpend is null)
+                return Fail("survival-resource-unavailable", "Exact acquired survival grant and available resource required.");
+        }
         bool fatal = r.Defeat?.Kind is NativeCombatDefeatKind.MassiveDamage or NativeCombatDefeatKind.DmDefeat;
         reachedZero &= !survival;
         if ((r.AtZero is not null) != (outcome.DamagedAtZero && !fatal))
@@ -189,9 +243,8 @@ public static class NativeCombatHealthSettlement
         NativeCoupDeGracePlan? coup = null;
         if (coupRequest is not null)
         {
-            if (coupRequest.DirectZeroDefeat?.SourceOccurrenceId is { } directUse &&
-                directUse == r.Defeat?.SourceOccurrenceId)
-                return Fail("invalid-input", "One survival occurrence cannot replace two reductions.");
+            if (survival && coupRequest.DirectZeroDefeat?.Kind == NativeCombatDefeatKind.RelentlessEndurance)
+                return Fail("invalid-input", "One Relentless Endurance entitlement cannot replace two reductions in this procedure.");
             foreach (var id in new[] { coupRequest.VerifiedSave?.EventId ?? coupRequest.Save?.EventId,
                 coupRequest.ZeroConsequenceEventId, coupRequest.DirectZeroDefeat?.EventId }.Where(x => x is not null))
                 if (!receiptIds.Add(id!))
@@ -262,6 +315,7 @@ public static class NativeCombatHealthSettlement
             coupRequest?.DirectZeroDefeat?.SourceOccurrenceId is { } directOccurrence && receiptIds.Contains(directOccurrence))
             return Fail("invalid-input", "Survival source occurrence cannot alias a new receipt.");
         return new("resolved", after, nextMagic, staged, zero, condition,
-            Defeat: r.Defeat ?? coup?.DirectZeroDefeat, CoupDeGrace: coup);
+            Defeat: r.Defeat ?? coup?.DirectZeroDefeat, CoupDeGrace: coup,
+            SurvivalSpend: survivalSpend ?? coup?.SurvivalSpend);
     }
 }
