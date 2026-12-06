@@ -15,7 +15,8 @@ internal sealed record NativeCombatTimedRollPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
     NativeEquipmentTimedUsePlan? Effects = null, NativeVerifiedCombatAttackRequest? CommittedAttack = null,
     NativeVerifiedCombatAttackResult? Attack = null, NativeVerifiedSavingThrowRequest? CommittedSave = null,
-    NativeVerifiedSavingThrowResult? Save = null, string? Reason = null);
+    NativeVerifiedSavingThrowResult? Save = null, string? Reason = null,
+    NativeContactReplacementCommitment? PaidReplacement = null);
 
 internal interface INativeCombatTimedRollAuthority : INativeEquipmentTimedUseAuthority,
     INativeCombatAttackAuthority, INativeSavingThrowAuthority, INativeCombatEventAuthority
@@ -160,7 +161,7 @@ internal static class NativeCombatTimedRoll
                 new("timed-effects", r.EffectOwnerId, effectRevision, changes ? effectRevision + 1 : effectRevision)
             }));
         var candidate = new NativeCombatTimedRollPlan("ready-for-owner-commit", envelope, advanced.State, timed,
-            committedAttack, resolvedAttack, committedSave, resolvedSave);
+            committedAttack, resolvedAttack, committedSave, resolvedSave, PaidReplacement: r.PaidReplacement);
         return authority.CanReceiveAtomically(catalog, actor, events, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Roll evidence and all timed effect changes require atomic receiving.");
     }
