@@ -105,9 +105,13 @@ public static class NativePhysicalManeuverResolution
         NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority) =>
         PlanCore(activity, r, authority, false, paidOverrun: true);
 
+    internal static NativePhysicalManeuverPlan PlanPaidReplacementTrip(NativeCombatActivityState activity,
+        NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority) =>
+        PlanCore(activity, r, authority, false, paidReplacement: true);
+
     private static NativePhysicalManeuverPlan PlanCore(NativeCombatActivityState activity,
         NativePhysicalManeuverRequest r, INativePhysicalManeuverAuthority authority, bool paidTrip,
-        bool overrunPreFollow = false, bool paidOverrun = false)
+        bool overrunPreFollow = false, bool paidOverrun = false, bool paidReplacement = false)
     {
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(r);
@@ -128,7 +132,8 @@ public static class NativePhysicalManeuverResolution
             return Fail("invalid-input", "Use the exact Overrun contest commitment or already paid follow path.");
         if (trip && !paidTrip && !Id(r.TripAttackReplacementGrantId))
             return Fail("ineligible", "Trip requires a paid movement Reaction or explicit attack-replacement grant.");
-        if (paidTrip && (!trip || r.Approach is not null || r.Follow is not null) ||
+        if (paidReplacement && (!trip || r.Approach is not null || r.Follow is not null) ||
+            paidTrip && (!trip || r.Approach is not null || r.Follow is not null) ||
             (!trip || paidTrip) && r.TripAttackReplacementGrantId is not null)
             return Fail("invalid-input", "The selected Trip payment path does not accept this grant or movement.");
         bool needsContest = !tumble && (!trip || r.Contact?.Hit == true);
@@ -153,7 +158,7 @@ public static class NativePhysicalManeuverResolution
             return Fail("invalid-input", "Each resource commitment needs a distinct event identity.");
         if (activity.Revision != r.ExpectedActivityRevision)
             return Fail("stale-revision", "Actor activity state changed.");
-        if (!paidOverrun && (trip && !paidTrip ||
+        if (!paidOverrun && !paidReplacement && (trip && !paidTrip ||
             r.Kind is NativePhysicalManeuverKind.BullRush or NativePhysicalManeuverKind.Reposition or NativePhysicalManeuverKind.Overrun))
         {
             var grant = authority.LoadCapability(activity, r);
@@ -231,7 +236,7 @@ public static class NativePhysicalManeuverResolution
 
         var failure = Move(r.Approach);
         if (failure is not null) return failure;
-        if (!tumble && !paidTrip && !paidOverrun)
+        if (!tumble && !paidTrip && !paidOverrun && !paidReplacement)
         {
             failure = Pay(new(r.EventId, next.Revision, next.EncounterId, next.ActorId, next.TurnId,
                 r.SourceId, attackPayment ? NativeCombatActivityKind.ReplaceAttack : NativeCombatActivityKind.Action,
