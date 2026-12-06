@@ -478,10 +478,48 @@ public sealed partial class NativeEquipmentQualifications
     internal NativeReleasedPrecisionRollPlan PlanReleasedPrecisionRoll(NativeCombatActivityState actor,
         NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
         long effectRevision, NativeReleasedPrecisionRollRequest request, INativeReleasedPrecisionAuthority authority)
+        => request.Release?.Precision is not null
+            ? PlanReleasedRangedRoll(actor, target, events, mappingRevision, effectRevision, request, authority)
+            : new("invalid-input", Reason: "Exact released Deadeye declaration required.");
+
+    private static bool TryReleasedRollSource(NativeProjectileReleaseReceipt release, out string holding, out Guid operation)
+    {
+        holding = "";
+        operation = Guid.Empty;
+        if (release.ThrownWeapon is { } thrown && release.Ammunition is null && release.SharedDelivery is null)
+        {
+            holding = thrown.HoldingId;
+            operation = thrown.OperationId;
+        }
+        else if (release.SharedDelivery is { } shared && release.ThrownWeapon is null &&
+            release.Ammunition is null && release.Child is { Step: { SharesPriorProjectile: true } } child)
+        {
+            holding = child.HoldingId;
+            operation = shared.ContinuationOperationId;
+        }
+        else if (release.Ammunition is { Status: "staged", Before: { } before, After: { },
+            RequiresAttackCommitment: true, ProjectilesExpended: > 0 } ammo &&
+            release.ThrownWeapon is null && release.SharedDelivery is null &&
+            ammo.ActorId == release.ActorId && ammo.AttackEventId == release.AttackEventId && ammo.ProfileId == release.ProfileId)
+        {
+            holding = before.HoldingId;
+            operation = ammo.OperationId;
+        }
+        return ValidId(holding) && operation != Guid.Empty;
+    }
+
+    // Use the same historical owner transaction for ordinary ranged attacks.
+    // The precision-specific entry remains available for existing callers.
+    internal NativeReleasedPrecisionRollPlan PlanReleasedRangedRoll(NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events, long mappingRevision,
+        long effectRevision, NativeReleasedPrecisionRollRequest request, INativeReleasedPrecisionAuthority authority)
     {
         static NativeReleasedPrecisionRollPlan Fail(string status, string reason) => new(status, Reason: reason);
         var r = request;
-        if (r.Release is not { } release || !ValidReleasedPrecision(release) ||
+        if (r.Release is not { } release || release.Entangling is not null ||
+            !ValidId(release.DamageType) || !ValidId(release.ReleaseCommandId) || !ValidId(release.ReleaseEvidenceId) ||
+            (release.Precision is not null && !ValidReleasedPrecision(release)) ||
+            !TryReleasedRollSource(release, out var holding, out var operation) ||
             r.Target is not { Target: { Kind: NativeCombatTargetKind.Creature } binding,
                 Actor: { } actorBinding, TargetCombatant: { } targetBinding } ||
             release.EncounterId != events.EncounterId || release.ActorId != actor.ActorId ||
@@ -495,8 +533,8 @@ public sealed partial class NativeEquipmentQualifications
             attack.CriticalThreatMinimum is < 2 or > 20 ||
             (release.Defense == "normal" ? attack.DefenseProfile != NativeDefenseProfile.Normal :
                 release.Defense != "touch" || attack.DefenseProfile != NativeDefenseProfile.Touch) ||
-            effects.HoldingId != release.Precision!.Use.HoldingId)
-            return Fail("invalid-input", "Exact released Deadeye source and actual ranged roll required.");
+            effects.HoldingId != holding)
+            return Fail("invalid-input", "Exact released weapon source and actual ranged roll required.");
         if (r.ExpectedTargetRevision != target.Revision || roll.ExpectedActivityRevision != actor.Revision ||
             cp.ExpectedRevision != events.Revision)
             return Fail("stale-revision", "Current participants or event changed.");
@@ -508,9 +546,22 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-timing", "Actual committed release before its first roll required.");
         if (frame.NeedsReevaluation) return Fail("reevaluation-required", "Reevaluate interrupted released attack first.");
         var prior = new HashSet<string>(StringComparer.Ordinal) { release.AttackEventId, release.ReleaseCommandId,
-            release.ReleaseEvidenceId, frame.Opening.EvidenceId, release.Precision.Use.EventId,
-            release.Precision.Use.OperationId.ToString("D"), release.Precision.Use.HoldingId,
-            (release.ThrownWeapon?.OperationId ?? release.Ammunition!.OperationId).ToString("D") };
+            release.ReleaseEvidenceId, frame.Opening.EvidenceId, holding, operation.ToString("D") };
+        if (release.Precision is { } precision)
+        {
+            prior.Add(precision.Use.EventId);
+            prior.Add(precision.Use.OperationId.ToString("D"));
+        }
+        if (release.Child is { } child)
+        {
+            prior.Add(child.DeclarationEventId);
+            prior.Add(child.ParentOperationId.ToString("D"));
+        }
+        if (release.SharedDelivery is { } shared)
+        {
+            prior.Add(shared.PriorAttackEventId);
+            prior.Add(shared.PhysicalOperationId.ToString("D"));
+        }
         if (release.ThrownWeapon is { } thrown) prior.Add(thrown.ReleasedOccurrenceId);
         if (frame.ReevaluationEvidenceId is { } reevaluation) prior.Add(reevaluation);
         if (prior.Contains(roll.RollReceiptId) || prior.Contains(cp.CommandId))
@@ -519,7 +570,9 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("unauthorized", "Actual released source, declared modifier and complete roll facts not verified.");
         var composed = ComposeReleasedRangedPenalties(release, attack);
         if (composed is null) return Fail("invalid-input", "Exact released ranged penalty scope required.");
-        var adjusted = composed with { CriticalThreatMinimum = Math.Min(19, attack.CriticalThreatMinimum) };
+        var adjusted = release.Precision is not null
+            ? composed with { CriticalThreatMinimum = Math.Min(19, attack.CriticalThreatMinimum) }
+            : composed;
         var timed = NativeCombatTimedRoll.Plan(catalog, actor, events, effectRevision, roll with { Attack = adjusted }, authority);
         if (timed.Status != "ready-for-owner-commit" || timed.Envelope is not { } envelope)
             return Fail(timed.Status, timed.Reason ?? "Released precision timed roll rejected.");
