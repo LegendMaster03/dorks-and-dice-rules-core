@@ -3129,15 +3129,15 @@ public sealed class NativeEquipmentProfileTests
                 events = rolled.Events!;
                 var terminal = Advance(new("stop-first", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
                     id, EvidenceId: "first-cancelled", Outcome: NativeCombatEventOutcome.Cancelled));
-                var closure = NativeCombatEventResolution.Plan(terminal,
+                var interruptedClosure = NativeCombatEventResolution.Plan(terminal,
                     new("close-interrupted-first", terminal.Revision, "encounter", NativeCombatEventOperation.Close,
                         id, EvidenceId: "first-closed"), authority);
-                Assert.Equal("resolved", closure.Status);
+                Assert.Equal("resolved", interruptedClosure.Status);
                 dispositionsHistory.Add(new([id], NativeCombatConstituentDisposition.Cancelled,
-                    "first-cancelled", "first-roll", closure.ClosedEvent!, "first-closed"));
-                interruptedHistory.Add(new(child, terminal, closure.State!,
+                    "first-cancelled", "first-roll", interruptedClosure.ClosedEvent!, "first-closed"));
+                interruptedHistory.Add(new(child, terminal, interruptedClosure.State!,
                     "close-interrupted-first", "first-closed", ["first-roll-cp"]));
-                events = closure.State!;
+                events = interruptedClosure.State!;
                 Assert.True(events.Stack[^1].NeedsReevaluation);
                 events = Advance(new("resume-first", events.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
                     "declaration", EvidenceId: "first-current", Reevaluation: NativeCombatReevaluation.Continue));
