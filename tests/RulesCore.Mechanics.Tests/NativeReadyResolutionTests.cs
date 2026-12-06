@@ -7,8 +7,13 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeReadyResolutionTests
 {
     private sealed class Authority(bool allow = true, bool receive = true, bool allowMagic = true) :
-        INativeReadyExecutionAuthority, INativeReadyPreparationExecutionAuthority, INativeReadyMaintenanceLossAuthority
+        INativeReadyExecutionAuthority, INativeReadyPreparationExecutionAuthority, INativeReadyMaintenanceLossAuthority,
+        INativeReadyOrdinaryCompletionAuthority
     {
+        public bool AuthorizesOrdinaryCompletion(NativeCatalogSnapshot c, NativeReadyExecutionState s,
+            NativeReadyOrdinaryCompletionRequest r) => allow;
+        public bool CanReceiveOrdinaryCompletionAtomically(NativeCatalogSnapshot c, NativeReadyExecutionState s,
+            NativeReadyOrdinaryCompletionRequest r, NativeReadyExecutionPlan p) => receive;
         public bool Authorizes(NativeReadyState s, NativeCombatActivityState a, NativeReadyCommand c) => allow;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allow;
         public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => allow;
@@ -358,6 +363,40 @@ public sealed class NativeReadyResolutionTests
         Assert.Equal(0m, released.Ready.ActivityState.MovementSpent);
         Assert.Equal(magic, released.Magic);
         Assert.Equal(2, released.Events!.Stack.Count);
+
+        // Receive the already paid and actually settled ordinary payload,
+        // with no second preparation, Reaction, or movement expenditure.
+        var paid = new NativeReadyExecutionState(released.Ready.State!, released.Ready.ActivityState!,
+            released.Events!, released.Magic!);
+        var completion = new NativeReadyOrdinaryCompletionRequest(c.RulesetId, c.Fingerprint,
+            paid.Ready.Revision, paid.Activity.Revision, paid.Magic.Revision, p,
+            released.Ready.Execution!, released.Envelope!, "payload-disposition", NativeCombatEventOutcome.Completed,
+            new("payload-checkpoint", paid.Events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                release.EventId, EvidenceId: "payload-result", Outcome: NativeCombatEventOutcome.Completed));
+        NativeReadyExecutionPlan Complete(NativeReadyOrdinaryCompletionRequest r, Authority? authority = null) =>
+            NativeReadyExecutionReceiving.PlanOrdinaryCompletion(c, paid, r, authority ?? new());
+        Assert.Equal("duplicate-event", Complete(completion with {
+            Checkpoint = completion.Checkpoint with { EvidenceId = "trigger-opening" } }).Status);
+        Assert.Equal("invalid-input", Complete(completion with {
+            PaidRelease = released.Envelope! with { NewReceiptIds = ["open-ready"] } }).Status);
+        Assert.Equal("unauthorized", Complete(completion, new Authority(allow: false)).Status);
+        var refused = Complete(completion, new Authority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Envelope);
+        Assert.Null(refused.Events);
+        var settled = Complete(completion);
+        Assert.Equal("ready-for-owner-commit", settled.Status);
+        Assert.Equal(new[] { "payload-checkpoint", "payload-result" }, settled.Envelope!.NewReceiptIds);
+        Assert.All(settled.Envelope.Revisions.Where(r => r.Domain != "events"),
+            r => Assert.Equal(r.ExpectedRevision, r.CandidateRevision));
+        var terminal = paid with { Events = settled.Events! };
+        var closed = NativeReadyExecutionReceiving.PlanOrdinaryCompletion(c, terminal, completion with {
+            Checkpoint = new("close-payload", terminal.Events.Revision, "encounter", NativeCombatEventOperation.Close,
+                release.EventId, EvidenceId: "payload-closure") }, new Authority());
+        Assert.Equal("ready-for-owner-commit", closed.Status);
+        Assert.Equal(NativeCombatEventOutcome.Completed, closed.ClosedEvent!.Outcome);
+        Assert.Single(closed.Events!.Stack);
+        Assert.True(closed.Events.Stack[0].NeedsReevaluation);
     }
 
 

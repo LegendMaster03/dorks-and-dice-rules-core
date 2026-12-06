@@ -15,7 +15,7 @@ internal sealed record NativeReadyExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeReadyPlan? Ready = null,
     NativeCombatEventState? Events = null, NativeMagicLifecycleSnapshot? Magic = null,
     NativeMagicActivation? Payload = null, NativeEquipmentTimedUsePlan? Effects = null,
-    string? Reason = null);
+    string? Reason = null, NativeCombatEventFrame? ClosedEvent = null);
 
 internal interface INativeReadyExecutionAuthority : INativeReadyAuthority,
     INativeEquipmentTimedUseAuthority, INativeCombatEventAuthority, INativeMagicalLifecycleAuthority
@@ -651,7 +651,7 @@ internal static class NativeReadyExecutionReceiving
                 new("events", events.EncounterId, events.Revision, next.Revision)
             }));
         var candidate = new NativeReadyExecutionPlan("ready-for-owner-commit", envelope,
-            Events: next, Magic: magic);
+            Events: next, Magic: magic, ClosedEvent: advanced.ClosedEvent);
         return authority.CanReceiveOrdinaryCompletionAtomically(catalog, current, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Ready payload and terminal event require atomic receiving.");
     }
