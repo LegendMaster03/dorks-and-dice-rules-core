@@ -1242,7 +1242,7 @@ public sealed class NativePhysicalManeuverResolutionTests
             var targetEffects = new NativeCombatTimedActivityScope(c.RulesetId, c.Fingerprint, "target-effects", 0, []);
             contested = NativeCombatTimedContest.Plan(c, a, b, current, 0, 0,
                 new(check, actorEffects, targetEffects, new("actor", "strength", 18, null, []),
-                    new("target", "strength", 8, null, []), a.Revision, b.Revision, "after-zero-contest",
+                    new("target", "strength", 8, null, ["condition.unconscious"]), a.Revision, b.Revision, "after-zero-contest",
                     new("after-zero-checkpoint", current.Revision, "encounter", NativeCombatEventOperation.Provisional,
                         "trip-reaction", EvidenceId: "after-zero-contest")), authority);
             Assert.Equal("ready-for-owner-commit", contested.Status);
