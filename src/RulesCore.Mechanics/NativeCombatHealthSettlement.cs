@@ -52,7 +52,7 @@ public sealed record NativeCombatHealthSettlementPlan(string Status,
     NativeHealthState? Health = null, NativeMagicLifecycleSnapshot? Magic = null,
     NativeVerifiedDamagePlan? Damage = null, NativeHealthResult? ZeroConsequence = null,
     NativeHealthConditionChange? Condition = null, string? Reason = null,
-    NativeCombatDefeatEvidence? Defeat = null);
+    NativeCombatDefeatEvidence? Defeat = null, NativeCoupDeGracePlan? CoupDeGrace = null);
 
 /// <summary>Ordinary damage settlement candidate. No new HP or magic store,
 /// automatic concentration formula, exceptional survival or defeat ruling.</summary>
@@ -72,7 +72,7 @@ public static class NativeCombatHealthSettlement
     internal static NativeCombatHealthSettlementPlan PlanCore(NativeCatalogSnapshot catalog,
         NativeHealthState health, NativeMagicLifecycleSnapshot magic,
         NativeCombatHealthSettlementRequest request, INativeCombatHealthSettlementAuthority authority,
-        NativeCoupDeGracePlan? coup)
+        NativeCoupDeGraceRequest? coupRequest)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(health);
@@ -87,27 +87,34 @@ public static class NativeCombatHealthSettlement
             return Fail("ruleset-version-mismatch", "Current magical ruleset required.");
         if (r.ExpectedMagicRevision != magic.Revision || damage.ExpectedHealthRevision != health.Revision)
             return Fail("stale-revision", "Health or magical scope changed.");
-        if ((damage.Origin == NativeDamageOriginKind.AutomaticCriticalAttack) != (coup is not null))
+        if ((damage.Origin == NativeDamageOriginKind.AutomaticCriticalAttack) != (coupRequest is not null))
             return Fail("adjudication-required", "Use the specialized automatic-critical procedure and settle its consequences.");
-        if (coup is not null && (coup.Status != "resolved" || coup.Health is null || coup.Damage is null))
-            return Fail("adjudication-required", "Exact settled automatic critical and Fortitude consequences required.");
+        INativeCoupDeGraceAuthority? coupAuthority = null;
+        if (coupRequest is not null)
+        {
+            if (coupRequest.Damage != damage || authority is not INativeCoupDeGraceAuthority specialized)
+                return Fail("unauthorized", "Exact automatic critical and Fortitude receiving authority required.");
+            var invalid = NativeCoupDeGraceResolution.Validate(catalog, health, coupRequest, specialized);
+            if (invalid is not null) return Fail(invalid.Status, invalid.Reason ?? "Coup de Grace rejected.");
+            coupAuthority = specialized;
+        }
         if ((r.OrdinaryZeroPolicyId is null) != (r.ZeroConditionOccurrenceId is null) ||
             r.ZeroConditionOccurrenceId is not null && !Id(r.ZeroConditionOccurrenceId))
             return Fail("invalid-input", "Exact ordinary zero-HP condition source required.");
 
-        var staged = coup?.Damage ?? NativeVerifiedCombatDamage.Plan(catalog, health, damage, authority);
+        var staged = NativeVerifiedCombatDamage.Plan(catalog, health, damage, authority);
         if (staged.Status != "resolved" || staged.Health is not { State: { } after } outcome ||
             staged.Mitigation?.FinalDamage is not int dealt)
             return Fail(staged.Status, staged.Reason ?? "Verified damage did not settle.");
         if (outcome.ExcessDamage is not int excess)
             return Fail("invalid-input", "Actual damage excess required.");
         bool massive = excess >= health.MaximumHitPoints;
-        bool reachedZero = outcome.ReachedZero || coup?.DirectZero?.ReachedZero == true;
+        bool reachedZero = outcome.ReachedZero;
         if (massive && r.Defeat?.Kind != NativeCombatDefeatKind.MassiveDamage)
             return Fail("adjudication-required", "Massive damage requires its exact defeat receipt.");
         if (r.Defeat is { } defeat)
         {
-            if (coup is not null || !Id(defeat.EventId) || !Enum.IsDefined(defeat.Kind) ||
+            if (!Id(defeat.EventId) || !Enum.IsDefined(defeat.Kind) ||
                 (defeat.Kind == NativeCombatDefeatKind.RelentlessEndurance
                     ? !Id(defeat.SourceOccurrenceId) : defeat.SourceOccurrenceId is not null) ||
                 (defeat.Kind switch
@@ -128,11 +135,8 @@ public static class NativeCombatHealthSettlement
         bool survival = r.Defeat?.Kind == NativeCombatDefeatKind.RelentlessEndurance;
         bool fatal = r.Defeat?.Kind is NativeCombatDefeatKind.MassiveDamage or NativeCombatDefeatKind.DmDefeat;
         reachedZero &= !survival;
-        if ((r.AtZero is not null) != (outcome.DamagedAtZero && !fatal) ||
-            (r.OrdinaryZeroPolicyId is not null) != reachedZero)
-            return Fail("adjudication-required", "Exact applicable zero-HP procedure required.");
-        if (reachedZero && r.OrdinaryZeroPolicyId != NativeHealthResolution.OrdinaryDeathSavePolicy)
-            return Fail("unsupported-policy", "Ordinary zero-HP condition policy required.");
+        if ((r.AtZero is not null) != (outcome.DamagedAtZero && !fatal))
+            return Fail("adjudication-required", "Exact applicable damage-at-zero procedure required.");
 
         // Verify complete consequences against the actual damage candidate
         // before staging any dependent transitions.
@@ -142,6 +146,11 @@ public static class NativeCombatHealthSettlement
         var receiptIds = new HashSet<string>(StringComparer.Ordinal) { damage.EventId };
         if (damage.Attack is { } attack && !receiptIds.Add(attack.EventId))
             return Fail("invalid-input", "Damage and attack require distinct occurrences.");
+        if (damage.AutomaticCriticalGrant is { } automatic &&
+            (!receiptIds.Add(automatic.EventId) || !receiptIds.Add(automatic.ProcedureId)))
+            return Fail("invalid-input", "Damage and automatic attack require distinct occurrences.");
+        if (damage.CriticalEvidenceId is { } critical && !receiptIds.Add(critical))
+            return Fail("invalid-input", "Critical evidence must not alias damage or attack.");
         if (r.Defeat is { } consequence)
         {
             if (!receiptIds.Add(consequence.EventId) ||
@@ -167,7 +176,7 @@ public static class NativeCombatHealthSettlement
         if (r.AtZero is { } atZero)
         {
             if (!Id(atZero.EventId) || !receiptIds.Add(atZero.EventId) ||
-                damage.Origin == NativeDamageOriginKind.Attack &&
+                damage.Origin is NativeDamageOriginKind.Attack or NativeDamageOriginKind.AutomaticCriticalAttack &&
                 atZero.Critical != (damage.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalHit))
                 return Fail("invalid-input", "Exact separate damage-at-zero receipt and critical status required.");
             zero = NativeHealthResolution.Apply(after, new(atZero.EventId, after.Revision,
@@ -177,6 +186,27 @@ public static class NativeCombatHealthSettlement
                 return Fail(zero.Status, zero.Reason ?? "Damage-at-zero consequence rejected.");
             after = settled;
         }
+        NativeCoupDeGracePlan? coup = null;
+        if (coupRequest is not null)
+        {
+            if (coupRequest.DirectZeroDefeat?.SourceOccurrenceId is { } directUse &&
+                directUse == r.Defeat?.SourceOccurrenceId)
+                return Fail("invalid-input", "One survival occurrence cannot replace two reductions.");
+            foreach (var id in new[] { coupRequest.VerifiedSave?.EventId ?? coupRequest.Save?.EventId,
+                coupRequest.ZeroConsequenceEventId, coupRequest.DirectZeroDefeat?.EventId }.Where(x => x is not null))
+                if (!receiptIds.Add(id!))
+                    return Fail("invalid-input", "Coup de Grace consequences must have distinct receipts.");
+            coup = NativeCoupDeGraceResolution.PlanAfterDamage(catalog, coupRequest, coupAuthority!,
+                staged, after, r.ZeroConditionOccurrenceId);
+            if (coup.Status != "resolved" || coup.Health is null)
+                return Fail(coup.Status, coup.Reason ?? "Coup de Grace consequences rejected.");
+            after = coup.Health;
+            reachedZero |= coup.DirectZero?.ReachedZero == true;
+        }
+        if ((r.OrdinaryZeroPolicyId is not null) != reachedZero)
+            return Fail("adjudication-required", "Exact applicable zero-HP procedure required.");
+        if (reachedZero && r.OrdinaryZeroPolicyId != NativeHealthResolution.OrdinaryDeathSavePolicy)
+            return Fail("unsupported-policy", "Ordinary zero-HP condition policy required.");
         if (reachedZero)
             condition = new(damage.TargetId, "condition.unconscious", r.ZeroConditionOccurrenceId!, true);
 
@@ -228,8 +258,10 @@ public static class NativeCombatHealthSettlement
 
         // Direct reduction is not damage. All concentration basis and
         // mitigation above use the original damage outcome exclusively.
-        if (r.Defeat?.SourceOccurrenceId is { } sourceOccurrence && receiptIds.Contains(sourceOccurrence))
+        if (r.Defeat?.SourceOccurrenceId is { } sourceOccurrence && receiptIds.Contains(sourceOccurrence) ||
+            coupRequest?.DirectZeroDefeat?.SourceOccurrenceId is { } directOccurrence && receiptIds.Contains(directOccurrence))
             return Fail("invalid-input", "Survival source occurrence cannot alias a new receipt.");
-        return new("resolved", coup?.Health ?? after, nextMagic, staged, zero, condition, Defeat: r.Defeat);
+        return new("resolved", after, nextMagic, staged, zero, condition,
+            Defeat: r.Defeat ?? coup?.DirectZeroDefeat, CoupDeGrace: coup);
     }
 }
