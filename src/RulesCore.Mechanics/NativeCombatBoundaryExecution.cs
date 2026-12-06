@@ -4,22 +4,26 @@ namespace RulesCore.Mechanics;
 
 public sealed record NativeCombatBoundaryExecutionState(NativeCombatActivityState Activity,
     NativeReadyState Ready, NativeDelayState Delay, NativeCombatEventState Events,
-    NativeMagicLifecycleSnapshot Magic);
+    NativeMagicLifecycleSnapshot Magic, NativeGrappleBoundaryState? Grapples = null);
 
 public sealed record NativeCombatBoundaryExecutionRequest(string RulesetId, string Fingerprint,
     NativeDelayInitiativeMode InitiativeMode, string ScheduleOwnerId, long ExpectedScheduleRevision,
     long ExpectedEventRevision, string EffectOwnerId, long ExpectedEffectRevision, long ExpectedMagicRevision,
-    NativeTurnBoundaryCommand Boundary, NativeMagicLifecycleEvent? EndHeldPayload = null);
+    NativeTurnBoundaryCommand Boundary, NativeMagicLifecycleEvent? EndHeldPayload = null,
+    NativeGrappleBoundaryRequest? Grapples = null);
 
 public sealed record NativeCombatBoundaryExecutionPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
-    NativeTurnBoundaryPlan? Boundary = null, NativeMagicLifecycleSnapshot? Magic = null, string? Reason = null);
+    NativeTurnBoundaryPlan? Boundary = null, NativeMagicLifecycleSnapshot? Magic = null, string? Reason = null,
+    NativeGrapplePinExpiryPlan? Pins = null);
 
 public interface INativeCombatBoundaryExecutionAuthority : INativeCombatTurnBoundaryAuthority,
     INativeMagicalLifecycleAuthority
 {
     // Verify actual scheduler boundary, selected initiative mode, complete
     // current effect coverage and due recurrence/expiry facts, all owner
-    // snapshots, exact held cast/payload and non-replay. No second scheduler.
+    // snapshots, exact held cast/payload and non-replay. Verify complete
+    // live Grapple/Pin coverage (including absence if scope omitted), exact
+    // game-world clock and ordinary Pin duration eligibility. No second scheduler.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatBoundaryExecutionState current,
         long scheduleRevision, long effectRevision, NativeCombatBoundaryExecutionRequest request);
 
@@ -95,6 +99,17 @@ public static class NativeCombatBoundaryExecution
                 return Fail(ended.Status, ended.Reason ?? "Held magical payload expiry rejected.");
             nextMagic = ended.Snapshot;
         }
+        NativeGrapplePinExpiryPlan? pins = null;
+        if ((current.Grapples is null) != (r.Grapples is null))
+            return Fail("receiver-required", "Receive exact current grapple scope and revisions together.");
+        if (current.Grapples is { } grappleScope && r.Grapples is { } grappleRequest)
+        {
+            pins = NativeGrapplePinLifecycle.Plan(catalog, grappleScope, grappleRequest, command,
+                authority, authority as INativeConditionOccurrenceAuthority);
+            if (pins.Status != "resolved" || pins.Grapples is null)
+                return Fail(pins.Status, pins.Reason ?? "Pin lifecycle receiving rejected.");
+            if (pins.ConditionReceiptId is { } pinReceipt) receipts.Add(pinReceipt);
+        }
         if (receipts.Any(id => !Id(id)) || receipts.Distinct(StringComparer.Ordinal).Count() != receipts.Count ||
             magic.Receipts.Any(x => receipts.Contains(x.EventId, StringComparer.Ordinal)) ||
             receipts.Contains(boundary.OccurrenceId, StringComparer.Ordinal))
@@ -109,12 +124,18 @@ public static class NativeCombatBoundaryExecution
                 staged.Effects.Any(x => x.Timing.Status == "terminate") ? effectRevision + 1 : effectRevision),
             new("magic", magic.ScopeId, magic.Revision, nextMagic.Revision)
         };
+        if (current.Grapples is { } oldScope && pins is { Grapples: { } nextHolds })
+            revisions = revisions.Concat(new NativeCombatExecutionRevision[] {
+                new("grapples", oldScope.Grapples.EncounterId, oldScope.Grapples.Revision, nextHolds.Revision),
+                new("conditions", oldScope.Conditions.ScopeId, oldScope.Conditions.Revision,
+                    pins.Conditions?.Snapshot?.Revision ?? oldScope.Conditions.Revision)
+            }).ToArray();
         // The logical turn is the existing activity reference; the actual
         // boundary operation and its due-effect receipt are new claims.
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             command.EncounterId, actor.ActorId, actor.ActorId, command.SourceId, boundary.OccurrenceId,
             command.EventId, staged.EffectReceiptId!, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions));
-        var candidate = new NativeCombatBoundaryExecutionPlan("ready-for-owner-commit", envelope, staged, nextMagic);
+        var candidate = new NativeCombatBoundaryExecutionPlan("ready-for-owner-commit", envelope, staged, nextMagic, Pins: pins);
         return authority.CanReceiveAtomically(catalog, current, scheduleRevision, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Boundary, effects, held magic and scheduler receiving must be atomic.");
     }

@@ -15,7 +15,12 @@ public sealed record NativeGrappleWeaponBinding(string HoldingId, long HoldingRe
 /// weapon-mediated holds occupy the actual weapon and gripping hands.
 /// Pin is a state of this exact hold, not a second grapple.</summary>
 public sealed record NativeGrappleHold(string Id, string HolderId, string HeldId,
-    string? LimbId, bool Pinned = false, NativeGrappleWeaponBinding? Weapon = null);
+    string? LimbId, bool Pinned = false, NativeGrappleWeaponBinding? Weapon = null,
+    NativePinActivation? Pin = null);
+
+// Retained original game-world activation time. Pin is still the state of
+// the existing hold, not another relationship or separate effect store.
+public sealed record NativePinActivation(string EventId, string SourceId, decimal ActivatedAtSeconds);
 public sealed record NativeGrappleState(string EncounterId, long Revision,
     IReadOnlyList<NativeGrappleHold> Holds);
 
@@ -33,7 +38,8 @@ public sealed record NativeGrappleCommand(string EventId, long ExpectedRevision,
     string? AttackSequenceId = null, string? GrantedActionId = null,
     NativePhysicalContestRequest? Contest = null, NativeGrappleContact? Contact = null,
     bool VerifiedSizeException = false, NativeGrappleMovement? Movement = null,
-    decimal? ThrowDistance = null, NativeGrappleBreakCause? BreakCause = null);
+    decimal? ThrowDistance = null, NativeGrappleBreakCause? BreakCause = null,
+    decimal? PinActivatedAtSeconds = null);
 
 public interface INativeGrappleAuthority : INativeCombatActivityAuthority, INativePhysicalContestAuthority
 {
@@ -41,7 +47,9 @@ public interface INativeGrappleAuthority : INativeCombatActivityAuthority, INati
     /// source, anatomy/limb availability, contact receipt (including effective
     /// Touch AC and no separate payment), physical prerequisites, sizes,
     /// contest, exact path and movement or break evidence, event identity
-    /// and non-replay. Resolve timing/interruption settlement and specific
+    /// and non-replay, including the actual game-world Pin activation clock.
+    /// Exceptional authored Pin durations require their own receiving.
+    /// Resolve timing/interruption settlement and specific
     /// exceptions. Commit all candidates, condition occurrences and position
     /// changes atomically at the owning host.</summary>
     bool Authorizes(NativeGrappleState state, NativeCombatActivityState activity, NativeGrappleCommand command);
@@ -76,7 +84,9 @@ public static class NativeGrappleResolution
         Id(state.EncounterId) && state.Revision is >= 0 and < long.MaxValue &&
         state.Holds is not null && state.Holds.Count <= Limit &&
         state.Holds.All(h => h is not null && Id(h.Id) && Id(h.HolderId) && Id(h.HeldId) &&
-            h.HolderId != h.HeldId && (h.Weapon is null ? Id(h.LimbId) :
+            h.HolderId != h.HeldId && (h.Pin is null || h.Pinned &&
+                Id(h.Pin.EventId) && Id(h.Pin.SourceId) && h.Pin.ActivatedAtSeconds >= 0) &&
+            (h.Weapon is null ? Id(h.LimbId) :
                 h.LimbId is null && ValidWeapon(h.Weapon))) &&
         state.Holds.Select(h => h.Id).Distinct(StringComparer.Ordinal).Count() == state.Holds.Count &&
         state.Holds.SelectMany(h => OccupiedLimbs(h).Select(limb => (h.HolderId, limb)))
@@ -154,7 +164,8 @@ public static class NativeGrappleResolution
             (c.VerifiedSizeException && !initiate && !pin) ||
             (move != (c.Movement is not null)) ||
             (throwing ? c.ThrowDistance is not >= 0 or > 5 : c.ThrowDistance is not null) ||
-            (broken ? c.BreakCause is not { } cause || !Enum.IsDefined(cause) : c.BreakCause is not null))
+            (broken ? c.BreakCause is not { } cause || !Enum.IsDefined(cause) : c.BreakCause is not null) ||
+            (pin ? c.PinActivatedAtSeconds is not >= 0 : c.PinActivatedAtSeconds is not null))
             return Fail("invalid-input", "Invalid grapple operation or associated evidence.");
         if (state.Revision != c.ExpectedRevision || activity.Revision != c.ExpectedActivityRevision)
             return Fail("stale-revision", "Grapple or activity state changed.");
@@ -248,7 +259,8 @@ public static class NativeGrappleResolution
             }
             else if (pin || escapePin)
             {
-                holds[holds.IndexOf(hold!)] = hold! with { Pinned = pin };
+                holds[holds.IndexOf(hold!)] = hold! with { Pinned = pin,
+                    Pin = pin ? new(c.EventId, c.SourceId, c.PinActivatedAtSeconds!.Value) : null };
                 Condition("condition.pinned", pin);
             }
             else if (move)

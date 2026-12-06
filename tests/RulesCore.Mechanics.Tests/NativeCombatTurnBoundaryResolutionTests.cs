@@ -7,8 +7,11 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeCombatTurnBoundaryResolutionTests
 {
     private sealed class Authority(bool allowBoundary = true, bool allowEffects = true,
-        bool allowActivity = true, bool allowMagic = true, bool receive = true) : INativeCombatBoundaryExecutionAuthority, INativeCombatEventAuthority
+        bool allowActivity = true, bool allowMagic = true, bool receive = true, bool allowConditions = true) :
+        INativeCombatBoundaryExecutionAuthority, INativeCombatEventAuthority, INativeConditionOccurrenceAuthority
     {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand command, NativeConditionOccurrencePlan p) => allowConditions;
         public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand c) => allowBoundary;
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allowActivity;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
@@ -438,5 +441,64 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         Assert.Null(a.DefensePosture);
         Assert.True(a.PrimaryActionAvailable);
         Assert.Empty(events.Stack);
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Block)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Standard)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Block)]
+    public void BoundaryExpiresOnlyDuePinWithoutReleasingIndependentHolds(string policy, NativeDelayInitiativeMode mode)
+    {
+        var catalog = Catalog();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var ready = NativeReadyResolution.Initialize("encounter", "actor").State!;
+        var delay = NativeDelayResolution.Initialize("encounter", "actor").State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 0, [], [], []);
+        var g = new NativeGrappleState("encounter", 2, [
+            new("due", "holder-a", "held", "hand", true, Pin: new("pin-a", "grapple", 54)),
+            new("later", "holder-b", "held", "hand", true, Pin: new("pin-b", "grapple", 55)),
+            new("ordinary", "holder-c", "held", "hand")]);
+        var roots = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 3,
+            [new("held", "condition.grappled", "due"), new("held", "condition.pinned", "due"),
+             new("held", "condition.grappled", "later"), new("held", "condition.pinned", "later"),
+             new("held", "condition.grappled", "ordinary"), new("held", "condition.prone", "independent")]);
+        var current = new NativeCombatBoundaryExecutionState(a, ready, delay, events, magic, new(g, roots));
+        var command = Command(a, ready, delay, new("actor", "turn", NativeEffectBoundaryPhase.Start), "boundary");
+        var request = new NativeCombatBoundaryExecutionRequest(catalog.RulesetId, catalog.Fingerprint, mode,
+            "schedule", 0, events.Revision, "effects", 0, magic.Revision, command, Grapples: new(2, 3));
+        NativeCombatBoundaryExecutionPlan Plan(NativeCombatBoundaryExecutionRequest r, Authority? authority = null,
+            NativeCombatBoundaryExecutionState? state = null) =>
+            NativeCombatBoundaryExecution.Plan(catalog, state ?? current, 0, 0, r, authority ?? new());
+        var early = Plan(request with { Boundary = command with { ElapsedWorldSeconds = 59.99m } });
+        Assert.Equal("ready-for-owner-commit", early.Status);
+        Assert.Empty(early.Pins!.ExpiredHoldIds!);
+        Assert.Same(g, early.Pins.Grapples);
+        var result = Plan(request);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal("due", Assert.Single(result.Pins!.ExpiredHoldIds!));
+        var after = result.Pins.Grapples!;
+        Assert.Equal(3, after.Holds.Count);
+        Assert.False(after.Holds.Single(h => h.Id == "due").Pinned);
+        Assert.Null(after.Holds.Single(h => h.Id == "due").Pin);
+        Assert.True(after.Holds.Single(h => h.Id == "later").Pinned);
+        Assert.Contains(new NativeConditionOccurrence("held", "condition.grappled", "due"), result.Pins.Conditions!.Snapshot!.Roots);
+        Assert.DoesNotContain(new NativeConditionOccurrence("held", "condition.pinned", "due"), result.Pins.Conditions.Snapshot.Roots);
+        Assert.Contains(new NativeConditionOccurrence("held", "condition.pinned", "later"), result.Pins.Conditions.Snapshot.Roots);
+        Assert.Contains(new NativeConditionOccurrence("held", "condition.prone", "independent"), result.Pins.Conditions.Snapshot.Roots);
+        Assert.Contains("boundary:pins", result.Envelope!.NewReceiptIds);
+        Assert.Contains(new NativeCombatExecutionRevision("grapples", "encounter", 2, 3), result.Envelope.Revisions);
+        Assert.Contains(new NativeCombatExecutionRevision("conditions", "encounter", 3, 4), result.Envelope.Revisions);
+        Assert.Equal("stale-revision", Plan(request with { Grapples = new(1, 3) }).Status);
+        Assert.Equal("receiver-required", Plan(request with { Grapples = null }).Status);
+        Assert.Equal("evidence-required", Plan(request, state: current with { Grapples = new(
+            g with { Holds = [g.Holds[0] with { Pin = null }, g.Holds[1], g.Holds[2]] }, roots) }).Status);
+        Assert.Equal("unauthorized", Plan(request, new Authority(allowConditions: false)).Status);
+        var denied = Plan(request, new Authority(receive: false));
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Envelope);
+        Assert.Null(denied.Pins);
+        Assert.True(g.Holds[0].Pinned);
     }
 }

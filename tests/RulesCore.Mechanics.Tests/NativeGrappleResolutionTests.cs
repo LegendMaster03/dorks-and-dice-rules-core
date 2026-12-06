@@ -39,7 +39,8 @@ public sealed class NativeGrappleResolutionTests
         return new("event-" + s.Revision, s.Revision, a.Revision, a.ActorId, target, "grapple", op, hold,
             LimbId: start ? "hand" : null, AttackSequenceId: check && !skill ? "sequence" : null,
             Contest: check ? Contest(a.ActorId, target, win, skill) : null,
-            Contact: start ? new("touch", true) : null, ThrowDistance: op == NativeGrappleOperation.Throw ? 5 : null);
+            Contact: start ? new("touch", true) : null, ThrowDistance: op == NativeGrappleOperation.Throw ? 5 : null,
+            PinActivatedAtSeconds: op == NativeGrappleOperation.Pin ? 12 : null);
     }
     private static NativeGrapplePlan Apply(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c)
     {
@@ -87,6 +88,7 @@ public sealed class NativeGrappleResolutionTests
         var a = Activity("a"); var b = Activity("b", false);
         var r = Apply(s, a, Command(s, a, NativeGrappleOperation.Pin, "b"));
         Assert.True(r.State!.Holds[0].Pinned);
+        Assert.Equal(new NativePinActivation("event-0", "grapple", 12), r.State.Holds[0].Pin);
         Assert.Equal("condition.pinned", Assert.Single(r.Conditions!).ConditionId);
         s = r.State!;
         Assert.Equal("ineligible", NativeGrappleResolution.Plan(s, b,
