@@ -41,4 +41,28 @@ Review checkpoint: 2026-12-05. PR #278, branch `feature/combat-foundation-resume
 4. Run integrated actual paid sequence acceptance through both initiative modes and both resource policies, with standard/complex mapping and historical effect/position/health receipts. Verify existing integrated tests before adding new ones.
 5. Refresh read-only Site, Character Sheet and Block Initiative audits and report concrete dependent-system readiness and remaining required owner transactions. Durable cross-owner persistence is outside this branch's authorization. Do not merge/deploy without owner approval.
 
+## E. Deferred general combat topics — reconciliation
+
+Reviewed the current native `rule.combat-capabilities`, `rule.action-economy`, `rule.base-attack-bonus`, attack-relative positioning, verified attack, equipment handling and equipment-maneuver implementations and relevant design/reconciliation records. Historical design status labels do not supersede implemented bounded procedures. The following decisions are additional to C01–C06 and P01–P08; they do not approve a new rule.
+
+| ID | Topic and classification | Required decision or dependency |
+|---|---|---|
+| G01 | General cover/concealment: unresolved general policy; bounded mounted cover and Squeeze already integrated. `NativePositionDefense` returns adjudication-required for additional cover. | Select general cover categories, attack/defense/save applicability, combination and line-of-effect/perception treatment. Preserve exact inaccessible mount attack as total cover and existing +2 unwilling-rider modifier. Coordinate with C05. |
+| G02 | Flanking: explicitly unselected shared baseline in native design specification. | Decide whether it is universally available, numeric, roll-mode based, or source-granted; define qualifying geometry/participants and stacking. Do not assume imported class flanking features establish a general grant. |
+| G03 | Multiple-Weapon Fighting: ordinary handling and attack opportunity ownership already exist; no approved general multiple-weapon attack procedure established. | Determine whether ordinary multiple weapons enable anything beyond selecting a held eligible weapon per existing attack, and any extra attack entitlement, cost, ability damage, size/grip/limb constraints, and interaction with source-granted techniques. No additional attacks merely from extra hands. See combat equipment handling and mastery trait reconciliation. |
+| G04 | Improvised weapons: source-dependent properties; no general qualification or attack/damage profile approved in reviewed combat records. | Specify eligible physical objects, equivalent weapon profile versus improvised fallback, training qualification, damage, reach/throwing and breakage; permit verified source/DM exceptions. Coordinate with C01 and object durability. |
+| G05 | Generic reactive maneuvers: approved shared Reaction framework, ordinary movement-triggered attack and explicit existing equipment reactions; generic alternative triggers and actions are source-specific. | No universal extra trigger, extra Reaction or automatic damage-plus-maneuver. Author individual grants as needed rather than require all hypothetical reactive maneuvers for foundational completion. |
+| G06 | Dirty Trick: owner-approved family architecture, individual procedures pending. | Author each capability separately (prerequisites, cost, resistance, effect, duration/removal), reusing existing conditions; no universal selectable condition procedure. Defer individual source-specific options unless needed for baseline playtest. |
+| G07 | Object/component damage: ordinary Sunder and specialized damage handoff have bounded receiving; universal object durability/defeat policy not established. | Select actual object AC/HP, hardness/resistance, broken/destroyed/repair transitions where required. Component vitality and defeat remain authored receiver-specific; no generic damage spillover or substitution of creature HP. |
+| G08 | Shield nonproficiency beyond ordinary shield bash: separate policy unresolved in the dependency register. | Determine penalties, if any, for other attack sources while wearing an untrained shield; do not duplicate weapon nonproficiency penalty or implicitly change selected shield AC/Speed. |
+
+### Owner review ordering (proposal, not approval)
+
+1. C01 natural/unarmed attack training; clarify ordinary proficiency and the migration of explicit older source formulas. Foundational for physical contact, bestiary, origins, companions and Monk.
+2. C02–C04 critical composition, mitigation and ordinary/exceptional vitality. Discuss in separate focused groups, retaining already approved dice escalation and ordinary health behavior.
+3. C05 + G01–G02 ordinary ranged penalties and positional defense/benefits; then G03–G04 general multi-weapon and improvised source permissions.
+4. C06 interruption/constituent disposition and P01–P08 physical/equipment decisions, in order of actual dependency; G07–G08 as applicable. G05–G06 individual capabilities are authored when needed, not a universal foundation requirement.
+
+No permanent action-budget selection, no new gameplay values, no change to current source definitions. The remaining consumer owner transaction and scheduler-driven acceptance boundaries are documented in the execution and dependency registers. Current bounded in-process acceptance is not live encounter acceptance.
+
 The decision register is a working inventory. Review each against any newly supplied owner ruling before implementing; do not mark a row resolved merely because a bounded implementation or test exists.
