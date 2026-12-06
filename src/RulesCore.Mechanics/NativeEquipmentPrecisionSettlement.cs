@@ -7,11 +7,12 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeEquipmentPrecisionGrant(NativeEquipmentMasteryUse Use,
     string EncounterId, string ProcedureId, string ProcedureSourceId, string TargetId,
     NativeEquipmentMasteryPhase Phase, NativeStandardEquipmentAttackRequest Selection,
-    int Magnitude, int? InitialCriticalThreshold = null);
+    int Magnitude, int? InitialCriticalThreshold = null, string? TechniqueParentId = null);
 internal sealed record NativeEquipmentPrecisionCommitmentRequest(string TraitId,
     NativeEquipmentMasteryContext Context, NativeStandardEquipmentAttackRequest Source,
     long ExpectedActivityRevision, NativeCombatEventCommand Resolution,
-    IReadOnlyList<NativeEquipmentPrecisionGrant> PriorGrants);
+    IReadOnlyList<NativeEquipmentPrecisionGrant> PriorGrants,
+    IReadOnlyList<NativeEquipmentPrecisionGrant>? PriorTechniqueGrants = null);
 internal sealed record NativeEquipmentPrecisionEvidence(IReadOnlyList<NativeEquipmentMasteryUse> CommittedUses,
     IReadOnlyList<NativeEquipmentPrecisionGrant> Grants);
 internal sealed record NativeEquipmentPrecisionApplicationRequest(string ProcedureId,
@@ -25,7 +26,8 @@ internal interface INativeEquipmentPrecisionAuthority : INativeCombatEventAuthor
 {
     // Verify exact actual source, target, actor and declaration before
     // eligibility/roll, no observed dice, current logical refresh, complete
-    // committed use and grant history (including maneuver grants), and
+    // committed use and grant history (including maneuver grants and all
+    // prior Long Tether declarations of the exact paid technique), and
     // other eligibility/resource obligations. Commit the use/grant with
     // its declaration event. No refund on later interruption.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
@@ -59,6 +61,20 @@ public sealed partial class NativeEquipmentQualifications
         a.EquipmentTypeId == b.EquipmentTypeId && a.ProfileId == b.ProfileId &&
         a.Ability == b.Ability && a.DamageType == b.DamageType &&
         a.HandsUsed == b.HandsUsed && a.OperatingMode == b.OperatingMode;
+
+    // Technique children share a paid parent and its source; the owner verifies
+    // that this is the actual authorized constituent, not an invented attack.
+    private static string? PrecisionTechniqueParent(NativeCombatEventState events, int childIndex)
+    {
+        if (childIndex <= 0 || events.Stack.Count <= childIndex) return null;
+        var child = events.Stack[childIndex].Opening;
+        var parent = events.Stack[childIndex - 1];
+        return child.Kind == NativeCombatEventKind.Activity && child.ParentId == parent.Opening.ActivityId &&
+            child.ActorId == parent.Opening.ActorId && child.SourceId == parent.Opening.SourceId &&
+            child.SourceId.StartsWith("trait.equipment.", StringComparison.Ordinal) &&
+            parent.Phase == NativeCombatEventPhase.During
+                ? parent.Opening.ActivityId : null;
+    }
 
     internal NativeEquipmentPrecisionCommitmentPlan PlanPrecisionCommitment(
         NativeCombatActivityState actor, NativeCombatEventState events,
@@ -100,6 +116,20 @@ public sealed partial class NativeEquipmentQualifications
         if (child.NeedsReevaluation || parent.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate the interrupted declaration first.");
         var procedure = parent.Opening.ActivityId;
+        var techniqueParent = r.TraitId == LongTetherTrait
+            ? PrecisionTechniqueParent(events, events.Stack.Count - 2) : null;
+        if (techniqueParent is not null)
+        {
+            if (r.PriorTechniqueGrants is null || r.PriorTechniqueGrants.Any(x =>
+                x is null || x.Use is null || x.Use.TraitId != LongTetherTrait ||
+                x.EncounterId != actor.EncounterId || x.TechniqueParentId != techniqueParent ||
+                x.Use.ActorId != actor.ActorId || context.CommittedUses?.Contains(x.Use) != true))
+                return Fail("mastery-usage-evidence-required", "Complete exact parent technique Long Tether history required.");
+            if (r.PriorTechniqueGrants.Count != 0)
+                return Fail("mastery-technique-reach-already-used", "Long Tether extends only one constituent of this technique.");
+        }
+        else if (r.PriorTechniqueGrants is not null)
+            return Fail("invalid-input", "Technique history requires an exact constituent.");
         bool maneuver = context.Phase == NativeEquipmentMasteryPhase.BeforeManeuverEligibility;
         if (r.TraitId == DeadeyeTrait
                 ? context.Phase != NativeEquipmentMasteryPhase.BeforeAttackRoll ||
@@ -133,7 +163,7 @@ public sealed partial class NativeEquipmentQualifications
             return Fail(completed.Status, completed.Reason ?? "Precision declaration rejected.");
         return new("resolved", completed.State, new(use, actor.EncounterId, procedure,
             parent.Opening.SourceId, context.TargetId!, context.Phase, r.Source, magnitude,
-            context.ExistingCriticalThreshold));
+            context.ExistingCriticalThreshold, techniqueParent));
     }
 
     // Re-resolve the live source with exact procedure-scoped modifiers.
@@ -197,6 +227,7 @@ public sealed partial class NativeEquipmentQualifications
             if (use.TraitId is not (DeadeyeTrait or LongTetherTrait) || grant.EncounterId != actor.EncounterId ||
                 grant.ProcedureId != r.ProcedureId || grant.ProcedureSourceId != frame.Opening.SourceId ||
                 grant.TargetId != r.TargetId || use.ActorId != actor.ActorId ||
+                grant.TechniqueParentId != (deadeye ? null : PrecisionTechniqueParent(events, events.Stack.Count - 1)) ||
                 use.HoldingId != item.HoldingId || use.HoldingRevision != item.Revision ||
                 use.EventId == r.ProcedureId || use.OptionalAttackRider ||
                 use.OncePerRefresh != deadeye || !r.CommittedUses.Contains(use) ||

@@ -130,7 +130,7 @@ Current validation reconciliation: the combined branch at `27be1ab1b1b78f3324424
 ## Long Tether
 
 - ID: `trait.equipment.long-tether`
-- Approved definition: Extend one selected eligible attack or maneuver's reach by 5 ft, declared before resolving eligibility; no persistent threatening reach.
+- Approved definition: Extend one selected independently authorized melee attack or weapon-mediated maneuver's reach by 5 ft before eligibility. Only one attack/contact in a multi-constituent technique; no extension to unarmed maneuvers, continuing holds, persistent threat or Reaction trigger reach.
 - Equipment and unlocks: Naginata (3); Guandao (3); Two-Handed Military Flail (3); Rapier (3); Nodachi (3); Bullwhip (3); Scorpion Whip (3).
 - Activation: Before attack or maneuver eligibility.
 - Path: `NativeEquipmentMastery.cs` — `StageMastery`.

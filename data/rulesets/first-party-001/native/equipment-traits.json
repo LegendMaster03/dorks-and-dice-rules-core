@@ -92,7 +92,7 @@
     "name": "Long Tether",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
-    "description": "Extend one selected eligible attack or maneuver's reach by 5 ft, declared before resolving eligibility; no persistent threatening reach.",
+    "description": "Extend one selected eligible melee attack or weapon-mediated maneuver's reach by 5 ft, declared before resolving eligibility. The maneuver must be independently authorized and performed using this weapon. For a multi-constituent technique extend only one selected attack or contact, not the whole technique. No extension to unarmed maneuvers, established holds, persistent threatening reach, or movement Reaction triggers.",
     "status": "approved-design; execution-pending"
   },
   {

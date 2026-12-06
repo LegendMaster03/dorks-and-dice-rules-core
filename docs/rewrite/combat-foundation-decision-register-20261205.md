@@ -109,3 +109,7 @@ For live extended Disengage protection, use the verified intended endpoint of th
 ### P07 — owner-approved Steady Loader access
 
 Explicit available mastery assignment authorizes one-handed reload of its eligible one-handed weapon; remove independent construction fact/flag gate. Ordinary two-hand reload remains for untrained use, and the actual weapon must require one hand and normally require two for separate reload. Existing reload costs, supply, occupation, Speed Loader refresh limit and exact owner receiving remain. Hand Crossbow's existing training level 4 grant is unchanged. No additional equipment grants.
+
+### P08 — owner-approved Long Tether scope
+
+Apply +5 ft to one independently authorized attack or maneuver performed using the actual eligible melee weapon, including Wrap and other weapon-mediated procedures; no list of newly granted maneuvers. For multi-constituent techniques select only one attack/contact, not the entire technique. Do not extend unarmed maneuvers, continuing holds or persistent reach/movement triggers. Existing exact precision declaration/application records now bind a technique parent where applicable and reject prior use within that parent. Actual paid technique target selection, pre-roll contact and attack receiving and Wrap settlement still need integration; the current receiver retains normal reach gates rather than silently bypassing them. No new source grants.

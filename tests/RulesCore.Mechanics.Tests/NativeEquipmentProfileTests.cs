@@ -4540,6 +4540,8 @@ public sealed class NativeEquipmentProfileTests
             application with { Grants = [] }, authority).Status);
         Assert.Equal("invalid-input", engine.ApplyPrecision(actor, current, trained, item,
             application with { TargetId = "other" }, authority).Status);
+        Assert.Equal("invalid-input", engine.ApplyPrecision(actor, current, trained, item,
+            application with { Grants = [result.Grant with { TechniqueParentId = "other-technique" }] }, authority).Status);
         var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
         var holds = NativeGrappleResolution.Initialize("encounter");
         var conditions = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId, f.Catalog.Fingerprint, 0, []);
