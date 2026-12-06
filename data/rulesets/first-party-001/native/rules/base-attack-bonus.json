@@ -182,7 +182,8 @@
         "skills": "Retain existing Skill training semantics using PM: ordinary proficiency adds PM, Expertise adds twice PM in place of ordinary proficiency, eligible half proficiency adds floor(PM/2) only when unproficient. Competencies retain their independent level system.",
         "abilitySaves": "Governing ability modifier plus PM when proficient plus other applicable modifiers.",
         "extendedSaves": "Fortitude, Reflex and Will remain independently modified saves governed by Constitution, Dexterity and Wisdom respectively. Retain existing class-derived and other applicable save modifiers; no automatic PM, shared defensive baseline or new progression system.",
-        "integration": "Do not add BAB and PM by default, duplicate existing scoped modifiers, or replace existing magic calculation paths until authorized integration."
+        "integration": "Do not add BAB and PM by default, duplicate existing scoped modifiers, or replace existing magic calculation paths until authorized integration.",
+        "anatomicalAttack": "Ordinary unarmed strikes and authorized functional natural weapon attacks use BAB + the applicable governing ability modifier + other applicable modifiers. The creature does not require manufactured equipment qualification to use its own authorized anatomical attack profiles. Specific explicitly authored exceptions remain applicable; do not automatically add PM or grant extra attacks."
       },
       "attackCapacity": {
         "status": "Owner-approved design direction; initial playtest",

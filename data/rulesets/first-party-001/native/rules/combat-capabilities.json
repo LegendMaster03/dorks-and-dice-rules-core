@@ -124,6 +124,22 @@
           "boundary": "Physical properties (Heavy, Reach, Two-Handed, Finesse) are distinct from equipment classifications. Broad training grants include all descendants intentionally. Existing proficiency grants must not be silently broadened during migration. Exact group identifiers and type memberships require reconciliation."
         }
       }
+    },
+    "anatomicalAttacks": {
+      "status": "owner-approved ordinary unarmed damage die; natural attack accuracy reconciled to approved BAB playtest; receiving integration pending",
+      "accuracy": "BAB + applicable governing ability modifier + other applicable modifiers; baseline proficiency in own authorized functional anatomical attack profiles, not manufactured equipment qualification or mastery.",
+      "ordinaryUnarmedStrike": {
+        "attackType": "melee",
+        "ability": "strength",
+        "damage": {
+          "dice": "1d4",
+          "type": "bludgeoning",
+          "addAbilityModifier": "strength"
+        },
+        "eligibility": "Functional anatomy capable of an ordinary unarmed strike. Resolve reach and physical eligibility using the applicable anatomy and shared combat rules."
+      },
+      "naturalWeapons": "Use actual authorized functional anatomy and authored attack profile for ability, damage, reach and effects. Merely possessing additional anatomy does not grant a new attack profile or additional attacks. Specific exceptions remain authored.",
+      "boundary": "No separate anatomical training progression, automatic equipment mastery, additional attack entitlement, or newly selected universal size-based damage scaling. Ordinary damage and critical rules apply; explicit source-specific exceptions remain available."
     }
   },
   "researchReferences": [

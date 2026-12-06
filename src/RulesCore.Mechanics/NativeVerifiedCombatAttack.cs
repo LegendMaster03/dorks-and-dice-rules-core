@@ -2,13 +2,14 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-public enum NativeCombatAttackSourceKind { Weapon, Spell }
+public enum NativeCombatAttackSourceKind { Weapon, Spell, Unarmed, Natural }
 public enum NativeCombatWeaponQualification { Unknown, Proficient, Nonproficient }
 
 /// <summary>Resolved applicable ability and other scoped modifiers. A
 /// nonproficient result requires complete verified coverage or an exact
 /// negative qualification, never a missing or partial positive projection.
-/// Natural attacks and other source-specific procedures are not inferred.</summary>
+/// Unarmed and natural attack kinds require independently verified functional
+/// anatomy and an authorized attack profile; no equipment qualification applies.</summary>
 public sealed record NativeCombatAttackTraining(
     string PolicyId, IReadOnlyList<NativeProficiencyContribution>? Contributions,
     NativeCombatAttackSourceKind Kind, int AbilityModifier, int OtherModifiers,
@@ -24,7 +25,7 @@ public static class NativeCombatAttackModifiers
     {
         ArgumentNullException.ThrowIfNull(training);
         if (!Enum.IsDefined(training.Kind) || !Enum.IsDefined(training.WeaponQualification) ||
-            (training.Kind == NativeCombatAttackSourceKind.Spell &&
+            (training.Kind != NativeCombatAttackSourceKind.Weapon &&
              training.WeaponQualification != NativeCombatWeaponQualification.Unknown))
             return new("invalid-input", Reason: "Invalid attack source or weapon qualification.");
         if (training.Kind == NativeCombatAttackSourceKind.Weapon &&
@@ -70,7 +71,9 @@ public interface INativeCombatAttackAuthority
     /// <summary>Independently verify exact event/current participants, source,
     /// attack eligibility, applicable defense profile, resource commitment,
     /// progression policy and cumulative grants, actual weapon qualification,
-    /// governing ability, scoped modifiers (without duplication), effective sizes,
+    /// governing ability, exact functional anatomy and authorized profile for
+    /// unarmed or natural attacks (not merely a supplied kind), scoped modifiers
+    /// (without duplication), effective sizes,
     /// defense contributions (excluding separately supplied posture bonuses),
     /// complete current live attacker/defender postures, exact paid offensive grant
     /// and defender Charge exposure (including verified absence), exact consumed

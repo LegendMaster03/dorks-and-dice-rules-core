@@ -234,6 +234,8 @@ public sealed class NativeCombatAttackConditionIntegrationTests
     [InlineData(NativeCombatAttackSourceKind.Weapon, NativeCombatWeaponQualification.Proficient, 13)]
     [InlineData(NativeCombatAttackSourceKind.Weapon, NativeCombatWeaponQualification.Nonproficient, 8)]
     [InlineData(NativeCombatAttackSourceKind.Spell, NativeCombatWeaponQualification.Unknown, 13)]
+    [InlineData(NativeCombatAttackSourceKind.Unarmed, NativeCombatWeaponQualification.Unknown, 13)]
+    [InlineData(NativeCombatAttackSourceKind.Natural, NativeCombatWeaponQualification.Unknown, 13)]
     public void ApprovedTrainingDoesNotStackBabAndProficiency(NativeCombatAttackSourceKind kind,
         NativeCombatWeaponQualification qualification, int expected)
     {
@@ -262,6 +264,19 @@ public sealed class NativeCombatAttackConditionIntegrationTests
             r.Training with { AbilityModifier = int.MaxValue }).Status);
         Assert.Equal("invalid-input", NativeCombatAttackModifiers.Resolve(
             r.Training with { Kind = NativeCombatAttackSourceKind.Spell }).Status);
+    }
+
+    [Theory]
+    [InlineData(NativeCombatAttackSourceKind.Unarmed, NativeCombatWeaponQualification.Proficient)]
+    [InlineData(NativeCombatAttackSourceKind.Unarmed, NativeCombatWeaponQualification.Nonproficient)]
+    [InlineData(NativeCombatAttackSourceKind.Natural, NativeCombatWeaponQualification.Proficient)]
+    [InlineData(NativeCombatAttackSourceKind.Natural, NativeCombatWeaponQualification.Nonproficient)]
+    public void AnatomicalAttackDoesNotAcceptEquipmentQualification(NativeCombatAttackSourceKind kind,
+        NativeCombatWeaponQualification qualification)
+    {
+        var result = NativeCombatAttackModifiers.Resolve(new(NativeProficiencyPlaytest.PolicyId,
+            [new("class", 36)], kind, 3, 1, qualification));
+        Assert.Equal("invalid-input", result.Status);
     }
 
     [Fact]
