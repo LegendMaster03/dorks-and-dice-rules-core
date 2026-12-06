@@ -76,7 +76,7 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-input", "Selected constituent requires the exact historical precision contact.");
         var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, frame,
             child.ChildEventId, child.TraitId, settlement.ActorSizeId, settlement.TargetSizeId, r.HistoricalRollReceiptId,
-            contact, settlement.Contest, null, true, history);
+            contact, settlement.Contest, null, true, history, authority);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical contact or contest rejected.");
         var planned = PlanTechniqueContest(actor, events, projection, item, grapples, conditions, activities, settlement, authority);
