@@ -6162,7 +6162,7 @@ public sealed class NativeEquipmentProfileTests
             else Assert.Null(result.Damage);
             if (i == 2)
             {
-                VerifyCompletedTechnique(f.Catalog, engine, actor, paid, result.Events!, projectile: result, prefix: prefix);
+                VerifyCompletedTechnique(catalog, engine, actor, paid, result.Events!, projectile: result, prefix: prefix);
                 break;
             }
             events = result.Events!;
