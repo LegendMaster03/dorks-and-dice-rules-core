@@ -99,6 +99,9 @@ public sealed partial class NativeEquipmentQualifications
         if (eligibility.Status != "resolved" || eligibility.Profile is not { Delivery: "melee" } profile)
             return Fail(eligibility.Status == "resolved" ? "invalid-input" : eligibility.Status,
                 eligibility.Reason ?? "Selected constituent reach rejected.");
+        var qualification = AttackQualification(profile);
+        if (qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != qualification)
+            return Fail("qualification-required", "Use the verified selected weapon's training.");
         bool contact = step.Kind is NativeEquipmentTechniqueStepKind.DisplacementContest or
             NativeEquipmentTechniqueStepKind.TripContest or NativeEquipmentTechniqueStepKind.WeaponGrappleContest;
         if (contact ? attack.DefenseProfile != NativeDefenseProfile.Touch :
