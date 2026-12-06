@@ -21,7 +21,8 @@ internal sealed record NativeEquipmentCompletedChild(NativeEquipmentTechniqueChi
     NativeEquipmentCompletedFollowUp? FollowUp = null, NativeEquipmentNoFollowUp? NoFollowUp = null);
 internal sealed record NativeEquipmentTechniqueCompletionRequest(string RulesetId, string Fingerprint,
     long ExpectedActivityRevision, NativeEquipmentTechniqueCommitmentPlan Commitment,
-    IReadOnlyList<NativeEquipmentCompletedChild> Children, NativeCombatEventCommand Checkpoint);
+    IReadOnlyList<NativeEquipmentCompletedChild> Children, NativeCombatEventCommand Checkpoint,
+    IReadOnlyList<NativeCombatConstituentHistory>? Dispositions = null);
 internal sealed record NativeEquipmentTechniqueCompletionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
     NativeCombatEventFrame? ClosedEvent = null, string? Reason = null);
@@ -29,7 +30,9 @@ internal interface INativeEquipmentTechniqueCompletionAuthority : INativeCombatE
 {
     // Verify the actual committed declaration and paid costs, source and
     // ordered history, exact consumed children and their actual terminal
-    // and closure receipts, all due child follow-up effects, no unresolved
+    // and closure receipts, all due child follow-up effects (including any
+    // committed partial consequences), source-authorized interruption and
+    // nonexecution dispositions, no unresolved
     // dependencies, and non-replay. The current actor need not retain the
     // historical holding revision after legitimate projectile expenditure.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
@@ -70,25 +73,55 @@ public sealed partial class NativeEquipmentQualifications
             r.Children is null || r.Children.Count > children.Count ||
             r.Checkpoint is not { } cp || cp.EncounterId != actor.EncounterId ||
             cp.ActivityId != activation.EventId || !ValidId(cp.CommandId) || !ValidId(cp.EvidenceId) ||
-            !(cp.Operation == NativeCombatEventOperation.Resolve && cp.Outcome == NativeCombatEventOutcome.Completed ||
-                cp.Operation == NativeCombatEventOperation.Close && cp.Outcome is null))
-            return Fail("invalid-input", "Exact paid technique declaration and ordinary completion checkpoint required.");
+            !(cp.Operation == NativeCombatEventOperation.Resolve && (cp.Outcome == NativeCombatEventOutcome.Completed ||
+                r.Dispositions is not null && cp.Outcome is not null) ||
+                cp.Operation == NativeCombatEventOperation.Close && cp.Outcome is null ||
+                r.Dispositions is not null && cp.Operation == NativeCombatEventOperation.Reevaluate &&
+                    cp.Reevaluation is NativeCombatReevaluation.Delay or NativeCombatReevaluation.Fail or NativeCombatReevaluation.Cancel))
+            return Fail("invalid-input", "Exact paid technique declaration and terminal checkpoint required.");
         if (actor.Revision != r.ExpectedActivityRevision || events.Revision != cp.ExpectedRevision)
             return Fail("stale-revision", "Activity or event changed.");
         if (events.Stack?.LastOrDefault() is not { Opening: { } opening } frame ||
             opening.ActivityId != activation.EventId || opening.ActorId != actor.ActorId ||
             opening.SourceId != activation.TraitId || opening.Kind != NativeCombatEventKind.Activity ||
-            (cp.Operation == NativeCombatEventOperation.Resolve ? frame.Phase != NativeCombatEventPhase.During :
-                frame.Phase != NativeCombatEventPhase.After || frame.Outcome != NativeCombatEventOutcome.Completed))
+            (cp.Operation == NativeCombatEventOperation.Close ?
+                frame.Phase != NativeCombatEventPhase.After || r.Dispositions is null && frame.Outcome != NativeCombatEventOutcome.Completed :
+                frame.Phase != NativeCombatEventPhase.During))
             return Fail("invalid-timing", "Current parent must be the exact paid declaration in its eligible window.");
-        if (frame.NeedsReevaluation)
+        if (frame.NeedsReevaluation && cp.Operation != NativeCombatEventOperation.Reevaluate)
             return Fail("reevaluation-required", "Reevaluate the parent after the constituent closes.");
         if (committedEvents.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During } declared ||
             declared.Opening != opening || !ValidId(declared.ProvisionalEvidenceId) ||
             declared.NeedsReevaluation || frame.ProvisionalEvidenceId != declared.ProvisionalEvidenceId)
             return Fail("invalid-input", "Exact original committed parent checkpoint required.");
-        if (r.Children.Count != children.Count)
+        var dispositions = r.Dispositions;
+        if (dispositions is null && r.Children.Count != children.Count)
             return Fail("incomplete-procedure", "Every declared constituent requires its actual terminal and closure receipt.");
+        if (dispositions is not null)
+        {
+            if (dispositions.Count != children.Count)
+                return Fail("incomplete-procedure", "Every declared constituent requires an exact historical disposition.");
+            for (int i = 0; i < children.Count; i++)
+            {
+                var h = dispositions[i];
+                if (h is null || h.OpportunityIds is not { Count: 1 } ids || ids[0] != children[i].ChildEventId ||
+                    h.ClosedEvent is { } closed && (closed.Opening.ActivityId != children[i].ChildEventId ||
+                        closed.Opening.SourceId != activation.TraitId))
+                    return Fail("invalid-child-order", "Actual dispositions must match the original ordered constituent identities.");
+            }
+            var completedIds = dispositions.Where(h => h.Disposition == NativeCombatConstituentDisposition.Completed)
+                .Select(h => h.OpportunityIds[0]);
+            if (r.Children.Any(c => c is null) || !r.Children.Select(c => c.Child.ChildEventId).SequenceEqual(completedIds))
+                return Fail("invalid-child-order", "Only actually completed constituents have typed completed-child records, in order.");
+            if ((cp.Outcome == NativeCombatEventOutcome.Completed ||
+                 cp.Operation == NativeCombatEventOperation.Close && frame.Outcome == NativeCombatEventOutcome.Completed) &&
+                dispositions.Any(h => h.Disposition != NativeCombatConstituentDisposition.Completed))
+                return Fail("incomplete-procedure", "Successful technique completion requires its source-defined completed constituents.");
+            var historyError = NativeCombatParentCompletion.Validate(events,
+                new(actor.ActorId, activation.TraitId, children.Select(c => c.ChildEventId).ToArray(), dispositions, cp));
+            if (historyError is not null)
+                return Fail("invalid-input", historyError);
+        }
         var historical = new HashSet<string>(StringComparer.Ordinal) { activation.EventId };
         if (!historical.Add(activation.OperationId.ToString("D")))
             return Fail("duplicate-event", "Original activation operation must retain its own identity.");
@@ -123,10 +156,30 @@ public sealed partial class NativeEquipmentQualifications
         var projectileDeliveries = new HashSet<Guid>();
         long lastRevision = committedEvents.Revision;
         bool allHits = true;
+        int completedIndex = 0;
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
-            var receipt = r.Children[i];
+            var disposition = dispositions?[i];
+            if (disposition is not null && disposition.Disposition != NativeCombatConstituentDisposition.Completed)
+            {
+                // Shared validation checked the actual terminal frame or
+                // nonexecution disposition. Reserve those read-only receipts
+                // against later typed settlements and new parent receipts.
+                // The owner verifies any committed partial consequences.
+                var ids = new[] { disposition.DispositionReceiptId, disposition.CommitmentReceiptId,
+                    disposition.ClosureReceiptId, disposition.ClosedEvent?.ResolutionEvidenceId,
+                    disposition.ClosedEvent?.ProvisionalEvidenceId, disposition.ClosedEvent?.ReevaluationEvidenceId }
+                    .Where(id => id is not null && id != child.ChildEventId).Distinct(StringComparer.Ordinal);
+                foreach (var id in ids)
+                    if (!historical.Add(id!))
+                        return Fail("duplicate-event", "Interrupted child evidence cannot alias another historical receipt.");
+                if (disposition.ClosedEvent is { } interrupted)
+                    historical.Add(interrupted.Opening.EvidenceId);
+                allHits = false;
+                continue;
+            }
+            var receipt = r.Children[completedIndex++];
             if (receipt is null || receipt.Child != child ||
                 receipt.ClosedEvent is not { Opening: { } childOpening, Phase: NativeCombatEventPhase.After,
                     Outcome: NativeCombatEventOutcome.Completed, NeedsReevaluation: false } closed ||
@@ -135,9 +188,21 @@ public sealed partial class NativeEquipmentQualifications
                 childOpening.Kind != NativeCombatEventKind.Activity || childOpening.Timing != NativeCombatEventPhase.During ||
                 !ValidId(closed.ResolutionEvidenceId) || !ValidId(receipt.CloseCommandId) || !ValidId(receipt.CloseEvidenceId))
                 return Fail("invalid-child-order", "Exact completed and closed child required in declaration order.");
+            if (disposition is not null && (disposition.ClosedEvent != closed ||
+                disposition.ClosureReceiptId != receipt.CloseEvidenceId && disposition.ClosureReceiptId != receipt.CloseCommandId))
+                return Fail("invalid-input", "Completed disposition must match the actual typed closed child.");
             if (!historical.Add(closed.ResolutionEvidenceId!) ||
                 !historical.Add(receipt.CloseCommandId) || !historical.Add(receipt.CloseEvidenceId))
                 return Fail("duplicate-event", "Child resolution and closure receipts must be distinct.");
+            if (disposition is not null)
+            {
+                foreach (var id in new[] { disposition.DispositionReceiptId, disposition.CommitmentReceiptId }
+                    .Where(id => id is not null && id != child.ChildEventId && id != closed.ResolutionEvidenceId &&
+                        id != closed.ProvisionalEvidenceId && id != closed.ReevaluationEvidenceId &&
+                        id != receipt.CloseCommandId && id != receipt.CloseEvidenceId).Distinct(StringComparer.Ordinal))
+                    if (!historical.Add(id!))
+                        return Fail("duplicate-event", "Completed disposition evidence cannot alias other history.");
+            }
             bool attackStep = child.Step.Kind is NativeEquipmentTechniqueStepKind.Attack or
                 NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack;
             NativeCombatEventState? settled = null;
