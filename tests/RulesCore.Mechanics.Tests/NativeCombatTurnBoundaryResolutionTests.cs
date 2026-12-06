@@ -11,8 +11,15 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         INativeCombatBoundaryExecutionAuthority, INativeCombatEventAuthority, INativeConditionOccurrenceAuthority,
         INativeCombatAttackActionCompletionAuthority, INativeCombatTargetExecutionAuthority,
         INativeCombatTimedRollAuthority, INativeContextualAttackAuthority, INativeGroupedCombatDamageAuthority,
-        INativeCriticalAuthority, INativeMovementSpatialAuthority
+        INativeCriticalAuthority, INativeMovementSpatialAuthority, INativePositionTimedRollAuthority
     {
+        internal NativePositionAttackGeometry? Geometry { get; set; }
+        internal bool ReceivePositionRoll { get; set; } = true;
+        public NativePositionAttackGeometry? Load(NativeCatalogSnapshot c, NativePositionAttackRequest r) => Geometry;
+        public NativePositionSaveGeometry? LoadSaveGeometry(NativeCatalogSnapshot c, NativePositionSaveRequest r) => null;
+        public bool CanReceivePositionRollAtomically(NativeCatalogSnapshot c, NativeCombatActivityState actor,
+            NativeCombatEventState events, long revision, NativePositionTimedRollRequest r,
+            NativePositionTimedRollPlan candidate) => receive && ReceivePositionRoll;
         internal NativeVerifiedCombatAttackRequest? HistoricalAttack { get; set; }
         internal bool ReceiveHealth { get; set; } = true;
         internal HashSet<string> ClaimedHealth { get; } = [];
@@ -461,13 +468,65 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
                 new(NativeProficiencyPlaytest.PolicyId, [], kind, 2, 0, NativeCombatWeaponQualification.Unknown),
                 critical ? 20 : 15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>(),
                 ContextualProfile: profile);
-            var roll = NativeCombatTimedRoll.Plan(catalog, a, events, 0,
-                new("effects", 0, "roll-" + id,
-                    new("encounter", "roll-" + id, "actor", NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"),
-                    new("roll-cp-" + id, events.Revision, "encounter", NativeCombatEventOperation.Provisional, id,
-                        EvidenceId: "roll-" + id), a.Revision, Attack: attack), authority);
+            var rollRequest = new NativeCombatTimedRollRequest("effects", 0, "roll-" + id,
+                new("encounter", "roll-" + id, "actor", NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"),
+                new("roll-cp-" + id, events.Revision, "encounter", NativeCombatEventOperation.Provisional, id,
+                    EvidenceId: "roll-" + id), a.Revision, Attack: attack);
+            NativeCombatTimedRollPlan roll;
+            NativeCombatExecutionEnvelope rollEnvelope;
+            if (!critical)
+            {
+                // Owner-loaded geometry belongs to this paid attack; keep
+                // the actual composed roll for the health receiver below.
+                var geometry = new NativePositionAttackGeometry("encounter", id, "actor", "target", "source",
+                    "positions", positionRevision, "geometry-" + id, "selected", true, true,
+                    NativeCoverDegree.ThreeQuarters, true, true, false, false, 5, 5, true,
+                    [new(new("ally", "target", 5, 5, true, "ally-reach"), true, "opposite"),
+                     new(new("ally-two", "target", 5, 5, true, "ally-two-reach"), true, "opposite-two")]);
+                var positionedRequest = new NativePositionTimedRollRequest(rollRequest,
+                    new(attack, "positions", positionRevision, "selected"));
+                NativePositionTimedRollPlan Positioned(NativePositionAttackGeometry g)
+                {
+                    authority.Geometry = g;
+                    return NativePositionTimedRoll.Plan(catalog, a, events, 0, positionedRequest, authority);
+                }
+                void RejectPosition(NativePositionTimedRollPlan rejected, string status)
+                {
+                    Assert.Equal(status, rejected.Status);
+                    Assert.Null(rejected.Roll);
+                    Assert.Null(rejected.Envelope);
+                }
+                RejectPosition(Positioned(geometry with { PositionRevision = positionRevision + 1 }), "stale-revision");
+                RejectPosition(Positioned(geometry with { MeleeDistanceFeet = 6 }), "ineligible");
+                RejectPosition(Positioned(geometry with { EffectiveCover = NativeCoverDegree.Total }), "total-cover");
+                RejectPosition(Positioned(geometry with { EvidenceId = rollRequest.RollReceiptId }), "duplicate-event");
+                authority.ReceivePositionRoll = false;
+                RejectPosition(Positioned(geometry), "owner-transaction-unavailable");
+                authority.ReceivePositionRoll = true;
+                var perceived = Positioned(geometry with { AttackerPerceivesTarget = false, DefenderPerceivesAttacker = false });
+                Assert.Equal("ready-for-owner-commit", perceived.Status);
+                var perception = NativePositionDefense.Resolve(perceived.Roll!.CommittedAttack!);
+                Assert.True(perception.AttackerAdvantage);
+                Assert.True(perception.AttackerDisadvantage);
+                var positioned = Positioned(geometry);
+                Assert.True(positioned.Status == "ready-for-owner-commit", positioned.Status + ": " + positioned.Reason);
+                Assert.Equal(geometry.EvidenceId, positioned.GeometryEvidenceId);
+                rollEnvelope = positioned.Envelope!;
+                Assert.Contains(new NativeCombatExecutionRevision("position", "positions", positionRevision, positionRevision),
+                    rollEnvelope.Revisions);
+                Assert.DoesNotContain(geometry.EvidenceId, rollEnvelope.NewReceiptIds);
+                roll = positioned.Roll!;
+                var defense = NativePositionDefense.Resolve(roll.CommittedAttack!);
+                Assert.Equal(5, defense.CoverBonus);
+                Assert.Equal(2, defense.FlankBonus);
+            }
+            else
+            {
+                roll = NativeCombatTimedRoll.Plan(catalog, a, events, 0, rollRequest, authority);
+                rollEnvelope = roll.Envelope!;
+            }
             Assert.Equal("ready-for-owner-commit", roll.Status);
-            Assert.All(roll.Envelope!.NewReceiptIds, receipt => Assert.True(claimed.Add(receipt)));
+            Assert.All(rollEnvelope.NewReceiptIds, receipt => Assert.True(claimed.Add(receipt)));
             events = roll.Events!;
             attack = roll.CommittedAttack!;
             authority.HistoricalAttack = attack;
