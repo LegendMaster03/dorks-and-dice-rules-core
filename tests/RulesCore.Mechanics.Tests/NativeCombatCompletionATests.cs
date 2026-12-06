@@ -10,7 +10,8 @@ public sealed class NativeCombatCompletionATests
         bool direct = true, bool health = true) : INativeCombatTargetExecutionAuthority,
         INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority, INativeCriticalAuthority,
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
-        INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority
+        INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority,
+        INativeCoupDeGraceHealthExecutionAuthority
     {
         public NativeVerifiedCombatAttackRequest? HistoricalAttack { get; set; }
         public bool AllowCommit { get; set; } = true;
@@ -44,6 +45,9 @@ public sealed class NativeCombatCompletionATests
             NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
             long rev, NativeCombatSpecializedDamageRequest r, NativeGroupedCombatDamageResult m,
             NativeTypedCriticalResult? critical) => grouped;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCoupDeGraceRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
         public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => health;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
@@ -560,6 +564,145 @@ public sealed class NativeCombatCompletionATests
             { DirectZero = evidence with { CriticalChain = Chain(attack, true, [die, 5]) } }, authority).Health);
         Assert.Null(NativeCombatRecoverySettlement.Plan(c, h, request with
             { DirectZero = evidence with { Attack = attack with { FirstDie = 19 } } }, authority).Health);
+    }
+
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, "massive")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "at-zero")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "fatal-failures")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "damage-survival")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "direct-survival")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "massive")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "at-zero")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "fatal-failures")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "damage-survival")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "direct-survival")]
+    public void AutomaticCriticalSettlesActualHealthBeforeFortitudeAndNeverFabricatesRoll(string policy, string scenario)
+    {
+        using var f = new Fixture();
+        var c = f.Catalog;
+        var authority = new Authority();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        a = NativeCombatActivityResolution.Plan(a,
+            new("start", a.Revision, "encounter", "attacker", "turn", "initiative", NativeCombatActivityKind.StartTurn),
+            authority).State!;
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        var begin = new NativeCombatActivityCommand("procedure", a.Revision, "encounter", "attacker",
+            a.TurnId, "source", NativeCombatActivityKind.FullTurnAction, NativeCombatPayment.PrimaryAction,
+            OffensiveDeclaration: new(NativeOffensiveFullTurnKind.CoupDeGrace, ["target"]));
+        var opened = NativeCombatCommitmentResolution.Plan(a, e, begin,
+            new("open-action", e.Revision, "encounter", NativeCombatEventOperation.Open, begin.EventId,
+                Opening: new(begin.EventId, "attacker", "source", NativeCombatEventKind.Activity, "opening")),
+            authority, authority);
+        Assert.Equal("resolved", opened.Status);
+        a = opened.Activity!;
+        e = NativeCombatEventResolution.Plan(opened.Events!,
+            new("action-provisional", opened.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                begin.EventId, EvidenceId: "action-evidence"), authority).State!;
+        var strike = new NativeCombatActivityCommand("attack", a.Revision, "encounter", "attacker",
+            a.TurnId, "source", NativeCombatActivityKind.IndividualAttack,
+            OffensiveProcedureId: begin.EventId, OffensiveTargetId: "target");
+        var paid = NativeCombatCommitmentResolution.Plan(a, e, strike,
+            new("open-attack", e.Revision, "encounter", NativeCombatEventOperation.Open, strike.EventId,
+                Opening: new(strike.EventId, "attacker", "source", NativeCombatEventKind.Activity,
+                    "strike-evidence", ParentId: begin.EventId, Timing: NativeCombatEventPhase.During)),
+            authority, authority);
+        Assert.Equal("resolved", paid.Status);
+        a = paid.Activity!;
+        var grant = paid.OffensiveAttack!;
+        Assert.NotNull(grant);
+        e = NativeCombatEventResolution.Plan(paid.Events!,
+            new("critical", paid.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                strike.EventId, EvidenceId: "automatic-critical"), authority).State!;
+        var h = scenario switch
+        {
+            "massive" => Health(0, 7),
+            "at-zero" => Health(0, 40) with { StableAtZero = true },
+            "fatal-failures" => Health(0, 40) with { DeathSaveFailures = 1 },
+            "damage-survival" => Health(5, 0),
+            _ => Health(12, 7)
+        };
+        int amount = scenario switch
+        {
+            "massive" => 37,
+            "at-zero" or "fatal-failures" => 31,
+            "damage-survival" => 7,
+            _ => 9
+        };
+        bool fatal = scenario is "massive" or "fatal-failures";
+        var m = f.Magic();
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint,
+            0, h.CurrentHitPoints == 0 ? [new("target", "condition.unconscious", "existing-root")] : []);
+        var state = new NativeCombatHealthExecutionState(h, m, conditions, g, e, [a,t]);
+        var damage = f.Damage(amount) with
+        {
+            Origin = NativeDamageOriginKind.AutomaticCriticalAttack,
+            AttackDisposition = NativeDamageAttackDisposition.ResolvedCriticalHit,
+            CriticalEvidenceId = "automatic-critical",
+            AutomaticCriticalGrant = grant
+        };
+        var settlement = f.Settlement(damage) with
+        {
+            AtZero = scenario is "at-zero" or "fatal-failures"
+                ? new("at-zero-failure", NativeHealthResolution.OrdinaryDeathSavePolicy, true) : null,
+            Defeat = scenario switch
+            {
+                "massive" => new("massive-death", NativeCombatDefeatKind.MassiveDamage),
+                "damage-survival" => new("survive-damage", NativeCombatDefeatKind.RelentlessEndurance, "trait-use"),
+                _ => null
+            }
+        };
+        var save = fatal ? null : new NativeVerifiedSavingThrowRequest("encounter", "fortitude", "target", "source",
+            c.RulesetId, c.Fingerprint, "fortitude", 10 + amount,
+            new("constitution", 2, 0, ExtendedSaveModifier: 2),
+            scenario == "damage-survival" ? 18 : 5, null, false, []);
+        var coup = new NativeCoupDeGraceRequest(damage,
+            ZeroConsequenceEventId: scenario == "direct-survival" ? "direct-zero" : null, VerifiedSave: save,
+            DirectZeroDefeat: scenario == "direct-survival"
+                ? new("survive-direct", NativeCombatDefeatKind.RelentlessEndurance, "trait-use") : null);
+        var request = new NativeCombatHealthExecutionRequest(
+            new("settle", e.Revision, "encounter", NativeCombatEventOperation.Resolve, strike.EventId,
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            m.ScopeId, m.Revision, conditions.Revision, g.Revision, Damage: settlement, CoupDeGrace: coup);
+        var result = NativeCombatHealthExecution.Plan(c, state, request, authority);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(fatal, result.Health!.Dead);
+        Assert.Equal(scenario.EndsWith("survival", StringComparison.Ordinal) ? 1 : 0, result.Health.CurrentHitPoints);
+        Assert.Equal(fatal ? (int?)null : 10 + amount, result.CoupDeGrace!.FortitudeDc);
+        Assert.Equal(!fatal, result.Envelope!.NewReceiptIds.Contains("fortitude"));
+        Assert.Equal(scenario is "at-zero" or "fatal-failures", result.DamageTriggers!.DamagedAtZero);
+        Assert.Null(result.Conditions);
+        Assert.Null(result.CoupDeGrace.Damage!.Attack);
+        if (scenario == "at-zero") Assert.Equal(2, result.Health.DeathSaveFailures);
+        if (scenario == "fatal-failures") Assert.Equal(3, result.Health.DeathSaveFailures);
+        if (scenario == "direct-survival")
+        {
+            Assert.Equal(2, result.DamageTriggers.OrdinaryHitPointsLost);
+            Assert.False(result.CoupDeGrace.DirectZero!.ReachedZero);
+            Assert.Equal(NativeCombatDefeatKind.RelentlessEndurance, result.CoupDeGrace.DirectZeroDefeat!.Kind);
+        }
+        Assert.False(a.PrimaryActionAvailable);
+        Assert.Empty(a.AttackSequences);
+        authority.AllowCommit = false;
+        Assert.Null(NativeCombatHealthExecution.Plan(c, state, request, authority).Health);
+        authority.AllowCommit = true;
+        authority.Claimed.UnionWith(result.Envelope.NewReceiptIds);
+        Assert.Null(NativeCombatHealthExecution.Plan(c, state, request, authority).Health);
+        Assert.Equal(h, state.Health);
+        if (fatal)
+        {
+            var fabricated = new NativeVerifiedSavingThrowRequest("encounter", "fortitude", "target", "source",
+                c.RulesetId, c.Fingerprint, "fortitude", 10 + amount,
+                new("constitution", 2, 0, ExtendedSaveModifier: 2), 5, null, false, []);
+            Assert.Null(NativeCombatHealthExecution.Plan(c, state, request with
+                { CoupDeGrace = coup with { VerifiedSave = fabricated } }, new Authority()).Health);
+        }
+        if (scenario == "at-zero")
+            Assert.Null(NativeCombatHealthExecution.Plan(c, state, request with
+                { Damage = settlement with { AtZero = settlement.AtZero! with { Critical = false } } }, new Authority()).Health);
     }
 
 }
