@@ -48,15 +48,15 @@ public sealed class NativePhysicalContestsTests
     }
 
     [Fact]
-    public void TripUsesDefendersHigherAbilityAndLeavesTiesUnresolved()
+    public void TripUsesDefendersHigherAbilityAndPreservesStateOnTies()
     {
         var a = Actor("a", "size.medium", 12);
         var b = Actor("b", "size.medium");
         var r = NativePhysicalContests.Resolve(Request(NativePhysicalContestKind.Trip, a, b), new Authority());
         Assert.Equal(14, r.InitiatorTotal);
         Assert.Equal(14, r.OpponentTotal);
-        Assert.Equal("adjudication-required", r.Status);
-        Assert.Null(r.Succeeded);
+        Assert.Equal("resolved", r.Status);
+        Assert.False(r.Succeeded);
         Assert.True(NativePhysicalContests.Resolve(Request(NativePhysicalContestKind.Trip, a with { NaturalFace = 13 }, b), new Authority()).Succeeded);
     }
 

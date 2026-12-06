@@ -231,10 +231,11 @@
         "attacker": "d20 + Strength modifier + relative size modifier + other applicable modifiers",
         "defender": "d20 + higher of Strength or Dexterity modifier + relative size modifier + other applicable modifiers",
         "relativeSize": "Larger participant receives +4 per size category of difference; equal sizes receive zero.",
-        "bab": "No automatic BAB or proficiency modifier on opposed check; initial touch attack accounts for combat accuracy."
+        "bab": "No automatic BAB or proficiency modifier on opposed check; initial touch attack accounts for combat accuracy.",
+        "success": "Initiator must strictly exceed defender's total. Ties preserve existing state."
       },
-      "outcome": "Apply existing Prone condition on successful opposed check; no inherent damage.",
-      "pending": "Exact movement checkpoint timing and interruption consequence, opposed-check tie rule, physical prerequisites, counter-trip or specific exceptions, and Reaction integration. Withdraw ordinary attack-replacement availability; retain shared contest and authored Topple/Sweeping Trip paths.",
+      "outcome": "Apply existing Prone condition on successful opposed check; no inherent damage. Failed or tied attempts do not cause automatic counter-trip or refund committed costs.",
+      "pending": "Exact movement checkpoint timing and interruption consequence, physical prerequisites and Reaction integration. Withdraw ordinary attack-replacement availability; retain shared contest and authored Topple/Sweeping Trip paths.",
       "trigger": "An enemy attempts to pass by the responding combatant by entering and then leaving that same combatant's applicable melee reach using its own movement. Entering alone, leaving alone, or moving wholly within reach does not qualify. Ordinary opportunity attack eligibility remains independently evaluated; neither response creates an additional Reaction allowance."
     },
     "displacement": {
@@ -246,7 +247,7 @@
         "contact": "No preceding Touch Attack; resolve the physical contest directly.",
         "success": "Attacker exceeds defender's result; ties preserve existing state."
       },
-      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove or granted Bull Rush. Reposition shares this whole-body-control limit provisionally; explicit confirmation remains pending.",
+      "eligibility": "Applicable physical contact/reach and ordinary size eligibility; no target more than one category larger for Shove, granted Bull Rush or Reposition, unless explicitly authorized by a scoped exception.",
       "procedures": {
         "shove": {
           "cost": "Replace one eligible attack.",
@@ -265,7 +266,7 @@
           "access": "Shared procedure only, not a general attack replacement. Redirect Strike retains its existing mastery grant and its own activation and cost. Other uses require an explicit authored capability."
         }
       },
-      "pending": "Exact contact, path, follow movement cost and physical clearance details; explicit confirmation of Reposition size limit; runtime integration."
+      "pending": "Exact contact, path, follow movement cost and physical clearance details; runtime integration."
     },
     "passage": {
       "status": "owner-approved initial playtest procedure; runtime pending",

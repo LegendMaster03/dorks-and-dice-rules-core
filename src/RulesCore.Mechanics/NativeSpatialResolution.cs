@@ -53,8 +53,6 @@ public static class NativeSpatialResolution
             return new("invalid-input", Reason: "Valid native sizes and procedure required.");
         if (verifiedSizeException || maneuver == NativeSpatialManeuver.Overrun || difference <= 1)
             return new("resolved", true);
-        if (maneuver == NativeSpatialManeuver.Reposition)
-            return new("adjudication-required", Reason: "The proposed Reposition size limit is not finalized.");
         return new("resolved", false);
     }
 

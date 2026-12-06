@@ -62,7 +62,10 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.False(miss.Succeeded);
         Assert.Null(miss.Condition);
         Assert.Equal(1, miss.ActivityState!.AttackSequences[0].Remaining);
-        Reject(a, r with { Contest = Contest(NativePhysicalContestKind.Trip, 8) }, "adjudication-required");
+        var tied = Apply(a, r with { Contest = Contest(NativePhysicalContestKind.Trip, 8) });
+        Assert.False(tied.Succeeded);
+        Assert.Null(tied.Condition);
+        Assert.Equal(1, tied.ActivityState!.AttackSequences[0].Remaining);
         Reject(a, r with { TargetSizeId = "size.huge", Contact = new("touch", false), Contest = null }, "ineligible");
     }
 
@@ -142,14 +145,14 @@ public sealed class NativePhysicalManeuverResolutionTests
     }
 
     [Fact]
-    public void ExactIdentityAuthorityAndProvisionalSizeAreEnforced()
+    public void ExactIdentityAuthorityAndSizeLimitsAreEnforced()
     {
         var a = Activity(true);
         var r = Request(a, NativePhysicalManeuverKind.Reposition, Contest(NativePhysicalContestKind.Reposition)) with
             { Displacement = new(5, 5, false) };
         Reject(a, r, "unauthorized", false);
         Reject(a, r with { ExpectedActivityRevision = a.Revision + 1 }, "stale-revision");
-        Reject(a, r with { TargetSizeId = "size.huge" }, "adjudication-required");
+        Reject(a, r with { TargetSizeId = "size.huge" }, "ineligible");
         Reject(a, r with { Contest = Contest(NativePhysicalContestKind.Shove) }, "invalid-input");
         Reject(a, r with { Follow = new(r.EventId, 5, 5, 30) }, "invalid-input");
     }

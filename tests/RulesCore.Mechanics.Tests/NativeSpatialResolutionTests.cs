@@ -21,13 +21,15 @@ public sealed class NativeSpatialResolutionTests
     }
 
     [Fact]
-    public void SizeLimitsAreProcedureSpecificAndRepositionRemainsProvisional()
+    public void SizeLimitsAreProcedureSpecificAndRepositionRespectsScopedExceptions()
     {
         Assert.True(NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Grapple, "size.medium", "size.large").Eligible);
         Assert.False(NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Grapple, "size.medium", "size.huge").Eligible);
         Assert.True(NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Pin, "size.medium", "size.huge", true).Eligible);
         Assert.True(NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Overrun, "size.fine", "size.colossal").Eligible);
-        Assert.Equal("adjudication-required", NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Reposition, "size.medium", "size.huge").Status);
+        Assert.True(NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Reposition, "size.medium", "size.large").Eligible);
+        Assert.False(NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Reposition, "size.medium", "size.huge").Eligible);
+        Assert.True(NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Reposition, "size.medium", "size.huge", true).Eligible);
     }
 
     [Fact]

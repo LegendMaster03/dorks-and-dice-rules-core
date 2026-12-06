@@ -29,7 +29,7 @@ public sealed record NativePhysicalContestResult(string Status,
 
 /// <summary>Shared check arithmetic only, with procedure-specific size and
 /// training terms. Does not establish a hold, perform contact attack,
-/// authorize payment, or choose unresolved tie or physical eligibility rules.</summary>
+/// authorize payment, or determine physical eligibility.</summary>
 public static class NativePhysicalContests
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
@@ -69,11 +69,7 @@ public static class NativePhysicalContests
         if (aTotal is < int.MinValue or > int.MaxValue || bTotal is < int.MinValue or > int.MaxValue)
             return new("invalid-input", Reason: "Contest total exceeds supported range.");
         long margin = aTotal - bTotal;
-        // Trip tie policy is still pending. Other named contests here
-        // explicitly require the initiator to exceed the opposing total.
-        if (margin == 0 && r.Kind == NativePhysicalContestKind.Trip)
-            return new("adjudication-required", (int)aTotal, (int)bTotal, aSize, bSize, margin,
-                Reason: "Trip tie policy is not finalized.");
+        // All supported opposed physical contests preserve the existing state on ties.
         return new("resolved", (int)aTotal, (int)bTotal, aSize, bSize, margin, margin > 0);
     }
 
