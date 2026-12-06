@@ -1238,6 +1238,10 @@ public sealed class NativePhysicalManeuverResolutionTests
         {
             check = Contest(path == 2 ? NativePhysicalContestKind.Grapple : NativePhysicalContestKind.Trip)
                 with { SourceId = source };
+            if (path == 2) check = check with {
+                Initiator = check.Initiator with { BaseAttackBonus = 2 },
+                Opponent = check.Opponent with { BaseAttackBonus = 2 }
+            };
             var actorEffects = new NativeCombatTimedActivityScope(c.RulesetId, c.Fingerprint, "actor-effects", 0, []);
             var targetEffects = new NativeCombatTimedActivityScope(c.RulesetId, c.Fingerprint, "target-effects", 0, []);
             contested = NativeCombatTimedContest.Plan(c, a, b, current, 0, 0,
