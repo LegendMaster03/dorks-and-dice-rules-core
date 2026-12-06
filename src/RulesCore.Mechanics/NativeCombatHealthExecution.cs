@@ -42,7 +42,7 @@ public sealed record NativeCombatHealthExecutionPlan(string Status,
     NativeHealthConditionChange? HealthCondition = null, string? Reason = null,
     NativeCoupDeGracePlan? CoupDeGrace = null,
     NativeCombatDefeatEvidence? Defeat = null, NativeCombatDamageTriggers? DamageTriggers = null,
-    NativeGroupedCombatDamageResult? GroupedMitigation = null);
+    NativeGroupedCombatDamageResult? GroupedMitigation = null, NativeCombatSurvivalSpend? SurvivalSpend = null);
 
 public interface INativeCombatHealthExecutionAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatRecoveryAuthority, INativeConditionRelationshipAuthority, INativeCombatEventAuthority
@@ -271,6 +271,7 @@ public static class NativeCombatHealthExecution
         NativeGroupedCombatDamageResult? groupedMitigation = null;
         NativeCombatDefeatEvidence? defeatEvidence = null;
         NativeCoupDeGracePlan? coup = null;
+        NativeCombatSurvivalSpend? survivalSpend = null;
         if (r.Damage is { } dr)
         {
             var staged = NativeCombatHealthSettlement.PlanCore(catalog, health, magic, dr, authority, r.CoupDeGrace);
@@ -284,6 +285,7 @@ public static class NativeCombatHealthExecution
             groupedMitigation = staged.Damage?.GroupedMitigation;
             defeatEvidence = staged.Defeat;
             coup = staged.CoupDeGrace;
+            survivalSpend = staged.SurvivalSpend;
         }
         else
         {
@@ -293,6 +295,7 @@ public static class NativeCombatHealthExecution
             nextHealth = after;
             change = staged.Condition;
             defeatEvidence = staged.Defeat;
+            survivalSpend = staged.SurvivalSpend;
         }
 
         NativeConditionOccurrencePlan? nextConditions = null;
@@ -337,6 +340,9 @@ public static class NativeCombatHealthExecution
             new("grapples", grapples.EncounterId, grapples.Revision, nextGrapples.Revision),
             new("events", events.EncounterId, events.Revision, advanced.State.Revision)
         };
+        if (survivalSpend is { } spend)
+            revisions.Add(new("survival-resource", spend.Before.ResourceOwnerId,
+                spend.Before.ExpectedRevision, spend.Before.ExpectedRevision + 1));
         revisions.AddRange(activities.Select(a => new NativeCombatExecutionRevision("activity", a.ActorId,
             a.Revision, a.Revision)));
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint, encounter,
@@ -344,7 +350,7 @@ public static class NativeCombatHealthExecution
             Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
         var candidate = new NativeCombatHealthExecutionPlan("ready-for-owner-commit", envelope, nextHealth, nextMagic,
             nextConditions, nextGrapples, advanced.State, mitigation, change, CoupDeGrace: coup,
-            Defeat: defeatEvidence, DamageTriggers: triggers, GroupedMitigation: groupedMitigation);
+            Defeat: defeatEvidence, DamageTriggers: triggers, GroupedMitigation: groupedMitigation, SurvivalSpend: survivalSpend);
         return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Complete owner authorization and atomic receiving are required.");
     }
