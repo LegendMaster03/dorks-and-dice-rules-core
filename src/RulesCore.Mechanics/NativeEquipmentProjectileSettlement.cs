@@ -56,7 +56,8 @@ internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string
     NativeEquipmentAmmunitionCandidate? Ammunition, decimal? NormalRangeFeet = null,
     NativeEquipmentTechniqueChild? Child = null, NativeProjectileSharedDelivery? SharedDelivery = null,
     NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null,
-    NativeEquipmentPrecisionGrant? Precision = null);
+    NativeEquipmentPrecisionGrant? Precision = null,
+    bool CloseQuartersCombatQualified = false, bool LongRange = false);
 internal sealed record NativeProjectileReleasePlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
@@ -297,7 +298,8 @@ public sealed partial class NativeEquipmentQualifications
             control = selected.Status == "control-effect-integration-pending";
         }
         if (profile.Delivery != "thrown" || profile.Ammunition is not null ||
-            profile.ProfileId is not { } profileId || profile.DistanceBand != "normal" ||
+            profile.ProfileId is not { } profileId ||
+            (profile.DistanceBand != "normal" && (constituent || control || profile.DistanceBand != "long")) ||
             (control ? profile.EffectTraitId != "trait.equipment.entangling" || profileId != "entangle" ||
                 profile.Defense != "touch" || profile.DamageType is not null || r.Entangling is null
                 : profile.EffectTraitId is not null || profile.DamageType is null ||
@@ -324,7 +326,8 @@ public sealed partial class NativeEquipmentQualifications
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType,
                 null, profile.NormalRangeFeet, Child: child, ThrownWeapon: weapon,
                 Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null,
-                Precision: precision.Grant));
+                Precision: precision.Grant, CloseQuartersCombatQualified: !control && HasCloseQuartersCombat(profile),
+                LongRange: profile.DistanceBand == "long"));
     }
 
     internal NativeProjectileReleasePlan PlanProjectileRelease(NativeCombatActivityState actor,
@@ -422,8 +425,8 @@ public sealed partial class NativeEquipmentQualifications
             profile.EffectTraitId is not null || profile.ProfileId is not { } profileId ||
             profile.DamageType is not { } damageType || profile.Defense is not ("normal" or "touch"))
             return Fail("adjudication-required", "Use a specialized nonordinary delivery receiver.");
-        if (profile.DistanceBand != "normal")
-            return Fail("adjudication-required", "Long-range roll modifier receiving is not integrated here.");
+        if (profile.DistanceBand != "normal" && (constituent || profile.DistanceBand != "long"))
+            return Fail("adjudication-required", "Specialized delivery retains its normal-range restriction.");
         var precision = ValidateReleasedPrecision(actor, events, projection, item, r.Source, r.TargetId,
             pay.EventId, profile, r.Precision, constituent, authority);
         if (precision.Status != "resolved") return Fail(precision.Status, "Exact eligible Deadeye declaration required.");
@@ -452,7 +455,8 @@ public sealed partial class NativeEquipmentQualifications
         return new("resolved", committed.Activity, committed.Events,
             new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType, ammunition,
-                profile.NormalRangeFeet, child, Precision: precision.Grant));
+                profile.NormalRangeFeet, child, Precision: precision.Grant,
+                CloseQuartersCombatQualified: HasCloseQuartersCombat(profile), LongRange: profile.DistanceBand == "long"));
     }
 
 
@@ -521,7 +525,32 @@ public sealed partial class NativeEquipmentQualifications
         return new("resolved", committed.Activity, committed.Events,
             new(actor.EncounterId, actor.ActorId, child.ChildEventId, trait, child.Step.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, original.ProfileId, original.Defense, original.DamageType,
-                null, normal, child, new(first.ChildEventId, spent.OperationId, r.ContinuationOperationId)));
+                null, normal, child, new(first.ChildEventId, spent.OperationId, r.ContinuationOperationId),
+                CloseQuartersCombatQualified: original.CloseQuartersCombatQualified));
+    }
+
+    private static bool HasCloseQuartersCombat(NativeStandardEquipmentAttackResult profile) =>
+        profile.Training?.Traits.Traits.Any(t =>
+            t.TraitId == "trait.equipment.close-quarters-combat" && t.Status == "available") == true;
+
+    // The caller loads the actual paid release and independently verifies the
+    // live geometry and any other source exceptions before the shared roll.
+    // Do not use current equipment after release or alter a historical roll.
+    internal static NativeVerifiedCombatAttackRequest? ComposeReleasedRangedPenalties(
+        NativeProjectileReleaseReceipt release, NativeVerifiedCombatAttackRequest attack)
+    {
+        if (release.EncounterId != attack.EncounterId || release.ActorId != attack.AttackerId ||
+            release.AttackEventId != attack.EventId || release.TargetId != attack.DefenderId ||
+            release.SourceId != attack.SourceId || attack.AttackKind != "ranged" ||
+            attack.Training?.Kind != NativeCombatAttackSourceKind.Weapon || release.Entangling is not null)
+            return null;
+        var position = attack.PositionFacts ?? new NativeAttackPositionFacts();
+        var penalties = position.RangedPenalties ?? new NativeRangedAttackPenaltyFacts();
+        return attack with { PositionFacts = position with { RangedPenalties = penalties with {
+            LongRange = release.LongRange,
+            SuppressCloseRangePenalty = penalties.SuppressCloseRangePenalty ||
+                release.CloseQuartersCombatQualified && penalties.HostileMeleeThreat
+        } } };
     }
 
     internal NativeProjectileHitPlan VerifyProjectileHit(NativeCombatActivityState actor,
@@ -560,6 +589,13 @@ public sealed partial class NativeEquipmentQualifications
             checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != release.AttackEventId ||
             !ValidId(checkpoint.CommandId))
             return Fail("invalid-input", "Exact committed projectile release and matching attack required.");
+        // Receive the exact already-composed roll, never silently rewrite it
+        // during damage settlement. Other independently verified exceptions
+        // remain the shared attack authority's responsibility.
+        var ranged = attack.PositionFacts?.RangedPenalties;
+        if ((ranged?.LongRange ?? false) != release.LongRange ||
+            release.CloseQuartersCombatQualified && ranged is { HostileMeleeThreat: true, SuppressCloseRangePenalty: false })
+            return Fail("invalid-input", "Committed ranged roll must retain the release range and applicable mastery suppression.");
         bool concentrated = release.Child?.TraitId == "trait.equipment.concentrated-shot";
         if (concentrated)
         {
