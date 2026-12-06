@@ -16,7 +16,8 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         internal NativePositionAttackGeometry? Geometry { get; set; }
         internal bool ReceivePositionRoll { get; set; } = true;
         public NativePositionAttackGeometry? Load(NativeCatalogSnapshot c, NativePositionAttackRequest r) => Geometry;
-        public NativePositionSaveGeometry? LoadSaveGeometry(NativeCatalogSnapshot c, NativePositionSaveRequest r) => null;
+        internal NativePositionSaveGeometry? SaveGeometry { get; set; }
+        public NativePositionSaveGeometry? LoadSaveGeometry(NativeCatalogSnapshot c, NativePositionSaveRequest r) => SaveGeometry;
         public bool CanReceivePositionRollAtomically(NativeCatalogSnapshot c, NativeCombatActivityState actor,
             NativeCombatEventState events, long revision, NativePositionTimedRollRequest r,
             NativePositionTimedRollPlan candidate) => receive && ReceivePositionRoll;
@@ -464,7 +465,7 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
                 "strength", 5, [new(critical ? "slashing" : "bludgeoning", 1, critical ? 6 : 4, 2)],
                 ReachFeet: 5, FunctionalAnatomyOccurrenceIds: ["functional-limb"]);
             var attack = new NativeVerifiedCombatAttackRequest("encounter", id, "actor", "target", "source",
-                catalog.RulesetId, catalog.Fingerprint, "melee", "size.medium", "size.medium",
+                catalog.RulesetId, catalog.Fingerprint, "melee", "size.small", "size.medium",
                 new(NativeProficiencyPlaytest.PolicyId, [], kind, 2, 0, NativeCombatWeaponQualification.Unknown),
                 critical ? 20 : 15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>(),
                 ContextualProfile: profile);
@@ -519,6 +520,10 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
                 var defense = NativePositionDefense.Resolve(roll.CommittedAttack!);
                 Assert.Equal(5, defense.CoverBonus);
                 Assert.Equal(2, defense.FlankBonus);
+                Assert.Equal(-1, roll.Attack!.RelativeSizeModifier);
+                var baseline = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
+                Assert.Equal(baseline.Attack!.ArmorClass + 5, roll.Attack.Attack!.ArmorClass);
+                Assert.Equal(baseline.Attack.AttackTotal + 2, roll.Attack.Attack.AttackTotal);
             }
             else
             {
@@ -542,7 +547,7 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
                 CriticalChain: critical ? new("encounter", id, "actor", NativeCriticalRollScope.Attack,
                     false, false, 20, true, attack.CriticalThreatMinimum, [], "target") : null);
             var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "roster", 3,
-                new("actor", reverse ? "combatant-model.complex" : "combatant-model.standard", "size.medium"),
+                new("actor", reverse ? "combatant-model.complex" : "combatant-model.standard", "size.small"),
                 new("target", reverse ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
                 new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
                     hp.OwnerId, hp.Revision));
@@ -761,4 +766,85 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         Assert.Null(denied.Pins);
         Assert.True(g.Holds[0].Pinned);
     }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, "reflex")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "reflex")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "fortitude")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "fortitude")]
+    public void ActualPositionedSaveRetainsSourceAndReadDependenciesWithoutPayment(string policy, string saveId)
+    {
+        var catalog = Catalog();
+        var authority = new Authority();
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var opened = NativeCombatEventResolution.Plan(events,
+            new("open-save", events.Revision, "encounter", NativeCombatEventOperation.Open,
+                "save", new("save", "actor", "effect-source", NativeCombatEventKind.Activity, "opening")), authority);
+        Assert.Equal("resolved", opened.Status);
+        events = opened.State!;
+        bool reflex = saveId == "reflex";
+        string ability = reflex ? "dexterity" : "constitution";
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "save", "actor", "effect-source",
+            catalog.RulesetId, catalog.Fingerprint, saveId, 16,
+            new(ability, 2, 0, ExtendedSaveModifier: 1), 15, reflex ? 10 : null, false, []);
+        var geometry = new NativePositionSaveGeometry("encounter", "save", "actor", "effect-source",
+            "effect-event", "positions", 5, "geometry", NativeCoverDegree.ThreeQuarters, true, true, true);
+        var timed = new NativeCombatTimedRollRequest("effects", 4, "roll",
+            new("encounter", "roll", "actor", NativeEquipmentTimedUseKind.SavingThrow, [], Ability: ability),
+            new("roll-cp", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "save", EvidenceId: "roll"), actor.Revision, Save: save);
+        var request = new NativePositionTimedRollRequest(timed, Save: new(save, "effect-event", "positions", 5));
+        NativePositionTimedRollPlan Plan(NativePositionSaveGeometry? g)
+        {
+            authority.SaveGeometry = g;
+            return NativePositionTimedRoll.Plan(catalog, actor, events, 4, request, authority);
+        }
+        void Reject(NativePositionSaveGeometry? g, string status)
+        {
+            var rejected = Plan(g);
+            Assert.Equal(status, rejected.Status);
+            Assert.Null(rejected.Roll);
+            Assert.Null(rejected.Envelope);
+        }
+        Reject(null, "evidence-required");
+        Reject(geometry with { PositionRevision = 6 }, "stale-revision");
+        Reject(geometry with { OriginatingEffectEventId = "wrong" }, "invalid-input");
+        Reject(geometry with { EffectiveCover = NativeCoverDegree.Total }, "total-cover");
+        Reject(geometry with { EvidenceId = "roll" }, "duplicate-event");
+        if (reflex)
+            Reject(geometry with { DirectDelivery = false, EffectiveCover = NativeCoverDegree.Total }, "adjudication-required");
+        authority.ReceivePositionRoll = false;
+        Reject(geometry, "owner-transaction-unavailable");
+        authority.ReceivePositionRoll = true;
+        var result = Plan(geometry);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(geometry.EvidenceId, result.GeometryEvidenceId);
+        Assert.Equal(reflex ? NativeCoverDegree.ThreeQuarters : null, result.Roll!.CommittedSave!.ProtectiveReflexCover);
+        Assert.Equal(reflex ? NativeRollMode.Disadvantage : NativeRollMode.Normal, result.Roll.Save!.Mode);
+        Assert.Equal(reflex ? 8 : 3, result.Roll.Save.Modifier);
+        Assert.Equal(18, result.Roll.Save.Total);
+        Assert.True(result.Roll.Save.Succeeded);
+        Assert.Equal(new[] { "roll", "roll-cp" }, result.Envelope!.NewReceiptIds);
+        Assert.Contains(new NativeCombatExecutionRevision("position", "positions", 5, 5), result.Envelope.Revisions);
+        Assert.Contains(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+            result.Envelope.Revisions);
+        Assert.Equal("roll", result.Roll.Events!.Stack[^1].ProvisionalEvidenceId);
+        events = result.Roll.Events;
+        var terminal = NativeCombatEventResolution.Plan(events,
+            new("save-finish", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                "save", EvidenceId: "save-result", Outcome: NativeCombatEventOutcome.Completed), authority);
+        Assert.Equal("resolved", terminal.Status);
+        var closed = NativeCombatEventResolution.Plan(terminal.State!,
+            new("save-close", terminal.State!.Revision, "encounter", NativeCombatEventOperation.Close,
+                "save", EvidenceId: "save-closed"), authority);
+        Assert.Equal("resolved", closed.Status);
+        Assert.Empty(closed.State!.Stack);
+        Assert.Equal("stale-revision", Plan(geometry).Status);
+        // The actual originating effect owns any subsequent consequence;
+        // the save neither pays an activity nor independently applies damage.
+        Assert.False(actor.Budget.OnTurn);
+        Assert.True(actor.Budget.ReactionAvailable);
+    }
+
 }
