@@ -78,6 +78,73 @@ public sealed class NativeConditionOccurrenceResolutionTests
         result = Apply(catalog, result.Snapshot, new NativeConditionOccurrenceChange(O("grappled", "hold-a"), false));
         Assert.Equal(O("grappled", "hold-b"), Assert.Single(result.Snapshot!.Roots));
     }
+
+    private sealed class GrappleAttackAuthority(bool allow = true) : INativeCombatAttackAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => allow;
+    }
+
+    [Fact]
+    public void AttackRelativeGrappleAndPinUseAllIndependentHoldSourcesWithoutStacking()
+    {
+        var c = Catalog();
+        var roots = State(c, O("grappled", "a"), O("pinned", "a"),
+            O("grappled", "b"), O("pinned", "b"));
+        var g = new NativeGrappleState("encounter", 0,
+            [new("a", "holder-a", "target", "hand", true), new("b", "holder-b", "target", "hand", true)]);
+        var armor = new Dictionary<string, int> { ["armor"] = 2, ["dexterity"] = 3, ["dodge"] = 2 };
+        NativeVerifiedCombatAttackRequest Attack(string attacker, string defender,
+            NativeGrappleState holds, NativeConditionOccurrenceSnapshot conditions)
+        {
+            IReadOnlyList<string> Ids(string who) => conditions.Roots.Where(x => x.TargetId == who)
+                .Select(x => x.ConditionId).Distinct().ToArray();
+            return new("encounter", "attack", attacker, defender, "weapon", c.RulesetId, c.Fingerprint,
+                "melee", "size.medium", "size.medium",
+                new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
+                    NativeCombatWeaponQualification.Proficient),
+                12, 10, NativeDefenseProfile.Normal, armor, Ids(attacker), Ids(defender),
+                GrappleScope: new(holds, conditions));
+        }
+        NativeVerifiedCombatAttackResult Resolve(NativeVerifiedCombatAttackRequest r, bool allow = true) =>
+            NativeVerifiedCombatAttack.Resolve(c, r, new GrappleAttackAuthority(allow));
+        foreach (var other in new[] { "holder-a", "holder-b", "outsider" })
+        {
+            var outgoing = Resolve(Attack("target", other, g, roots));
+            Assert.Equal("resolved", outgoing.Status);
+            Assert.Equal(NativeRollMode.Disadvantage, outgoing.Attack!.RollMode);
+            Assert.Equal(10, outgoing.Attack.NaturalDie);
+            var incoming = Resolve(Attack(other, "target", g, roots));
+            Assert.Equal("resolved", incoming.Status);
+            Assert.Equal(8, incoming.Attack!.ArmorClass); // 10 + armor 2 - Pin 4, no positive Dex/dodge
+        }
+        var oneHold = g with { Revision = 1, Holds = [g.Holds[0]] };
+        var oneRoot = Apply(c, roots, new NativeConditionOccurrenceChange(O("pinned", "b"), false),
+            new NativeConditionOccurrenceChange(O("grappled", "b"), false)).Snapshot!;
+        Assert.Equal(17, Resolve(Attack("holder-a", "target", oneHold, oneRoot)).Attack!.ArmorClass);
+        Assert.Equal(NativeRollMode.Normal, Resolve(Attack("target", "holder-a", oneHold, oneRoot)).Attack!.RollMode);
+        Assert.Equal(8, Resolve(Attack("holder-b", "target", oneHold, oneRoot)).Attack!.ArmorClass);
+        var mixed = g with { Holds = [g.Holds[0], g.Holds[1] with { Pinned = false }] };
+        var mixedRoots = Apply(c, roots, new NativeConditionOccurrenceChange(O("pinned", "b"), false)).Snapshot!;
+        Assert.Equal(12, Resolve(Attack("holder-a", "target", mixed, mixedRoots)).Attack!.ArmorClass);
+        Assert.Equal(8, Resolve(Attack("holder-b", "target", mixed, mixedRoots)).Attack!.ArmorClass);
+        var request = Attack("holder-a", "target", g, roots);
+        Assert.Equal("evidence-required", Resolve(request with { GrappleScope = null }).Status);
+        Assert.Equal("inconsistent-hold-evidence", Resolve(request with { DefenderConditionIds = ["condition.grappled"] }).Status);
+        Assert.Equal("inconsistent-hold-evidence", Resolve(request with { GrappleScope = new(oneHold, roots) }).Status);
+        Assert.Equal("invalid-input", Resolve(request with { DefenderFacts = new(Qualifiers:
+            new Dictionary<string, string> { ["attackerRelationToGrappler"] = "grappler" }) }).Status);
+        Assert.Equal("unauthorized", Resolve(request, false).Status);
+        var negative = request with { DefenderContributions = new Dictionary<string, int> {
+            ["armor"] = 2, ["dexterity"] = -2, ["dodge"] = 2 } };
+        Assert.Equal(6, Resolve(negative).Attack!.ArmorClass);
+        var touch = request with { DefenseProfile = NativeDefenseProfile.Touch };
+        Assert.Equal(6, Resolve(touch).Attack!.ArmorClass);
+        var cancelled = Attack("target", "holder-a", g, roots) with { AdvantageGranted = true };
+        Assert.Equal(NativeRollMode.Normal, Resolve(cancelled).Attack!.RollMode);
+        // Merely holding a creature imposes no Grappled condition on its holder.
+        Assert.Equal(NativeRollMode.Normal, Resolve(request).Attack!.RollMode);
+    }
+
     [Fact]
     public void HeldDazedAndNauseatedPreserveTheirDifferentMaintenanceRules()
     {

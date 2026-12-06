@@ -64,7 +64,8 @@ public sealed record NativeVerifiedCombatAttackRequest(
     NativeFeintAttackGrant? FeintGrant = null, NativeAttackPositionFacts? PositionFacts = null,
     NativeDefensiveEffectGrant? DefensiveAcGrant = null,
     NativePassiveEquipmentDefenseGrant? PassiveEquipmentDefense = null,
-    bool AdvantageGranted = false, bool DisadvantageGranted = false);
+    bool AdvantageGranted = false, bool DisadvantageGranted = false,
+    NativeGrappleAttackScope? GrappleScope = null);
 
 public interface INativeCombatAttackAuthority
 {
@@ -89,6 +90,10 @@ public interface INativeCombatAttackAuthority
     /// Verify exact settled defensive AC grant
     /// and its applicability (including absence, suppression, stacking and
     /// excluded duplicated contributions), condition facts and dice.
+    /// Verify actual complete applicable GrappleScope relationship/condition
+    /// owner revisions and exact independent roots, including absence where
+    /// omitted. Historical attacks retain the exact original scope and receipt;
+    /// do not substitute later hold state for an already committed roll.
     /// Verify exact passive equipment grant and current source/posture applicability,
     /// including absence and exclusion from supplied shield/dodge/AC contributions.
     /// Verify independent scoped Advantage/Disadvantage grants (including actual
@@ -152,6 +157,9 @@ public static class NativeVerifiedCombatAttack
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact attack and modifier evidence not verified.");
 
+        var grappleFacts = NativeGrappleAttackEffects.Resolve(catalog, r);
+        if (grappleFacts.Status != "resolved")
+            return new(grappleFacts.Status, Reason: grappleFacts.Reason);
         if (r.AttackerPosture?.Mode == NativeDefensePostureMode.Total)
             return new("incompatible-activity", Reason: "Total Defense prohibits the attack.");
         if (r.OffensiveGrant?.Kind == NativeOffensiveFullTurnKind.CoupDeGrace)
@@ -193,7 +201,7 @@ public static class NativeVerifiedCombatAttack
         var attack = NativeCombatAttackResolver.ResolveWithVerifiedDefenseAdjustment(catalog,
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
                 r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
-                r.BaseRollMode, r.CriticalThreatMinimum, r.AttackerFacts, r.DefenderFacts),
+                r.BaseRollMode, r.CriticalThreatMinimum, grappleFacts.AttackerFacts, grappleFacts.DefenderFacts),
             position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0) +
                 (r.PassiveEquipmentDefense?.BraceBonus ?? 0),
             position.AttackerDisadvantage || r.DisadvantageGranted, position.AttackerAdvantage || r.AdvantageGranted);
