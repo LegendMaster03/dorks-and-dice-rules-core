@@ -6,10 +6,24 @@ namespace RulesCore.Mechanics;
 /// identifies the actual eligible logical start, not a second turn refresh.
 /// The zero condition occurrence identifies only the ordinary HP-derived
 /// Unconscious grant, never all sources of unconsciousness.</summary>
+public sealed record NativeDirectZeroEvidence(string SourceActivityId, string EvidenceId,
+    NativeCombatDefeatEvidence? Defeat = null);
+
+public interface INativeDirectZeroAuthority
+{
+    // Verify the exact committed critical/source consequence, its selected
+    // owner (including triple failure on the actor), entitlement, non-replay,
+    // current vitality and all dependent effects. A source occurrence for
+    // survival must be spent atomically by its existing owner.
+    bool AuthorizesDirectZero(NativeCatalogSnapshot catalog, NativeHealthState before,
+        NativeCombatRecoveryRequest request, NativeHealthResult proposed);
+}
+
 public sealed record NativeCombatRecoveryRequest(string EncounterId, string TargetId,
     string HealthOwnerId, string SourceId, string RulesetId, string Fingerprint,
     NativeHealthCommand Health, string? ZeroConditionOccurrenceId = null,
-    NativeEffectBoundary? DeathSaveBoundary = null, string? BoundaryReceiptId = null);
+    NativeEffectBoundary? DeathSaveBoundary = null, string? BoundaryReceiptId = null,
+    NativeDirectZeroEvidence? DirectZero = null);
 
 public interface INativeCombatRecoveryAuthority : INativeHealthAuthority
 {
@@ -25,7 +39,8 @@ public interface INativeCombatRecoveryAuthority : INativeHealthAuthority
 }
 
 public sealed record NativeCombatRecoveryPlan(string Status, NativeHealthResult? Health = null,
-    NativeHealthConditionChange? Condition = null, bool BecameDead = false, string? Reason = null);
+    NativeHealthConditionChange? Condition = null, bool BecameDead = false, string? Reason = null,
+    NativeCombatDefeatEvidence? Defeat = null);
 
 public static class NativeCombatRecoverySettlement
 {
@@ -46,16 +61,37 @@ public static class NativeCombatRecoverySettlement
             !Id(r.HealthOwnerId) || r.HealthOwnerId != health.OwnerId || !Id(r.SourceId) ||
             r.Health is not { } command || !Id(command.EventId) ||
             command.Operation is not (NativeHealthOperation.Heal or NativeHealthOperation.SpendHitDie or
-                NativeHealthOperation.Stabilize or NativeHealthOperation.DeathSave))
+                NativeHealthOperation.Stabilize or NativeHealthOperation.DeathSave or NativeHealthOperation.ReduceToZero))
             return Fail("invalid-input", "Exact ordinary recovery owner, source and operation required.");
         if (command.ExpectedRevision != health.Revision)
             return Fail("stale-revision", "Current health state changed.");
         if (health.Dead)
             return Fail("dead", "Ordinary recovery does not revive.");
         bool zero = health.CurrentHitPoints == 0;
-        if (zero != Id(r.ZeroConditionOccurrenceId) ||
+        bool direct = command.Operation == NativeHealthOperation.ReduceToZero;
+        if (direct != (r.DirectZero is not null))
+            return Fail("invalid-input", "A direct-zero consequence requires its exact source evidence.");
+        var directDefeat = r.DirectZero?.Defeat;
+        bool survival = directDefeat?.Kind == NativeCombatDefeatKind.RelentlessEndurance;
+        if (r.DirectZero is { } evidence &&
+            (!Id(evidence.SourceActivityId) || !Id(evidence.EvidenceId) ||
+             new[] { evidence.SourceActivityId, evidence.EvidenceId, command.EventId }.Distinct(StringComparer.Ordinal).Count() != 3 ||
+             directDefeat is { } defeat &&
+             (!Id(defeat.EventId) || defeat.EventId == command.EventId ||
+              defeat.EventId == evidence.SourceActivityId || defeat.EventId == evidence.EvidenceId ||
+              (defeat.Kind switch
+              {
+                  NativeCombatDefeatKind.DmDefeat => defeat.SourceOccurrenceId is not null,
+                  NativeCombatDefeatKind.RelentlessEndurance => zero || !Id(defeat.SourceOccurrenceId) ||
+                      defeat.SourceOccurrenceId == defeat.EventId || defeat.SourceOccurrenceId == command.EventId ||
+                      defeat.SourceOccurrenceId == evidence.SourceActivityId || defeat.SourceOccurrenceId == evidence.EvidenceId,
+                  _ => true
+              }))))
+            return Fail("invalid-input", "Exact independent direct-zero and eligible defeat receipts required.");
+        bool needsCondition = zero || direct && !survival;
+        if (needsCondition != Id(r.ZeroConditionOccurrenceId) ||
             r.ZeroConditionOccurrenceId is not null && !Id(r.ZeroConditionOccurrenceId))
-            return Fail("invalid-input", "Identify the live ordinary zero-HP condition only for a zero-HP owner.");
+            return Fail("invalid-input", "Identify the exact existing or newly derived ordinary zero-HP condition.");
         bool save = command.Operation == NativeHealthOperation.DeathSave;
         if (save)
         {
@@ -81,6 +117,24 @@ public static class NativeCombatRecoverySettlement
             return Fail(outcome.Status, outcome.Reason ?? "Recovery rejected.");
         if (!authority.Authorizes(catalog, health, r, outcome))
             return Fail("unauthorized", "Exact recovery, condition source and timing consequences not verified.");
+        if (direct)
+        {
+            if (authority is not INativeDirectZeroAuthority directAuthority ||
+                !directAuthority.AuthorizesDirectZero(catalog, health, r, outcome))
+                return Fail("unauthorized", "The exact direct-zero source and consequences were not verified.");
+            if (directDefeat is not null)
+            {
+                if (after.Revision >= long.MaxValue - 1)
+                    return Fail("invalid-input", "Health revision exceeds supported range.");
+                after = NativeHealthResolution.SettleAuthorizedDefeat(after, directDefeat.Kind);
+                outcome = outcome with { State = after, ReachedZero = outcome.ReachedZero && !survival,
+                    HitPointsLost = health.CurrentHitPoints - after.CurrentHitPoints };
+            }
+            var added = outcome.ReachedZero
+                ? new NativeHealthConditionChange(r.TargetId, "condition.unconscious", r.ZeroConditionOccurrenceId!, true)
+                : null;
+            return new("resolved", outcome, added, !health.Dead && after.Dead, Defeat: directDefeat);
+        }
         // Recovery ends only the ordinary zero-HP occurrence. Native
         // Unconscious persists Prone after ending; the condition owner
         // applies that rule and retains all independently sourced conditions.
