@@ -163,6 +163,7 @@ internal static class NativeGrappleExecution
         var receipts = new List<string> { command.EventId, cp.CommandId, cp.EvidenceId! };
         if (r.ConditionEventId is { } conditionReceipt) receipts.Add(conditionReceipt);
         var references = new HashSet<string>(historical, StringComparer.Ordinal) { opening.EvidenceId, command.HoldId };
+        references.UnionWith(grapples.Holds.Select(h => h.Id));
         foreach (var id in new[] { opening.TriggerEvidenceId, frame.ReevaluationEvidenceId,
             command.AttackSequenceId, command.GrantedActionId })
             if (id is not null) references.Add(id);
