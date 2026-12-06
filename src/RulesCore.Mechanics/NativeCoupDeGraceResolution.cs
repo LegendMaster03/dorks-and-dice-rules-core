@@ -26,7 +26,8 @@ public interface INativeCoupDeGraceAuthority : INativeCombatDamageAuthority
 public sealed record NativeCoupDeGracePlan(string Status, int? FortitudeDc = null,
     bool? FortitudeSucceeded = null, NativeVerifiedDamagePlan? Damage = null,
     NativeHealthState? Health = null, NativeHealthResult? DirectZero = null,
-    string? Reason = null, NativeCombatDefeatEvidence? DirectZeroDefeat = null);
+    string? Reason = null, NativeCombatDefeatEvidence? DirectZeroDefeat = null,
+    NativeCombatSurvivalSpend? SurvivalSpend = null);
 
 public static class NativeCoupDeGraceResolution
 {
@@ -77,10 +78,10 @@ public static class NativeCoupDeGraceResolution
                     r.ZeroConsequenceEventId }.Contains(defeat.EventId, StringComparer.Ordinal) ||
                 defeat.Kind is not (NativeCombatDefeatKind.DmDefeat or NativeCombatDefeatKind.RelentlessEndurance) ||
                 (defeat.Kind == NativeCombatDefeatKind.RelentlessEndurance
-                    ? !Id(defeat.SourceOccurrenceId) ||
+                    ? !Id(defeat.SourceOccurrenceId) || defeat.SurvivalUse is null ||
                         new[] { damage.EventId, damage.CriticalEvidenceId, grant.EventId, grant.ProcedureId, saveEventId,
                             r.ZeroConsequenceEventId, defeat.EventId }.Contains(defeat.SourceOccurrenceId, StringComparer.Ordinal)
-                    : defeat.SourceOccurrenceId is not null)))
+                    : defeat.SourceOccurrenceId is not null || defeat.SurvivalUse is not null)))
             return Fail("invalid-input", "Exact automatic critical damage and distinct consequence receipts required.");
         return authority.Authorizes(catalog, health, r)
             ? null : Fail("unauthorized", "The exact Coup de Grace and applicable consequences were not verified.");
@@ -132,6 +133,7 @@ public static class NativeCoupDeGraceResolution
         if (needsZero != (r.ZeroConsequenceEventId is not null))
             return Fail("invalid-input", "Supply a distinct direct-zero receipt only when required.", dc);
         NativeHealthResult? zero = null;
+        NativeCombatSurvivalSpend? spend = null;
         if (needsZero)
         {
             var command = new NativeHealthCommand(r.ZeroConsequenceEventId!, after.Revision, NativeHealthOperation.ReduceToZero);
@@ -147,6 +149,7 @@ public static class NativeCoupDeGraceResolution
                 if (settled.Status != "resolved" || settled.Health is null)
                     return Fail(settled.Status, settled.Reason ?? "Direct-zero defeat rejected.", dc);
                 zero = settled.Health;
+                spend = settled.SurvivalSpend;
             }
             else
                 zero = NativeHealthResolution.Apply(after, command, authority);
@@ -154,6 +157,6 @@ public static class NativeCoupDeGraceResolution
                 return Fail(zero.Status, zero.Reason ?? "Direct zero-HP consequence requires settlement.", dc);
             after = reduced;
         }
-        return new("resolved", dc, success, hit, after, zero, DirectZeroDefeat: r.DirectZeroDefeat);
+        return new("resolved", dc, success, hit, after, zero, DirectZeroDefeat: r.DirectZeroDefeat, SurvivalSpend: spend);
     }
 }
