@@ -67,7 +67,8 @@ internal sealed record NativeProjectileReleasePlan(string Status,
 // Concentrated Shot dice. The ability contribution is supplied exactly once;
 // neither a new critical formula nor another mitigation application is used.
 internal sealed record NativeConcentratedShotDamage(int OrdinaryDamageBeforeAbility,
-    int AppliedAbilityModifier, string DamageType, IReadOnlyList<int> SupplementalFaces);
+    int AppliedAbilityModifier, string DamageType, IReadOnlyList<int> SupplementalFaces,
+    int? CriticalSupplementalDiceIndex = null);
 internal sealed record NativeProjectileHitRequest(NativeProjectileReleaseReceipt Release,
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest Attack,
     NativeCombatEventCommand Resolution, NativeCombatHealthSettlementRequest? Damage = null,
@@ -731,15 +732,27 @@ public sealed partial class NativeEquipmentQualifications
                     (long)composition.OrdinaryDamageBeforeAbility + composition.AppliedAbilityModifier +
                         faces.Sum(face => (long)face) != d.IncomingDamage)
                     return Fail("invalid-input", "Supply one separately rolled base dice set, exact ordinary component and one ability modifier.");
+                if (rolled.Status == "critical-resolution-required")
+                {
+                    if (d.TypedCritical is not { Groups: { } groups } || d.DamageGroups is null ||
+                        d.CriticalChain is null || composition.CriticalSupplementalDiceIndex is not int index)
+                        return Fail("adjudication-required", "Receive the actual critical composition and exact once-only supplemental dice entry.");
+                    if (groups.Any(g => g is null))
+                        return Fail("invalid-input", "Exact typed critical groups required.");
+                    var matched = groups.Where(g => g.DamageTypeId == release.DamageType).Take(2).ToArray();
+                    if (matched.Length != 1 || matched[0].OnceDice is not { } once ||
+                        index < 0 || index >= once.Count || once[index] is not { } extra ||
+                        extra.Faces != dice.Sides || extra.Rolls is null || !extra.Rolls.SequenceEqual(faces))
+                        return Fail("invalid-input", "Concentrated Shot dice must match the actual once-only typed critical entry.");
+                }
+                else if (composition.CriticalSupplementalDiceIndex is not null)
+                    return Fail("invalid-input", "An ordinary hit has no critical supplemental entry.");
             }
             else if (release.Child?.Step.OmitPositiveAbilityDamage == true)
             {
-                if (rolled.Status != "resolved")
-                    return Fail("adjudication-required", "Critical damage with omitted ability contribution needs verified composition.");
-                if (r.AbilityDamage is not { } ability || ability.DamageBeforeAbility < 0 ||
-                    ability.AppliedAbilityModifier != Math.Min(0, attack.Training.AbilityModifier) ||
-                    (long)ability.DamageBeforeAbility + ability.AppliedAbilityModifier != d.IncomingDamage)
-                    return Fail("invalid-input", "Omit only positive governing ability damage on the second target.");
+                var omitted = ValidateOmittedAbilityDamage(rolled, attack, d, r.AbilityDamage, release.DamageType);
+                if (omitted is not null)
+                    return Fail(omitted, "Omit only positive governing ability damage on the second target in its exact typed composition.");
             }
             else if (r.AbilityDamage is not null)
                 return Fail("invalid-input", "No omission-specific damage composition on this attack.");
