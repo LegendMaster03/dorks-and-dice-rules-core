@@ -225,6 +225,14 @@ public sealed partial class NativeEquipmentQualifications
                     foreach (var id in other)
                         if (!historical.Add(id))
                             return Fail("duplicate-event", "Partial consequence receipts must be distinct from other history.");
+                    // An actually committed projectile/throw child with a
+                    // provisional checkpoint must retain its physical delivery.
+                    // An unopened or uncommitted declaration is not a release.
+                    bool releasedDelivery = r.Commitment.Technique!.Delivery is "projectile" or "thrown" &&
+                        child.Step.Kind == NativeEquipmentTechniqueStepKind.Attack &&
+                        disposition.CommitmentReceiptId is not null && interrupted.ProvisionalEvidenceId is not null;
+                    if (releasedDelivery && partial.ProjectileRelease is null)
+                        return Fail("incomplete-procedure", "Committed projectile constituent requires its actual release history.");
                     if (partial.ProjectileRelease is { } release)
                     {
                         if (disposition.CommitmentReceiptId is null ||
