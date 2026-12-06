@@ -6107,6 +6107,8 @@ public sealed class NativeEquipmentProfileTests
                     NativeEquipmentTechniqueCompletionPlan Settle(NativeEquipmentTechniqueCompletionRequest r) =>
                         engine.PlanTechniqueCompletion(actor, closure.State!, r, authority);
                     Assert.Equal("incomplete-procedure", Settle(complete with { InterruptedChildren = null }).Status);
+                    Assert.Equal("incomplete-procedure", Settle(complete with {
+                        InterruptedChildren = [interrupted with { ProjectileRelease = null }] }).Status);
                     Assert.Equal("invalid-input", Settle(complete with { InterruptedChildren = [interrupted with {
                         TerminalEvents = released.Events! }] }).Status);
                     Assert.Equal("duplicate-event", Settle(complete with { Checkpoint = complete.Checkpoint with {
