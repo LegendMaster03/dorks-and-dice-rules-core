@@ -7,7 +7,8 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPlan? Contact = null,
     NativeCombatTimedContestPlan? Contest = null, NativeCombatTimedAbilityCheckPlan? Tumble = null,
     NativeManeuverPrecisionContactPlan? PrecisionContact = null,
-    NativeMovementTripGrant? PaidTrip = null, NativeOverrunCommitment? PaidOverrun = null);
+    NativeMovementTripGrant? PaidTrip = null, NativeOverrunCommitment? PaidOverrun = null,
+    NativeVerifiedCriticalAttackRequest? CriticalContact = null);
 
 // Historical successful paid contest and exact pending movement child.
 // A retained candidate is not proof that the movement has completed.
@@ -126,7 +127,7 @@ internal static class NativePhysicalManeuverExecution
             return Fail("invalid-input", "Exact owner-loaded paid Trip Reaction evidence required.");
         var verified = NativeHistoricalManeuverRolls.Read(catalog, actor, target, events, rollFrame,
             rollFrame.Opening.ActivityId, m.SourceId, m.ActorSizeId, m.TargetSizeId, r.HistoricalRollReceiptId,
-            m.Contact, m.Contest, m.Tumble, m.Kind == NativePhysicalManeuverKind.Trip, history);
+            m.Contact, m.Contest, m.Tumble, m.Kind == NativePhysicalManeuverKind.Trip, history, authority);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical roll evidence rejected.");
         if (r.Precision is { } precision)
@@ -278,7 +279,8 @@ internal static class NativeHistoricalManeuverRolls
         NativeCombatEventFrame frame, string activityId, string sourceId,
         string actorSizeId, string targetSizeId, string? rollReceiptId,
         NativeGrappleContact? contact, NativePhysicalContestRequest? contest,
-        NativeManeuverTumbleCheck? tumble, bool contactEligible, NativeManeuverHistoricalEvidence history)
+        NativeManeuverTumbleCheck? tumble, bool contactEligible, NativeManeuverHistoricalEvidence history,
+        object? authority = null)
     {
         var opening = frame.Opening;
         var historical = new HashSet<string>(StringComparer.Ordinal);
@@ -303,17 +305,40 @@ internal static class NativeHistoricalManeuverRolls
         {
             if (!contactEligible ||
                 history.Contact is not { Status: "ready-for-owner-commit", CommittedAttack: { } attack,
-                    Attack: { Status: "resolved", Attack: { Hit: bool hit } } } actual ||
+                    Attack: { Status: "resolved" or "critical-resolution-required", Attack: { Hit: bool hit } } } actual ||
                 attack.EventId != activityId || attack.AttackerId != actor.ActorId ||
                 attack.DefenderId != target.ActorId || attack.SourceId != sourceId ||
                 attack.AttackerSizeId != actorSizeId || attack.DefenderSizeId != targetSizeId ||
                 attack.AttackKind != "melee" ||
                 attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
                 hit != contact.Hit || !ReadReceipt(actual.Envelope, actual.Events, contact.EventId))
-                return new("invalid-input", "Exact historical ordinary melee Touch contact required.");
+                return new("invalid-input", "Exact historical melee Touch contact required.");
+            if (actual.Attack.Status == "critical-resolution-required")
+            {
+                if (history.CriticalContact is not { } critical || critical.Attack != attack)
+                    return new("critical-resolution-required", "Exact historical critical contact evidence required.");
+                if (!Id(critical.CriticalEvidenceId) || critical.CriticalEvidenceId == activityId ||
+                    !historical.Add(critical.CriticalEvidenceId))
+                    return new("invalid-input", "Critical contact must have a distinct historical receipt.");
+                if (authority is not INativeCriticalAttackEvidenceAuthority criticalAuthority)
+                    return new("receiver-required", "Verified critical contact authority required.");
+                var settled = NativeVerifiedCriticalAttack.Resolve(catalog, critical, criticalAuthority);
+                if (settled.Status != "resolved" || settled.Consequence is not { } consequence)
+                    return new(settled.Status, settled.Reason ?? "Critical contact unresolved.");
+                // A successful nondamaging Touch contact has no originating
+                // damage dice to escalate. Its ordinary opposed procedure
+                // still applies. Triple and GM/fumble consequences require
+                // their actual health/adjudication receivers, not a dummy
+                // damage event, inferred success or repeat contact roll.
+                if (!hit || consequence.Direction != NativeCriticalDirection.Success ||
+                    consequence.Outcome is not (NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.BaseDiceDamage))
+                    return new("receiver-required", "Actual exceptional critical contact consequences require their procedure owner.");
+            }
+            else if (history.CriticalContact is not null)
+                return new("invalid-input", "Unrelated critical evidence on ordinary contact.");
             last = contact.EventId;
         }
-        else if (history.Contact is not null)
+        else if (history.Contact is not null || history.CriticalContact is not null)
             return new("invalid-input", "Unrelated contact receipt.");
         if (contest is not null)
         {
