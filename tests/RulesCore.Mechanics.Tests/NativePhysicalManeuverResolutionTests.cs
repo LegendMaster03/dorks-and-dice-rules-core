@@ -196,8 +196,16 @@ public sealed class NativePhysicalManeuverResolutionTests
         INativeCombatTimedAbilityCheckAuthority, INativeCombatTimedRollAuthority,
         INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority, INativeOverrunCancellationAuthority,
         INativeCriticalAttackEvidenceAuthority, INativePaidTripCriticalZeroAuthority, INativeDirectZeroAuthority,
-        INativeSpecializedZeroAuthority, INativeContactAdjudicationAuthority
+        INativeSpecializedZeroAuthority, INativeContactAdjudicationAuthority, INativeContactReplacementAuthority
     {
+        internal bool VerifyReplacement { get; set; } = true;
+        public bool AuthorizesContactReplacement(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeCombatEventState e, NativeContactReplacementRequest r) => VerifyReplacement;
+        public bool CanReceiveContactReplacementAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeCombatEventState e, NativeContactReplacementRequest r,
+            NativeContactReplacementPlan p) => Receive;
+        public bool AuthorizesHistoricalContactReplacement(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeContactReplacementCommitment p) => VerifyReplacement;
         internal bool VerifyGmContact { get; set; } = true;
         public bool AuthorizesContactAdjudication(NativeCatalogSnapshot c, NativeCombatActivityState a,
             NativeCombatActivityState b, NativeCombatEventState e, NativeVerifiedCriticalAttackRequest r,
@@ -1004,11 +1012,19 @@ public sealed class NativePhysicalManeuverResolutionTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, 20)]
-    [InlineData(NativeActionBudgetExperiment.Independent, 1)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 20)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 1)]
-    public void PaidTripTripleCriticalReceivesActualMappedZeroBeforeFurtherManeuverDisposition(string policy, int die)
+    [InlineData(NativeActionBudgetExperiment.Independent, 20, 0)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 1, 0)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 20, 0)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 1, 0)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 20, 1)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 1, 1)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 20, 1)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 1, 1)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 20, 2)]
+    [InlineData(NativeActionBudgetExperiment.Independent, 1, 2)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 20, 2)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, 1, 2)]
+    public void PaidTripTripleCriticalReceivesActualMappedZeroBeforeFurtherManeuverDisposition(string policy, int die, int path)
     {
         var c = Catalog();
         var authority = new SettlementAuthority();
@@ -1016,7 +1032,9 @@ public sealed class NativePhysicalManeuverResolutionTests
         var b = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
         b = NativeCombatActivityResolution.Plan(b, new("target-start", b.Revision, "encounter", "target",
             "target-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
-        const string source = NativeMovementTripGrant.NativeSourceId;
+        string source = path == 0 ? NativeMovementTripGrant.NativeSourceId : path == 1 ? "granted-trip" : "grapple";
+        NativeMovementTripGrant? trip = null;
+        NativeContactReplacementCommitment? replacement = null;
         var e = new NativeCombatEventState("encounter", 1,
             [new(new("movement", "target", "move", NativeCombatEventKind.Activity, "path"), NativeCombatEventPhase.Before)]);
         var response = new NativeCombatMovementResponseRequest("encounter", "movement", "exit", "exit-facts",
@@ -1024,13 +1042,59 @@ public sealed class NativePhysicalManeuverResolutionTests
             true, false, true, true, false, TripPassage: new("path-sequence", "entry", "actor", true, true));
         var opening = new NativeCombatEventOpening("trip-reaction", "actor", source, NativeCombatEventKind.Reaction,
             "exit", NativeCombatTriggerKind.Event, "movement", NativeCombatEventPhase.Before, "exit-facts", "resource");
-        var begin = NativeMovementInterruptionResolution.Begin(b, a, e,
-            new(response, b.Revision, new("trip-reaction", a.Revision, "encounter", "actor",
-                a.TurnId, source, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction),
-                new("open-trip", e.Revision, "encounter", NativeCombatEventOperation.Open, "trip-reaction", opening)), authority);
-        Assert.Equal("resolved", begin.Status);
-        a = begin.Reactor!;
-        e = begin.Events!;
+        if (path == 0)
+        {
+            var begin = NativeMovementInterruptionResolution.Begin(b, a, e,
+                new(response, b.Revision, new("trip-reaction", a.Revision, "encounter", "actor",
+                    a.TurnId, source, NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction),
+                    new("open-trip", e.Revision, "encounter", NativeCombatEventOperation.Open, "trip-reaction", opening)), authority);
+            Assert.Equal("resolved", begin.Status);
+            a = begin.Reactor!;
+            e = begin.Events!;
+            trip = begin.Trip;
+        }
+        else
+        {
+            a = NativeCombatActivityResolution.Plan(a, new("actor-start", a.Revision, "encounter", "actor",
+                "actor-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+            a = NativeCombatActivityResolution.Plan(a, new("sequence", a.Revision, "encounter", "actor",
+                "actor-turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+                AttackCapacityGrants: [new("extra", 2)]), authority).State!;
+            e = new("encounter", 1, [new(new("trip-reaction", "actor", source, NativeCombatEventKind.Activity,
+                "replacement-opening"), NativeCombatEventPhase.Before)]);
+            var targetMap = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 3,
+                new("actor", "combatant-model.standard", "size.medium"),
+                new("target", "combatant-model.complex", "size.medium"),
+                new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                    "hp-owner", 5));
+            var declaration = new NativeContactReplacementRequest(path == 1 ? NativeContactReplacementKind.Trip :
+                NativeContactReplacementKind.Grapple, targetMap,
+                new("trip-reaction", a.Revision, "encounter", "actor", a.TurnId, source,
+                    NativeCombatActivityKind.ReplaceAttack, NativeCombatPayment.AttackSlot, AttackSequenceId: "sequence"),
+                new("pay-contact", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "trip-reaction",
+                    EvidenceId: "paid-contact"), 0, HoldId: path == 2 ? "hold" : null,
+                LimbId: path == 2 ? "hand" : null, TripGrantId: path == 1 ? "actual-trip-grant" : null);
+            var empty = NativeGrappleResolution.Initialize("encounter");
+            NativeContactReplacementPlan Pay(NativeContactReplacementRequest r) =>
+                NativeContactReplacement.Plan(c, a, b, empty, e, 3, r, authority);
+            authority.VerifyReplacement = false;
+            Assert.Equal("unauthorized", Pay(declaration).Status);
+            authority.VerifyReplacement = true;
+            authority.Receive = false;
+            var deniedPayment = Pay(declaration);
+            Assert.Equal("owner-transaction-unavailable", deniedPayment.Status);
+            Assert.Null(deniedPayment.Activity);
+            Assert.Null(deniedPayment.Events);
+            authority.Receive = true;
+            Assert.Equal(2, a.AttackSequences[0].Remaining);
+            var paid = Pay(declaration);
+            Assert.True(paid.Status == "ready-for-owner-commit", paid.Status + ": " + paid.Reason);
+            replacement = paid.Commitment!;
+            a = paid.Activity!;
+            e = paid.Events!;
+            Assert.Equal(1, a.AttackSequences[0].Remaining);
+            Assert.Equal("invalid-input", Pay(declaration).Status);
+        }
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "trip-reaction", "actor", "target", source,
             c.RulesetId, c.Fingerprint, "melee", "size.medium", "size.medium",
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 6, 0,
@@ -1039,7 +1103,7 @@ public sealed class NativePhysicalManeuverResolutionTests
             new("actor-effects", 0, "touch",
                 new("encounter", "touch", "actor", NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"),
                 new("touch-checkpoint", e.Revision, "encounter", NativeCombatEventOperation.Provisional, "trip-reaction", EvidenceId: "touch"),
-                a.Revision, Attack: attack, PaidTrip: begin.Trip), authority);
+                a.Revision, Attack: attack, PaidTrip: trip, PaidReplacement: replacement), authority);
         Assert.Equal("ready-for-owner-commit", contact.Status);
         Assert.Equal("critical-resolution-required", contact.Attack!.Status);
         e = contact.Events!;
@@ -1069,10 +1133,19 @@ public sealed class NativePhysicalManeuverResolutionTests
             magic.ScopeId, magic.Revision, []), g.Revision, []);
         var ordinary = new NativeCombatHealthExecutionRequest(cp, magic.ScopeId, magic.Revision, conditions.Revision, g.Revision,
             Recovery: recovery, Consequences: consequences);
-        var request = new NativePaidTripCriticalZeroRequest(begin.Trip!, contact, critical, mapping, 3, Ordinary: ordinary);
+        var request = new NativePaidTripCriticalZeroRequest(trip, contact, critical, mapping, 3, Ordinary: ordinary,
+            Replacement: replacement);
         NativeCombatTargetExecutionPlan Plan(NativePaidTripCriticalZeroRequest r) =>
             NativePaidTripCriticalZero.Plan(c, a, b, e, 3, r, authority, state);
-        Assert.Equal("invalid-input", Plan(request with { PaidTrip = begin.Trip! with { TargetId = "other" } }).Status);
+        if (trip is not null)
+            Assert.Equal("invalid-input", Plan(request with { PaidTrip = trip with { TargetId = "other" } }).Status);
+        else
+        {
+            Assert.Equal("invalid-input", Plan(request with { Replacement = null }).Status);
+            authority.VerifyReplacement = false;
+            Assert.Equal("unauthorized", Plan(request).Status);
+            authority.VerifyReplacement = true;
+        }
         Assert.Equal("invalid-input", Plan(request with { Ordinary = ordinary with {
             Checkpoint = cp with { EvidenceId = "touch" } } }).Status);
         Assert.Equal("stale-revision", Plan(request with { ExpectedMappingRevision = 2 }).Status);
@@ -1094,8 +1167,12 @@ public sealed class NativePhysicalManeuverResolutionTests
         Assert.DoesNotContain("trip-reaction", settled.Ordinary.Envelope.NewReceiptIds);
         Assert.Equal(NativeCombatEventPhase.During, settled.Ordinary.Events!.Stack[^1].Phase);
         Assert.Equal("zero-received", settled.Ordinary.Events.Stack[^1].ProvisionalEvidenceId);
-        Assert.False(a.Budget.ReactionAvailable);
-        Assert.Empty(a.AttackSequences);
+        if (path == 0)
+        {
+            Assert.False(a.Budget.ReactionAvailable);
+            Assert.Empty(a.AttackSequences);
+        }
+        else Assert.Equal(1, a.AttackSequences[0].Remaining);
         Assert.Equal(12, h.CurrentHitPoints);
         // Alternative vitality remains an exact source-specific handoff.
         var special = new NativeCombatSpecializedZeroRequest("direct-zero", source, recipient, cp, evidence);
@@ -1130,16 +1207,24 @@ public sealed class NativePhysicalManeuverResolutionTests
                 "trip-reaction", EvidenceId: "trip-closed"), authority);
         Assert.Equal("resolved", closed.Status);
         Assert.Equal(NativeCombatEventOutcome.Cancelled, closed.ClosedEvent!.Outcome);
-        Assert.True(closed.State!.Stack[^1].NeedsReevaluation);
-        var movement = new NativeCombatActivityCommand("movement", b.Revision, "encounter", "target",
-            b.TurnId, "move", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 30);
-        Assert.Equal("reevaluation-required", NativeMovementContinuation.Commit(b, closed.State, movement,
-            new("continue-move", closed.State.Revision, "encounter", NativeCombatEventOperation.Provisional,
-                "movement", EvidenceId: "remaining-path"), authority).Status);
+        if (path == 0)
+        {
+            Assert.True(closed.State!.Stack[^1].NeedsReevaluation);
+            var movement = new NativeCombatActivityCommand("movement", b.Revision, "encounter", "target",
+                b.TurnId, "move", NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 30);
+            Assert.Equal("reevaluation-required", NativeMovementContinuation.Commit(b, closed.State, movement,
+                new("continue-move", closed.State.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                    "movement", EvidenceId: "remaining-path"), authority).Status);
+        }
+        else Assert.Empty(closed.State!.Stack);
         Assert.Equal(0, receivedState.Health.CurrentHitPoints);
         Assert.Equal(h.TemporaryHitPoints, receivedState.Health.TemporaryHitPoints);
-        Assert.False(a.Budget.ReactionAvailable);
-        Assert.Empty(a.AttackSequences);
+        if (path == 0)
+        {
+            Assert.False(a.Budget.ReactionAvailable);
+            Assert.Empty(a.AttackSequences);
+        }
+        else Assert.Equal(1, a.AttackSequences[0].Remaining);
         Assert.Equal(0m, b.MovementSpent);
     }
 
