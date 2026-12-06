@@ -426,7 +426,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
     public void HealthExecutionReceivesZeroConditionMagicAndHoldsAsOneCandidate(string policy)
     {
         var c = Catalog();
-        var h = new NativeHealthState("health-owner", 5, 30, 5, null, false, false, []);
+        var h = new NativeHealthState("health-owner", 5, 30, 5, new("temporary-grant", 3), false, false, []);
         var m = Magic(c);
         var g = new NativeGrappleState("encounter", 2,
             [new("hold", "target", "b", "hand", true), new("incoming", "b", "target", "hand")]);
@@ -444,7 +444,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
             new Dictionary<string, int>());
         var damage = new NativeCombatHealthSettlementRequest(
             new("encounter", "damage", "weapon", "target", h.OwnerId, h.Revision, c.RulesetId,
-                c.Fingerprint, NativeDamageOriginKind.Attack, 8, Attack: attack,
+                c.Fingerprint, NativeDamageOriginKind.Attack, 11, Attack: attack,
                 AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), m.ScopeId, m.Revision, [],
             OrdinaryZeroPolicyId: NativeHealthResolution.OrdinaryDeathSavePolicy, ZeroConditionOccurrenceId: "hp");
         var root = O("unconscious", "hp");
@@ -466,6 +466,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
         var result = Plan(r);
         Assert.Equal("ready-for-owner-commit", result.Status);
         Assert.Equal(0, result.Health!.CurrentHitPoints);
+        Assert.Null(result.Health.TemporaryHitPoints);
         Assert.False(result.Health.Dead);
         Assert.Contains(root, result.Conditions!.Snapshot!.Roots);
         Assert.Contains(O("helpless", "spell"), result.Conditions.Snapshot.Roots);
@@ -514,6 +515,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
         } }));
         Rejected("stale-revision", Plan(r, state: current with { Health = result.Health }));
         Assert.Equal(5, h.CurrentHitPoints);
+        Assert.Equal(3, h.TemporaryHitPoints!.Remaining);
         Assert.Equal(2, g.Holds.Count);
         Assert.Equal(4, s.Roots.Count);
         Assert.Equal(NativeMagicEffectPhase.Active, m.Occurrences[0].Phase);
