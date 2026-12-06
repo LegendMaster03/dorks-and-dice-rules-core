@@ -535,6 +535,8 @@ public sealed partial class NativeEquipmentQualifications
                 release.Defense != "touch" || attack.DefenseProfile != NativeDefenseProfile.Touch) ||
             effects.HoldingId != holding)
             return Fail("invalid-input", "Exact released weapon source and actual ranged roll required.");
+        if (release.Qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != release.Qualification)
+            return Fail("qualification-required", "Use the actual released weapon's verified training.");
         if (r.ExpectedTargetRevision != target.Revision || roll.ExpectedActivityRevision != actor.Revision ||
             cp.ExpectedRevision != events.Revision)
             return Fail("stale-revision", "Current participants or event changed.");
