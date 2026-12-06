@@ -34,7 +34,7 @@
     "Automatic application of every 3.5e opportunity or move-action cost"
   ],
   "unresolved": [
-    "Detailed physical prerequisites and exceptional cases, casting constraints, specific provocation or feature exceptions, occupied-space interactions and movement conflicts involving multiple holds, size changes during an existing hold, and exact condition aggregation for simultaneous holds.",
+    "Detailed physical prerequisites, exceptional cases, casting constraints, feature exceptions, occupied-space geometry and changes of anatomy/size during an established hold. Source-relative condition aggregation and complete position receiving require runtime integration.",
     "Runtime execution, authorization, and integration with action economy and condition state."
   ],
   "relativeSize": {
@@ -99,18 +99,21 @@
     "escapeByForce": {
       "cost": "one eligible attack",
       "resolution": "opposed grapple check",
-      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "The selected hold is not pinned; first escape its Pin if present. External effects can independently break the underlying hold."
     },
     "escapeArtist": {
       "cost": "action",
       "resolution": "Dexterity-based Escape Artist opposed by holder's grapple check",
-      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "The selected hold is not pinned; first escape its Pin if present. External effects can independently break the underlying hold."
     },
     "pin": {
       "cost": "one eligible attack",
       "resolution": "opposed grapple check against creature held by the actor",
       "outcome": "Apply existing Pinned condition linked to that hold.",
-      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "Existing eligible ordinary physical hold; a weapon-mediated hold requires an explicit applicable Pin grant."
     },
     "escapePinByForce": {
       "cost": "one eligible attack",
@@ -133,7 +136,8 @@
     "move": {
       "cost": "movement",
       "resolution": "approved size-dependent movement costs",
-      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver."
+      "access": "Conditional activity of the applicable existing hold, not a standalone general maneuver.",
+      "eligibility": "Physically compatible hold and movement, preserving all applicable existing holds along the actual path. Resolve any conflicting hold separately before continuing; ordinary movement does not automatically overcome another holder."
     }
   },
   "relationships": {
@@ -141,7 +145,9 @@
     "grappler": "Occupies a suitable limb; movement restricted by maintenance of hold. May attack with available limbs or equipment and perform physically compatible activities. Does not acquire Grappled merely for holding another creature.",
     "grappled": "Apply existing Grappled condition with source-relative consequences.",
     "mutual": "Independent reciprocal holds are allowed; both creatures then have Grappled.",
-    "multiple": "Each hold is independent; escape ordinarily breaks one selected hold. No automatic pooling of BAB, Strength or size; applicable existing assistance mechanics may be used.",
-    "pin": "Reference the specific underlying grapple; ending the pin alone does not end it."
+    "multiple": "Each hold is independent. Escape ordinarily breaks one selected hold. No pooling of BAB, Strength or size; applicable existing assistance mechanics may be used. Held movement must preserve all applicable holds; separately overcome or break conflicts before continuing.",
+    "pin": "Reference the specific underlying grapple; ending the pin alone does not end it.",
+    "conditionComposition": "Evaluate each hold's attack-relative restrictions independently. A qualifying restriction applies if any relevant hold imposes it; identical penalties do not stack, including Grappled Disadvantage, positive Dexterity/dodge suppression, and the Pinned nonstacking AC penalty.",
+    "weaponMediated": "Wrap and Skewer do not inherently authorize Pin or Throw. Explicit applicable grants are required for those uses; maintaining, releasing, escaping and physically compatible movement retain existing procedures."
   }
 }

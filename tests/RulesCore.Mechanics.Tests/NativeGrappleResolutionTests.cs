@@ -89,6 +89,11 @@ public sealed class NativeGrappleResolutionTests
         Assert.True(r.State!.Holds[0].Pinned);
         Assert.Equal("condition.pinned", Assert.Single(r.Conditions!).ConditionId);
         s = r.State!;
+        Assert.Equal("ineligible", NativeGrappleResolution.Plan(s, b,
+            Command(s, b, NativeGrappleOperation.EscapeArtist, "a"), new Authority()).Status);
+        var forceActor = Activity("b");
+        Assert.Equal("ineligible", NativeGrappleResolution.Plan(s, forceActor,
+            Command(s, forceActor, NativeGrappleOperation.EscapeForce, "a"), new Authority()).Status);
         r = Apply(s, b, Command(s, b, NativeGrappleOperation.EscapePinArtist, "a"));
         Assert.False(r.State!.Holds[0].Pinned);
         Assert.Equal(2, r.State.Holds.Count);
@@ -571,6 +576,25 @@ public sealed class NativeGrappleResolutionTests
         Assert.Contains(result.Envelope!.Revisions, x => x == new NativeCombatExecutionRevision("position", "position-owner", 4, 5));
         Assert.Contains("actor-path", result.Envelope.NewReceiptIds);
         Assert.Contains("target-path", result.Envelope.NewReceiptIds);
+        var third = Activity("c", false, policy);
+        var multi = g with { Holds = [g.Holds[0], new("other", "c", "b", "hand")] };
+        var multiConditions = conditions with { Roots = [.. conditions.Roots, new("b", "condition.grappled", "other")] };
+        NativeGrappleExecutionPlan Multi(NativeGrapplePositionEvidence evidence) =>
+            NativeGrappleExecution.Plan(c, a, b, multi, multiConditions, e, [a, b, third], 4,
+                r with { Position = evidence }, authority);
+        var compatible = path with { HoldReach = [path.HoldReach[0], new("other", 5, 5, 5, 5, "other-reach")] };
+        var moved = Multi(compatible);
+        Assert.Equal("ready-for-owner-commit", moved.Status);
+        Assert.Equal(2, moved.Grapple!.State!.Holds.Count);
+        Assert.Equal((decimal)cost, moved.Grapple.ActivityState!.MovementSpent);
+        Assert.Empty(moved.BreakReceiptIds!);
+        Assert.Equal("adjudication-required", Multi(path).Status);
+        var conflict = Multi(compatible with {
+            HoldReach = [path.HoldReach[0], new("other", 5, 5, 10, 5, "other-exit", "other-break")],
+            ReachConditionEventId = "remove-other" });
+        Assert.Equal("reevaluation-required", conflict.Status);
+        Assert.Null(conflict.Envelope);
+        Assert.Null(conflict.Grapple);
         Assert.Equal("receiver-required", Plan(r with { Position = null }).Status);
         Assert.Equal("invalid-input", Plan(r with { Position = path with { ActorPathEvidenceId = "target-path" } }).Status);
         Assert.Equal("invalid-input", Plan(r with { Command = command with {

@@ -150,7 +150,8 @@ internal static class NativeGrappleExecution
             command.Contact, command.Contest, null, command.Operation == NativeGrappleOperation.Initiate, history);
         if (verified.Status != "resolved" || verified.Receipts is not { } historical)
             return Fail(verified.Status, verified.Reason ?? "Historical grapple evidence rejected.");
-        var planned = NativeGrappleResolution.Plan(grapples, actor, command, authority);
+        var planned = NativeGrappleResolution.PlanWithPositionReceiving(grapples, actor, command, authority,
+            moveHeld && r.Position is not null && authority is INativeGrapplePositionExecutionAuthority);
         if (planned.Status != "resolved" || planned.State is not { } next || planned.ActivityState is not { } nextActor ||
             planned.Conditions is not { } changes || planned.Succeeded is null)
             return Fail(planned.Status, planned.Reason ?? "Grapple procedure rejected.");
@@ -205,8 +206,8 @@ internal static class NativeGrappleExecution
             if (!positionAuthority.AuthorizesPosition(catalog, actor, target, grapples, conditions, events, r, planned))
                 return Fail("unauthorized", "Actual position revision, paths and complete movement consequences not verified.");
             if (moveHeld && path.HoldReach.Any(x => x is not null &&
-                x.HoldId == command.HoldId && x.BreakEventId is not null))
-                return Fail("reevaluation-required", "Settle a release or reach exit before continuing held movement.");
+                x.BreakEventId is not null))
+                return Fail("reevaluation-required", "Settle conflicting holds before continuing held movement.");
             if (path.ActorPathEvidenceId is { } ap) receipts.Add(ap);
             var allClaims = receipts.ToHashSet(StringComparer.Ordinal);
             // Seed the reach planner with both fresh and historical IDs to
@@ -223,6 +224,8 @@ internal static class NativeGrappleExecution
                 path.ReachConditionEventId, allClaims, authority, authority);
             if (reach.Status != "resolved" || reach.Grapples is not { } afterReach || reach.Receipts is null)
                 return Fail(reach.Status, reach.Reason ?? "Dependent hold reach settlement rejected.");
+            if (moveHeld && afterReach.Holds.Count != next.Holds.Count)
+                return Fail("reevaluation-required", "Held movement must preserve every applicable hold.");
             if (reach.Conditions is { } reachConditions)
             {
                 if (reachConditions.Snapshot is null || reachConditions.OnApply is not { Count: 0 } ||

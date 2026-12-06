@@ -119,7 +119,14 @@ public static class NativeGrappleResolution
     }
 
     public static NativeGrapplePlan Plan(NativeGrappleState state, NativeCombatActivityState activity,
-        NativeGrappleCommand c, INativeGrappleAuthority authority)
+        NativeGrappleCommand c, INativeGrappleAuthority authority) =>
+        PlanWithPositionReceiving(state, activity, c, authority, false);
+
+    // Only the integrated position receiver may stage a multi-hold movement;
+    // it must subsequently verify all affected holds and preserve them.
+    internal static NativeGrapplePlan PlanWithPositionReceiving(NativeGrappleState state,
+        NativeCombatActivityState activity, NativeGrappleCommand c, INativeGrappleAuthority authority,
+        bool completePositionReceiving)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(activity);
@@ -168,7 +175,7 @@ public static class NativeGrappleResolution
             if (pin && hold.Pinned || escapePin && !hold.Pinned)
                 return Fail("ineligible", "The selected hold is not in the required pin state.");
             if (escape && !escapePin && hold.Pinned)
-                return Fail("adjudication-required", "Resolve the selected pin escape before assuming a direct grapple escape.");
+                return Fail("ineligible", "Escape the selected pin before voluntarily escaping its underlying hold.");
         }
 
         if (!authority.Authorizes(state, activity, c))
@@ -205,9 +212,10 @@ public static class NativeGrappleResolution
             decimal movementCost = 0, limit = 0;
             if (move)
             {
-                if (state.Holds.Count(h => h.HolderId == c.ActorId || h.HeldId == c.ActorId ||
-                    h.HolderId == c.TargetId || h.HeldId == c.TargetId) != 1)
-                    return Fail("adjudication-required", "Simultaneous hold movement conflicts are not finalized.");
+                if (!completePositionReceiving &&
+                    state.Holds.Count(h => h.HolderId == c.ActorId || h.HeldId == c.ActorId ||
+                        h.HolderId == c.TargetId || h.HeldId == c.TargetId) != 1)
+                    return Fail("adjudication-required", "Multiple holds require complete compatible-path receiving.");
                 var m = c.Movement!;
                 if (m.Distance <= 0 || m.OrdinaryCost <= 0 ||
                     NativePhysicalContests.GrappleMovementCost(m.HolderSizeId, m.HeldSizeId, m.OrdinaryCost) is not decimal cost)
