@@ -76,6 +76,8 @@ public static class NativeVerifiedCombatDamage
             !Id(r.SourceId) || !Id(r.TargetId) || !Id(r.HealthOwnerId) ||
             r.HealthOwnerId != health.OwnerId || !Enum.IsDefined(r.Origin) ||
             r.IncomingDamage < 0 || r.DamageModificationPercent is < -100 or > 100 ||
+            r.CriticalEvidenceId is not null && (r.CriticalEvidenceId == r.EventId ||
+                r.CriticalEvidenceId == r.Attack?.EventId || r.CriticalEvidenceId == r.AutomaticCriticalGrant?.EventId) ||
             (r.DamageGroups is null
                 ? r.DefensiveGroupId is not null || r.TypedCritical is not null
                 : r.DamageModificationPercent != 0 ||
