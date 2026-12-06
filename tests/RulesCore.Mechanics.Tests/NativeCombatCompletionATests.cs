@@ -8,7 +8,7 @@ public sealed class NativeCombatCompletionATests
 {
     private sealed class Authority(bool grouped = true, bool profile = true, bool defeat = true,
         bool direct = true, bool health = true) : INativeCombatTargetExecutionAuthority,
-        INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority,
+        INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority, INativeCriticalAuthority,
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority
     {
@@ -20,6 +20,7 @@ public sealed class NativeCombatCompletionATests
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand r) => true;
         public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => false;
+        public bool Authorizes(NativeCriticalChainRequest r) => true;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => false;
         public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
             NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
@@ -100,6 +101,11 @@ public sealed class NativeCombatCompletionATests
         public void Dispose() => Directory.Delete(root, true);
     }
 
+    private static NativeCriticalChainRequest Chain(NativeVerifiedCombatAttackRequest attack,
+        bool enabled = false, IReadOnlyList<int>? followups = null) =>
+        new(attack.EncounterId, attack.EventId, attack.AttackerId, NativeCriticalRollScope.Attack,
+            enabled, enabled, attack.FirstDie, true, attack.CriticalThreatMinimum, followups ?? [], attack.DefenderId);
+
     private static NativeHealthState Health(int hp = 12, int temporary = 7) =>
         new("hp-owner", 5, 30, hp, temporary > 0 ? new("temp", temporary) : null, false, false, []);
 
@@ -175,7 +181,7 @@ public sealed class NativeCombatCompletionATests
             new("fire", [new(1, 6, [[2]])], 0, [new(4, [3])])]);
         var request = f.Damage(20, attack, NativeDamageAttackDisposition.ResolvedCriticalHit) with
         {
-            CriticalEvidenceId = "critical-receipt", TypedCritical = typed,
+            CriticalEvidenceId = "critical-receipt", TypedCritical = typed, CriticalChain = Chain(attack),
             DamageGroups = [new("bludgeoning", [9]), new("fire", [11])], ApplicableDamageReduction = [2]
         };
         var plan = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(30, 0), request, new Authority());
@@ -186,6 +192,18 @@ public sealed class NativeCombatCompletionATests
             request with { DamageGroups = [new("bludgeoning", [8]), new("fire", [12])] }, new Authority()).Health);
         Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
             request with { TypedCritical = typed with { Tier = 2 } }, new Authority()).Health);
+        var doubled = request with
+        {
+            CriticalChain = Chain(attack, true, [20, 5]),
+            TypedCritical = new(2, [new("bludgeoning", [new(1, 4, [[3], [2]])], 2, []),
+                new("fire", [new(1, 6, [[2], [4]])], 0, [new(4, [3])])]),
+            IncomingDamage = 26, DamageGroups = [new("bludgeoning", [11]), new("fire", [15])]
+        };
+        Assert.Equal(24, NativeVerifiedCombatDamage.Plan(f.Catalog, Health(30, 0), doubled, new Authority()).Mitigation!.FinalDamage);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), doubled with
+            { CriticalChain = Chain(attack, true, [20, 20]) }, new Authority()).Health);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), request with
+            { CriticalChain = Chain(attack) with { RollEventId = "unrelated" } }, new Authority()).Health);
         var contact = attack with { ContextualProfile = f.Unarmed() with
             { Kind = NativeContextualAttackKind.AnatomicalContact, DamageDice = [] } };
         Assert.Equal("critical-resolution-required", NativeVerifiedCombatAttack.Resolve(f.Catalog, contact, new Authority()).Status);
@@ -446,7 +464,7 @@ public sealed class NativeCombatCompletionATests
                 EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
             attack, DamageGroups: [new("slashing", [10], [50])],
             AttackDisposition: NativeDamageAttackDisposition.ResolvedCriticalHit, CriticalEvidenceId: "critical-receipt",
-            TypedCritical: new(1, [new("slashing", [new(1, 6, [[3]])], 1, [])]));
+            TypedCritical: new(1, [new("slashing", [new(1, 6, [[3]])], 1, [])]), CriticalChain: Chain(attack));
         var result = NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 7, request, authority);
         Assert.Equal("receiver-required", result.Status);
         Assert.Null(result.Ordinary);
