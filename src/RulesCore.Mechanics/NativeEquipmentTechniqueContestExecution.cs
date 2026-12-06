@@ -71,6 +71,8 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("reevaluation-required", "Reevaluate interrupted constituent first.");
         var history = authority.Load(catalog, actor, target, events, r);
         if (history is null) return Fail("unauthorized", "Actual committed constituent rolls unavailable.");
+        if (history.PaidReplacement is not null)
+            return Fail("invalid-input", "A paid equipment constituent cannot also claim ordinary replacement payment.");
         if (!MatchesTechniquePrecisionRoll(actor, events, child, settlement.Precision, r.PrecisionRoll) ||
             r.PrecisionRoll is { } scoped && scoped.Roll != history.Contact)
             return Fail("invalid-input", "Selected constituent requires the exact historical precision contact.");
