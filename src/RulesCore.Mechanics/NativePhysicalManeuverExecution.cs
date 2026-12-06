@@ -8,7 +8,24 @@ internal sealed record NativeManeuverHistoricalEvidence(NativeCombatTimedRollPla
     NativeCombatTimedContestPlan? Contest = null, NativeCombatTimedAbilityCheckPlan? Tumble = null,
     NativeManeuverPrecisionContactPlan? PrecisionContact = null,
     NativeMovementTripGrant? PaidTrip = null, NativeOverrunCommitment? PaidOverrun = null,
-    NativeVerifiedCriticalAttackRequest? CriticalContact = null);
+    NativeVerifiedCriticalAttackRequest? CriticalContact = null,
+    NativeHistoricalContactAdjudication? ContactAdjudication = null);
+
+// Actual owner-received GM consequence of the original failed contact.
+// The receipt records the consequence, not a generated fumble table,
+// extra roll or payment. The source owner verifies all applicable effects.
+internal sealed record NativeHistoricalContactAdjudication(string CriticalEvidenceId,
+    NativeCriticalChainResult Consequence, NativeCombatExecutionEnvelope Envelope,
+    NativeCombatEventState Events, IReadOnlyList<string> ConsequenceReceiptIds);
+internal interface INativeContactAdjudicationAuthority
+{
+    // Verify actual retained GM ruling, paid/authorized procedure, all
+    // consequences and revisions, and that ordinary failed-contact
+    // settlement remains applicable after reevaluation. No repeat costs.
+    bool AuthorizesContactAdjudication(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+        NativeCombatActivityState target, NativeCombatEventState events,
+        NativeVerifiedCriticalAttackRequest critical, NativeHistoricalContactAdjudication adjudication);
+}
 
 // Historical successful paid contest and exact pending movement child.
 // A retained candidate is not proof that the movement has completed.
@@ -313,6 +330,7 @@ internal static class NativeHistoricalManeuverRolls
                 attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
                 hit != contact.Hit || !ReadReceipt(actual.Envelope, actual.Events, contact.EventId))
                 return new("invalid-input", "Exact historical melee Touch contact required.");
+            last = contact.EventId;
             if (actual.Attack.Status == "critical-resolution-required")
             {
                 if (history.CriticalContact is not { } critical || critical.Attack != attack)
@@ -325,20 +343,43 @@ internal static class NativeHistoricalManeuverRolls
                 var settled = NativeVerifiedCriticalAttack.Resolve(catalog, critical, criticalAuthority);
                 if (settled.Status != "resolved" || settled.Consequence is not { } consequence)
                     return new(settled.Status, settled.Reason ?? "Critical contact unresolved.");
-                // A successful nondamaging Touch contact has no originating
-                // damage dice to escalate. Its ordinary opposed procedure
-                // still applies. Triple and GM/fumble consequences require
-                // their actual health/adjudication receivers, not a dummy
-                // damage event, inferred success or repeat contact roll.
-                if (!hit || consequence.Direction != NativeCriticalDirection.Success ||
-                    consequence.Outcome is not (NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.BaseDiceDamage))
-                    return new("receiver-required", "Actual exceptional critical contact consequences require their procedure owner.");
+                // Successful nondamaging contact has no originating dice.
+                // A failed contact with an actual GM consequence may settle
+                // as the original miss only after the owner verifies it.
+                // Triple zero remains a distinct health receiver.
+                if (!hit && consequence.Direction == NativeCriticalDirection.Failure &&
+                    consequence.Tier is 1 or 2 &&
+                    consequence.Outcome is NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.GmAdjudication)
+                {
+                    if (history.ContactAdjudication is not { } gm)
+                        return new("receiver-required", "Actual GM contact consequence required.");
+                    if (gm.CriticalEvidenceId != critical.CriticalEvidenceId || gm.Consequence != consequence ||
+                        gm.Envelope is not { } received || gm.Events is not { } gmEvents ||
+                        gmEvents.Revision <= actual.Events!.Revision || received.OperationId == received.CheckpointId ||
+                        gm.ConsequenceReceiptIds is not { Count: <= 4096 } effects ||
+                        effects.Any(id => !Id(id)) || effects.Distinct(StringComparer.Ordinal).Count() != effects.Count ||
+                        !ReadReceipt(received, gmEvents, received.OperationId) ||
+                        effects.Any(id => id == activityId || !historical.Add(id)) ||
+                        contest is not null || tumble is not null)
+                        return new("invalid-input", "Exact distinct GM adjudication and consequence receipts required.");
+                    if (authority is not INativeContactAdjudicationAuthority gmAuthority ||
+                        !gmAuthority.AuthorizesContactAdjudication(catalog, actor, target, events, critical, gm))
+                        return new("unauthorized", "Actual GM consequence or continued failed-contact settlement not verified.");
+                    last = received.OperationId;
+                }
+                else
+                {
+                    if (history.ContactAdjudication is not null)
+                        return new("invalid-input", "GM receipt belongs only to an applicable failed contact.");
+                    if (!hit || consequence.Direction != NativeCriticalDirection.Success ||
+                        consequence.Outcome is not (NativeCriticalOutcome.OrdinaryCritical or NativeCriticalOutcome.BaseDiceDamage))
+                        return new("receiver-required", "Actual exceptional critical contact consequences require their procedure owner.");
+                }
             }
-            else if (history.CriticalContact is not null)
+            else if (history.CriticalContact is not null || history.ContactAdjudication is not null)
                 return new("invalid-input", "Unrelated critical evidence on ordinary contact.");
-            last = contact.EventId;
         }
-        else if (history.Contact is not null || history.CriticalContact is not null)
+        else if (history.Contact is not null || history.CriticalContact is not null || history.ContactAdjudication is not null)
             return new("invalid-input", "Unrelated contact receipt.");
         if (contest is not null)
         {
