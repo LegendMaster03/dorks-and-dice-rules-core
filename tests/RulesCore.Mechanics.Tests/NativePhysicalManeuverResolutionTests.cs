@@ -196,8 +196,20 @@ public sealed class NativePhysicalManeuverResolutionTests
         INativeCombatTimedAbilityCheckAuthority, INativeCombatTimedRollAuthority,
         INativeMovementInterruptionAuthority, INativeMovementContinuationAuthority, INativeOverrunCancellationAuthority,
         INativeCriticalAttackEvidenceAuthority, INativePaidTripCriticalZeroAuthority, INativeDirectZeroAuthority,
-        INativeSpecializedZeroAuthority, INativeContactAdjudicationAuthority, INativeContactReplacementAuthority
+        INativeSpecializedZeroAuthority, INativeContactAdjudicationAuthority, INativeContactReplacementAuthority,
+        INativeHistoricalContactZeroAuthority, INativeGrappleExecutionAuthority
     {
+        internal bool VerifyZeroContinuation { get; set; } = true;
+        public bool AuthorizesHistoricalContactZero(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, NativeHistoricalContactZero zero) => VerifyZeroContinuation;
+        public NativeManeuverHistoricalEvidence? Load(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeConditionOccurrenceSnapshot conditions,
+            NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> activities, long mapping,
+            NativeGrappleExecutionRequest r) => History;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeGrappleState g, NativeConditionOccurrenceSnapshot conditions,
+            NativeCombatEventState e, IReadOnlyList<NativeCombatActivityState> activities, long mapping,
+            NativeGrappleExecutionRequest r, NativeGrappleExecutionPlan candidate) => Receive;
         internal bool VerifyReplacement { get; set; } = true;
         public bool AuthorizesContactReplacement(NativeCatalogSnapshot c, NativeCombatActivityState a,
             NativeCombatActivityState b, NativeGrappleState g, NativeCombatEventState e, NativeContactReplacementRequest r) => VerifyReplacement;
@@ -1212,6 +1224,83 @@ public sealed class NativePhysicalManeuverResolutionTests
         };
         Assert.Equal("invalid-input", NativePaidTripCriticalZero.Plan(c, a, b, receivedEvents,
             3, request, authority, receivedState).Status);
+
+        // Independent branch: the trusted procedure owner can authorize
+        // continued receiving only after it verifies the actual committed
+        // non-damage consequence and any still-eligible opposed check.
+        // This fixture does not create a universal rule that a zero-HP
+        // creature may act or resist a contest.
+        var current = receivedEvents;
+        NativePhysicalContestRequest? check = null;
+        NativeCombatTimedContestPlan? contested = null;
+        string latest = "zero-received";
+        if (die == 20)
+        {
+            check = Contest(path == 2 ? NativePhysicalContestKind.Grapple : NativePhysicalContestKind.Trip)
+                with { SourceId = source };
+            var actorEffects = new NativeCombatTimedActivityScope(c.RulesetId, c.Fingerprint, "actor-effects", 0, []);
+            var targetEffects = new NativeCombatTimedActivityScope(c.RulesetId, c.Fingerprint, "target-effects", 0, []);
+            contested = NativeCombatTimedContest.Plan(c, a, b, current, 0, 0,
+                new(check, actorEffects, targetEffects, new("actor", "strength", 18, null, []),
+                    new("target", "strength", 8, null, []), a.Revision, b.Revision, "after-zero-contest",
+                    new("after-zero-checkpoint", current.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                        "trip-reaction", EvidenceId: "after-zero-contest")), authority);
+            Assert.Equal("ready-for-owner-commit", contested.Status);
+            current = contested.Events!;
+            latest = "after-zero-contest";
+        }
+        var history = new NativeManeuverHistoricalEvidence(contact, contested, PaidTrip: trip,
+            CriticalContact: critical, PaidReplacement: replacement, ContactZero: new(request, settled));
+        var maneuverMap = mapping with {
+            TargetCombatant = new("target", "combatant-model.complex", "size.medium"),
+            Target = new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                "target-health", 0)
+        };
+        var finish = new NativeCombatEventCommand("settle-after-zero", current.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "trip-reaction", EvidenceId: "maneuver-completed", Outcome: NativeCombatEventOutcome.Completed);
+        var currentConditions = receivedState.Conditions;
+        var currentGrapples = receivedState.Grapples;
+        var tripCommand = new NativePhysicalManeuverRequest("encounter", "trip-reaction", "actor", "target", source,
+            a.Revision, NativePhysicalManeuverKind.Trip, "size.medium", "size.medium",
+            AttackSequenceId: path == 1 ? "sequence" : null, Contact: new("touch", die == 20), Contest: check,
+            TripAttackReplacementGrantId: path == 1 ? "actual-trip-grant" : null);
+        var grappleCommand = new NativeGrappleCommand("trip-reaction", currentGrapples.Revision, a.Revision,
+            "actor", "target", source, NativeGrappleOperation.Initiate, "hold", "hand",
+            AttackSequenceId: "sequence", Contest: check, Contact: new("touch", die == 20));
+        (string Status, NativeCombatExecutionEnvelope? Envelope, NativeCombatActivityState? Activity) Continue()
+        {
+            if (path == 2)
+            {
+                var result = NativeGrappleExecution.Plan(c, a, b, currentGrapples, currentConditions, current, [a, b], 3,
+                    new(maneuverMap, grappleCommand, finish, currentConditions.Revision, latest,
+                        die == 20 ? "hold-root" : null), authority);
+                return (result.Status, result.Envelope, result.Grapple?.ActivityState);
+            }
+            else
+            {
+                var result = NativePhysicalManeuverExecution.Plan(c, a, b, currentGrapples, currentConditions, current,
+                    [a, b], 3, new(maneuverMap, new(tripCommand, finish, currentConditions.Revision,
+                        currentGrapples.Revision, ConditionEventId: die == 20 ? "prone-root" : null), latest), authority);
+                return (result.Status, result.Envelope, result.Settlement?.Maneuver?.ActivityState);
+            }
+        }
+        authority.History = history with { ContactZero = null };
+        Assert.Equal("receiver-required", Continue().Status);
+        authority.History = history with { ContactZero = history.ContactZero! with {
+            Received = settled with { Ordinary = settled.Ordinary with { Envelope =
+                settled.Ordinary.Envelope! with { TargetId = "other" } } } } };
+        Assert.Equal("invalid-input", Continue().Status);
+        authority.History = history;
+        authority.VerifyZeroContinuation = false;
+        Assert.Equal("unauthorized", Continue().Status);
+        authority.VerifyZeroContinuation = true;
+        var continued = Continue();
+        Assert.Equal("ready-for-owner-commit", continued.Status);
+        Assert.Equal(a, continued.Activity);
+        Assert.DoesNotContain("direct-zero", continued.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("zero-received", continued.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("trip-reaction", continued.Envelope.NewReceiptIds);
+
         var stop = new NativeCombatEventCommand("stop-trip", receivedEvents.Revision,
             "encounter", NativeCombatEventOperation.Resolve, "trip-reaction",
             EvidenceId: "trip-terminal", Outcome: NativeCombatEventOutcome.Cancelled);
