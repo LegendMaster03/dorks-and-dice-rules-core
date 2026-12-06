@@ -11,6 +11,13 @@ public enum NativeCombatMovementResponseKind { OrdinaryOpportunityAttack, Author
 // sequence, and any successful Overrun receipt applies to this opponent.
 public sealed record NativeTripPassageEvidence(string MovementSequenceId, string EntryCheckpointId,
     string EntryReactorId, bool Hostile, bool IntendsPassage, string? OverrunBypassReceiptId = null);
+// Candidate issued only by successful Overrun settlement; the actual owner
+// retains it atomically with paid passage and verifies its current applicability.
+public sealed record NativeOverrunBypassReceipt(string ReceiptId, string EncounterId,
+    string MoverId, string ReactorId, string? TurnId, string MovementSequenceId,
+    string EntryCheckpointId, string OverrunEventId, string PassageEventId, string PathEvidenceId,
+    long PaidActivityRevision);
+
 public enum NativeCombatReachEndEvidence { Unknown, WithinReach, OutsideReach, IntendedWithinReach, IntendedOutsideReach }
 
 /// <summary>Facts for one reactor and one actual movement checkpoint, not a
@@ -42,6 +49,12 @@ public interface INativeCombatMovementResponseAuthority
     /// Overrun exception for this reactor; no global movement immunity.</summary>
     bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
         NativeCombatMovementResponseRequest request);
+
+    /// <summary>Load the actual retained successful Overrun receipt, verifying
+    /// that this is still the same passage, not a later reentry or changed path.
+    /// Unimplemented owners fail closed; a client-supplied ID is not proof.</summary>
+    NativeOverrunBypassReceipt? LoadOverrunBypass(NativeCombatActivityState mover,
+        NativeCombatActivityState reactor, NativeCombatMovementResponseRequest request) => null;
 }
 
 public sealed record NativeCombatMovementResponseResult(string Status,
@@ -103,8 +116,20 @@ public static class NativeCombatMovementResponses
                 r.Cause is not (NativeCombatMovementCause.OwnMovementOrAction or
                     NativeCombatMovementCause.CompelledUsingOwnMovementOrAction))
                 return Reject("not-triggered", "Trip requires actual hostile passage into and then out of this reactor's reach.");
-            if (passage.OverrunBypassReceiptId is not null)
+            if (passage.OverrunBypassReceiptId is { } receiptId)
+            {
+                var receipt = authority.LoadOverrunBypass(mover, reactor, r);
+                if (receipt is null)
+                    return Reject("evidence-required", "Actual committed Overrun passage receipt required.");
+                if (receipt.ReceiptId != receiptId || receipt.EncounterId != r.EncounterId ||
+                    receipt.MoverId != mover.ActorId || receipt.ReactorId != reactor.ActorId ||
+                    receipt.TurnId != mover.TurnId || receipt.MovementSequenceId != passage.MovementSequenceId ||
+                    receipt.EntryCheckpointId != passage.EntryCheckpointId ||
+                    !Id(receipt.OverrunEventId) || !Id(receipt.PassageEventId) || !Id(receipt.PathEvidenceId) ||
+                    receipt.PaidActivityRevision <= 0 || receipt.PaidActivityRevision > mover.Revision)
+                    return Reject("invalid-input", "Overrun receipt does not match this paid passage.");
                 return Reject("suppressed", "The verified scoped Overrun passage bypasses Trip.");
+            }
         }
         else if (!r.AuthoredTriggerSatisfied)
             return Reject("not-triggered", "The independently authored movement trigger is not satisfied.");

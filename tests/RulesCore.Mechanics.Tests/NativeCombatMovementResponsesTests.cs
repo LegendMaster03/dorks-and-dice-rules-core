@@ -5,8 +5,10 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeCombatMovementResponsesTests
 {
-    private sealed class Authority(bool allowed = true) : INativeCombatMovementResponseAuthority, INativeCombatActivityAuthority
+    private sealed class Authority(bool allowed = true, NativeOverrunBypassReceipt? bypass = null) : INativeCombatMovementResponseAuthority, INativeCombatActivityAuthority
     {
+        public NativeOverrunBypassReceipt? LoadOverrunBypass(NativeCombatActivityState mover,
+            NativeCombatActivityState reactor, NativeCombatMovementResponseRequest request) => bypass;
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
             NativeCombatMovementResponseRequest request) => allowed;
         public bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command) => allowed;
@@ -62,8 +64,17 @@ public sealed class NativeCombatMovementResponsesTests
         Assert.Equal("invalid-input", Evaluate(mover, reactor, trip with { TripPassage = null }).Status);
         Assert.Equal("invalid-input", Evaluate(mover, reactor, trip with {
             TripPassage = trip.TripPassage! with { EntryReactorId = "other" } }).Status);
-        Assert.Equal("suppressed", Evaluate(mover, reactor, trip with {
-            TripPassage = trip.TripPassage! with { OverrunBypassReceiptId = "paid-overrun" } }).Status);
+        var protectedTrip = trip with {
+            TripPassage = trip.TripPassage! with { OverrunBypassReceiptId = "paid-overrun" } };
+        Assert.Equal("evidence-required", Evaluate(mover, reactor, protectedTrip).Status);
+        var bypass = new NativeOverrunBypassReceipt("paid-overrun", "encounter", "mover", "reactor",
+            mover.TurnId, "sequence", "entry", "overrun", "follow", "path", mover.Revision);
+        Assert.Equal("suppressed", NativeCombatMovementResponses.Evaluate(mover, reactor, protectedTrip, new Authority(bypass: bypass)).Status);
+        foreach (var wrong in new[] { bypass with { ReactorId = "other" }, bypass with { MovementSequenceId = "other" },
+            bypass with { EntryCheckpointId = "other" }, bypass with { TurnId = "old" },
+            bypass with { PaidActivityRevision = mover.Revision + 1 } })
+            Assert.Equal("invalid-input", NativeCombatMovementResponses.Evaluate(mover, reactor, protectedTrip,
+                new Authority(bypass: wrong)).Status);
         Assert.Equal("eligible", Evaluate(mover, reactor, Ordinary()).Status);
         var disengaged = Apply(mover, NativeCombatActivityKind.Disengage, NativeCombatPayment.PrimaryAction);
         Assert.Equal("eligible", Evaluate(disengaged, reactor, trip with { WithinReachAtMoverTurnStart = false }).Status);

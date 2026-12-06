@@ -166,6 +166,9 @@ public sealed class NativePhysicalManeuverResolutionTests
     {
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
             NativeCombatMovementResponseRequest request) => true;
+        internal NativeOverrunBypassReceipt? Bypass { get; set; }
+        public NativeOverrunBypassReceipt? LoadOverrunBypass(NativeCombatActivityState mover,
+            NativeCombatActivityState reactor, NativeCombatMovementResponseRequest request) => Bypass;
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatActivityState reactor,
             NativeCombatEventState events, NativeMovementInterruptionRequest request) => true;
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatEventState events,
@@ -538,7 +541,8 @@ public sealed class NativePhysicalManeuverResolutionTests
             Displacement: !failed && replace && kind != NativePhysicalManeuverKind.Trip ?
                 new("encounter", m.EventId, m.ActorId, m.SourceId, m.TargetId, "path", 5, 3, true, 0, 0, [], cp) : null,
             Coupled: !failed && coupled ? new("actor-path", "path", []) : null,
-            Passage: !failed && passage ? new("path", []) : null);
+            Passage: !failed && passage ? new("path", [],
+                OverrunScope: kind == NativePhysicalManeuverKind.Overrun ? new("passage-sequence", "entry") : null) : null);
         var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "mapping", 3,
             new("actor", "combatant-model.standard", "size.medium"),
             new("target", "combatant-model.complex", "size.medium"),
@@ -551,6 +555,25 @@ public sealed class NativePhysicalManeuverResolutionTests
         var result = Plan(r);
         Assert.Equal("ready-for-owner-commit", result.Status);
         Assert.Equal(!failed, result.Settlement!.Maneuver!.Succeeded);
+        if (!failed && kind == NativePhysicalManeuverKind.Overrun)
+        {
+            var bypass = Assert.IsType<NativeOverrunBypassReceipt>(result.Settlement.OverrunBypass);
+            Assert.Contains(bypass.ReceiptId, result.Envelope!.NewReceiptIds);
+            Assert.Equal("follow", bypass.PassageEventId);
+            var mover = result.Settlement.Maneuver.ActivityState!;
+            var response = new NativeCombatMovementResponseRequest("encounter", "remaining-move", "exit", "exit-facts",
+                NativeCombatMovementResponseKind.OrdinaryTrip, NativeCombatMovementCause.OwnMovementOrAction,
+                true, false, true, true, false,
+                TripPassage: new("passage-sequence", "entry", "target", true, true, bypass.ReceiptId));
+            Assert.Equal("evidence-required", NativeCombatMovementResponses.Evaluate(mover, b, response, authority).Status);
+            authority.Bypass = bypass;
+            Assert.Equal("suppressed", NativeCombatMovementResponses.Evaluate(mover, b, response, authority).Status);
+            Assert.Equal("eligible", NativeCombatMovementResponses.Evaluate(mover, b, response with {
+                Kind = NativeCombatMovementResponseKind.OrdinaryOpportunityAttack, TripPassage = null }, authority).Status);
+            Assert.Equal("invalid-input", NativeCombatMovementResponses.Evaluate(mover, b, response with {
+                TripPassage = response.TripPassage! with { MovementSequenceId = "later" } }, authority).Status);
+        }
+        else Assert.Null(result.Settlement.OverrunBypass);
         if (failed)
         {
             Assert.Null(result.Settlement.Conditions);

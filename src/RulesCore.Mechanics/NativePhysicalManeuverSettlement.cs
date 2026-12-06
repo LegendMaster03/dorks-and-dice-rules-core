@@ -19,8 +19,11 @@ public sealed record NativeCoupledManeuverPosition(string ActorId, NativeManeuve
 /// <summary>Exact through-space path, with all affected hold reach facts.
 /// The authority verifies actual clearance, cost, legal endpoint and all
 /// movement responses; successful passage alone is not ending permission.</summary>
+public sealed record NativeOverrunPassageScope(string MovementSequenceId, string EntryCheckpointId);
+
 public sealed record NativePassageManeuverEvidence(string PathEvidenceId,
-    IReadOnlyList<NativeDisplacementHoldReach> HoldReach, string? ConditionEventId = null);
+    IReadOnlyList<NativeDisplacementHoldReach> HoldReach, string? ConditionEventId = null,
+    NativeOverrunPassageScope? OverrunScope = null);
 public sealed record NativePassageManeuverPosition(string ActorId, string OccupantId,
     NativeManeuverMovement Movement, string PathEvidenceId,
     NativeCombatMovementCause Cause = NativeCombatMovementCause.OwnMovementOrAction);
@@ -30,7 +33,9 @@ public interface INativePhysicalManeuverSettlementAuthority : INativePhysicalMan
 {
     /// <summary>Verify exact current actor and target, all state owners and
     /// contact/contest/attack-slot receipts, current eligibility after any
-    /// interruption, legal path and all dependent effects. Commit the staged
+    /// interruption, legal path and all dependent effects. For scoped Overrun
+    /// verify the actual same-sequence reach entry against the exact opponent;
+    /// retain the returned bypass with its committed passage. Commit the staged
     /// resources, event, conditions, holds, position and receipts together.
     /// This does not refund a separately committed approach or attempt.</summary>
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
@@ -44,7 +49,8 @@ public sealed record NativePhysicalManeuverSettlementPlan(string Status,
     NativeGrappleState? Grapples = null, NativeConditionOccurrencePlan? Conditions = null,
     NativeForcedDisplacementPosition? Position = null, IReadOnlyList<string>? BreakReceiptIds = null,
     string? Reason = null, NativeCoupledManeuverPosition? CoupledPosition = null,
-    NativePassageManeuverPosition? PassagePosition = null);
+    NativePassageManeuverPosition? PassagePosition = null,
+    NativeOverrunBypassReceipt? OverrunBypass = null);
 
 /// <summary>Compose attack replacements, coupled maneuvers, passage,
 /// conditions and verified movement procedures. No geometry engine, counterattack,
@@ -152,6 +158,11 @@ public static class NativePhysicalManeuverSettlement
             if (m.Follow is not { } movement || !Id(through.PathEvidenceId) ||
                 through.PathEvidenceId != checkpoint.EvidenceId)
                 return Fail("invalid-input", "Exact successful through-space movement and path required.");
+            if (through.OverrunScope is { } scope &&
+                (m.Kind != NativePhysicalManeuverKind.Overrun || !Id(scope.MovementSequenceId) ||
+                    !Id(scope.EntryCheckpointId) || scope.EntryCheckpointId == checkpoint.CommandId ||
+                    scope.EntryCheckpointId == movement.EventId || scope.EntryCheckpointId == m.EventId))
+                return Fail("invalid-input", "Only actual Overrun may receive an exact passage scope.");
             var stagedActivities = activities.Where(x => x.ActorId != actor.ActorId)
                 .Append(planned.ActivityState).ToArray();
             var reach = NativeForcedDisplacementSettlement.PlanReachBreaks(catalog, grapples, conditions,
@@ -162,9 +173,14 @@ public static class NativePhysicalManeuverSettlement
             var settled = NativeCombatEventResolution.Plan(events, checkpoint, authority);
             if (settled.Status != "resolved" || settled.State is null)
                 return Fail(settled.Status, settled.Reason ?? "Passage event completion rejected.");
+            var bypass = through.OverrunScope is { } scoped
+                ? new NativeOverrunBypassReceipt(checkpoint.CommandId, m.EncounterId, m.ActorId, m.TargetId,
+                    actor.TurnId, scoped.MovementSequenceId, scoped.EntryCheckpointId, m.EventId,
+                    movement.EventId, through.PathEvidenceId, planned.ActivityState.Revision)
+                : null;
             return new("resolved", planned, settled.State, reach.Grapples, reach.Conditions,
                 BreakReceiptIds: reach.Receipts,
-                PassagePosition: new(m.ActorId, m.TargetId, movement, through.PathEvidenceId));
+                PassagePosition: new(m.ActorId, m.TargetId, movement, through.PathEvidenceId), OverrunBypass: bypass);
         }
 
         if (r.Coupled is { } joint)
