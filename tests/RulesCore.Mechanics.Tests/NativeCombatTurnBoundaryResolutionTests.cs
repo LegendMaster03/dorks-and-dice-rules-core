@@ -9,8 +9,68 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
     private sealed class Authority(bool allowBoundary = true, bool allowEffects = true,
         bool allowActivity = true, bool allowMagic = true, bool receive = true, bool allowConditions = true) :
         INativeCombatBoundaryExecutionAuthority, INativeCombatEventAuthority, INativeConditionOccurrenceAuthority,
-        INativeCombatAttackActionCompletionAuthority
+        INativeCombatAttackActionCompletionAuthority, INativeCombatTargetExecutionAuthority,
+        INativeCombatTimedRollAuthority, INativeContextualAttackAuthority, INativeGroupedCombatDamageAuthority,
+        INativeCriticalAuthority, INativeMovementSpatialAuthority
     {
+        internal NativeVerifiedCombatAttackRequest? HistoricalAttack { get; set; }
+        internal bool ReceiveHealth { get; set; } = true;
+        internal HashSet<string> ClaimedHealth { get; } = [];
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) =>
+            HistoricalAttack is null || HistoricalAttack == r;
+        public bool AuthorizesProfile(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r, NativeContextualAttackProfile p) => true;
+        public bool Authorizes(NativeCriticalChainRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            long revision, NativeCombatTimedRollRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
+            long revision, NativeCombatTimedRollRequest r, NativeCombatTimedRollPlan p) => receive;
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r,
+            NativeGroupedCombatDamageResult m, NativeTypedCriticalResult? p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r, NativeHealthResult p) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicConcentrationDamageEvidence e) => true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
+            NativeConditionRelationshipRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext t, NativeCombatActivityState a,
+            NativeCombatActivityState b, long revision, NativeCombatEventState e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext t, NativeCombatActivityState a,
+            NativeCombatActivityState b, NativeCombatEventState e, long revision, NativeCombatSpecializedDamageRequest r) => false;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) =>
+            receive && ReceiveHealth && p.Envelope!.NewReceiptIds.All(id => !ClaimedHealth.Contains(id));
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatTargetContext t,
+            NativeCombatHealthExecutionState s, NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) =>
+            receive && ReceiveHealth;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r, NativeCombatMovementResponseRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r, NativeCombatEventState e,
+            NativeMovementInterruptionRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
+            NativeCombatActivityCommand c, NativeCombatEventCommand cp) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatEventState e,
+            long revision, NativeCombatTimedMovementRequest r, decimal speed) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatEventState e,
+            long revision, NativeCombatTimedMovementRequest r, NativeCombatTimedActivityPlan p) => receive;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r, NativeCombatTimedActivityPlan p) => receive;
+        public bool AuthorizesSpatial(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatEventState e,
+            NativeMountedState mounted, NativeGrappleState g, NativeConditionOccurrenceSnapshot conditions,
+            IReadOnlyList<NativeCombatActivityState> activities, long pos, long effects, NativeMovementSpatialRequest r) => true;
+        public bool CanReceiveSpatialAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatEventState e,
+            NativeMountedState mounted, NativeGrappleState g, NativeConditionOccurrenceSnapshot conditions,
+            IReadOnlyList<NativeCombatActivityState> activities, long pos, long effects, NativeMovementSpatialRequest r,
+            NativeMovementSpatialPlan p) => receive;
         public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
             NativeConditionOccurrenceCommand command, NativeConditionOccurrencePlan p) => allowConditions;
         public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand c) => allowBoundary;
@@ -280,12 +340,16 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Block)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Standard)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Block)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Block, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Standard, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Block, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Block, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Standard, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeDelayInitiativeMode.Block, true)]
     public void OrdinaryAttackSequenceAndDefensivePosturesReceiveThroughLogicalBoundaries(
-        string policy, NativeDelayInitiativeMode mode)
+        string policy, NativeDelayInitiativeMode mode, bool reverse)
     {
         var catalog = Catalog();
         var authority = new Authority();
@@ -295,8 +359,13 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         var events = NativeCombatEventResolution.Initialize("encounter").State!;
         var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic",
             0, 0, [], [], []);
-        long scheduleRevision = 0;
+        long scheduleRevision = 0, positionRevision = 0;
         var claimed = new HashSet<string>(StringComparer.Ordinal);
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        var hp = new NativeHealthState("target-health", 1, 30, 30, new("temporary", 7), false, false, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var mounted = new NativeMountedState("encounter", 0, []);
 
         // In-memory candidate receiving only; the real owner must perform
         // authenticated receipt claims and atomically recheck the read set.
@@ -377,6 +446,74 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
             return closed;
         }
 
+        // The same actual state flows through the scheduler boundary, timed
+        // attack, mapped health, spatial movement and parent closure. Both
+        // mappings and both scheduler modes use the same paid history.
+        (NativeCombatEventFrame? Frame, string ReceiptId) SettleAttack(string id, string parent, bool critical)
+        {
+            var kind = critical ? NativeCombatAttackSourceKind.Natural : NativeCombatAttackSourceKind.Unarmed;
+            var profile = new NativeContextualAttackProfile("encounter", id, "actor", "target", "source",
+                "profile-" + id, critical ? NativeContextualAttackKind.Natural : NativeContextualAttackKind.OrdinaryUnarmed,
+                "strength", 5, [new(critical ? "slashing" : "bludgeoning", 1, critical ? 6 : 4, 2)],
+                ReachFeet: 5, FunctionalAnatomyOccurrenceIds: ["functional-limb"]);
+            var attack = new NativeVerifiedCombatAttackRequest("encounter", id, "actor", "target", "source",
+                catalog.RulesetId, catalog.Fingerprint, "melee", "size.medium", "size.medium",
+                new(NativeProficiencyPlaytest.PolicyId, [], kind, 2, 0, NativeCombatWeaponQualification.Unknown),
+                critical ? 20 : 15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>(),
+                ContextualProfile: profile);
+            var roll = NativeCombatTimedRoll.Plan(catalog, a, events, 0,
+                new("effects", 0, "roll-" + id,
+                    new("encounter", "roll-" + id, "actor", NativeEquipmentTimedUseKind.Attack, [], AttackTargetId: "target"),
+                    new("roll-cp-" + id, events.Revision, "encounter", NativeCombatEventOperation.Provisional, id,
+                        EvidenceId: "roll-" + id), a.Revision, Attack: attack), authority);
+            Assert.Equal("ready-for-owner-commit", roll.Status);
+            Assert.All(roll.Envelope!.NewReceiptIds, receipt => Assert.True(claimed.Add(receipt)));
+            events = roll.Events!;
+            attack = roll.CommittedAttack!;
+            authority.HistoricalAttack = attack;
+            int amount = critical ? 11 : 5;
+            var damage = new NativeVerifiedDamageRequest("encounter", "damage-" + id, "source", "target",
+                hp.OwnerId, hp.Revision, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Attack, amount,
+                Attack: attack, AttackDisposition: critical ? NativeDamageAttackDisposition.ResolvedCriticalHit :
+                    NativeDamageAttackDisposition.OrdinaryHit,
+                CriticalEvidenceId: critical ? "critical-" + id : null,
+                DamageGroups: [new(critical ? "slashing" : "bludgeoning", [amount])],
+                TypedCritical: critical ? new(1, [new("slashing", [new(1, 6, [[3]])], 2, [])]) : null,
+                ContextualProfileRolls: critical ? null : [[3]],
+                CriticalChain: critical ? new("encounter", id, "actor", NativeCriticalRollScope.Attack,
+                    false, false, 20, true, attack.CriticalThreatMinimum, [], "target") : null);
+            var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "roster", 3,
+                new("actor", reverse ? "combatant-model.complex" : "combatant-model.standard", "size.medium"),
+                new("target", reverse ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
+                new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                    hp.OwnerId, hp.Revision));
+            var state = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, events, [a, target]);
+            var request = new NativeCombatHealthExecutionRequest(new("damage-cp-" + id, events.Revision,
+                "encounter", NativeCombatEventOperation.Resolve, id, EvidenceId: "settled-" + id,
+                Outcome: NativeCombatEventOutcome.Completed), magic.ScopeId, magic.Revision,
+                conditions.Revision, grapples.Revision, Damage: new(damage, magic.ScopeId, magic.Revision, []));
+            authority.ReceiveHealth = false;
+            var denied = NativeCombatTargetExecution.PlanOrdinary(catalog, mapping, 3, state, request, authority);
+            Assert.Equal("owner-transaction-unavailable", denied.Status);
+            Assert.Null(denied.Ordinary);
+            authority.ReceiveHealth = true;
+            var received = NativeCombatTargetExecution.PlanOrdinary(catalog, mapping, 3, state, request, authority);
+            Assert.True(received.Status == "ready-for-owner-commit", received.Status + ": " + received.Reason);
+            var result = received.Ordinary!;
+            Assert.All(result.Envelope!.NewReceiptIds, receipt => Assert.True(claimed.Add(receipt)));
+            authority.ClaimedHealth.UnionWith(result.Envelope.NewReceiptIds);
+            Assert.Null(NativeCombatTargetExecution.PlanOrdinary(catalog, mapping, 3, state, request, authority).Ordinary);
+            Assert.Equal(critical ? 2 : 5, result.DamageTriggers!.TemporaryHitPointsLost);
+            Assert.Equal(critical ? 9 : 0, result.DamageTriggers.OrdinaryHitPointsLost);
+            hp = result.Health!;
+            magic = result.Magic!;
+            events = result.Events!;
+            authority.HistoricalAttack = null;
+            var closed = Event(id, NativeCombatEventOperation.Close);
+            Event(parent, NativeCombatEventOperation.Reevaluate, reevaluation: NativeCombatReevaluation.Continue);
+            return closed;
+        }
+
         Boundary("one", NativeEffectBoundaryPhase.Start);
         var begin = Activity("attack-action", NativeCombatActivityKind.BeginAttackAction,
             NativeCombatPayment.PrimaryAction) with { AttackCapacityGrants = [new("extra-attack", 3)] };
@@ -401,9 +538,26 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
 
         Commit(Activity("first", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot)
             with { AttackSequenceId = begin.EventId }, begin.EventId);
-        var first = Finish("first", begin.EventId);
-        Commit(Activity("move", NativeCombatActivityKind.Move) with { MovementCost = 10, MovementLimit = 30 },
-            begin.EventId);
+        var first = SettleAttack("first", begin.EventId, critical: false);
+        // Open the exact movement child without spending the path twice.
+        var movement = Activity("move", NativeCombatActivityKind.Move) with { MovementCost = 10, MovementLimit = 30 };
+        var openedMove = NativeCombatEventResolution.Plan(events, new("open-move", events.Revision,
+            "encounter", NativeCombatEventOperation.Open, "move", new("move", "actor", "source",
+                NativeCombatEventKind.Activity, "opening-move", ParentId: begin.EventId,
+                Timing: NativeCombatEventPhase.During)), authority);
+        Assert.Equal("resolved", openedMove.Status);
+        events = openedMove.State!;
+        var timed = new NativeCombatTimedMovementRequest(new(catalog.RulesetId, catalog.Fingerprint, "effects", 0, []),
+            movement, new("move-cp", events.Revision, "encounter", NativeCombatEventOperation.Provisional, "move",
+                EvidenceId: "path"), 30, new(NativeCombatMovementCause.OwnMovementOrAction, "path", []));
+        var moved = NativeMovementSpatialExecution.Plan(catalog, a, events, mounted, grapples, conditions,
+            [a, target], positionRevision, 0, new("positions", positionRevision, mounted.Revision, grapples.Revision,
+                conditions.Revision, "size.medium", timed, [new("segment", 10, 10, true, [])], true, [], [], []), authority);
+        Assert.True(moved.Status == "ready-for-owner-commit", moved.Status + ": " + moved.Reason);
+        Assert.All(moved.Envelope!.NewReceiptIds, receipt => Assert.True(claimed.Add(receipt)));
+        a = moved.Movement!.Activity!;
+        events = moved.Movement.Events!;
+        positionRevision++;
         Finish("move", begin.EventId);
         Commit(Activity("replacement", NativeCombatActivityKind.ReplaceAttack, NativeCombatPayment.AttackSlot)
             with { AttackSequenceId = begin.EventId }, begin.EventId);
@@ -412,7 +566,9 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
 
         // A source-authorized additional attack is not an ordinary slot.
         Commit(Activity("additional", NativeCombatActivityKind.IndividualAttack), begin.EventId);
-        Finish("additional", begin.EventId);
+        SettleAttack("additional", begin.EventId, critical: true);
+        Assert.Equal(21, hp.CurrentHitPoints);
+        Assert.Null(hp.TemporaryHitPoints);
         Assert.Equal(1, Assert.Single(a.AttackSequences).Remaining);
         // Merely closing a generic event cannot erase unresolved capacity at
         // the actual logical boundary. The source verifies all non-slot
