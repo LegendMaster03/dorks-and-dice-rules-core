@@ -3718,8 +3718,12 @@ public sealed class NativeEquipmentProfileTests
                 new(second, secondTerminal.Events!.Stack[^1], "close-second", "closed-second", Attack: secondTerminal)]);
     }
 
-    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestExecutionAuthority, INativeEquipmentFollowUpExecutionAuthority, INativeEquipmentPrecisionAuthority
+    private sealed class TechniqueContestAuthority(bool allowCondition = true) : INativeEquipmentTechniqueContestExecutionAuthority, INativeEquipmentFollowUpExecutionAuthority, INativeEquipmentPrecisionAuthority,
+        INativeGrappleEquipmentAuthority
     {
+        public bool Authorizes(NativeGrappleState g, NativeGrappleEquipmentUse r) => Receive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
+            NativeCombatActivityState holder, NativeGrappleEquipmentLossRequest r) => Receive;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             NativeEquipmentQualificationProjection p, NativeVerifiedEquipmentItem i, NativeEquipmentPrecisionCommitmentRequest r) => true;
@@ -6050,8 +6054,52 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(refused.Envelope);
         Assert.Null(refused.Settlement);
         if (child.TraitId == "trait.equipment.wrap")
+        {
             VerifyCompletedTechnique(catalog, engine, accepted.Settlement!.Activity!, request.Commitment,
                 accepted.Settlement.Events!, contest: accepted.Settlement);
+            if (success)
+            {
+                // Actual committed timed Wrap result is the sole source of
+                // the binding and root. An involuntary custody transition
+                // is an owner-verified input, not a new Disarm rule.
+                var live = accepted.Settlement.Grapples!;
+                var roots = accepted.Settlement.Conditions!.Snapshot!;
+                var holder = accepted.Settlement.Activity!;
+                var binding = Assert.Single(live.Holds).Weapon!;
+                authority.Receive = true;
+                var use = new NativeGrappleEquipmentUse("encounter", "reuse", holder.ActorId, live.Revision,
+                    [binding.HoldingId], binding.HandIds);
+                Assert.Equal("unavailable", NativeGrappleEquipmentSettlement.CheckUse(live, use, authority).Status);
+                var loss = new NativeGrappleEquipmentLossRequest("encounter", "actual-drop", "disarm-source",
+                    live.Revision, roots.Revision,
+                    new(binding.HoldingId, binding.HoldingRevision, holder.ActorId, binding.HandIds),
+                    new(binding.HoldingId, binding.HoldingRevision + 1, null, []),
+                    "drop-break", "drop-condition");
+                NativeGrappleEquipmentLossPlan Lose(NativeGrappleEquipmentLossRequest r) =>
+                    NativeGrappleEquipmentSettlement.PlanLoss(catalog, live, roots, holder, r, authority);
+                Assert.Equal("stale-revision", Lose(loss with { ExpectedGrappleRevision = live.Revision - 1 }).Status);
+                Assert.Equal("invalid-input", Lose(loss with { After = loss.After with {
+                    HolderId = holder.ActorId, HandIds = binding.HandIds } }).Status);
+                authority.Receive = false;
+                var refusedLoss = Lose(loss);
+                Assert.Equal("unauthorized", refusedLoss.Status);
+                Assert.Null(refusedLoss.Grapples);
+                Assert.Null(refusedLoss.Conditions);
+                authority.Receive = true;
+                var lost = Lose(loss);
+                Assert.Equal("resolved", lost.Status);
+                Assert.Equal("drop-break", lost.BreakReceiptId);
+                Assert.Empty(lost.Grapples!.Holds);
+                Assert.Empty(lost.Conditions!.Snapshot!.Roots);
+                Assert.Equal("stale-revision", NativeGrappleEquipmentSettlement.CheckUse(lost.Grapples, use, authority).Status);
+                Assert.Equal("resolved", NativeGrappleEquipmentSettlement.CheckUse(lost.Grapples,
+                    use with { ExpectedGrappleRevision = lost.Grapples.Revision }, authority).Status);
+                Assert.Equal(actor.Budget, holder.Budget);
+                Assert.Equal(actor.AttackSequences.Select(x => x.Remaining), holder.AttackSequences.Select(x => x.Remaining));
+                Assert.Equal("stale-revision", NativeGrappleEquipmentSettlement.PlanLoss(catalog,
+                    lost.Grapples, lost.Conditions.Snapshot!, holder, loss, authority).Status);
+            }
+        }
     }
 
     private sealed class SkewerAuthority(bool allowCondition = true) : INativeEquipmentSkewerAuthority

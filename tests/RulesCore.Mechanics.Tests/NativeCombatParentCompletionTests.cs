@@ -8,8 +8,31 @@ public sealed class NativeCombatParentCompletionTests
 {
     private sealed class Authority : INativeCombatAttackActionCompletionAuthority,
         INativeCombatParentCompletionAuthority, INativeGrantedReactionCommitmentAuthority,
-        INativeOffensiveCompletionAuthority, INativeCombatTimedReactionCommitmentAuthority
+        INativeOffensiveCompletionAuthority, INativeCombatTimedReactionCommitmentAuthority, INativeCombatHealthExecutionAuthority
     {
+        public NativeCombatHealthExecutionRequest? ExpectedNestedEffect { get; set; }
+        public HashSet<string> EffectClaims { get; } = [];
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => false;
+        public bool Authorizes(NativeHealthState h, NativeHealthCommand r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) =>
+            ExpectedNestedEffect?.Damage?.Damage == r;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicConcentrationDamageEvidence r) => false;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent r) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r, NativeHealthResult p) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan p) => ExpectedNestedEffect?.Damage == r;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => false;
+        public bool Authorizes(NativePhysicalContestRequest r) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s, NativeMagicLifecycleSnapshot m,
+            NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s, NativeMagicLifecycleSnapshot m,
+            NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a, NativeConditionRelationshipRequest r) => false;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) =>
+            Receive && ExpectedNestedEffect == r && p.Envelope!.NewReceiptIds.All(id => !EffectClaims.Contains(id));
         public bool Receive { get; set; } = true;
         public bool GrantAvailable { get; set; } = true;
         public IReadOnlyList<NativeCombatConstituentHistory>? History { get; set; }
@@ -380,11 +403,49 @@ public sealed class NativeCombatParentCompletionTests
         a = next.Activity!;
         s = next.Events!;
         s = Advance(s, Checkpoint(s, "extra", NativeCombatEventOperation.Provisional), auth);
-        s = Advance(s, Checkpoint(s, "extra", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed), auth);
+        // The additional Reaction's actual source effect is received before
+        // the outer Reaction reevaluates. The fixture owner supplies this
+        // exact effect; this does not author a generic damaging Reaction.
+        var target = NativeCombatActivityResolution.Initialize("encounter", "recipient", policy).State!;
+        var health = new NativeHealthState("recipient-health", 5, 30, 20, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var holds = NativeGrappleResolution.Initialize("encounter");
+        var current = new NativeCombatHealthExecutionState(health, magic, conditions, holds, s, [a, target]);
+        var nested = new NativeCombatHealthExecutionRequest(
+            Checkpoint(s, "extra", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed),
+            magic.ScopeId, magic.Revision, conditions.Revision, holds.Revision,
+            Damage: new(new("encounter", "extra", "specific-response", "recipient", health.OwnerId, health.Revision,
+                catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 5), magic.ScopeId, magic.Revision, []));
+        auth.ExpectedNestedEffect = nested;
+        auth.Receive = false;
+        var refusedEffect = NativeCombatHealthExecution.Plan(catalog, current, nested, auth);
+        Assert.Equal("owner-transaction-unavailable", refusedEffect.Status);
+        Assert.Null(refusedEffect.Health);
+        Assert.Null(refusedEffect.Envelope);
+        auth.Receive = true;
+        var received = NativeCombatHealthExecution.Plan(catalog, current, nested, auth);
+        Assert.True(received.Status == "ready-for-owner-commit", received.Status + ": " + received.Reason);
+        Assert.Equal(15, received.Health!.CurrentHitPoints);
+        Assert.Equal(a.Revision, received.Envelope!.Revisions.Single(x => x.Domain == "activity" && x.OwnerId == a.ActorId).CandidateRevision);
+        // "extra" identifies the already-paid event; actual effect receipt
+        // is the separate terminal checkpoint. Retain both without replay.
+        auth.EffectClaims.UnionWith(received.Envelope.NewReceiptIds);
+        Assert.Equal("owner-transaction-unavailable", NativeCombatHealthExecution.Plan(catalog, current, nested, auth).Status);
+        s = received.Events!;
         var (afterExtra, extraTerminal, extraClosure) = Close(s, "extra", auth);
         Assert.NotNull(extraTerminal.ProvisionalEvidenceId);
         Assert.NotEqual(extraTerminal.ResolutionEvidenceId, extraClosure);
         Assert.True(afterExtra.Stack[^1].NeedsReevaluation);
+        // Verify cancellation of the outer Reaction after the received
+        // inner effect, separately from the authorized continuation path.
+        var cancelled = Advance(afterExtra, Checkpoint(afterExtra, "ordinary", NativeCombatEventOperation.Reevaluate,
+            reevaluation: NativeCombatReevaluation.Cancel), auth);
+        var (afterCancellation, cancelledOuter, _) = Close(cancelled, "ordinary", auth);
+        Assert.Equal(NativeCombatEventOutcome.Cancelled, cancelledOuter.Outcome);
+        Assert.True(afterCancellation.Stack[^1].NeedsReevaluation);
+        Assert.Equal(15, received.Health.CurrentHitPoints);
+        Assert.False(a.Budget.ReactionAvailable);
         s = Advance(afterExtra, Checkpoint(afterExtra, "ordinary", NativeCombatEventOperation.Reevaluate,
             reevaluation: NativeCombatReevaluation.Continue), auth);
         s = Advance(s, Checkpoint(s, "ordinary", NativeCombatEventOperation.Provisional), auth);
@@ -401,5 +462,7 @@ public sealed class NativeCombatParentCompletionTests
         Assert.Empty(finished.Stack);
         Assert.False(a.Budget.ReactionAvailable);
         Assert.Equal(paid.Activity.Budget, a.Budget);
+        Assert.Equal(15, received.Health.CurrentHitPoints);
+        Assert.Contains(nested.Checkpoint.CommandId, auth.EffectClaims);
     }
 }
