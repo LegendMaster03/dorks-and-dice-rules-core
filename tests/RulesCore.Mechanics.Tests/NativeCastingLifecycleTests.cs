@@ -305,6 +305,98 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         public NativeCastingEvidence? Load(NativeCastingRequest request) => evidence;
     }
 
+    private sealed class PinAuthority(NativeCastingEvidence casting, NativePinCastingLifecycleEvidence? pin,
+        bool allowCheck = true) : INativePinCastingLifecycleAuthority
+    {
+        public NativeCastingEvidence? Load(NativeCastingRequest request) => casting;
+        public NativePinCastingLifecycleEvidence? LoadPinCasting(NativeCastingRequest request) => pin;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState state, NativePinSpeechRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState state, NativePinCastingRequest r) => true;
+        public bool AuthorizesPinCastingCheck(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
+            NativePinCastingLifecycleEvidence e, NativePinCastingCheckHandoff requirement, NativePinCastingCheckReceipt receipt) => allowCheck;
+    }
+
+    [Fact]
+    public void ActualPinnedCastRetainsOneCheckRequirementAndVerifiesItsHistoricalReceipt()
+    {
+        var start = Request(phase: NativeCastingPhase.Initiate);
+        var g = new NativeGrappleState("encounter", 2, [
+            new("pin-a", "pinner-a", "caster", "hand", true, Pin: new("activation-a", "grapple", 54)),
+            new("pin-b", "pinner-b", "caster", "hand", true, Pin: new("activation-b", "grapple", 55))]);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 3,
+            [new("caster", "condition.grappled", "pin-a"), new("caster", "condition.pinned", "pin-a"),
+             new("caster", "condition.grappled", "pin-b"), new("caster", "condition.pinned", "pin-b")]);
+        var speech = new NativePinSpeechRequest("encounter", "caster", "event", 2, 3,
+            [new("pin-a", "activation-a", "pinner-a", "caster", false, "election-a"),
+             new("pin-b", "activation-b", "pinner-b", "caster", false, "election-b")]);
+        var pins = new NativePinCastingLifecycleEvidence(new(g, conditions),
+            new(speech, start.Identity.SpellId, 1, true, false, false, null));
+        var casting = Evidence(start) with {
+            Adjustment = new("somatic-waiver", WaiveSomatic: true),
+            ConditionIds = ["condition.pinned", "condition.grappled"]
+        };
+        NativeCastingTransition Plan(NativeCastingRequest r, NativeCastingEvidence e,
+            NativePinCastingLifecycleEvidence? p, bool allow = true) =>
+            NativeCastingLifecycle.Resolve(catalog, r, new PinAuthority(e, p, allow));
+        Assert.Equal("pin-casting-evidence-required", Plan(start, casting, null).Reason);
+        Assert.Equal("pin-casting-context-mismatch", Plan(start, casting with { Adjustment = null }, pins).Reason);
+        Assert.Equal("ineligible", Plan(start, casting with { Adjustment = null },
+            pins with { Request = pins.Request with { RequiresSomatic = true } }).Status);
+        Assert.Equal("ineligible", Plan(start, casting, pins with { Request = pins.Request with {
+            Speech = speech with { Elections = [speech.Elections[0] with { ElectsSilence = true }, speech.Elections[1]] }
+        } }).Status);
+        Assert.Equal("condition-action-prohibited", Plan(start,
+            casting with { ConditionIds = ["condition.pinned", "condition.fixture-dazed"] }, pins).Reason);
+
+        var preflight = start with { Phase = NativeCastingPhase.Preflight };
+        var staged = Plan(preflight, casting with { Request = preflight }, pins);
+        Assert.Equal("check-required", staged.Status);
+        Assert.Equal(21, staged.PinCheck!.Dc);
+        Assert.Equal(new[] { "pin-a", "pin-b" }, staged.PinCheck.PinHoldIds);
+        Assert.Null(staged.NextEvent);
+        Assert.Null(staged.CompletionPayment);
+        var begun = Plan(start, casting, pins);
+        Assert.Equal("resolved", begun.Status);
+        Assert.NotNull(begun.NextEvent!.PinCheck);
+        Assert.NotNull(begun.PaymentPreview);
+        Assert.Null(begun.CompletionPayment);
+
+        var complete = start with { Phase = NativeCastingPhase.Complete, ExpectedRevision = 8 };
+        var actual = casting with { Request = complete, CurrentRevision = 8, PriorEvent = begun.NextEvent };
+        var missing = Plan(complete, actual, pins);
+        Assert.Equal("check-required", missing.Status);
+        Assert.Null(missing.CompletionHandoff);
+        var receipt = new NativePinCastingCheckReceipt(missing.PinCheck!, "concentration-check", "actual-check", true);
+        var verified = pins with { Check = receipt };
+        Assert.Equal("unauthorized", Plan(complete, actual, verified, allow: false).Status);
+        Assert.Equal("unauthorized", Plan(complete, actual, verified with {
+            Check = receipt with { Requirement = receipt.Requirement with { Dc = 20 } } }).Status);
+        Assert.Equal("unauthorized", Plan(complete, actual, verified with {
+            Check = receipt with { EvidenceId = actual.ActionClaimId! } }).Status);
+        var failed = Plan(complete, actual, verified with { Check = receipt with { Succeeded = false } });
+        Assert.Equal("pin-casting-check-failed-requires-interruption", failed.Reason);
+        Assert.Null(failed.CompletionPayment);
+        Assert.Null(failed.CompletionHandoff);
+        Assert.Null(failed.NextEvent);
+        var result = Plan(complete, actual, verified);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal("actual-check", result.NextEvent!.PinCheckReceiptId);
+        Assert.NotNull(result.CompletionPayment);
+        Assert.NotNull(result.CompletionHandoff);
+        Assert.False(result.Committed);
+        var changed = pins with { Current = pins.Current with { Grapples = g with { Revision = 3 } },
+            Request = pins.Request with { Speech = speech with { ExpectedGrappleRevision = 3 } } };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, changed).Reason);
+
+        // Interruption still uses the existing procedure and does not demand
+        // access, components, or a second check. No failure refund policy.
+        var stop = complete with { Phase = NativeCastingPhase.Interrupt };
+        var interrupted = Plan(stop, actual with { Request = stop }, null);
+        Assert.Equal("resolved", interrupted.Status);
+        Assert.True(interrupted.NextEvent!.SettlementPending);
+        Assert.Null(interrupted.CompletionHandoff);
+    }
+
     [Theory]
     [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "bless")]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "bless")]
