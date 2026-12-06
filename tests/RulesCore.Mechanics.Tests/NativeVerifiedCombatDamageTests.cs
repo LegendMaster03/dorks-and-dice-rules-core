@@ -290,8 +290,13 @@ public sealed class NativeVerifiedCombatDamageTests
         Assert.True(health.StableAtZero);
         Assert.Equal("adjudication-required", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
             command with { AtZero = null }, new SettlementAuthority()).Status);
-        Assert.Equal("adjudication-required", NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
-            command with { Damage = command.Damage with { IncomingDamage = 1 } }, new SettlementAuthority()).Status);
+        var absorbed = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic,
+            command with { Damage = command.Damage with { IncomingDamage = 1 } }, new SettlementAuthority());
+        Assert.Equal("resolved", absorbed.Status);
+        Assert.Equal(1, absorbed.Health!.DeathSaveFailures);
+        Assert.False(absorbed.Health.StableAtZero);
+        Assert.Equal(1, absorbed.Health.TemporaryHitPoints!.Remaining);
+        Assert.Equal(0, absorbed.Damage!.Health!.ExcessDamage);
         var denied = NativeCombatHealthSettlement.PlanDamage(f.Catalog, health, magic, command,
             new SettlementAuthority(allowZero: false));
         Assert.Equal("unauthorized", denied.Status);
