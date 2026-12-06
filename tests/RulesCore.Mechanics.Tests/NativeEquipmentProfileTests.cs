@@ -1978,8 +1978,15 @@ public sealed class NativeEquipmentProfileTests
     }
 
     private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority, INativePrecisionMeleeRollAuthority, INativePrecisionMeleeOutcomeAuthority, INativeReleasedPrecisionAuthority,
-        INativeManeuverPrecisionAuthority, INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority
+        INativeManeuverPrecisionAuthority, INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
+        INativeEquipmentTechniquePrecisionRollAuthority
     {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, NativeGrappleState g, long mapping, long effects,
+            NativeEquipmentTechniquePrecisionRollRequest r) => allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
+            NativeCombatEventState e, NativeGrappleState g, long mapping, long effects,
+            NativeEquipmentTechniquePrecisionRollRequest r, NativeEquipmentTechniquePrecisionRollPlan p) => allow && ReceivePrecision;
         public NativeManeuverHistoricalEvidence? ManeuverHistory { get; set; }
         public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => allow;
         public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
@@ -2523,9 +2530,11 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void WhirlingStrikeResolvesOrderedDistinctTargetsWithoutAnotherPayment(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void WhirlingStrikeResolvesOrderedDistinctTargetsWithoutAnotherPayment(string policy, bool extend)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -2540,10 +2549,17 @@ public sealed class NativeEquipmentProfileTests
             "turn", "initiative", NativeCombatActivityKind.StartTurn), pay).State!;
         const string trait = "trait.equipment.whirling-strike";
         var ctx = new NativeEquipmentTechniqueContext("actor", "turn", Guid.NewGuid(), "declaration",
-            true, [new("a", 5), new("b", 4)], []);
+            true, [new("a", 5), new("b", extend ? 10 : 4)], [], LongTetherStepIndex: extend ? 1 : null);
         var events = new NativeCombatEventState("encounter", 1,
             [new(new("declaration", "actor", trait, NativeCombatEventKind.Activity, "opening"),
                 NativeCombatEventPhase.Before)]);
+        if (extend)
+        {
+            Assert.Equal("mastery-technique-trigger-inapplicable", engine.StageAdvancedMastery(trained, item, source, trait,
+                ctx with { Targets = [new("a", 10), new("b", 10)] }).Status);
+            Assert.Equal("mastery-technique-trigger-inapplicable", engine.StageAdvancedMastery(trained, item, source, trait,
+                ctx with { Targets = [new("a", 5), new("b", 11)] }).Status);
+        }
         var committed = engine.PlanTechniqueCommitment(actor, events, trained, item, source,
             new(trait, ctx, actor.Revision, new("commit", 1, "encounter", NativeCombatEventOperation.Provisional,
                 "declaration", EvidenceId: "paid"), ["first", "second"]), pay);
@@ -2577,18 +2593,63 @@ public sealed class NativeEquipmentProfileTests
                     3, 0, NativeCombatWeaponQualification.Proficient), i == 0 ? 2 : 15, null, NativeDefenseProfile.Normal,
                 new Dictionary<string, int>());
             var health = new NativeHealthState("owner-" + target, 5, 30, 20, null, false, false, []);
+            NativeEquipmentTechniquePrecisionRollPlan? scoped = null;
+            NativeEquipmentPrecisionEvidence? precision = null;
+            IReadOnlyList<NativeEquipmentMasteryUse> uses = [committed.Technique.Use!];
+            var selected = declared with { DistanceFeet = i == 0 ? 5 : extend ? 10 : 4 };
+            Assert.Equal(extend && i == 1, child.Step.LongTetherSelected);
+            if (child.Step.LongTetherSelected)
+            {
+                events = Advance(new("tether-open", events.Revision, "encounter", NativeCombatEventOperation.Open, "tether",
+                    new("tether", "actor", "trait.equipment.long-tether", NativeCombatEventKind.TriggeredEffect,
+                        "tether-opening", NativeCombatTriggerKind.Event, id, NativeCombatEventPhase.Before, "opening-" + id)));
+                var declaration = engine.PlanPrecisionCommitment(actor, events, trained, item,
+                    new("trait.equipment.long-tether", new("actor", "turn", Guid.NewGuid(), "tether", id, target,
+                        NativeEquipmentMasteryPhase.BeforeAttackEligibility, true, uses),
+                        selected, actor.Revision, new("tether-resolve", events.Revision, "encounter",
+                            NativeCombatEventOperation.Resolve, "tether", EvidenceId: "tether-result",
+                            Outcome: NativeCombatEventOutcome.Completed), [], [], committed, child), authority);
+                Assert.Equal("resolved", declaration.Status);
+                events = declaration.Events!;
+                events = Advance(new("tether-close", events.Revision, "encounter", NativeCombatEventOperation.Close,
+                    "tether", EvidenceId: "tether-closed"));
+                events = Advance(new("tether-reevaluate", events.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
+                    id, EvidenceId: "tether-current", Reevaluation: NativeCombatReevaluation.Continue));
+                uses = [committed.Technique.Use!, declaration.Grant!.Use];
+                precision = new(uses, [declaration.Grant]);
+                var targetState = NativeCombatActivityResolution.Initialize("encounter", target, policy).State!;
+                var mapping = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
+                    new("actor", "combatant-model.standard", "size.medium"), new(target, "combatant-model.complex", "size.medium"),
+                    new(target, target, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                        health.OwnerId, health.Revision));
+                var grapples = NativeGrappleResolution.Initialize("encounter");
+                var roll = new NativeEquipmentTechniquePrecisionRollRequest(mapping, targetState.Revision, committed, child,
+                    committed.Children.Take(i).Select(x => x.ChildEventId).ToArray(),
+                    new(trained, item, selected, precision, new("encounter", id, "actor", grapples.Revision, [item.HoldingId], ["hand"])),
+                    new("effects", 4, "tether-roll", new("encounter", "tether-roll", "actor", NativeEquipmentTimedUseKind.Attack,
+                        [], AttackTargetId: target, HoldingId: item.HoldingId),
+                        new("tether-roll-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                            id, EvidenceId: "tether-roll"), actor.Revision, Attack: attack));
+                scoped = engine.PlanTechniquePrecisionRoll(actor, targetState, events, grapples, 4, 4, roll, authority);
+                Assert.Equal("ready-for-owner-commit", scoped.Status);
+                events = scoped.Roll!.Events!;
+                attack = scoped.Roll.CommittedAttack!;
+            }
             var damage = i == 0 ? null : new NativeCombatHealthSettlementRequest(
                 new("encounter", "damage-" + id, trait, target, health.OwnerId, health.Revision,
                     f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 8,
                     Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit), magic.ScopeId, magic.Revision, []);
             var request = new NativeEquipmentTechniqueAttackRequest(committed, child,
-                committed.Children.Take(i).Select(x => x.ChildEventId).ToArray(), [committed.Technique.Use!],
-                actor.Revision, declared with { DistanceFeet = i == 0 ? 5 : 4 }, attack,
+                committed.Children.Take(i).Select(x => x.ChildEventId).ToArray(), uses,
+                actor.Revision, selected, attack,
                 new("resolve-" + id, events.Revision, "encounter", NativeCombatEventOperation.Resolve, id,
-                    EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed), damage);
+                    EvidenceId: "result-" + id, Outcome: NativeCombatEventOutcome.Completed), damage, Precision: precision, PrecisionRoll: scoped);
             if (i == 1)
                 Assert.Equal("invalid-child-order", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
                     request with { SettledChildEventIds = [] }, authority).Status);
+            if (scoped is not null)
+                Assert.Equal("invalid-input", engine.PlanTechniqueAttack(actor, events, trained, item, health, magic,
+                    request with { PrecisionRoll = null }, authority).Status);
             var result = engine.PlanTechniqueAttack(actor, events, trained, item, health, magic, request, authority);
             Assert.Equal("resolved", result.Status);
             Assert.Equal(i == 1, result.Attack!.Attack!.Hit);
@@ -5124,12 +5185,27 @@ public sealed class NativeEquipmentProfileTests
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
                 3, 0, NativeCombatWeaponQualification.Proficient), request.Contact.Hit ? 15 : 2, null,
             NativeDefenseProfile.Touch, new Dictionary<string, int>());
-        var contact = NativeCombatTimedRoll.Plan(catalog, actor, events, 3,
-            new("a-effects", 3, request.Contact.EventId,
-                new("encounter", request.Contact.EventId, actor.ActorId, NativeEquipmentTimedUseKind.Attack,
-                    [], AttackTargetId: target.ActorId, HoldingId: item.HoldingId),
-                new("contact-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
-                    child.ChildEventId, EvidenceId: request.Contact.EventId), actor.Revision, Attack: attack), new TimedRollAuthority());
+        var contactRequest = new NativeCombatTimedRollRequest("a-effects", 3, request.Contact.EventId,
+            new("encounter", request.Contact.EventId, actor.ActorId, NativeEquipmentTimedUseKind.Attack,
+                [], AttackTargetId: target.ActorId, HoldingId: item.HoldingId),
+            new("contact-checkpoint", events.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                child.ChildEventId, EvidenceId: request.Contact.EventId), actor.Revision, Attack: attack);
+        NativeEquipmentTechniquePrecisionRollPlan? scoped = null;
+        if (request.Precision is { } precision)
+        {
+            var precisionAuthority = new TechniqueAttackAuthority();
+            var preRoll = new NativeEquipmentTechniquePrecisionRollRequest(mapping, target.Revision, request.Commitment,
+                child, request.SettledChildEventIds, new(training, item, request.Source, precision,
+                    new("encounter", child.ChildEventId, actor.ActorId, holds.Revision, [item.HoldingId], ["hand"])), contactRequest);
+            precisionAuthority.ReceivePrecision = false;
+            Assert.Equal("owner-transaction-unavailable", engine.PlanTechniquePrecisionRoll(actor, target, events, holds,
+                4, 3, preRoll, precisionAuthority).Status);
+            precisionAuthority.ReceivePrecision = true;
+            scoped = engine.PlanTechniquePrecisionRoll(actor, target, events, holds, 4, 3, preRoll, precisionAuthority);
+            Assert.Equal("ready-for-owner-commit", scoped.Status);
+            Assert.Equal(child, scoped.Child);
+        }
+        var contact = scoped?.Roll ?? NativeCombatTimedRoll.Plan(catalog, actor, events, 3, contactRequest, new TimedRollAuthority());
         Assert.Equal("ready-for-owner-commit", contact.Status);
         Assert.Equal(request.Contact.Hit, contact.Attack!.Attack!.Hit);
         var current = contact.Events!;
@@ -5153,11 +5229,13 @@ public sealed class NativeEquipmentProfileTests
             Displacement = request.Displacement is { } d ? d with { Resolution = cp } : null };
         var displacement = adapted.Displacement is not null;
         var execution = new NativeEquipmentTechniqueContestExecutionRequest(mapping, target.Revision, roll, adapted,
-            displacement ? "positions" : null, displacement ? 5L : null);
+            displacement ? "positions" : null, displacement ? 5L : null, scoped);
         var authority = new TechniqueContestAuthority { ChildHistory = new(contact, opposed) };
         NativeEquipmentTechniqueContestExecutionPlan Execute(NativeEquipmentTechniqueContestExecutionRequest r) =>
             engine.PlanTechniqueContestExecution(actor, target, current, training, item, holds, conditions,
                 [actor, target], 4, displacement ? 5L : null, r, authority);
+        if (scoped is not null)
+            Assert.Equal("invalid-input", Execute(execution with { PrecisionRoll = null }).Status);
         var accepted = Execute(execution);
         Assert.Equal("ready-for-owner-commit", accepted.Status);
         Assert.Equal(success, accepted.Settlement!.Succeeded);
