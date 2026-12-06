@@ -3796,7 +3796,13 @@ public sealed class NativeMechanicsApiTests
                 rulesetId = "first-party-001", fingerprint,
                 abilityScores = new { strength = 10, dexterity = 16, constitution = 12,
                     intelligence = 10, wisdom = 10, charisma = 10 },
-                advancements = new[] { new { classId = "class.demo", level = 1, occurrenceId = "a" } }
+                advancements = new[] { new { classId = "class.demo", level = 1, occurrenceId = "a" } },
+                defenseContributions = new Dictionary<string, int>
+                {
+                    ["natural-armor"] = 2, ["external-natural-armor"] = 2,
+                    ["size"] = -1, ["intrinsic-deflection"] = 1, ["deflection"] = 3,
+                    ["armor"] = 4, ["shield"] = 2, ["dodge"] = 1
+                }
             }));
         using var response = await fixture.Client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -3806,6 +3812,13 @@ public sealed class NativeMechanicsApiTests
             .GetProperty("value").GetInt32());
         Assert.Equal(3, body.GetProperty("values").GetProperty("initiative")
             .GetProperty("value").GetInt32());
+        foreach (var (key, expected) in new[] { ("ac.base", 12), ("ac.normal", 27),
+                     ("ac.touch", 17), ("ac.flat-footed", 23), ("ac.touch-flat-footed", 13) })
+        {
+            var value = body.GetProperty("values").GetProperty(key);
+            Assert.Equal("resolved", value.GetProperty("status").GetString());
+            Assert.Equal(expected, value.GetProperty("value").GetInt32());
+        }
     }
 
     [Fact]

@@ -180,11 +180,9 @@ public static class NativeVerifiedCombatAttack
         if (training.Status != "resolved" || training.AttackBonus is not int bonus)
             return new(training.Status, Training: training, Reason: training.Reason);
 
-        // Replace rather than add. Never mutate the persistent Base AC input.
-        var contributions = new Dictionary<string, int>(r.DefenderContributions, StringComparer.Ordinal)
-        {
-            ["size"] = relative
-        };
+        // Retain intrinsic Size in Base AC; pass the verified relative Size
+        // replacement to the shared profile modifier instead.
+        var contributions = new Dictionary<string, int>(r.DefenderContributions, StringComparer.Ordinal);
         try
         {
             bonus = checked(bonus + position.FlankBonus + (r.AttackerPosture?.Mode == NativeDefensePostureMode.Partial ? -4 : 0) +
@@ -213,7 +211,8 @@ public static class NativeVerifiedCombatAttack
                 r.BaseRollMode, r.CriticalThreatMinimum, grappleFacts.AttackerFacts, grappleFacts.DefenderFacts),
             position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0) +
                 (r.PassiveEquipmentDefense?.BraceBonus ?? 0),
-            position.AttackerDisadvantage || r.DisadvantageGranted, position.AttackerAdvantage || r.AdvantageGranted);
+            position.AttackerDisadvantage || r.DisadvantageGranted, position.AttackerAdvantage || r.AdvantageGranted,
+            relativeSize: relative);
         return new(attack.Status, attack, training, relative, attack.Reason);
     }
 }

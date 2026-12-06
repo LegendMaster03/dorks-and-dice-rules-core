@@ -40,17 +40,14 @@ public sealed record NativeCombatAttackResult(
 /// </summary>
 public static class NativeCombatAttackResolver
 {
-    private static readonly HashSet<string> AllowedContributions = new(
-        ["armor", "shield", "natural-armor", "dexterity",
-         "dodge", "size", "deflection"], StringComparer.Ordinal);
-
     public static NativeCombatAttackResult Resolve(
         NativeCatalogSnapshot catalog, NativeCombatAttackRequest request) =>
         ResolveWithVerifiedDefenseAdjustment(catalog, request, 0);
 
     internal static NativeCombatAttackResult ResolveWithVerifiedDefenseAdjustment(
         NativeCatalogSnapshot catalog, NativeCombatAttackRequest request, int defenseAdjustment,
-        bool verifiedAttackerDisadvantage = false, bool verifiedAttackerAdvantage = false)
+        bool verifiedAttackerDisadvantage = false, bool verifiedAttackerAdvantage = false,
+        int? relativeSize = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (request is null)
@@ -63,7 +60,7 @@ public static class NativeCombatAttackResolver
             request.DefenderContributions is null ||
             request.DefenderContributions.Count > 20 ||
             request.DefenderContributions.Any(x =>
-                !AllowedContributions.Contains(x.Key)) ||
+                !NativeDefenses.IsRecognizedContribution(x.Key)) ||
             !Enum.IsDefined(request.DefenseProfile) ||
             !Enum.IsDefined(request.BaseRollMode) ||
             request.CriticalThreatMinimum is < 2 or > 20 ||
@@ -104,9 +101,9 @@ public static class NativeCombatAttackResolver
         NativeConditionCalculation defense;
         try
         {
-            defense = NativeConditionEffects.ArmorClass(catalog,
+            defense = NativeConditionEffects.ArmorClassWithSizeAdjustment(catalog,
                 request.DefenderConditionIds ?? [], request.DefenseProfile,
-                request.DefenderContributions, defenseFacts);
+                request.DefenderContributions, defenseFacts, relativeSize);
         }
         catch (OverflowException)
         {

@@ -218,6 +218,30 @@ public sealed class NativeCombatAttackConditionIntegrationTests
     }
 
     [Theory]
+    [InlineData(NativeDefenseProfile.Normal, 29)]
+    [InlineData(NativeDefenseProfile.Touch, 21)]
+    [InlineData(NativeDefenseProfile.FlatFooted, 23)]
+    [InlineData(NativeDefenseProfile.TouchFlatFooted, 15)]
+    public void VerifiedAttackDerivesFromIntrinsicBaseWithRelativeSizeAndTypedDefenses(NativeDefenseProfile profile, int expected)
+    {
+        using var fixture = new Fixture();
+        var parts = new Dictionary<string, int>
+        {
+            ["natural-armor"] = 2, ["external-natural-armor"] = 2,
+            ["size"] = -1, ["intrinsic-deflection"] = 1, ["deflection"] = 2,
+            ["armor"] = 3, ["shield"] = 1, ["dexterity"] = 3, ["dodge"] = 3
+        };
+        // Intrinsic Base 12; replace -1 with +2 only in the derived profile.
+        Assert.Equal(12, NativeDefenses.EvaluateBase(parts));
+        var r = Verified(fixture, profile) with { DefenderContributions = parts };
+        var result = NativeVerifiedCombatAttack.Resolve(fixture.Catalog, r, new AttackAuthority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.Attack!.ArmorClass);
+        Assert.Equal(12, NativeDefenses.EvaluateBase(parts));
+        Assert.Equal(-1, parts["size"]);
+    }
+
+    [Theory]
     [InlineData("size.small", "size.colossal", -5)]
     [InlineData("size.fine", "size.fine", 0)]
     [InlineData("size.colossal", "size.fine", 8)]

@@ -454,10 +454,15 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             var contributions = new Dictionary<string, int>(request.DefenseContributions, StringComparer.Ordinal);
             if (!contributions.ContainsKey("dexterity") && abilityMods.TryGetValue("dexterity", out var dexterity))
                 contributions.Add("dexterity", dexterity);
-            var recognized = new HashSet<string>(["armor", "shield", "natural-armor", "dexterity", "dodge", "size", "deflection"], StringComparer.Ordinal);
+            var recognized = contributions.Keys.All(NativeDefenses.IsRecognizedContribution);
+            // Base AC is not an attack-targeting profile. It has no Dexterity
+            // dependency and excludes temporary condition/avoidance adjustments.
+            values["ac.base"] = recognized
+                ? new("resolved", NativeDefenses.EvaluateBase(contributions))
+                : new("unsupported", null, "Unknown or unconverted defense contribution.");
             if (!contributions.ContainsKey("dexterity"))
                 Issue("defense-input-required", "defense", "An authoritative Dexterity contribution is missing.");
-            else if (contributions.Keys.Any(k => !recognized.Contains(k)))
+            else if (!recognized)
                 Issue("defense-effects-unsupported", "defense", "Unknown or unconverted contribution.");
             else
             {
@@ -481,8 +486,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 // independently certified equipment grant for those numbers.
             }
         }
-        else Issue("defense-input-required", "defense",
-            "Typed equipment contributions are missing; AC is not projected.");
+        else
+        {
+            values["ac.base"] = new("unsupported", null, "Typed defense contributions are missing.");
+            Issue("defense-input-required", "defense",
+                "Typed equipment contributions are missing; AC is not projected.");
+        }
 
         var unresolvedSkillGrants = new HashSet<string>(StringComparer.Ordinal);
         var effectiveSkills = request.Skills;
@@ -944,7 +953,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         {
             foreach (var key in values.Keys.Where(key => key.StartsWith("ability.", StringComparison.Ordinal) ||
                 key.StartsWith("save.", StringComparison.Ordinal) || key == "initiative" ||
-                key == "hit-points.maximum" || key.StartsWith("ac.", StringComparison.Ordinal) ||
+                key == "hit-points.maximum" || (key.StartsWith("ac.", StringComparison.Ordinal) && key != "ac.base") ||
                 key.EndsWith(".total", StringComparison.Ordinal)).ToArray())
             {
                 // Never replace a genuine unresolved native dependency with a
