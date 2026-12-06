@@ -110,9 +110,11 @@ public static class NativeVerifiedCombatDamage
                 ? !Id(r.CriticalEvidenceId) : r.CriticalEvidenceId is not null)))
             return new("invalid-input", Reason: "Damage must refer to the exact attack and applicable critical evidence.");
         if (r.DefensiveDamageGrant is { } defense && (!NativeDefensiveResponseResolution.ValidGrant(defense) ||
-            defense.Kind != NativeDefensiveEffectKind.FlatDamageReduction || r.Origin != NativeDamageOriginKind.Attack ||
-            r.Attack is not { } attackSource || defense.EncounterId != r.EncounterId ||
-            defense.AttackEventId != attackSource.EventId || defense.AttackerId != attackSource.AttackerId ||
+            defense.Kind != NativeDefensiveEffectKind.FlatDamageReduction ||
+            r.Origin is not (NativeDamageOriginKind.Attack or NativeDamageOriginKind.AutomaticCriticalAttack) ||
+            defense.EncounterId != r.EncounterId ||
+            defense.AttackEventId != (r.Attack?.EventId ?? r.AutomaticCriticalGrant?.EventId) ||
+            defense.AttackerId != (r.Attack?.AttackerId ?? r.AutomaticCriticalGrant?.ActorId) ||
             defense.ProtectedTargetId != r.TargetId || defense.DamageEventId != r.EventId ||
             (r.DamageGroups is null && (r.ApplicableDamageReduction?.Count ?? 0) >= 100)))
             return new("invalid-input", Reason: "Defensive mitigation must match the exact grouped attack damage.");
