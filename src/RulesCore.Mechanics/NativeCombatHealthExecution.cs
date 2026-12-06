@@ -175,12 +175,11 @@ public static class NativeCombatHealthExecution
                     recovery.ZeroConditionOccurrenceId!))))
             return Fail("invalid-input", "Exact live ordinary zero-HP condition root required.");
 
-        INativeCoupDeGraceHealthExecutionAuthority? coupAuthority = null;
         if (r.CoupDeGrace is { } coupRequest)
         {
             if (automatic is not { Kind: NativeOffensiveFullTurnKind.CoupDeGrace } grant ||
                 !NativeOffensiveFullTurn.ValidGrant(grant) || coupRequest.Damage != damage ||
-                coupRequest.Save is not null || coupRequest.VerifiedSave is null ||
+                coupRequest.Save is not null ||
                 grant.ActorId != frame.Opening.ActorId || grant.TargetId != target ||
                 frame.Opening.Kind != NativeCombatEventKind.Activity || frame.Phase != NativeCombatEventPhase.During ||
                 checkpoint.Operation != NativeCombatEventOperation.Resolve ||
@@ -195,7 +194,6 @@ public static class NativeCombatHealthExecution
             if (authority is not INativeCoupDeGraceHealthExecutionAuthority specialized ||
                 !specialized.Authorizes(catalog, current, r))
                 return Fail("unauthorized", "Actual unconsumed Coup de Grace grant and consequences not verified.");
-            coupAuthority = specialized;
         }
 
         // Cross-planner receipt namespace. A prior attack or death-save
@@ -218,8 +216,13 @@ public static class NativeCombatHealthExecution
         if (r.CoupDeGrace is { } c)
         {
             references.Add(automatic!.ProcedureId);
-            receipts.Add(c.VerifiedSave!.EventId);
+            if (c.VerifiedSave is { } save) receipts.Add(save.EventId);
             if (c.ZeroConsequenceEventId is { } directZero) receipts.Add(directZero);
+            if (c.DirectZeroDefeat is { } defeat)
+            {
+                receipts.Add(defeat.EventId);
+                if (defeat.SourceOccurrenceId is { } survival) references.Add(survival);
+            }
         }
         if (r.Damage is { } damageRequest)
         {
@@ -270,13 +273,7 @@ public static class NativeCombatHealthExecution
         NativeCoupDeGracePlan? coup = null;
         if (r.Damage is { } dr)
         {
-            if (r.CoupDeGrace is { } cr)
-            {
-                coup = NativeCoupDeGraceResolution.Plan(catalog, health, cr, coupAuthority!);
-                if (coup.Status != "resolved")
-                    return Fail(coup.Status, coup.Reason ?? "Automatic critical or Fortitude consequence rejected.");
-            }
-            var staged = NativeCombatHealthSettlement.PlanCore(catalog, health, magic, dr, authority, coup);
+            var staged = NativeCombatHealthSettlement.PlanCore(catalog, health, magic, dr, authority, r.CoupDeGrace);
             if (staged.Status != "resolved" || staged.Health is null || staged.Magic is null)
                 return Fail(staged.Status, staged.Reason ?? "Damage settlement rejected.");
             nextHealth = staged.Health;
@@ -286,6 +283,7 @@ public static class NativeCombatHealthExecution
             triggers = staged.Damage?.Triggers;
             groupedMitigation = staged.Damage?.GroupedMitigation;
             defeatEvidence = staged.Defeat;
+            coup = staged.CoupDeGrace;
         }
         else
         {
