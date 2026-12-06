@@ -419,4 +419,47 @@ public sealed class NativeCombatCompletionATests
         Assert.Equal(12, state.Health.CurrentHitPoints);
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SpecializedTypedCriticalRetainsExactComponentOrAlternativeReceiverWithoutHpMutation(bool component)
+    {
+        using var f = new Fixture();
+        var c = f.Catalog;
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", NativeActionBudgetExperiment.Independent).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", NativeActionBudgetExperiment.Independent).State!;
+        var targetId = component ? "component" : "target";
+        var attack = f.Attack(20) with { DefenderId = targetId };
+        var authority = new Authority { HistoricalAttack = attack };
+        var e = new NativeCombatEventState("encounter", 2,
+            [new(new("attack", "attacker", "source", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "hit")]);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("attacker", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.complex", "size.medium"),
+            new(targetId, "target", component ? NativeCombatTargetKind.Component : NativeCombatTargetKind.Creature,
+                NativeCombatDamageReceiverKind.SourceSpecific, "special-owner", 7, "authored-procedure"));
+        var request = new NativeCombatSpecializedDamageRequest("damage", "source", targetId,
+            new(c.RulesetId, c.Fingerprint, 10, ApplicableDamageReduction: [1]),
+            new("settle", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            attack, DamageGroups: [new("slashing", [10], [50])],
+            AttackDisposition: NativeDamageAttackDisposition.ResolvedCriticalHit, CriticalEvidenceId: "critical-receipt",
+            TypedCritical: new(1, [new("slashing", [new(1, 6, [[3]])], 1, [])]));
+        var result = NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 7, request, authority);
+        Assert.Equal("receiver-required", result.Status);
+        Assert.Null(result.Ordinary);
+        Assert.Equal(4, result.Specialized!.Mitigation.FinalDamage);
+        Assert.Equal(request, result.Specialized.ExactEvidence);
+        Assert.Equal(targetId, result.Specialized.Context.Target.TargetId);
+        Assert.Equal(7, result.Specialized.ReadDependencies.Single(x => x.Domain == "specialized-receiver").ExpectedRevision);
+        Assert.All(result.Specialized.ReadDependencies, x => Assert.Equal(x.ExpectedRevision, x.CandidateRevision));
+        Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 8, request, authority).Specialized);
+        Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 7,
+            request with { Attack = attack with { FirstDie = 19 } }, authority).Specialized);
+        Assert.Null(NativeCombatTargetExecution.PrepareSpecializedDamage(c, mapping, 4, a, t, e, 7,
+            request with { CriticalEvidenceId = "damage" }, authority).Specialized);
+    }
+
 }
