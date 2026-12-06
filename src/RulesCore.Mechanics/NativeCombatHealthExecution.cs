@@ -204,6 +204,7 @@ public static class NativeCombatHealthExecution
         var references = new List<string>();
         if (activity != operation) references.Add(activity);
         if (recovery?.BoundaryReceiptId is { } boundary) references.Add(boundary);
+        if (recovery?.DmDefeat is { } dm) references.Add(dm.AuthorizationId);
         if (damage?.CriticalEvidenceId is { } critical) references.Add(critical);
         if (recovery?.DirectZero is { } direct)
         {
