@@ -81,6 +81,13 @@ public sealed class NativeDefensiveResponseResolutionTests
         Assert.Equal("unauthorized", NativeDefensiveResponseResolution.Begin(e, a, r, new Authority(false)).Status);
         var start = NativeDefensiveResponseResolution.Begin(e, a, r, new Authority());
         Assert.Equal("resolved", start.Status);
+        var alias = NativeDefensiveResponseResolution.Settle(start.Events!, start.Pending!,
+            new(r.DamageEventId!, start.Events!.Revision, "rolled-dr", 9), new Authority());
+        Assert.Equal("invalid-input", alias.Status);
+        Assert.Null(alias.Events);
+        Assert.Null(alias.Activity);
+        Assert.Null(alias.Grant);
+        Assert.False(start.Activity!.Budget.ReactionAvailable);
         var settled = NativeDefensiveResponseResolution.Settle(start.Events!, start.Pending!,
             new("settle", start.Events!.Revision, "rolled-dr", 9), new Authority());
         Assert.Equal("resolved", settled.Status);
