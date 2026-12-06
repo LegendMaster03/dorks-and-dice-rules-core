@@ -122,9 +122,10 @@ public static class NativeCharacterSpellAccess
             }
             if (definition.TryGetProperty("spellcasting", out _))
             {
+                var capacity = NativeEarnedSpellAcquisitionGrants.BonusCapacity(catalog, track, additional ?? []);
                 var repertoire = NativeClassRepertoire.ProjectWithVerifiedMethods(catalog, request, character,
                     track, selections, grants.Where(g => g.TargetOccurrenceId == track.OccurrenceId).ToArray(),
-                    NativeBardCookingSpecializations.BonusSpellCapacity(track, additional ?? []));
+                    capacity?.Spells ?? -1, capacity?.Cantrips ?? -1);
                 repertoires.Add(repertoire);
                 if (repertoire.Status != "resolved")
                     reasons.Add(repertoire.Reason ?? "class-repertoire-selections-unresolved:" + track.OccurrenceId);

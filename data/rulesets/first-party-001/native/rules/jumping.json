@@ -11,7 +11,8 @@
     "heightFeet": "max(0,3 + strength-modifier)"
   },
   "standingJump": {
-    "automaticDistance": "half-running-distance"
+    "automaticDistance": "half-running-distance",
+    "rounding": "Retain fractional feet without integer rounding."
   },
   "exceptionalJumpChecks": {
     "longJump": {
@@ -24,10 +25,12 @@
       "ability": "strength",
       "dc": "4 * attempted-height-feet"
     },
-    "standingDcMultiplier": 2
+    "standingDcMultiplier": 2,
+    "outcome": "Actual achievable intended distance is min(attempted feet, max(automatic distance, check total divided by the applicable DC multiplier)). No additional movement capacity. Verify actual travel and expenditure."
   },
   "movement": "Jumping consumes ordinary movement. There is no general speed-based -6 penalty.",
   "reviewNotes": [
-    "Consequences of failure, Reflex integration and exact standing-height rounding remain unresolved."
-  ]
+    "Actual fall, hazardous landing and Reflex consequence receiving require their owning procedures; no universal falling damage formula selected here."
+  ],
+  "landing": "Resolve actual clearance, landing, falls, environmental hazards and applicable Reflex procedures separately. No mandatory Reflex save merely because the Jump check falls short."
 }

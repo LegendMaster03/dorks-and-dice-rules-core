@@ -41,8 +41,20 @@ public static partial class NativeConditionEffects
     internal static NativeConditionRollMode RollModeWithVerifiedGrants(
         NativeCatalogSnapshot catalog, IReadOnlyList<string> conditionIds,
         NativeRollContext context, NativeEffectContext? facts,
-        bool advantageGranted, bool disadvantageGranted)
+        bool advantageGranted, bool disadvantageGranted) =>
+        RollModeWithVerifiedGrants(catalog, conditionIds, context, facts,
+            advantageGranted, disadvantageGranted, out _, out _);
+
+    // Preserve the underlying flags for callers combining distinct roll roles.
+    // A Normal effective result can represent either no grants or cancellation.
+    internal static NativeConditionRollMode RollModeWithVerifiedGrants(
+        NativeCatalogSnapshot catalog, IReadOnlyList<string> conditionIds,
+        NativeRollContext context, NativeEffectContext? facts,
+        bool advantageGranted, bool disadvantageGranted,
+        out bool advantage, out bool disadvantage)
     {
+        advantage = advantageGranted;
+        disadvantage = disadvantageGranted;
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(conditionIds);
         ArgumentNullException.ThrowIfNull(context);
@@ -54,8 +66,6 @@ public static partial class NativeConditionEffects
             issues.Add(new("roll-context-invalid", "roll", "Roll type and subject must be explicit."));
             return new("invalid-input", null, issues);
         }
-        var advantage = advantageGranted;
-        var disadvantage = disadvantageGranted;
         foreach (var (id, effect) in Effects(catalog, conditionIds, issues))
         {
             if (ReadString(effect, "type") != "roll-mode" ||
@@ -105,10 +115,18 @@ public static partial class NativeConditionEffects
 
     public static NativeConditionCalculation ArmorClass(NativeCatalogSnapshot catalog,
         IReadOnlyList<string> conditionIds, NativeDefenseProfile profile,
-        IReadOnlyDictionary<string, int> contributions, NativeEffectContext? facts = null)
+        IReadOnlyDictionary<string, int> contributions, NativeEffectContext? facts = null) =>
+        ArmorClassWithSizeAdjustment(catalog, conditionIds, profile, contributions, facts, null);
+
+    // The verified attack supplies opponent-relative Size only for the profile
+    // delta; the original intrinsic contribution remains the Base AC input.
+    internal static NativeConditionCalculation ArmorClassWithSizeAdjustment(NativeCatalogSnapshot catalog,
+        IReadOnlyList<string> conditionIds, NativeDefenseProfile profile,
+        IReadOnlyDictionary<string, int> contributions, NativeEffectContext? facts, int? relativeSize)
     {
         var issues = new List<NativeIssue>();
         var effective = new Dictionary<string, int>(contributions, StringComparer.Ordinal);
+        if (relativeSize is int size) effective["size"] = size;
         var additive = new List<int>();
         var groups = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (id, effect) in Effects(catalog, conditionIds, issues))

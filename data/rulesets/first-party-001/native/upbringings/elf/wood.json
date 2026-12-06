@@ -35,7 +35,7 @@
     }
   ],
   "parent": "upbringing.elf.general",
-  "equipmentProficiencyGrants": {
+  "equipmentTrainingGrants": {
     "fixed": [
       {
         "id": "woodland-archery-shortbow",

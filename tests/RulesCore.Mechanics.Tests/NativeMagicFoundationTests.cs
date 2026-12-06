@@ -444,6 +444,10 @@ public sealed class NativeMagicFoundationTests
                   {"id":"class-feature.fixture-acquisition","name":"Fixture Acquisition","kind":"class-feature",
                    "parentClass":"class.full-fixture","definition":{"mechanics":{"spellAcquisition":{
                    "target":"granting-class-repertoire","opportunities":{"acquireSpells":1}}}}},
+                  {"id":"class-feature.fixture-extra-capacity","name":"Fixture Extra Capacity","kind":"class-feature",
+                   "parentClass":"class.full-fixture","definition":{"mechanics":{"spellAcquisition":{
+                   "target":"selected-class-repertoire","targetClassId":"class.full-fixture","acquisitionClassLevel":2,
+                   "opportunities":{"acquireSpells":1}}}}},
                   {"id":"feat.fixture-acquisition","name":"External Acquisition","kind":"feat",
                    "definition":{"mechanics":{"spellAcquisition":{
                    "target":"selected-class-repertoire","opportunities":{"acquireSpells":1}}}}},
@@ -669,6 +673,18 @@ public sealed class NativeMagicFoundationTests
             Assert.Equal("acquisition-limit-or-state-conflict", NativeSpellAcquisition.Resolve(catalog,
                 advancedContext, new("over-capacity", 7, featureOpportunity.Id, "full",
                     NativeSpellAcquisitionOperation.Acquire, "spell.fixture-b"), acquisitionAuthority).Status);
+            var classGrant = new NativeSpellAcquisitionGrantOccurrence("class-feature.fixture-extra-capacity",
+                "full:class-feature.fixture-extra-capacity:2", "class.full-fixture", "full", 2);
+            var classGrantedContext = advancedContext with { State = advancedContext.State with
+                { AdditionalGrants = [classGrant] } };
+            var classGranted = NativeSpellAcquisition.ResolveAccess(catalog, classGrantedContext, acquisitionAuthority);
+            Assert.Equal("resolved", classGranted.Status);
+            Assert.Equal(2, Assert.Single(classGranted.ClassRepertoires!).LeveledSpellLimit);
+            Assert.Single(classGranted.Opportunities, o => o.GrantOccurrenceId == classGrant.GrantOccurrenceId);
+            Assert.Equal("unresolved", NativeSpellAcquisition.ResolveAccess(catalog,
+                classGrantedContext with { State = classGrantedContext.State with
+                    { AdditionalGrants = [classGrant with { GrantOccurrenceId = "forged" }] } },
+                acquisitionAuthority).Status);
             var external = new NativeSpellAcquisitionGrantOccurrence("feat.fixture-acquisition",
                 "feat-actual-occurrence", "class.full-fixture", "full", 2);
             var withExternal = advancedContext with { State = advancedContext.State with

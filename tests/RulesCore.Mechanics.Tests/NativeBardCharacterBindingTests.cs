@@ -47,7 +47,8 @@ public sealed class NativeBardCharacterBindingTests
             profile["selectable"] = enabled;
             File.WriteAllText(Path.Combine(native, "bard.json"), profile.ToJsonString());
             foreach (var path in new[] { "features/classes/bard/features.json",
-                "rules/bard-artistic-expressions.json", "competencies.json", "skills.json", "equipment-qualifications.json" })
+                "rules/bard-artistic-expressions.json", "competencies.json", "skills.json",
+                "equipment-qualifications.json", "equipment-traits.json" })
                 File.Copy(Path.Combine(source, path), Path.Combine(native, Path.GetFileName(path)));
             if (customize is not null)
             {
@@ -279,7 +280,7 @@ public sealed class NativeBardCharacterBindingTests
             else
             {
                 Assert.DoesNotContain(character.Resources, r => r.Id == NativeBardSinging.ResourceId);
-                Assert.Contains(character.EarnedSpecializationEquipment!.Qualifications, q => q.QualificationId == "equipment.group.armor.heavy");
+                Assert.Contains(character.EarnedClassEquipment!.Qualifications, q => q.QualificationId == "equipment.group.armor.heavy");
             }
         });
 

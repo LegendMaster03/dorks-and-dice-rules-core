@@ -80,13 +80,13 @@ public sealed class NativeMechanicsApiTests
                 """);
             File.WriteAllText(Path.Combine(package, "native", "equipment-feature.json"), """
                 {"id":"feature.demo-weapon-training","name":"Training","kind":"feature",
-                 "equipmentProficiencyGrants":{"fixed":[
+                 "equipmentTrainingGrants":{"fixed":[
                    {"id":"longsword","targetId":"equipment.weapon.longsword"}]}}
                 """);
             File.WriteAllText(Path.Combine(package, "native", "mastery-feature.json"), """
                 {"id":"feature.demo-weapon-mastery","name":"Mastery","kind":"feature",
-                 "weaponMasteryGrants":{"fixed":[
-                   {"id":"longsword","targetId":"equipment.weapon.longsword"}]}}
+                 "equipmentTrainingGrants":{"fixed":[
+                   {"id":"longsword","targetId":"equipment.weapon.longsword","advancement":1}]}}
                 """);
             File.WriteAllText(Path.Combine(package, "native", "skill-survival.json"), """
                 {"id":"skill.survival","name":"Survival","kind":"skill","defaultAbility":"wisdom"}
@@ -217,7 +217,7 @@ public sealed class NativeMechanicsApiTests
             {
                 // Synthetic advancement and tool grants exercise integration without approving any legacy Class.
                 File.WriteAllText(Path.Combine(package, "native", "synthetic-training-class.json"), """
-                    {"id":"class.fixture-training","name":"Fixture Training Class","kind":"class","definition":{"classType":"base","band":1,"levelRange":[1,5],"hitDie":{"number":1,"faces":8},"equipmentProficiencyGrants":{"fixed":[{"id":"group-weapon-simple","targetId":"equipment.group.weapon.simple"},{"id":"weapon-shortbow","targetId":"equipment.weapon.shortbow"},{"id":"tool-thieves-tools","targetId":"equipment.tool.thieves-tools"}]},"progression":[{"level":1,"featureGrants":[],"baseAttackBonus":0,"baseSaves":{"fortitude":0,"reflex":2,"will":0}},{"level":2,"featureGrants":[],"baseAttackBonus":1,"baseSaves":{"fortitude":0,"reflex":3,"will":0}},{"level":3,"featureGrants":[],"baseAttackBonus":2,"baseSaves":{"fortitude":0,"reflex":3,"will":0}},{"level":4,"featureGrants":[],"baseAttackBonus":3,"baseSaves":{"fortitude":0,"reflex":4,"will":0}},{"level":5,"featureGrants":[],"baseAttackBonus":3,"baseSaves":{"fortitude":0,"reflex":4,"will":0}}]}}
+                    {"id":"class.fixture-training","name":"Fixture Training Class","kind":"class","definition":{"classType":"base","band":1,"levelRange":[1,5],"hitDie":{"number":1,"faces":8},"equipmentTrainingGrants":{"fixed":[{"id":"group-weapon-simple","targetId":"equipment.group.weapon.simple"},{"id":"weapon-shortbow","targetId":"equipment.weapon.shortbow"},{"id":"tool-thieves-tools","targetId":"equipment.tool.thieves-tools"}]},"progression":[{"level":1,"featureGrants":[],"baseAttackBonus":0,"baseSaves":{"fortitude":0,"reflex":2,"will":0}},{"level":2,"featureGrants":[],"baseAttackBonus":1,"baseSaves":{"fortitude":0,"reflex":3,"will":0}},{"level":3,"featureGrants":[],"baseAttackBonus":2,"baseSaves":{"fortitude":0,"reflex":3,"will":0}},{"level":4,"featureGrants":[],"baseAttackBonus":3,"baseSaves":{"fortitude":0,"reflex":4,"will":0}},{"level":5,"featureGrants":[],"baseAttackBonus":3,"baseSaves":{"fortitude":0,"reflex":4,"will":0}}]}}
                     """);
             }
             App = RulesCoreApplication.Create([], builder => {
@@ -3631,149 +3631,55 @@ public sealed class NativeMechanicsApiTests
     [Theory]
     [InlineData("PublicOnly", false)]
     [InlineData("PrivateOnly", true)]
-    public async Task EquipmentQualificationEndpointsEnforceAuthAndResolveCoverage(
+    public async Task EquipmentTrainingEndpointsResolveUnifiedSourceBasedLevels(
         string surface, bool privateIngress)
     {
         await using var fixture = new Fixture();
         await fixture.StartAsync(surface, "character-sheet", ordinary: !privateIngress);
         var prefix = privateIngress ? "/api/private/mechanics/v1" : "/api/mechanics/v1";
-        using var info = await fixture.Client.SendAsync(fixture.Authenticated(
-            HttpMethod.Get, prefix + "/ruleset"));
-        Assert.Equal(HttpStatusCode.OK, info.StatusCode);
+        using var info = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, prefix + "/ruleset"));
         var metadata = await info.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("numerical-training-level", metadata.GetProperty("capabilities").GetProperty("equipmentTraining").GetString());
         var fingerprint = metadata.GetProperty("fingerprint").GetString();
-        Assert.Equal("authored-scopes-only", metadata.GetProperty("capabilities")
-            .GetProperty("equipmentQualifications").GetString());
-
-        var qualifications = new
+        var training = new
         {
             rulesetId = "first-party-001", fingerprint,
-            sources = new[] { new {
-                sourceId = "feature.demo-weapon-training", occurrenceId = "test-entry",
-                grantMode = "standard"
-            }}
-        };
-        var url = prefix + "/characters/equipment-proficiencies";
-        using var anonymous = await fixture.Client.PostAsJsonAsync(url, qualifications);
-        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-
-        using var request = fixture.Authenticated(HttpMethod.Post, url,
-            JsonContent.Create(qualifications));
-        using var response = await fixture.Client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var resolved = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("resolved", resolved.GetProperty("status").GetString());
-        Assert.Equal("equipment.weapon.longsword",
-            resolved.GetProperty("qualifications")[0].GetProperty("qualificationId").GetString());
-
-        var coverageUrl = url + "/coverage";
-        using var coverageRequest = fixture.Authenticated(HttpMethod.Post, coverageUrl,
-            JsonContent.Create(new {
-                qualifications, equipmentId = "equipment.weapon.longsword"
-            }));
-        using var coverageResponse = await fixture.Client.SendAsync(coverageRequest);
-        Assert.Equal(HttpStatusCode.OK, coverageResponse.StatusCode);
-        var coverage = await coverageResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(coverage.GetProperty("coverage").GetProperty("proficient").GetBoolean());
-        Assert.Equal("test-entry", coverage.GetProperty("coverage")
-            .GetProperty("provenance")[0].GetProperty("sourceOccurrenceId").GetString());
-
-        using var otherRequest = fixture.Authenticated(HttpMethod.Post, coverageUrl,
-            JsonContent.Create(new { qualifications,
-                equipmentId = "equipment.weapon.rapier" }));
-        using var otherResponse = await fixture.Client.SendAsync(otherRequest);
-        Assert.Equal(HttpStatusCode.OK, otherResponse.StatusCode);
-        var other = await otherResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.False(other.GetProperty("coverage").GetProperty("proficient").GetBoolean());
-
-        using var staleRequest = fixture.Authenticated(HttpMethod.Post, url,
-            JsonContent.Create(new {
-                rulesetId = "first-party-001", fingerprint = "stale",
-                qualifications.sources
-            }));
-        using var stale = await fixture.Client.SendAsync(staleRequest);
-        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("PublicOnly", false)]
-    [InlineData("PrivateOnly", true)]
-    public async Task EquipmentTrainingEndpointsResolveSourceBasedTwoBitMasks(
-        string surface, bool privateIngress)
-    {
-        await using var fixture = new Fixture();
-        await fixture.StartAsync(surface, "character-sheet", ordinary: !privateIngress);
-        var prefix = privateIngress ? "/api/private/mechanics/v1" : "/api/mechanics/v1";
-        using var info = await fixture.Client.SendAsync(fixture.Authenticated(
-            HttpMethod.Get, prefix + "/ruleset"));
-        var metadata = await info.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("proficiency-and-mastery-flags",
-            metadata.GetProperty("capabilities").GetProperty("equipmentTraining").GetString());
-        var fingerprint = metadata.GetProperty("fingerprint").GetString();
-
-        var proficiencies = new {
-            rulesetId = "first-party-001", fingerprint,
-            sources = new[] { new {
-                sourceId = "feature.demo-weapon-training",
-                occurrenceId = "proficient", grantMode = "standard"
-            }}
-        };
-        var training = new {
-            proficiencies,
-            masterySources = new[] { new {
-                sourceId = "feature.demo-weapon-mastery", occurrenceId = "mastered"
-            }}
+            sources = new[] {
+                new { sourceId = "feature.demo-weapon-training", occurrenceId = "minimum" },
+                new { sourceId = "feature.demo-weapon-mastery", occurrenceId = "advance" }
+            }
         };
         var url = prefix + "/characters/equipment-training";
         using var anonymous = await fixture.Client.PostAsJsonAsync(url, training);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-
-        using var resolveRequest = fixture.Authenticated(HttpMethod.Post, url,
-            JsonContent.Create(training));
-        using var resolveResponse = await fixture.Client.SendAsync(resolveRequest);
-        Assert.Equal(HttpStatusCode.OK, resolveResponse.StatusCode);
-        var resolved = await resolveResponse.Content.ReadFromJsonAsync<JsonElement>();
+        using var request = fixture.Authenticated(HttpMethod.Post, url, JsonContent.Create(training));
+        using var response = await fixture.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var resolved = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("resolved", resolved.GetProperty("status").GetString());
-        Assert.Equal("equipment.weapon.longsword",
-            resolved.GetProperty("masteries")[0].GetProperty("targetId").GetString());
+        Assert.Equal("equipment.weapon.longsword", resolved.GetProperty("qualifications")[0].GetProperty("qualificationId").GetString());
 
-        var coverageUrl = url + "/coverage";
-        using var coverageRequest = fixture.Authenticated(HttpMethod.Post, coverageUrl,
-            JsonContent.Create(new { training, equipmentId = "equipment.weapon.longsword" }));
-        using var coverageResponse = await fixture.Client.SendAsync(coverageRequest);
-        Assert.Equal(HttpStatusCode.OK, coverageResponse.StatusCode);
-        var covered = await coverageResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(3, covered.GetProperty("coverage").GetProperty("flags").GetInt32());
-        Assert.Equal("mastered", covered.GetProperty("coverage")
-            .GetProperty("masteryProvenance")[0].GetProperty("sourceOccurrenceId").GetString());
-        Assert.Equal("proficient", covered.GetProperty("coverage")
-            .GetProperty("proficiencyProvenance")[0].GetProperty("sourceOccurrenceId").GetString());
-
-        using var otherRequest = fixture.Authenticated(HttpMethod.Post, coverageUrl,
-            JsonContent.Create(new { training, equipmentId = "equipment.weapon.rapier" }));
-        using var otherResponse = await fixture.Client.SendAsync(otherRequest);
-        var other = await otherResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(0, other.GetProperty("coverage").GetProperty("flags").GetInt32());
-
-        // Mastery alone is a valid raw mask (2), but not usable mastery.
-        var emptyProficiencies = new {
-            rulesetId = "first-party-001", fingerprint, sources = Array.Empty<object>()
-        };
-        var masteryOnly = new { proficiencies = emptyProficiencies, training.masterySources };
-        using var dormantRequest = fixture.Authenticated(HttpMethod.Post, coverageUrl,
-            JsonContent.Create(new { training = masteryOnly,
-                equipmentId = "equipment.weapon.longsword" }));
-        using var dormantResponse = await fixture.Client.SendAsync(dormantRequest);
-        var dormant = await dormantResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(2, dormant.GetProperty("coverage").GetProperty("flags").GetInt32());
-
-        using var staleRequest = fixture.Authenticated(HttpMethod.Post, url,
-            JsonContent.Create(new {
-                proficiencies = new {
-                    rulesetId = "first-party-001", fingerprint = "stale", proficiencies.sources
-                },
-                training.masterySources
-            }));
+        async Task<JsonElement> Coverage(string equipmentId)
+        {
+            using var coverageRequest = fixture.Authenticated(HttpMethod.Post, url + "/coverage",
+                JsonContent.Create(new { training, equipmentId }));
+            using var coverageResponse = await fixture.Client.SendAsync(coverageRequest);
+            Assert.Equal(HttpStatusCode.OK, coverageResponse.StatusCode);
+            return await coverageResponse.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        var covered = await Coverage("equipment.weapon.longsword");
+        Assert.Equal(2, covered.GetProperty("coverage").GetProperty("trainingLevel").GetInt32());
+        Assert.Equal(1, covered.GetProperty("coverage").GetProperty("masteryLevel").GetInt32());
+        Assert.Equal("resolved", covered.GetProperty("traits").GetProperty("status").GetString());
+        var provenance = covered.GetProperty("coverage").GetProperty("provenance").EnumerateArray().ToArray();
+        Assert.Contains(provenance, p => p.GetProperty("sourceOccurrenceId").GetString() == "advance" &&
+            p.GetProperty("advancement").GetInt32() == 1);
+        Assert.Contains(provenance, p => p.GetProperty("sourceOccurrenceId").GetString() == "minimum" &&
+            p.GetProperty("minimumLevel").GetInt32() == 1);
+        Assert.Equal(0, (await Coverage("equipment.weapon.rapier")).GetProperty("coverage").GetProperty("trainingLevel").GetInt32());
+        using var staleRequest = fixture.Authenticated(HttpMethod.Post, url, JsonContent.Create(new {
+            rulesetId = "first-party-001", fingerprint = "stale", training.sources
+        }));
         using var staleResponse = await fixture.Client.SendAsync(staleRequest);
         Assert.Equal(HttpStatusCode.Conflict, staleResponse.StatusCode);
     }
@@ -3890,7 +3796,13 @@ public sealed class NativeMechanicsApiTests
                 rulesetId = "first-party-001", fingerprint,
                 abilityScores = new { strength = 10, dexterity = 16, constitution = 12,
                     intelligence = 10, wisdom = 10, charisma = 10 },
-                advancements = new[] { new { classId = "class.demo", level = 1, occurrenceId = "a" } }
+                advancements = new[] { new { classId = "class.demo", level = 1, occurrenceId = "a" } },
+                defenseContributions = new Dictionary<string, int>
+                {
+                    ["natural-armor"] = 2, ["external-natural-armor"] = 2,
+                    ["size"] = -1, ["intrinsic-deflection"] = 1, ["deflection"] = 3,
+                    ["armor"] = 4, ["shield"] = 2, ["dodge"] = 1
+                }
             }));
         using var response = await fixture.Client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -3900,6 +3812,13 @@ public sealed class NativeMechanicsApiTests
             .GetProperty("value").GetInt32());
         Assert.Equal(3, body.GetProperty("values").GetProperty("initiative")
             .GetProperty("value").GetInt32());
+        foreach (var (key, expected) in new[] { ("ac.base", 12), ("ac.normal", 27),
+                     ("ac.touch", 17), ("ac.flat-footed", 23), ("ac.touch-flat-footed", 13) })
+        {
+            var value = body.GetProperty("values").GetProperty(key);
+            Assert.Equal("resolved", value.GetProperty("status").GetString());
+            Assert.Equal(expected, value.GetProperty("value").GetInt32());
+        }
     }
 
     [Fact]

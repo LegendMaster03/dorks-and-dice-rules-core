@@ -64,14 +64,15 @@ public static class NativeHitDieEntitlements
 /// not derived from current HP. A snapshot is never a new character record.</summary>
 public sealed record NativeHealthState(string OwnerId, long Revision, int MaximumHitPoints,
     int CurrentHitPoints, NativeTemporaryHitPoints? TemporaryHitPoints,
-    bool Dead, bool StableAtZero, IReadOnlyList<NativeHitDiePool> HitDice);
+    bool Dead, bool StableAtZero, IReadOnlyList<NativeHitDiePool> HitDice,
+    int DeathSaveSuccesses = 0, int DeathSaveFailures = 0);
 public sealed record NativeTemporaryHitPoints(string GrantId, int Remaining);
 public sealed record NativeHitDiePool(NativeHitDieEntitlement Entitlement, int Remaining);
 
 public enum NativeHealthOperation
 {
     Heal, SpendHitDie, GrantTemporaryHitPoints, ExpireTemporaryHitPoints,
-    Stabilize, RecoverHitDice
+    Stabilize, RecoverHitDice, ApplyDamage, DeathSave, RecordDamageAtZero, ReduceToZero, ResolveDmDefeat
 }
 public enum NativeTemporaryHitPointChoice { KeepExisting, AcceptNew }
 public sealed record NativeHitDieRecovery(string OccurrenceId, int Amount);
@@ -85,7 +86,9 @@ public sealed record NativeHealthCommand(string EventId, long ExpectedRevision,
     string? HitDieOccurrenceId = null, int? DieRoll = null,
     int? ConstitutionModifier = null, int? MinimumDieHealing = null,
     string? TemporaryGrantId = null, NativeTemporaryHitPointChoice? TemporaryChoice = null,
-    IReadOnlyList<NativeHitDieRecovery>? HitDieRecovery = null);
+    IReadOnlyList<NativeHitDieRecovery>? HitDieRecovery = null,
+    string? DeathSavePolicyId = null, int? DeathSaveNaturalFace = null,
+    int? DeathSaveTotal = null, bool? CriticalDamageAtZero = null, int? DamageAtZeroExcess = null);
 
 public interface INativeHealthAuthority
 {
@@ -96,14 +99,16 @@ public interface INativeHealthAuthority
 }
 
 /// <summary>Candidate for one atomic commit; the host owns storage and
-/// conditions/death saves. RecoveredFromZero explicitly hands off that
-/// transition to the ordinary condition/death-save authority.</summary>
+/// condition transitions. Death-save operations require explicit policy and verified evidence.</summary>
 public sealed record NativeHealthResult(string Status, NativeHealthState? State = null,
     int? HitPointsRegained = null, bool RecoveredFromZero = false,
-    string? Reason = null);
+    string? Reason = null, int? TemporaryHitPointsLost = null,
+    int? HitPointsLost = null, int? ExcessDamage = null,
+    bool ReachedZero = false, bool DamagedAtZero = false);
 
 public static class NativeHealthResolution
 {
+    public const string OrdinaryDeathSavePolicy = "five-e-style-v1";
     private const int Bound = 1_000_000;
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
     private static NativeHealthResult Fail(string status, string reason) => new(status, Reason: reason);
@@ -114,6 +119,10 @@ public static class NativeHealthResolution
         state.CurrentHitPoints <= state.MaximumHitPoints &&
         (!state.Dead || state.CurrentHitPoints == 0 && !state.StableAtZero) &&
         (!state.StableAtZero || state.CurrentHitPoints == 0) &&
+        state.DeathSaveSuccesses is >= 0 and <= 2 && state.DeathSaveFailures is >= 0 and <= 3 &&
+        (state.DeathSaveFailures < 3 || state.Dead) &&
+        (state.CurrentHitPoints == 0 && !state.StableAtZero ||
+            state.DeathSaveSuccesses == 0 && state.DeathSaveFailures == 0) &&
         (state.TemporaryHitPoints is null || Id(state.TemporaryHitPoints.GrantId) &&
             state.TemporaryHitPoints.Remaining is >= 1 and <= Bound) &&
         state.HitDice is not null && state.HitDice.Count <= 100 &&
@@ -124,6 +133,23 @@ public static class NativeHealthResolution
             p.Remaining <= p.Entitlement.Maximum) &&
         state.HitDice.Select(p => p.Entitlement.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == state.HitDice.Count;
 
+    // Only the composed damage settlement calls this after verifying the
+    // actual excess, initial HP, exact choice and source-specific entitlement.
+    // No public generic death/revival command or survival resource is created.
+    internal static NativeHealthState SettleAuthorizedDefeat(NativeHealthState state,
+        NativeCombatDefeatKind kind) => kind switch
+    {
+        NativeCombatDefeatKind.MassiveDamage or NativeCombatDefeatKind.DmDefeat =>
+            state with { Revision = state.Revision + 1, Dead = true, StableAtZero = false },
+        NativeCombatDefeatKind.Knockout =>
+            state with { Revision = state.Revision + 1, StableAtZero = true,
+                DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
+        NativeCombatDefeatKind.RelentlessEndurance =>
+            state with { Revision = state.Revision + 1, CurrentHitPoints = 1, StableAtZero = false,
+                DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
     public static NativeHealthResult Apply(NativeHealthState state, NativeHealthCommand command,
         INativeHealthAuthority authority)
     {
@@ -131,14 +157,19 @@ public static class NativeHealthResolution
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(authority);
         if (!Valid(state) || !Id(command.EventId) || !Enum.IsDefined(command.Operation) ||
-            command.Amount is < 0 or > Bound)
+            command.Operation == NativeHealthOperation.ResolveDmDefeat ||
+            command.Amount is < 0 or > Bound ||
+            (command.DamageAtZeroExcess is not null && command.Operation != NativeHealthOperation.RecordDamageAtZero) ||
+            (command.Operation is not (NativeHealthOperation.DeathSave or NativeHealthOperation.RecordDamageAtZero) &&
+                (command.DeathSavePolicyId is not null || command.DeathSaveNaturalFace is not null ||
+                    command.DeathSaveTotal is not null || command.CriticalDamageAtZero is not null)))
             return Fail("invalid-input", "Invalid health snapshot or event.");
         if (state.Revision != command.ExpectedRevision)
             return Fail("stale-revision", "The current health state changed.");
         if (!authority.Authorizes(state, command))
             return Fail("unauthorized", "The host did not verify the event and current health snapshot.");
         if (state.Dead && command.Operation != NativeHealthOperation.ExpireTemporaryHitPoints)
-            return Fail("dead", "Ordinary healing, stabilization and recovery do not revive a dead creature.");
+            return Fail("dead", "Ordinary health operations do not change a dead creature's state.");
 
         NativeHealthResult Commit(NativeHealthState next, int? healed = null) =>
             new("resolved", next with { Revision = state.Revision + 1,
@@ -149,13 +180,105 @@ public static class NativeHealthResolution
             var regained = Math.Min(amount, next.MaximumHitPoints - next.CurrentHitPoints);
             var current = next.CurrentHitPoints + regained;
             return Commit(next with { CurrentHitPoints = current,
-                StableAtZero = current == 0 && next.StableAtZero }, regained);
+                StableAtZero = current == 0 && next.StableAtZero,
+                DeathSaveSuccesses = current > 0 ? 0 : next.DeathSaveSuccesses,
+                DeathSaveFailures = current > 0 ? 0 : next.DeathSaveFailures }, regained);
+        }
+
+        bool HasUnrelatedInputs() => command.HitDieOccurrenceId is not null || command.DieRoll is not null ||
+            command.ConstitutionModifier is not null || command.MinimumDieHealing is not null ||
+            command.TemporaryGrantId is not null || command.TemporaryChoice is not null ||
+            command.HitDieRecovery is not null;
+
+        NativeHealthResult RecordFailures(int count)
+        {
+            int failures = Math.Min(3, state.DeathSaveFailures + count);
+            return Commit(state with { DeathSaveFailures = failures,
+                StableAtZero = false, Dead = failures == 3 });
         }
 
         switch (command.Operation)
         {
             case NativeHealthOperation.Heal:
                 return Heal(state, command.Amount);
+            case NativeHealthOperation.DeathSave:
+            {
+                if (command.DeathSavePolicyId != OrdinaryDeathSavePolicy)
+                    return Fail("unsupported-policy", "An applicable verified ordinary death-save policy is required.");
+                if (HasUnrelatedInputs() || command.Amount != 0 || command.CriticalDamageAtZero is not null ||
+                    command.DeathSaveNaturalFace is not int face || face is < 1 or > 20 ||
+                    command.DeathSaveTotal is not int total)
+                    return Fail("invalid-input", "The exact selected death-save die and resolved total are required.");
+                if (state.CurrentHitPoints != 0 || state.StableAtZero)
+                    return Fail("ineligible", "Only a living, unstable creature at zero HP makes an ordinary death save.");
+                // No universal BAB, ability, PM or critical escalation on a
+                // death save. The authority verifies any applicable modifiers.
+                if (face == 20) return Heal(state, 1);
+                if (face == 1) return RecordFailures(2);
+                if (total < 10) return RecordFailures(1);
+                int successes = state.DeathSaveSuccesses + 1;
+                return successes == 3
+                    ? Commit(state with { StableAtZero = true, DeathSaveSuccesses = 0, DeathSaveFailures = 0 })
+                    : Commit(state with { DeathSaveSuccesses = successes });
+            }
+            case NativeHealthOperation.RecordDamageAtZero:
+            {
+                if (command.DeathSavePolicyId != OrdinaryDeathSavePolicy)
+                    return Fail("unsupported-policy", "An applicable verified ordinary death-save policy is required.");
+                if (HasUnrelatedInputs() || command.Amount <= 0 ||
+                    command.DeathSaveNaturalFace is not null || command.DeathSaveTotal is not null ||
+                    command.CriticalDamageAtZero is not bool critical)
+                    return Fail("invalid-input", "The exact prior qualifying damage and critical status are required.");
+                if (state.CurrentHitPoints != 0)
+                    return Fail("ineligible", "Damage-at-zero settlement requires a creature already at zero HP.");
+                // The composed damage receiver supplies actual excess after
+                // temporary HP absorption. Legacy standalone callers without
+                // that evidence retain the conservative amount-based gate.
+                if (command.DamageAtZeroExcess is int excess && (excess < 0 || excess > command.Amount))
+                    return Fail("invalid-input", "Actual excess must be within the prior verified damage.");
+                if ((command.DamageAtZeroExcess ?? command.Amount) >= state.MaximumHitPoints)
+                    return Fail("adjudication-required", "Settle massive damage before ordinary death-save settlement.");
+                // ApplyDamage is the damage mutation; this is the separately
+                // authorized once-only consequence of that already staged event.
+                return RecordFailures(critical ? 2 : 1);
+            }
+            case NativeHealthOperation.ReduceToZero:
+            {
+                if (HasUnrelatedInputs() || command.Amount != 0)
+                    return Fail("invalid-input", "A direct zero-HP consequence is not an amount of damage.");
+                // Only an independently authorized source-defined direct
+                // reduction (e.g. a settled triple critical) can use this path.
+                // It is not damage, massive damage, death or a defeat grant.
+                // Preserve temporary HP: this operation changes ordinary HP only.
+                return Commit(state with { CurrentHitPoints = 0 }) with
+                {
+                    HitPointsLost = state.CurrentHitPoints,
+                    ReachedZero = state.CurrentHitPoints > 0
+                };
+            }
+            case NativeHealthOperation.ApplyDamage:
+            {
+                if (HasUnrelatedInputs())
+                    return Fail("invalid-input", "Damage cannot carry unrelated health operation inputs.");
+                int absorbed = Math.Min(command.Amount, state.TemporaryHitPoints?.Remaining ?? 0);
+                int remaining = command.Amount - absorbed;
+                int lost = Math.Min(remaining, state.CurrentHitPoints);
+                int current = state.CurrentHitPoints - lost;
+                var temporary = state.TemporaryHitPoints;
+                if (absorbed > 0 && temporary is not null)
+                    temporary = absorbed == temporary.Remaining ? null :
+                        temporary with { Remaining = temporary.Remaining - absorbed };
+                // The owning zero-HP procedure settles death saves, stability,
+                // defeat, form transitions and source-specific exceptions.
+                return Commit(state with { CurrentHitPoints = current,
+                    TemporaryHitPoints = temporary }) with
+                {
+                    TemporaryHitPointsLost = absorbed, HitPointsLost = lost,
+                    ExcessDamage = remaining - lost,
+                    ReachedZero = state.CurrentHitPoints > 0 && current == 0,
+                    DamagedAtZero = state.CurrentHitPoints == 0 && command.Amount > 0
+                };
+            }
             case NativeHealthOperation.SpendHitDie:
             {
                 var pool = state.HitDice.SingleOrDefault(p => p.Entitlement.OccurrenceId == command.HitDieOccurrenceId);
@@ -198,7 +321,7 @@ public static class NativeHealthResolution
             case NativeHealthOperation.Stabilize:
                 if (state.CurrentHitPoints != 0)
                     return Fail("ineligible-stabilization", "Stabilization applies at zero HP only.");
-                return Commit(state with { StableAtZero = true });
+                return Commit(state with { StableAtZero = true, DeathSaveSuccesses = 0, DeathSaveFailures = 0 });
             case NativeHealthOperation.RecoverHitDice:
             {
                 // No universal rest-policy assumption: the authorized recovery

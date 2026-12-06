@@ -9,7 +9,8 @@ public static partial class NativeConditionEffects
     /// effect resolution rather than condition display labels. Pending checks and
     /// contextual exceptions require separate rule authority; they do not pass.</summary>
     internal static NativeCastingTransition? CastingRestrictions(NativeCatalogSnapshot catalog,
-        IReadOnlyList<string> conditionIds, string timingUnit, bool verbal, bool physical)
+        IReadOnlyList<string> conditionIds, string timingUnit, bool verbal, bool physical,
+        bool verifiedPinRestrictions = false)
     {
         NativeCastingTransition Unresolved(string reason) => new("unresolved", reason);
         NativeCastingTransition Denied(string reason) => new("ineligible", reason);
@@ -41,10 +42,17 @@ public static partial class NativeConditionEffects
         static bool Has(JsonElement e, string key, string value) =>
             e.TryGetProperty(key, out var a) && a.ValueKind == JsonValueKind.Array &&
             a.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == value);
-        foreach (var (_, effect) in Effects(catalog, expanded.ToArray(), issues))
+        foreach (var (sourceId, effect) in Effects(catalog, expanded.ToArray(), issues))
         {
+            var type = ReadString(effect, "type");
+            // Only the exact two Pin restrictions already received through
+            // the source-aware lifecycle gate are accounted for. All other
+            // condition and action restrictions remain independently active.
+            if (verifiedPinRestrictions && sourceId == "condition.pinned" &&
+                type is ("speech" or "spellcasting-restriction"))
+                continue;
             var conditional = effect.TryGetProperty("when", out _);
-            switch (ReadString(effect, "type"))
+            switch (type)
             {
                 case "action-restriction":
                     if (Has(effect, "cannotTake", action))

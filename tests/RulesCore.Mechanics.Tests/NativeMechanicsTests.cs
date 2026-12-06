@@ -7,6 +7,36 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeMechanicsTests
 {
     [Fact]
+    public void OrdinaryFutureClassFeaturesCarryHierarchyAndSharedGrantsWithoutAClassSpecificEvaluator()
+    {
+        using var fixture = new NativeFixture(futureFeatures: true);
+        var request = fixture.Input() with { InventoryOccurrences = [new("sword", "item.future-sword", 1, true, true, false)] };
+        var projector = new NativeCharacterProjector(fixture.Catalog);
+        var first = projector.Project(request with { Advancements = [new("class.demo", 1, "class-a")] });
+        Assert.DoesNotContain("feature.future.improvement", first.FeatureIds);
+        Assert.Empty(first.EarnedSpellAcquisitionGrants!);
+        var final = projector.Project(request);
+        var parent = Assert.Single(final.GrantedFeatures!, f => f.Id == "feature.future.parent");
+        var child = Assert.Single(final.GrantedFeatures!, f => f.Id == "feature.future.improvement");
+        Assert.Equal(parent.Id, child.ParentFeatureId);
+        Assert.Equal("class-a", child.ClassOccurrenceId);
+        Assert.Equal(3, child.AcquisitionLevel);
+        Assert.Equal("future-improvement", child.Kind);
+        var coverage = Assert.Single(final.Inventory!.Items).EquipmentCoverage!;
+        Assert.True(coverage.Proficient);
+        Assert.Null(coverage.TrainingLevel);
+        Assert.Equal(1, coverage.EstablishedTrainingLevel);
+        Assert.Null(coverage.MasteryLevel);
+        Assert.Equal(child.Id, Assert.Single(final.EarnedClassEquipment!.Qualifications).Provenance.Single().SourceId);
+        var spell = Assert.Single(final.EarnedSpellAcquisitionGrants!);
+        Assert.Equal(child.Id, spell.SourceId);
+        Assert.Equal("class-a:future-bonus:3", spell.GrantOccurrenceId);
+        Assert.Contains(final.ActionProjection!.Actions, a => a.SourceConceptKey == child.Id);
+        Assert.DoesNotContain("feature.future.orphan", final.FeatureIds);
+        Assert.Contains(final.Issues, i => i.Code == "class-feature-ancestry-invalid");
+    }
+
+    [Fact]
     public void TrainingStructureSurvivesUnresolvedNumericalValues()
     {
         using var fixture = new NativeFixture();
@@ -1154,7 +1184,7 @@ public sealed class NativeMechanicsTests
         private readonly string _root = Path.Combine(Path.GetTempPath(), "rc-mechanics-" + Guid.NewGuid().ToString("N"));
         public NativeCatalogSnapshot Catalog { get; }
         public NativeFixture(string progressions = "valid", bool secondClass = false,
-            bool legacyCompetencyFacet = false, string? baseSaves = null, string? secondaryBaseSaves = null)
+            bool legacyCompetencyFacet = false, string? baseSaves = null, string? secondaryBaseSaves = null, bool futureFeatures = false)
         {
             var root = Path.Combine(_root, "first-party-001");
             Directory.CreateDirectory(Path.Combine(root, "native"));
@@ -1280,6 +1310,26 @@ public sealed class NativeMechanicsTests
                 """);
             File.WriteAllText(Path.Combine(root, "native", "feature.json"),
                 """{"id":"class-feature.demo.known","name":"Known","kind":"classFeature"}""");
+            if (futureFeatures)
+            {
+                var file = Path.Combine(root, "native", "class.json");
+                File.WriteAllText(file, File.ReadAllText(file)
+                    .Replace("\"class-feature.demo.known\"", "\"class-feature.demo.known\",\"feature.future.parent\"")
+                    .Replace("{\"level\":3,\"proficiencyBonus\":2,\"featureGrants\":[]",
+                        "{\"level\":3,\"proficiencyBonus\":2,\"featureGrants\":[\"feature.future.improvement\",\"feature.future.orphan\"]"));
+                File.WriteAllText(Path.Combine(root, "native", "future.json"), """
+                    [
+                      {"id":"feature.future.parent","name":"Parent","kind":"future-choice","parentClass":"class.demo","classLevel":1},
+                      {"id":"feature.future.improvement","name":"Improvement","kind":"future-improvement","parentClass":"class.demo","classLevel":3,"parentFeatureId":"feature.future.parent",
+                       "definition":{"equipmentTrainingGrants":{"fixed":[{"id":"weapon","targetId":"equipment.weapon.future-sword"}]},
+                         "mechanics":{"spellAcquisition":{"target":"selected-class-repertoire","targetClassId":"class.demo","acquisitionClassLevel":3,"grantOccurrenceKey":"future-bonus","opportunities":{"acquireSpells":1}}},
+                         "actionPresentation":{"kind":"activity","limitedUse":false,"unresolvedReason":"Manual"}}},
+                      {"id":"feature.future.orphan","name":"Orphan","kind":"future-improvement","parentClass":"class.demo","classLevel":3,"parentFeatureId":"feature.future.missing"},
+                      {"id":"equipment.weapon.future-sword","name":"Sword","kind":"equipment-type","equipmentCategory":"weapon","groupIds":[]},
+                      {"id":"item.future-sword","name":"Sword","kind":"item","equipmentTypeId":"equipment.weapon.future-sword","inventoryCategory":"weapon","weight":3,"weightUnit":"lb","requiresAttunement":false}
+                    ]
+                    """);
+            }
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(_root, "first-party-001"));
         }
 

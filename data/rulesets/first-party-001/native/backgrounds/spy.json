@@ -53,7 +53,7 @@
               "equipmentTypeId": "equipment.tool.thieves-tools"
             }
           ],
-          "equipmentProficiencyGrants": {
+          "equipmentTrainingGrants": {
             "fixed": [
               {
                 "id": "spy-tradecraft-thieves-tools",

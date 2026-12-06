@@ -113,7 +113,7 @@
     "The 2024 Savage Attacker Origin feat and fixed ability adjustments are not automatically granted.",
     "Giant Foundling Upbringing and Soldier both grant Intimidation. Preserve the overlap for the corpus-wide duplicate-grant reconciliation rather than granting extra training or changing the approved skill list."
   ],
-  "equipmentProficiencyGrants": {
+  "equipmentTrainingGrants": {
     "choices": [
       {
         "id": "soldier-gaming-set",

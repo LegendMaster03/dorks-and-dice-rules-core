@@ -253,12 +253,12 @@ class CharacterOriginsCrossPillarConsistencyTests(unittest.TestCase):
                         for b in grants)
                     self.assertFalse(competency and qualification)
                     if competency:
-                        self.assertNotIn("equipmentProficiencyGrants", option)
+                        self.assertNotIn("equipmentTrainingGrants", option)
                     if qualification:
-                        self.assertIn("equipmentProficiencyGrants", option)
+                        self.assertIn("equipmentTrainingGrants", option)
                 # The current five choices have no unconditional equipment
                 # entitlement at source level. Child options are conditional.
-                self.assertNotIn("equipmentProficiencyGrants", source)
+                self.assertNotIn("equipmentTrainingGrants", source)
 
     def test_all_direct_origin_combinations_have_a_valid_selection_path(self):
         """Check the complete selectable Origin product without executing it.

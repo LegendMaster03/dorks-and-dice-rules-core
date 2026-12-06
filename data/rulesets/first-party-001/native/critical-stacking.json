@@ -11,8 +11,8 @@
     "start": "A natural 20 starts a critical chain and prompts an unmodified d20 escalation roll.",
     "double": "Another qualifying critical result raises the chain to double. An expanded critical range may qualify up to double only.",
     "triple": "Three consecutive natural 20s in combat reduce the attacked target to 0 HP. A non-20 result can never be part of a triple.",
-    "singleHitDamage": "Maximum eligible base damage dice plus one additional roll of eligible damage dice.",
-    "doubleHitDamage": "Maximum eligible base damage dice plus two additional rolls of eligible damage dice."
+    "singleHitDamage": "Maximum eligible attack damage plus one additional roll of its eligible damage dice; apply static modifiers once.",
+    "doubleHitDamage": "Maximum eligible attack damage plus two additional rolls of its eligible damage dice; apply static modifiers once."
   },
   "criticalFailure": {
     "start": "A natural 1 begins an escalating failure chain.",
@@ -30,9 +30,18 @@
   },
   "atZeroHP": "Normal 5e-style death saving throws remain available; do not silently substitute 3.x negative-HP instant death.",
   "unresolved": [
-    "How supplemental damage dice and static bonuses enter the maximization arithmetic.",
     "Beyond-triple behavior and special immunities/defenses.",
     "Interaction with external abilities that permit rerolling an escalation die."
   ],
-  "noAutomaticUniversalActivation": true
+  "noAutomaticUniversalActivation": true,
+  "damageComposition": {
+    "status": "owner-confirmed reconciliation of existing critical damage wording; not a new critical policy",
+    "eligibleDice": "All damage dice belonging to the originating attack, including ordinary on-hit additional damage dice, unless explicitly excluded by their source.",
+    "staticModifiers": "Apply once; do not multiply or repeat.",
+    "supplementalDice": "Dice granted specifically because a critical occurred, and dice expressly excluded from escalation (including Concentrated Shot), are rolled once normally. Preserve their damage type and source-specific rules.",
+    "independentDamage": "Resolve independent damage events separately; no inherited critical or new roll for a transferred damage amount.",
+    "criticalRange": "Use best applicable fixed critical threshold; expressly authored range-expansion effects follow their own rules. Duplicate fixed ranges do not accumulate.",
+    "automaticCritical": "Single critical unless an explicit source establishes another outcome. No fabricated natural face or escalation chain.",
+    "boundary": "Compose eligible groups and verified once-only damage before applicable mitigation. Damage grouping, rounding, competing defenses and trigger scope remain C03. Triple direct-zero consequences remain separate."
+  }
 }

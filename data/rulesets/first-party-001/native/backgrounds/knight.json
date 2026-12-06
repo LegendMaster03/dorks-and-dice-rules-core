@@ -106,7 +106,7 @@
     "Narrative guidance is optional; combinations with any Upbringing, including Aristocratic, are allowed. Duplicate-grant handling remains deferred to the general corpus review.",
     "This record uses original Dorks & Dice prose and derives the generic Retainers game mechanic from the non-SRD 2014 Knight material; it does not reproduce PHB narrative expression."
   ],
-  "equipmentProficiencyGrants": {
+  "equipmentTrainingGrants": {
     "choices": [
       {
         "id": "knight-leisure-training",

@@ -24,7 +24,10 @@ class BasicInventoryCatalogTests(unittest.TestCase):
         self.assertEqual("weapon", by_id["baseitem.warhammer"]["inventoryCategory"])
         self.assertNotIn("weight", by_id["baseitem.warhammer"])
         self.assertEqual("source-conflict", by_id["baseitem.warhammer"]["weightResolution"])
-        self.assertEqual("unresolved", by_id["baseitem.net"]["inventoryCategory"])
+        self.assertEqual("weapon", by_id["baseitem.net"]["inventoryCategory"])
+        self.assertEqual("equipment.weapon.weighted-net", by_id["baseitem.net"]["equipmentTypeId"])
+        self.assertTrue(all(item.get("equipmentTypeId") for item in items
+                            if item["inventoryCategory"] == "weapon"))
         self.assertEqual("equipment.weapon.longsword", by_id["baseitem.longsword"]["equipmentTypeId"])
         self.assertEqual(3, by_id["baseitem.longsword"]["weight"])
         self.assertEqual(0.05, by_id["baseitem.arrow"]["weight"])

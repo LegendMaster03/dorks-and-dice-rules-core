@@ -9,7 +9,7 @@ namespace RulesCore.Mechanics;
 /// evidence of ownership, Class entry, selected options, or prerequisites.
 /// </summary>
 public sealed record NativeEquipmentQualificationSource(
-    string SourceId, string OccurrenceId, string GrantMode = "standard");
+    string SourceId, string OccurrenceId, string GrantMode = "standard", int? ClassLevel = null);
 
 /// <summary>
 /// A snapshot-pinned request over caller-authorized source occurrences.
@@ -21,11 +21,15 @@ public sealed record NativeEquipmentQualificationRequest(
     IReadOnlyDictionary<string, IReadOnlyList<string>>? SelectedChoices = null);
 
 /// <summary>
-/// Every qualifying source contributes independent attribution, including when
-/// several grants result in the same effective Boolean proficiency.
+/// One earned training grant occurrence. Minimum levels establish a floor;
+/// advancement adds levels. Only one of the two amounts may be positive.
 /// </summary>
 public sealed record NativeEquipmentQualificationProvenance(
-    string SourceId, string SourceOccurrenceId, string GrantId);
+    string SourceId, string SourceOccurrenceId, string GrantId,
+    int MinimumLevel = 1, int Advancement = 0)
+{
+    internal bool IsOrdinaryProficiency => MinimumLevel == 1 && Advancement == 0;
+}
 
 /// <summary>One canonical equipment type or group and its originating grants.</summary>
 public sealed record NativeEquipmentQualification(
@@ -36,7 +40,15 @@ public sealed record NativeEquipmentQualification(
 /// A counted choice whose candidates come exclusively from the active native catalog.
 /// </summary>
 public sealed record NativeEquipmentQualificationChoice(
-    string ChoiceKey, int Count, IReadOnlyList<string> EligibleQualificationIds);
+    string ChoiceKey, int Count, IReadOnlyList<string> EligibleQualificationIds,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? SourceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? SourceOccurrenceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Status = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? SelectedQualificationIds = null);
 
 /// <summary>
 /// A complete grant result only when Status is resolved. Unavailable and
@@ -48,11 +60,15 @@ public sealed record NativeEquipmentQualificationProjection(
     IReadOnlyList<NativeEquipmentQualificationChoice> RequiredChoices,
     IReadOnlyList<NativeIssue> Issues);
 
-/// <summary>Coverage is intentionally binary; numerical category rules are separate.</summary>
+/// <summary>One effective training level; proficiency and mastery are derived.</summary>
 public sealed record NativeEquipmentCoverage(
-    string Status, bool? Proficient,
+    string Status, int? TrainingLevel,
     IReadOnlyList<NativeEquipmentQualificationProvenance> Provenance,
-    IReadOnlyList<NativeIssue> Issues);
+    IReadOnlyList<NativeIssue> Issues)
+{
+    public bool? Proficient => TrainingLevel is int level ? level >= 1 : null;
+    public int? MasteryLevel => TrainingLevel is int level ? Math.Max(0, level - 1) : null;
+}
 
 /// <summary>
 /// Resolves authored native qualification grants and scoped equipment coverage.
@@ -60,7 +76,7 @@ public sealed record NativeEquipmentCoverage(
 /// </summary>
 public sealed partial class NativeEquipmentQualifications
 {
-    // One immutable native snapshot serves both proficiency and mastery.
+    // One immutable native snapshot serves all equipment training.
     private readonly NativeCatalogSnapshot catalog;
 
     public NativeEquipmentQualifications(NativeCatalogSnapshot catalog) =>
@@ -75,6 +91,12 @@ public sealed partial class NativeEquipmentQualifications
     public NativeEquipmentQualificationProjection Resolve(NativeEquipmentQualificationRequest request) =>
         ResolveCore(request, null);
 
+    // Read-only established subset. Missing choices do not erase unrelated
+    // fixed grants, but an invalid selection never contributes qualifications.
+    // The public complete resolver retains its all-or-nothing contract.
+    internal NativeEquipmentQualificationProjection ResolveEstablished(NativeEquipmentQualificationRequest request) =>
+        ResolveCore(request, null, allowMissingChoices: true);
+
     // Only the native Life Experiences evaluator calls this internal path, after
     // validating the outer source-local choices. No public request accepts branch
     // paths or raw equipment grant blocks as proof of an earned qualification.
@@ -85,7 +107,8 @@ public sealed partial class NativeEquipmentQualifications
 
     private NativeEquipmentQualificationProjection ResolveCore(
         NativeEquipmentQualificationRequest request,
-        IReadOnlyDictionary<string, IReadOnlyList<NativeLifeExperienceEquipmentBranch>>? selectedBranches)
+        IReadOnlyDictionary<string, IReadOnlyList<NativeLifeExperienceEquipmentBranch>>? selectedBranches,
+        bool allowMissingChoices = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var issues = new List<NativeIssue>();
@@ -106,16 +129,24 @@ public sealed partial class NativeEquipmentQualifications
 
         NativeEquipmentQualificationProjection Finish(string status)
         {
-            // Never publish a partial character when a source is malformed or
-            // an entitlement remains unselected.
-            NativeEquipmentQualification[] output = status == "resolved"
+            // The public resolver remains all-or-nothing. In the ordinary
+            // established subset, invalid/stale selections are not grants,
+            // but must not erase unrelated valid fixed or selected grants.
+            // Structural source/definition errors still withhold the set.
+            bool selectionOnly = allowMissingChoices && status == "unavailable" &&
+                issues.All(i => i.Code is "invalid-equipment-selection" or "unexpected-equipment-selection");
+            bool partial = allowMissingChoices && (status == "needs-choices" || selectionOnly);
+            NativeEquipmentQualification[] output = status == "resolved" || partial
                 ? awarded.Select(pair => new NativeEquipmentQualification(pair.Key,
                     CategoryOf(pair.Key)!,
                     (IReadOnlyList<NativeEquipmentQualificationProvenance>)pair.Value.ToArray()))
                     .ToArray()
                 : [];
-            return new(1, catalog.RulesetId, catalog.Fingerprint, status, output,
-                required.ToArray(), issues.ToArray());
+            return new(1, catalog.RulesetId, catalog.Fingerprint,
+                partial ? "partial" : status, output,
+                required.Select(choice => allowMissingChoices && !partial && status != "resolved" &&
+                    choice.Status == "resolved" ? choice with { Status = "source-unavailable", SelectedQualificationIds = null } : choice)
+                    .ToArray(), issues.ToArray());
         }
 
         if (request.RulesetId != catalog.RulesetId ||
@@ -140,7 +171,7 @@ public sealed partial class NativeEquipmentQualifications
         {
             if (source is null || !ValidId(source.SourceId) ||
                 !ValidChoiceKeyComponent(source.OccurrenceId) ||
-                source.GrantMode is not ("standard" or "multiclass") ||
+                source.GrantMode is not ("standard" or "multiclass") || source.ClassLevel is < 1 ||
                 !seenSources.Add(source.OccurrenceId))
             {
                 issues.Add(new("invalid-equipment-source", "sources",
@@ -162,13 +193,22 @@ public sealed partial class NativeEquipmentQualifications
                 continue;
             }
 
-            // Both native source shapes are supported for migration, but having
+            if (entity.Category == "classFeature" &&
+                (Number(definition, "classLevel") is not int unlocked ||
+                 source.ClassLevel is not int level || level < unlocked))
+            {
+                issues.Add(new("unearned-equipment-training-feature", source.SourceId,
+                    "The verified parent-Class level must meet the feature level."));
+                continue;
+            }
+
+            // Both native source shapes are supported, but having
             // both on one source is ambiguous. Never silently prefer either one.
-            var hasRoot = definition.TryGetProperty("equipmentProficiencyGrants",
+            var hasRoot = definition.TryGetProperty("equipmentTrainingGrants",
                 out var rootGrants);
             JsonElement nestedGrants = default;
             var hasNested = TryObject(definition, "definition", out var nested) &&
-                nested.TryGetProperty("equipmentProficiencyGrants", out nestedGrants);
+                nested.TryGetProperty("equipmentTrainingGrants", out nestedGrants);
             if (hasRoot && hasNested)
             {
                 issues.Add(new("ambiguous-equipment-grants", source.SourceId,
@@ -193,7 +233,7 @@ public sealed partial class NativeEquipmentQualifications
                 if (!hasRoot && !hasNested)
                 {
                     issues.Add(new("equipment-grants-not-reconciled", source.SourceId,
-                        "The source has no executable equipment proficiency grants."));
+                        "The source has no executable equipment training grants."));
                     continue;
                 }
                 grants = hasRoot ? rootGrants : nestedGrants;
@@ -247,7 +287,7 @@ public sealed partial class NativeEquipmentQualifications
                         // instead of accidentally granting a conditional benefit.
                         if (grant.ValueKind != JsonValueKind.Object ||
                             grant.EnumerateObject().Any(field =>
-                                field.Name is not ("id" or "targetId")))
+                                field.Name is not ("id" or "targetId" or "minimumLevel" or "advancement")))
                         {
                             issues.Add(new("unsupported-equipment-grant", source.SourceId,
                                 "Only unconditional fixed qualification targets are supported."));
@@ -267,7 +307,13 @@ public sealed partial class NativeEquipmentQualifications
                                 "Grant target must be a native equipment type or group."));
                             continue;
                         }
-                        Add(target!, new(source.SourceId, source.OccurrenceId, id!));
+                        if (!TryTrainingAmounts(grant, out var minimum, out var advancement))
+                        {
+                            issues.Add(new("invalid-equipment-training-amount", id!,
+                                "Declare one positive minimum level or advancement; omission means minimum level one."));
+                            continue;
+                        }
+                        Add(target!, new(source.SourceId, source.OccurrenceId, id!, minimum, advancement));
                     }
                 }
             }
@@ -286,18 +332,22 @@ public sealed partial class NativeEquipmentQualifications
             {
                 if (choice.ValueKind != JsonValueKind.Object ||
                     choice.EnumerateObject().Any(field => field.Name is not
-                        ("id" or "count" or "fromCategory" or "selectionKind" or "fromGroupIds" or "fromTypeIds")))
+                        ("id" or "count" or "countByClassLevel" or "fromCategory" or "selectionKind" or "fromGroupIds" or "fromTypeIds" or "minimumLevel" or "advancement")))
                 {
                     issues.Add(new("unsupported-equipment-choice", source.SourceId,
                         "Conditional and unrecognized equipment choices are not executable."));
                     continue;
                 }
                 var id = Text(choice, "id");
-                var count = Number(choice, "count");
+                var hasCount = choice.TryGetProperty("count", out _);
+                var hasProgression = choice.TryGetProperty("countByClassLevel", out var progression);
+                var count = hasCount ? Number(choice, "count") :
+                    hasProgression && entity.Category == "classFeature"
+                        ? CountForClassLevel(progression, source.ClassLevel) : null;
                 var category = Text(choice, "fromCategory");
                 var selectionKind = Text(choice, "selectionKind") ?? "equipment-type";
                 if (!ValidChoiceKeyComponent(id) || !ids.Add(id!) ||
-                    count is null or < 1 or > 32 || !Categories.Contains(category ?? "") ||
+                    hasCount == hasProgression || count is null or < 1 or > 32 || !Categories.Contains(category ?? "") ||
                     selectionKind is not ("equipment-type" or "equipment-group"))
                 {
                     issues.Add(new("invalid-equipment-choice", source.SourceId,
@@ -366,6 +416,21 @@ public sealed partial class NativeEquipmentQualifications
                         }
                     }
                 }
+                if (!TryTrainingAmounts(choice, out var minimum, out var advancement))
+                {
+                    issues.Add(new("invalid-equipment-training-amount", id!,
+                        "A selected target must receive one positive minimum level or advancement."));
+                    continue;
+                }
+                // A contextual scope can be selected as a group, but choosing
+                // a permanent type through that scope needs a separate authored
+                // selection policy. Do not turn current handling into ownership.
+                if (selectionKind == "equipment-type" && groups.Contains(ConditionalMartialGroup))
+                {
+                    issues.Add(new("conditional-equipment-type-choice-unsupported", id!,
+                        "Select a conditional group grant or explicitly author a permanent type choice."));
+                    continue;
+                }
                 var choiceKey = source.OccurrenceId + "/" + id;
                 seenChoices.Add(choiceKey);
                 var eligible = new SortedSet<string>(StringComparer.Ordinal);
@@ -398,9 +463,21 @@ public sealed partial class NativeEquipmentQualifications
                 if (eligible.Count < count)
                     issues.Add(new("equipment-choice-options-unavailable", choiceKey,
                         "The native equipment catalog has too few verified eligible options."));
-                required.Add(new(choiceKey, count.Value, eligible.ToArray()));
+                var choiceDescriptor = new NativeEquipmentQualificationChoice(choiceKey, count.Value, eligible.ToArray(),
+                    allowMissingChoices ? source.SourceId : null, allowMissingChoices ? source.OccurrenceId : null,
+                    allowMissingChoices ? "incomplete" : null);
+                required.Add(choiceDescriptor);
                 if (request.SelectedChoices?.TryGetValue(choiceKey, out var selected) != true)
                 {
+                    needsChoices = true;
+                    continue;
+                }
+                if (allowMissingChoices && selected is not null && selected.Count < count.Value &&
+                    selected.Distinct(StringComparer.Ordinal).Count() == selected.Count &&
+                    selected.All(eligible.Contains))
+                {
+                    // A partially configured counted choice grants nothing
+                    // from that choice until all its selections are valid.
                     needsChoices = true;
                     continue;
                 }
@@ -410,10 +487,15 @@ public sealed partial class NativeEquipmentQualifications
                 {
                     issues.Add(new("invalid-equipment-selection", choiceKey,
                         "Selections must be distinct eligible qualifications of the required count."));
+                    if (allowMissingChoices) required[^1] = choiceDescriptor with { Status = "invalid" };
                     continue;
                 }
+                if (allowMissingChoices) required[^1] = choiceDescriptor with
+                {
+                    Status = "resolved", SelectedQualificationIds = selected.ToArray()
+                };
                 foreach (var selectedId in selected)
-                    Add(selectedId, new(source.SourceId, source.OccurrenceId, id!));
+                    Add(selectedId, new(source.SourceId, source.OccurrenceId, id!, minimum, advancement));
             }
         }
 
@@ -442,7 +524,16 @@ public sealed partial class NativeEquipmentQualifications
     /// Unknown or unsupported links never silently count as nonproficient.
     /// </summary>
     public NativeEquipmentCoverage Covers(
-        NativeEquipmentQualificationProjection projection, string equipmentId)
+        NativeEquipmentQualificationProjection projection, string equipmentId) =>
+        CoversCore(projection, equipmentId, new Dictionary<string, bool>(StringComparer.Ordinal), []);
+
+    private const string ConditionalMartialGroup = "equipment.group.weapon.martial-finesse-or-light";
+
+    // Context is resolved internally. A conditional qualification is an
+    // earned scope, not permanent static membership or a new training track.
+    private NativeEquipmentCoverage CoversCore(
+        NativeEquipmentQualificationProjection projection, string equipmentId,
+        IReadOnlyDictionary<string, bool> facts, IReadOnlyList<NativeTraitGrantSource> extraSources)
     {
         ArgumentNullException.ThrowIfNull(projection);
         if (projection.Status != "resolved" ||
@@ -468,21 +559,85 @@ public sealed partial class NativeEquipmentQualifications
             ]);
 
         var matches = new List<NativeEquipmentQualificationProvenance>();
+        var uncertain = new List<NativeEquipmentQualificationProvenance>();
         foreach (var grant in projection.Qualifications)
         {
             if (CategoryOf(grant.QualificationId) != CategoryOf(typeId)) continue;
+            if (grant.QualificationId == ConditionalMartialGroup)
+            {
+                var martial = GroupCovers("equipment.group.weapon.martial", typeId);
+                if (martial is null) return UnresolvedGroup(grant.QualificationId);
+                if (martial == false) continue;
+                // Training-independent property availability avoids circular
+                // proficiency: a mastery unlock cannot establish its own gate.
+                var light = facts.TryGetValue("equipment.handling.light", out var isLight)
+                    ? (bool?)isLight : null;
+                var ordinary = ResolveEquipmentTraits(equipmentId, 0, facts, extraSources);
+                if (ordinary.Status != "resolved") return UnresolvedGroup(grant.QualificationId);
+                var finesse = ordinary.Traits.SingleOrDefault(t => t.TraitId == "trait.equipment.finesse");
+                if (light == true || finesse?.Status == "available")
+                    matches.AddRange(grant.Provenance);
+                else if (light is null || finesse?.Status == "unresolved")
+                    uncertain.AddRange(grant.Provenance);
+                continue;
+            }
             bool? covers = grant.QualificationId == typeId ? true :
                 catalog.TryGetById(grant.QualificationId, out var group) &&
                 group?.Category == "equipment-group"
                     ? GroupCovers(grant.QualificationId, typeId) : false;
-            if (covers is null)
-                return new("unresolved", null, [], [
-                    new("unresolved-equipment-group", grant.QualificationId,
-                        "The group membership graph is incomplete or cyclic.")
-                ]);
+            if (covers is null) return UnresolvedGroup(grant.QualificationId);
             if (covers == true) matches.AddRange(grant.Provenance);
         }
-        return new("resolved", matches.Count != 0, matches, []);
+        // A duplicate already verified through an unconditional path does
+        // not require another decision; other uncertain provenance fails closed.
+        if (uncertain.Any(p => !matches.Contains(p)))
+            return new("unresolved", null, [], [new("conditional-equipment-training-context-required",
+                ConditionalMartialGroup, "Current relative Light handling or intrinsic Finesse is needed.")]);
+        return ReduceTraining(matches);
+
+        static NativeEquipmentCoverage UnresolvedGroup(string id) =>
+            new("unresolved", null, [], [new("unresolved-equipment-group", id,
+                "The group membership or intrinsic property projection is incomplete.")]);
+    }
+
+    private static bool TryTrainingAmounts(JsonElement grant, out int minimum, out int advancement)
+    {
+        minimum = 0;
+        advancement = 0;
+        var hasMinimum = grant.TryGetProperty("minimumLevel", out var rawMinimum);
+        var hasAdvancement = grant.TryGetProperty("advancement", out var rawAdvancement);
+        if (!hasMinimum && !hasAdvancement)
+        {
+            minimum = 1;
+            return true;
+        }
+        if (hasMinimum == hasAdvancement) return false;
+        return hasMinimum
+            ? rawMinimum.ValueKind == JsonValueKind.Number && rawMinimum.TryGetInt32(out minimum) && minimum > 0
+            : rawAdvancement.ValueKind == JsonValueKind.Number && rawAdvancement.TryGetInt32(out advancement) && advancement > 0;
+    }
+
+    /// <summary>Common reducer for a single equipment type. Distinct source
+    /// occurrences accumulate; multiple matching targets or ancestry paths
+    /// for the same grant do not multiply its effect. No gameplay level cap.</summary>
+    private static NativeEquipmentCoverage ReduceTraining(
+        IEnumerable<NativeEquipmentQualificationProvenance> contributions)
+    {
+        var grants = contributions.GroupBy(p => (p.SourceId, p.SourceOccurrenceId, p.GrantId))
+            .Select(g => g.Distinct().ToArray()).ToArray();
+        if (grants.Any(g => g.Length != 1 || g[0].MinimumLevel < 0 || g[0].Advancement < 0 ||
+            (g[0].MinimumLevel > 0) == (g[0].Advancement > 0)))
+            return new("unresolved", null, [], [new("invalid-equipment-training-contribution",
+                "training", "One earned grant cannot specify conflicting or invalid training amounts.")]);
+        var unique = grants.Select(g => g[0]).OrderBy(g => g.SourceId, StringComparer.Ordinal)
+            .ThenBy(g => g.SourceOccurrenceId, StringComparer.Ordinal)
+            .ThenBy(g => g.GrantId, StringComparer.Ordinal).ToArray();
+        var minimum = unique.Select(g => g.MinimumLevel).DefaultIfEmpty(0).Max();
+        long level = minimum + unique.Sum(g => (long)g.Advancement);
+        if (level > int.MaxValue)
+            return new("unresolved", null, [], [new("equipment-training-overflow", "training",
+                "The effective training level exceeds the supported numeric representation.")]);
+        return new("resolved", (int)level, unique, []);
     }
 
     // Re-resolve the exact selected source/benefit/option path from the same
@@ -493,7 +648,7 @@ public sealed partial class NativeEquipmentQualifications
     {
         result = default;
         var blocks = new List<JsonElement>();
-        if (definition.TryGetProperty("equipmentProficiencyGrants", out var root))
+        if (definition.TryGetProperty("equipmentTrainingGrants", out var root))
             blocks.Add(root);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var branch in branches)
@@ -508,7 +663,7 @@ public sealed partial class NativeEquipmentQualifications
             var selected = options.EnumerateArray().Where(x =>
                 Text(x, "id") == branch.OptionId).ToArray();
             if (selected.Length != 1 ||
-                !TryObject(selected[0], "equipmentProficiencyGrants", out var block))
+                !TryObject(selected[0], "equipmentTrainingGrants", out var block))
                 return false;
             blocks.Add(block);
         }
@@ -549,42 +704,8 @@ public sealed partial class NativeEquipmentQualifications
     /// </summary>
     private bool? GroupCovers(string groupId, string typeId)
     {
-        if (!catalog.TryGetById(typeId, out var target) ||
-            target?.Category != "equipment-type" ||
-            !TryArray(target.Definition, "groupIds", out var memberships))
-            return null;
-        var stack = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var member in memberships.EnumerateArray())
-        {
-            if (member.ValueKind != JsonValueKind.String) return null;
-            var found = Walk(member.GetString()!);
-            if (found != false) return found;
-        }
-        return false;
-
-        bool? Walk(string current)
-        {
-            if (!stack.Add(current)) return null;
-            try
-            {
-                if (!catalog.TryGetById(current, out var group) ||
-                    group?.Category != "equipment-group" ||
-                    CategoryOf(current) != CategoryOf(typeId))
-                    return null;
-                if (current == groupId) return true;
-                if (!group.Definition.TryGetProperty("parentGroupIds", out var parents))
-                    return false;
-                if (parents.ValueKind != JsonValueKind.Array) return null;
-                foreach (var parent in parents.EnumerateArray())
-                {
-                    if (parent.ValueKind != JsonValueKind.String) return null;
-                    var result = Walk(parent.GetString()!);
-                    if (result != false) return result;
-                }
-                return false;
-            }
-            finally { stack.Remove(current); }
-        }
+        var groups = ResolveDirectGroupClosure(typeId);
+        return groups is null ? null : groups.Contains(groupId);
     }
 
     private string? CategoryOf(string id)
@@ -628,4 +749,25 @@ public sealed partial class NativeEquipmentQualifications
         obj.ValueKind == JsonValueKind.Object &&
         obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
         value.TryGetInt32(out var number) ? number : null;
+
+    private static int? CountForClassLevel(JsonElement progression, int? classLevel)
+    {
+        if (classLevel is null || progression.ValueKind != JsonValueKind.Array ||
+            progression.GetArrayLength() is < 1 or > 100)
+            return null;
+        var lastLevel = 0;
+        int? count = null;
+        foreach (var step in progression.EnumerateArray())
+        {
+            if (step.ValueKind != JsonValueKind.Array || step.GetArrayLength() != 2 ||
+                step[0].ValueKind != JsonValueKind.Number ||
+                !step[0].TryGetInt32(out var level) || level <= lastLevel ||
+                step[1].ValueKind != JsonValueKind.Number ||
+                !step[1].TryGetInt32(out var size) || size is < 1 or > 32)
+                return null;
+            lastLevel = level;
+            if (classLevel >= level) count = size;
+        }
+        return count;
+    }
 }

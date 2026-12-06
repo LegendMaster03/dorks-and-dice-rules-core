@@ -1,0 +1,77 @@
+{
+  "id": "rule.size-scale",
+  "name": "Numerical Size",
+  "kind": "rule",
+  "status": "playtest",
+  "referenceSizeIndex": 0,
+  "representation": "signed-integer",
+  "labels": [
+    {
+      "index": -4,
+      "name": "Fine"
+    },
+    {
+      "index": -3,
+      "name": "Diminutive"
+    },
+    {
+      "index": -2,
+      "name": "Tiny"
+    },
+    {
+      "index": -1,
+      "name": "Small"
+    },
+    {
+      "index": 0,
+      "name": "Medium"
+    },
+    {
+      "index": 1,
+      "name": "Large"
+    },
+    {
+      "index": 2,
+      "name": "Huge"
+    },
+    {
+      "index": 3,
+      "name": "Gargantuan"
+    },
+    {
+      "index": 4,
+      "name": "Colossal"
+    }
+  ],
+  "referenceDimensionFeet": 5,
+  "scale": {
+    "function": "piecewise-reciprocal-quadratic",
+    "magnitude": "1 + abs(s) + abs(s)^2 / 16",
+    "nonnegative": "magnitude",
+    "negative": "1 / magnitude"
+  },
+  "namedTacticalFootprintsFeet": [
+    0.5,
+    1,
+    2.5,
+    5,
+    5,
+    10,
+    15,
+    20,
+    30
+  ],
+  "namedCarryMultipliers": [
+    0.125,
+    0.25,
+    0.5,
+    1,
+    1,
+    2,
+    4,
+    8,
+    16
+  ],
+  "extension": "For indices beyond +/-4, multiply the respective named endpoint by the ratio of the reference scale factors. Actual dimensions and reach remain independent.",
+  "compatibility": "Named IDs remain accepted. Extended legacy string boundaries use size.index.N; new numeric fields use signed Size indices."
+}

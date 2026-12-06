@@ -131,7 +131,7 @@ class CharacterOriginsCompetencyConversionTests(unittest.TestCase):
         self.assertNotIn("competencyTraining", fixed)
         self.assertEqual(
             "equipment.tool.thieves-tools",
-            criminal["equipmentProficiencyGrants"]["fixed"][0]["targetId"])
+            criminal["equipmentTrainingGrants"]["fixed"][0]["targetId"])
 
         for kind, name, outer_id in (
             ("backgrounds", "spy", "spy-tradecraft-competency"),
@@ -153,11 +153,11 @@ class CharacterOriginsCompetencyConversionTests(unittest.TestCase):
                 self.assertNotIn("competencyTraining", training)
                 self.assertEqual(
                     "equipment.tool.thieves-tools",
-                    option["equipmentProficiencyGrants"]["fixed"][0]["targetId"])
-                self.assertNotIn("equipmentProficiencyGrants", record)
+                    option["equipmentTrainingGrants"]["fixed"][0]["targetId"])
+                self.assertNotIn("equipmentTrainingGrants", record)
                 for other in outer["options"]:
                     if other["id"] != "thieves-tools":
-                        self.assertNotIn("equipmentProficiencyGrants", other)
+                        self.assertNotIn("equipmentTrainingGrants", other)
 
 
     def test_mixed_choices_keep_equipment_and_competency_effects_separate(self):
@@ -180,7 +180,7 @@ class CharacterOriginsCompetencyConversionTests(unittest.TestCase):
                                      if o["id"] == equipment_id]
                 self.assertEqual(1, len(equipment_options))
                 equip = equipment_options[0]
-                self.assertIn("equipmentProficiencyGrants", equip)
+                self.assertIn("equipmentTrainingGrants", equip)
                 self.assertTrue(all(
                     b["grantType"] == "qualification-training"
                     and "competencyTraining" not in b
@@ -188,7 +188,7 @@ class CharacterOriginsCompetencyConversionTests(unittest.TestCase):
                 for option in outer["options"]:
                     if option is equip:
                         continue
-                    self.assertNotIn("equipmentProficiencyGrants", option)
+                    self.assertNotIn("equipmentTrainingGrants", option)
                     self.assertTrue(all(
                         b["grantType"] == "competency-training"
                         for b in option["benefits"]))

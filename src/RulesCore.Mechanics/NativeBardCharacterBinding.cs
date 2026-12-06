@@ -136,7 +136,11 @@ public static class NativeBardCharacterBinding
                 artistic.Levels.Single(row => row.TechniqueId == id || row.SpecializationId == id).BardLevel;
             var description = entity.Definition.TryGetProperty("description", out var desc) &&
                 desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
-            presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description));
+            presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description,
+                ParentFeatureId: id == artistic.ExpressionId ? null : artistic.ExpressionId,
+                ClassOccurrenceId: artistic.ClassOccurrenceId,
+                AcquisitionDecisionId: NativeBardAcquisition.DecisionId, DecisionAcquisitionLevel: level,
+                ExecutionDependencies: NativeFeatureExecutionPresentation.Read(entity.Definition)));
         }
         var specializationFeatures = NativeBardSpecializationProgression.Project(catalog,
             artistic.ExpressionId, training.SpecializationId,
@@ -145,27 +149,46 @@ public static class NativeBardCharacterBinding
             advancements[0].Level);
         if (specializationFeatures.Status != "resolved")
             return Invalid("bard-specialization-progression-unresolved", "The selected specialization has an invalid progression.");
-        presentations.AddRange(specializationFeatures.Features);
+        presentations.AddRange(specializationFeatures.Features.Select(feature => feature with
+        {
+            ClassOccurrenceId = artistic.ClassOccurrenceId,
+            AcquisitionDecisionId = NativeBardAcquisition.DecisionId,
+            DecisionAcquisitionLevel = artistic.Levels.Single(row => row.SpecializationId == feature.ParentFeatureId).BardLevel
+        }));
         var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
+        var allFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray();
         projection = projection with
         {
             FeatureIds = featureIds,
-            GrantedFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray(),
-            ActionProjection = NativeCharacterActions.Project(catalog, featureIds,
+            GrantedFeatures = allFeatures,
+            ActionProjection = NativeCharacterActions.Project(catalog, allFeatures,
                 composed.InventoryOccurrences, projection.Inventory),
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
         };
-        if (training.SpecializationId is NativeBardCookingSpecializations.SlowCookingId or NativeBardCookingSpecializations.FastFoodId)
+        // Resolve authored qualifications only from verified bound grants.
+        var equipment = NativeEarnedClassEquipment.Project(catalog, projection.GrantedFeatures!,
+            composed.ClassEquipmentSelections);
+        // An earned feature and its independently configurable equipment
+        // choices are different facts. Do not erase verified acquisition
+        // history merely because a later equipment selection is incomplete.
+        if (equipment.Status == "invalid")
+            return Invalid("class-equipment-grant-unresolved", "Earned class equipment source identity is unavailable.");
+        var effectiveEquipment = NativeCharacterEquipmentProjection.ProjectKnown(catalog, composed, equipment,
+            projection.Values.GetValueOrDefault("advancement.total-level")?.Status == "resolved");
+        projection = projection with
         {
-            var equipmentSource = new NativeEquipmentQualificationSource(training.SpecializationId,
-                artistic.ClassOccurrenceId + ":artistic-specialization:3");
-            var equipment = new NativeEquipmentQualifications(catalog).Resolve(new(catalog.RulesetId, catalog.Fingerprint, [equipmentSource]));
-            if (equipment.Status != "resolved") return Invalid("bard-equipment-grant-unresolved", "Specialization equipment qualification is unavailable.");
-            projection = projection with { EarnedSpecializationEquipment = equipment };
-        }
-        if (training.SpecializationId == NativeBardCookingSpecializations.PatisserieId)
-            projection = projection with { EarnedSpellAcquisitionGrants = [new(training.SpecializationId,
-                artistic.ClassOccurrenceId + ":artistic-specialization:3", Bard, artistic.ClassOccurrenceId, 3)] };
+            EarnedClassEquipment = equipment,
+            EffectiveEquipment = effectiveEquipment,
+            Issues = equipment.Status == "resolved" ? projection.Issues : projection.Issues
+                .Concat(equipment.Issues).Append(new NativeIssue("class-equipment-grant-unresolved",
+                    "grantedFeatures", "Earned class equipment choices require review.")).Distinct().ToArray(),
+            Inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, projection.Inventory,
+                effectiveEquipment.EstablishedEquipment, false, "known-sources")
+        };
+        var spellGrants = NativeEarnedSpellAcquisitionGrants.Project(catalog, projection.GrantedFeatures!);
+        if (spellGrants is null)
+            return Invalid("class-spell-acquisition-grant-unresolved", "Earned class spell acquisition grant is unavailable.");
+        projection = projection with { EarnedSpellAcquisitionGrants = spellGrants };
         // Initiations belong to the earned Singing Expression, not every
         // Bard. Use the ordinary current-resource input/recovery contract.
         if (artistic.ExpressionId == NativeBardSinging.ExpressionId)
