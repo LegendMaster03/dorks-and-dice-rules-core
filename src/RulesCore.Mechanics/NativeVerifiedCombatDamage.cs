@@ -20,7 +20,8 @@ public sealed record NativeVerifiedDamageRequest(string EncounterId, string Even
     NativeDefensiveEffectGrant? DefensiveDamageGrant = null,
     IReadOnlyList<NativeCombatDamageGroup>? DamageGroups = null, string? DefensiveGroupId = null,
     NativeTypedCriticalDamage? TypedCritical = null,
-    IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null);
+    IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null,
+    NativeCriticalChainRequest? CriticalChain = null);
 
 public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, INativeHealthAuthority
 {
@@ -79,10 +80,11 @@ public static class NativeVerifiedCombatDamage
             r.CriticalEvidenceId is not null && (r.CriticalEvidenceId == r.EventId ||
                 r.CriticalEvidenceId == r.Attack?.EventId || r.CriticalEvidenceId == r.AutomaticCriticalGrant?.EventId) ||
             (r.DamageGroups is null
-                ? r.DefensiveGroupId is not null || r.TypedCritical is not null
+                ? r.DefensiveGroupId is not null || r.TypedCritical is not null || r.CriticalChain is not null
                 : r.DamageModificationPercent != 0 ||
                   (r.DefensiveDamageGrant is null) != (r.DefensiveGroupId is null) ||
-                  (r.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalHit) != (r.TypedCritical is not null)) ||
+                  (r.AttackDisposition == NativeDamageAttackDisposition.ResolvedCriticalHit) != (r.TypedCritical is not null) ||
+                  (r.Attack is not null && r.TypedCritical is not null) != (r.CriticalChain is not null)) ||
             (r.ApplicableDamageReduction?.Count ?? 0) > 100 ||
             (r.ApplicableDamageReduction?.Any(v => v < 0) ?? false) ||
             (r.Origin switch
@@ -161,6 +163,9 @@ public static class NativeVerifiedCombatDamage
             NativeTypedCriticalResult? critical = null;
             if (r.TypedCritical is { } composition)
             {
+                if (r.Attack is { } originating && (attack is null ||
+                    !NativeTypedCriticalResolution.MatchesAttackCritical(originating, attack, r.CriticalChain, composition, authority)))
+                    return new("invalid-input", attack, Reason: "Critical tier must match the verified originating attack and actual escalation dice.");
                 critical = NativeTypedCriticalResolution.Resolve(composition);
                 if (!NativeTypedCriticalResolution.MatchesDamageGroups(critical, groups))
                     return new("invalid-input", attack, Reason: "Typed critical dice must match the exact originating damage groups.");
