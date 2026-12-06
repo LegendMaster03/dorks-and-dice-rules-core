@@ -306,8 +306,14 @@ public sealed class NativeCastingLifecycleTests : IDisposable
     }
 
     private sealed class PinAuthority(NativeCastingEvidence casting, NativePinCastingLifecycleEvidence? pin,
-        bool allowCheck = true) : INativePinCastingLifecycleAuthority
+        bool allowCheck = true) : INativePinCastingLifecycleAuthority, INativeGrapplePinObservationAuthority
     {
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState s, NativeGrapplePinObservationRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeGrappleBoundaryState s,
+            NativeGrapplePinObservationRequest r, NativeGrapplePinObservationPlan p) => allowCheck;
         public NativeCastingEvidence? Load(NativeCastingRequest request) => casting;
         public NativePinCastingLifecycleEvidence? LoadPinCasting(NativeCastingRequest request) => pin;
         public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleBoundaryState state, NativePinSpeechRequest r) => true;
@@ -435,15 +441,24 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             ChangedScope = replacementScope with { CurrentGrappleRevision = 2 } }).Reason);
         Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence with {
             ChangedScope = replacementScope with { ApplicableCheck = refreshed } }).Reason);
+        // Receive actual clock expiry through the existing observation
+        // planner rather than fabricate an updated hold/condition snapshot.
+        var clockAuthority = new PinAuthority(actual, pins);
+        var observation = NativeGrapplePinObservation.Plan(catalog, pins.Current,
+            new("encounter", "expire-pins", "clock", 61m, 2, 3), clockAuthority);
+        Assert.Equal("ready-for-owner-commit", observation.Status);
+        Assert.Equal(2, observation.Pins!.ExpiredHoldIds!.Count);
+        Assert.All(observation.Pins.Grapples!.Holds, h => Assert.False(h.Pinned));
         var released = pins with {
-            Current = new(g with { Revision = 4, Holds = g.Holds.Select(h => h with { Pinned = false, Pin = null }).ToArray() },
-                conditions with { Revision = 4, Roots = conditions.Roots.Where(r => r.ConditionId != "condition.pinned").ToArray() }),
+            Current = new(observation.Pins.Grapples, observation.Pins.Conditions!.Snapshot!),
             Request = pins.Request with { Speech = speech with {
-                ExpectedGrappleRevision = 4, ExpectedConditionRevision = 4, Elections = [] } }
+                ExpectedGrappleRevision = observation.Pins.Grapples.Revision,
+                ExpectedConditionRevision = observation.Pins.Conditions.Snapshot!.Revision, Elections = [] } }
         };
         var unpinned = actual with { ConditionIds = ["condition.grappled"] };
         Assert.Equal("pin-casting-scope-changed", Plan(complete, unpinned, released).Reason);
-        var releasedScope = new NativePinCastingChangedScopeReceipt(missing.PinCheck!, null, 4, 4,
+        var releasedScope = new NativePinCastingChangedScopeReceipt(missing.PinCheck!, null,
+            released.Current.Grapples.Revision, released.Current.Conditions.Revision,
             missing.PinCheck!, "released-pins");
         released = released with { ChangedScope = releasedScope };
         Assert.Equal("check-required", Plan(complete, unpinned, released).Status);
