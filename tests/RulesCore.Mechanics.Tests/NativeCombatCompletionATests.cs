@@ -1,0 +1,306 @@
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeCombatCompletionATests
+{
+    private sealed class Authority(bool grouped = true, bool profile = true, bool defeat = true,
+        bool direct = true, bool health = true) : INativeCombatHealthSettlementAuthority,
+        INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
+        INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
+        public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => health;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot c, NativeHealthState h,
+            NativeVerifiedDamageRequest r, NativeGroupedCombatDamageResult m, NativeTypedCriticalResult? critical) => grouped;
+        public bool AuthorizesProfile(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest a,
+            NativeContextualAttackProfile p) => profile;
+        public bool AuthorizesDefeat(NativeCatalogSnapshot c, NativeHealthState h,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan d, NativeCombatDefeatEvidence e) => defeat;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan d) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicConcentrationDamageEvidence e) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r,
+            NativeHealthResult o) => true;
+        public bool AuthorizesDirectZero(NativeCatalogSnapshot c, NativeHealthState h,
+            NativeCombatRecoveryRequest r, NativeHealthResult o) => direct;
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        private readonly string root = Path.Combine(Path.GetTempPath(), "combat-a-" + Guid.NewGuid().ToString("N"));
+        public NativeCatalogSnapshot Catalog { get; }
+        public Fixture()
+        {
+            var pkg = Path.Combine(root, "first-party-001");
+            Directory.CreateDirectory(Path.Combine(pkg, "native"));
+            File.WriteAllText(Path.Combine(pkg, "manifest.json"),
+                """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(pkg, "native", "conditions.json"),
+                """{"conditions":[{"id":"condition.fixture","name":"Fixture","kind":"condition","effects":[]}]}""");
+            Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        }
+        public NativeVerifiedCombatAttackRequest Attack(int die = 15,
+            NativeCombatAttackSourceKind kind = NativeCombatAttackSourceKind.Weapon) =>
+            new("encounter", "attack", "attacker", "target", "source", Catalog.RulesetId, Catalog.Fingerprint,
+                "melee", "size.medium", "size.medium",
+                new(NativeProficiencyPlaytest.PolicyId, [new("earned", 4)], kind, 2, 0,
+                    kind == NativeCombatAttackSourceKind.Weapon ? NativeCombatWeaponQualification.Proficient :
+                        NativeCombatWeaponQualification.Unknown),
+                die, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
+        public NativeContextualAttackProfile Unarmed() =>
+            new("encounter", "attack", "attacker", "target", "source", "ordinary-profile",
+                NativeContextualAttackKind.OrdinaryUnarmed, "strength", 5,
+                [new("bludgeoning", 1, 4, 2)], ReachFeet: 5, FunctionalAnatomyOccurrenceIds: ["functional-arm"]);
+        public NativeVerifiedDamageRequest Damage(int amount, NativeVerifiedCombatAttackRequest? attack = null,
+            NativeDamageAttackDisposition? disposition = null) =>
+            new("encounter", "damage", "source", "target", "hp-owner", 5, Catalog.RulesetId,
+                Catalog.Fingerprint, attack is null ? NativeDamageOriginKind.Other : NativeDamageOriginKind.Attack,
+                amount, Attack: attack, AttackDisposition: disposition);
+        public NativeMagicLifecycleSnapshot Magic() =>
+            new(Catalog.RulesetId, Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        public NativeCombatHealthSettlementRequest Settlement(NativeVerifiedDamageRequest damage) =>
+            new(damage, "magic", 2, []);
+        public void Dispose() => Directory.Delete(root, true);
+    }
+
+    private static NativeHealthState Health(int hp = 12, int temporary = 7) =>
+        new("hp-owner", 5, 30, hp, temporary > 0 ? new("temp", temporary) : null, false, false, []);
+
+    [Fact]
+    public void GroupedAttackAppliesStrongestOpposingPercentagesThenScopedAndGeneralReductionOnce()
+    {
+        using var f = new Fixture();
+        var attack = f.Attack();
+        var r = f.Damage(40, attack, NativeDamageAttackDisposition.OrdinaryHit) with
+        {
+            DamageGroups = [
+                new("bludgeoning", [4, 7], [25, 50], [25], TypeDamageReduction: [1], ScopedDamageReduction: [1]),
+                new("fire", [9], Vulnerabilities: [50], TypeDamageReduction: [2]),
+                new("cold", [20], Vulnerabilities: [100], Immune: true)],
+            ApplicableDamageReduction = [4],
+            DefensiveDamageGrant = new("encounter", "response", "ally", "attacker", "target", "attack",
+                "shield-source", "shield-grant", NativeDefensiveEffectKind.FlatDamageReduction, 2, "rolled", "damage", "shield"),
+            DefensiveGroupId = "bludgeoning"
+        };
+        var plan = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), r, new Authority());
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(21, plan.GroupedMitigation!.ModifiedDamage);
+        Assert.Equal(11, plan.Mitigation!.FinalDamage);
+        Assert.Equal(4, plan.GroupedMitigation.GeneralReduction);
+        Assert.Equal(7, plan.Triggers!.TemporaryHitPointsLost);
+        Assert.Equal(4, plan.Triggers.OrdinaryHitPointsLost);
+        Assert.True(plan.Triggers.SuccessfulHit);
+        Assert.True(plan.Triggers.DamagingHit);
+        Assert.True(plan.Triggers.DamageTaken);
+        Assert.Equal(8, plan.Health!.State!.CurrentHitPoints);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            r with { DefensiveGroupId = "unrelated" }, new Authority()).Health);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), r, new Authority(grouped: false)).Health);
+        var miss = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            r with { Attack = attack with { FirstDie = 2 }, AttackDisposition = NativeDamageAttackDisposition.OrdinaryMiss,
+                DefensiveDamageGrant = null, DefensiveGroupId = null }, new Authority());
+        Assert.Equal("miss", miss.Status);
+        Assert.Null(miss.Health);
+    }
+
+    [Fact]
+    public void UnarmedDamageUsesExactFunctionalProfileAndVerifiedRoll()
+    {
+        using var f = new Fixture();
+        var attack = f.Attack(kind: NativeCombatAttackSourceKind.Unarmed) with { ContextualProfile = f.Unarmed() };
+        var r = f.Damage(5, attack, NativeDamageAttackDisposition.OrdinaryHit) with
+        {
+            DamageGroups = [new("bludgeoning", [5])], ContextualProfileRolls = [[3]]
+        };
+        var plan = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(12, 0), r, new Authority());
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(3, plan.Attack!.Training!.AttackBonus);
+        Assert.Equal(7, plan.Health!.State!.CurrentHitPoints);
+        Assert.Equal("profile-required", NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            r with { Attack = attack with { ContextualProfile = null }, ContextualProfileRolls = null }, new Authority()).Status);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            r with { ContextualProfileRolls = [[5]] }, new Authority()).Health);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            r with { Attack = attack with { ContextualProfile = f.Unarmed() with { DistanceFeet = 6 } } }, new Authority()).Health);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), r, new Authority(profile: false)).Health);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            r with { Attack = attack with { ContextualProfile = f.Unarmed() with { FunctionalAnatomyOccurrenceIds = [] } } },
+            new Authority()).Health);
+    }
+
+    [Fact]
+    public void TypedCriticalIncludesOriginatingDiceAndOnceOnlySupplementalDice()
+    {
+        using var f = new Fixture();
+        var attack = f.Attack(20, NativeCombatAttackSourceKind.Unarmed) with { ContextualProfile = f.Unarmed() };
+        var typed = new NativeTypedCriticalDamage(1, [
+            new("bludgeoning", [new(1, 4, [[3]])], 2, []),
+            new("fire", [new(1, 6, [[2]])], 0, [new(4, [3])])]);
+        var request = f.Damage(20, attack, NativeDamageAttackDisposition.ResolvedCriticalHit) with
+        {
+            CriticalEvidenceId = "critical-receipt", TypedCritical = typed,
+            DamageGroups = [new("bludgeoning", [9]), new("fire", [11])], ApplicableDamageReduction = [2]
+        };
+        var plan = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(30, 0), request, new Authority());
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(18, plan.Mitigation!.FinalDamage);
+        Assert.Equal(12, plan.Health!.State!.CurrentHitPoints);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            request with { DamageGroups = [new("bludgeoning", [8]), new("fire", [12])] }, new Authority()).Health);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            request with { TypedCritical = typed with { Tier = 2 } }, new Authority()).Health);
+        var contact = attack with { ContextualProfile = f.Unarmed() with
+            { Kind = NativeContextualAttackKind.AnatomicalContact, DamageDice = [] } };
+        Assert.Equal("critical-resolution-required", NativeVerifiedCombatAttack.Resolve(f.Catalog, contact, new Authority()).Status);
+        Assert.Empty(NativeTypedCriticalResolution.Resolve(new(1, [])).Groups!);
+        Assert.Equal("no-damage", NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
+            request with { Attack = contact, IncomingDamage = 0, DamageGroups = [], TypedCritical = new(1, []) }, new Authority()).Status);
+    }
+
+    [Fact]
+    public void NaturalAndImprovisedProfilesPreserveAuthorizedDiceAndNoFallback()
+    {
+        using var f = new Fixture();
+        var natural = f.Unarmed() with { Kind = NativeContextualAttackKind.Natural,
+            ProfileOccurrenceId = "draconic-claws", DamageDice = [new("slashing", 1, 6, 2)], ReachFeet = 10, DistanceFeet = 10 };
+        var attack = f.Attack(kind: NativeCombatAttackSourceKind.Natural) with { ContextualProfile = natural };
+        var r = f.Damage(8, attack, NativeDamageAttackDisposition.OrdinaryHit) with
+        { DamageGroups = [new("slashing", [8])], ContextualProfileRolls = [[6]] };
+        Assert.Equal(8, NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), r, new Authority()).Mitigation!.FinalDamage);
+        var improvised = natural with { Kind = NativeContextualAttackKind.Improvised,
+            ProfileOccurrenceId = "contextual-object-profile", ObjectOccurrenceId = "actual-object",
+            DmAuthorizationId = "dm-ruling", FunctionalAnatomyOccurrenceIds = null };
+        var objectAttack = f.Attack() with { ContextualProfile = improvised };
+        var objectRequest = r with { Attack = objectAttack };
+        Assert.Equal("resolved", NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), objectRequest, new Authority()).Status);
+        Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), objectRequest with
+        { Attack = objectAttack with { ContextualProfile = improvised with { DmAuthorizationId = null } } }, new Authority()).Health);
+    }
+
+    [Fact]
+    public void ImmunityDoesNotEraseSuccessfulHitButPreventsDamageTriggers()
+    {
+        using var f = new Fixture();
+        var r = f.Damage(12, f.Attack(), NativeDamageAttackDisposition.OrdinaryHit) with
+        { DamageGroups = [new("fire", [12], Immune: true)] };
+        var result = NativeVerifiedCombatDamage.Plan(f.Catalog, Health(), r, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Triggers!.SuccessfulHit);
+        Assert.False(result.Triggers.DamagingHit);
+        Assert.False(result.Triggers.DamageTaken);
+        Assert.Equal(0, result.Triggers.OrdinaryHitPointsLost);
+        Assert.Equal(0, result.Triggers.TemporaryHitPointsLost);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void PositiveDamageAtZeroCountsEvenWhenEntirelyAbsorbed(bool critical, int failures)
+    {
+        using var f = new Fixture();
+        var h = Health(0, 40) with { StableAtZero = true };
+        var damage = f.Damage(31, f.Attack(critical ? 20 : 15),
+            critical ? NativeDamageAttackDisposition.ResolvedCriticalHit : NativeDamageAttackDisposition.OrdinaryHit)
+            with { CriticalEvidenceId = critical ? "critical" : null };
+        var request = f.Settlement(damage) with
+        { AtZero = new("zero-failure", NativeHealthResolution.OrdinaryDeathSavePolicy, critical) };
+        var plan = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(), request, new Authority());
+        Assert.Equal("resolved", plan.Status);
+        Assert.False(plan.Health!.Dead);
+        Assert.False(plan.Health.StableAtZero);
+        Assert.Equal(failures, plan.Health.DeathSaveFailures);
+        Assert.Equal(9, plan.Health.TemporaryHitPoints!.Remaining);
+        Assert.Equal(0, plan.Damage!.Health!.ExcessDamage);
+    }
+
+    [Theory]
+    [InlineData(5, 10, 45)]
+    [InlineData(0, 10, 40)]
+    public void MassiveDeathUsesActualExcessAfterTemporaryAndOrdinaryHp(int hp, int temp, int amount)
+    {
+        using var f = new Fixture();
+        var h = Health(hp, temp);
+        var request = f.Settlement(f.Damage(amount)) with
+        {
+            Defeat = new("defeat", NativeCombatDefeatKind.MassiveDamage),
+            OrdinaryZeroPolicyId = hp > 0 ? NativeHealthResolution.OrdinaryDeathSavePolicy : null,
+            ZeroConditionOccurrenceId = hp > 0 ? "zero-root" : null
+        };
+        var result = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(), request, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.True(result.Health!.Dead);
+        Assert.Equal(30, result.Damage!.Health!.ExcessDamage);
+        Assert.Equal(0, result.Health.CurrentHitPoints);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(), request, new Authority(defeat: false)).Health);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(),
+            request with { Damage = request.Damage with { IncomingDamage = amount - 1 } }, new Authority()).Health);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(),
+            request with { Defeat = null }, new Authority()).Health);
+    }
+
+    [Fact]
+    public void KnockoutDmDefeatAndRelentlessEnduranceUseExplicitMutuallyExclusiveReceiving()
+    {
+        using var f = new Fixture();
+        var h = Health(5, 0);
+        var request = f.Settlement(f.Damage(7, f.Attack(), NativeDamageAttackDisposition.OrdinaryHit)) with
+        {
+            OrdinaryZeroPolicyId = NativeHealthResolution.OrdinaryDeathSavePolicy, ZeroConditionOccurrenceId = "zero-root",
+            Defeat = new("defeat", NativeCombatDefeatKind.Knockout)
+        };
+        var knockout = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(), request, new Authority());
+        Assert.Equal("resolved", knockout.Status);
+        Assert.True(knockout.Health!.StableAtZero);
+        Assert.False(knockout.Health.Dead);
+        Assert.NotNull(knockout.Condition);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(), request with
+        { Damage = request.Damage with { Attack = f.Attack() with { AttackKind = "ranged" } } }, new Authority()).Health);
+        var dm = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(),
+            request with { Defeat = new("defeat", NativeCombatDefeatKind.DmDefeat) }, new Authority());
+        Assert.True(dm.Health!.Dead);
+        var survival = request with { OrdinaryZeroPolicyId = null, ZeroConditionOccurrenceId = null,
+            Defeat = new("defeat", NativeCombatDefeatKind.RelentlessEndurance, "actual-available-trait-use") };
+        var saved = NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(), survival, new Authority());
+        Assert.Equal("resolved", saved.Status);
+        Assert.Equal(1, saved.Health!.CurrentHitPoints);
+        Assert.Null(saved.Condition);
+        Assert.False(saved.Damage!.Triggers!.ReachedZero);
+        Assert.Equal(4, saved.Damage.Triggers.OrdinaryHitPointsLost);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(),
+            survival with { Damage = survival.Damage with { IncomingDamage = 35 } }, new Authority()).Health);
+        Assert.Null(NativeCombatHealthSettlement.PlanDamage(f.Catalog, h, f.Magic(),
+            survival with { Defeat = survival.Defeat! with { SourceOccurrenceId = "damage" } }, new Authority()).Health);
+    }
+
+    [Fact]
+    public void DirectZeroIsNotDamageAndKeepsTemporaryHpAndRecoveryUsesExactRoot()
+    {
+        using var f = new Fixture();
+        var h = Health(12, 7);
+        var request = new NativeCombatRecoveryRequest("encounter", "target", "hp-owner", "source",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            new("direct-zero", 5, NativeHealthOperation.ReduceToZero), "zero-root",
+            DirectZero: new("attack", "triple-critical-receipt"));
+        var zero = NativeCombatRecoverySettlement.Plan(f.Catalog, h, request, new Authority());
+        Assert.Equal("resolved", zero.Status);
+        Assert.True(zero.Health!.ReachedZero);
+        Assert.False(zero.Health.DamagedAtZero);
+        Assert.Equal(7, zero.Health.State!.TemporaryHitPoints!.Remaining);
+        Assert.Equal(0, zero.Health.State.DeathSaveFailures);
+        Assert.False(zero.Health.State.Dead);
+        Assert.True(zero.Condition!.Add);
+        Assert.Null(NativeCombatRecoverySettlement.Plan(f.Catalog, h, request, new Authority(direct: false)).Health);
+        var recovery = NativeCombatRecoverySettlement.Plan(f.Catalog, zero.Health.State,
+            request with { Health = new("heal", 6, NativeHealthOperation.Heal, 3), DirectZero = null }, new Authority());
+        Assert.Equal("resolved", recovery.Status);
+        Assert.Equal(3, recovery.Health!.State!.CurrentHitPoints);
+        Assert.False(recovery.Condition!.Add);
+        Assert.Equal("zero-root", recovery.Condition.SourceOccurrenceId);
+    }
+}
