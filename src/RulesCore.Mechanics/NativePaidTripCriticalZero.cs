@@ -42,7 +42,8 @@ internal static class NativePaidTripCriticalZero
             r.Critical is not { Attack: { } attack, Chain: { } chain } ||
             r.Contact is not { Status: "ready-for-owner-commit", CommittedAttack: { } committed,
                 Envelope: { } roll, Events: { } historical, Attack: { Status: "critical-resolution-required" } } ||
-            committed != attack || attack.AttackerId != actor.ActorId || attack.DefenderId != contacted.ActorId ||
+            committed != attack || r.Contact.PaidReplacement != r.Replacement ||
+            attack.AttackerId != actor.ActorId || attack.DefenderId != contacted.ActorId ||
             attack.EncounterId != events.EncounterId || attack.AttackKind != "melee" ||
             attack.DefenseProfile is not (NativeDefenseProfile.Touch or NativeDefenseProfile.TouchFlatFooted) ||
             (r.PaidTrip is null) == (r.Replacement is null) ||
