@@ -19,7 +19,8 @@ public sealed record NativeVerifiedDamageRequest(string EncounterId, string Even
     string? CriticalEvidenceId = null, NativeOffensiveAttackGrant? AutomaticCriticalGrant = null,
     NativeDefensiveEffectGrant? DefensiveDamageGrant = null,
     IReadOnlyList<NativeCombatDamageGroup>? DamageGroups = null, string? DefensiveGroupId = null,
-    NativeTypedCriticalDamage? TypedCritical = null);
+    NativeTypedCriticalDamage? TypedCritical = null,
+    IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null);
 
 public interface INativeCombatDamageAuthority : INativeCombatAttackAuthority, INativeHealthAuthority
 {
@@ -140,6 +141,17 @@ public static class NativeVerifiedCombatDamage
                 return new(attack.Status, attack, Reason: attack.Reason);
         }
 
+        var profile = r.Attack?.ContextualProfile;
+        if (profile is null && r.Attack?.Training.Kind is
+            NativeCombatAttackSourceKind.Unarmed or NativeCombatAttackSourceKind.Natural)
+            return new("profile-required", attack, Reason: "Exact damaging anatomical profile required.");
+        if (profile is null && r.ContextualProfileRolls is not null ||
+            profile is not null && (r.DamageGroups is null ||
+                (r.TypedCritical is null) != (r.ContextualProfileRolls is not null)))
+            return new("invalid-input", attack, Reason: "Contextual damage needs exact typed profile rolls or critical dice.");
+        if (profile is not null && profile.DamageDice.Count == 0)
+            return new("no-damage", attack, Reason: "Non-damaging contact does not authorize a damage event.");
+
         NativeCombatDamageResult mitigation;
         NativeGroupedCombatDamageResult? grouped = null;
         if (r.DamageGroups is { } groups)
@@ -159,6 +171,10 @@ public static class NativeVerifiedCombatDamage
             if (grouped.Status != "resolved" || grouped.IncomingDamage != r.IncomingDamage ||
                 grouped.ModifiedDamage is not int modified || grouped.FinalDamage is not int final)
                 return new("invalid-input", attack, Reason: grouped.Reason ?? "Incoming damage must match grouped totals.");
+            if (profile is not null && (r.TypedCritical is { } criticalProfile
+                ? !NativeContextualAttackProfiles.MatchesCriticalDamage(profile, criticalProfile)
+                : !NativeContextualAttackProfiles.MatchesOrdinaryDamage(profile, r.ContextualProfileRolls, groups)))
+                return new("invalid-input", attack, Reason: "Damage components do not match the verified contextual profile.");
             if (authority is not INativeGroupedCombatDamageAuthority groupedAuthority ||
                 !groupedAuthority.AuthorizesGroupedDamage(catalog, health, r, grouped, critical))
                 return new("unauthorized", attack, Reason: "Exact typed damage, dice, mitigation and scoped grants not verified.");
