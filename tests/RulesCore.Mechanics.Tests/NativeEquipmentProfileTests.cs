@@ -6860,8 +6860,8 @@ public sealed class NativeEquipmentProfileTests
         var tie = Plan(r with { Contest = contest with { Opponent = contest.Opponent with { NaturalFace = 5 } },
             OpponentCheck = bc with { FirstDie = 5 } });
         Assert.Equal("ready-for-owner-commit", tie.Status);
-        Assert.Equal("adjudication-required", tie.Contest!.Status);
-        Assert.Null(tie.Contest.Succeeded);
+        Assert.Equal("resolved", tie.Contest!.Status);
+        Assert.False(tie.Contest.Succeeded);
         Assert.Equal("concussion-b", Assert.Single(tie.Opponent!.Effects.ConsumedOccurrenceIds!));
         void Rejected(string status, NativeCombatTimedContestPlan p)
         {

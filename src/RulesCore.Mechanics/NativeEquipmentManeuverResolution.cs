@@ -183,9 +183,9 @@ public static class NativeEquipmentManeuverResolution
             return Fail("invalid-input", "Exact opposed Disarm roll and held item required.");
         var b = Roll(defenseRoll, grip == NativeHeldItemGrip.TwoHanded, grip == NativeHeldItemGrip.Loose);
         if (b.Status != "resolved") return Fail(b.Status, "Defending roll unresolved.");
-        if (naturalFace == 1 || b.Face == 1 || naturalFace >= threatMinimum ||
-            b.Face >= defenseRoll.CriticalThreatMinimum || attackTotal == b.Total)
-            return Fail("adjudication-required", "Disarm tie and critical handling remain unresolved.");
+        // The contest uses opposed totals, not a second critical sequence.
+        // The originating damaging attack settles its own critical effects.
+        // Ties retain the defender's possession.
         bool success = attackTotal > b.Total;
         NativeItemPossessionHandoff? possession = null;
         if (success)

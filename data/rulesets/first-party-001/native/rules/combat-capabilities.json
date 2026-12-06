@@ -298,10 +298,11 @@
       "cost": "Source-defined; no universal attack replacement.",
       "eligibility": "Accessible held item within reach; no universal creature size restriction. Natural weapons and integrated construct components are not ordinarily eligible. Secured items require overcoming the securing mechanism.",
       "resolution": "Opposed attack rolls using applicable attack modifiers, including ability and weapon proficiency treatment under native attack rules. Defender has Advantage for two-handed grip and Disadvantage for loosely held item; applicable specific capabilities may modify resolution.",
-      "success": "Target releases item; armed attacker causes item to drop, unarmed attacker may take possession if physically capable.",
-      "failure": "Target retains item.",
+      "success": "Initiator must strictly exceed defender's total. Target releases item; armed attacker causes item to drop, unarmed attacker may take possession if physically capable.",
+      "failure": "On a lower or tied result, target retains item; committed costs remain spent.",
       "damage": "None.",
-      "pending": "Exact defense attack profile for nonweapon items, tie rule, critical handling, item landing and secured-item procedures."
+      "pending": "Exact defense attack profile for nonweapon items and item landing; source-specific secured-item procedures belong to equipment authoring. The securing mechanism must be overcome before ordinary Disarm comparison; no generic securing formula.",
+      "criticalScope": "Compare actual opposed attack totals, including natural 1, natural 20 and expanded critical range faces. No separate critical sequence, automatic win/loss, damage or fumble consequence from the Disarm contest itself. A triggering damaging attack resolves its own critical consequences independently."
     },
     "sunder": {
       "status": "owner-approved initial playtest procedure; runtime pending",

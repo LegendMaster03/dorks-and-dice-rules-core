@@ -64,11 +64,24 @@ public sealed class NativeEquipmentManeuverResolutionTests
     }
 
     [Fact]
-    public void DisarmPendingCasesDoNotInventAResult()
+    public void DisarmResolvesTiesAndExtremeFacesByTotalsAndRetainsSecuringGate()
     {
         var a = Activity(); var c = Disarm(a);
-        Assert.Equal("adjudication-required", Plan(a, c with { Defense = Weapon("defender-roll", 15) }).Status);
-        Assert.Equal("adjudication-required", Plan(a, c with { Attack = Weapon("attacker-roll", 20) }).Status);
+        var tie = Plan(a, c with { Defense = Weapon("defender-roll", 15), Disposition = null });
+        Assert.Equal("resolved", tie.Status);
+        Assert.False(tie.Succeeded);
+        Assert.Null(tie.Possession);
+        Assert.Equal(0, tie.ActivityState!.AttackSequences[0].Remaining);
+        Assert.True(Plan(a, c with { Attack = Weapon("attacker-roll", 20) }).Succeeded);
+        Assert.False(Plan(a, c with { Attack = Weapon("attacker-roll", 20),
+            Defense = new("defender-roll", 10, null, VerifiedOtherAttackBonus: 20),
+            Disposition = null }).Succeeded);
+        Assert.True(Plan(a, c with { Attack = new("attacker-roll", 1, null, VerifiedOtherAttackBonus: 25) }).Succeeded);
+        Assert.True(Plan(a, c with { Attack = new("attacker-roll", 15, null, VerifiedOtherAttackBonus: 20),
+            Defense = Weapon("defender-roll", 20) }).Succeeded);
+        Assert.False(Plan(a, c with { Defense = new("defender-roll", 1, null, VerifiedOtherAttackBonus: 25),
+            Disposition = null }).Succeeded);
+        Assert.True(Plan(a, c with { Attack = Weapon("attacker-roll", 19) with { CriticalThreatMinimum = 19 } }).Succeeded);
         Assert.Equal("adjudication-required", Plan(a, c with { Secured = true }).Status);
         Assert.Equal("ineligible", Plan(a, c with { TargetIsNaturalOrIntegrated = true }).Status);
         Assert.Equal("unauthorized", NativeEquipmentManeuverResolution.Plan(a, c, new Authority(false)).Status);
@@ -195,12 +208,6 @@ public sealed class NativeEquipmentManeuverResolutionTests
         var request = new NativeDisarmExecutionRequest(mapping, recorded.Maneuver!, holding, "opposed-roll", cp, 0, 0, loss);
         NativeDisarmExecutionPlan Settle(NativeDisarmExecutionRequest r, long revision = 7) =>
             NativeDisarmExecution.Plan(c, a, b, g, s, events, 3, revision, r, authority);
-        if (scenario == "tie")
-        {
-            Assert.Equal("adjudication-required", Settle(request).Status);
-            Assert.Null(Settle(request).Envelope);
-            return;
-        }
         Assert.Equal("stale-revision", Settle(request, 8).Status);
         Assert.Equal("duplicate-event", Settle(request with { Checkpoint = cp with { CommandId = "provisional" } }).Status);
         authority.Receive = false;

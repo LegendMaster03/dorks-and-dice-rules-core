@@ -85,3 +85,7 @@ Trip requires an enemy to enter and then attempt to leave the same combatant's m
 ### P01 — owner-approved contest and size reconciliation
 
 Trip succeeds only when the initiator exceeds the defender's total; ties preserve existing state and committed costs remain spent. No automatic counter-trip on failure. Reposition targets at most one category larger unless an explicit scoped exception applies. Shared contest and size helpers and focused regressions updated. Ordinary Trip Reaction payment, exact movement checkpoint and continuation/interrupt receiving still require implementation; historical attack-slot tests exercise shared resolution only, not general availability. No new Reaction or mastery granted.
+
+### P02 — owner-approved Disarm comparison
+
+Strictly greater total releases the item; lower or tied retains it. Compare actual totals even on natural 1, 20 or expanded critical threat faces; no independent Disarm critical chain, damage or fumble. Disarming Strike retains the originating attack's already settled roll and separate critical consequences. Retain grip, natural/integrated equipment exclusions, securing gate, and exact possession/relationship receiving. Source-specific securing procedures and nonweapon defense evidence remain equipment/owner dependencies. Updated shared comparison and tests, including both-policy tied custody receiving; also reconciled the P01 historical timed Trip tie regression. No universal Disarm access.
