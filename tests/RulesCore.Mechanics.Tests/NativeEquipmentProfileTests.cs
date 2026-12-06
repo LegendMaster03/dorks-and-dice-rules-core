@@ -1141,17 +1141,39 @@ public sealed class NativeEquipmentProfileTests
         }).Status);
     }
 
+    private static NativeCatalogSnapshot CanonicalEquipmentCatalog()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "data", "rulesets",
+            "first-party-001", "native", "equipment-qualifications.json")))
+            directory = directory.Parent;
+        Assert.NotNull(directory);
+        return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(directory!.FullName, "data", "rulesets"), "first-party-001"));
+    }
+
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void FlexibleWeaponryIncorporatesExactSuccessorConfigurationIntoPaidAttack(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, null)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, null)]
+    [InlineData(NativeActionBudgetExperiment.Independent, "staff-sling")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "staff-sling")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "hoopak")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "hoopak")]
+    public void FlexibleWeaponryIncorporatesExactSuccessorConfigurationIntoPaidAttack(string policy, string? canonical)
     {
         using var f = new Fixture();
-        var engine = new NativeEquipmentQualifications(f.Catalog);
-        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var catalog = canonical is null ? f.Catalog : CanonicalEquipmentCatalog();
+        var type = "equipment.weapon." + (canonical ?? "mixed");
+        var engine = new NativeEquipmentQualifications(catalog);
+        var trained = canonical is null
+            ? engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")))
+            : new NativeEquipmentQualificationProjection(1, catalog.RulesetId, catalog.Fingerprint, "resolved",
+                [new(type, "weapon", [new("fixture.training", "earned-training", "training", 2)])], [], []);
+        if (canonical is not null) Assert.Equal(2, engine.Covers(trained, type).TrainingLevel);
         var item = new NativeVerifiedEquipmentItem("mixed", 3,
-            new NativeCraftingReference("item.mixed", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 4m, true);
-        var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.mixed", 0, 10, 1,
+            new NativeCraftingReference(canonical is null ? "item.mixed" : "baseitem." + canonical,
+                catalog.RulesetId, catalog.Fingerprint), 0, canonical == "hoopak" ? 3m : 4m, true);
+        var source = new NativeStandardEquipmentAttackRequest(type, 0, 10, 1,
             ProfileId: "melee", NaturalReachFeet: 5, DistanceFeet: 5);
         var prior = source with { ProfileId = "projectile", HandsUsed = 2, DistanceFeet = null };
         var authority = new TechniqueAttackAuthority();
@@ -1210,16 +1232,27 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void FlexibleWeaponryReceivesRangedSuccessorAndExactSingleAmmunitionExpenditure(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, null)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, null)]
+    [InlineData(NativeActionBudgetExperiment.Independent, "staff-sling")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "staff-sling")]
+    [InlineData(NativeActionBudgetExperiment.Independent, "hoopak")]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "hoopak")]
+    public void FlexibleWeaponryReceivesRangedSuccessorAndExactSingleAmmunitionExpenditure(string policy, string? canonical)
     {
         using var f = new Fixture();
-        var engine = new NativeEquipmentQualifications(f.Catalog);
-        var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var catalog = canonical is null ? f.Catalog : CanonicalEquipmentCatalog();
+        var type = "equipment.weapon." + (canonical ?? "mixed");
+        var engine = new NativeEquipmentQualifications(catalog);
+        var training = canonical is null
+            ? engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")))
+            : new NativeEquipmentQualificationProjection(1, catalog.RulesetId, catalog.Fingerprint, "resolved",
+                [new(type, "weapon", [new("fixture.training", "earned-training", "training", 2)])], [], []);
+        if (canonical is not null) Assert.Equal(2, engine.Covers(training, type).TrainingLevel);
         var item = new NativeVerifiedEquipmentItem("mixed", 3,
-            new NativeCraftingReference("item.mixed", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 4m, true);
-        var before = new NativeStandardEquipmentAttackRequest("equipment.weapon.mixed", 0, 10, 1,
+            new NativeCraftingReference(canonical is null ? "item.mixed" : "baseitem." + canonical,
+                catalog.RulesetId, catalog.Fingerprint), 0, canonical == "hoopak" ? 3m : 4m, true);
+        var before = new NativeStandardEquipmentAttackRequest(type, 0, 10, 1,
             ProfileId: "melee", NaturalReachFeet: 5);
         var source = before with { ProfileId = "projectile", HandsUsed = 2, DistanceFeet = 20 };
         var authority = new TechniqueAttackAuthority();
@@ -1242,7 +1275,7 @@ public sealed class NativeEquipmentProfileTests
             new("encounter", "transition", "actor", holds.Revision, ["mixed"], ["left", "right"]));
         var ammo = new NativeEquipmentAmmunitionContext("actor", "turn", Guid.NewGuid(),
             new(after.HoldingId, after.Revision, after.Definition, null, 0),
-            new("supply", 1, new NativeCraftingReference("item.arrow", f.Catalog.RulesetId, f.Catalog.Fingerprint), 3, true),
+            new("supply", 1, new NativeCraftingReference(canonical is null ? "item.arrow" : "baseitem.sling-bullet", catalog.RulesetId, catalog.Fingerprint), 3, true),
             AttackEventId: "attack");
         var projectile = new NativeProjectileReleaseRequest("target", source, ammo,
             new("attack", actor.Revision, "encounter", "actor", "turn", "weapon",
@@ -1270,9 +1303,9 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("attack", result.Handoff.IncorporatedActivityEventId);
         Assert.Equal(1, actor.AttackSequences[0].Remaining);
         var health = new NativeHealthState("owner", 5, 30, 20, null, false, false, []);
-        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "actor", "target", "weapon",
-            f.Catalog.RulesetId, f.Catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+            catalog.RulesetId, catalog.Fingerprint, "ranged", "size.medium", "size.medium",
             new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
                 NativeCombatWeaponQualification.Proficient), 2, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
         var received = engine.PlanProjectileHit(result.Activity, result.Events!, health, magic,
