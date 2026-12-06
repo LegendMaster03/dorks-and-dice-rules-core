@@ -57,7 +57,8 @@ internal sealed record NativeProjectileReleaseReceipt(string EncounterId, string
     NativeEquipmentTechniqueChild? Child = null, NativeProjectileSharedDelivery? SharedDelivery = null,
     NativeThrownWeaponRelease? ThrownWeapon = null, NativeEntanglingRelease? Entangling = null,
     NativeEquipmentPrecisionGrant? Precision = null,
-    bool CloseQuartersCombatQualified = false, bool LongRange = false);
+    bool CloseQuartersCombatQualified = false, bool LongRange = false,
+    NativeCombatWeaponQualification Qualification = NativeCombatWeaponQualification.Unknown);
 internal sealed record NativeProjectileReleasePlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeProjectileReleaseReceipt? Receipt = null, string? Reason = null);
@@ -195,6 +196,8 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-input", "Distinct release, outcome and condition receipts required.");
         if (!authority.Authorizes(catalog, actor, events, conditions, r))
             return Fail("unauthorized", "Actual committed control release and consequences not verified.");
+        if (release.Qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != release.Qualification)
+            return Fail("qualification-required", "Use the actual released control weapon's verified training.");
         var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
         if (rolled.Status != "resolved" || rolled.Attack?.Hit is not bool hit)
             return Fail(rolled.Status, rolled.Reason ?? "Control attack unresolved; exceptional critical behavior is not inferred.");
@@ -327,7 +330,7 @@ public sealed partial class NativeEquipmentQualifications
                 null, profile.NormalRangeFeet, Child: child, ThrownWeapon: weapon,
                 Entangling: r.Entangling is { } eligible ? new(source.SizeIndex, eligible) : null,
                 Precision: precision.Grant, CloseQuartersCombatQualified: !control && HasCloseQuartersCombat(profile),
-                LongRange: profile.DistanceBand == "long"));
+                LongRange: profile.DistanceBand == "long", Qualification: AttackQualification(profile)));
     }
 
     internal NativeProjectileReleasePlan PlanProjectileRelease(NativeCombatActivityState actor,
@@ -457,7 +460,8 @@ public sealed partial class NativeEquipmentQualifications
             new(actor.EncounterId, actor.ActorId, pay.EventId, pay.SourceId, r.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, profileId, profile.Defense, damageType, ammunition,
                 profile.NormalRangeFeet, child, Precision: precision.Grant,
-                CloseQuartersCombatQualified: HasCloseQuartersCombat(profile), LongRange: profile.DistanceBand == "long"));
+                CloseQuartersCombatQualified: HasCloseQuartersCombat(profile), LongRange: profile.DistanceBand == "long",
+                Qualification: AttackQualification(profile)));
     }
 
 
@@ -527,8 +531,13 @@ public sealed partial class NativeEquipmentQualifications
             new(actor.EncounterId, actor.ActorId, child.ChildEventId, trait, child.Step.TargetId,
                 checkpoint.EvidenceId!, checkpoint.CommandId, original.ProfileId, original.Defense, original.DamageType,
                 null, normal, child, new(first.ChildEventId, spent.OperationId, r.ContinuationOperationId),
-                CloseQuartersCombatQualified: original.CloseQuartersCombatQualified));
+                CloseQuartersCombatQualified: original.CloseQuartersCombatQualified, Qualification: original.Qualification));
     }
+
+    private static NativeCombatWeaponQualification AttackQualification(NativeStandardEquipmentAttackResult profile) =>
+        profile.Training?.Coverage.TrainingLevel is int level
+            ? level >= 1 ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Nonproficient
+            : NativeCombatWeaponQualification.Unknown;
 
     private static bool HasCloseQuartersCombat(NativeStandardEquipmentAttackResult profile) =>
         profile.Training?.Traits.Traits.Any(t =>
@@ -590,6 +599,8 @@ public sealed partial class NativeEquipmentQualifications
             checkpoint.EncounterId != actor.EncounterId || checkpoint.ActivityId != release.AttackEventId ||
             !ValidId(checkpoint.CommandId))
             return Fail("invalid-input", "Exact committed projectile release and matching attack required.");
+        if (release.Qualification == NativeCombatWeaponQualification.Unknown || attack.Training.WeaponQualification != release.Qualification)
+            return Fail("qualification-required", "Use the actual released weapon's verified training.");
         // Receive the exact already-composed roll, never silently rewrite it
         // during damage settlement. Other independently verified exceptions
         // remain the shared attack authority's responsibility.
