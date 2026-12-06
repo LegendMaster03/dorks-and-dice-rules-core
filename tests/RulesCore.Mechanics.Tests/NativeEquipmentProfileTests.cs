@@ -2063,7 +2063,6 @@ public sealed class NativeEquipmentProfileTests
         INativeEquipmentTechniquePrecisionRollAuthority, INativeEquipmentHandlingExecutionAuthority,
         INativeGroupedCombatDamageAuthority, INativeCriticalAuthority
     {
-        public bool Authorizes(NativeCriticalChainRequest r) => allow;
         public bool AuthorizesGroupedDamage(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r,
             NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => allow;
         public bool ReceiveHandling { get; set; } = true;
