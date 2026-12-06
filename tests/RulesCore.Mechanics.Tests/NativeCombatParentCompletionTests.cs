@@ -377,5 +377,29 @@ public sealed class NativeCombatParentCompletionTests
         Assert.Equal(new[] { "extra", extraRequest.Checkpoint.CommandId }, next.Envelope!.NewReceiptIds);
         auth.GrantAvailable = false;
         Assert.Equal("unauthorized", NativeCombatTimedActivity.PlanReaction(catalog, a, s, 4, extraRequest, auth).Status);
+        a = next.Activity!;
+        s = next.Events!;
+        s = Advance(s, Checkpoint(s, "extra", NativeCombatEventOperation.Provisional), auth);
+        s = Advance(s, Checkpoint(s, "extra", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed), auth);
+        var (afterExtra, extraTerminal, extraClosure) = Close(s, "extra", auth);
+        Assert.NotNull(extraTerminal.ProvisionalEvidenceId);
+        Assert.NotEqual(extraTerminal.ResolutionEvidenceId, extraClosure);
+        Assert.True(afterExtra.Stack[^1].NeedsReevaluation);
+        s = Advance(afterExtra, Checkpoint(afterExtra, "ordinary", NativeCombatEventOperation.Reevaluate,
+            reevaluation: NativeCombatReevaluation.Continue), auth);
+        s = Advance(s, Checkpoint(s, "ordinary", NativeCombatEventOperation.Provisional), auth);
+        s = Advance(s, Checkpoint(s, "ordinary", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed), auth);
+        var (afterOrdinary, ordinaryTerminal, ordinaryClosure) = Close(s, "ordinary", auth);
+        Assert.NotEqual(ordinaryTerminal.ResolutionEvidenceId, ordinaryClosure);
+        Assert.True(afterOrdinary.Stack[^1].NeedsReevaluation);
+        s = Advance(afterOrdinary, Checkpoint(afterOrdinary, "trigger", NativeCombatEventOperation.Reevaluate,
+            reevaluation: NativeCombatReevaluation.Continue), auth);
+        s = Advance(s, Checkpoint(s, "trigger", NativeCombatEventOperation.Provisional), auth);
+        s = Advance(s, Checkpoint(s, "trigger", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed), auth);
+        var (finished, triggerTerminal, _) = Close(s, "trigger", auth);
+        Assert.Equal(NativeCombatEventOutcome.Completed, triggerTerminal.Outcome);
+        Assert.Empty(finished.Stack);
+        Assert.False(a.Budget.ReactionAvailable);
+        Assert.Equal(paid.Activity.Budget, a.Budget);
     }
 }

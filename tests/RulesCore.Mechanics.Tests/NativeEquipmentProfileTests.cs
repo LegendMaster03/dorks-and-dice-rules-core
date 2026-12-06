@@ -683,6 +683,31 @@ public sealed class NativeEquipmentProfileTests
             Assert.Null(late.Envelope);
             Assert.Null(late.Events);
             authority.ReceiveGroupedHealth = true;
+            // Both combatant orientations use the same actual paid scoped
+            // response and retained event evidence. No scheduler operation
+            // occurs here; the current activity/event revisions govern.
+            foreach (bool reverse in new[] { false, true })
+            {
+                var mapped = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+                    "encounter", "roster", 3,
+                    new("attacker", reverse ? "combatant-model.complex" : "combatant-model.standard", "size.medium"),
+                    new(target, reverse ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
+                    new(target, target, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                        health.OwnerId, health.Revision));
+                var mappedPlan = NativeCombatTargetExecution.PlanOrdinary(f.Catalog, mapped, 3, state, grouped, authority);
+                Assert.True(mappedPlan.Status == "ready-for-owner-commit", mappedPlan.Status + ": " + mappedPlan.Reason);
+                Assert.Equal(groupedPlan.Health!.CurrentHitPoints, mappedPlan.Ordinary!.Health!.CurrentHitPoints);
+                Assert.Equal(groupedPlan.GroupedMitigation!.FinalDamage, mappedPlan.Ordinary.GroupedMitigation!.FinalDamage);
+                Assert.Contains(new NativeCombatExecutionRevision("target-mapping", "roster", 3, 3),
+                    mappedPlan.Ordinary.Envelope!.Revisions);
+                Assert.Equal("stale-revision", NativeCombatTargetExecution.PlanOrdinary(f.Catalog, mapped, 4,
+                    state, grouped, authority).Status);
+                authority.ReceiveGroupedHealth = false;
+                var mappedRefused = NativeCombatTargetExecution.PlanOrdinary(f.Catalog, mapped, 3, state, grouped, authority);
+                Assert.Equal("owner-transaction-unavailable", mappedRefused.Status);
+                Assert.Null(mappedRefused.Ordinary);
+                authority.ReceiveGroupedHealth = true;
+            }
             // Branch from the actual paid defense with its original grant.
             // One point each from general, typed and granted flat DR;
             // resistance and the other damage group remain unchanged.
