@@ -6,6 +6,21 @@ public enum NativeCombatDamageBasis { MitigatedDamage, OrdinaryHpLost, Temporary
 public sealed record NativeDamageAtZeroEvidence(string EventId, string PolicyId, bool Critical);
 public sealed record NativeCombatConcentrationCheck(NativeCombatDamageBasis Basis,
     NativeMagicConcentrationDamageEvidence Evidence, NativeVerifiedSavingThrowRequest Save);
+public enum NativeCombatDefeatKind { MassiveDamage, Knockout, DmDefeat, RelentlessEndurance }
+
+/// <summary>Distinct consequence receipt. The survival occurrence identifies
+/// the actual acquired, available source use; the owning transaction must
+/// spend/recharge that existing resource, not create a new ledger.</summary>
+public sealed record NativeCombatDefeatEvidence(string EventId, NativeCombatDefeatKind Kind,
+    string? SourceOccurrenceId = null);
+
+public interface INativeCombatDefeatAuthority
+{
+    bool AuthorizesDefeat(NativeCatalogSnapshot catalog, NativeHealthState before,
+        NativeCombatHealthSettlementRequest request, NativeVerifiedDamagePlan staged,
+        NativeCombatDefeatEvidence evidence);
+}
+
 public sealed record NativeHealthConditionChange(string TargetId, string ConditionId,
     string SourceOccurrenceId, bool Add);
 
@@ -16,7 +31,8 @@ public sealed record NativeCombatHealthSettlementRequest(NativeVerifiedDamageReq
     string MagicScopeId, long ExpectedMagicRevision,
     IReadOnlyList<NativeCombatConcentrationCheck> Concentration,
     NativeDamageAtZeroEvidence? AtZero = null,
-    string? OrdinaryZeroPolicyId = null, string? ZeroConditionOccurrenceId = null);
+    string? OrdinaryZeroPolicyId = null, string? ZeroConditionOccurrenceId = null,
+    NativeCombatDefeatEvidence? Defeat = null);
 
 public interface INativeCombatHealthSettlementAuthority : INativeCombatDamageAuthority,
     INativeMagicConcentrationAuthority, INativeMagicalLifecycleAuthority, INativeSavingThrowAuthority
@@ -35,7 +51,8 @@ public interface INativeCombatHealthSettlementAuthority : INativeCombatDamageAut
 public sealed record NativeCombatHealthSettlementPlan(string Status,
     NativeHealthState? Health = null, NativeMagicLifecycleSnapshot? Magic = null,
     NativeVerifiedDamagePlan? Damage = null, NativeHealthResult? ZeroConsequence = null,
-    NativeHealthConditionChange? Condition = null, string? Reason = null);
+    NativeHealthConditionChange? Condition = null, string? Reason = null,
+    NativeCombatDefeatEvidence? Defeat = null);
 
 /// <summary>Ordinary damage settlement candidate. No new HP or magic store,
 /// automatic concentration formula, exceptional survival or defeat ruling.</summary>
@@ -82,17 +99,40 @@ public static class NativeCombatHealthSettlement
         if (staged.Status != "resolved" || staged.Health is not { State: { } after } outcome ||
             staged.Mitigation?.FinalDamage is not int dealt)
             return Fail(staged.Status, staged.Reason ?? "Verified damage did not settle.");
-        if (outcome.ExcessDamage >= health.MaximumHitPoints ||
-            outcome.DamagedAtZero && dealt >= health.MaximumHitPoints)
-            return Fail("adjudication-required", "Massive damage or exceptional defeat requires settlement.");
+        if (outcome.ExcessDamage is not int excess)
+            return Fail("invalid-input", "Actual damage excess required.");
+        bool massive = excess >= health.MaximumHitPoints;
         bool reachedZero = outcome.ReachedZero || coup?.DirectZero?.ReachedZero == true;
-        if ((r.AtZero is not null) != outcome.DamagedAtZero ||
+        if (massive && r.Defeat?.Kind != NativeCombatDefeatKind.MassiveDamage)
+            return Fail("adjudication-required", "Massive damage requires its exact defeat receipt.");
+        if (r.Defeat is { } defeat)
+        {
+            if (coup is not null || !Id(defeat.EventId) || !Enum.IsDefined(defeat.Kind) ||
+                (defeat.Kind == NativeCombatDefeatKind.RelentlessEndurance
+                    ? !Id(defeat.SourceOccurrenceId) : defeat.SourceOccurrenceId is not null) ||
+                (defeat.Kind switch
+                {
+                    NativeCombatDefeatKind.MassiveDamage => !massive,
+                    NativeCombatDefeatKind.Knockout => massive || !outcome.ReachedZero ||
+                        damage.Origin != NativeDamageOriginKind.Attack ||
+                        damage.Attack?.AttackKind != "melee" || staged.Attack?.Attack?.Hit != true,
+                    NativeCombatDefeatKind.DmDefeat => massive || !(outcome.ReachedZero || outcome.DamagedAtZero),
+                    NativeCombatDefeatKind.RelentlessEndurance => massive || !outcome.ReachedZero,
+                    _ => true
+                }))
+                return Fail("ineligible", "Defeat disposition conflicts with actual damage and source eligibility.");
+            if (authority is not INativeCombatDefeatAuthority defeatAuthority ||
+                !defeatAuthority.AuthorizesDefeat(catalog, health, r, staged, defeat))
+                return Fail("unauthorized", "Exact defeat choice, survival entitlement and dependent consequences not verified.");
+        }
+        bool survival = r.Defeat?.Kind == NativeCombatDefeatKind.RelentlessEndurance;
+        bool fatal = r.Defeat?.Kind is NativeCombatDefeatKind.MassiveDamage or NativeCombatDefeatKind.DmDefeat;
+        reachedZero &= !survival;
+        if ((r.AtZero is not null) != (outcome.DamagedAtZero && !fatal) ||
             (r.OrdinaryZeroPolicyId is not null) != reachedZero)
             return Fail("adjudication-required", "Exact applicable zero-HP procedure required.");
         if (reachedZero && r.OrdinaryZeroPolicyId != NativeHealthResolution.OrdinaryDeathSavePolicy)
             return Fail("unsupported-policy", "Ordinary zero-HP condition policy required.");
-        if (outcome.DamagedAtZero && outcome.ExcessDamage == 0)
-            return Fail("adjudication-required", "Damage fully absorbed at zero HP requires an explicit trigger ruling.");
 
         // Verify complete consequences against the actual damage candidate
         // before staging any dependent transitions.
@@ -102,6 +142,26 @@ public static class NativeCombatHealthSettlement
         var receiptIds = new HashSet<string>(StringComparer.Ordinal) { damage.EventId };
         if (damage.Attack is { } attack && !receiptIds.Add(attack.EventId))
             return Fail("invalid-input", "Damage and attack require distinct occurrences.");
+        if (r.Defeat is { } consequence)
+        {
+            if (!receiptIds.Add(consequence.EventId) ||
+                consequence.SourceOccurrenceId is { } occurrence &&
+                (receiptIds.Contains(occurrence) || occurrence == damage.CriticalEvidenceId))
+                return Fail("invalid-input", "Defeat requires a fresh receipt and distinct survival source occurrence.");
+            if (after.Revision >= long.MaxValue - 1)
+                return Fail("invalid-input", "Health revision exceeds supported range.");
+            after = NativeHealthResolution.SettleAuthorizedDefeat(after, consequence.Kind);
+            // A replacement is not healing or a completed zero-HP transition.
+            // Damage taken still includes the full mitigated damage event.
+            if (survival)
+            {
+                outcome = outcome with { State = after, HitPointsLost = health.CurrentHitPoints - 1,
+                    ReachedZero = false };
+                staged = staged with { Health = outcome, Triggers = staged.Triggers is { } triggers
+                    ? triggers with { OrdinaryHitPointsLost = health.CurrentHitPoints - 1, ReachedZero = false }
+                    : null };
+            }
+        }
         NativeHealthResult? zero = null;
         NativeHealthConditionChange? condition = null;
         if (r.AtZero is { } atZero)
@@ -112,7 +172,7 @@ public static class NativeCombatHealthSettlement
                 return Fail("invalid-input", "Exact separate damage-at-zero receipt and critical status required.");
             zero = NativeHealthResolution.Apply(after, new(atZero.EventId, after.Revision,
                 NativeHealthOperation.RecordDamageAtZero, dealt, DeathSavePolicyId: atZero.PolicyId,
-                CriticalDamageAtZero: atZero.Critical), authority);
+                CriticalDamageAtZero: atZero.Critical, DamageAtZeroExcess: excess), authority);
             if (zero.Status != "resolved" || zero.State is not { } settled)
                 return Fail(zero.Status, zero.Reason ?? "Damage-at-zero consequence rejected.");
             after = settled;
@@ -168,6 +228,8 @@ public static class NativeCombatHealthSettlement
 
         // Direct reduction is not damage. All concentration basis and
         // mitigation above use the original damage outcome exclusively.
-        return new("resolved", coup?.Health ?? after, nextMagic, staged, zero, condition);
+        if (r.Defeat?.SourceOccurrenceId is { } sourceOccurrence && receiptIds.Contains(sourceOccurrence))
+            return Fail("invalid-input", "Survival source occurrence cannot alias a new receipt.");
+        return new("resolved", coup?.Health ?? after, nextMagic, staged, zero, condition, Defeat: r.Defeat);
     }
 }
