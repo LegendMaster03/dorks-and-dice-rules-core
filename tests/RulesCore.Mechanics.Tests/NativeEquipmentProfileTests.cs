@@ -659,6 +659,30 @@ public sealed class NativeEquipmentProfileTests
             Assert.Equal(new[] { "damage", "complete-attack" }, applied.Envelope.NewReceiptIds);
             Assert.Equal(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
                 applied.Envelope.Revisions.Single(x => x.Domain == "activity" && x.OwnerId == actor.ActorId));
+            // The same actual paid Block/Bulwark/Interception grant is a
+            // scoped reduction of one damage type, not a second global DR.
+            // Excess reduction of the slashing group cannot spill into fire.
+            var grouped = requestHealth with { Damage = requestHealth.Damage! with { Damage = damage with {
+                DamageGroups = [new("slashing", [10], Resistances: [50]), new("fire", [10])],
+                DefensiveGroupId = "slashing"
+            } } };
+            var groupedPlan = NativeCombatHealthExecution.Plan(f.Catalog, state, grouped, authority);
+            Assert.Equal("ready-for-owner-commit", groupedPlan.Status);
+            Assert.Equal(8, groupedPlan.GroupedMitigation!.FinalDamage);
+            Assert.Equal(0, groupedPlan.GroupedMitigation.Groups![0].RemainingDamage);
+            Assert.Equal(10, groupedPlan.GroupedMitigation.Groups[1].RemainingDamage);
+            Assert.Equal(12, groupedPlan.Health!.CurrentHitPoints);
+            Assert.Equal(applied.Envelope.NewReceiptIds, groupedPlan.Envelope!.NewReceiptIds);
+            Assert.Equal("invalid-input", NativeCombatHealthExecution.Plan(f.Catalog, state,
+                grouped with { Damage = grouped.Damage! with { Damage = grouped.Damage.Damage with {
+                    DefensiveGroupId = "unknown" } } }, authority).Status);
+            authority.ReceiveGroupedHealth = false;
+            var late = NativeCombatHealthExecution.Plan(f.Catalog, state, grouped, authority);
+            Assert.Equal("owner-transaction-unavailable", late.Status);
+            Assert.Null(late.Health);
+            Assert.Null(late.Envelope);
+            Assert.Null(late.Events);
+            authority.ReceiveGroupedHealth = true;
             events = applied.Events!;
         }
         var completed = NativeCombatEventResolution.Plan(events,
@@ -2264,8 +2288,9 @@ public sealed class NativeEquipmentProfileTests
         public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
             NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
             NativeConditionRelationshipRequest r) => allow;
+        public bool ReceiveGroupedHealth { get; set; } = true;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
-            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => allow;
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => allow && ReceiveGroupedHealth;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
             NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => allow;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatTargetContext context,
