@@ -173,6 +173,14 @@ public sealed record NativeTypedCriticalResult(string Status,
 
 public static class NativeTypedCriticalResolution
 {
+    internal static bool MatchesDamageGroups(NativeTypedCriticalResult critical,
+        IReadOnlyList<NativeCombatDamageGroup> groups) =>
+        critical.Status == "resolved" && critical.Groups is { } typed &&
+        typed.Count == groups.Count && groups.Count <= 100 &&
+        groups.All(g => g is not null && g.Contributions is { Count: >= 1 and <= 100 } &&
+            typed.Any(t => t.DamageTypeId == g.DamageTypeId &&
+                t.Subtotal == g.Contributions.Sum(x => (long)x)));
+
     /// <summary>Pure typed composition of one originating damage event.
     /// Empty groups represent nondamaging contact, not weapon damage.
     /// Separate authorized damage events are not included.</summary>
