@@ -27,8 +27,20 @@ public sealed record NativePhysicalManeuverRequest(string EncounterId, string Ev
     NativeManeuverMovement? Approach = null, NativeManeuverMovement? Follow = null,
     NativeManeuverDisplacement? Displacement = null, string? TripAttackReplacementGrantId = null);
 
+/// <summary>Exact acquired capability for this procedure; not a new action
+/// resource or an inferred benefit of an ordinary skill/weapon modifier.</summary>
+public sealed record NativePhysicalManeuverCapability(string GrantId, string EncounterId,
+    string ActorId, string TargetId, string SourceId, string EventId, NativePhysicalManeuverKind Kind,
+    long ExpectedActivityRevision);
+
 public interface INativePhysicalManeuverAuthority : INativeCombatActivityAuthority, INativePhysicalContestAuthority
 {
+    // Load the actual acquired applicable source occurrence. A generic
+    // authorization or the existence of a contest resolver does not grant it.
+    // Paid Overrun follow uses the separately verified historical commitment.
+    NativePhysicalManeuverCapability? LoadCapability(NativeCombatActivityState activity,
+        NativePhysicalManeuverRequest request) => null;
+
     /// <summary>Verify exact source and entitlement, current actor/target,
     /// timing, reach/contact, suitable anatomy, actual size, selected rolls,
     /// Trip melee Touch receipt (no additional payment), actual explicit
@@ -100,6 +112,8 @@ public static class NativePhysicalManeuverResolution
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(authority);
+        if (r.Kind == NativePhysicalManeuverKind.Drag)
+            return Fail("ineligible", "Standalone Drag is not available; use the applicable authored Pull, Wrap or held-movement procedure.");
         bool trip = r.Kind == NativePhysicalManeuverKind.Trip;
         bool tumble = r.Kind == NativePhysicalManeuverKind.Tumble;
         bool passage = tumble || r.Kind == NativePhysicalManeuverKind.Overrun;
@@ -139,6 +153,18 @@ public static class NativePhysicalManeuverResolution
             return Fail("invalid-input", "Each resource commitment needs a distinct event identity.");
         if (activity.Revision != r.ExpectedActivityRevision)
             return Fail("stale-revision", "Actor activity state changed.");
+        if (!paidOverrun && (trip && !paidTrip ||
+            r.Kind is NativePhysicalManeuverKind.BullRush or NativePhysicalManeuverKind.Reposition or NativePhysicalManeuverKind.Overrun))
+        {
+            var grant = authority.LoadCapability(activity, r);
+            if (grant is null)
+                return Fail("ineligible", "The exact acquired maneuver capability is required.");
+            if (!Id(grant.GrantId) || grant.EncounterId != r.EncounterId || grant.ActorId != r.ActorId ||
+                grant.TargetId != r.TargetId || grant.SourceId != r.SourceId || grant.EventId != r.EventId ||
+                grant.Kind != r.Kind || grant.ExpectedActivityRevision != activity.Revision ||
+                trip && grant.GrantId != r.TripAttackReplacementGrantId)
+                return Fail("invalid-input", "Acquired maneuver grant does not match this exact attempt.");
+        }
         if (!authority.Authorizes(activity, r))
             return Fail("unauthorized", "The exact maneuver, movement and current evidence were not verified.");
         if (!tumble)

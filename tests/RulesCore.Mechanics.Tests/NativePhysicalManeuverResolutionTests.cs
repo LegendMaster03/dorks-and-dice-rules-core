@@ -9,9 +9,42 @@ public sealed class NativePhysicalManeuverResolutionTests
     private sealed class Authority(bool allowed = true) : INativePhysicalManeuverAuthority
     {
         public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => allowed;
+        public NativePhysicalManeuverCapability? LoadCapability(NativeCombatActivityState a, NativePhysicalManeuverRequest r) =>
+            Grant(a, r);
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => allowed;
         public bool Authorizes(NativePhysicalContestRequest r) => allowed;
     }
+    private static NativePhysicalManeuverCapability Grant(NativeCombatActivityState a, NativePhysicalManeuverRequest r) =>
+        new(r.TripAttackReplacementGrantId ?? "fixture-acquired-capability", r.EncounterId, r.ActorId, r.TargetId,
+            r.SourceId, r.EventId, r.Kind, a.Revision);
+
+    private sealed class MissingGrantAuthority : INativePhysicalManeuverAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => true;
+        public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+    }
+
+    [Fact]
+    public void StandaloneDragAndAcquiredManeuversWithoutGrantDoNotSpendActivity()
+    {
+        var actor = Activity();
+        var drag = Request(actor, NativePhysicalManeuverKind.Drag, Contest(NativePhysicalContestKind.Drag));
+        Assert.Equal("ineligible", NativePhysicalManeuverResolution.Plan(actor, drag, new Authority()).Status);
+        var overrun = Request(actor, NativePhysicalManeuverKind.Overrun, Contest(NativePhysicalContestKind.Overrun))
+            with { Follow = new("follow", 5, 5, 30) };
+        var denied = NativePhysicalManeuverResolution.Plan(actor, overrun, new MissingGrantAuthority());
+        Assert.Equal("ineligible", denied.Status);
+        Assert.Null(denied.ActivityState);
+        Assert.True(actor.PrimaryActionAvailable);
+        Assert.Equal(0m, actor.MovementSpent);
+        var attack = Activity(true);
+        var trip = Request(attack, NativePhysicalManeuverKind.Trip, Contest(NativePhysicalContestKind.Trip));
+        Assert.Equal("ineligible", NativePhysicalManeuverResolution.Plan(attack, trip, new MissingGrantAuthority()).Status);
+        var reposition = Request(attack, NativePhysicalManeuverKind.Reposition, Contest(NativePhysicalContestKind.Reposition));
+        Assert.Equal("ineligible", NativePhysicalManeuverResolution.Plan(attack, reposition, new MissingGrantAuthority()).Status);
+    }
+
     private static NativeCombatActivityState Activity(bool attack = false,
         string policy = NativeActionBudgetExperiment.Independent)
     {
@@ -93,7 +126,6 @@ public sealed class NativePhysicalManeuverResolutionTests
 
     [Theory]
     [InlineData(NativePhysicalManeuverKind.BullRush, NativePhysicalContestKind.BullRush)]
-    [InlineData(NativePhysicalManeuverKind.Drag, NativePhysicalContestKind.Drag)]
     public void TogetherMovementPaysActionApproachAndActualFollow(
         NativePhysicalManeuverKind kind, NativePhysicalContestKind check)
     {
@@ -174,6 +206,8 @@ public sealed class NativePhysicalManeuverResolutionTests
         public bool Authorizes(NativeCombatActivityState mover, NativeCombatEventState events,
             NativeCombatActivityCommand movement, NativeCombatEventCommand checkpoint) => true;
         public bool Authorizes(NativeCombatActivityState a, NativePhysicalManeuverRequest r) => true;
+        public NativePhysicalManeuverCapability? LoadCapability(NativeCombatActivityState a, NativePhysicalManeuverRequest r) =>
+            Grant(a, r);
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand r) => true;
         public bool Authorizes(NativePhysicalContestRequest r) => true;
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => true;
@@ -315,7 +349,6 @@ public sealed class NativePhysicalManeuverResolutionTests
 
     [Theory]
     [InlineData(NativePhysicalManeuverKind.BullRush, NativePhysicalContestKind.BullRush)]
-    [InlineData(NativePhysicalManeuverKind.Drag, NativePhysicalContestKind.Drag)]
     public void CoupledMovementEvaluatesBothMovingEndpointsOnceAndSpendsOnlyActorMovement(
         NativePhysicalManeuverKind kind, NativePhysicalContestKind contest)
     {
@@ -450,28 +483,24 @@ public sealed class NativePhysicalManeuverResolutionTests
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun, false)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble, false)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Trip, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Shove, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Reposition, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.BullRush, true)]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Drag, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Overrun, true)]
     [InlineData(NativeActionBudgetExperiment.Independent, NativePhysicalManeuverKind.Tumble, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Trip, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Shove, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Reposition, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.BullRush, true)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Drag, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Overrun, true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativePhysicalManeuverKind.Tumble, true)]
     public void ActualTimedRollReceivesManeuverWithoutReclaimingHistoricalEvidence(string policy, NativePhysicalManeuverKind kind, bool failed)
