@@ -2256,8 +2256,21 @@ public sealed class NativeEquipmentProfileTests
     private sealed class TechniqueAttackAuthority(bool allow = true) : INativeEquipmentTechniqueAttackAuthority, INativeEquipmentGrazeAuthority, INativeEquipmentWeakSpotAuthority, INativeEquipmentViciousStrikeAuthority, INativeEquipmentProjectileAuthority, INativeEquipmentReloadAuthority, INativeEquipmentMeleeAuthority, INativeEquipmentThrownAuthority, INativeEntanglingOutcomeAuthority, INativeEntanglingEscapeAuthority, INativeDefensiveResponseAuthority, INativeEquipmentResponseAuthority, INativePassiveEquipmentDefenseAuthority, INativeEquipmentQuickDrawAuthority, INativeFlexibleWeaponryAuthority, INativeConstantVigilanceAuthority, INativePikeWallExecutionAuthority, INativeEquipmentMovementUseAuthority, INativeSunderExecutionAuthority, INativeEquipmentHitExecutionAuthority, INativeEquipmentTechniqueCompletionAuthority, INativePrecisionMeleeRollAuthority, INativePrecisionMeleeOutcomeAuthority, INativeReleasedPrecisionAuthority,
         INativeManeuverPrecisionAuthority, INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
         INativeEquipmentTechniquePrecisionRollAuthority, INativeEquipmentHandlingExecutionAuthority,
-        INativeGroupedCombatDamageAuthority, INativeCriticalAuthority, INativeThrownFlurryAuthority, INativeDefensiveBypassAuthority
+        INativeGroupedCombatDamageAuthority, INativeCriticalAuthority, INativeThrownFlurryAuthority, INativeDefensiveBypassAuthority,
+        INativeCombatBoundaryExecutionAuthority
     {
+        public NativeDelayInitiativeMode? ExpectedInitiativeMode { get; set; }
+        public bool Authorizes(NativeReadyState r, NativeCombatActivityState a, NativeReadyCommand c) => allow;
+        public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand c) => allow;
+        public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d,
+            NativeTurnBoundaryCommand c) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r) =>
+            allow && r.InitiativeMode == ExpectedInitiativeMode && r.ScheduleOwnerId == "schedule" &&
+            r.ExpectedScheduleRevision == schedule;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r,
+            NativeCombatBoundaryExecutionPlan p) => allow;
         public bool ReceiveDefensiveBypass { get; set; } = true;
         public bool AuthorizesDefensiveBypass(NativeCatalogSnapshot c, NativeHealthState h,
             NativeVerifiedDamageRequest r, NativeVerifiedDefensiveBypass bypass) => allow && ReceiveDefensiveBypass;
@@ -2548,11 +2561,18 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, true)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
-    public void OrdinaryMeleeCommitsEachSlotOnceAndReceivesExactOutcome(string policy, bool switchWeapon)
+    [InlineData(NativeActionBudgetExperiment.Independent, false, NativeDelayInitiativeMode.Standard, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, NativeDelayInitiativeMode.Standard, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, NativeDelayInitiativeMode.Standard, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, NativeDelayInitiativeMode.Block, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, NativeDelayInitiativeMode.Block, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, NativeDelayInitiativeMode.Standard, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, NativeDelayInitiativeMode.Standard, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, NativeDelayInitiativeMode.Standard, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, NativeDelayInitiativeMode.Block, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, NativeDelayInitiativeMode.Block, true)]
+    public void OrdinaryMeleeCommitsEachSlotOnceAndReceivesExactOutcome(string policy, bool switchWeapon,
+        NativeDelayInitiativeMode mode, bool reverse)
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -2561,18 +2581,37 @@ public sealed class NativeEquipmentProfileTests
             new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), -1, 3m, true);
         var source = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 16, 1,
             NaturalReachFeet: 5, DistanceFeet: 5);
-        var authority = new TechniqueAttackAuthority();
+        var authority = new TechniqueAttackAuthority { ExpectedInitiativeMode = mode };
         var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State!;
-        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
-            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var ready = NativeReadyResolution.Initialize("encounter", "actor").State!;
+        var delay = NativeDelayResolution.Initialize("encounter", "actor").State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var start = new NativeCombatBoundaryExecutionRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            mode, "schedule", 0, events.Revision, "effects", 0, magic.Revision,
+            new("start", "encounter", "initiative", new("actor", "turn", NativeEffectBoundaryPhase.Start),
+                0, actor.Revision, ready.Revision, delay.Revision, []));
+        var boundaryState = new NativeCombatBoundaryExecutionState(actor, ready, delay, events, magic);
+        Assert.Equal("stale-revision", NativeCombatBoundaryExecution.Plan(f.Catalog, boundaryState, 1, 0,
+            start, authority).Status);
+        var otherMode = mode == NativeDelayInitiativeMode.Standard ? NativeDelayInitiativeMode.Block : NativeDelayInitiativeMode.Standard;
+        Assert.Equal("unauthorized", NativeCombatBoundaryExecution.Plan(f.Catalog, boundaryState, 0, 0,
+            start with { InitiativeMode = otherMode }, authority).Status);
+        var started = NativeCombatBoundaryExecution.Plan(f.Catalog, boundaryState, 0, 0, start, authority);
+        Assert.Equal("ready-for-owner-commit", started.Status);
+        Assert.Contains(new NativeCombatExecutionRevision("schedule", "schedule", 0, 0), started.Envelope!.Revisions);
+        actor = started.Boundary!.Activity!;
+        magic = started.Magic!;
         actor = NativeCombatActivityResolution.Plan(actor, new("sequence", actor.Revision, "encounter", "actor",
             "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
             AttackCapacityGrants: [new("extra", 2)]), authority).State!;
         var holds = NativeGrappleResolution.Initialize("encounter");
         var health = new NativeHealthState("owner", 5, 30, 20, new("temporary", 2), false, false, []);
-        var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint, "magic", 2, 1, [], [], []);
-        var events = new NativeCombatEventState("encounter", 1, [new(
-            new("first", "actor", "weapon", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var opened = NativeCombatEventResolution.Plan(events, new("open-first", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "first",
+            new("first", "actor", "weapon", NativeCombatEventKind.Activity, "opening")), authority);
+        Assert.Equal("resolved", opened.Status);
+        events = opened.State!;
         // Distinct wielded holdings use the same ordinary attack sequence.
         string hand = "left";
         NativeMeleeCommitmentRequest Commit(string id) => new("target", source,
@@ -2674,7 +2713,8 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("ready-for-owner-commit", roll.Status);
         var target = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
         var context = new NativeCombatTargetContext(f.Catalog.RulesetId, f.Catalog.Fingerprint, "encounter", "roster", 4,
-            new("actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.complex", "size.medium"),
+            new("actor", reverse ? "combatant-model.complex" : "combatant-model.standard", "size.medium"),
+            new("target", reverse ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
             new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
                 health.OwnerId, health.Revision));
         var current = new NativeCombatHealthExecutionState(health, magic,
