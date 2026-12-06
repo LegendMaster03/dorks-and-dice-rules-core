@@ -234,7 +234,8 @@
         "bab": "No automatic BAB or proficiency modifier on opposed check; initial touch attack accounts for combat accuracy."
       },
       "outcome": "Apply existing Prone condition on successful opposed check; no inherent damage.",
-      "pending": "Exact movement trigger geometry/timing and interruption consequence, opposed-check tie rule, individual physical prerequisites, counter-trip or specific exceptions, and Reaction integration. Withdraw ordinary attack-replacement availability; retain shared contest and authored Topple/Sweeping Trip paths."
+      "pending": "Exact movement checkpoint timing and interruption consequence, opposed-check tie rule, physical prerequisites, counter-trip or specific exceptions, and Reaction integration. Withdraw ordinary attack-replacement availability; retain shared contest and authored Topple/Sweeping Trip paths.",
+      "trigger": "An enemy attempts to pass by the responding combatant by entering and then leaving that same combatant's applicable melee reach using its own movement. Entering alone, leaving alone, or moving wholly within reach does not qualify. Ordinary opportunity attack eligibility remains independently evaluated; neither response creates an additional Reaction allowance."
     },
     "displacement": {
       "status": "owner-approved initial playtest procedure; runtime pending",
@@ -278,7 +279,8 @@
           "success": "Attacker exceeds defender's result; ties preserve existing state."
         },
         "outcome": "On success, pass through otherwise prohibited occupied space where physically possible. On failure, movement stops before entering that space. No universal size restriction or inherent damage.",
-        "access": "Not universal; class or species capability, or other explicit authored grant. Acquisition and progression remain pending."
+        "access": "Not universal; class or species capability, or other explicit authored grant. Acquisition and progression remain pending.",
+        "tripException": "Overrun provides a way to bypass the movement-triggered Trip when passing an opponent. This is a scoped exception for Overrun, not general immunity to movement-triggered Reactions; exact activation/settlement timing must be reconciled."
       },
       "tumble": {
         "cost": "Applicable movement.",
@@ -287,7 +289,7 @@
         "outcome": "On success, pass through otherwise prohibited occupied space. On failure, movement stops before entering that space. No inherent damage.",
         "access": "Ordinary skill application within the movement system; not an independently acquired martial maneuver."
       },
-      "boundary": "Neither automatically prevents ordinary opportunity attacks or specifically granted movement reactions. Ordinary occupancy and movement rules remain in effect."
+      "boundary": "Overrun has the specific Trip exception stated above. Neither Overrun nor Tumble inherently grants immunity to ordinary opportunity attacks or other movement Reactions. Ordinary occupancy and movement rules remain in effect."
     },
     "disarm": {
       "status": "owner-approved initial playtest procedure; runtime pending",

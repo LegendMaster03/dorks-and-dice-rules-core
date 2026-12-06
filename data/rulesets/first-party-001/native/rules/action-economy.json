@@ -221,7 +221,7 @@
         ],
         "consequence": "A hit does not inherently stop movement; apply its actual consequences and interruption rules."
       },
-      "independentReactiveActivities": "Each reactive activity may define its own trigger, eligibility, cost, timing, consequences and avoidance rules. Reactive maneuvers need not be substitutions for ordinary opportunity attacks. Trip is a movement-triggered Reaction rather than an ordinary attack replacement (owner correction 2026-12-05); precise trigger geometry and timing remain unresolved. Passing through reach rather than retreating was an earlier design example, not a finalized trigger. Individual abilities may also grant alternative responses or specify additional opportunity-attack triggers.",
+      "independentReactiveActivities": "Each reactive activity may define its own trigger, eligibility, cost, timing, consequences and avoidance rules. Reactive maneuvers need not be substitutions for ordinary opportunity attacks. Trip is a movement-triggered Reaction rather than an ordinary attack replacement: an enemy enters and then attempts to leave the same combatant's applicable melee reach using its own movement, intending to pass by; merely approaching or leaving does not qualify. Overrun provides a scoped bypass of Trip; exact checkpoint and settlement timing remain to be reconciled. Individual abilities may also grant alternative responses or specify additional opportunity-attack triggers.",
       "disengage": {
         "cost": "action",
         "duration": "remainder of combatant's turn",
