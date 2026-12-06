@@ -499,7 +499,11 @@ public sealed class NativeEquipmentProfileTests
 
     [Theory]
     [InlineData(NativeActionBudgetExperiment.Independent, "parry", false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "parry", false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, "parry", true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "parry", true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, "block", false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "block", false)]
     [InlineData(NativeActionBudgetExperiment.Independent, "block", true)]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, "block", true)]
     [InlineData(NativeActionBudgetExperiment.Independent, "interception", true)]
@@ -510,8 +514,9 @@ public sealed class NativeEquipmentProfileTests
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var parry = name == "parry";
         var ally = name == "interception";
-        var training = trained ? engine.Resolve(f.Request(new NativeEquipmentQualificationSource(
-            parry ? "feature.training" : "feature.shield-training", "one"))) : engine.Resolve(f.Request());
+        var training = parry && !trained ? engine.Resolve(f.Request()) :
+            engine.Resolve(f.Request(new NativeEquipmentQualificationSource(
+                parry ? "feature.training" : trained ? "feature.shield-training" : "feature.shield-proficiency", "one")));
         var item = new NativeVerifiedEquipmentItem(parry ? "sword" : "shield", 4,
             new NativeCraftingReference(parry ? "item.sword" : "item.test-shield",
                 f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, parry ? 3m : 6m, true);
@@ -558,25 +563,110 @@ public sealed class NativeEquipmentProfileTests
         events = begun.Events!;
         Assert.False(actor.Budget.ReactionAvailable);
         Assert.Equal(policy == NativeActionBudgetExperiment.Independent, actor.Budget.BonusActionAvailable);
-        Assert.Equal(parry ? null : 10, begun.Pending!.Candidate.DieSides);
+        Assert.Equal(parry ? null : trained ? 10 : 6, begun.Pending!.Candidate.DieSides);
         var settlement = new NativeEquipmentResponseSettleRequest(begun.Pending, equipment, actor.Revision,
-            "settle", events.Revision, "rolled", parry ? null : 8);
+            "settle", events.Revision, "rolled", parry ? null : trained ? 8 : 5);
         NativeEquipmentResponsePlan Settle(NativeEquipmentResponseSettleRequest r) =>
             engine.SettleEquipmentResponse(actor, events, training, item, holds, r, authority);
         Assert.Equal("invalid-input", Settle(settlement with { DieFace = 11 }).Status);
         Assert.Equal("stale-revision", Settle(settlement with { ExpectedActivityRevision = 0 }).Status);
         var result = Settle(settlement);
         Assert.Equal("resolved", result.Status);
-        Assert.Equal(parry ? trained ? 4 : 2 : 11, result.Grant!.Amount);
+        Assert.Equal(parry ? trained ? 4 : 2 : trained ? 11 : 8, result.Grant!.Amount);
         Assert.Equal(target, result.Grant.ProtectedTargetId);
         Assert.Equal(item.HoldingId, result.Grant.EquipmentOccurrenceId);
         Assert.Equal(parry ? null : "damage", result.Grant.DamageEventId);
         Assert.Equal(actor, result.Activity);
         Assert.Equal(NativeCombatEventPhase.After, result.Events!.Stack[^1].Phase);
-        Assert.Equal(parry && !trained ? null : ally ? "trait.equipment.interception" :
+        Assert.Equal(!trained ? null : ally ? "trait.equipment.interception" :
             parry ? "trait.equipment.quick-parry" : "trait.equipment.bulwark", result.Use?.TraitId);
         events = result.Events;
         Assert.Equal("invalid-timing", Settle(settlement with { ExpectedEventRevision = events.Revision }).Status);
+
+        // Retain the actual paid response and source-resolved grant through
+        // closure, parent reevaluation and the destination calculation.
+        // This is a synthetic catalog and in-memory owner fixture, not
+        // production equipment eligibility or a persistent transaction.
+        var closed = NativeCombatEventResolution.Plan(events,
+            new("close-response", events.Revision, "encounter", NativeCombatEventOperation.Close,
+                "response", EvidenceId: "closed-response"), authority);
+        Assert.Equal("resolved", closed.Status);
+        Assert.Equal(result.Grant.SettlementEvidenceId, closed.ClosedEvent!.ResolutionEvidenceId);
+        events = closed.State!;
+        Assert.True(events.Stack[^1].NeedsReevaluation);
+        events = NativeCombatEventResolution.Plan(events,
+            new("reevaluate-attack", events.Revision, "encounter", NativeCombatEventOperation.Reevaluate,
+                "attack", EvidenceId: "current-attack", Reevaluation: NativeCombatReevaluation.Continue), authority).State!;
+        Assert.False(events.Stack[^1].NeedsReevaluation);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", "attacker", target, "weapon",
+            f.Catalog.RulesetId, f.Catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon,
+                0, 0, NativeCombatWeaponQualification.Proficient), parry ? 10 : 15, null,
+            NativeDefenseProfile.Normal, new Dictionary<string, int>());
+        var ordinary = NativeVerifiedCombatAttack.Resolve(f.Catalog, attack, authority);
+        Assert.Equal("resolved", ordinary.Status);
+        Assert.True(ordinary.Attack!.Hit);
+        if (parry)
+        {
+            var defended = NativeVerifiedCombatAttack.Resolve(f.Catalog,
+                attack with { DefensiveAcGrant = result.Grant }, authority);
+            Assert.Equal("resolved", defended.Status);
+            Assert.Equal(ordinary.Attack.ArmorClass + result.Grant.Amount, defended.Attack!.ArmorClass);
+            Assert.False(defended.Attack.Hit);
+            Assert.Equal("invalid-input", NativeVerifiedCombatAttack.Resolve(f.Catalog,
+                attack with { DefensiveAcGrant = result.Grant with { ProtectedTargetId = "wrong" } }, authority).Status);
+            events = NativeCombatEventResolution.Plan(events,
+                new("complete-attack", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                    "attack", EvidenceId: "defended-miss", Outcome: NativeCombatEventOutcome.Completed), authority).State!;
+        }
+        else
+        {
+            var health = new NativeHealthState("health-owner", 5, 30, 20, null, false, false, []);
+            var magic = new NativeMagicLifecycleSnapshot(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+                "magic", 2, 1, [], [], []);
+            var conditions = new NativeConditionOccurrenceSnapshot("encounter", f.Catalog.RulesetId,
+                f.Catalog.Fingerprint, 0, []);
+            var damage = new NativeVerifiedDamageRequest("encounter", "damage", "weapon", target, health.OwnerId,
+                health.Revision, f.Catalog.RulesetId, f.Catalog.Fingerprint, NativeDamageOriginKind.Attack, 20,
+                ApplicableDamageReduction: [2], Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit,
+                DefensiveDamageGrant: result.Grant);
+            var attacker = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+            var targetActivity = ally ? NativeCombatActivityResolution.Initialize("encounter", target, policy).State! : actor;
+            var state = new NativeCombatHealthExecutionState(health, magic, conditions, holds, events,
+                ally ? [attacker, actor, targetActivity] : [attacker, actor]);
+            var requestHealth = new NativeCombatHealthExecutionRequest(
+                new("complete-attack", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                    "attack", EvidenceId: "damage", Outcome: NativeCombatEventOutcome.Completed),
+                magic.ScopeId, magic.Revision, conditions.Revision, holds.Revision,
+                Damage: new(damage, magic.ScopeId, magic.Revision, []));
+            var invalid = NativeCombatHealthExecution.Plan(f.Catalog, state, requestHealth with
+                { Damage = requestHealth.Damage! with { Damage = damage with
+                    { DefensiveDamageGrant = result.Grant with { DamageEventId = "wrong" } } } }, authority);
+            Assert.Equal("invalid-input", invalid.Status);
+            Assert.Null(invalid.Envelope);
+            Assert.Null(invalid.Health);
+            Assert.Null(invalid.Events);
+            var denied = NativeCombatHealthExecution.Plan(f.Catalog, state, requestHealth, new TechniqueAttackAuthority(false));
+            Assert.Equal("owner-transaction-unavailable", denied.Status);
+            Assert.Null(denied.Envelope);
+            Assert.Null(denied.Health);
+            Assert.Null(denied.Events);
+            var applied = NativeCombatHealthExecution.Plan(f.Catalog, state, requestHealth, authority);
+            Assert.Equal("ready-for-owner-commit", applied.Status);
+            Assert.Equal(18 - result.Grant.Amount, applied.Mitigation!.FinalDamage);
+            Assert.Equal(2 + result.Grant.Amount, applied.Health!.CurrentHitPoints);
+            Assert.Equal(target, applied.Envelope!.TargetId);
+            Assert.Equal(new[] { "damage", "complete-attack" }, applied.Envelope.NewReceiptIds);
+            Assert.Equal(new NativeCombatExecutionRevision("activity", actor.ActorId, actor.Revision, actor.Revision),
+                applied.Envelope.Revisions.Single(x => x.Domain == "activity" && x.OwnerId == actor.ActorId));
+            events = applied.Events!;
+        }
+        var completed = NativeCombatEventResolution.Plan(events,
+            new("close-attack", events.Revision, "encounter", NativeCombatEventOperation.Close,
+                "attack", EvidenceId: "closed-attack"), authority);
+        Assert.Equal("resolved", completed.Status);
+        Assert.Empty(completed.State!.Stack);
+        Assert.False(actor.Budget.ReactionAvailable);
     }
 
     [Theory]
@@ -1659,6 +1749,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.redirect-strike","name":"redirect-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"item.test-shield","name":"Test Shield","kind":"item","equipmentTypeId":"equipment.shield.test"},
               {"id":"feature.shield-training","name":"Shield Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":2}]}},
+              {"id":"feature.shield-proficiency","name":"Shield Proficiency","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":1}]}},
               {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait"},
               {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery"},
