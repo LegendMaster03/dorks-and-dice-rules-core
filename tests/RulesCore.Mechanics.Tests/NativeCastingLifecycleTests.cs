@@ -316,6 +316,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             NativePinCastingLifecycleEvidence e, NativePinCastingCheckHandoff requirement, NativePinCastingCheckReceipt receipt) => allowCheck;
         public bool AuthorizesPinCastingContinuity(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
             NativePinCastingLifecycleEvidence e, NativePinCastingScopeReceipt receipt) => allowCheck;
+        public bool AuthorizesPinCastingChangedScope(NativeCatalogSnapshot c, NativeCastingRequest r, NativeCastingEvent prior,
+            NativePinCastingLifecycleEvidence e, NativePinCastingChangedScopeReceipt receipt) => allowCheck;
     }
 
     [Fact]
@@ -415,6 +417,47 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             } }
         };
         Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacement).Reason);
+        var replacementRequirement = refreshed with { Activations =
+            [new("pin-a", "replacement"), new("pin-b", "activation-b")] };
+        var replacementScope = new NativePinCastingChangedScopeReceipt(missing.PinCheck!, replacementRequirement,
+            3, 3, replacementRequirement, "changed-activation");
+        var replacementEvidence = replacement with { Scope = null, ChangedScope = replacementScope,
+            Check = receipt with { Requirement = replacementRequirement } };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence, allow: false).Reason);
+        var completedReplacement = Plan(complete, actual, replacementEvidence);
+        Assert.Equal("resolved", completedReplacement.Status);
+        Assert.Equal("changed-activation", completedReplacement.NextEvent!.PinScopeReceiptId);
+        Assert.Equal("actual-check", completedReplacement.NextEvent.PinCheckReceiptId);
+        Assert.Equal(missing.PinCheck, completedReplacement.NextEvent.OriginalPinCheck);
+        Assert.Equal(replacementRequirement.Activations, completedReplacement.NextEvent.PinCheck!.Activations);
+        Assert.Equal("unauthorized", Plan(complete, actual, replacementEvidence with { Check = receipt }).Status);
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence with {
+            ChangedScope = replacementScope with { CurrentGrappleRevision = 2 } }).Reason);
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, actual, replacementEvidence with {
+            ChangedScope = replacementScope with { ApplicableCheck = refreshed } }).Reason);
+        var released = pins with {
+            Current = new(g with { Revision = 4, Holds = g.Holds.Select(h => h with { Pinned = false, Pin = null }).ToArray() },
+                conditions with { Revision = 4, Roots = conditions.Roots.Where(r => r.ConditionId != "condition.pinned").ToArray() }),
+            Request = pins.Request with { Speech = speech with {
+                ExpectedGrappleRevision = 4, ExpectedConditionRevision = 4, Elections = [] } }
+        };
+        var unpinned = actual with { ConditionIds = ["condition.grappled"] };
+        Assert.Equal("pin-casting-scope-changed", Plan(complete, unpinned, released).Reason);
+        var releasedScope = new NativePinCastingChangedScopeReceipt(missing.PinCheck!, null, 4, 4,
+            missing.PinCheck!, "released-pins");
+        released = released with { ChangedScope = releasedScope };
+        Assert.Equal("check-required", Plan(complete, unpinned, released).Status);
+        var completedRelease = Plan(complete, unpinned, released with { Check = receipt });
+        Assert.Equal("resolved", completedRelease.Status);
+        Assert.Equal("released-pins", completedRelease.NextEvent!.PinScopeReceiptId);
+        Assert.Equal("actual-check", completedRelease.NextEvent.PinCheckReceiptId);
+        Assert.Equal(missing.PinCheck, completedRelease.NextEvent.OriginalPinCheck);
+        var failedRelease = Plan(complete, unpinned, released with { Check = receipt with { Succeeded = false } });
+        Assert.Equal(NativeCastingEventState.Interrupted, failedRelease.NextEvent!.State);
+        Assert.True(failedRelease.NextEvent.SettlementPending);
+        Assert.Equal("released-pins", failedRelease.NextEvent.PinScopeReceiptId);
+        Assert.Null(failedRelease.CompletionPayment);
+        Assert.Null(failedRelease.CompletionHandoff);
 
         // Interruption still uses the existing procedure and does not demand
         // access, components, or a second check. No failure refund policy.
