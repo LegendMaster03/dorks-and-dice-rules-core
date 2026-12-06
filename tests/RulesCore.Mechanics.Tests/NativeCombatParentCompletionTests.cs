@@ -406,6 +406,7 @@ public sealed class NativeCombatParentCompletionTests
         // The additional Reaction's actual source effect is received before
         // the outer Reaction reevaluates. The fixture owner supplies this
         // exact effect; this does not author a generic damaging Reaction.
+        s = Open(s, Opening("extra-effect", "specific-response", "extra"), auth);
         var target = NativeCombatActivityResolution.Initialize("encounter", "recipient", policy).State!;
         var health = new NativeHealthState("recipient-health", 5, 30, 20, null, false, false, []);
         var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
@@ -413,9 +414,9 @@ public sealed class NativeCombatParentCompletionTests
         var holds = NativeGrappleResolution.Initialize("encounter");
         var current = new NativeCombatHealthExecutionState(health, magic, conditions, holds, s, [a, target]);
         var nested = new NativeCombatHealthExecutionRequest(
-            Checkpoint(s, "extra", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed),
+            Checkpoint(s, "extra-effect", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed),
             magic.ScopeId, magic.Revision, conditions.Revision, holds.Revision,
-            Damage: new(new("encounter", "extra", "specific-response", "recipient", health.OwnerId, health.Revision,
+            Damage: new(new("encounter", "extra-effect", "specific-response", "recipient", health.OwnerId, health.Revision,
                 catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 5), magic.ScopeId, magic.Revision, []));
         auth.ExpectedNestedEffect = nested;
         auth.Receive = false;
@@ -428,11 +429,21 @@ public sealed class NativeCombatParentCompletionTests
         Assert.True(received.Status == "ready-for-owner-commit", received.Status + ": " + received.Reason);
         Assert.Equal(15, received.Health!.CurrentHitPoints);
         Assert.Equal(a.Revision, received.Envelope!.Revisions.Single(x => x.Domain == "activity" && x.OwnerId == a.ActorId).CandidateRevision);
-        // "extra" identifies the already-paid event; actual effect receipt
-        // is the separate terminal checkpoint. Retain both without replay.
+        // Separate child effect and terminal checkpoint receipts must
+        // never alias either of the two retained Reaction payments.
+        Assert.DoesNotContain("extra", received.Envelope.NewReceiptIds);
+        Assert.DoesNotContain("ordinary", received.Envelope.NewReceiptIds);
+        Assert.DoesNotContain(next.Envelope!.NewReceiptIds[1], received.Envelope.NewReceiptIds);
         auth.EffectClaims.UnionWith(received.Envelope.NewReceiptIds);
         Assert.Equal("owner-transaction-unavailable", NativeCombatHealthExecution.Plan(catalog, current, nested, auth).Status);
         s = received.Events!;
+        var (afterEffect, effectTerminal, effectClosure) = Close(s, "extra-effect", auth);
+        Assert.Equal(NativeCombatEventOutcome.Completed, effectTerminal.Outcome);
+        Assert.NotEqual(effectTerminal.ResolutionEvidenceId, effectClosure);
+        Assert.True(afterEffect.Stack[^1].NeedsReevaluation);
+        s = Advance(afterEffect, Checkpoint(afterEffect, "extra", NativeCombatEventOperation.Reevaluate,
+            reevaluation: NativeCombatReevaluation.Continue), auth);
+        s = Advance(s, Checkpoint(s, "extra", NativeCombatEventOperation.Resolve, NativeCombatEventOutcome.Completed), auth);
         var (afterExtra, extraTerminal, extraClosure) = Close(s, "extra", auth);
         Assert.NotNull(extraTerminal.ProvisionalEvidenceId);
         Assert.NotEqual(extraTerminal.ResolutionEvidenceId, extraClosure);
