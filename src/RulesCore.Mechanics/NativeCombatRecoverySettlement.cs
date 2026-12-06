@@ -192,19 +192,13 @@ public static class NativeCombatRecoverySettlement
         NativeDirectZeroEvidence evidence, INativeCombatRecoveryAuthority authority)
     {
         if (evidence.Attack is not { } attack || evidence.CriticalChain is not { } chain ||
-            authority is not INativeCombatAttackAuthority attackAuthority ||
-            authority is not INativeCriticalAuthority criticalAuthority ||
+            authority is not INativeCriticalAttackEvidenceAuthority criticalAuthority ||
             attack.EncounterId != request.EncounterId || attack.SourceId != request.SourceId ||
-            attack.EventId != evidence.SourceActivityId || chain.EncounterId != attack.EncounterId ||
-            chain.RollEventId != attack.EventId || chain.ActorId != attack.AttackerId ||
-            chain.TargetId != attack.DefenderId || chain.Scope != NativeCriticalRollScope.Attack ||
-            chain.CriticalThreatMinimum != attack.CriticalThreatMinimum || !chain.InitialQualifies)
+            attack.EventId != evidence.SourceActivityId)
             return false;
-        var roll = NativeVerifiedCombatAttack.Resolve(catalog, attack, attackAuthority);
-        if (roll.Status != "critical-resolution-required" || roll.Attack?.NaturalDie != chain.InitialNaturalFace)
-            return false;
-        var resolved = NativeCriticalResolution.Resolve(chain, criticalAuthority);
-        return resolved.Status == "resolved" && resolved.Tier == 3 &&
+        var verified = NativeVerifiedCriticalAttack.Resolve(catalog,
+            new(attack, chain, evidence.EvidenceId), criticalAuthority);
+        return verified.Status == "resolved" && verified.Consequence is { Tier: 3 } resolved &&
             resolved.Outcome is NativeCriticalOutcome.ReduceTargetToZero or NativeCriticalOutcome.ReduceActorToZero &&
             resolved.ZeroHpOwnerId == request.TargetId;
     }
