@@ -1,4 +1,6 @@
-# Ordinary Trip, displacement and passage settlement
+# Physical maneuver, displacement and passage settlement
+
+**Owner correction (2026-12-05):** The original ordinary attack-replacement Trip described below is superseded as an access ruling. Keep Trip as a movement-triggered Reaction, not an ordinary on-turn attack replacement. The capability name is Trip; no separate Reactive Trip label. Shared contact/contest and explicit source-granted applications (including Topple and Sweeping Trip) remain. Exact trigger geometry, timing, interruption outcome and Reaction receiving still need reconciliation; existing attack-slot receiver is historical implementation debt, not permission. Other maneuver access classifications remain under review.
 
 NativePhysicalManeuverResolution composes the existing spatial, physical-contest and activity evaluators. This is an in-process settlement planner, not an encounter movement engine or independent persistence service.
 

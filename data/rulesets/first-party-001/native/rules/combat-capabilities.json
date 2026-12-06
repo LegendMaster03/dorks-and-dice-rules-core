@@ -221,9 +221,9 @@
       "status": "approved ordinary procedure; runtime and edge cases pending"
     },
     "trip": {
-      "status": "owner-approved initial playtest procedure; runtime pending",
-      "access": "Ordinary capability.",
-      "cost": "Replace one eligible attack.",
+      "status": "owner-corrected activation 2026-12-05; shared contest retained; Reaction receiving pending",
+      "access": "Trip is an ordinary movement-triggered Reaction, not an ordinary on-turn attack replacement. Explicit authored abilities may invoke the shared Trip procedure under their own activation requirements.",
+      "cost": "Reaction for Trip; source-defined costs for explicitly granted applications. No additional Reaction allowance.",
       "eligibility": "Target within applicable melee reach and no more than one size category larger unless specifically authorized.",
       "contact": "Melee Touch Attack; on miss, attempt fails.",
       "resolution": {
@@ -233,7 +233,7 @@
         "bab": "No automatic BAB or proficiency modifier on opposed check; initial touch attack accounts for combat accuracy."
       },
       "outcome": "Apply existing Prone condition on successful opposed check; no inherent damage.",
-      "pending": "Explicit opposed-check tie rule, individual physical prerequisites, counter-trip or specific exceptions, and integration."
+      "pending": "Exact movement trigger geometry/timing and interruption consequence, opposed-check tie rule, individual physical prerequisites, counter-trip or specific exceptions, and Reaction integration. Withdraw ordinary attack-replacement availability; retain shared contest and authored Topple/Sweeping Trip paths."
     },
     "displacement": {
       "status": "owner-approved initial playtest procedure; runtime pending",
