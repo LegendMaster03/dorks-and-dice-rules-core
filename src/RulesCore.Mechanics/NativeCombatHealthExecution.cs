@@ -163,7 +163,8 @@ public static class NativeCombatHealthExecution
             checkpoint.ActivityId != activity ||
             events.Stack?.LastOrDefault() is not { } frame || frame.Opening.ActivityId != activity ||
             frame.Opening.SourceId != source || frame.Phase == NativeCombatEventPhase.After ||
-            damage?.Attack is { } attack && frame.Opening.ActorId != attack.AttackerId)
+            damage?.Attack is { } attack && frame.Opening.ActorId != attack.AttackerId ||
+            recovery?.DirectZero?.Attack is { } criticalAttack && frame.Opening.ActorId != criticalAttack.AttackerId)
             return Fail("invalid-timing", "Exact current source activity and health operation required.");
         if (frame.NeedsReevaluation)
             return Fail("reevaluation-required", "Reevaluate the current activity before settlement.");
