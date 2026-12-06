@@ -43,7 +43,17 @@ internal sealed record NativeJumpPoleSource(NativeEquipmentQualificationProjecti
 internal sealed record NativeJumpRunUp(string ReceiptId, decimal DistanceFeet);
 internal sealed record NativeJumpGeometry(string PositionOwnerId, long ExpectedPositionRevision,
     bool ClearanceVerified, bool StableLandingVerified, NativeJumpRunUp? RunUp = null,
-    bool AdditionalConsequencesRequired = false, decimal? ActualJumpFeet = null);
+    bool AdditionalConsequencesRequired = false, decimal? ActualJumpFeet = null,
+    NativeJumpConsequenceEvidence? Consequence = null);
+// These identities are verified by the current jump/position authority,
+// not selected from a universal falling or damage formula.
+internal sealed record NativeJumpConsequenceEvidence(string ProcedureId, string SourceOccurrenceId,
+    string PathEvidenceId);
+internal sealed record NativeJumpConsequenceHandoff(string EncounterId, string ActorId, string JumpEventId,
+    string SourceId, string PositionOwnerId, long ExpectedPositionRevision, long ExpectedActivityRevision,
+    long ExpectedEventRevision, long ExpectedGrappleRevision, long ExpectedEffectRevision,
+    string ProcedureId, string SourceOccurrenceId, string PathEvidenceId,
+    decimal ActualJumpFeet, decimal MovementCost, bool StableLandingVerified);
 // The ordinary check request is retained as well as its result so the
 // skill identity and actual verified modifier are bound to the jump.
 internal sealed record NativeJumpCheckHistory(NativeCombatTimedAbilityCheckRequest Request,
@@ -53,13 +63,17 @@ internal sealed record NativeJumpExecutionRequest(NativeJumpKind Kind, int Stren
     long ExpectedGrappleRevision, string? HistoricalCheckReceiptId = null, NativeJumpPoleSource? Pole = null);
 internal sealed record NativeJumpExecutionPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeCombatTimedActivityPlan? Movement = null, decimal? AutomaticDistanceFeet = null,
-    decimal? ExceptionalCheckDc = null, string? Reason = null, decimal? AchievableDistanceFeet = null);
+    decimal? ExceptionalCheckDc = null, string? Reason = null, decimal? AchievableDistanceFeet = null,
+    NativeJumpConsequenceHandoff? Consequence = null);
 internal interface INativeJumpExecutionAuthority : INativeCombatTimedActivityAuthority, INativeGrappleEquipmentAuthority
 {
     // Verify actual committed contiguous run-up (already spent movement),
     // current Strength, position, physical jump and landing, all required
     // limbs/holds, prerequisites, existing source exceptions and complete
     // departure/interruptions/consequences. Do not infer a path from distance.
+    // For a consequence handoff, verify the actual achieved segment, cost,
+    // hazard/fall source and applicable external procedure; never authorize
+    // a handoff using only a declaration or unverified clearance.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeCombatActivityState mover,
         NativeCombatEventState events, NativeGrappleState grapples, long positionRevision,
         long effectRevision, NativeJumpExecutionRequest request);
@@ -180,6 +194,23 @@ public sealed partial class NativeEquipmentQualifications
         if (NativeJumpResolution.AchievableDistance(r.Kind, geometry.RunUp?.DistanceFeet ?? 0,
                 r.AttemptedFeet, automatic, checkTotal) is not decimal achieved)
             return Fail("invalid-input", "Actual jump distance requires the applicable check evidence.");
+        if (geometry.Consequence is { } consequence)
+        {
+            if (!geometry.AdditionalConsequencesRequired && geometry.StableLandingVerified ||
+                !geometry.ClearanceVerified || geometry.ActualJumpFeet is not decimal actualDistance ||
+                actualDistance < 0 || actualDistance > achieved || move.MovementCost < actualDistance ||
+                !ValidId(consequence.ProcedureId) || !ValidId(consequence.SourceOccurrenceId) ||
+                consequence.PathEvidenceId != operation || departure.EvidenceId != operation)
+                return Fail("invalid-input", "Exact actual segment, authorized consequence source and movement expenditure required.");
+            if (historical.Contains(operation) || historical.Contains(cp.CommandId) || operation == cp.CommandId)
+                return Fail("duplicate-event", "Consequence path must not reuse a historical receipt.");
+            return new("receiver-required", AutomaticDistanceFeet: automatic, ExceptionalCheckDc: dc,
+                Reason: "Receive the actual jump segment and authorized environmental consequence atomically.",
+                AchievableDistanceFeet: achieved, Consequence: new(events.EncounterId, mover.ActorId, move.EventId,
+                    rule, geometry.PositionOwnerId, positionRevision, mover.Revision, events.Revision,
+                    grapples.Revision, effectRevision, consequence.ProcedureId, consequence.SourceOccurrenceId,
+                    consequence.PathEvidenceId, actualDistance, move.MovementCost, geometry.StableLandingVerified));
+        }
         if (!geometry.ClearanceVerified || !geometry.StableLandingVerified || geometry.AdditionalConsequencesRequired)
             return new("adjudication-required", AutomaticDistanceFeet: automatic, ExceptionalCheckDc: dc,
                 Reason: "Unresolved clearance, landing or additional consequences require their actual receiving procedure.",

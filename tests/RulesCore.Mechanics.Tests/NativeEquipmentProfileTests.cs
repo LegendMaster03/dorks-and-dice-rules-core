@@ -6613,6 +6613,26 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("invalid-input", Plan(request with { Movement = movement with {
             Movement = movement.Movement with { MovementCost = 15 } } }).Status);
         Assert.Equal("adjudication-required", Plan(request with { Geometry = geometry with { StableLandingVerified = false } }).Status);
+        var fallingRequest = request with { Geometry = geometry with {
+            StableLandingVerified = false, ActualJumpFeet = 16, AdditionalConsequencesRequired = true,
+            Consequence = new("verified-fall-procedure", "ledge-occurrence", "jump-segment") } };
+        var handoff = Plan(fallingRequest);
+        Assert.Equal("receiver-required", handoff.Status);
+        Assert.Null(handoff.Envelope);
+        Assert.Null(handoff.Movement);
+        Assert.Equal("verified-fall-procedure", handoff.Consequence!.ProcedureId);
+        Assert.Equal("ledge-occurrence", handoff.Consequence.SourceOccurrenceId);
+        Assert.Equal("jump-segment", handoff.Consequence.PathEvidenceId);
+        Assert.Equal(16m, handoff.Consequence.ActualJumpFeet);
+        Assert.Equal(16m, handoff.Consequence.MovementCost);
+        Assert.Equal(mover.Revision, handoff.Consequence.ExpectedActivityRevision);
+        Assert.Equal("invalid-input", Plan(fallingRequest with { Geometry = fallingRequest.Geometry with {
+            ActualJumpFeet = 17 } }).Status);
+        Assert.Equal("invalid-input", Plan(fallingRequest with { Geometry = fallingRequest.Geometry with {
+            Consequence = fallingRequest.Geometry.Consequence! with { PathEvidenceId = "other" } } }).Status);
+        Assert.Equal("invalid-input", Plan(fallingRequest with { Geometry = fallingRequest.Geometry with {
+            ActualJumpFeet = null } }).Status);
+
         Assert.Equal("check-required", Plan(request with { Geometry = geometry with { RunUp = null } }).Status);
         Assert.Equal(8m, NativeJumpResolution.Distance(NativeJumpKind.Long, 16, 9, 8).AutomaticDistanceFeet);
         Assert.Equal(18m, NativeJumpResolution.Distance(NativeJumpKind.Long, 16, 0, 9).ExceptionalCheckDc);
