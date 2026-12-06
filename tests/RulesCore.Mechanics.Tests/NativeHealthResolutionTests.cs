@@ -224,7 +224,15 @@ public sealed class NativeHealthResolutionTests
         Assert.False(r.DamagedAtZero);
         Assert.Null(r.ExcessDamage);
         Assert.Equal("unauthorized", NativeHealthResolution.Apply(s, c, new Authority(false)).Status);
-        Assert.Equal("adjudication-required", Apply(s with { TemporaryHitPoints = new("grant", 4) }, c).Status);
+        var withTemporary = Apply(s with { TemporaryHitPoints = new("grant", 4) }, c);
+        Assert.Equal("resolved", withTemporary.Status);
+        Assert.Equal(0, withTemporary.State!.CurrentHitPoints);
+        Assert.Equal(new NativeTemporaryHitPoints("grant", 4), withTemporary.State.TemporaryHitPoints);
+        Assert.True(withTemporary.ReachedZero);
+        Assert.False(withTemporary.State.Dead);
+        Assert.False(withTemporary.DamagedAtZero);
+        Assert.Null(withTemporary.TemporaryHitPointsLost);
+        Assert.Null(withTemporary.ExcessDamage);
         Assert.Equal("invalid-input", Apply(s, c with { Amount = 12 }).Status);
     }
 }

@@ -222,11 +222,10 @@ public static class NativeHealthResolution
             {
                 if (HasUnrelatedInputs() || command.Amount != 0)
                     return Fail("invalid-input", "A direct zero-HP consequence is not an amount of damage.");
-                if (state.TemporaryHitPoints is not null)
-                    return Fail("adjudication-required", "Resolve the exact direct-zero consequence and existing temporary HP interaction.");
                 // Only an independently authorized source-defined direct
                 // reduction (e.g. a settled triple critical) can use this path.
                 // It is not damage, massive damage, death or a defeat grant.
+                // Preserve temporary HP: this operation changes ordinary HP only.
                 return Commit(state with { CurrentHitPoints = 0 }) with
                 {
                     HitPointsLost = state.CurrentHitPoints,
