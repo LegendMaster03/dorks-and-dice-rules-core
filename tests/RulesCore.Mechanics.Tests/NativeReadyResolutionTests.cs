@@ -240,6 +240,23 @@ public sealed class NativeReadyResolutionTests
         Assert.Equal(2, result.Events!.Stack.Count);
         Assert.Equal(NativeCombatEventKind.Reaction, result.Events.Stack[^1].Opening.Kind);
         Assert.Equal(new[] { release.EventId, "open-ready", "activate" }, result.Envelope!.NewReceiptIds);
+        foreach (var historical in new[] { "opening", "trigger-fact", pending.Id,
+            "hold-concentration", "payload" })
+        {
+            void Reject(NativeReadyExecutionRequest invalid)
+            {
+                var rejected = Plan(invalid);
+                Assert.Equal("duplicate-event", rejected.Status);
+                Assert.Null(rejected.Envelope);
+                Assert.Null(rejected.Ready);
+                Assert.Null(rejected.Events);
+                Assert.Null(rejected.Magic);
+                Assert.Null(rejected.Payload);
+                Assert.Null(rejected.Effects);
+            }
+            Reject(request with { Opening = opening with { CommandId = historical } });
+            Reject(request with { TriggerPayload = request.TriggerPayload! with { EventId = historical } });
+        }
         Assert.Equal("receiver-required", Plan(request with { TriggerPayload = null }).Status);
         Assert.Equal("invalid-input", Plan(request with { TriggerPayload = request.TriggerPayload! with {
             ActionReceiptId = "other-reaction" } }).Status);
