@@ -1,0 +1,88 @@
+# Combat foundation E — integrated acceptance checkpoint
+
+Date: December 5, 2026 (local). **Incomplete; do not merge.** All four workstreams are incorporated and corrective integration code is validated. Full independent scenario acceptance is not complete. This checkpoint records the reviewed code revision, not a self-referential SHA of the documentation commit.
+
+## Revisions and integration
+
+Common baseline and original integration PR #278: `ba185d759295e98edfe863efbd0900998f3ffaa9`. Original main: `74f0be76d49c159f1c795ecb2e14b459d747309a`. Isolated candidate: `feature/combat-completion-integrated-20261205`, draft PR #288.
+
+| Order | Workstream | Incorporated exact revision |
+|---|---|---|
+| 1 | B | `2f76d29100748d3abfd521c1a4037bf0d9effd0d` |
+| 2 | A | `810e537a1d5af798d46595715cd619c80c148d31` |
+| 3 | D | `c04d3d760fe5cbc2beffc1096a73aacae9d48c72` |
+| 4 | C | `2adaa048e1795d44bcde2dd8f107d5da09e26ec3` |
+
+All four independent workstream revisions passed their applicable workflows. Prescribed B→A→D→C order preserved. C/D overlapping equipment test file merged without textual conflict. A-only temporary validation workflow removed. Validation-only draft #289 triggers unchanged main-targeted workflows for E, and #290 validates D independently. **Never merge these drafts into main.** No workstream, main, original integration or consumer branch was modified.
+
+## Exact validation evidence
+
+Latest validated code revision: `8831a633cf47b6507d17d1ee83cbaff7e2ad1b06`. The subsequent mastery audit and this documentation are not included in that SHA; their exact-head validation is separate.
+
+| Code revision | Structure | Catalogs | Native API |
+|---|---|---|---|
+| `44006b577897c55d46c13c623a79b9c720f8bdbc` | 47609427697 pass | 47609427695 pass | 47609427754 pass |
+| `07df9305a6da348486ecefac1f70ce503ef314ef` | 47609621885 pass | 47609621884 pass | 47609621878 failed: duplicate test method CS0111 |
+| `28c117ed566a7aa7db42655f765bbc6df37122f3` | 47609723441 pass | 47609723417 pass | 47609723448 pass; duplicate removed |
+| `5bc6dfff5f2436fa869a825653f7fef6f97ec382` | 47610131031 pass | 47610131086 pass | 47610131045 pass |
+| `2d7aaf4c5b001a7fe13d6d2a255f0ba500e429ed` | 47610466953 pass | 47610466926 pass | 47610466940 pass |
+| `e74e6f312f88dfe96fe536498bf15c90dccb6f65` | 47610651777 pass | 47610651755 pass | 47610651759 pass |
+| `8831a633cf47b6507d17d1ee83cbaff7e2ad1b06` | 47610737529 pass | 47610737524 pass | 47610737521 pass |
+
+Job 145959601310 at the last code revision: Release build; 3,101 Mechanics and 220 Host C# tests passed, zero failures/skips; 825 Python tests passed; authoritative/working split, native-only Docker build, content-only layering and public/private/readiness smoke all passed. These are repository validation results, not evidence of live consumer integration.
+
+## Corrective receiving completed on E
+
+- Paid Trip and geometry/restriction receiving use the existing timed movement Reaction, preserve the paid grant and do not manufacture an ordinary attack or extra expenditure.
+- Shared equipment parent completion validates explicit actual ordered constituent histories, including cancellation and unused opportunities. Typed completed records match completed constituents; no fabricated misses. Source authority still verifies partial consequences.
+- Structured Speed enters actual movement commitment with one timed mastery application; position read revisions, path, restrictions and atomic receiving retained.
+- Selected Long Tether through paid Whirling Strike, typed critical dice, grouped mitigation and health settlement tested; incorrect critical tier rejected.
+- Shared historical physical contact verifier receives exact ordinary and single/double nondamaging critical outcomes, verified chain, distinct receipt and appropriate authority. No damage or repeat contact payment is fabricated. Exceptional fumble and triple-zero consequence receivers remain gated.
+- Pin casting lifecycle receives active source-specific speech/component restrictions, retains one concentration check requirement at initiation and verifies its historical check receipt before completion. Unrelated restrictions remain active. Failed check requires actual interruption settlement; no inferred failure cost/refund. Changed Pin scope/revision during cast fails closed pending reconciliation.
+- Cleave omitted positive ability and Concentrated Shot once-only supplemental dice bind to actual typed critical composition; shared helper used for projectile omission as well. Untyped critical composition remains gated. Heavy Cleave exceptional critical path remains separately gated.
+- Paid Block, Bulwark and Interception grouped mitigation tested: scoped reduction never spills to other damage types; unknown group and late owner refusal rejected.
+
+## Independent mechanical acceptance matrix
+
+This inventory records existing fixture evidence reviewed, not a completed independent run of all scenarios. Both initiative modes and both budgets appear in boundary tests; most combat tests exercise both budgets with owner-supplied scheduler/position/receipt evidence. Four-combination acceptance and both combatant mappings must be verified for each applicable composed sequence. Passing aggregate tests does not establish all cells. No production owner persistence is exercised.
+
+| Required scenario | Existing relevant fixture evidence | Remaining acceptance/implementation |
+|---|---|---|
+| 1. Ordinary turn, movement, Attack Action, replacement, additional attack | NativeCombatTurnBoundaryResolutionTests.OrdinaryAttackSequenceAndDefensivePosturesReceiveThroughLogicalBoundaries; NativeCombatParentCompletionTests.OrdinaryPaidSequencePreservesCompletedAndCancelledAttemptsAndUnusedCapacity | Actual full sequence with both mappings; scheduler receipts are fixtures. |
+| 2. Natural/unarmed profile through damage | NativeCombatCompletionATests.UnarmedDamageUsesExactFunctionalProfileAndVerifiedRoll; NaturalAndImprovisedProfilesPreserveAuthorizedDiceAndNoFallback | Verify combined natural damage and actual profile entitlement in all applicable combinations. |
+| 3. Multiple-weapon selection | Equipment attack-profile and attack-action fixtures; no new extra attack entitlement authored | Dedicated integrated selection sequence and exact authored entitlement. |
+| 4. Trained/untrained shields | NativeEquipmentProfileTests.OrdinaryShieldBashUsesShieldTrainingAndOneAttackSlot; EquipmentResponsePaysOnceAndDerivesActualScopedGrant | Full four-combination mapping and qualified/unqualified receiving. |
+| 5. Attack, critical, grouped mitigation and HP | NativeCombatCompletionATests.TypedCriticalIncludesOriginatingDiceAndOnceOnlySupplementalDice; PaidAttackSettlesGroupedDamageForEitherCombatantModelWithoutReplayingReceipts; integrated Long Tether fixture | Full combination sequence incl. temp HP and source-specific exceptions. |
+| 6. Massive damage, zero, knockout, stabilization, survival and recovery | NativeCombatCompletionATests.MassiveDeathUsesActualExcessAfterTemporaryAndOrdinaryHp; PositiveDamageAtZeroCountsEvenWhenEntirelyAbsorbed; KnockoutDmDefeatAndRelentlessEnduranceUseExplicitMutuallyExclusiveReceiving; DirectZeroIsNotDamageAndKeepsTemporaryHpAndRecoveryUsesExactRoot | Full linked recovery/condition/relationship and concentration sequence. |
+| 7. Reactive defenses | NativeEquipmentProfileTests.EquipmentResponsePaysOnceAndDerivesActualScopedGrant, extended scoped grouped tests | Complete four-combination sequence, Weak Spot interaction with separately scoped defenses. |
+| 8. Nested Reactions and interruption | NativeCombatParentCompletionTests.AdditionalReactionUsesExactIndependentGrantAndDoesNotRefreshOrdinaryBudget; SharedTimedReactionReceivesOrdinaryAndIndependentlyGrantedPayment | Complete nested interruption and actual partial consequences across modes. |
+| 9. Trip, Overrun, Disengage, OA | NativeMovementResponseGeometryTests.HistoricalEntryAndCurrentExitProjectTripAndOrdinaryReactionIndependently; DisengageUsesVerifiedSequenceEndpointAndAdjudicationAfterInterruption; NativePhysicalManeuverResolutionTests.NativePassageTripReceivesPaidReactionAndActualHistoricalContact | Fully linked actual path sequence; exceptional critical consequences. |
+| 10. Grapple/Pin, expiry, escape, movement and custody | NativeGrappleResolutionTests.ActualHoldLifecycleRetainsIndependentSourcesAndClaimsEachAttemptOnce; HeldMovementReceivesJointPathWithoutSpendingHeldCreatureMovement; PinAndEscapePinPreserveUnderlyingHoldAndOtherSources; NativeCombatTurnBoundaryResolutionTests.BoundaryExpiresOnlyDuePinWithoutReleasingIndependentHolds; Pin speech and casting fixtures | Linked custody loss and casting interruption; changed Pin scope and exact consequence owner. |
+| 11. Defense, Delay, Ready and expiration | NativeCombatTurnBoundaryResolutionTests.OrdinaryAttackSequenceAndDefensivePosturesReceiveThroughLogicalBoundaries; OriginalDelayDeadlineExpiresReadyAndEffectsWithoutRefreshing; NativeReadyResolutionTests.ActualOrdinaryReadyPreparationAndReleaseReceiveSeparatePaidCheckpoints | Full linked Ready/magic/defense sequence; actual scheduler ownership. |
+| 12. Reload, expenditure, projectile continuation, thrown custody | NativeEquipmentProfileTests.ProjectileTechniquesSettleOrderedTargetsWithIndependentOrSharedPhysicalExpenditure; OrdinaryThrownReleaseReceivesHitOrMissWithoutSecondExpenditure; SteadyLoaderGrantAuthorizesOneHandedReloadAndRetainsCost | Full combinations and thrown Flurry continuity. |
+| 13. Long Tether, CQC, Steady Loader and mastery | NativeEquipmentProfileTests.WhirlingStrikeResolvesOrderedDistinctTargetsWithoutAnotherPayment; ReleasedCrossbowConsumesCloseQuartersOnlyForExactQualifiedAttack; SteadyLoaderGrantAuthorizesOneHandedReloadAndRetainsCost | Actual source eligibility and construction, no manufactured grants; partial Flurry. |
+| 14. Constituent completion/disposition | NativeCombatParentCompletionTests.ParentCanSettleActualInterruptedChildWithoutConvertingItToMiss; PaidOffensiveParentCancellationPreservesActualGrantAndBlocksUnissuedTarget; Whirling Strike parent history fixture | Source-specific ordered prefix, exact failed/canceled/delayed consequences, all combinations. |
+| 15. Displacement, mounts, brace, jump | NativePhysicalManeuverResolutionTests.DisplacingReplacementReceivesExactPathAndHoldBreak; NativeMountedResolutionTests.MountTraverseDismountReceiveActualPathAndSpendOnlyRiderMovement; ShakeOffResolvesActualRiderDiceAndLiveBraceWithoutInventingTotals; NativeMountedSupportLossTests.ActualSupportLossRetainsOtherRidersAndSettlesBraceAndHoldWithoutActivityDebit; equipment Jump fixture | Full linked movement and actual environmental consequence authority. |
+| 16. Cover, concealment, perception, flanking and size | NativePositionAttackReceivingTests.PositionProjectionUsesActualReachPerceptionCoverAndSingleFlankBonus; ActualPaidWrongGuessCompletesWithoutHitRegardlessOfRecordedFace | Actual geometry through complete composed combat. |
+| 17. Invalid/replayed evidence | Revision, authority, malformed history, missing scope and repeated receipt negatives in preceding fixtures | Unified matrix of actual stale, unauthorized, incomplete, contradictory, duplicated and replayed histories. |
+| 18. Late atomic refusal | Movement, equipment closure, grouped reactive defense, health and relationship fixtures reject late refusal without exposed mutation | Whole cross-owner operation acceptance and real persistence remain separate. |
+
+## Design and mastery reconciliation
+
+C01–C06, P01–P08, G01–G05 and G08 approved; no approved mechanical decisions reopened. G06 individual capability authoring and G07 downstream durability/crafting are not general-combat deficiencies. No default resource policy or final balance chosen. Both experimental policies and initiative modes retained. Reviewed baseline-to-code diff changes no data files; all 49 unique audit trait IDs exactly match coverage register and all named C handoff regression methods exist in the integrated equipment test file. See [current mastery audit](weapon-mastery-execution-audit-20261205.md): 48 bounded execution paths, one partial path (Flurry thrown dagger), zero staging/conditional-only paths. Bounded does not mean universally accepted or durably received. Steady Loader remains conditional on actual construction and acquired grant.
+
+## Remaining work
+
+1. Exceptional physical critical fumble and triple direct-zero receiving; source-specific critical/damage composition and separately scoped defensive reductions.
+2. Pin changed-scope reconciliation and actual failed-check interruption settlement. Preserve original approved timing, restrictions and source distinctions; no assumed refund.
+3. Flurry thrown dagger actual source/holding continuity and custody; direct ranged Flexible Weaponry regression and applicable mixed configuration evidence; source-authorized ordered constituent prefix and exact partial consequences. G07 object durability/critical Sunder remains downstream where it depends on object design.
+4. Complete independent 18-scenario × four-combination acceptance and both mappings with actual composed retained receipts; distinguish fixture ownership from real persistence. Audit existing coverage before adding consolidated tests.
+5. Reconcile current status references, exact documentation-head CI, and final review. Consumer actual persistence and cross-owner coordinator are separate implementation responsibilities.
+
+## Consumer readiness
+
+Read-only source spot audit pinned Character Sheet `b14c60f96a3ea2cb015262e3160ce5520ae94ca8`, Block Initiative `3059c66748fcf8582958c63e0b9886626787c374`, Site `aa15e85c5edf032275320b20442fe6c09501be5f`. Existing character root verification, deterministic scheduler, scoped Site delegation are usable foundations; no reviewed source proves durable cross-owner combat execution. See [consumer implementation handoff](combat-foundation-consumer-implementation-handoff-20261205.md).
+
+## Merge determination
+
+**Not ready.** Validated integrated code and mastery inventory are substantial progress, but remaining implementation and independent scenario acceptance must be completed before recommendation. Keep isolated until owner approval.
