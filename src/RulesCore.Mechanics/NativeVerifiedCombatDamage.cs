@@ -160,10 +160,7 @@ public static class NativeVerifiedCombatDamage
             if (r.TypedCritical is { } composition)
             {
                 critical = NativeTypedCriticalResolution.Resolve(composition);
-                if (critical.Status != "resolved" || critical.Groups is not { } typed ||
-                    typed.Count != groups.Count || groups.Any(g => g is null || g.Contributions is null ||
-                        !typed.Any(t => t.DamageTypeId == g.DamageTypeId &&
-                            t.Subtotal == g.Contributions.Sum(x => (long)x))))
+                if (!NativeTypedCriticalResolution.MatchesDamageGroups(critical, groups))
                     return new("invalid-input", attack, Reason: "Typed critical dice must match the exact originating damage groups.");
             }
             grouped = NativeGroupedCombatDamage.Resolve(groups, r.ApplicableDamageReduction,
