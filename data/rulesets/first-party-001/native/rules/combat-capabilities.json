@@ -178,6 +178,12 @@
       "eligibility": "Universal positional benefit: attacker and at least one ally meaningfully threaten target in applicable melee reach from opposing sides of its actual occupied space. Both must be able to meaningfully threaten. Evaluate actual reach, footprint and geometry; not fixed adjacency.",
       "effect": "+2 to qualifying melee attack rolls, once regardless of number of flanking allies. No automatic Advantage, Flat-Footed, ranged benefit or extra attack. Specific abilities may expressly modify or extend the benefit.",
       "boundary": "Owner verifies actual eligibility and opposing-side geometry, including absence; no generic grant from mere adjacency or multiple allies."
+    },
+    "improvisedWeapons": {
+      "status": "owner-directed DM adjudication, 2026-12-05; profile receiving pending",
+      "rule": "The DM determines whether and how an object can be used as an improvised weapon, including any applicable existing weapon profile or bespoke properties. Do not prescribe a universal equivalence table, fallback damage dice, range, proficiency or breakage probability.",
+      "profile": "Resolve the exact authorized attack profile, damage dice and type, Bulk, operating requirements, reach/range, applicable training and mastery, and any object-specific durability/breakage consequences as relevant. Use existing shared combat, relative Bulk, action economy, source entitlement and damage procedures. No implicit mastery grant, extra attack or permanent item conversion.",
+      "boundary": "Support DM-authorized contextual profiles without requiring exhaustive object classification. Actual profile/authority receiving and object durability integration remain outstanding; no new generic profile or durability arithmetic selected."
     }
   },
   "researchReferences": [
