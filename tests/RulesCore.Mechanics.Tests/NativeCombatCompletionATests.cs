@@ -7,11 +7,42 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeCombatCompletionATests
 {
     private sealed class Authority(bool grouped = true, bool profile = true, bool defeat = true,
-        bool direct = true, bool health = true) : INativeCombatHealthSettlementAuthority,
+        bool direct = true, bool health = true) : INativeCombatTargetExecutionAuthority,
+        INativeCombatActivityAuthority, INativeSpecializedGroupedDamageAuthority,
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority
     {
-        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) => true;
+        public NativeVerifiedCombatAttackRequest? HistoricalAttack { get; set; }
+        public bool AllowCommit { get; set; } = true;
+        public HashSet<string> Claimed { get; } = [];
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r) =>
+            HistoricalAttack is null || HistoricalAttack == r;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand r) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand r) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => false;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand r) => false;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
+            NativeConditionRelationshipRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) =>
+            AllowCommit && p.Envelope!.NewReceiptIds.All(id => !Claimed.Contains(id));
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext t,
+            NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatTargetContext t,
+            NativeCombatHealthExecutionState s, NativeCombatHealthExecutionRequest r,
+            NativeCombatHealthExecutionPlan p) => AllowCommit;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext t,
+            NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
+            long rev, NativeCombatSpecializedDamageRequest r) => true;
+        public bool AuthorizesSpecializedGroupedDamage(NativeCatalogSnapshot c, NativeCombatTargetContext t,
+            NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
+            long rev, NativeCombatSpecializedDamageRequest r, NativeGroupedCombatDamageResult m,
+            NativeTypedCriticalResult? critical) => grouped;
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => true;
         public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => health;
         public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) => true;
@@ -303,4 +334,89 @@ public sealed class NativeCombatCompletionATests
         Assert.False(recovery.Condition!.Add);
         Assert.Equal("zero-root", recovery.Condition.SourceOccurrenceId);
     }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    public void PaidAttackSettlesGroupedDamageForEitherCombatantModelWithoutReplayingReceipts(string policy, bool reverse)
+    {
+        using var f = new Fixture();
+        var c = f.Catalog;
+        var authority = new Authority();
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", policy).State!;
+        a = NativeCombatActivityResolution.Plan(a,
+            new("start", a.Revision, "encounter", "attacker", "turn", "initiative", NativeCombatActivityKind.StartTurn),
+            authority).State!;
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        var begin = new NativeCombatActivityCommand("attack-action", a.Revision, "encounter", "attacker",
+            a.TurnId, "source", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction);
+        var opened = NativeCombatCommitmentResolution.Plan(a, e, begin,
+            new("open-action", e.Revision, "encounter", NativeCombatEventOperation.Open, begin.EventId,
+                Opening: new(begin.EventId, "attacker", "source", NativeCombatEventKind.Activity, "open-evidence")),
+            authority, authority);
+        Assert.Equal("resolved", opened.Status);
+        a = opened.Activity!;
+        e = NativeCombatEventResolution.Plan(opened.Events!,
+            new("action-provisional", opened.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                begin.EventId, EvidenceId: "action-evidence"), authority).State!;
+        var strike = new NativeCombatActivityCommand("attack", a.Revision, "encounter", "attacker",
+            a.TurnId, "source", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot,
+            AttackSequenceId: begin.EventId);
+        var paid = NativeCombatCommitmentResolution.Plan(a, e, strike,
+            new("open-attack", e.Revision, "encounter", NativeCombatEventOperation.Open, strike.EventId,
+                Opening: new(strike.EventId, "attacker", "source", NativeCombatEventKind.Activity,
+                    "strike-evidence", ParentId: begin.EventId, Timing: NativeCombatEventPhase.During)),
+            authority, authority);
+        Assert.Equal("resolved", paid.Status);
+        a = paid.Activity!;
+        Assert.False(a.PrimaryActionAvailable);
+        Assert.Equal(0, Assert.Single(a.AttackSequences).Remaining);
+        var attack = f.Attack(kind: NativeCombatAttackSourceKind.Unarmed) with { ContextualProfile = f.Unarmed() };
+        Assert.Equal("resolved", NativeVerifiedCombatAttack.Resolve(c, attack, authority).Status);
+        authority.HistoricalAttack = attack;
+        e = NativeCombatEventResolution.Plan(paid.Events!,
+            new("roll", paid.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                strike.EventId, EvidenceId: "exact-roll"), authority).State!;
+        var h = Health();
+        var m = f.Magic();
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
+        var g = NativeGrappleResolution.Initialize("encounter");
+        var state = new NativeCombatHealthExecutionState(h, m, conditions, g, e, [a, t]);
+        var standard = "combatant-model.standard";
+        var complex = "combatant-model.complex";
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("attacker", reverse ? complex : standard, "size.medium"),
+            new("target", reverse ? standard : complex, "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                h.OwnerId, h.Revision));
+        var damage = f.Damage(9, attack, NativeDamageAttackDisposition.OrdinaryHit) with
+        {
+            DamageGroups = [new("bludgeoning", [5]), new("fire", [4])],
+            ContextualProfileRolls = [[3]]
+        };
+        var request = new NativeCombatHealthExecutionRequest(
+            new("settle", e.Revision, "encounter", NativeCombatEventOperation.Resolve, strike.EventId,
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            m.ScopeId, m.Revision, conditions.Revision, g.Revision, Damage: f.Settlement(damage));
+        var plan = NativeCombatTargetExecution.PlanOrdinary(c, mapping, 4, state, request, authority);
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Equal(10, plan.Ordinary!.Health!.CurrentHitPoints);
+        Assert.Equal(7, plan.Ordinary.DamageTriggers!.TemporaryHitPointsLost);
+        Assert.Equal(2, plan.Ordinary.DamageTriggers.OrdinaryHitPointsLost);
+        Assert.DoesNotContain("attack", plan.Ordinary.Envelope!.NewReceiptIds);
+        Assert.Contains("damage", plan.Ordinary.Envelope.NewReceiptIds);
+        Assert.Contains("settle", plan.Ordinary.Envelope.NewReceiptIds);
+        var forged = request with { Damage = f.Settlement(damage with { Attack = attack with { FirstDie = 19 } }) };
+        Assert.Null(NativeCombatTargetExecution.PlanOrdinary(c, mapping, 4, state, forged, authority).Ordinary);
+        authority.AllowCommit = false;
+        Assert.Null(NativeCombatTargetExecution.PlanOrdinary(c, mapping, 4, state, request, authority).Ordinary);
+        authority.AllowCommit = true;
+        authority.Claimed.UnionWith(plan.Ordinary.Envelope.NewReceiptIds);
+        Assert.Null(NativeCombatTargetExecution.PlanOrdinary(c, mapping, 4, state, request, authority).Ordinary);
+        Assert.Equal(12, state.Health.CurrentHitPoints);
+    }
+
 }
