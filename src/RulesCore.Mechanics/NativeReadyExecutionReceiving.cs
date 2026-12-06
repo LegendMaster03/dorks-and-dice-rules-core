@@ -170,7 +170,11 @@ internal static class NativeReadyExecutionReceiving
         if ((staged.MagicHandoff is null) != (r.TriggerPayload is null))
             return Fail("receiver-required", "Receive the exact previously paid held magical payload.");
         var receipts = new List<string> { release.EventId, cp.CommandId };
-        var references = new List<string> { prepared.Id, prepared.ActivityId, release.TriggerEventId! };
+        var references = new List<string> { prepared.Id, prepared.ActivityId, release.TriggerEventId!,
+            parent.Opening.EvidenceId };
+        foreach (var id in new[] { parent.Opening.TriggerEvidenceId, parent.ProvisionalEvidenceId,
+            parent.ResolutionEvidenceId, parent.ReevaluationEvidenceId, opening.TriggerEvidenceId })
+            if (id is not null) references.Add(id);
         var nextMagic = magic;
         NativeMagicActivation? activation = null;
         if (staged.MagicHandoff is { } handoff && r.TriggerPayload is { } trigger)
@@ -187,7 +191,8 @@ internal static class NativeReadyExecutionReceiving
                 (payload.RequiredActionType is not null && trigger.ActionReceiptId != release.EventId))
                 return Fail("invalid-input", "Exact original pending cast, concentration and paid release trigger required.");
             receipts.Add(trigger.EventId);
-            references.Add(handoff.CastEventId);
+            references.AddRange(new[] { handoff.CastEventId, occurrence.Id,
+                handoff.ConcentrationRequirementId, payload.PayloadId });
             var activated = NativeMagicalPersistence.Plan(magic, trigger, authority);
             if (activated.Status != "resolved" || activated.Snapshot is null || activated.Activation is null)
                 return Fail(activated.Status, activated.Reason ?? "Held payload activation rejected.");
