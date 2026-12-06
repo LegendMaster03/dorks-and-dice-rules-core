@@ -686,8 +686,8 @@ public sealed class NativeEquipmentProfileTests
             // Branch from the actual paid defense with its original grant.
             // One point each from general, typed and granted flat DR;
             // resistance and the other damage group remain unchanged.
-            var attacker = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
-            attacker = NativeCombatActivityResolution.Plan(attacker, new("attacker-start", attacker.Revision,
+            var weakSpotAttacker = NativeCombatActivityResolution.Initialize("encounter", "attacker", policy).State!;
+            weakSpotAttacker = NativeCombatActivityResolution.Plan(weakSpotAttacker, new("weakSpotAttacker-start", weakSpotAttacker.Revision,
                 "encounter", "attacker", "attack-turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
             var weapon = new NativeVerifiedEquipmentItem("sword", 3,
                 new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint), 0, 3m, true);
@@ -706,12 +706,12 @@ public sealed class NativeEquipmentProfileTests
                 new("attacker", "attack-turn", Guid.NewGuid(), "weak", "attack", target,
                     NativeEquipmentMasteryPhase.HitBeforeMitigation, true, []),
                 new("equipment.weapon.sword", 0, 16, 1, NaturalReachFeet: 5, DistanceFeet: 5),
-                attacker.Revision, new("weak-finish", riderEvents.Revision, "encounter",
+                weakSpotAttacker.Revision, new("weak-finish", riderEvents.Revision, "encounter",
                     NativeCombatEventOperation.Resolve, "weak", EvidenceId: "weak-settled", Outcome: NativeCombatEventOutcome.Completed),
                 new(mixed, magic.ScopeId, magic.Revision, []), [1], DefensiveFlatBypass: 1,
                 GroupBypass: [new("slashing", [1], [])]);
             NativeEquipmentWeakSpotPlan Bypass(NativeEquipmentWeakSpotRequest r) =>
-                engine.PlanWeakSpot(attacker, riderEvents, weaponTraining, weapon, health, magic, r, authority);
+                engine.PlanWeakSpot(weakSpotAttacker, riderEvents, weaponTraining, weapon, health, magic, r, authority);
             Assert.Equal("invalid-input", Bypass(bypassRequest with { DefensiveFlatBypass = 2 }).Status);
             Assert.Equal("invalid-input", Bypass(bypassRequest with { GroupBypass = [new("unknown", [1], [])] }).Status);
             authority.ReceiveDefensiveBypass = false;
