@@ -40,7 +40,9 @@ public sealed record NativeCombatHealthExecutionPlan(string Status,
     NativeConditionOccurrencePlan? Conditions = null, NativeGrappleState? Grapples = null,
     NativeCombatEventState? Events = null, NativeCombatDamageResult? Mitigation = null,
     NativeHealthConditionChange? HealthCondition = null, string? Reason = null,
-    NativeCoupDeGracePlan? CoupDeGrace = null);
+    NativeCoupDeGracePlan? CoupDeGrace = null,
+    NativeCombatDefeatEvidence? Defeat = null, NativeCombatDamageTriggers? DamageTriggers = null,
+    NativeGroupedCombatDamageResult? GroupedMitigation = null);
 
 public interface INativeCombatHealthExecutionAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatRecoveryAuthority, INativeConditionRelationshipAuthority, INativeCombatEventAuthority
@@ -201,10 +203,10 @@ public static class NativeCombatHealthExecution
         var references = new List<string>();
         if (activity != operation) references.Add(activity);
         if (recovery?.BoundaryReceiptId is { } boundary) references.Add(boundary);
+        if (damage?.CriticalEvidenceId is { } critical) references.Add(critical);
         if (r.CoupDeGrace is { } c)
         {
             references.Add(automatic!.ProcedureId);
-            references.Add(damage!.CriticalEvidenceId!);
             receipts.Add(c.VerifiedSave!.EventId);
             if (c.ZeroConsequenceEventId is { } directZero) receipts.Add(directZero);
         }
@@ -215,6 +217,11 @@ public static class NativeCombatHealthExecution
                 damageRequest.Concentration.Any(x => x?.Evidence is null))
                 return Fail("invalid-input", "Damage and execution must use the same original magic snapshot.");
             if (damageRequest.AtZero is { } atZero) receipts.Add(atZero.EventId);
+            if (damageRequest.Defeat is { } defeat)
+            {
+                receipts.Add(defeat.EventId);
+                if (defeat.SourceOccurrenceId is { } survival) references.Add(survival);
+            }
             foreach (var check in damageRequest.Concentration)
             {
                 receipts.Add(check.Evidence.EventId);
@@ -246,6 +253,9 @@ public static class NativeCombatHealthExecution
         var nextMagic = magic;
         NativeHealthConditionChange? change;
         NativeCombatDamageResult? mitigation = null;
+        NativeCombatDamageTriggers? triggers = null;
+        NativeGroupedCombatDamageResult? groupedMitigation = null;
+        NativeCombatDefeatEvidence? defeatEvidence = null;
         NativeCoupDeGracePlan? coup = null;
         if (r.Damage is { } dr)
         {
@@ -262,6 +272,9 @@ public static class NativeCombatHealthExecution
             nextMagic = staged.Magic;
             change = staged.Condition;
             mitigation = staged.Damage?.Mitigation;
+            triggers = staged.Damage?.Triggers;
+            groupedMitigation = staged.Damage?.GroupedMitigation;
+            defeatEvidence = staged.Defeat;
         }
         else
         {
@@ -320,7 +333,8 @@ public static class NativeCombatHealthExecution
             frame.Opening.ActorId, target, source, activity, operation, checkpoint.CommandId,
             Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
         var candidate = new NativeCombatHealthExecutionPlan("ready-for-owner-commit", envelope, nextHealth, nextMagic,
-            nextConditions, nextGrapples, advanced.State, mitigation, change, CoupDeGrace: coup);
+            nextConditions, nextGrapples, advanced.State, mitigation, change, CoupDeGrace: coup,
+            Defeat: defeatEvidence, DamageTriggers: triggers, GroupedMitigation: groupedMitigation);
         return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Complete owner authorization and atomic receiving are required.");
     }
