@@ -290,6 +290,33 @@ public sealed class NativeMountedResolutionTests
         Assert.Null(unresolvedDeparture.Mounted);
         Assert.Null(unresolvedDeparture.Conditions);
         Assert.Null(unresolvedDeparture.Position);
+        var departure = new NativeMountedBraceDeparture("rider-b", "two", "mount", "path-b",
+            new("depart-brace", b2.Revision + 1, second.Revision, "brace-source", NativeBraceOperation.Observe,
+                Observation: new("encounter", "depart-brace", 1,
+                    [new("brace-next-start", NativeEffectCriterionState.Unsatisfied, "boundary", b2.Occurrence!.Deadline),
+                     new("brace-left-support", NativeEffectCriterionState.Satisfied, "path-b"),
+                     new("brace-incapacitated", NativeEffectCriterionState.Unsatisfied, "condition")])));
+        var withDeparture = request with { Event = failedBraceSave, Position = bothFall, BraceDepartures = [departure] };
+        var departed = Execute(withDeparture);
+        Assert.Equal("ready-for-owner-commit", departed.Status);
+        Assert.Null(Assert.Single(departed.Mounted!.Braces!).Occurrence);
+        Assert.Equal(2, departed.Conditions!.Snapshot!.Roots.Count);
+        Assert.Contains("depart-brace", departed.Envelope!.NewReceiptIds);
+        Assert.Contains(new NativeCombatExecutionRevision("brace", "rider-b", b2.Revision, b2.Revision + 2),
+            departed.Envelope.Revisions);
+        Assert.Equal("stale-revision", Execute(withDeparture with { BraceDepartures = [
+            departure with { Observation = departure.Observation with { ExpectedRevision = b2.Revision } }] }).Status);
+        Assert.Equal("invalid-input", Execute(withDeparture with { BraceDepartures = [
+            departure with { SupportId = "other" }] }).Status);
+        Assert.Equal("invalid-input", Execute(withDeparture with { BraceDepartures = [
+            departure with { PathEvidenceId = "other" }] }).Status);
+        Assert.Equal("receiver-required", Execute(request with { BraceDepartures = [departure] }).Status);
+        authority.Receive = false;
+        var deniedDeparture = Execute(withDeparture);
+        Assert.Equal("owner-transaction-unavailable", deniedDeparture.Status);
+        Assert.Null(deniedDeparture.Mounted);
+        Assert.Null(deniedDeparture.Envelope);
+        authority.Receive = true;
         Assert.Equal(15m, second.MovementSpent);
         Assert.NotNull(b2.Occurrence);
         Assert.True(a.Budget.BonusActionAvailable);

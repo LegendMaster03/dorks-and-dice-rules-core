@@ -12,7 +12,12 @@ internal sealed record NativeMountedPositionEvidence(string OwnerId, long Expect
     string? ReachConditionEventId = null);
 internal sealed record NativeMountedExecutionRequest(NativeMountedEventRequest Event,
     IReadOnlyList<NativeCombatTargetContext> Mappings, long ExpectedConditionRevision,
-    long ExpectedGrappleRevision, NativeMountedPositionEvidence? Position = null, string? ConditionEventId = null);
+    long ExpectedGrappleRevision, NativeMountedPositionEvidence? Position = null, string? ConditionEventId = null,
+    IReadOnlyList<NativeMountedBraceDeparture>? BraceDepartures = null);
+// A distinct post-save, actual path observation of the original support.
+// The pre-save brace remains effective for the Shake Off save.
+internal sealed record NativeMountedBraceDeparture(string RiderId, string RelationshipId,
+    string SupportId, string PathEvidenceId, NativeBraceCommand Observation);
 internal sealed record NativeMountedExecutionPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeMountedEventPlan? Mounted = null, NativeConditionOccurrencePlan? Conditions = null,
     NativeGrappleState? Grapples = null, NativeConditionOccurrencePlan? ReachConditions = null,
@@ -24,8 +29,9 @@ internal interface INativeMountedExecutionAuthority : INativeMountedEventAuthori
     // Verify all actual live participant/brace/position snapshots, all
     // relevant source and movement effects, exact mount anatomy/locations,
     // paths and falls (including no additional unresolved damage), support
-    // departure and complete consequence coverage. Unsupported carried or
-    // nested motion, extra falling consequences or brace changes must refuse.
+    // departure and complete consequence coverage. Verify actual post-save
+    // brace observations, including support identity and path facts.
+    // Unsupported carried/nested motion or extra falling consequences must refuse.
     bool AuthorizesExecution(NativeCatalogSnapshot catalog, NativeMountedState mounted,
         NativeCombatActivityState actor, NativeCombatEventState events, NativeGrappleState grapples,
         NativeConditionOccurrenceSnapshot conditions, IReadOnlyList<NativeCombatActivityState> activities,
@@ -150,11 +156,49 @@ internal static class NativeMountedExecution
             if (received.OnApply is not { Count: 0 } || received.ConcentrationEnds is not { Count: 0 })
                 return Fail("receiver-required", "Additional condition consequences require their owning receiver.");
         }
-        // If a failed rider has a retained brace, the support-departure
-        // observation is not yet represented by the pre-save brace snapshot.
-        // Refuse rather than leave a departed support active.
-        if (shake && removed.Any(x => planned.Braces!.Any(b => b.ActorId == x.RiderId && b.Occurrence is not null)))
-            return Fail("receiver-required", "A falling rider's retained brace requires post-departure settlement.");
+        // The pre-save brace determines the save grant; observe the actual
+        // post-fall support against that staged revision, not the original.
+        var dueBraces = removed.Where(x => planned.Braces!.Any(b =>
+            b.ActorId == x.RiderId && b.Occurrence is not null)).ToArray();
+        var departures = r.BraceDepartures ?? [];
+        if (departures.Count > 10000 || departures.Any(x => x is null || x.Observation is null ||
+            !Id(x.RiderId) || !Id(x.RelationshipId) || !Id(x.SupportId) || !Id(x.PathEvidenceId)) ||
+            departures.Select(x => x.RiderId).Distinct(StringComparer.Ordinal).Count() != departures.Count)
+            return Fail("invalid-input", "Distinct exact post-departure brace observations required.");
+        if (!dueBraces.Select(x => (x.RiderId, x.RelationshipId)).ToHashSet()
+            .SetEquals(departures.Select(x => (x.RiderId, x.RelationshipId))))
+            return Fail("receiver-required", "Every falling rider with a retained brace requires exact post-departure receiving.");
+        if (departures.Count != 0)
+        {
+            var braces = planned.Braces!.ToArray();
+            foreach (var departure in departures)
+            {
+                var index = Array.FindIndex(braces, b => b.ActorId == departure.RiderId);
+                var before = braces[index];
+                var path = paths!.Single(x => x.RiderId == departure.RiderId && x.RelationshipId == departure.RelationshipId);
+                var save = saves.Single(x => x.RiderActivity.ActorId == departure.RiderId);
+                var observation = departure.Observation;
+                if (before.Occurrence is not { } occurrence || occurrence.SupportId != departure.SupportId ||
+                    path.EvidenceId != departure.PathEvidenceId || observation.Operation != NativeBraceOperation.Observe ||
+                    observation.SourceId != occurrence.SourceId || observation.Observation is not { } timing ||
+                    timing.EventId != observation.EventId || timing.ScopeId != events.EncounterId ||
+                    timing.Facts is null || timing.Facts.Count(x => x.CriterionId == "brace-left-support" &&
+                        x.State != NativeEffectCriterionState.Unknown && x.EvidenceId == path.EvidenceId) != 1 ||
+                    save.BraceObservation?.Observation is not { } preTiming ||
+                    timing.ElapsedWorldSeconds < preTiming.ElapsedWorldSeconds)
+                    return Fail("invalid-input", "Post-save brace observation must bind the exact support and completed path.");
+                if (!Id(observation.EventId) || refs.Contains(observation.EventId) || fresh.Contains(observation.EventId))
+                    return Fail("duplicate-event", "Post-departure observation requires a distinct receipt.");
+                var updated = NativeBraceResolution.Plan(before, save.RiderActivity, observation, authority);
+                if (updated.Status != "resolved" || updated.State is not { } after ||
+                    updated.ActivityState != save.RiderActivity)
+                    return Fail(updated.Status == "resolved" ? "invalid-input" : updated.Status,
+                        updated.Reason ?? "Post-departure brace observation rejected.");
+                braces[index] = after;
+                fresh.Add(observation.EventId);
+            }
+            planned = planned with { Braces = Array.AsReadOnly(braces) };
+        }
         var nextGrapples = grapples;
         NativeConditionOccurrencePlan? reachConditions = null;
         if (r.Position is { } pos)
