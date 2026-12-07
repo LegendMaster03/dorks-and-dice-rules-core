@@ -55,6 +55,53 @@ public sealed class NativeEquipmentArmorDefenseTests
             f.Holding with { WearerSizeIndex = 1 }).Status);
     }
 
+    [Fact]
+    public void VerifiedCharacterProjectionAppliesArmorBeforeCompositeAndConditionCalculation()
+    {
+        using var f = new Fixture();
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(new(f.Catalog.RulesetId, f.Catalog.Fingerprint, []));
+        var request = f.Character();
+        var projector = new NativeCharacterProjector(f.Catalog);
+        var baseline = projector.Project(request with { InventoryOccurrences = [] });
+        var resolved = projector.ProjectWithVerifiedArmor(request, new("character", 1, training, f.Holding));
+        Assert.Equal("resolved", resolved.Status);
+        var values = resolved.Character!.Values;
+        Assert.Equal(baseline.Values["ac.base"].Value, values["ac.base"].Value);
+        Assert.Equal(baseline.Values["ac.normal"].Value + 4, values["ac.normal"].Value);
+        Assert.Equal(baseline.Values["ac.flat-footed"].Value + 6, values["ac.flat-footed"].Value);
+        Assert.Equal(baseline.Values["ac.touch"].Value - 2, values["ac.touch"].Value);
+        Assert.Equal(baseline.Values["ac.touch-flat-footed"].Value - 2, values["ac.touch-flat-footed"].Value);
+        Assert.Equal(25, values["movement.walk"].Value);
+        Assert.Equal(baseline.Values["skill.move-silently.total"].Value - 3, values["skill.move-silently.total"].Value);
+        Assert.Equal(baseline.Values["skill.hide.total"].Value, values["skill.hide.total"].Value);
+        // Both children have baseline +3; only Move Silently receives ACP.
+        // The composite is the mean of the resulting +3 and 0.
+        Assert.Equal(1, values["skill.stealth.total"].Value);
+        Assert.Equal("unresolved-armor-primary", projector.ProjectWithVerifiedArmor(
+            request with { DefenseContributions = new Dictionary<string, int> { ["armor"] = 6 } },
+            new("character", 1, training, f.Holding)).Status);
+        Assert.Equal("unresolved-armor-inventory-binding", projector.ProjectWithVerifiedArmor(
+            request, new("character", 1, training, null)).Status);
+        var removed = projector.ProjectWithVerifiedArmor(request with { InventoryOccurrences = [] },
+            new("character", 2, training, null));
+        Assert.Equal(baseline.Values["ac.normal"].Value, removed.Character!.Values["ac.normal"].Value);
+        Assert.Equal(30, removed.Character.Values["movement.walk"].Value);
+        Assert.Equal(baseline.Values["skill.stealth.total"].Value, removed.Character.Values["skill.stealth.total"].Value);
+        Assert.Equal("resolved", NativeArmorEffectReceiving.ResolveSkillRoll(f.Catalog, resolved.Effects,
+            "skill.move-silently", "dexterity", [], null, false, false).Status);
+        Assert.Equal(NativeRollMode.Disadvantage, NativeArmorEffectReceiving.ResolveSkillRoll(f.Catalog,
+            resolved.Effects, "skill.move-silently", "dexterity", [], null, false, false).Mode);
+        Assert.Equal(NativeRollMode.Normal, NativeArmorEffectReceiving.ResolveSkillRoll(f.Catalog,
+            resolved.Effects, "skill.move-silently", "dexterity", [], null, true, false).Mode);
+        Assert.Equal(NativeRollMode.Normal, NativeArmorEffectReceiving.ResolveSkillRoll(f.Catalog,
+            resolved.Effects, "skill.hide", "dexterity", [], null, false, false).Mode);
+        Assert.Equal(-3, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Weapon));
+        Assert.Equal(-3, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Spell));
+        Assert.Equal(0, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Unarmed));
+        Assert.Equal(0, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Natural));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string root = Path.Combine(Path.GetTempPath(),
@@ -80,17 +127,41 @@ public sealed class NativeEquipmentArmorDefenseTests
             File.WriteAllText(Path.Combine(native, "items.json"), """
                 [{"id":"baseitem.chain-mail","name":"Chain Mail","kind":"item",
                   "inventoryCategory":"armor","equipmentTypeId":"equipment.armor.chain-mail",
-                  "status":"ordinary-armor-reference","manufacturedCreatureSize":"medium","designedAnatomy":"humanoid"}]
+                  "status":"ordinary-armor-reference","manufacturedCreatureSize":"medium","designedAnatomy":"humanoid",
+                  "weight":40,"weightUnit":"lb","requiresAttunement":false}]
                 """);
             File.WriteAllText(Path.Combine(native, "features.json"), """
                 [{"id":"feature.armor-training","name":"Armor Training","kind":"feature",
                   "equipmentTrainingGrants":{"fixed":[{"id":"medium-training","targetId":"equipment.group.armor.medium"}]}}]
+                """);
+            File.WriteAllText(Path.Combine(native, "class.json"), """
+                {"id":"class.demo","name":"Demo","kind":"class","definition":{
+                  "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":[]}]}}
+                """);
+            File.WriteAllText(Path.Combine(native, "skills.json"), """
+                {"skills":[
+                 {"id":"skill.hide","name":"Hide","kind":"skill","defaultAbility":"dexterity"},
+                 {"id":"skill.move-silently","name":"Move Silently","kind":"skill","defaultAbility":"dexterity"},
+                 {"id":"skill.stealth","name":"Stealth","kind":"skill","defaultAbility":"dexterity",
+                  "childSkills":["skill.hide","skill.move-silently"],
+                  "composition":{"operation":"arithmetic-mean","rounding":"truncate-toward-zero"}}
+                ]}
                 """);
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
             Holding = new("armor-holding", 1,
                 new("baseitem.chain-mail", Catalog.RulesetId, Catalog.Fingerprint),
                 0, 0, true, true, true);
         }
+
+        public NativeCharacterRequest Character() => new(Catalog.RulesetId, Catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 16, ["constitution"] = 12,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new("class.demo", 1, "class-a")],
+            Skills: new Dictionary<string, NativeSkillTraining> {
+                ["skill.hide"] = new(), ["skill.move-silently"] = new(), ["skill.stealth"] = new() },
+            DefenseContributions: new Dictionary<string, int> { ["shield"] = 2 },
+            BaseWalkSpeed: 30,
+            InventoryOccurrences: [new("armor-holding", "baseitem.chain-mail", 1, true, true, false)]);
 
         public void Dispose() => Directory.Delete(root, recursive: true);
     }
