@@ -42,8 +42,7 @@ public sealed class NativeEquipmentArmorDefenseTests
             f.Holding with { EquippedAndPhysicalStateVerified = false },
             f.Holding with { WearerSizeIndex = 2 },
             f.Holding with { UnchangedOrdinaryStatisticsVerified = false },
-            f.Holding with { ManufacturedSizeIndex = 1 },
-            f.Holding with { Definition = f.Holding.Definition with { Revision = "stale" } },
+             f.Holding with { Definition = f.Holding.Definition with { Revision = "stale" } },
         })
         {
             var result = engine.ResolveVerifiedOrdinaryArmor(projection, holding);
@@ -53,6 +52,10 @@ public sealed class NativeEquipmentArmorDefenseTests
         }
         Assert.Equal("resolved", engine.ResolveVerifiedOrdinaryArmor(projection,
             f.Holding with { WearerSizeIndex = 1 }).Status);
+        var larger = engine.ResolveVerifiedOrdinaryArmor(projection,
+            f.Holding with { ManufacturedSizeIndex = 3, WearerSizeIndex = 3 });
+        Assert.Equal("resolved", larger.Status);
+        Assert.Equal(6, larger.DefenseContributions!["armor"]);
     }
 
     [Fact]
@@ -145,6 +148,74 @@ public sealed class NativeEquipmentArmorDefenseTests
             authority, armoredAttacker, armoredDefender).Status);
     }
 
+    [Fact]
+    public void ArmorHandlingRequiresCompleteWorkAndCommitsOneExactTransition()
+    {
+        using var f = new Fixture();
+        var before = new NativeArmorHandlingState("character", 10,
+            new("armor-holding", 2, f.Holding.Definition, 2, 2, false, true, true));
+        var request = new NativeArmorHandlingRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            "character", 10, "armor-holding", 2, "don-event", NativeArmorHandlingOperation.Don, "helper");
+        var authority = new HandlingAuthority();
+        var duration = NativeArmorHandlingResolution.Describe(f.Catalog, before, request, authority);
+        Assert.Equal(120m, duration.Duration!.WorldSeconds);
+        Assert.Equal("incomplete", NativeArmorHandlingResolution.Complete(f.Catalog, before, request,
+            new("don-event", 119), authority).Status);
+        Assert.False(before.Holding.Equipped);
+        var completed = NativeArmorHandlingResolution.Complete(f.Catalog, before, request,
+            new("don-event", 120), authority);
+        Assert.Equal("ready-for-owner-commit", completed.Status);
+        var worn = completed.Next!;
+        Assert.True(worn.Holding.Equipped);
+        Assert.Equal(11, worn.Revision);
+        Assert.Equal(3, worn.Holding.Revision);
+        Assert.Equal("stale-revision", NativeArmorHandlingResolution.Complete(f.Catalog, worn, request,
+            new("don-event", 120), authority).Status);
+        var remove = request with { ExpectedCharacterRevision = 11, ExpectedHoldingRevision = 3,
+            EventId = "remove-event", Operation = NativeArmorHandlingOperation.Remove };
+        Assert.Equal("incomplete", NativeArmorHandlingResolution.Complete(f.Catalog, worn, remove,
+            new("remove-event", 29), authority).Status);
+        Assert.True(worn.Holding.Equipped);
+        Assert.False(NativeArmorHandlingResolution.Complete(f.Catalog, worn, remove,
+            new("remove-event", 30), authority).Next!.Holding.Equipped);
+        Assert.Equal("ineligible", NativeArmorHandlingResolution.Describe(f.Catalog,
+            before with { OtherEquippedArmorHoldingId = "other" }, request, authority).Status);
+        Assert.Equal("ineligible", NativeArmorHandlingResolution.Describe(f.Catalog,
+            before with { Holding = before.Holding with { WearerSizeIndex = 0 } }, request, authority).Status);
+        Assert.Equal("unauthorized", NativeArmorHandlingResolution.Complete(f.Catalog, before, request,
+            new("don-event", 120), new HandlingAuthority(completion: false)).Status);
+        Assert.Equal("owner-transaction-unavailable", NativeArmorHandlingResolution.Complete(f.Catalog, before, request,
+            new("don-event", 120), new HandlingAuthority(receive: false)).Status);
+    }
+
+    [Fact]
+    public void CoatConsumesAnActionEvenWithAssistance()
+    {
+        using var f = new Fixture();
+        var before = new NativeArmorHandlingState("character", 1,
+            new("coat", 1, f.Holding.Definition with { DefinitionId = "baseitem.coat" },
+                0, 0, false, true, true));
+        var request = new NativeArmorHandlingRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            "character", 1, "coat", 1, "coat-don", NativeArmorHandlingOperation.Don, "helper");
+        var authority = new HandlingAuthority();
+        Assert.Equal(new NativeArmorHandlingDuration(1, "action"),
+            NativeArmorHandlingResolution.Describe(f.Catalog, before, request, authority).Duration);
+        Assert.Equal("incomplete", NativeArmorHandlingResolution.Complete(f.Catalog, before, request,
+            new("coat-don", 0), authority).Status);
+        Assert.Equal("ready-for-owner-commit", NativeArmorHandlingResolution.Complete(f.Catalog, before, request,
+            new("coat-don", 0, "paid-action"), authority).Status);
+    }
+
+    private sealed class HandlingAuthority(bool completion = true, bool receive = true) : INativeArmorHandlingAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
+            NativeArmorHandlingRequest request) => true;
+        public bool AuthorizesCompletion(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
+            NativeArmorHandlingRequest request, NativeArmorHandlingWork work) => completion;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
+            NativeArmorHandlingRequest request, NativeArmorHandlingWork work, NativeArmorHandlingPlan candidate) => receive;
+    }
+
     private sealed class AttackAuthority(bool allowed = true) : INativeCombatAttackAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => allowed;
@@ -170,13 +241,21 @@ public sealed class NativeEquipmentArmorDefenseTests
                  "equipmentTypes":[
                  {"id":"equipment.armor.chain-mail","name":"Chain Mail","kind":"equipment-type","equipmentCategory":"armor",
                   "groupIds":["equipment.group.armor.medium"],
-                  "armorStatistics":{"protectionContribution":6,"avoidanceContribution":-2,"armorCheckPenalty":-3,"speedAdjustmentFeet":-5}}]}
+                  "armorStatistics":{"protectionContribution":6,"avoidanceContribution":-2,"armorCheckPenalty":-3,"speedAdjustmentFeet":-5,
+                    "donning":{"value":4,"unit":"minute"},"removal":{"value":1,"unit":"minute"}}},
+                 {"id":"equipment.armor.coat","name":"Armored Coat","kind":"equipment-type","equipmentCategory":"armor",
+                  "groupIds":["equipment.group.armor.medium"],
+                  "armorStatistics":{"protectionContribution":3,"avoidanceContribution":0,"armorCheckPenalty":-1,"speedAdjustmentFeet":0,
+                    "donning":{"value":1,"unit":"action"},"removal":{"value":1,"unit":"action"}}}]}
                 """);
             File.WriteAllText(Path.Combine(native, "items.json"), """
                 [{"id":"baseitem.chain-mail","name":"Chain Mail","kind":"item",
                   "inventoryCategory":"armor","equipmentTypeId":"equipment.armor.chain-mail",
                   "status":"ordinary-armor-reference","manufacturedCreatureSize":"medium","designedAnatomy":"humanoid",
-                  "weight":40,"weightUnit":"lb","requiresAttunement":false}]
+                  "weight":40,"weightUnit":"lb","requiresAttunement":false},
+                 {"id":"baseitem.coat","name":"Armored Coat","kind":"item",
+                  "inventoryCategory":"armor","equipmentTypeId":"equipment.armor.coat","status":"ordinary-armor-reference",
+                  "weight":20,"weightUnit":"lb","requiresAttunement":false}]
                 """);
             File.WriteAllText(Path.Combine(native, "features.json"), """
                 [{"id":"feature.armor-training","name":"Armor Training","kind":"feature",

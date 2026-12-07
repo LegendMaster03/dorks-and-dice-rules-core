@@ -19,11 +19,10 @@ internal sealed record NativeOrdinaryArmorEffectProfile(
 
 public sealed partial class NativeEquipmentQualifications
 {
-    // Only unmodified Medium humanoid reference suits are executable in this
-    // slice. The owner independently verifies anatomy, fit, complete equipped
-    // state, actual revision, absence of layering, and unchanged composition.
-    // Nonstandard sizes, crafted/enchanted effects and donning state machines
-    // require the owning composition/settlement adapter, not a silent fallback.
+    // Ordinary reference definitions describe the type; the actual instance
+    // may be manufactured for any size/anatomy if the owner verifies its
+    // composition, actual dimensions, fit, equipment state and revision.
+    // Weight/material scaling and modified statistical effects are separate.
     internal NativeOrdinaryArmorEffectProfile ResolveVerifiedOrdinaryArmor(
         NativeEquipmentQualificationProjection projection, NativeVerifiedArmorHolding holding)
     {
@@ -39,10 +38,7 @@ public sealed partial class NativeEquipmentQualifications
             Math.Abs((long)holding.ManufacturedSizeIndex - holding.WearerSizeIndex) > 1)
             return Fail("unresolved-armor-fit-or-equipment-state");
         if (!holding.UnchangedOrdinaryStatisticsVerified ||
-            Text(item.Definition, "status") != "ordinary-armor-reference" ||
-            Text(item.Definition, "manufacturedCreatureSize") != "medium" ||
-            Text(item.Definition, "designedAnatomy") != "humanoid" ||
-            holding.ManufacturedSizeIndex != 0)
+            Text(item.Definition, "status") != "ordinary-armor-reference")
             return Fail("unresolved-actual-armor-statistics");
 
         var typeId = Text(item.Definition, "equipmentTypeId");
