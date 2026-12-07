@@ -34,6 +34,9 @@ public sealed class NativeCombatAttackConditionIntegrationTests
                   {"id":"condition.defender-exposed","name":"Defender Exposed","kind":"condition",
                    "effects":[{"type":"roll-mode","appliesTo":"attack-roll","mode":"advantage",
                     "subject":"attacks-against-affected-creature"}]},
+                  {"id":"condition.flat-footed-fixture","name":"Flat-Footed Fixture","kind":"condition",
+                   "effects":[{"type":"defense-adjustment","operation":"suppress-contributions",
+                    "contributions":["positive-dexterity","dodge"]}]},
                   {"id":"condition.prone-fixture","name":"Prone Fixture","kind":"condition",
                    "effects":[
                      {"type":"defense-adjustment","operation":"add-modifier",
@@ -128,6 +131,26 @@ public sealed class NativeCombatAttackConditionIntegrationTests
         var combined = NativeCombatAttackResolver.Resolve(fixture.Catalog,
             fixture.Attack(profile: NativeDefenseProfile.TouchFlatFooted));
         Assert.Equal(10, combined.ArmorClass);
+    }
+
+    [Theory]
+    [InlineData(NativeDefenseProfile.Normal, 16)]
+    [InlineData(NativeDefenseProfile.Touch, 8)]
+    [InlineData(NativeDefenseProfile.FlatFooted, 16)]
+    [InlineData(NativeDefenseProfile.TouchFlatFooted, 8)]
+    public void DenialOfActiveAvoidanceRetainsOnlyTheApplicableArmorContributions(
+        NativeDefenseProfile profile, int expected)
+    {
+        using var fixture = new Fixture();
+        var request = fixture.Attack(profile: profile, defender: ["condition.flat-footed-fixture"]) with
+        {
+            DefenderContributions = new Dictionary<string, int>
+            {
+                ["armor"] = 6, ["armor-avoidance"] = -2, ["dexterity"] = 3, ["dodge"] = 2
+            }
+        };
+        var result = NativeCombatAttackResolver.Resolve(fixture.Catalog, request);
+        Assert.Equal(expected, result.ArmorClass);
     }
 
     [Fact]

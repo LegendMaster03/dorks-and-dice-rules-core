@@ -126,6 +126,8 @@ public static partial class NativeConditionEffects
     {
         var issues = new List<NativeIssue>();
         var effective = new Dictionary<string, int>(contributions, StringComparer.Ordinal);
+        var positiveDexterityDenied = false;
+        var dodgeDenied = false;
         if (relativeSize is int size) effective["size"] = size;
         var additive = new List<int>();
         var groups = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -155,9 +157,11 @@ public static partial class NativeConditionEffects
                         switch (part)
                         {
                             case "positive-dexterity":
+                                positiveDexterityDenied = true;
                                 effective["dexterity"] = Math.Min(0, effective.GetValueOrDefault("dexterity"));
                                 break;
                             case "dodge":
+                                dodgeDenied = true;
                                 effective["dodge"] = 0;
                                 break;
                             default:
@@ -189,8 +193,10 @@ public static partial class NativeConditionEffects
         // Any effective intrinsic contribution change belongs in the signed
         // profile delta, not the stored intrinsic Base AC.
         var intrinsicDelta = checked(NativeDefenses.EvaluateBase(effective) - baseValue);
+        var effectiveProfile = positiveDexterityDenied && dodgeDenied
+            ? NativeDefenses.WithoutActiveAvoidance(profile) : profile;
         var profileModifier = checked(intrinsicDelta +
-            NativeDefenses.EvaluateModifier(profile, effective) + additive.Sum() + groups.Values.Sum());
+            NativeDefenses.EvaluateModifier(effectiveProfile, effective) + additive.Sum() + groups.Values.Sum());
         return new(new("resolved", checked(baseValue + profileModifier)), issues);
     }
 

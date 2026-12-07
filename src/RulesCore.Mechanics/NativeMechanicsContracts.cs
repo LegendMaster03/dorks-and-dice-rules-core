@@ -227,6 +227,16 @@ public static class NativeDefenses
         return checked(baseline + EvaluateModifier(profile, contributions));
     }
 
+    // A verified denial of both active defenses changes the effective
+    // profile, without changing the attack's physical/touch targeting.
+    internal static NativeDefenseProfile WithoutActiveAvoidance(NativeDefenseProfile profile) =>
+        profile switch
+        {
+            NativeDefenseProfile.Normal => NativeDefenseProfile.FlatFooted,
+            NativeDefenseProfile.Touch => NativeDefenseProfile.TouchFlatFooted,
+            _ => profile
+        };
+
     // Signed delta from intrinsic Base AC. Retain typed components so exclusions
     // and profile-specific exceptions can be evaluated without double counting.
     internal static int EvaluateModifier(NativeDefenseProfile profile,

@@ -200,14 +200,16 @@ public static class NativeVerifiedCombatAttack
         {
             return new("invalid-input", Reason: "Defensive posture modifier exceeds supported numeric range.");
         }
+        var effectiveProfile = r.DefenseProfile;
         if (r.FeintGrant is not null || position.SuppressDefenderDexterityAndDodge)
         {
+            effectiveProfile = NativeDefenses.WithoutActiveAvoidance(effectiveProfile);
             contributions["dexterity"] = Math.Min(0, contributions.GetValueOrDefault("dexterity"));
             contributions["dodge"] = 0;
         }
         var attack = NativeCombatAttackResolver.ResolveWithVerifiedDefenseAdjustment(catalog,
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
-                r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
+                effectiveProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
                 r.BaseRollMode, r.CriticalThreatMinimum, grappleFacts.AttackerFacts, grappleFacts.DefenderFacts),
             position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0) +
                 (r.PassiveEquipmentDefense?.BraceBonus ?? 0),
