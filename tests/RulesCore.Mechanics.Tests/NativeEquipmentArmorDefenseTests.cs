@@ -96,10 +96,58 @@ public sealed class NativeEquipmentArmorDefenseTests
             resolved.Effects, "skill.move-silently", "dexterity", [], null, true, false).Mode);
         Assert.Equal(NativeRollMode.Normal, NativeArmorEffectReceiving.ResolveSkillRoll(f.Catalog,
             resolved.Effects, "skill.hide", "dexterity", [], null, false, false).Mode);
+        Assert.Equal("unresolved", NativeArmorEffectReceiving.ResolveSkillRoll(f.Catalog,
+            resolved.Effects, "skill.stealth", "dexterity", [], null, false, false).Status);
         Assert.Equal(-3, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Weapon));
         Assert.Equal(-3, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Spell));
         Assert.Equal(0, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Unarmed));
         Assert.Equal(0, NativeArmorEffectReceiving.AttackPenalty(resolved.Effects, NativeCombatAttackSourceKind.Natural));
+    }
+
+    [Theory]
+    [InlineData(NativeCombatAttackSourceKind.Weapon, -3)]
+    [InlineData(NativeCombatAttackSourceKind.Spell, -3)]
+    [InlineData(NativeCombatAttackSourceKind.Unarmed, 0)]
+    [InlineData(NativeCombatAttackSourceKind.Natural, 0)]
+    public void VerifiedCombatReceivesArmorBeforeAttackAndDefenseArithmetic(
+        NativeCombatAttackSourceKind kind, int expectedPenalty)
+    {
+        using var f = new Fixture();
+        var training = new NativeEquipmentQualifications(f.Catalog)
+            .Resolve(new(f.Catalog.RulesetId, f.Catalog.Fingerprint, []));
+        var request = new NativeVerifiedCombatAttackRequest("encounter", "attack-event",
+            "attacker", "defender", "source", f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [new("class", 36)], kind, 3, 1,
+                kind == NativeCombatAttackSourceKind.Weapon
+                    ? NativeCombatWeaponQualification.Proficient : NativeCombatWeaponQualification.Unknown),
+            12, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int> { ["dexterity"] = 3 });
+        var emptyAttacker = new NativeVerifiedArmorState("attacker", 1, training, null);
+        var emptyDefender = new NativeVerifiedArmorState("defender", 1, training, null);
+        var authority = new AttackAuthority();
+        var baseline = NativeVerifiedCombatAttack.ResolveWithVerifiedArmor(f.Catalog, request,
+            authority, emptyAttacker, emptyDefender);
+        Assert.Equal("resolved", baseline.Status);
+        var armoredAttacker = emptyAttacker with { Holding = f.Holding };
+        var armoredDefender = emptyDefender with { Holding = f.Holding with { HoldingId = "defender-armor" } };
+        var result = NativeVerifiedCombatAttack.ResolveWithVerifiedArmor(f.Catalog, request,
+            authority, armoredAttacker, armoredDefender);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(baseline.Attack!.AttackTotal + expectedPenalty, result.Attack!.AttackTotal);
+        Assert.Equal(baseline.Attack.ArmorClass + 4, result.Attack.ArmorClass);
+        Assert.Equal("invalid-input", NativeVerifiedCombatAttack.ResolveWithVerifiedArmor(f.Catalog,
+            request, authority, armoredDefender, armoredDefender).Status);
+        Assert.Equal("unauthorized", NativeVerifiedCombatAttack.ResolveWithVerifiedArmor(f.Catalog,
+            request, new AttackAuthority(false), armoredAttacker, armoredDefender).Status);
+        Assert.Equal("unresolved-armor-effects", NativeVerifiedCombatAttack.ResolveWithVerifiedArmor(f.Catalog,
+            request with { DefenderContributions = new Dictionary<string, int> { ["armor"] = 6 } },
+            authority, armoredAttacker, armoredDefender).Status);
+    }
+
+    private sealed class AttackAuthority(bool allowed = true) : INativeCombatAttackAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => allowed;
     }
 
     private sealed class Fixture : IDisposable

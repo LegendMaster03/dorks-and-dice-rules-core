@@ -83,6 +83,29 @@ internal static class NativeArmorEffectReceiving
             return new("invalid-input", null, [new("unknown-skill", skillId, "Native Skill identity required.")]);
         bool affected = armor?.AffectedSkillDisadvantage == true &&
             armor.AffectedSkillIds?.Contains(skillId, StringComparer.Ordinal) == true;
+        if (armor?.AffectedSkillDisadvantage == true &&
+            skill.Definition.TryGetProperty("childSkills", out var children))
+        {
+            if (children.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return CompositeUnresolved();
+            var flags = new List<bool>();
+            foreach (var child in children.EnumerateArray())
+            {
+                if (child.ValueKind != System.Text.Json.JsonValueKind.String ||
+                    child.GetString() is not { } id ||
+                    !catalog.TryGetById(id, out var component) || component?.Category != "skill" ||
+                    component.Definition.TryGetProperty("childSkills", out _))
+                    return CompositeUnresolved();
+                flags.Add(armor.AffectedSkillIds?.Contains(id, StringComparer.Ordinal) == true);
+            }
+            if (flags.Count == 0 || flags.Any(x => x) && flags.Any(x => !x))
+                return CompositeUnresolved();
+            affected = flags.All(x => x);
+        }
+
+        NativeConditionRollMode CompositeUnresolved() => new("unresolved", null,
+            [new("armor-composite-roll-context-required", skillId,
+                "Mixed or unresolved composite armor restrictions require the actual activity Skill.")]);
         return NativeConditionEffects.RollModeWithVerifiedGrants(catalog, conditionIds,
             new("ability-check", "affected-creature", ability), facts,
             advantageGranted, disadvantageGranted || affected);
