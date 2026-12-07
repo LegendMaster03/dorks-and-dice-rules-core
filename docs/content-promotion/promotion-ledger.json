@@ -468,14 +468,16 @@
       ]
     },
     "baseitem.chain-mail": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
         "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -485,14 +487,16 @@
       ]
     },
     "baseitem.leather-armor": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
         "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -1537,13 +1541,16 @@
       ]
     },
     "baseitem.breastplate": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
+        "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -1617,14 +1624,16 @@
       ]
     },
     "baseitem.chain-shirt": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
         "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -1949,13 +1958,17 @@
       ]
     },
     "baseitem.half-plate-armor": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
+        "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
+        "/name",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -2016,13 +2029,16 @@
       ]
     },
     "baseitem.hide-armor": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
+        "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -2315,13 +2331,16 @@
       ]
     },
     "baseitem.padded-armor": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
+        "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -2397,13 +2416,17 @@
       ]
     },
     "baseitem.plate-armor": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
+        "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
+        "/name",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -2463,10 +2486,11 @@
       ]
     },
     "baseitem.ring-mail": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
+        "/armorVariantReconciliation",
         "/candidateDefinitions",
         "/inventoryCategory",
         "/kind",
@@ -2495,13 +2519,17 @@
       ]
     },
     "baseitem.scale-mail": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
+        "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
+        "/name",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -2676,13 +2704,16 @@
       ]
     },
     "baseitem.splint-armor": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
         "/candidateDefinitions",
+        "/designedAnatomy",
+        "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/manufacturedCreatureSize",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
@@ -2708,10 +2739,11 @@
       ]
     },
     "baseitem.studded-leather-armor": {
-      "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
+      "reconciliationDocument": "docs/rewrite/ordinary-armor-reconciliation-20261207.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.",
       "changedPaths": [
+        "/armorVariantReconciliation",
         "/candidateDefinitions",
         "/inventoryCategory",
         "/kind",

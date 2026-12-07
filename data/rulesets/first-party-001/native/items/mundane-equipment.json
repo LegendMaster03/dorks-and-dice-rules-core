@@ -254,7 +254,7 @@
     "name": "Breastplate",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 20,
+    "weight": 30,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/breastplate.json",
@@ -278,7 +278,10 @@
         "valueCopper": 40000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.breastplate",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.brewer-s-supplies",
@@ -410,7 +413,7 @@
     "kind": "item",
     "inventoryCategory": "armor",
     "equipmentTypeId": "equipment.armor.chain-mail",
-    "weight": 55,
+    "weight": 40,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/chain-mail.json",
@@ -434,7 +437,9 @@
         "valueCopper": 7500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.chain-shirt",
@@ -442,7 +447,7 @@
     "kind": "item",
     "inventoryCategory": "armor",
     "equipmentTypeId": "equipment.armor.chain-shirt",
-    "weight": 20,
+    "weight": 25,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/chain-shirt.json",
@@ -466,7 +471,9 @@
         "valueCopper": 5000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.club",
@@ -1082,10 +1089,10 @@
   },
   {
     "id": "baseitem.half-plate-armor",
-    "name": "Half Plate Armor",
+    "name": "Half Plate",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 40,
+    "weight": 50,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/half-plate-armor.json",
@@ -1109,7 +1116,10 @@
         "valueCopper": 75000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.half-plate",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.hand-crossbow",
@@ -1212,7 +1222,7 @@
     "name": "Hide Armor",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 12,
+    "weight": 25,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/hide-armor.json",
@@ -1236,7 +1246,10 @@
         "valueCopper": 1000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.hide",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.horn",
@@ -1370,7 +1383,7 @@
     "kind": "item",
     "inventoryCategory": "armor",
     "equipmentTypeId": "equipment.armor.leather",
-    "weight": 10,
+    "weight": 15,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/leather-armor.json",
@@ -1394,7 +1407,9 @@
         "valueCopper": 1000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.leatherworker-s-tools",
@@ -1836,7 +1851,7 @@
     "name": "Padded Armor",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 8,
+    "weight": 10,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/padded-armor.json",
@@ -1860,7 +1875,10 @@
         "valueCopper": 500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.padded",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.painter-s-supplies",
@@ -1981,10 +1999,10 @@
   },
   {
     "id": "baseitem.plate-armor",
-    "name": "Plate Armor",
+    "name": "Full Plate",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 65,
+    "weight": 50,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/plate-armor.json",
@@ -2008,7 +2026,10 @@
         "valueCopper": 150000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.full-plate",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.potter-s-tools",
@@ -2134,7 +2155,8 @@
         "valueCopper": 3000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "armor-variant-unresolved",
+    "armorVariantReconciliation": "reinforced textile variant; base construction unresolved"
   },
   {
     "id": "baseitem.rod",
@@ -2169,10 +2191,10 @@
   },
   {
     "id": "baseitem.scale-mail",
-    "name": "Scale Mail",
+    "name": "Scale Armor",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 45,
+    "weight": 30,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/scale-mail.json",
@@ -2196,7 +2218,10 @@
         "valueCopper": 5000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.scale",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.scimitar",
@@ -2548,7 +2573,7 @@
     "name": "Splint Armor",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 60,
+    "weight": 45,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/splint-armor.json",
@@ -2572,7 +2597,10 @@
         "valueCopper": 20000
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.splint",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid"
   },
   {
     "id": "baseitem.staff",
@@ -2634,7 +2662,8 @@
         "valueCopper": 4500
       }
     ],
-    "status": "inventory-facts-only"
+    "status": "armor-variant-unresolved",
+    "armorVariantReconciliation": "reinforced Leather Armor variant; modification unresolved"
   },
   {
     "id": "baseitem.tinker-s-tools",
@@ -7377,5 +7406,80 @@
       }
     ],
     "status": "inventory-facts-only"
+  },
+  {
+    "id": "baseitem.armored-coat",
+    "name": "Armored Coat",
+    "kind": "item",
+    "inventoryCategory": "armor",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.armor.armored-coat",
+    "srdReferences": [],
+    "equipmentTypeId": "equipment.armor.armored-coat",
+    "weight": 20,
+    "weightUnit": "lb",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid",
+    "status": "ordinary-armor-reference"
+  },
+  {
+    "id": "baseitem.brigandine",
+    "name": "Brigandine",
+    "kind": "item",
+    "inventoryCategory": "armor",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.armor.brigandine",
+    "srdReferences": [],
+    "equipmentTypeId": "equipment.armor.brigandine",
+    "weight": 25,
+    "weightUnit": "lb",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid",
+    "status": "ordinary-armor-reference"
+  },
+  {
+    "id": "baseitem.heavy-lamellar-armor",
+    "name": "Heavy Lamellar Armor",
+    "kind": "item",
+    "inventoryCategory": "armor",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.armor.heavy-lamellar",
+    "srdReferences": [],
+    "equipmentTypeId": "equipment.armor.heavy-lamellar",
+    "weight": 45,
+    "weightUnit": "lb",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid",
+    "status": "ordinary-armor-reference"
+  },
+  {
+    "id": "baseitem.lamellar-armor",
+    "name": "Lamellar Armor",
+    "kind": "item",
+    "inventoryCategory": "armor",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.armor.lamellar",
+    "srdReferences": [],
+    "equipmentTypeId": "equipment.armor.lamellar",
+    "weight": 35,
+    "weightUnit": "lb",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid",
+    "status": "ordinary-armor-reference"
+  },
+  {
+    "id": "baseitem.lamellar-cuirass",
+    "name": "Lamellar Cuirass",
+    "kind": "item",
+    "inventoryCategory": "armor",
+    "requiresAttunement": false,
+    "sourceReference": "equipment.armor.lamellar-cuirass",
+    "srdReferences": [],
+    "equipmentTypeId": "equipment.armor.lamellar-cuirass",
+    "weight": 15,
+    "weightUnit": "lb",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid",
+    "status": "ordinary-armor-reference"
   }
 ]

@@ -19,3 +19,7 @@ Remaining: reconcile item identities and source aliases without losing source-ed
 ## Validation
 
 Catalog identities and approved numerical rows checked in preparation of this increment. .NET and full repository validation must run on CI; this environment lacks .NET and direct GitHub clone access. No consumer tests or live acceptance claimed.
+
+## Second increment: inventory reference reconciliation
+
+All 15 approved ordinary types now have exactly one concrete ordinary inventory reference. Ten use the existing SRD-linked item IDs (including plate, half plate and scale mail); five new IDs cover Lamellar Cuirass, Armored Coat, Lamellar Armor, Brigandine and Heavy Lamellar Armor. Reference items represent Medium humanoid construction; no arbitrary instance is assumed to fit from a type alone. Approved weights supersede source mass in native rows, retaining source edition weights in srdReferences. Ring Mail and Studded Leather remain preserved inventory/source identities marked armor-variant-unresolved, with no type or executable defense grant; eventual variant construction is not invented. The generated report and exact divergence ledger are updated, and unrelated item safeguards remain. Full generator reproduction and CI are pending.
