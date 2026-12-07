@@ -204,7 +204,7 @@ public static class NativeDefenses
     /// <summary>Recognized, separately typed defense contributions.</summary>
     public static bool IsRecognizedContribution(string key) => key is
         "armor" or "shield" or "natural-armor" or "external-natural-armor" or
-        "dexterity" or "dodge" or "size" or "deflection" or "intrinsic-deflection";
+        "dexterity" or "dodge" or "size" or "deflection" or "intrinsic-deflection" or "armor-avoidance";
 
     /// <summary>
     /// Intrinsic passive AC subtotal, independent of attack targeting and active avoidance.
@@ -239,7 +239,8 @@ public static class NativeDefenses
         {
             var intrinsic = pair.Key is "natural-armor" or "size" or "intrinsic-deflection";
             var included = !(touch && pair.Key is "armor" or "shield" or "natural-armor" or "external-natural-armor")
-                && !(flat && pair.Key == "dodge");
+                && !(flat && pair.Key == "dodge")
+                && !(profile == NativeDefenseProfile.FlatFooted && pair.Key == "armor-avoidance");
             if (intrinsic)
             {
                 if (!included) modifier = checked(modifier - pair.Value);

@@ -3,7 +3,7 @@
     "role": "Authoritative native equipment identity, approved base statistics and direct trait grants",
     "reference": "docs/rewrite/weapon-ordinary-completion-proposal-20261204.md",
     "policy": "Only direct group memberships and parent relationships are authored; derive ancestors. Equipment groups and types may grant traits.",
-    "scope": "121 weapons (101 ordinary + 20 exceptional-Bulk playtest types), four shields; numerical equipment training; ordinary firearm playtest calibration; effect execution depends on shared settlement"
+    "scope": "121 weapons (101 ordinary + 20 exceptional-Bulk playtest types), four shields; numerical equipment training; ordinary firearm playtest calibration; effect execution depends on shared settlement; 15 approved ordinary armor types (statistics authored; occurrence integration pending)"
   },
   "equipmentGroups": [
     {
@@ -502,6 +502,87 @@
       "equipmentCategory": "weapon",
       "parentGroupIds": [
         "equipment.group.weapon.firearm"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.textile",
+      "name": "Textile Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.reinforced-textile",
+      "name": "Reinforced Textile Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.family.textile"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.leather",
+      "name": "Leather Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.hide",
+      "name": "Hide Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.mail",
+      "name": "Mail Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.scale",
+      "name": "Scale Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.lamellar",
+      "name": "Lamellar Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.segmented-plate",
+      "name": "Segmented Plate Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
+      ]
+    },
+    {
+      "id": "equipment.group.armor.family.plate",
+      "name": "Plate Armor",
+      "kind": "equipment-group",
+      "equipmentCategory": "armor",
+      "parentGroupIds": [
+        "equipment.group.armor.all"
       ]
     }
   ],
@@ -5808,33 +5889,6 @@
       ]
     },
     {
-      "id": "equipment.armor.leather",
-      "name": "Leather Armor",
-      "kind": "equipment-type",
-      "equipmentCategory": "armor",
-      "groupIds": [
-        "equipment.group.armor.light"
-      ]
-    },
-    {
-      "id": "equipment.armor.chain-shirt",
-      "name": "Chain Shirt",
-      "kind": "equipment-type",
-      "equipmentCategory": "armor",
-      "groupIds": [
-        "equipment.group.armor.medium"
-      ]
-    },
-    {
-      "id": "equipment.armor.chain-mail",
-      "name": "Chain Mail",
-      "kind": "equipment-type",
-      "equipmentCategory": "armor",
-      "groupIds": [
-        "equipment.group.armor.heavy"
-      ]
-    },
-    {
       "id": "equipment.tool.thieves-tools",
       "name": "Thieves' Tools",
       "kind": "equipment-type",
@@ -7402,6 +7456,412 @@
           }
         }
       ]
+    },
+    {
+      "id": "equipment.armor.padded",
+      "name": "Padded Armor",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.light",
+        "equipment.group.armor.family.textile"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 1,
+        "avoidanceContribution": 0,
+        "armorCheckPenalty": 0,
+        "speedAdjustmentFeet": 0,
+        "referenceWeight": 10,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 1,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.leather",
+      "name": "Leather Armor",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.light",
+        "equipment.group.armor.family.leather"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 2,
+        "avoidanceContribution": 0,
+        "armorCheckPenalty": 0,
+        "speedAdjustmentFeet": 0,
+        "referenceWeight": 15,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 1,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.lamellar-cuirass",
+      "name": "Lamellar Cuirass",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.light",
+        "equipment.group.armor.family.lamellar"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 3,
+        "avoidanceContribution": -1,
+        "armorCheckPenalty": -1,
+        "speedAdjustmentFeet": 0,
+        "referenceWeight": 15,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 1,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.chain-shirt",
+      "name": "Chain Shirt",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.light",
+        "equipment.group.armor.family.mail"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 4,
+        "avoidanceContribution": -1,
+        "armorCheckPenalty": -2,
+        "speedAdjustmentFeet": 0,
+        "referenceWeight": 25,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 1,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.hide",
+      "name": "Hide Armor",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.hide"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 4,
+        "avoidanceContribution": -1,
+        "armorCheckPenalty": -2,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 25,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 2,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.armored-coat",
+      "name": "Armored Coat",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.reinforced-textile"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 3,
+        "avoidanceContribution": 0,
+        "armorCheckPenalty": -1,
+        "speedAdjustmentFeet": 0,
+        "referenceWeight": 20,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 1,
+          "unit": "action"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "action"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.scale",
+      "name": "Scale Armor",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.scale"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 5,
+        "avoidanceContribution": -2,
+        "armorCheckPenalty": -3,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 30,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 4,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.chain-mail",
+      "name": "Chain Mail",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.mail"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 6,
+        "avoidanceContribution": -2,
+        "armorCheckPenalty": -3,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 40,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 4,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.breastplate",
+      "name": "Breastplate",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.plate"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 6,
+        "avoidanceContribution": -1,
+        "armorCheckPenalty": -2,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 30,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 4,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.lamellar",
+      "name": "Lamellar Armor",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.lamellar"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 5,
+        "avoidanceContribution": 0,
+        "armorCheckPenalty": -2,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 35,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 4,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.brigandine",
+      "name": "Brigandine",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.segmented-plate"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 5,
+        "avoidanceContribution": -1,
+        "armorCheckPenalty": -1,
+        "speedAdjustmentFeet": 0,
+        "referenceWeight": 25,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 2,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.splint",
+      "name": "Splint Armor",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.heavy",
+        "equipment.group.armor.family.segmented-plate"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 7,
+        "avoidanceContribution": -3,
+        "armorCheckPenalty": -4,
+        "speedAdjustmentFeet": -10,
+        "referenceWeight": 45,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 5,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 2,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.heavy-lamellar",
+      "name": "Heavy Lamellar Armor",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.heavy",
+        "equipment.group.armor.family.lamellar"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 7,
+        "avoidanceContribution": -2,
+        "armorCheckPenalty": -3,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 45,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 5,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 2,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.half-plate",
+      "name": "Half Plate",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.heavy",
+        "equipment.group.armor.family.mail",
+        "equipment.group.armor.family.plate"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 8,
+        "avoidanceContribution": -3,
+        "armorCheckPenalty": -4,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 50,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 10,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 5,
+          "unit": "minute"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.full-plate",
+      "name": "Full Plate",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.heavy",
+        "equipment.group.armor.family.plate"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 9,
+        "avoidanceContribution": -2,
+        "armorCheckPenalty": -3,
+        "speedAdjustmentFeet": -10,
+        "referenceWeight": 50,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 10,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 5,
+          "unit": "minute"
+        }
+      }
     }
   ]
 }
