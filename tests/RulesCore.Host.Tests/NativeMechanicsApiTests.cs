@@ -59,7 +59,7 @@ public sealed class NativeMechanicsApiTests
             INativeConstructHostSustenanceAuthorityProvider? sustenanceAuthority = null,
             INativeConstructHostModificationAuthorityProvider? modificationAuthority = null,
             INativeCharacterHostTrainingAuthorityProvider? trainingAuthority = null,
-            bool validActor = false, bool syntheticTrainingClass = false)
+            bool validActor = false, bool syntheticTrainingClass = false, byte[]? armorSigningKey = null)
         {
             var package = Path.Combine(_root, "first-party-001");
             Directory.CreateDirectory(Path.Combine(package, "native"));
@@ -226,7 +226,8 @@ public sealed class NativeMechanicsApiTests
                     ["RulesCore:ApiSurface"] = surface,
                     ["Rulesets:ContentRoot"] = realNativeContent && !syntheticOpenChoiceCatalog && !syntheticTrainingClass ? NativeContentRoot() : _root,
                     ["Rulesets:DefaultRuleset"] = "first-party-001",
-                    ["ToolHost:BaseUrl"] = "https://site.test"
+                    ["ToolHost:BaseUrl"] = "https://site.test",
+                    ["CharacterAuthority:MagicSigningKey"] = armorSigningKey is null ? null : Convert.ToBase64String(armorSigningKey)
                 });
             }, services => {
                 services.AddHttpClient<CharacterSheetMechanicsTicketValidator>()
@@ -2770,6 +2771,88 @@ public sealed class NativeMechanicsApiTests
         };
         using var overCapacity = await Send();
         Assert.Equal(HttpStatusCode.UnprocessableEntity, overCapacity.StatusCode);
+    }
+
+    [Fact]
+    public async Task SignedOrdinaryArmorReadClosesSourcesWithoutCertifyingFullTraining()
+    {
+        var key = Enumerable.Range(1, 32).Select(n => (byte)n).ToArray();
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true,
+            validActor: true, syntheticTrainingClass: true, armorSigningKey: key);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var origin = new NativeOriginConstructionEngine(catalog).Evaluate(new(
+            new NativeOriginProposal("armor-owner-origin", NativeOriginIntent.Direct,
+                new("rule.creature-origination", "biological"), [], [], [], SelectedSpeciesId: "species.orc")));
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var wire = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 14, ["constitution"] = 10,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new("class.fixture-training", 1, Guid.NewGuid().ToString("D"))],
+            InventoryOccurrences: [new("mail", "baseitem.chain-mail", 1, true, true, false, null, 0)],
+            ArmorPreview: new("mail", 0, 0, true, true),
+            BaseWalkSpeed: 30, DefenseContributions: new Dictionary<string, int> { ["size"] = 0 },
+            SavedLifeExperiences: new(new("upbringing.street-raised", "background.explorer",
+                new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["upbringing.street-raised/street-raised-community-competency"] = ["cooking"],
+                    ["background.explorer/explorer-field-competency"] = ["inscription"]
+                }), Guid.NewGuid(), Guid.NewGuid()));
+        var local = new NativeCharacterProjector(catalog).Project(primary);
+        Assert.Equal("training-unresolved", local.ArmorPreview?.Status);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var evidence = new SignedOrdinaryArmorTrainingAuthority.Evidence(SignedOrdinaryArmorTrainingAuthority.Purpose,
+            SupernaturalActor, SupernaturalCharacter, 5, 1, catalog.RulesetId, catalog.Fingerprint,
+            primary, JsonSerializer.SerializeToElement(origin.Profile, wire), [], now, now + 120);
+        async Task<HttpResponseMessage> Send(SignedOrdinaryArmorTrainingAuthority.Evidence proof,
+            long revision = 5, bool forge = false)
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(proof, wire);
+            var signature = Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(
+                forge ? new byte[32] : key, bytes));
+            using var request = fixture.Authenticated(HttpMethod.Post, "/api/mechanics/v1/characters/training/resolve",
+                JsonContent.Create(new
+                {
+                    characterId = SupernaturalCharacter, characterRevision = revision, originRevision = 1,
+                    catalog.RulesetId, catalog.Fingerprint,
+                    ordinaryArmorEvidence = new { payload = Convert.ToBase64String(bytes), signature }
+                }));
+            return await fixture.Client.SendAsync(request);
+        }
+        using var accepted = await Send(evidence);
+        var raw = await accepted.Content.ReadAsStringAsync();
+        Assert.True(accepted.StatusCode == HttpStatusCode.OK, raw);
+        using var json = JsonDocument.Parse(raw);
+        var envelope = json.RootElement;
+        Assert.Equal("verified-ordinary-armor-training", envelope.GetProperty("supportedScope").GetString());
+        Assert.False(envelope.GetProperty("effectiveMechanicsReady").GetBoolean());
+        var projected = envelope.GetProperty("result").GetProperty("projection");
+        var armor = projected.GetProperty("armorPreview");
+        Assert.Equal("resolved", armor.GetProperty("status").GetString());
+        Assert.False(armor.GetProperty("proficient").GetBoolean());
+        Assert.Equal(-3, armor.GetProperty("attackRollAdjustment").GetInt32());
+        Assert.True(armor.GetProperty("affectedSkillDisadvantage").GetBoolean());
+        Assert.Equal("composed", projected.GetProperty("effectiveEquipment").GetProperty("coverageScope").GetString());
+        using var stale = await Send(evidence, revision: 6);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
+        using var wrongActor = await Send(evidence with { ActorId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongActor.StatusCode);
+        using var forged = await Send(evidence, forge: true);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, forged.StatusCode);
+        using var missing = await Send(evidence with { Primary = primary with { SavedLifeExperiences = null } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, missing.StatusCode);
+        using var incomplete = await Send(evidence with
+        {
+            Primary = primary with
+            {
+                SavedLifeExperiences = primary.SavedLifeExperiences! with
+                { Proposal = primary.SavedLifeExperiences!.Proposal with { Selections = null } }
+            }
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, incomplete.StatusCode);
+        using var expired = await Send(evidence with { IssuedAt = now - 300, ExpiresAt = now - 180 });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, expired.StatusCode);
     }
 
     private sealed class CharacterTrainingTestAuthority : INativeCharacterHostTrainingAuthorityProvider

@@ -34,7 +34,7 @@ public static class NativeOrdinaryArmorOwnerProjection
                 "option-advancement-unresolved" or "option-evaluation-unavailable" or
                 "option-occurrence-unresolved" or "prerequisite-failed" or
                 "exclusive-selection-conflict" or "invocation-budget-exceeded" or "invocation-cost-unresolved") ||
-            !OrdinaryOrigin(origin) ||
+            !OrdinaryOrigin(origin) || ReferencesGrantSource(catalog, origin) ||
             !Coverage.GetValue(catalog, snapshot => new(CatalogHasOnlySupportedSources(snapshot))).Complete)
             return null;
 
@@ -72,6 +72,20 @@ public static class NativeOrdinaryArmorOwnerProjection
             Empty("persistentInfluences") && Empty("otherActiveTemporaryTransformations") &&
             Empty("independentGrantApplicability") && Absent("activeTemporaryTransformation") &&
             Absent("effectiveConfigurationBasis") && Absent("temporaryTransformationPrecedence");
+    }
+
+    // The profile may reference an otherwise supported grant-bearing feature
+    // as an independently manifested Origin trait. Such a source is not part
+    // of the class receipt composition and cannot be silently omitted.
+    private static bool ReferencesGrantSource(NativeCatalogSnapshot catalog, JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String)
+            return value.GetString() is { Length: > 0 } id && catalog.TryGetById(id, out var entity) &&
+                entity is not null && CountGrantBlocks(entity.Definition) != 0;
+        if (value.ValueKind == JsonValueKind.Object)
+            return value.EnumerateObject().Any(p => ReferencesGrantSource(catalog, p.Value));
+        return value.ValueKind == JsonValueKind.Array &&
+            value.EnumerateArray().Any(item => ReferencesGrantSource(catalog, item));
     }
 
     // One scan per immutable catalog. Future source kinds must opt into an
