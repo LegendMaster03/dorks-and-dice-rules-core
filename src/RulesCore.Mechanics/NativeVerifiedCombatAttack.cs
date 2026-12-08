@@ -42,10 +42,29 @@ public static class NativeCombatAttackModifiers
         if (progression.Status != "resolved" || progression.BaseAttackBonus is not int bab ||
             progression.ProficiencyModifier is not int pm)
             return new(progression.Status, Reason: progression.Reason);
-        int contribution = training.Kind == NativeCombatAttackSourceKind.Weapon &&
-            training.WeaponQualification == NativeCombatWeaponQualification.Nonproficient ? bab - pm : bab;
-        long total = (long)contribution + training.AbilityModifier + training.OtherModifiers +
-            NativeArmorEffectReceiving.AttackPenalty(armorEffects, training.Kind);
+        return ResolveProjectedProgression(bab, pm, training.Kind, training.WeaponQualification,
+            training.AbilityModifier, training.OtherModifiers,
+            NativeArmorEffectReceiving.AttackPenalty(armorEffects, training.Kind));
+    }
+
+    // Shared accuracy composition for already resolved native progression.
+    // The ordinary character projector uses its authored table values; the
+    // opt-in four-point encounter path still derives BAB and PM from points.
+    // This internal arithmetic is not an entitlement or progression authority.
+    internal static NativeCombatAttackTrainingResult ResolveProjectedProgression(
+        int bab, int pm, NativeCombatAttackSourceKind kind,
+        NativeCombatWeaponQualification qualification, int abilityModifier,
+        int otherModifiers, int armorAdjustment)
+    {
+        if (bab < 0 || pm < 0 || !Enum.IsDefined(kind) || !Enum.IsDefined(qualification) ||
+            (kind != NativeCombatAttackSourceKind.Weapon && qualification != NativeCombatWeaponQualification.Unknown) ||
+            (kind is NativeCombatAttackSourceKind.Unarmed or NativeCombatAttackSourceKind.Natural && armorAdjustment != 0))
+            return new("invalid-input", Reason: "Invalid projected attack progression or source.");
+        if (kind == NativeCombatAttackSourceKind.Weapon && qualification == NativeCombatWeaponQualification.Unknown)
+            return new("qualification-required", Reason: "Weapon qualification is unresolved.");
+        int contribution = kind == NativeCombatAttackSourceKind.Weapon &&
+            qualification == NativeCombatWeaponQualification.Nonproficient ? bab - pm : bab;
+        long total = (long)contribution + abilityModifier + otherModifiers + armorAdjustment;
         if (total is < int.MinValue or > int.MaxValue)
             return new("invalid-input", Reason: "Attack bonus exceeds supported numeric range.");
         return new("resolved", (int)total, bab, pm, contribution);

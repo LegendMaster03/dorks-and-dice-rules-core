@@ -1,0 +1,83 @@
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeOrdinaryAttackProjectionTests
+{
+    [Theory]
+    [InlineData("class.bard")]
+    [InlineData("class.warlock")]
+    public void NativeClassAndCarriedWeaponExposeIndependentAccuracy(string classId)
+    {
+        var catalog = Catalog();
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 16, ["dexterity"] = 14 },
+            [new(classId, 1, "class-occurrence")],
+            InventoryOccurrences: [new("weapon-one", "baseitem.club", 1, true, true, false)],
+            ArmorPreview: new(), ConditionIds: ["condition.blinded", "condition.dazzled"]);
+        var projection = new NativeCharacterProjector(catalog).Project(input);
+        var action = Assert.Single(projection.ActionProjection!.Actions.Where(a => a.ActionKey == "weapon:weapon-one"));
+        Assert.Equal("partial", action.State);
+        Assert.NotNull(action.OrdinaryAccuracy);
+        Assert.Equal("resolved", action.OrdinaryAccuracy!.Status);
+        Assert.Equal("preview", action.OrdinaryAccuracy.Scope);
+        var attack = Assert.Single(action.OrdinaryAccuracy.Options!);
+        Assert.Equal("strength", attack.GoverningAbility);
+        Assert.Equal(0, attack.BaseAttackBonus);
+        Assert.Equal(2, attack.ProficiencyModifier);
+        Assert.Equal(3, attack.AbilityModifier);
+        Assert.Equal(-1, attack.ConditionAdjustment);
+        Assert.Equal(2, attack.Modifier);
+        Assert.Equal("disadvantage", attack.RollMode);
+    }
+
+    [Fact]
+    public void UnknownWeaponTrainingAndUnknownArmorDoNotBecomeZero()
+    {
+        var catalog = Catalog();
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 16 },
+            [new("class.warlock", 1, "class-occurrence")],
+            InventoryOccurrences: [new("weapon-one", "baseitem.longsword", 1, true, true, false)],
+            ArmorPreview: new());
+        var projector = new NativeCharacterProjector(catalog);
+        var action = Assert.Single(projector.Project(input).ActionProjection!.Actions.Where(a => a.ActionKey == "weapon:weapon-one"));
+        Assert.Equal("unresolved", action.OrdinaryAccuracy!.Status);
+        Assert.Null(action.OrdinaryAccuracy.Options);
+        var noArmorEvidence = input with
+        {
+            InventoryOccurrences = [new("weapon-one", "baseitem.club", 1, true, true, false)],
+            ArmorPreview = null
+        };
+        action = Assert.Single(projector.Project(noArmorEvidence).ActionProjection!.Actions.Where(a => a.ActionKey == "weapon:weapon-one"));
+        Assert.Equal("unresolved", action.OrdinaryAccuracy!.Status);
+        Assert.Null(action.OrdinaryAccuracy.Options);
+    }
+
+    [Theory]
+    [InlineData(NativeCombatWeaponQualification.Proficient, 0, 6)]
+    [InlineData(NativeCombatWeaponQualification.Nonproficient, 0, 3)]
+    [InlineData(NativeCombatWeaponQualification.Proficient, -2, 4)]
+    [InlineData(NativeCombatWeaponQualification.Nonproficient, -2, 1)]
+    public void SharedAccuracyUsesDistinctTrainingAndArmorContributions(NativeCombatWeaponQualification qualification,
+        int armor, int expected)
+    {
+        var result = NativeCombatAttackModifiers.ResolveProjectedProgression(4, 3,
+            NativeCombatAttackSourceKind.Weapon, qualification, 2, 0, armor);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.AttackBonus);
+    }
+
+    private static NativeCatalogSnapshot Catalog()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "data", "rulesets",
+            "first-party-001", "native", "equipment-qualifications.json")))
+            directory = directory.Parent;
+        Assert.NotNull(directory);
+        return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(directory!.FullName, "data", "rulesets"), "first-party-001"));
+    }
+}

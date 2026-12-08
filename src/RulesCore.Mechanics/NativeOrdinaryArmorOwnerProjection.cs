@@ -23,7 +23,8 @@ public static class NativeOrdinaryArmorOwnerProjection
             primary.Advancements.Count != 1 ||
             primary.SavedLifeExperiences is not { UpbringingSelectionId: not null, BackgroundSelectionId: not null } life ||
             !NativeLifeExperienceResolver.ValidProposal(life.Proposal) ||
-            projection.ArmorPreview is not { Status: "resolved" or "training-unresolved", HoldingId: not null } ||
+            projection.ArmorPreview is not ({ Status: "resolved" or "training-unresolved", HoldingId: not null } or
+                { Status: "no-armor", HoldingId: null }) ||
             projection.EarnedClassEquipment is not { Status: "resolved" } features ||
             projection.Values.GetValueOrDefault("advancement.total-level")?.Status != "resolved" ||
             projection.RequiredChoices.Any(key => (projection.ClassDecisionTracks ?? [])
@@ -51,7 +52,13 @@ public static class NativeOrdinaryArmorOwnerProjection
             return null;
         var result = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(catalog,
             projection with { EffectiveEquipment = composed }, equipment);
-        return result.ArmorPreview?.Status == "resolved" ? result : null;
+        if (result.ArmorPreview?.Status is not ("resolved" or "no-armor")) return null;
+        return result with
+        {
+            ActionProjection = result.ActionProjection is null ? null :
+                NativeOrdinaryAttackProjection.Attach(catalog, result.ActionProjection,
+                    result.Inventory, result.ArmorPreview, result.Values, primary.ConditionIds ?? [], true)
+        };
     }
 
     private static bool OrdinaryOrigin(JsonElement profile)

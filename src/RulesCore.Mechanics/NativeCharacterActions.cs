@@ -10,7 +10,9 @@ public sealed record NativeCharacterAction(
     string? ActionType = null, bool LimitedUse = false,
     string? Description = null, string? UnresolvedReason = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeActionFeatureGrant? FeatureGrant = null);
+    NativeActionFeatureGrant? FeatureGrant = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeOrdinaryWeaponAccuracy? OrdinaryAccuracy = null);
 
 /// <summary>Occurrence-bound provenance of the already earned feature.
 /// This is not an action execution receipt.</summary>
