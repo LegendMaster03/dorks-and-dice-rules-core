@@ -95,9 +95,8 @@ public static class RulesCoreApplication
         // experience authority. No generic or permissive authority is registered.
         if (!string.IsNullOrWhiteSpace(builder.Configuration["CharacterAuthority:MagicSigningKey"]))
         {
-            var magicKey = SignedNativeMagicAuthority.DecodeKey(
-                builder.Configuration["CharacterAuthority:MagicSigningKey"]!);
-            builder.Services.AddSingleton(new SignedNativeMagicAuthority(magicKey, TimeProvider.System));
+            var magicKey = Convert.FromBase64String(builder.Configuration["CharacterAuthority:MagicSigningKey"]!);
+            if (magicKey.Length != 32) throw new InvalidOperationException("Armor authority key must contain 32 bytes.");
             builder.Services.AddSingleton(new SignedOrdinaryArmorTrainingAuthority(magicKey, TimeProvider.System));
         }
 
