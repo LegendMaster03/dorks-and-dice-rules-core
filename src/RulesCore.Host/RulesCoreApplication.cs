@@ -91,15 +91,6 @@ public static class RulesCoreApplication
                     restKey, TimeProvider.System));
         }
 
-        // Magic authority is separately provisioned from rest, Origin and life
-        // experience authority. No generic or permissive authority is registered.
-        if (!string.IsNullOrWhiteSpace(builder.Configuration["CharacterAuthority:MagicSigningKey"]))
-        {
-            var magicKey = Convert.FromBase64String(builder.Configuration["CharacterAuthority:MagicSigningKey"]!);
-            if (magicKey.Length != 32) throw new InvalidOperationException("Armor authority key must contain 32 bytes.");
-            builder.Services.AddSingleton(new SignedOrdinaryArmorTrainingAuthority(magicKey, TimeProvider.System));
-        }
-
         // Integration tests may replace HTTP transport after host service registration.
         configureServices?.Invoke(builder.Services);
         var app = builder.Build();
