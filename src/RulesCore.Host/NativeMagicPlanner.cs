@@ -5,7 +5,6 @@ using RulesCore.Mechanics;
 
 namespace RulesCore.Host;
 
-public sealed record NativeMagicSignedEvidence(string Payload, string Signature);
 public sealed record NativeMagicPlanRequest(Guid ActorId, Guid CharacterId,
     long CharacterRevision, string RulesetId, string Fingerprint, string EventId,
     string Operation,
