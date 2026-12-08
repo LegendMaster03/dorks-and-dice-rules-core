@@ -4094,6 +4094,41 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task MagicPlanningUsesOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, validActor: true);
+        using var metadataResponse = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Get, "/api/mechanics/v1/ruleset"));
+        Assert.Equal(HttpStatusCode.OK, metadataResponse.StatusCode);
+        var metadata = await metadataResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var fingerprint = metadata.GetProperty("fingerprint").GetString()!;
+        Assert.Equal("owner-revision-v1", metadata.GetProperty("capabilities")
+            .GetProperty("verifiedMagicPlanning").GetString());
+        var actor = Guid.Parse("d66a7a7b-bc0f-4677-829d-0ccf40470d2f");
+        var character = Guid.NewGuid();
+        var input = new NativeMagicPlanRequest(actor, character, 7, "first-party-001", fingerprint,
+            "clock-event", "lifecycle",
+            Lifecycle: new NativeMagicLifecycleSnapshot("first-party-001", fingerprint,
+                character.ToString("D"), 0, 10, [], [], []),
+            LifecycleCommand: new("clock-event", 0, NativeMagicLifecycleEventKind.AdvanceTime,
+                20, character.ToString("D"), "verified-clock", EvidenceId: "actual-clock-event"));
+        const string url = "/api/mechanics/v1/characters/magic/plan";
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var denied = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { ActorId = Guid.NewGuid() })));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, denied.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("committed").GetBoolean());
+        Assert.Equal(character, result.GetProperty("characterId").GetGuid());
+        Assert.NotNull(result.GetProperty("result").GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task ClassDecisionsUseOrdinaryDelegationWithoutAnAuthorityKey()
     {
         await using var fixture = new Fixture();
