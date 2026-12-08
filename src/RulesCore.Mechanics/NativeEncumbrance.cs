@@ -4,8 +4,10 @@ namespace RulesCore.Mechanics;
 /// supplies effective, independently resolved capacity (including any scoped
 /// feature modifiers) and actual carried weight. Never substitutes zero for
 /// unknown mass or applies an effect when the rule is disabled.</summary>
+public sealed record NativeEncumbranceInput(bool Enabled = false, int? EffectiveCapacitySizeIndex = null);
+
 public sealed record NativeEncumbranceAssessment(string Status, int SpeedReductionFeet = 0,
-    bool PhysicalAbilityDisadvantage = false)
+    bool PhysicalAbilityDisadvantage = false, decimal? CarryCapacityPounds = null)
 {
     public bool HasDisadvantage(string abilityId) =>
         PhysicalAbilityDisadvantage &&
@@ -14,6 +16,15 @@ public sealed record NativeEncumbranceAssessment(string Status, int SpeedReducti
 
 public static class NativeEncumbrance
 {
+    public static NativeEncumbranceAssessment Project(NativeEncumbranceInput input,
+        decimal? carriedWeightPounds, int? strength)
+    {
+        var capacity = strength is int score && input.EffectiveCapacitySizeIndex is int size
+            ? NativeSpatialResolution.Load(score, size, 0, NativeSpatialLoadActivity.Carry).CarryCapacity
+            : null;
+        return Evaluate(carriedWeightPounds, capacity, input.Enabled) with { CarryCapacityPounds = capacity };
+    }
+
     public static NativeEncumbranceAssessment Evaluate(decimal? carriedWeightPounds,
         decimal? effectiveCapacityPounds, bool enabled = false)
     {

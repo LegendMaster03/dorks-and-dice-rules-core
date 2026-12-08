@@ -87,8 +87,7 @@ internal static class NativeOrdinaryAttackProjection
                 modifier, conditional, adjustment);
             if (accuracy is not { Status: "resolved", AttackBonus: int total, TrainingContribution: int contribution })
                 continue;
-            var mode = NativeConditionEffects.RollMode(catalog, conditions,
-                new("attack-roll", "attacks-by-affected-creature", ability));
+            var mode = AttackMode(catalog, conditions, ability, character.Encumbrance);
             options.Add(new("spell-attack", "spell", ability, total, bab, pm, contribution,
                 modifier, adjustment, conditional,
                 mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
@@ -100,7 +99,7 @@ internal static class NativeOrdinaryAttackProjection
     internal static NativeCharacterActionProjection Attach(NativeCatalogSnapshot catalog,
         NativeCharacterActionProjection actions, NativeInventoryProjection? inventory,
         NativeArmorPreviewResult? armor, IReadOnlyDictionary<string, NativeNumeric> values,
-        IReadOnlyList<string> conditions, bool verifiedOwner)
+        IReadOnlyList<string> conditions, bool verifiedOwner, NativeEncumbranceAssessment? encumbrance = null)
     {
         var scope = verifiedOwner ? "verified-owner-ordinary" : "preview";
         var byOccurrence = inventory?.Items.ToDictionary(item => item.OccurrenceId, StringComparer.Ordinal);
@@ -193,8 +192,7 @@ internal static class NativeOrdinaryAttackProjection
                         return false;
                     // Roll-mode conditions can depend on the actual governing
                     // ability. Do not collapse alternate profiles to one mode.
-                    var mode = NativeConditionEffects.RollMode(catalog, conditions,
-                        new("attack-roll", "attacks-by-affected-creature", governing));
+                    var mode = AttackMode(catalog, conditions, governing, encumbrance);
                     options.Add(new(profileId, delivery, governing, total, baseAttack, proficiency,
                         contribution, modifier, acp, conditional,
                         mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
@@ -204,6 +202,16 @@ internal static class NativeOrdinaryAttackProjection
             }
             return new("resolved", scope, type, coverage, options);
         }
+    }
+
+    private static NativeConditionRollMode AttackMode(NativeCatalogSnapshot catalog,
+        IReadOnlyList<string> conditions, string ability, NativeEncumbranceAssessment? encumbrance)
+    {
+        if (encumbrance?.Status is "unresolved" or "invalid-input" or "assistance-required")
+            return new("unresolved", null, [new("encumbrance-unresolved", "inventory", "Carried load requires adjudication.")]);
+        return NativeConditionEffects.RollMode(catalog, conditions,
+            new("attack-roll", "attacks-by-affected-creature", ability), null,
+            encumbrance?.HasDisadvantage("ability." + ability) == true);
     }
 
     private static string? Text(JsonElement value, string key) =>
