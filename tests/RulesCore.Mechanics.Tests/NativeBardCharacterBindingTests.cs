@@ -294,7 +294,7 @@ public sealed class NativeBardCharacterBindingTests
                 Competencies = new Dictionary<string, NativeSkillTraining>
                     { ["competency.cooking"] = new(Ranks: 1) },
                 InventoryOccurrences = [new("plate", "baseitem.plate-armor", 1, true, true, false, null, 0)],
-                ArmorPreview = new("plate", 0, 0, true, true),
+                ArmorPreview = new("plate", 0, 0),
                 DefenseContributions = new Dictionary<string, int> { ["size"] = 0 },
                 BaseWalkSpeed = 30
             };

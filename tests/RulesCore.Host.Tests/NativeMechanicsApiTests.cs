@@ -2789,7 +2789,7 @@ public sealed class NativeMechanicsApiTests
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
             [new("class.fixture-training", 1, Guid.NewGuid().ToString("D"))],
             InventoryOccurrences: [new("mail", "baseitem.chain-mail", 1, true, true, false, null, 0)],
-            ArmorPreview: new("mail", 0, 0, true, true),
+            ArmorPreview: new("mail", 0, 0),
             BaseWalkSpeed: 30, DefenseContributions: new Dictionary<string, int> { ["size"] = 0 },
             SavedLifeExperiences: new(new("upbringing.street-raised", "background.explorer",
                 new Dictionary<string, IReadOnlyList<string>>
@@ -3090,7 +3090,7 @@ public sealed class NativeMechanicsApiTests
             Primary = primary with
             {
                 InventoryOccurrences = [new("mail", "baseitem.chain-mail", 1, true, true, false, null, 0)],
-                ArmorPreview = new("mail", 0, 0, true, true),
+                ArmorPreview = new("mail", 0, 0),
                 DefenseContributions = new Dictionary<string, int> { ["size"] = 0 },
                 BaseWalkSpeed = 30
             }

@@ -31,17 +31,15 @@ public sealed class NativeEquipmentArmorDefenseTests
     }
 
     [Fact]
-    public void MissingFitOrUnverifiedCompositionNeverSuppliesArmorEffects()
+    public void IncompatibleSizeOrUnverifiedEquipmentNeverSuppliesArmorEffects()
     {
         using var f = new Fixture();
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var projection = engine.Resolve(new(f.Catalog.RulesetId, f.Catalog.Fingerprint, []));
         foreach (var holding in new[]
         {
-            f.Holding with { FitVerified = false },
             f.Holding with { EquippedAndPhysicalStateVerified = false },
             f.Holding with { WearerSizeIndex = 2 },
-            f.Holding with { UnchangedOrdinaryStatisticsVerified = false },
              f.Holding with { Definition = f.Holding.Definition with { Revision = "stale" } },
         })
         {
@@ -153,7 +151,7 @@ public sealed class NativeEquipmentArmorDefenseTests
     {
         using var f = new Fixture();
         var before = new NativeArmorHandlingState("character", 10,
-            new("armor-holding", 2, f.Holding.Definition, 2, 2, false, true, true));
+            new("armor-holding", 2, f.Holding.Definition, 2, 2, false));
         var request = new NativeArmorHandlingRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
             "character", 10, "armor-holding", 2, "don-event", NativeArmorHandlingOperation.Don, "helper");
         var authority = new HandlingAuthority();
@@ -194,7 +192,7 @@ public sealed class NativeEquipmentArmorDefenseTests
         using var f = new Fixture();
         var before = new NativeArmorHandlingState("character", 1,
             new("coat", 1, f.Holding.Definition with { DefinitionId = "baseitem.coat" },
-                0, 0, false, true, true));
+                0, 0, false));
         var request = new NativeArmorHandlingRequest(f.Catalog.RulesetId, f.Catalog.Fingerprint,
             "character", 1, "coat", 1, "coat-don", NativeArmorHandlingOperation.Don, "helper");
         var authority = new HandlingAuthority();
@@ -214,15 +212,22 @@ public sealed class NativeEquipmentArmorDefenseTests
         var input = f.Character();
         var result = projector.Project(input with
         {
-            ArmorPreview = new("armor-holding", 0, 0, true, true)
+            ArmorPreview = new("armor-holding", 0, 0)
         });
         Assert.Equal("training-unresolved", result.ArmorPreview!.Status);
+        // A catalog-sized legacy suit has no saved override or fit flags.
+        var derived = projector.Project(input with { ArmorPreview = new(WearerSizeIndex: 0) });
+        Assert.Equal("training-unresolved", derived.ArmorPreview!.Status);
+        Assert.Equal("armor-holding", derived.ArmorPreview.HoldingId);
+        Assert.Equal(0, derived.Inventory!.Items.Single().ArmorManufacturedSizeIndex);
+        foreach (var key in new[] { "ac.base", "ac.normal", "ac.touch", "ac.flat-footed", "ac.touch-flat-footed" })
+            Assert.Equal(result.Values[key], derived.Values[key]);
         Assert.Null(result.ArmorPreview.Proficient);
         Assert.Null(result.ArmorPreview.AttackRollAdjustment);
         Assert.Equal(4, result.Values["ac.normal"].Value - projector.Project(input).Values["ac.normal"].Value);
         Assert.Equal(25, result.Values["movement.walk"].Value);
         Assert.Equal(1, result.Values["skill.stealth.total"].Value);
-        var incompatible = projector.Project(input with { ArmorPreview = new("armor-holding", 0, 2, true, true) });
+        var incompatible = projector.Project(input with { ArmorPreview = new("armor-holding", 0, 2) });
         Assert.Equal("unresolved", incompatible.ArmorPreview!.Status);
         Assert.Equal("unsupported", incompatible.Values["ac.normal"].Status);
         Assert.Equal("resolved", incompatible.Values["ac.base"].Status);
@@ -234,7 +239,7 @@ public sealed class NativeEquipmentArmorDefenseTests
         Assert.Equal("unresolved", projector.Project(input with { ArmorPreview = new() }).ArmorPreview!.Status);
         Assert.Equal("unresolved", projector.Project(input with
         {
-            ArmorPreview = new("armor-holding", 0, 0, true, true),
+            ArmorPreview = new("armor-holding", 0, 0),
             DefenseContributions = new Dictionary<string, int> { ["armor"] = 6 }
         }).ArmorPreview!.Status);
     }
@@ -245,9 +250,9 @@ public sealed class NativeEquipmentArmorDefenseTests
         using var f = new Fixture();
         var projector = new NativeCharacterProjector(f.Catalog);
         var input = f.Character() with { DefenseContributions = new Dictionary<string, int>() };
-        var armorOnly = projector.Project(input with { ArmorPreview = new("armor-holding", 0, 0, true, true) });
+        var armorOnly = projector.Project(input with { ArmorPreview = new("armor-holding", 0, 0) });
         var withShield = input with {
-            ArmorPreview = new("armor-holding", 0, 0, true, true),
+            ArmorPreview = new("armor-holding", 0, 0),
             InventoryOccurrences = [..input.InventoryOccurrences!, new("shield-holding", "baseitem.heavy-shield", 1, true, true, false)],
             ShieldPreview = new("shield-holding", true)
         };
@@ -299,7 +304,7 @@ public sealed class NativeEquipmentArmorDefenseTests
         var larger = request with
         {
             InventoryOccurrences = [occurrence with { ArmorManufacturedSizeIndex = 1 }],
-            ArmorPreview = new("armor-holding", 1, 0, true, true)
+            ArmorPreview = new("armor-holding", 1, 0)
         };
         var projection = new NativeCharacterProjector(f.Catalog).Project(larger);
         Assert.Equal(6, projection.ArmorPreview!.ProtectionContribution);
@@ -308,7 +313,7 @@ public sealed class NativeEquipmentArmorDefenseTests
         Assert.Equal(40m, projection.Inventory.Items.Single().ArmorReferenceWeightPounds);
         Assert.Equal("unresolved", new NativeCharacterProjector(f.Catalog).Project(larger with
         {
-            ArmorPreview = new("armor-holding", 0, 0, true, true)
+            ArmorPreview = new("armor-holding", 0, 0)
         }).ArmorPreview!.Status);
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var training = engine.Resolve(new(f.Catalog.RulesetId, f.Catalog.Fingerprint, []));
@@ -322,7 +327,7 @@ public sealed class NativeEquipmentArmorDefenseTests
     public void CompleteEquipmentCompositionRefreshesArmorTrainingConsequences()
     {
         using var f = new Fixture();
-        var input = f.Character() with { ArmorPreview = new("armor-holding", 0, 0, true, true) };
+        var input = f.Character() with { ArmorPreview = new("armor-holding", 0, 0) };
         var character = new NativeCharacterProjector(f.Catalog).Project(input);
         Assert.Equal("training-unresolved", character.ArmorPreview!.Status);
         var engine = new NativeEquipmentQualifications(f.Catalog);
@@ -393,7 +398,7 @@ public sealed class NativeEquipmentArmorDefenseTests
                   "status":"ordinary-armor-reference","manufacturedCreatureSize":"medium","designedAnatomy":"humanoid",
                   "weight":40,"weightUnit":"lb","requiresAttunement":false},
                  {"id":"baseitem.coat","name":"Armored Coat","kind":"item",
-                  "inventoryCategory":"armor","equipmentTypeId":"equipment.armor.coat","status":"ordinary-armor-reference",
+                  "inventoryCategory":"armor","equipmentTypeId":"equipment.armor.coat","status":"ordinary-armor-reference","manufacturedCreatureSize":"medium",
                   "weight":20,"weightUnit":"lb","requiresAttunement":false},
                  {"id":"baseitem.heavy-shield","name":"Heavy Shield","kind":"item","inventoryCategory":"shield",
                   "equipmentTypeId":"equipment.shield.heavy-shield","status":"inventory-facts-only","weight":10,
@@ -419,7 +424,7 @@ public sealed class NativeEquipmentArmorDefenseTests
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
             Holding = new("armor-holding", 1,
                 new("baseitem.chain-mail", Catalog.RulesetId, Catalog.Fingerprint),
-                0, 0, true, true, true);
+                0, 0, true);
         }
 
         public NativeCharacterRequest Character() => new(Catalog.RulesetId, Catalog.Fingerprint,
