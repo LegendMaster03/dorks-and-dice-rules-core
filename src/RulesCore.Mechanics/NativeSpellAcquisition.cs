@@ -60,7 +60,9 @@ public interface INativeSpellAcquisitionAuthority
 public sealed record NativeVerifiedSpellEntitlement(NativeSpellAccessResult Access,
     string? AcquisitionEventId, string PaymentRoute,
     NativeSpellGrantScope? Grant = null,
-    NativeSpellAcquisitionOpportunity? AcquisitionOpportunity = null);
+    NativeSpellAcquisitionOpportunity? AcquisitionOpportunity = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeOrdinarySpellAttackProfile? AttackProfile = null);
 public sealed record NativeVerifiedSpellAccessResult(string Status,
     IReadOnlyList<NativeVerifiedSpellEntitlement> Entitlements,
     IReadOnlyList<NativeSpellAcquisitionOpportunity> Opportunities,
@@ -309,7 +311,9 @@ public static class NativeSpellAcquisition
                 [grant.SpellId], grant.CompatibleMethods);
             entitlements.Add(new(grant, null, "at-will", scope));
         }
-        return new("resolved", entitlements.ToArray(), opportunities.ToArray(),
+        return new("resolved", entitlements.Select(entitlement => entitlement with
+            { AttackProfile = NativeOrdinarySpellAttackProfile.Read(catalog, entitlement.Access.SpellId) }).ToArray(),
+            opportunities.ToArray(),
             OwnerId: context.OwnerId, CharacterId: context.CharacterId, ExpectedRevision: context.Revision,
             RulesetId: catalog.RulesetId, Fingerprint: catalog.Fingerprint,
             ClassRepertoires: access.ClassRepertoires);

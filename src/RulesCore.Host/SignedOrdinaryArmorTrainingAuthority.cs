@@ -15,7 +15,8 @@ public sealed class SignedOrdinaryArmorTrainingAuthority(byte[] key, TimeProvide
     public sealed record Evidence(string Purpose, Guid ActorId, Guid CharacterId,
         long CharacterRevision, long OriginRevision, string RulesetId, string Fingerprint,
         NativeCharacterRequest Primary, JsonElement OriginProfile,
-        IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt);
+        IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt,
+        bool AttackInputsComplete = false);
 
     public Evidence? Verify(Guid actor, NativeCharacterTrainingEndpoints.Request request, NativeCatalogSnapshot catalog)
     {
@@ -45,7 +46,7 @@ public sealed class SignedOrdinaryArmorTrainingAuthority(byte[] key, TimeProvide
             p.Primary is null || p.Primary.RulesetId != p.RulesetId || p.Primary.Fingerprint != p.Fingerprint ||
             p.Primary.Advancements is not { Count: 1 } || p.Primary.Advancements[0] is not { Level: >= 1 and <= 20 } track ||
             !Guid.TryParseExact(track.OccurrenceId, "D", out var occurrence) || occurrence == Guid.Empty ||
-            p.Primary.ArmorPreview?.HoldingId is null || p.OriginProfile.ValueKind != JsonValueKind.Object ||
+            p.Primary.ArmorPreview is null || p.OriginProfile.ValueKind != JsonValueKind.Object ||
             p.History is null || p.History.Count > 20 ||
             p.History.Any(h => h is null || h.Decisions is not { Count: > 0 and <= 64 } ||
                 h.Decisions.Any(d => d is null || string.IsNullOrWhiteSpace(d.DecisionId) || d.Outcome.ValueKind != JsonValueKind.Object) ||
@@ -76,6 +77,7 @@ public sealed class SignedOrdinaryArmorTrainingAuthority(byte[] key, TimeProvide
         }
         else if (projection.ClassDecisionTracks is { Count: > 0 } || evidence.History.Count != 0)
             return null;
-        return NativeOrdinaryArmorOwnerProjection.Complete(catalog, primary, projection, evidence.OriginProfile);
+        return NativeOrdinaryArmorOwnerProjection.Complete(catalog, primary, projection, evidence.OriginProfile,
+            evidence.AttackInputsComplete);
     }
 }

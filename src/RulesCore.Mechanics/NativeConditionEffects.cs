@@ -119,6 +119,40 @@ public static partial class NativeConditionEffects
             advantage ? NativeRollMode.Advantage : NativeRollMode.Disadvantage, issues);
     }
 
+    // Read-only numeric attack effects, separate from the existing roll-mode
+    // reducer. Unknown contextual effects remain unresolved rather than zero.
+    internal static NativeConditionCalculation OrdinaryAttackAdjustment(NativeCatalogSnapshot catalog,
+        IReadOnlyList<string> conditionIds)
+    {
+        var issues = new List<NativeIssue>();
+        var groups = new HashSet<string>(StringComparer.Ordinal);
+        long total = 0;
+        foreach (var (id, effect) in Effects(catalog, conditionIds, issues))
+        {
+            if (ReadString(effect, "type") != "roll-modifier" ||
+                ReadString(effect, "appliesTo") != "attack-roll") continue;
+            var group = ReadString(effect, "nonStackingGroup");
+            if (ReadString(effect, "operation") != "add" ||
+                effect.TryGetProperty("subject", out _) ||
+                effect.TryGetProperty("ability", out _) ||
+                !effect.TryGetProperty("value", out var value) ||
+                value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var amount) ||
+                (group is not null && !groups.Add(group)))
+            {
+                issues.Add(new("attack-numeric-effect-unresolved", id,
+                    "An attack modifier needs additional composition or context."));
+                continue;
+            }
+            var applies = Predicate(effect, null);
+            if (applies is null)
+                issues.Add(new("attack-numeric-effect-unresolved", id, "Attack modifier requires contextual facts."));
+            else if (applies == true) total += amount;
+        }
+        if (issues.Count != 0 || total is < int.MinValue or > int.MaxValue)
+            return new(new("unsupported", null, "Condition attack modifier unresolved."), issues);
+        return new(new("resolved", (int)total), issues);
+    }
+
     public static NativeConditionCalculation ArmorClass(NativeCatalogSnapshot catalog,
         IReadOnlyList<string> conditionIds, NativeDefenseProfile profile,
         IReadOnlyDictionary<string, int> contributions, NativeEffectContext? facts = null) =>

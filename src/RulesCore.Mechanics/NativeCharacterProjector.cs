@@ -1207,7 +1207,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     if (values.ContainsKey(key))
                         values[key] = new("unsupported", null, "Ordinary shield preview unresolved.");
             var actions = status == "invalid" ? null :
-                NativeCharacterActions.Project(catalog, features ?? [], request.InventoryOccurrences, inventory);
+                NativeOrdinaryAttackProjection.Attach(catalog,
+                    NativeCharacterActions.Project(catalog, features ?? [], request.InventoryOccurrences, inventory),
+                    inventory, armorPreview, values, request.ConditionIds ?? [], false);
             return new(1, catalog.RulesetId, catalog.Fingerprint,
             status, values.ToFrozenDictionary(StringComparer.Ordinal), granted.ToArray(),
             resources.OrderBy(r => r.Id, StringComparer.Ordinal).ToArray(), required.ToArray(),

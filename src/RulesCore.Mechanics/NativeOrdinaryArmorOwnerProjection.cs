@@ -13,7 +13,8 @@ public static class NativeOrdinaryArmorOwnerProjection
     private static readonly ConditionalWeakTable<NativeCatalogSnapshot, CatalogCoverage> Coverage = new();
 
     public static NativeCharacterProjection? Complete(NativeCatalogSnapshot catalog,
-        NativeCharacterRequest primary, NativeCharacterProjection projection, JsonElement origin)
+        NativeCharacterRequest primary, NativeCharacterProjection projection, JsonElement origin,
+        bool attackInputsComplete = false)
     {
         // This scope is deliberately limited to native, unchanged ordinary
         // Origins and one independently verified class track. Other source
@@ -23,7 +24,8 @@ public static class NativeOrdinaryArmorOwnerProjection
             primary.Advancements.Count != 1 ||
             primary.SavedLifeExperiences is not { UpbringingSelectionId: not null, BackgroundSelectionId: not null } life ||
             !NativeLifeExperienceResolver.ValidProposal(life.Proposal) ||
-            projection.ArmorPreview is not { Status: "resolved" or "training-unresolved", HoldingId: not null } ||
+            projection.ArmorPreview is not ({ Status: "resolved" or "training-unresolved", HoldingId: not null } or
+                { Status: "no-armor", HoldingId: null }) ||
             projection.EarnedClassEquipment is not { Status: "resolved" } features ||
             projection.Values.GetValueOrDefault("advancement.total-level")?.Status != "resolved" ||
             projection.RequiredChoices.Any(key => (projection.ClassDecisionTracks ?? [])
@@ -51,7 +53,16 @@ public static class NativeOrdinaryArmorOwnerProjection
             return null;
         var result = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(catalog,
             projection with { EffectiveEquipment = composed }, equipment);
-        return result.ArmorPreview?.Status == "resolved" ? result : null;
+        if (result.ArmorPreview?.Status is not ("resolved" or "no-armor")) return null;
+        attackInputsComplete &= NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, primary, result);
+        return result with
+        {
+            ActionProjection = !attackInputsComplete || result.ActionProjection is null ? result.ActionProjection :
+                NativeOrdinaryAttackProjection.Attach(catalog, result.ActionProjection,
+                    result.Inventory, result.ArmorPreview, result.Values, primary.ConditionIds ?? [], true),
+            OrdinarySpellAccuracy = attackInputsComplete
+                ? NativeOrdinaryAttackProjection.SpellBasis(catalog, result, primary.ConditionIds ?? []) : null
+        };
     }
 
     private static bool OrdinaryOrigin(JsonElement profile)
