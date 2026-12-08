@@ -185,6 +185,29 @@ public static class NativeBardCharacterBinding
             Inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, projection.Inventory,
                 effectiveEquipment.EstablishedEquipment, false, "known-sources")
         };
+        // The initial primary projection predates the independently restored
+        // artistic history. Refresh binary armor coverage from the same
+        // established source subset; in particular Slow Cooking can prove
+        // Heavy Armor proficiency without requiring all other sources.
+        if (projection.ArmorPreview is { Status: "resolved" or "training-unresolved" } armor)
+        {
+            var refreshed = NativeArmorPreview.WithKnownTraining(armor with
+            {
+                Status = "training-unresolved", Proficient = null,
+                AttackRollAdjustment = null, AffectedSkillDisadvantage = null
+            }, projection.Inventory);
+            var armorIssues = projection.Issues.Where(issue => issue.Code != "armor-training-unresolved").ToList();
+            if (refreshed.Status == "training-unresolved")
+                armorIssues.Add(new("armor-training-unresolved", "inventory",
+                    "Only a known-source subset is available; absence of training is not established."));
+            projection = projection with
+            {
+                ArmorPreview = refreshed, Issues = armorIssues.OrderBy(i => i.Path, StringComparer.Ordinal)
+                    .ThenBy(i => i.Code, StringComparer.Ordinal).ToArray(),
+                Status = projection.Status == "resolved" && refreshed.Status == "training-unresolved"
+                    ? "partial" : projection.Status
+            };
+        }
         var spellGrants = NativeEarnedSpellAcquisitionGrants.Project(catalog, projection.GrantedFeatures!);
         if (spellGrants is null)
             return Invalid("class-spell-acquisition-grant-unresolved", "Earned class spell acquisition grant is unavailable.");

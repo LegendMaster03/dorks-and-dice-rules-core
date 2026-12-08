@@ -284,6 +284,37 @@ public sealed class NativeBardCharacterBindingTests
             }
         });
 
+    [Fact]
+    public void RestoredSlowCookingGrantRefreshesWornHeavyArmorWithoutInventingZero() =>
+        WithPublishedCatalog(catalog =>
+        {
+            var history = History(catalog, false);
+            var request = Request(catalog, 3) with
+            {
+                Competencies = new Dictionary<string, NativeSkillTraining>
+                    { ["competency.cooking"] = new(Ranks: 1) },
+                InventoryOccurrences = [new("plate", "baseitem.plate-armor", 1, true, true, false, null, 0)],
+                ArmorPreview = new("plate", 0, 0, true, true),
+                DefenseContributions = new Dictionary<string, int> { ["size"] = 0 },
+                BaseWalkSpeed = 30
+            };
+            var unbound = new NativeCharacterProjector(catalog).Project(request);
+            Assert.Equal("training-unresolved", unbound.ArmorPreview?.Status);
+            var bound = NativeBardCharacterBinding.Project(catalog, "character", request, history, new Authority(true));
+            Assert.Equal("resolved", bound.Status);
+            var armor = Assert.IsType<NativeArmorPreviewResult>(bound.Character!.ArmorPreview);
+            Assert.Equal("resolved", armor.Status);
+            Assert.True(armor.Proficient);
+            Assert.Equal(0, armor.AttackRollAdjustment);
+            Assert.False(armor.AffectedSkillDisadvantage);
+            Assert.DoesNotContain(bound.Character.Issues, issue => issue.Code == "armor-training-unresolved");
+            // Bard already grants Medium Armor, so compare the same Heavy
+            // Armor on a different verified Expression without Slow Cooking.
+            var untrained = NativeBardCharacterBinding.Project(catalog, "character", request,
+                History(catalog, true), new Authority(true));
+            Assert.Equal("training-unresolved", untrained.Character!.ArmorPreview?.Status);
+        });
+
     [Theory]
     [InlineData(1, false, false, true, 0)]
     [InlineData(3, false, false, true, 1)]

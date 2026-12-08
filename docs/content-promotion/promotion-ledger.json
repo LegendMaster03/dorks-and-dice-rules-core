@@ -453,12 +453,13 @@
     "baseitem.shield": {
       "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
-      "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
+      "reason": "Publish the approved Light Shield name under the existing inventory identity. The preserved Shield name and source statistics remain in the edition and working records.",
       "changedPaths": [
         "/candidateDefinitions",
         "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/name",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",

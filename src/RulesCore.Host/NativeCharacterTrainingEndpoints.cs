@@ -54,7 +54,8 @@ public static class NativeCharacterTrainingEndpoints
 {
     public sealed record Request(Guid CharacterId, long OriginRevision, long CharacterRevision,
         string RulesetId, string Fingerprint,
-        string? AdvancementEventId = null, long? InnateLedgerRevision = null);
+        string? AdvancementEventId = null, long? InnateLedgerRevision = null,
+        NativeMagicSignedEvidence? OrdinaryArmorEvidence = null);
 
     public static void MapVerifiedCharacterTraining(this RouteGroupBuilder group)
     {
@@ -76,6 +77,25 @@ public static class NativeCharacterTrainingEndpoints
                 return Error(400, "invalid_character_training_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
+            // Armor is a narrower read-only authority scope. It does not
+            // authorize the full primary-training or advancement contract.
+            if (request.OrdinaryArmorEvidence is not null)
+            {
+                var authority = services.GetService<SignedOrdinaryArmorTrainingAuthority>();
+                if (authority is null) return Error(422, "ordinary_armor_authority_unavailable");
+                var armor = authority.Verify(actor.UserId, request, catalog);
+                if (armor is null) return Error(422, "ordinary_armor_authority_unverified");
+                var projection = authority.Project(catalog, armor, context.RequestAborted);
+                if (projection is null) return Error(422, "ordinary_armor_sources_unresolved");
+                return Results.Json(new
+                {
+                    contractVersion = 1, catalog.RulesetId, catalog.Fingerprint,
+                    request.CharacterId, request.OriginRevision, request.CharacterRevision,
+                    committed = false, effectiveMechanicsReady = false,
+                    supportedScope = "verified-ordinary-armor-training",
+                    result = new { status = "resolved", composedPrimary = armor.Primary, projection }
+                });
+            }
             var provider = services.GetService<INativeCharacterHostTrainingAuthorityProvider>();
             if (provider is null) return Error(422, "character_training_authority_unavailable");
             var verified = await provider.VerifyAsync(actor.UserId, request, context.RequestAborted);
