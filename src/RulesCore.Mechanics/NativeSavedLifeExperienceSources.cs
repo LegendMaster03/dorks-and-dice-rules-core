@@ -9,7 +9,8 @@ namespace RulesCore.Mechanics;
 /// or an acquisition transaction. Never accepts a client-provided grant list.</summary>
 public static class NativeSavedLifeExperienceSources
 {
-    public static NativeLifeExperienceResult? Resolve(NativeCatalogSnapshot catalog, NativeSavedLifeExperienceInput input)
+    public static NativeLifeExperienceResult? Resolve(NativeCatalogSnapshot catalog, NativeSavedLifeExperienceInput input,
+        bool acquisition = false)
     {
         if (input is null || !NativeLifeExperienceResolver.ValidProposal(input.Proposal, independentSources: true) ||
             input.UpbringingSelectionId == Guid.Empty || input.BackgroundSelectionId == Guid.Empty ||
@@ -17,6 +18,7 @@ public static class NativeSavedLifeExperienceSources
             (input.Proposal.BackgroundId.Length > 0) != input.BackgroundSelectionId.HasValue ||
             input.UpbringingSelectionId == input.BackgroundSelectionId)
             return null;
+        if (acquisition && (!input.UpbringingSelectionId.HasValue || !input.BackgroundSelectionId.HasValue)) return null;
         var resolver = new NativeLifeExperienceResolver(catalog);
         var sources = resolver.Resolve(new(input.Proposal.UpbringingId, input.Proposal.BackgroundId),
             resolveIndependentTraining: true).Sources;
@@ -37,8 +39,17 @@ public static class NativeSavedLifeExperienceSources
             if (!occurrences.TryAdd(source.SourceId, occurrence)) return null;
         }
         return resolver.Resolve(input.Proposal,
-            new NativeLifeExperienceAuthorization(occurrences, SavedSourceContext.Instance),
-            resolveIndependentTraining: true);
+            new NativeLifeExperienceAuthorization(occurrences, acquisition ? AcquisitionContext.Instance : SavedSourceContext.Instance),
+            resolveIndependentTraining: !acquisition);
+    }
+
+    // Do not grant contextual choices or starting items without a supported
+    // independent mechanical source. Acquisition retains the existing policy.
+    private sealed class AcquisitionContext : INativeLifeExperienceContextAuthority
+    {
+        public static readonly AcquisitionContext Instance = new();
+        public bool AuthorizesChoice(NativeLifeExperienceSource source, NativeLifeExperienceChoice choice, string optionId) => false;
+        public NativeLifeExperienceItemProof? VerifyItem(NativeLifeExperienceSource source, NativeLifeExperienceItemIntent intent) => null;
     }
 
     private sealed class SavedSourceContext : INativeLifeExperienceContextAuthority
