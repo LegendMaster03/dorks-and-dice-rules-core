@@ -46,6 +46,29 @@ public sealed class NativeInventoryResolverTests
     }
 
     [Fact]
+    public void OrdinaryNestedContentsFollowRootCarriageAndCountOnce()
+    {
+        using var f = new Fixture();
+        NativeInventoryOccurrenceInput[] input = [
+            new("contents", "item.demo", 4, false, false, false, "inner"),
+            new("inner", "item.bag", 1, false, false, false, "outer"),
+            new("outer", "item.bag", 1, true, false, false)];
+        var carried = NativeInventoryResolver.Project(f.Catalog, input);
+        Assert.Equal(6m, carried.CarriedWeightPounds);
+        Assert.All(carried.Items, item => Assert.True(item.EffectiveCarried));
+        input[2] = input[2] with { IsCarried = false };
+        var stored = NativeInventoryResolver.Project(f.Catalog, input);
+        Assert.Equal(0m, stored.CarriedWeightPounds);
+        Assert.All(stored.Items, item => Assert.False(item.EffectiveCarried));
+        input[2] = input[2] with { IsCarried = true, Quantity = 2 };
+        Assert.Null(NativeInventoryResolver.Project(f.Catalog, input).CarriedWeightPounds);
+        input[2] = input[2] with { Quantity = 1, DefinitionId = "item.special" };
+        Assert.Null(NativeInventoryResolver.Project(f.Catalog, input).CarriedWeightPounds);
+        input[2] = input[2] with { IsCarried = false };
+        Assert.Equal(0m, NativeInventoryResolver.Project(f.Catalog, input).CarriedWeightPounds);
+    }
+
+    [Fact]
     public void DuplicateIdsMissingParentsCyclesAndInvalidQuantitiesFailClosed()
     {
         using var f = new Fixture();
@@ -134,6 +157,8 @@ public sealed class NativeInventoryResolverTests
                 [
                   {"id":"equipment.demo","name":"Demo weapon","kind":"equipment-type","equipmentCategory":"weapon","groupIds":[]},
                   {"id":"item.demo","name":"Demo","kind":"item","equipmentTypeId":"equipment.demo","weight":0.5,"weightUnit":"lb","requiresAttunement":false},
+                  {"id":"item.bag","name":"Bag","kind":"item","inventoryCategory":"gear","status":"inventory-facts-only","weight":2,"weightUnit":"lb","requiresAttunement":false},
+                  {"id":"item.special","name":"Special container","kind":"item","inventoryCategory":"gear","weight":3,"weightUnit":"lb"},
                   {"id":"item.zero","name":"Zero","kind":"item","weight":0,"weightUnit":"lb"},
                   {"id":"item.unqualified","name":"Unqualified weapon","kind":"item","inventoryCategory":"weapon","weight":2,"weightUnit":"lb"},
                   {"id":"item.harvest-component.eye","name":"Eye","kind":"item","inventoryCategory":"harvest-component","requiresAttunement":false},

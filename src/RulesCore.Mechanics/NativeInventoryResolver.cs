@@ -155,6 +155,43 @@ public static class NativeInventoryResolver
             validated.UnionWith(chain);
         }
 
+        // Containment is an existing custody relation. A stored root contributes
+        // no payload; an ordinary carried container contributes its own mass
+        // plus each actual descendant's mass once. Unknown/special container
+        // definitions do not imply ordinary weight behavior.
+        var carriage = new Dictionary<string, bool?>(StringComparer.Ordinal);
+        bool OrdinaryContainer(NativeInventoryOccurrenceInput parent) =>
+            parent.Quantity == 1 && parent.DefinitionId is { } id &&
+            catalog.TryGetById(id, out var entity) && entity is { Category: "item" } &&
+            entity.Definition.TryGetProperty("status", out var status) &&
+            status.ValueKind == JsonValueKind.String && status.GetString() == "inventory-facts-only" &&
+            entity.Definition.TryGetProperty("inventoryCategory", out var kind) &&
+            kind.ValueKind == JsonValueKind.String && kind.GetString() == "gear";
+        foreach (var item in occurrences)
+        {
+            var chain = new Stack<NativeInventoryOccurrenceInput>();
+            var cursor = item;
+            while (!carriage.ContainsKey(cursor.OccurrenceId))
+            {
+                chain.Push(cursor);
+                if (cursor.ContainerOccurrenceId is not { } parentId) break;
+                cursor = byId[parentId];
+            }
+            while (chain.TryPop(out var current))
+            {
+                bool? carried = current.IsCarried;
+                if (current.ContainerOccurrenceId is { } parentId)
+                {
+                    var parentCarried = carriage[parentId];
+                    carried = parentCarried == false ? false :
+                        parentCarried == true && OrdinaryContainer(byId[parentId]) ? true : null;
+                }
+                if (current.IsEquipped && (carried != true || current.ContainerOccurrenceId is not null))
+                    carried = null;
+                carriage.Add(current.OccurrenceId, carried);
+            }
+        }
+
         decimal total = 0;
         var massComplete = true;
         foreach (var item in occurrences)
@@ -226,21 +263,13 @@ public static class NativeInventoryResolver
                 issues.Add(new("attunement-state-unresolved", item.OccurrenceId,
                     "Attunement requires a supported definition and individual occurrence."));
 
-            bool? carried = item.IsCarried;
-            // Until additive, aggregate and dimensional container policies are
-            // defined, do not guess whether nested items contribute to payload.
-            if (item.ContainerOccurrenceId is not null)
-            {
-                carried = null;
+            bool? carried = carriage[item.OccurrenceId];
+            if (item.ContainerOccurrenceId is not null && carried is null)
                 issues.Add(new("container-load-unresolved", item.OccurrenceId,
                     "Container mass and carriage policies are not resolved."));
-            }
-            if (item.IsEquipped && !item.IsCarried)
-            {
-                carried = null;
+            if (item.IsEquipped && carried != true)
                 issues.Add(new("carriage-conflict", item.OccurrenceId,
-                    "Equipped but not carried; effective carriage is unresolved."));
-            }
+                    "Equipped but not available as carried equipment; effective carriage is unresolved."));
             if (carried is null || (carried == true && weight is null))
                 massComplete = false;
             else if (carried == true)

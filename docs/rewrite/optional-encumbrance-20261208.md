@@ -1,0 +1,13 @@
+# Optional encumbrance — approved 2026-12-08
+
+Adopt the SRD 5.1 variant encumbrance thresholds using the already approved first-party size-adjusted carrying capacity. Disabled by default. With the option disabled, inventory mass does not impose movement, roll or capacity penalties. Situational lifting, carrying, pushing and dragging remain independently available under the existing spatial rules.
+
+At or below one third of resolved capacity: no penalty. Above one third: Speed −10 feet. Above two thirds: Speed −20 feet instead and Disadvantage on ability checks, attacks and saves using Strength, Dexterity or Constitution. Above maximum capacity: assistance or an applicable capability is required. Do not infer an attack's governing ability or a save's basis from its name. Bulk is unrelated to weight and encumbrance.
+
+Ordinary contained inventory follows its root's carriage. Each occurrence contributes its own unit mass times quantity once. Stored roots and descendants contribute no carried mass. The currently promoted mundane gear records (inventory-facts-only) can be additive parents when an existing containment relation identifies an individual occurrence. Unknown or special carried parents remain unresolved rather than guessing dimensional properties. No new capacity validation, packing procedure, magical container rule or item catalog is introduced.
+
+NativeEncumbrance.Evaluate is a pure, opt-in calculation on exact carried mass and already resolved effective capacity, including independently applicable capacity modifiers. It produces a speed reduction and ability-specific Disadvantage flag; no independent roll, condition, item state, API security or persistence mechanism. Use existing movement and roll resolution and owner settings for eventual consumer receiving. Missing carried mass is not zero. Character Sheet integration, campaign option storage, actual roll/speed enforcement and missing or conflicting item mass are not completed by this increment.
+
+General object destruction remains DM adjudication until Construction; equipment durability and repair are deferred optional mechanics. Salvaging and Disenchanting remain separate deferred crafting procedures and are not inventory completion requirements. Magical item-specific properties and ordinary item statistics are content authoring.
+
+Adapted from System Reference Document 5.1 by Wizards of the Coast LLC, https://dnd.wizards.com/resources/systems-reference-document, under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Thresholds are adapted to the first-party size multiplier. No endorsement implied.
