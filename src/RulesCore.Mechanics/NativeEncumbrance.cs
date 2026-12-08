@@ -9,9 +9,11 @@ public sealed record NativeEncumbranceInput(bool Enabled = false, int? Effective
 public sealed record NativeEncumbranceAssessment(string Status, int SpeedReductionFeet = 0,
     bool PhysicalAbilityDisadvantage = false, decimal? CarryCapacityPounds = null)
 {
+    public IReadOnlyList<string> DisadvantagedAbilityIds => PhysicalAbilityDisadvantage
+        ? ["ability.strength", "ability.dexterity", "ability.constitution"] : [];
+
     public bool HasDisadvantage(string abilityId) =>
-        PhysicalAbilityDisadvantage &&
-        abilityId is "ability.strength" or "ability.dexterity" or "ability.constitution";
+        DisadvantagedAbilityIds.Contains(abilityId, StringComparer.Ordinal);
 }
 
 public static class NativeEncumbrance
