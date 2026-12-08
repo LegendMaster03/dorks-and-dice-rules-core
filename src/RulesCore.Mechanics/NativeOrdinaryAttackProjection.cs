@@ -14,8 +14,54 @@ public sealed record NativeOrdinaryWeaponAccuracy(string Status, string Scope,
     string? EquipmentTypeId = null, NativeInventoryEquipmentCoverage? Qualification = null,
     IReadOnlyList<NativeOrdinaryAttackOption>? Options = null, string? Reason = null);
 
+/// <summary>Character-side spell accuracy only. The actual spell identity,
+/// casting ability and earned source must be joined from verified spell access
+/// at the same character revision. No ability row grants spell entitlement.</summary>
+public sealed record NativeOrdinarySpellAccuracyBasis(string Status, string Scope,
+    IReadOnlyList<NativeOrdinaryAttackOption> Options, string? Reason = null);
+
 internal static class NativeOrdinaryAttackProjection
 {
+    internal static NativeOrdinarySpellAccuracyBasis SpellBasis(NativeCatalogSnapshot catalog,
+        NativeCharacterProjection character, IReadOnlyList<string> conditions)
+    {
+        const string scope = "verified-owner-ordinary";
+        NativeOrdinarySpellAccuracyBasis Fail(string reason) => new("unresolved", scope, [], reason);
+        int? Resolved(string key) => character.Values.GetValueOrDefault(key) is
+            { Status: "resolved", Value: int value } ? value : null;
+        if (character.RulesetId != catalog.RulesetId || character.Fingerprint != catalog.Fingerprint ||
+            character.Status == "invalid" || Resolved("combat.base-attack-bonus") is not int bab ||
+            Resolved("proficiency.bonus") is not int pm)
+            return Fail("Current authored BAB or proficiency progression is unresolved.");
+        int? armor = character.ArmorPreview switch
+        {
+            { Status: "no-armor", HoldingId: null } => 0,
+            { Status: "resolved", AttackRollAdjustment: int amount } => amount,
+            _ => null
+        };
+        if (armor is not int adjustment) return Fail("Ordinary armor attack adjustment is unresolved.");
+        var condition = NativeConditionEffects.OrdinaryAttackAdjustment(catalog, conditions);
+        if (condition.Result is not { Status: "resolved", Value: int conditional })
+            return Fail("Condition-based attack modifier is unresolved.");
+        var options = new List<NativeOrdinaryAttackOption>();
+        foreach (var ability in new[] { "strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma" })
+        {
+            if (Resolved("ability." + ability + ".modifier") is not int modifier) continue;
+            var accuracy = NativeCombatAttackModifiers.ResolveProjectedProgression(bab, pm,
+                NativeCombatAttackSourceKind.Spell, NativeCombatWeaponQualification.Unknown,
+                modifier, conditional, adjustment);
+            if (accuracy is not { Status: "resolved", AttackBonus: int total, TrainingContribution: int contribution })
+                continue;
+            var mode = NativeConditionEffects.RollMode(catalog, conditions,
+                new("attack-roll", "attacks-by-affected-creature", ability));
+            options.Add(new("spell-attack", "spell", ability, total, bab, pm, contribution,
+                modifier, adjustment, conditional,
+                mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
+                mode.Status == "resolved" ? null : "Condition roll mode requires context."));
+        }
+        return options.Count > 0 ? new("resolved", scope, options) : Fail("Casting ability values unresolved.");
+    }
+
     internal static NativeCharacterActionProjection Attach(NativeCatalogSnapshot catalog,
         NativeCharacterActionProjection actions, NativeInventoryProjection? inventory,
         NativeArmorPreviewResult? armor, IReadOnlyDictionary<string, NativeNumeric> values,

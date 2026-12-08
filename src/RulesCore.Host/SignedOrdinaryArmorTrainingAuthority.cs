@@ -15,7 +15,8 @@ public sealed class SignedOrdinaryArmorTrainingAuthority(byte[] key, TimeProvide
     public sealed record Evidence(string Purpose, Guid ActorId, Guid CharacterId,
         long CharacterRevision, long OriginRevision, string RulesetId, string Fingerprint,
         NativeCharacterRequest Primary, JsonElement OriginProfile,
-        IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt);
+        IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt,
+        bool AttackInputsComplete = false);
 
     public Evidence? Verify(Guid actor, NativeCharacterTrainingEndpoints.Request request, NativeCatalogSnapshot catalog)
     {
@@ -76,6 +77,7 @@ public sealed class SignedOrdinaryArmorTrainingAuthority(byte[] key, TimeProvide
         }
         else if (projection.ClassDecisionTracks is { Count: > 0 } || evidence.History.Count != 0)
             return null;
-        return NativeOrdinaryArmorOwnerProjection.Complete(catalog, primary, projection, evidence.OriginProfile);
+        return NativeOrdinaryArmorOwnerProjection.Complete(catalog, primary, projection, evidence.OriginProfile,
+            evidence.AttackInputsComplete);
     }
 }

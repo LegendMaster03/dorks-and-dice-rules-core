@@ -100,7 +100,9 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeArmorPreviewResult? ArmorPreview = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeShieldPreviewResult? ShieldPreview = null);
+    NativeShieldPreviewResult? ShieldPreview = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeOrdinarySpellAccuracyBasis? OrdinarySpellAccuracy = null);
 
 /// <summary>Core-owned scope of a class requiring immutable earned decisions.
 /// RequiredChoiceKeys identify ordinary projection placeholders superseded

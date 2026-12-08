@@ -13,7 +13,8 @@ public static class NativeOrdinaryArmorOwnerProjection
     private static readonly ConditionalWeakTable<NativeCatalogSnapshot, CatalogCoverage> Coverage = new();
 
     public static NativeCharacterProjection? Complete(NativeCatalogSnapshot catalog,
-        NativeCharacterRequest primary, NativeCharacterProjection projection, JsonElement origin)
+        NativeCharacterRequest primary, NativeCharacterProjection projection, JsonElement origin,
+        bool attackInputsComplete = false)
     {
         // This scope is deliberately limited to native, unchanged ordinary
         // Origins and one independently verified class track. Other source
@@ -55,9 +56,11 @@ public static class NativeOrdinaryArmorOwnerProjection
         if (result.ArmorPreview?.Status is not ("resolved" or "no-armor")) return null;
         return result with
         {
-            ActionProjection = result.ActionProjection is null ? null :
+            ActionProjection = !attackInputsComplete || result.ActionProjection is null ? result.ActionProjection :
                 NativeOrdinaryAttackProjection.Attach(catalog, result.ActionProjection,
-                    result.Inventory, result.ArmorPreview, result.Values, primary.ConditionIds ?? [], true)
+                    result.Inventory, result.ArmorPreview, result.Values, primary.ConditionIds ?? [], true),
+            OrdinarySpellAccuracy = attackInputsComplete
+                ? NativeOrdinaryAttackProjection.SpellBasis(catalog, result, primary.ConditionIds ?? []) : null
         };
     }
 

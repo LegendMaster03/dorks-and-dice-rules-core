@@ -70,6 +70,42 @@ public sealed class NativeOrdinaryAttackProjectionTests
         Assert.Equal(expected, result.AttackBonus);
     }
 
+    [Theory]
+    [InlineData("spell.eldritch-blast", "attack", "ranged")]
+    [InlineData("spell.chill-touch", "attack", "melee")]
+    [InlineData("spell.acid-splash", "saving-throw", null)]
+    public void NativeSpellReferenceDistinguishesAttackAndSave(string spellId, string status, string? delivery)
+    {
+        var profile = NativeOrdinarySpellAttackProfile.Read(Catalog(), spellId);
+        Assert.Equal(status, profile.Status);
+        Assert.Equal(delivery, profile.Delivery);
+    }
+
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(-2, 3)]
+    public void SpellBasisUsesSourceAbilityAndArmorWithoutWeaponNonproficiency(int armor, int expected)
+    {
+        var catalog = Catalog();
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["charisma"] = 16, ["wisdom"] = 12 },
+            [new("class.warlock", 3, "class-occurrence")],
+            InventoryOccurrences: [], ArmorPreview: new());
+        var character = new NativeCharacterProjector(catalog).Project(input) with
+        {
+            ArmorPreview = new("resolved", "suit", AttackRollAdjustment: armor)
+        };
+        var basis = NativeOrdinaryAttackProjection.SpellBasis(catalog, character, []);
+        Assert.Equal("resolved", basis.Status);
+        Assert.Equal(expected, basis.Options.Single(row => row.GoverningAbility == "charisma").Modifier);
+        Assert.Equal(expected - 2, basis.Options.Single(row => row.GoverningAbility == "wisdom").Modifier);
+        Assert.All(basis.Options, row => Assert.Equal(row.BaseAttackBonus, row.TrainingContribution));
+        var unknown = NativeOrdinaryAttackProjection.SpellBasis(catalog,
+            character with { ArmorPreview = new("training-unresolved", "suit") }, []);
+        Assert.Equal("unresolved", unknown.Status);
+        Assert.Empty(unknown.Options);
+    }
+
     private static NativeCatalogSnapshot Catalog()
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);

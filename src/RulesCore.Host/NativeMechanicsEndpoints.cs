@@ -158,6 +158,7 @@ public static class NativeMechanicsEndpoints
                     startingEquipmentResolution = "authored-grants-only",
                     inventoryProjection = "occurrence-mass-v1",
                     ordinaryArmorPreview = "declared-fit-v1",
+                    ordinaryAttackAccuracy = "signed-owner-spell-basis-v1",
                     ordinaryShieldPreview = "declared-single-shield-v1",
                      equipmentTraining = "numerical-training-level",
                      manufacturingResolution = "manual-competency-subset",
