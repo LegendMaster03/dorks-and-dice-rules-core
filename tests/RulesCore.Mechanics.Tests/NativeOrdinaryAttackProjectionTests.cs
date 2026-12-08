@@ -121,7 +121,7 @@ public sealed class NativeOrdinaryAttackProjectionTests
         {
             InventoryOccurrences = [new("club", "baseitem.club", 1, true, true, false),
                 new("mail", "baseitem.chain-mail", 1, true, true, false, ArmorManufacturedSizeIndex: 0)],
-            ArmorPreview = new("mail", 0, 0, true, true)
+            ArmorPreview = new("mail", 0, 0)
         };
         var wornProjection = projector.Project(worn);
         Assert.True(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, worn, wornProjection));

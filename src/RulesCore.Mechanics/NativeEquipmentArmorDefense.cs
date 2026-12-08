@@ -5,8 +5,7 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeVerifiedArmorHolding(
     string HoldingId, long Revision, NativeCraftingReference Definition,
     int ManufacturedSizeIndex, int WearerSizeIndex,
-    bool EquippedAndPhysicalStateVerified, bool FitVerified,
-    bool UnchangedOrdinaryStatisticsVerified);
+    bool EquippedAndPhysicalStateVerified);
 
 internal sealed record NativeOrdinaryArmorEffectProfile(
     string Status, string HoldingId, long Revision,
@@ -20,8 +19,8 @@ internal sealed record NativeOrdinaryArmorEffectProfile(
 public sealed partial class NativeEquipmentQualifications
 {
     // Ordinary reference definitions describe the type; the actual instance
-    // may be manufactured for any size/anatomy if the owner verifies its
-    // composition, actual dimensions, fit, equipment state and revision.
+    // may be manufactured for any size; compare the actual dimensions and
+    // require verified equipment state and revision.
     // Weight/material scaling and modified statistical effects are separate.
     internal NativeOrdinaryArmorEffectProfile ResolveVerifiedOrdinaryArmor(
         NativeEquipmentQualificationProjection projection, NativeVerifiedArmorHolding holding)
@@ -34,11 +33,10 @@ public sealed partial class NativeEquipmentQualifications
             holding.Definition is null || !TryNativeReference(holding.Definition, out var item) ||
             item.Category != "item" || Text(item.Definition, "inventoryCategory") != "armor")
             return Fail("unresolved-armor-holding");
-        if (!holding.EquippedAndPhysicalStateVerified || !holding.FitVerified ||
+        if (!holding.EquippedAndPhysicalStateVerified ||
             Math.Abs((long)holding.ManufacturedSizeIndex - holding.WearerSizeIndex) > 1)
             return Fail("unresolved-armor-fit-or-equipment-state");
-        if (!holding.UnchangedOrdinaryStatisticsVerified ||
-            Text(item.Definition, "status") != "ordinary-armor-reference")
+        if (Text(item.Definition, "status") != "ordinary-armor-reference")
             return Fail("unresolved-actual-armor-statistics");
 
         var effects = ResolveOrdinaryArmorPhysical(item.Id, holding.HoldingId, holding.Revision);

@@ -6,11 +6,10 @@ namespace RulesCore.Mechanics;
 public enum NativeArmorHandlingOperation { Don, Remove }
 
 // A saved owner snapshot for one accessible suit, not an item grant.
-// Actual manufactured dimensions, anatomy, fit, custody and properties
-// must be established independently; the reference definition is not fit.
+// Actual manufactured size, wearer size and custody are authoritative inputs.
 public sealed record NativeArmorHandlingHolding(string HoldingId, long Revision,
     NativeCraftingReference Definition, int ManufacturedSizeIndex, int WearerSizeIndex,
-    bool Equipped, bool FitVerified, bool UnchangedOrdinaryStatisticsVerified);
+    bool Equipped);
 
 public sealed record NativeArmorHandlingState(string CharacterId, long Revision,
     NativeArmorHandlingHolding Holding, string? OtherEquippedArmorHoldingId = null);
@@ -42,8 +41,8 @@ public sealed record NativeArmorHandlingPlan(string Status,
 public interface INativeArmorHandlingAuthority
 {
     // Verify complete current character and inventory revisions, one suit,
-    // exact item identity, ownership, accessibility, functional anatomy and
-    // fit for donning, current restrictions, and actual helper availability.
+    // exact item identity, ownership, accessibility, size, current restrictions,
+    // and actual helper availability.
     bool Authorizes(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
         NativeArmorHandlingRequest request);
     // Verify the actual continuous work or paid Action, applicable assistance
@@ -119,8 +118,7 @@ public static class NativeArmorHandlingResolution
             (reference.SourceId != item.RulesetId && reference.SourceId != item.RulesetId + ":" + item.SourcePath) ||
             Text(item.Definition, "inventoryCategory") != "armor" ||
             Text(item.Definition, "status") != "ordinary-armor-reference" ||
-            !h.UnchangedOrdinaryStatisticsVerified ||
-            Text(item.Definition, "equipmentTypeId") is not { } typeId ||
+             Text(item.Definition, "equipmentTypeId") is not { } typeId ||
             !catalog.TryGetById(typeId, out var type) || type?.Category != "equipment-type" ||
             Text(type.Definition, "equipmentCategory") != "armor" ||
             !type.Definition.TryGetProperty("armorStatistics", out var statistics) ||
@@ -128,7 +126,7 @@ public static class NativeArmorHandlingResolution
             return Fail("unresolved-armor", "Exact current ordinary armor composition required.");
         if (state.OtherEquippedArmorHoldingId is not null ||
             (request.Operation == NativeArmorHandlingOperation.Don
-                ? h.Equipped || !h.FitVerified || Math.Abs((long)h.ManufacturedSizeIndex - h.WearerSizeIndex) > 1
+                ? h.Equipped || Math.Abs((long)h.ManufacturedSizeIndex - h.WearerSizeIndex) > 1
                 : !h.Equipped))
             return Fail("ineligible", "Armor fit, current equipped state or single-suit restriction prevents this operation.");
 

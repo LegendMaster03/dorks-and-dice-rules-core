@@ -3,12 +3,11 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-/// <summary>Read-only ordinary armor preview. All physical facts are owner
-/// declarations. Null holding explicitly declares no worn suit; it does not
-/// establish absence for an authoritative combat or equipment transition.</summary>
+/// <summary>Read-only ordinary armor projection. Worn identity and manufactured
+/// size come from inventory and its catalog definition; the wearer size comes
+/// from the character Origin. Optional holding/size assertions are checked.</summary>
 public sealed record NativeArmorPreviewInput(string? HoldingId = null,
-    int? ManufacturedSizeIndex = null, int? WearerSizeIndex = null,
-    bool? Fits = null, bool? OrdinaryUnmodified = null);
+    int? ManufacturedSizeIndex = null, int? WearerSizeIndex = null);
 
 public sealed record NativeArmorPreviewResult(string Status, string? HoldingId = null,
     string? EquipmentTypeId = null, int? ProtectionContribution = null,
@@ -40,25 +39,45 @@ internal static class NativeArmorPreview
             item.EquipmentCategory == "armor" && item.InventoryCategory != "armor"))
             return Fail("An equipped item has unresolved classification.");
         var suits = equipped.Where(i => byId[i.OccurrenceId].InventoryCategory == "armor").ToArray();
-        if (input.HoldingId is null)
-            return suits.Length == 0 && input.ManufacturedSizeIndex is null &&
-                input.WearerSizeIndex is null && input.Fits is null && input.OrdinaryUnmodified is null
-                ? (new("no-armor"), null) : Fail("Declared absence does not match the equipped armor.");
-        if (suits.Length != 1 || suits[0].OccurrenceId != input.HoldingId ||
+        if (suits.Length == 0)
+            return input.HoldingId is null && input.ManufacturedSizeIndex is null
+                ? (new("no-armor"), null) : Fail("Declared armor does not match equipped inventory.");
+        if (suits.Length != 1 || input.HoldingId is not null && suits[0].OccurrenceId != input.HoldingId ||
             suits[0].DefinitionId is not { } definitionId || suits[0].Quantity != 1 ||
-            !suits[0].IsCarried || suits[0].ContainerOccurrenceId is not null || suits[0].IsAttuned ||
-            input.Fits != true || input.OrdinaryUnmodified != true ||
-            input.ManufacturedSizeIndex is not int manufactured || input.WearerSizeIndex is not int wearer ||
-            (suits[0].ArmorManufacturedSizeIndex ?? 0) != manufactured ||
-            Math.Abs((long)manufactured - wearer) > 1)
-            return Fail("One individually carried, fitting, ordinary equipped armor occurrence is required.");
+            !suits[0].IsCarried || suits[0].ContainerOccurrenceId is not null)
+            return Fail("One individually carried equipped armor occurrence is required.");
+        var holding = suits[0].OccurrenceId;
+        if (byId[holding].ArmorManufacturedSizeIndex is not int manufactured ||
+            input.WearerSizeIndex is not int wearer ||
+            input.ManufacturedSizeIndex is int asserted && asserted != manufactured)
+            return (new("unresolved", holding, Reason: "Manufactured size and current wearer size are required."), null);
+        if (Math.Abs((long)manufactured - wearer) > 1)
+            return (new("unresolved", holding, Reason: "Armor is outside the compatible size range."), null);
         var effects = new NativeEquipmentQualifications(catalog)
-            .ResolveOrdinaryArmorPhysical(definitionId, input.HoldingId, 0);
+            .ResolveOrdinaryArmorPhysical(definitionId, holding, 0);
         if (effects.Status != "resolved") return Fail("Ordinary armor type statistics are unresolved.");
-        return (new("training-unresolved", input.HoldingId, effects.EquipmentTypeId,
+        return (new("training-unresolved", holding, effects.EquipmentTypeId,
             effects.DefenseContributions!["armor"], effects.DefenseContributions["armor-avoidance"],
             effects.ArmorCheckPenalty, effects.SpeedAdjustmentFeet,
             AffectedSkillIds: effects.AffectedSkillIds), effects);
+    }
+
+    internal static int? ReadManufacturedSize(NativeInventoryOccurrenceInput occurrence, JsonElement definition)
+    {
+        if (occurrence.ArmorManufacturedSizeIndex is int size) return size;
+        if (!definition.TryGetProperty("manufacturedCreatureSize", out var field) ||
+            field.ValueKind != JsonValueKind.String) return null;
+        var name = field.GetString();
+        if (name is null) return null;
+        if (name.StartsWith("size.", StringComparison.Ordinal)) name = name[5..];
+        string[] sizes = ["fine", "diminutive", "tiny", "small", "medium", "large", "huge", "gargantuan", "colossal"];
+        var index = Array.IndexOf(sizes, name);
+        if (index >= 0) return index - 4;
+        return name.StartsWith("index.", StringComparison.Ordinal) &&
+            int.TryParse(name.AsSpan(6), System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out int extended) &&
+            name == "index." + extended.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                ? extended : null;
     }
 
     internal static NativeArmorPreviewResult WithKnownTraining(NativeArmorPreviewResult preview,

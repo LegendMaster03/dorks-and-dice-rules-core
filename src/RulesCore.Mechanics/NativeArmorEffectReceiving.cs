@@ -4,7 +4,7 @@ namespace RulesCore.Mechanics;
 
 // A current owner-authorized character snapshot, including verified absence
 // of worn armor when Holding is null. Not an API DTO or proof of ownership.
-// The owner must bind the complete training, holding revision, fit/anatomy,
+// The owner must bind the complete training, holding revision, size,
 // donning state and absence of additional suits to this character revision.
 internal sealed record NativeVerifiedArmorState(string CharacterId, long CharacterRevision,
     NativeEquipmentQualificationProjection Training, NativeVerifiedArmorHolding? Holding);
@@ -58,7 +58,7 @@ internal static class NativeArmorEffectReceiving
             suits.Length != 1 || suits[0].OccurrenceId != state.Holding.HoldingId ||
             suits[0].DefinitionId != state.Holding.Definition.DefinitionId ||
             suits[0].Quantity != 1 || !suits[0].IsCarried || suits[0].IsAttuned || suits[0].ContainerOccurrenceId is not null ||
-            (suits[0].ArmorManufacturedSizeIndex ?? 0) != state.Holding.ManufacturedSizeIndex)
+            byId[suits[0].OccurrenceId].ArmorManufacturedSizeIndex != state.Holding.ManufacturedSizeIndex)
             return new("unresolved-armor-inventory-binding");
         return resolved;
     }
