@@ -290,6 +290,30 @@ public sealed class NativeEquipmentArmorDefenseTests
         Assert.Null(inventory.Items[2].ArmorHandlingReference);
     }
 
+    [Fact]
+    public void CompleteEquipmentCompositionRefreshesArmorTrainingConsequences()
+    {
+        using var f = new Fixture();
+        var input = f.Character() with { ArmorPreview = new("armor-holding", 0, 0, true, true) };
+        var character = new NativeCharacterProjector(f.Catalog).Project(input);
+        Assert.Equal("training-unresolved", character.ArmorPreview!.Status);
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var empty = engine.Resolve(new(f.Catalog.RulesetId, f.Catalog.Fingerprint, []));
+        var complete = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(f.Catalog, character, empty);
+        Assert.Equal("resolved", complete.ArmorPreview!.Status);
+        Assert.False(complete.ArmorPreview.Proficient);
+        Assert.Equal(-3, complete.ArmorPreview.AttackRollAdjustment);
+        Assert.True(complete.ArmorPreview.AffectedSkillDisadvantage);
+        Assert.DoesNotContain(complete.Issues, issue => issue.Code == "armor-training-unresolved");
+        Assert.Equal(character.Values["ac.normal"], complete.Values["ac.normal"]);
+        var trained = engine.Resolve(new(f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            [new("feature.armor-training", "training")]));
+        var refreshed = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(f.Catalog, complete, trained);
+        Assert.True(refreshed.ArmorPreview!.Proficient);
+        Assert.Equal(0, refreshed.ArmorPreview.AttackRollAdjustment);
+        Assert.False(refreshed.ArmorPreview.AffectedSkillDisadvantage);
+    }
+
     private sealed class HandlingAuthority(bool completion = true, bool receive = true) : INativeArmorHandlingAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,

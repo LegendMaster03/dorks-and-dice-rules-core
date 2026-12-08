@@ -86,6 +86,37 @@ public static class NativeInventoryResolver
         NativeInventoryProjection? inventory, NativeEquipmentQualificationProjection qualifications) =>
         WithEquipmentCoverage(catalog, inventory, qualifications, true);
 
+    /// <summary>Refresh the ordinary armor preview's binary proficiency from
+    /// the same complete equipment composition that the trusted character
+    /// receiver uses for inventory coverage. No new authority is established
+    /// by this adapter; physical and numeric effects are unchanged.</summary>
+    public static NativeCharacterProjection WithVerifiedCharacterEquipmentCoverage(
+        NativeCatalogSnapshot catalog, NativeCharacterProjection character,
+        NativeEquipmentQualificationProjection qualifications)
+    {
+        var inventory = WithVerifiedEquipmentCoverage(catalog, character.Inventory, qualifications);
+        if (character.ArmorPreview is not { Status: "resolved" or "training-unresolved" } armor)
+            return character with { Inventory = inventory };
+        var refreshed = NativeArmorPreview.WithKnownTraining(armor with
+        {
+            Status = "training-unresolved", Proficient = null,
+            AttackRollAdjustment = null, AffectedSkillDisadvantage = null
+        }, inventory);
+        var issues = character.Issues.Where(issue => issue.Code != "armor-training-unresolved").ToList();
+        if (refreshed.Status == "training-unresolved")
+            issues.Add(new("armor-training-unresolved", "inventory", "Complete armor training could not be established."));
+        // Do not promote a partial character to resolved on the basis of
+        // equipment alone; other dependent values may still be unresolved.
+        return character with
+        {
+            Inventory = inventory, ArmorPreview = refreshed,
+            Issues = issues.OrderBy(issue => issue.Path, StringComparer.Ordinal)
+                .ThenBy(issue => issue.Code, StringComparer.Ordinal).ToArray(),
+            Status = character.Status == "resolved" && refreshed.Status == "training-unresolved"
+                ? "partial" : character.Status
+        };
+    }
+
     public static NativeInventoryProjection Project(NativeCatalogSnapshot catalog,
         IReadOnlyList<NativeInventoryOccurrenceInput> occurrences)
     {
