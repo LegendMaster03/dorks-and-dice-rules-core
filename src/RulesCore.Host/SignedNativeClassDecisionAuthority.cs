@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using RulesCore.Content;
 using RulesCore.Mechanics;
@@ -8,16 +7,11 @@ namespace RulesCore.Host;
 // Shared class-decision wire contract. The owner service independently
 // reloads primary inputs and earned history; this endpoint is never a
 // public proposal-to-grant operation.
-public sealed record NativeClassDecisionRequest(Guid CharacterId, long CharacterRevision,
-    long OriginRevision, string RulesetId, string Fingerprint, string ClassId,
-    Guid? ExistingOccurrenceId, Guid ProposedOccurrenceId, int TargetLevel,
-    IReadOnlyDictionary<string, string> Selections, NativeMagicSignedEvidence? AuthorityEvidence,
-    string Operation = "advance", NativeBoundResourceAction? ResourceAction = null);
-public sealed record NativeClassDecisionEvidence(string Purpose, Guid ActorId, Guid CharacterId,
+public sealed record NativeClassDecisionRequest(Guid ActorId, Guid CharacterId,
     long CharacterRevision, long OriginRevision, string RulesetId, string Fingerprint, string ClassId,
     Guid? ExistingOccurrenceId, Guid ProposedOccurrenceId, int TargetLevel,
     IReadOnlyDictionary<string, string> Selections, NativeCharacterRequest Primary,
-    IReadOnlyList<NativeEarnedDecisionHistory> History, long IssuedAt, long ExpiresAt,
+    IReadOnlyList<NativeEarnedDecisionHistory> History,
     string Operation = "advance", NativeBoundResourceAction? ResourceAction = null);
 public sealed record NativeBoundResourceAction(string ResourceId, int? Spend, NativeRecoveryEvent? Rest);
 public sealed record NativeEarnedDecisionHistory(int ClassLevel, IReadOnlyList<NativeBardAcquisitionDecision> Decisions);
@@ -28,55 +22,29 @@ public sealed record NativeClassDecisionResult(string Status, NativeBardAcquisit
     IReadOnlyList<NativeAcquisitionChoiceGroup>? Choices = null,
     NativeCharacterProjection? Projection = null, NativeResourceChange? ResourceChange = null);
 
-public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider clock)
+public static class NativeClassDecisionPlanner
 {
-    public const string Purpose = "dorks-and-dice:native-class-decision:v1";
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
     private static bool Id(string? value) => value is { Length: > 0 and <= 256 } &&
         value == value.Trim() && !value.Any(char.IsControl);
 
-    public NativeClassDecisionEvidence? Verify(Guid actor, NativeClassDecisionRequest request,
-        NativeCatalogSnapshot catalog) => VerifyEvidence(actor, request, catalog.RulesetId,
-            catalog.Fingerprint, key, clock.GetUtcNow().ToUnixTimeSeconds());
-
-    public static NativeClassDecisionEvidence? VerifyEvidence(Guid actor, NativeClassDecisionRequest request,
-        string ruleset, string fingerprint, byte[] key, long now)
+    // Called exclusively through the established Site-delegated mechanics ingress.
+    // Sheet supplies its server-loaded source snapshot; the planner checks structure
+    // and restores earned history against the current catalog. It never commits.
+    public static NativeClassDecisionRequest? Validate(Guid actor, NativeClassDecisionRequest p,
+        string ruleset, string fingerprint)
     {
-        if (request is null || actor == Guid.Empty || request.CharacterId == Guid.Empty ||
-            request.CharacterRevision is < 0 or long.MaxValue || request.OriginRevision < 0 ||
-            request.RulesetId != ruleset || request.Fingerprint != fingerprint || !Id(request.ClassId) ||
-            request.ProposedOccurrenceId == Guid.Empty || request.TargetLevel is < 1 or > 20 ||
-            request.Operation is not ("advance" or "project") ||
-            request.Operation == "project" && (request.ExistingOccurrenceId != request.ProposedOccurrenceId ||
-                request.Selections is not { Count: 0 }) ||
-            (request.ExistingOccurrenceId is Guid existing ? existing != request.ProposedOccurrenceId : request.TargetLevel != 1) ||
-            request.Selections is not { Count: <= 64 } ||
-            request.Selections.Any(p => !Id(p.Key) || !Id(p.Value)) ||
-            key.Length != 32 || request.AuthorityEvidence is not { } evidence ||
-            evidence.Payload is not { Length: > 0 and <= 1_398_104 } ||
-            evidence.Signature is not { Length: 64 }) return null;
-        NativeClassDecisionEvidence? p;
-        try
-        {
-            var bytes = Convert.FromBase64String(evidence.Payload);
-            var signature = Convert.FromHexString(evidence.Signature);
-            if (bytes.Length is 0 or > 1_048_576 ||
-                !CryptographicOperations.FixedTimeEquals(HMACSHA256.HashData(key, bytes), signature)) return null;
-            p = JsonSerializer.Deserialize<NativeClassDecisionEvidence>(bytes, Wire);
-        }
-        catch (Exception e) when (e is FormatException or ArgumentException or JsonException or NotSupportedException)
-        { return null; }
-        if (p is null || p.Purpose != Purpose || p.ActorId != actor || p.CharacterId != request.CharacterId ||
-            p.CharacterRevision != request.CharacterRevision || p.OriginRevision != request.OriginRevision ||
-            p.RulesetId != ruleset || p.Fingerprint != fingerprint || p.ClassId != request.ClassId ||
-            p.ExistingOccurrenceId != request.ExistingOccurrenceId || p.ProposedOccurrenceId != request.ProposedOccurrenceId ||
-            p.TargetLevel != request.TargetLevel || p.Operation != request.Operation ||
-            p.ResourceAction != request.ResourceAction ||
+        if (p is null || actor == Guid.Empty || p.ActorId != actor || p.CharacterId == Guid.Empty ||
+            p.CharacterRevision is < 0 or long.MaxValue || p.OriginRevision < 0 ||
+            p.RulesetId != ruleset || p.Fingerprint != fingerprint || !Id(p.ClassId) ||
+            p.ProposedOccurrenceId == Guid.Empty || p.TargetLevel is < 1 or > 20 ||
+            p.Operation is not ("advance" or "project") ||
+            p.Operation == "project" && (p.ExistingOccurrenceId != p.ProposedOccurrenceId ||
+                p.Selections is not { Count: 0 }) ||
+            (p.ExistingOccurrenceId is Guid existing ? existing != p.ProposedOccurrenceId : p.TargetLevel != 1) ||
+            p.Selections is not { Count: <= 64 } ||
+            p.Selections.Any(s => !Id(s.Key) || !Id(s.Value)) ||
             p.ResourceAction is not null && p.Operation != "project" ||
-            p.Selections is null || p.Selections.Count != request.Selections.Count ||
-            !p.Selections.All(s => request.Selections.TryGetValue(s.Key, out var v) && v == s.Value) ||
-            p.IssuedAt < now - 120 || p.IssuedAt > now + 5 || p.ExpiresAt < now ||
-            p.ExpiresAt <= p.IssuedAt || p.ExpiresAt > p.IssuedAt + 120 ||
             p.Primary is null || p.Primary.RulesetId != ruleset || p.Primary.Fingerprint != fingerprint ||
             p.Primary.Advancements is null || p.Primary.Advancements.Count(a => a is not null &&
                 a.ClassId == p.ClassId && a.OccurrenceId == p.ProposedOccurrenceId.ToString("D") &&
@@ -91,7 +59,7 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
     }
 
     public static NativeClassDecisionResult Resolve(NativeCatalogSnapshot catalog,
-        NativeClassDecisionEvidence verified, CancellationToken token)
+        NativeClassDecisionRequest verified, CancellationToken token)
     {
         // Dispatch is Core-owned. Consumers send opaque choice keys and
         // resolved decision history, not class-specific DTOs or mechanics.
@@ -172,7 +140,7 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
     // the same detached plan/receipt contract as a decision-bearing class.
     // No arbitrary selected option, client grant or later-level reconstruction.
     private static NativeClassDecisionResult ResolveAutomatic(NativeCatalogSnapshot catalog,
-        NativeClassDecisionEvidence verified, CancellationToken token)
+        NativeClassDecisionRequest verified, CancellationToken token)
     {
         if (!catalog.TryGetById(verified.ClassId, out var entity) || entity?.Category != "class" ||
             !entity.Definition.TryGetProperty("definition", out var definition) ||
@@ -253,7 +221,7 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
     // Compare the derived grant descriptions with independently accepted
     // receipt outcomes, scoped to the history being restored. Never insert a
     // grant into an older receipt or substitute a current selection.
-    private static string? VerifyAdditionalAcquisitionHistory(NativeClassDecisionEvidence verified,
+    private static string? VerifyAdditionalAcquisitionHistory(NativeClassDecisionRequest verified,
         NativeCharacterProjection projection)
     {
         var occurrence = verified.ProposedOccurrenceId.ToString("D");
@@ -282,7 +250,7 @@ public sealed class SignedNativeClassDecisionAuthority(byte[] key, TimeProvider 
         return null;
     }
 
-    private sealed class ExactProjection(NativeClassDecisionEvidence evidence,
+    private sealed class ExactProjection(NativeClassDecisionRequest evidence,
         NativeBardArtisticAdvancementState history, IReadOnlyDictionary<string, string> expertise)
         : INativeBardCharacterAuthority
     {
@@ -308,7 +276,7 @@ public static class NativeClassDecisionEndpoints
     public static void MapVerifiedClassDecisionPlanning(this RouteGroupBuilder group)
     {
         group.MapPost("/advancements/decisions/plan", (NativeClassDecisionRequest request,
-            NativeCatalogStore store, IServiceProvider services, HttpContext http) =>
+            NativeCatalogStore store, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             if (http.Items[typeof(VerifiedCharacterSheetToolIdentity)] is not VerifiedCharacterSheetToolIdentity actor)
@@ -318,11 +286,9 @@ public static class NativeClassDecisionEndpoints
             if (request is null || request.CharacterId == Guid.Empty) return Error(400, "invalid_advancement_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
-            var authority = services.GetService<SignedNativeClassDecisionAuthority>();
-            if (authority is null) return Error(422, "advancement_authority_unavailable");
-            var verified = authority.Verify(actor.UserId, request, catalog);
+            var verified = NativeClassDecisionPlanner.Validate(actor.UserId, request, catalog.RulesetId, catalog.Fingerprint);
             if (verified is null) return Error(422, "advancement_authority_unverified");
-            var result = SignedNativeClassDecisionAuthority.Resolve(catalog, verified, http.RequestAborted);
+            var result = NativeClassDecisionPlanner.Resolve(catalog, verified, http.RequestAborted);
             return Results.Ok(new { contractVersion = 1, catalog.RulesetId, catalog.Fingerprint,
                 request.CharacterId, committed = false, result });
         });
