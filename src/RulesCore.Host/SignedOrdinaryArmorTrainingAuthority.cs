@@ -67,11 +67,11 @@ public sealed class SignedOrdinaryArmorTrainingAuthority(byte[] key, TimeProvide
                 tracks[0].ClassLevel != track.Level || !Guid.TryParseExact(track.OccurrenceId, "D", out var occurrence) ||
                 !evidence.History.Select(h => h.ClassLevel).SequenceEqual(Enumerable.Range(1, track.Level)))
                 return null;
-            var restored = SignedNativeClassDecisionAuthority.Resolve(catalog,
-                new(SignedNativeClassDecisionAuthority.Purpose, evidence.ActorId, evidence.CharacterId,
+            var restored = NativeClassDecisionPlanner.Resolve(catalog,
+                new(evidence.ActorId, evidence.CharacterId,
                     evidence.CharacterRevision, evidence.OriginRevision, evidence.RulesetId, evidence.Fingerprint,
                     track.ClassId, occurrence, occurrence, track.Level, new Dictionary<string, string>(),
-                    primary, evidence.History, evidence.IssuedAt, evidence.ExpiresAt, "project"), token);
+                    primary, evidence.History, "project"), token);
             if (restored is not { Status: "resolved", Projection: { } bound }) return null;
             projection = bound;
         }
