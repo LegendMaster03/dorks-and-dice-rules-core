@@ -1,0 +1,9 @@
+# Ordinary armor owner authority
+
+The normal public projection continues to expose physical armor effects and known positive qualification coverage. It never certifies a zero level.
+
+The authenticated character-training route now supports a distinct signed ordinary armor read scope, using the existing configured character-authority signing key with purpose `dorks-and-dice:ordinary-armor-training:v1`. The owner service reloads access, saved character/Origin revisions and source occurrence identities and rechecks revisions after the call. The Core verifies actor, purpose, expiry, catalog, revisions and exact inputs, then independently resolves ordinary source grants. Receipt-backed class tracks use the existing Core class-decision restoration; no qualification totals are supplied by Sheet.
+
+This scope covers one native class track, saved Upbringing and Background equipment choices, and a revalidated unchanged native Origin with no independent grants or active influences. The immutable catalog is checked for grant-bearing source kinds and authoring shapes outside these adapters; unsupported cases retain unresolved coverage. No negative training conclusion is inferred from an omitted source or invalid choice. An independently verified positive grant remains sufficient even with incomplete unrelated sources. The response uses a distinct scope, not the general character-training, magic, advancement or combat authority contract.
+
+The current change does not establish whole-character training authority for multiclass, mixed/custom Origins, transformations, acquired feats or new source families, nor does it authorize persistent attack or skill-roll transactions. Ordinary Sheet local roll presentation consumes the Core-derived penalty and affected skill restrictions only after exact response binding. Live deployment and acceptance remain separate from CI.

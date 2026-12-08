@@ -99,9 +99,27 @@ public static class NativeOrdinaryArmorOwnerProjection
             {
                 var count = CountGrantBlocks(entity.Definition);
                 if (count == 0) continue;
-                if (entity.Category is "background" or "upbringing") continue;
-                if (entity.Category is not ("class" or "classFeature" or "subclassFeature" or "feature" or
-                    "artistic-specialization")) return false;
+                if (entity.Category is "background" or "upbringing")
+                {
+                    // The source-local resolver consumes top-level grants and
+                    // explicitly selected direct benefit-choice option blocks.
+                    // A new nested authoring shape is not silently covered.
+                    var supported = entity.Definition.TryGetProperty("equipmentTrainingGrants", out _) ? 1 : 0;
+                    if (entity.Definition.TryGetProperty("benefits", out var benefits) && benefits.ValueKind == JsonValueKind.Array)
+                        foreach (var benefit in benefits.EnumerateArray())
+                            if (benefit.ValueKind == JsonValueKind.Object &&
+                                benefit.TryGetProperty("grantType", out var kind) && kind.ValueKind == JsonValueKind.String &&
+                                kind.GetString() == "benefit-choice" &&
+                                benefit.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array)
+                                supported += options.EnumerateArray().Count(option => option.ValueKind == JsonValueKind.Object &&
+                                    option.TryGetProperty("equipmentTrainingGrants", out _));
+                    if (supported != count) return false;
+                    continue;
+                }
+                if (entity.Category is not ("class" or "classFeature" or "subclassFeature") &&
+                    !(entity.Category == "artistic-specialization" &&
+                        entity.Id.StartsWith("artistic-specialization.bard.", StringComparison.Ordinal)))
+                    return false;
                 // Class and earned-feature resolvers consume root or definition
                 // grant blocks only, never arbitrary nested grants.
                 if (count != 1 || !(entity.Definition.TryGetProperty("equipmentTrainingGrants", out _) ||
