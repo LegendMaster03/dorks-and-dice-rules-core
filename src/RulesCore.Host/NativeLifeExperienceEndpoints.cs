@@ -39,8 +39,8 @@ public static class NativeLifeExperienceEndpoints
         NativeLifeExperienceProposal Proposal);
     public sealed record VerifiedRequest(Guid CharacterId, long OriginRevision,
         string RulesetId, string Fingerprint, NativeLifeExperienceProposal Proposal,
-        long? CharacterRevision = null, LifeExperienceSignedEvidence? AuthorityEvidence = null,
-        SavedSourceSelection? SavedSources = null);
+        long? CharacterRevision = null, SavedSourceSelection? SavedSources = null,
+        bool Acquisition = false);
     public sealed record SavedSourceSelection(Guid? UpbringingSelectionId, Guid? BackgroundSelectionId);
 
     public static void MapNativeLifeExperiencePreview(this RouteGroupBuilder group)
@@ -82,18 +82,17 @@ public static class NativeLifeExperienceEndpoints
             if (request is null || request.CharacterId == Guid.Empty || request.OriginRevision < 0 ||
                 request.CharacterRevision is < 0 ||
                 (request.OriginRevision == 0 && (request.CharacterRevision is null ||
-                    (request.AuthorityEvidence is null && request.SavedSources is null))) ||
-                !NativeLifeExperienceResolver.ValidProposal(request.Proposal, request.SavedSources is not null))
+                    (request.SavedSources is null && services.GetService<INativeLifeExperienceHostAuthorityProvider>() is null))) ||
+                !NativeLifeExperienceResolver.ValidProposal(request.Proposal, request.SavedSources is not null && !request.Acquisition))
                 return Error(400, "invalid_life_experience_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
             // The authenticated character-owning service may supply its saved
-            // source selections directly. This branch calculates source-local
-            // benefits only; it never certifies history or commits inventory.
+            // source selections directly. The shared resolver calculates either
+            // source-local training or a detached whole acquisition plan.
             if (request.SavedSources is { } saved)
             {
                 if (request.CharacterRevision is not >= 0 ||
-                    request.AuthorityEvidence is not null ||
                     saved.UpbringingSelectionId == Guid.Empty ||
                     saved.BackgroundSelectionId == Guid.Empty ||
                     (request.Proposal.UpbringingId.Length > 0) != saved.UpbringingSelectionId.HasValue ||
@@ -101,16 +100,16 @@ public static class NativeLifeExperienceEndpoints
                     saved.UpbringingSelectionId == saved.BackgroundSelectionId)
                     return Error(400, "invalid_saved_life_experience_sources");
                 var evaluated = NativeSavedLifeExperienceSources.Resolve(catalog,
-                    new(request.Proposal, saved.UpbringingSelectionId, saved.BackgroundSelectionId));
+                    new(request.Proposal, saved.UpbringingSelectionId, saved.BackgroundSelectionId), request.Acquisition);
                 if (evaluated is null) return Error(422, "life_experience_sources_unresolved");
-                return Results.Ok(new
+                return Results.Json(new
                 {
                     contractVersion = 1, rulesetId = catalog.RulesetId, fingerprint = catalog.Fingerprint,
                     characterId = request.CharacterId, originRevision = request.OriginRevision,
                     characterRevision = request.CharacterRevision,
-                    previewOnly = true, committed = false, supportedScope = "saved-source-training",
+                    previewOnly = true, committed = false, supportedScope = request.Acquisition ? "saved-source-acquisition" : "saved-source-training",
                     result = evaluated
-                });
+                }, statusCode: !request.Acquisition || evaluated.EarnedProjection is not null ? 200 : 422);
             }
             var provider = services.GetService<INativeLifeExperienceHostAuthorityProvider>();
             if (provider is null) return Error(422, "life_experience_authority_unavailable");
