@@ -3004,8 +3004,45 @@ public sealed class NativeMechanicsApiTests
         Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.tool.playing-card-set");
         var shortbow = Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.weapon.shortbow");
         Assert.Equal(2, shortbow.GetProperty("provenance").GetArrayLength());
+
+        // Exercise the real authenticated training receiver, not a synthetic
+        // Sheet gateway response. A complete source set establishes zero;
+        // omission of that set must remain unresolved for the same armor.
+        var verifiedSources = provider.Stored.OtherEquipmentSources;
         provider.Stored = provider.Stored with
         {
+            Primary = primary with
+            {
+                InventoryOccurrences = [new("mail", "baseitem.chain-mail", 1, true, true, false, null, 0)],
+                ArmorPreview = new("mail", 0, 0, true, true),
+                DefenseContributions = new Dictionary<string, int> { ["size"] = 0 },
+                BaseWalkSpeed = 30
+            }
+        };
+        using var armorResponse = await Send();
+        raw = await armorResponse.Content.ReadAsStringAsync();
+        Assert.True(armorResponse.StatusCode == HttpStatusCode.OK, raw);
+        using var armorJson = JsonDocument.Parse(raw);
+        var armorProjection = armorJson.RootElement.GetProperty("result").GetProperty("projection");
+        var armor = armorProjection.GetProperty("armorPreview");
+        Assert.Equal("resolved", armor.GetProperty("status").GetString());
+        Assert.False(armor.GetProperty("proficient").GetBoolean());
+        Assert.Equal(-3, armor.GetProperty("attackRollAdjustment").GetInt32());
+        Assert.True(armor.GetProperty("affectedSkillDisadvantage").GetBoolean());
+        Assert.Equal("composed", armorProjection.GetProperty("effectiveEquipment").GetProperty("coverageScope").GetString());
+        provider.Stored = provider.Stored with { OtherEquipmentSources = null };
+        using var incompleteArmor = await Send();
+        raw = await incompleteArmor.Content.ReadAsStringAsync();
+        Assert.True(incompleteArmor.StatusCode == HttpStatusCode.OK, raw);
+        using var incompleteJson = JsonDocument.Parse(raw);
+        var incomplete = incompleteJson.RootElement.GetProperty("result").GetProperty("projection").GetProperty("armorPreview");
+        Assert.Equal("training-unresolved", incomplete.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, incomplete.GetProperty("attackRollAdjustment").ValueKind);
+
+        provider.Stored = provider.Stored with
+        {
+            Primary = primary,
+            OtherEquipmentSources = verifiedSources,
             EquipmentAlternatives = [new(provenance, "equipment.tool.thieves-tools", "equipment.tool.dice-set")]
         };
         using var covered = await Send();
