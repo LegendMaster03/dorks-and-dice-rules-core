@@ -7482,7 +7482,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.leather",
@@ -7509,7 +7512,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.lamellar-cuirass",
@@ -7536,7 +7542,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.chain-shirt",
@@ -7563,7 +7572,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.hide",
@@ -7590,7 +7602,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.armored-coat",
@@ -7617,7 +7632,10 @@
           "value": 1,
           "unit": "action"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.scale",
@@ -7644,7 +7662,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.chain-mail",
@@ -7671,7 +7692,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.breastplate",
@@ -7698,7 +7722,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.lamellar",
@@ -7725,7 +7752,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.brigandine",
@@ -7752,7 +7782,10 @@
           "value": 1,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.splint",
@@ -7779,7 +7812,10 @@
           "value": 2,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.heavy-lamellar",
@@ -7806,7 +7842,10 @@
           "value": 2,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.half-plate",
@@ -7834,7 +7873,10 @@
           "value": 5,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     },
     {
       "id": "equipment.armor.full-plate",
@@ -7861,7 +7903,10 @@
           "value": 5,
           "unit": "minute"
         }
-      }
+      },
+      "catalogReferences": [
+        "rule.ordinary-armor"
+      ]
     }
   ]
 }

@@ -1,0 +1,69 @@
+{
+  "id": "rule.ordinary-armor",
+  "kind": "rule",
+  "name": "Ordinary Armor",
+  "status": "selected-native",
+  "description": "Ordinary armor protects a creature from physical attacks but may restrict its avoidance, physical skills and movement. Each armor type defines its own statistics.",
+  "entries": [
+    {
+      "type": "entries",
+      "name": "Defensive contributions",
+      "entries": [
+        "Physical protection contributes to Normal AC and Flat-Footed AC. The armor's separate signed avoidance contribution applies to Normal AC, Touch AC and Exposed Touch AC, but not Flat-Footed AC. Neither contribution changes Base AC. Armor avoidance is not a change to Dexterity or Dodge. Negative Dexterity remains subject to its own rules.",
+        "For example, armor with +6 physical protection and −2 avoidance contributes +4 to Normal AC, +6 to Flat-Footed AC and −2 to both Touch AC and Exposed Touch AC."
+      ]
+    },
+    {
+      "type": "entries",
+      "name": "Physical skills and movement",
+      "entries": [
+        "The authored Armor Check Penalty applies to Balance, Climb, Jump, Swim, Tumble, Escape Artist, Move Silently and Perform (Dance). Apply the penalty to the affected component Skills before calculating a composite Skill; do not apply it a second time to the composite. An activity using a mixed composite requires its actual activity context for restrictions that depend on the affected Skill.",
+        "The armor's fixed movement adjustment is separate from its Armor Check Penalty and avoidance contribution."
+      ]
+    },
+    {
+      "type": "entries",
+      "name": "Armor training",
+      "entries": [
+        "Light, Medium and Heavy are equipment training groups, not shared statistical profiles. A character with equipment training level 1 or higher is proficient. An untrained wearer still receives ordinary physical protection, avoidance and movement adjustment and incurs the ordinary Armor Check Penalty. In addition, the untrained wearer applies the Armor Check Penalty to Weapon and Spell attack rolls and has Disadvantage on affected physical Skill checks.",
+        "Higher training levels unlock only explicitly authored traits. Ordinary armor does not impose a maximum Dexterity bonus, default arcane spell failure, or a blanket prohibition on spellcasting."
+      ]
+    },
+    {
+      "type": "entries",
+      "name": "Size and fit",
+      "entries": [
+        "Armor is manufactured for a specific creature size and anatomy. Fit must be established even if the sizes match. Armor may fit a creature within one size category of its manufactured size when its construction permits. A greater difference is incompatible unless an applicable modification or magic establishes fit. Ordinary armor has no Bulk rating; its defensive statistics are independent of its manufactured size.",
+        "Reference weights describe Medium humanoid armor. Size-dependent material and mass scaling formulas are not yet established. A magical Resizing property is not inherent to all magical armor."
+      ]
+    },
+    {
+      "type": "entries",
+      "name": "Donning and removal",
+      "entries": [
+        "Use the duration authored for the individual armor type. Assistance halves the duration, to a minimum of one Action. An Action is not converted to a wall-clock duration. The armor becomes effective after donning is complete and ceases to contribute when removal is complete.",
+        "Do not layer ordinary armor suits or assign a standard partial or hastily donned profile."
+      ]
+    }
+  ],
+  "catalogReferences": [
+    "equipment.armor.padded",
+    "equipment.armor.leather",
+    "equipment.armor.lamellar-cuirass",
+    "equipment.armor.chain-shirt",
+    "equipment.armor.hide",
+    "equipment.armor.armored-coat",
+    "equipment.armor.scale",
+    "equipment.armor.chain-mail",
+    "equipment.armor.breastplate",
+    "equipment.armor.lamellar",
+    "equipment.armor.brigandine",
+    "equipment.armor.splint",
+    "equipment.armor.heavy-lamellar",
+    "equipment.armor.half-plate",
+    "equipment.armor.full-plate"
+  ],
+  "reviewNotes": [
+    "Approved ordinary armor design; advanced mastery traits, magical resizing execution, size-dependent mass and materials, durability, exact costs and crafting recipes remain deferred. Automatic encounter settlement is not required for manual tabletop equipment-state management."
+  ]
+}
