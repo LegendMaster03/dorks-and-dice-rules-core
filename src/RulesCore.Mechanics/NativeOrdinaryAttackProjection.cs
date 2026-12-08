@@ -38,14 +38,20 @@ internal static class NativeOrdinaryAttackProjection
             if (!byId.TryGetValue(occurrence.OccurrenceId, out var item) ||
                 occurrence.DefinitionId is not { } definitionId || item.DefinitionId != definitionId ||
                 item.RequiresAttunement != false || item.EffectiveCarried != true ||
-                !catalog.TryGetById(definitionId, out var definition) || definition?.Category != "item" ||
-                Text(definition.Definition, "status") != "inventory-facts-only")
+                !catalog.TryGetById(definitionId, out var definition) || definition?.Category != "item")
                 return false;
+            var status = Text(definition.Definition, "status");
+            if (item.InventoryCategory == "armor")
+            {
+                if (status != "ordinary-armor-reference" ||
+                    projection.ArmorPreview is not { Status: "resolved" or "training-unresolved" } armor ||
+                    armor.HoldingId != occurrence.OccurrenceId || armor.EquipmentTypeId != item.EquipmentTypeId)
+                    return false;
+            }
+            else if (status != "inventory-facts-only") return false;
             if (item.InventoryCategory == "shield" &&
-                projection.ShieldPreview is not { Status: "resolved" })
-                return false;
-            if (item.InventoryCategory == "shield" &&
-                projection.ShieldPreview!.HoldingId != occurrence.OccurrenceId)
+                (projection.ShieldPreview is not { Status: "resolved" } shield ||
+                    shield.HoldingId != occurrence.OccurrenceId || shield.EquipmentTypeId != item.EquipmentTypeId))
                 return false;
         }
         return true;

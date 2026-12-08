@@ -117,6 +117,16 @@ public sealed class NativeOrdinaryAttackProjectionTests
             ArmorPreview: new());
         var projector = new NativeCharacterProjector(catalog);
         Assert.True(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, input, projector.Project(input)));
+        var worn = input with
+        {
+            InventoryOccurrences = [new("club", "baseitem.club", 1, true, true, false),
+                new("mail", "baseitem.chain-mail", 1, true, true, false, ArmorManufacturedSizeIndex: 0)],
+            ArmorPreview = new("mail", 0, 0, true, true)
+        };
+        var wornProjection = projector.Project(worn);
+        Assert.True(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, worn, wornProjection));
+        Assert.False(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, worn,
+            wornProjection with { ArmorPreview = new("unresolved", "mail") }));
         var attuned = input with { InventoryOccurrences =
             [new("club", "baseitem.club", 1, true, true, false), new("other", null, 1, true, false, true)] };
         Assert.False(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, attuned, projector.Project(attuned)));
