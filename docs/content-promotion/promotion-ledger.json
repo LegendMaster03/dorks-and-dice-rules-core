@@ -459,6 +459,7 @@
         "/equipmentTypeId",
         "/inventoryCategory",
         "/kind",
+        "/name",
         "/requiresAttunement",
         "/sourceReference",
         "/srdReferences",
