@@ -210,6 +210,10 @@ def generate():
             if equipment["equipmentCategory"] != category:
                 raise ValueError("Qualification mismatch " + identity)
             item["equipmentTypeId"] = equipment["id"]
+            if identity == "baseitem.shield":
+                # Use the approved native name for acquisition. The same ID
+                # and source references still link the legacy Shield.
+                item["name"] = equipment["name"]
         masses = [source.get("weight") if number(source.get("weight")) else None
                   for _, _, source, _ in entries]
         known = {mass for mass in masses if mass is not None}
@@ -259,6 +263,10 @@ def generate():
                 divergences[identity].update(
                     reconciliationDocument=ARMOR_RECONCILIATION,
                     reason="Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.")
+            elif identity == "baseitem.shield":
+                divergences[identity]["reason"] = (
+                    "Publish the approved Light Shield name under the existing inventory identity. "
+                    "The preserved Shield name and source statistics remain in the edition and working records.")
     for identity, equipment_id in sorted(ARMOR_ADDITIONAL_LINKS.items()):
         if identity in rows or identity in working:
             raise ValueError("Additional armor identity conflicts with source " + identity)
