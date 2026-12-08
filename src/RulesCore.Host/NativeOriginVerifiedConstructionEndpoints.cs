@@ -15,7 +15,7 @@ public interface INativeOriginHostBiologicalAuthorityProvider
         Guid actorId, Guid characterId, IReadOnlyList<NativeOriginSourceReference> sources,
         string rulesetId, string fingerprint, CancellationToken cancellationToken);
 
-    // Request-aware verification permits exact revision-bound authority evidence.
+    // Request-aware verification permits exact persisted parent source validation.
     // Existing providers retain their independent source-loading contract.
     Task<IReadOnlyList<NativeOriginVerifiedManifestedContributor>?> VerifyRequestAsync(
         Guid actorId, NativeOriginApiEndpoints.VerifiedBiologicalRequest request,
@@ -51,8 +51,7 @@ public sealed record VerifiedPermanentOriginAuthorization(
 public static partial class NativeOriginApiEndpoints
 {
     public sealed record VerifiedBiologicalRequest(
-        Guid CharacterId, string RulesetId, string Fingerprint, NativeOriginProposal Proposal,
-        string? CreationEvidence = null);
+        Guid CharacterId, string RulesetId, string Fingerprint, NativeOriginProposal Proposal);
 
     public sealed record VerifiedReconstructionRequest(
         Guid CharacterId, long OriginRevision, string RulesetId, string Fingerprint,
@@ -106,7 +105,7 @@ public static partial class NativeOriginApiEndpoints
             // Native donors contain no private character data. An authenticated
             // Sheet request may evaluate them without a second signing secret.
             // The Sheet still checks ownership and CAS before persisting.
-            if (sources.Length != 0 || request.CreationEvidence is not null)
+            if (sources.Length != 0)
             {
                 if (provider is null) return Error(422, "biological_authority_unavailable");
                 var records = await provider.VerifyRequestAsync(actor.UserId, request,

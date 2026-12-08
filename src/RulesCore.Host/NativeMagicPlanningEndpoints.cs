@@ -8,7 +8,7 @@ public static class NativeMagicPlanningEndpoints
     public static void MapVerifiedMagicPlanning(this RouteGroupBuilder group)
     {
         group.MapGet("/characters/magic/definitions", (string fingerprint, NativeCatalogStore store,
-            IConfiguration config, IServiceProvider services, HttpContext http) =>
+            IConfiguration config, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             if (http.Items[typeof(VerifiedCharacterSheetToolIdentity)] is not VerifiedCharacterSheetToolIdentity)
@@ -16,7 +16,7 @@ public static class NativeMagicPlanningEndpoints
             var catalog = store.Snapshot;
             if (catalog is null) return Error(503, "native_catalog_unavailable");
             if (catalog.Fingerprint != fingerprint) return Error(409, "native_content_changed");
-            if (services.GetService<SignedNativeMagicAuthority>() is null) return Error(422, "magic_authority_unavailable");
+            // Catalog discovery is a read-only calculation on the existing Site-delegated ingress.
             var definitions = Reviewed(config, catalog);
             return Results.Ok(new { contractVersion = 1, rulesetId = catalog.RulesetId,
                 fingerprint, definitions = definitions.Select(d => new { d.DefinitionId, d.SpellId,
@@ -24,7 +24,7 @@ public static class NativeMagicPlanningEndpoints
                     d.MinimumActualTier, d.MaximumActualTier }).ToArray() });
         });
         group.MapPost("/characters/magic/plan", (NativeMagicPlanRequest request,
-            NativeCatalogStore store, IServiceProvider services, IConfiguration config, HttpContext http) =>
+            NativeCatalogStore store, IConfiguration config, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             if (http.Items[typeof(VerifiedCharacterSheetToolIdentity)] is not VerifiedCharacterSheetToolIdentity actor)
@@ -35,9 +35,7 @@ public static class NativeMagicPlanningEndpoints
                 return Error(400, "invalid_magic_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
-            var verifier = services.GetService<SignedNativeMagicAuthority>();
-            if (verifier is null) return Error(422, "magic_authority_unavailable");
-            var verified = verifier.Verify(actor.UserId, request, catalog);
+            var verified = NativeMagicPlanner.Validate(actor.UserId, request, catalog.RulesetId, catalog.Fingerprint);
             if (verified is null) return Error(422, "magic_authority_unverified");
             // Only explicitly reviewed, source-matched local health definitions
             // are available through the production route. No automatic promotion.
@@ -50,7 +48,7 @@ public static class NativeMagicPlanningEndpoints
                 return Error(422, "magic_effect_review_unavailable");
             var reviewedModifierTargets = config.GetSection("CharacterAuthority:ReviewedOngoingMagicRollTargets")
                 .GetChildren().Select(c => c.Value).OfType<string>().Take(1000).ToHashSet(StringComparer.Ordinal);
-            var result = SignedNativeMagicAuthority.Resolve(catalog, verified, reviewedModifierTargets);
+            var result = NativeMagicPlanner.Resolve(catalog, verified, reviewedModifierTargets);
             return Results.Ok(new { contractVersion = 1, rulesetId = catalog.RulesetId,
                 fingerprint = catalog.Fingerprint, characterId = request.CharacterId,
                 characterRevision = request.CharacterRevision, eventId = request.EventId,

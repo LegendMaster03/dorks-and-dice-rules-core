@@ -59,7 +59,7 @@ public sealed class NativeMechanicsApiTests
             INativeConstructHostSustenanceAuthorityProvider? sustenanceAuthority = null,
             INativeConstructHostModificationAuthorityProvider? modificationAuthority = null,
             INativeCharacterHostTrainingAuthorityProvider? trainingAuthority = null,
-            bool validActor = false, bool syntheticTrainingClass = false, byte[]? armorSigningKey = null)
+            bool validActor = false, bool syntheticTrainingClass = false)
         {
             var package = Path.Combine(_root, "first-party-001");
             Directory.CreateDirectory(Path.Combine(package, "native"));
@@ -226,8 +226,7 @@ public sealed class NativeMechanicsApiTests
                     ["RulesCore:ApiSurface"] = surface,
                     ["Rulesets:ContentRoot"] = realNativeContent && !syntheticOpenChoiceCatalog && !syntheticTrainingClass ? NativeContentRoot() : _root,
                     ["Rulesets:DefaultRuleset"] = "first-party-001",
-                    ["ToolHost:BaseUrl"] = "https://site.test",
-                    ["CharacterAuthority:MagicSigningKey"] = armorSigningKey is null ? null : Convert.ToBase64String(armorSigningKey)
+                    ["ToolHost:BaseUrl"] = "https://site.test"
                 });
             }, services => {
                 services.AddHttpClient<CharacterSheetMechanicsTicketValidator>()
@@ -2774,12 +2773,11 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
-    public async Task SignedOrdinaryArmorReadClosesSourcesWithoutCertifyingFullTraining()
+    public async Task SavedOrdinaryArmorSourcesCloseCoverageWithoutCertifyingFullTraining()
     {
-        var key = Enumerable.Range(1, 32).Select(n => (byte)n).ToArray();
         await using var fixture = new Fixture();
         await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true,
-            validActor: true, syntheticTrainingClass: true, armorSigningKey: key);
+            validActor: true, syntheticTrainingClass: true);
         var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
         var origin = new NativeOriginConstructionEngine(catalog).Evaluate(new(
             new NativeOriginProposal("armor-owner-origin", NativeOriginIntent.Direct,
@@ -2801,26 +2799,21 @@ public sealed class NativeMechanicsApiTests
                 }), Guid.NewGuid(), Guid.NewGuid()));
         var local = new NativeCharacterProjector(catalog).Project(primary);
         Assert.Equal("training-unresolved", local.ArmorPreview?.Status);
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var evidence = new SignedOrdinaryArmorTrainingAuthority.Evidence(SignedOrdinaryArmorTrainingAuthority.Purpose,
-            SupernaturalActor, SupernaturalCharacter, 5, 1, catalog.RulesetId, catalog.Fingerprint,
-            primary, JsonSerializer.SerializeToElement(origin.Profile, wire), [], now, now + 120);
-        async Task<HttpResponseMessage> Send(SignedOrdinaryArmorTrainingAuthority.Evidence proof,
-            long revision = 5, bool forge = false)
+        var sources = new NativeSavedCharacterTrainingSources(primary,
+            JsonSerializer.SerializeToElement(origin.Profile, wire), []);
+        async Task<HttpResponseMessage> Send(NativeSavedCharacterTrainingSources source,
+            long revision = 5, string? fingerprint = null)
         {
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(proof, wire);
-            var signature = Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(
-                forge ? new byte[32] : key, bytes));
             using var request = fixture.Authenticated(HttpMethod.Post, "/api/mechanics/v1/characters/training/resolve",
                 JsonContent.Create(new
                 {
                     characterId = SupernaturalCharacter, characterRevision = revision, originRevision = 1,
-                    catalog.RulesetId, catalog.Fingerprint,
-                    ordinaryArmorEvidence = new { payload = Convert.ToBase64String(bytes), signature }
+                    catalog.RulesetId, fingerprint = fingerprint ?? catalog.Fingerprint,
+                    savedSources = source
                 }));
             return await fixture.Client.SendAsync(request);
         }
-        using var accepted = await Send(evidence);
+        using var accepted = await Send(sources);
         var raw = await accepted.Content.ReadAsStringAsync();
         Assert.True(accepted.StatusCode == HttpStatusCode.OK, raw);
         using var json = JsonDocument.Parse(raw);
@@ -2834,15 +2827,17 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(-3, armor.GetProperty("attackRollAdjustment").GetInt32());
         Assert.True(armor.GetProperty("affectedSkillDisadvantage").GetBoolean());
         Assert.Equal("composed", projected.GetProperty("effectiveEquipment").GetProperty("coverageScope").GetString());
-        using var stale = await Send(evidence, revision: 6);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
-        using var wrongActor = await Send(evidence with { ActorId = Guid.NewGuid() });
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongActor.StatusCode);
-        using var forged = await Send(evidence, forge: true);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, forged.StatusCode);
-        using var missing = await Send(evidence with { Primary = primary with { SavedLifeExperiences = null } });
+        using var invalidRevision = await Send(sources, revision: -1);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidRevision.StatusCode);
+        using var staleCatalog = await Send(sources, fingerprint: "stale");
+        Assert.Equal(HttpStatusCode.Conflict, staleCatalog.StatusCode);
+        using var anonymous = await fixture.Client.PostAsJsonAsync("/api/mechanics/v1/characters/training/resolve",
+            new { characterId = SupernaturalCharacter, characterRevision = 5, originRevision = 1,
+                catalog.RulesetId, catalog.Fingerprint, savedSources = sources });
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var missing = await Send(sources with { Primary = primary with { SavedLifeExperiences = null } });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, missing.StatusCode);
-        using var incomplete = await Send(evidence with
+        using var incomplete = await Send(sources with
         {
             Primary = primary with
             {
@@ -2851,8 +2846,6 @@ public sealed class NativeMechanicsApiTests
             }
         });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, incomplete.StatusCode);
-        using var expired = await Send(evidence with { IssuedAt = now - 300, ExpiresAt = now - 180 });
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, expired.StatusCode);
     }
 
     private sealed class CharacterTrainingTestAuthority : INativeCharacterHostTrainingAuthorityProvider
@@ -4091,6 +4084,167 @@ public sealed class NativeMechanicsApiTests
         using var response = await fixture.Client.SendAsync(fixture.Authenticated(
             HttpMethod.Get, "/api/private/mechanics/v1/ruleset"));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CompletedRestPlanningUsesOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, validActor: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var character = Guid.NewGuid();
+        NativeHitDieEntitlement pool = new("occurrence", "class.warlock", 8, 2);
+        var health = new NativeHealthState(character.ToString("D"), 7, 20, 8, null,
+            false, false, [new(pool, 2)]);
+        var projection = new NativeCharacterProjection(1, catalog.RulesetId, catalog.Fingerprint, "partial",
+            new Dictionary<string, NativeNumeric>
+            {
+                ["hit-points.maximum"] = new("resolved", 20),
+                ["ability.constitution.modifier"] = new("resolved", 2)
+            }, [], [new("resource.pact-magic", 2, 0, "short-or-long-rest")], [], [],
+            HitDieEntitlements: new("resolved", [pool]));
+        var input = new NativeRestEndpoints.Request(character, 7, catalog.RulesetId,
+            catalog.Fingerprint, "rest", new("rest", NativeRecoveryEvent.ShortRest, health, projection),
+            new(7, new("approved-short-rest", 0, false, []), [new("die", "occurrence", 4)], []));
+        const string url = "/api/mechanics/v1/characters/rest/plan";
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var incomplete = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { Context = null })));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, incomplete.StatusCode);
+        using var stale = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { CharacterRevision = 8 })));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("committed").GetBoolean());
+        Assert.Equal(character, result.GetProperty("characterId").GetGuid());
+        Assert.Equal(14, result.GetProperty("result").GetProperty("health").GetProperty("currentHitPoints").GetInt32());
+        Assert.Equal(2, result.GetProperty("result").GetProperty("resources")[0].GetProperty("current").GetInt32());
+    }
+
+    [Fact]
+    public async Task SavedLifeExperienceAcquisitionUsesOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, validActor: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var input = new NativeLifeExperienceEndpoints.VerifiedRequest(Guid.NewGuid(), 0,
+            catalog.RulesetId, catalog.Fingerprint,
+            new NativeLifeExperienceProposal("upbringing.elf.wood", "background.sage"), 7,
+            new(Guid.NewGuid(), Guid.NewGuid()), Acquisition: true);
+        const string url = "/api/mechanics/v1/origins/life-experiences/verified-plan";
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var incomplete = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { SavedSources = new(null, Guid.NewGuid()) })));
+        Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input)));
+        // A missing starting-item definition remains a real mechanical blocker,
+        // not a missing transport credential.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("committed").GetBoolean());
+        Assert.Equal("saved-source-acquisition", result.GetProperty("supportedScope").GetString());
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("result").GetProperty("earnedProjection").ValueKind);
+        Assert.Contains(result.GetProperty("result").GetProperty("issues").EnumerateArray(),
+            issue => issue.GetProperty("code").GetString() == "starting-item-unverified");
+    }
+
+    [Fact]
+    public async Task MagicPlanningUsesOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, validActor: true);
+        using var metadataResponse = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Get, "/api/mechanics/v1/ruleset"));
+        Assert.Equal(HttpStatusCode.OK, metadataResponse.StatusCode);
+        var metadata = await metadataResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var fingerprint = metadata.GetProperty("fingerprint").GetString()!;
+        Assert.Equal("owner-revision-v1", metadata.GetProperty("capabilities")
+            .GetProperty("verifiedMagicPlanning").GetString());
+        var actor = Guid.Parse("d66a7a7b-bc0f-4677-829d-0ccf40470d2f");
+        var character = Guid.NewGuid();
+        var input = new NativeMagicPlanRequest(actor, character, 7, "first-party-001", fingerprint,
+            "clock-event", "lifecycle",
+            Lifecycle: new NativeMagicLifecycleSnapshot("first-party-001", fingerprint,
+                character.ToString("D"), 0, 10, [], [], []),
+            LifecycleCommand: new("clock-event", 0, NativeMagicLifecycleEventKind.AdvanceTime,
+                20, character.ToString("D"), "verified-clock", EvidenceId: "actual-clock-event"));
+        const string url = "/api/mechanics/v1/characters/magic/plan";
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var denied = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { ActorId = Guid.NewGuid() })));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, denied.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("committed").GetBoolean());
+        Assert.Equal(character, result.GetProperty("characterId").GetGuid());
+        Assert.NotNull(result.GetProperty("result").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ClassDecisionsUseOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, validActor: true);
+        using var metadataResponse = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Get, "/api/mechanics/v1/ruleset"));
+        Assert.Equal(HttpStatusCode.OK, metadataResponse.StatusCode);
+        var metadata = await metadataResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var fingerprint = metadata.GetProperty("fingerprint").GetString()!;
+        Assert.Equal("owner-revision-v1", metadata.GetProperty("capabilities")
+            .GetProperty("verifiedClassDecisionPlanning").GetString());
+        var actor = Guid.Parse("d66a7a7b-bc0f-4677-829d-0ccf40470d2f");
+        var occurrence = Guid.NewGuid();
+        var primary = new NativeCharacterRequest("first-party-001", fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12,
+                ["constitution"] = 14, ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 16 },
+            [new("class.bard", 1, occurrence.ToString("D"))]);
+        var input = new NativeClassDecisionRequest(actor, Guid.NewGuid(), 1, 0,
+            "first-party-001", fingerprint, "class.bard", null, occurrence, 1,
+            new Dictionary<string, string>(), primary, []);
+        const string url = "/api/mechanics/v1/advancements/decisions/plan";
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var denied = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { ActorId = Guid.NewGuid() })));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, denied.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("committed").GetBoolean());
+        Assert.Equal(input.CharacterId, result.GetProperty("characterId").GetGuid());
+        Assert.NotNull(result.GetProperty("result").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ReviewedMagicDefinitionsUseOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, validActor: true);
+        using var metadataResponse = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Get, "/api/mechanics/v1/ruleset"));
+        Assert.Equal(HttpStatusCode.OK, metadataResponse.StatusCode);
+        var metadata = await metadataResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var fingerprint = metadata.GetProperty("fingerprint").GetString();
+        var uri = "/api/mechanics/v1/characters/magic/definitions?fingerprint=" + fingerprint;
+        using var anonymous = await fixture.Client.GetAsync(uri);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, uri));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(fingerprint, result.GetProperty("fingerprint").GetString());
+        Assert.Equal(JsonValueKind.Array, result.GetProperty("definitions").ValueKind);
     }
 
     [Fact]

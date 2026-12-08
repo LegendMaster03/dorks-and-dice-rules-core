@@ -5,13 +5,9 @@ using RulesCore.Mechanics;
 
 namespace RulesCore.Host;
 
-public sealed record NativeMagicSignedEvidence(string Payload, string Signature);
-public sealed record NativeMagicPlanRequest(Guid CharacterId, long CharacterRevision,
-    string RulesetId, string Fingerprint, string EventId, string Operation,
-    NativeMagicSignedEvidence? AuthorityEvidence);
-public sealed record NativeMagicEvidencePayload(string Purpose, Guid ActorId, Guid CharacterId,
+public sealed record NativeMagicPlanRequest(Guid ActorId, Guid CharacterId,
     long CharacterRevision, string RulesetId, string Fingerprint, string EventId,
-    string Operation, long IssuedAt, long ExpiresAt,
+    string Operation,
     NativeSpellAcquisitionContext? Acquisition = null, NativeSpellAcquisitionCommand? AcquisitionCommand = null,
     NativeOrdinaryCastingContext? Ordinary = null, NativeOrdinaryCastingCommand? OrdinaryCommand = null,
     NativeCastingEvidence? Casting = null, NativeLocalMagicEffectEvidence? Effect = null,
@@ -20,57 +16,21 @@ public sealed record NativeMagicEvidencePayload(string Purpose, Guid ActorId, Gu
     IReadOnlyList<NativeMagicPersistentBinding>? ModifierBindings = null,
     NativeMagicModifierCommand? ModifierCommand = null);
 
-/// <summary>Server-to-server attestation verifier, not an issuer or a
-/// player-facing adjudicator. The separate key holder verifies all source,
-/// action, target, roll, clock and policy evidence before signing. The only
-/// authority constructed here is confined to this signed operation.</summary>
-public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
+/// <summary>Native magic planning over the existing Site-delegated mechanics
+/// ingress. The owner service loads persisted inputs and validates gameplay
+/// evidence; Core resolves the exact operation without committing state.</summary>
+public static class NativeMagicPlanner
 {
-    public const string Purpose = "dorks-and-dice:native-magic-plan:v1";
-    public const int MaxPayloadBytes = 1_048_576;
-    private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
     private static bool Id(string? value) => value is { Length: > 0 and <= 160 } &&
         value == value.Trim() && !value.Any(char.IsControl);
 
-    public static byte[] DecodeKey(string configured)
+    public static NativeMagicPlanRequest? Validate(Guid actor, NativeMagicPlanRequest p,
+        string ruleset, string fingerprint)
     {
-        byte[] bytes;
-        try { bytes = Convert.FromBase64String(configured); }
-        catch (FormatException) { throw new InvalidOperationException("Invalid magic authority key configuration."); }
-        if (bytes.Length != 32) throw new InvalidOperationException("Magic authority key must contain 32 bytes.");
-        return bytes;
-    }
-
-    public NativeMagicEvidencePayload? Verify(Guid actor, NativeMagicPlanRequest request,
-        NativeCatalogSnapshot catalog) => VerifyEvidence(actor, request, catalog.RulesetId,
-            catalog.Fingerprint, key, clock.GetUtcNow().ToUnixTimeSeconds());
-
-    public static NativeMagicEvidencePayload? VerifyEvidence(Guid actor, NativeMagicPlanRequest request,
-        string ruleset, string fingerprint, byte[] key, long now)
-    {
-        if (request is null || actor == Guid.Empty || request.CharacterId == Guid.Empty ||
-            request.CharacterRevision is < 0 or long.MaxValue || request.RulesetId != ruleset ||
-            request.Fingerprint != fingerprint || !Id(request.EventId) ||
-            request.Operation is not ("access" or "acquisition" or "ordinary" or "table-payment" or "ordinary-rest" or "casting" or "lifecycle" or "modifier") ||
-            key.Length != 32 || request.AuthorityEvidence is not { } evidence ||
-            evidence.Payload is not { Length: > 0 and <= 1_398_104 } ||
-            evidence.Signature is not { Length: 64 }) return null;
-        NativeMagicEvidencePayload? p;
-        try
-        {
-            var bytes = Convert.FromBase64String(evidence.Payload);
-            var signature = Convert.FromHexString(evidence.Signature);
-            if (bytes.Length is 0 or > MaxPayloadBytes ||
-                !CryptographicOperations.FixedTimeEquals(HMACSHA256.HashData(key, bytes), signature)) return null;
-            p = JsonSerializer.Deserialize<NativeMagicEvidencePayload>(bytes, Wire);
-        }
-        catch (Exception e) when (e is ArgumentException or FormatException or JsonException or NotSupportedException)
-        { return null; }
-        if (p is null || p.Purpose != Purpose || p.ActorId != actor ||
-            p.CharacterId != request.CharacterId || p.CharacterRevision != request.CharacterRevision ||
-            p.RulesetId != ruleset || p.Fingerprint != fingerprint || p.EventId != request.EventId ||
-            p.Operation != request.Operation || p.IssuedAt < now - 120 || p.IssuedAt > now + 5 ||
-            p.ExpiresAt < now || p.ExpiresAt <= p.IssuedAt || p.ExpiresAt > p.IssuedAt + 120)
+        if (p is null || actor == Guid.Empty || p.ActorId != actor || p.CharacterId == Guid.Empty ||
+            p.CharacterRevision is < 0 or long.MaxValue || p.RulesetId != ruleset ||
+            p.Fingerprint != fingerprint || !Id(p.EventId) ||
+            p.Operation is not ("access" or "acquisition" or "ordinary" or "table-payment" or "ordinary-rest" or "casting" or "lifecycle" or "modifier"))
             return null;
         var owner = actor.ToString("D");
         var character = p.CharacterId.ToString("D");
@@ -132,9 +92,9 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
     }
 
     // Only called after verification; no separate arbitrary health/damage/
-    // effect endpoint. C constructs the exact health command from the signed
+    // effect endpoint. C constructs the exact health command from the validated
     // target, approved definition and component dice in the staged procedure.
-    public static object Resolve(NativeCatalogSnapshot catalog, NativeMagicEvidencePayload verified,
+    public static object Resolve(NativeCatalogSnapshot catalog, NativeMagicPlanRequest verified,
         IReadOnlySet<string>? reviewedModifierTargets = null)
     {
         var authority = new ExactAuthority(verified, reviewedModifierTargets);
@@ -152,7 +112,7 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
     }
 
     private static NativeLocalMagicCastPlan ResolveCasting(NativeCatalogSnapshot catalog,
-        NativeMagicEvidencePayload verified, ExactAuthority authority)
+        NativeMagicPlanRequest verified, ExactAuthority authority)
     {
         var plan = NativeLocalMagicCastingComposition.Resolve(catalog, verified.Acquisition!,
             verified.Casting!.Request, authority, authority, verified.Effect, authority, authority);
@@ -165,7 +125,7 @@ public sealed class SignedNativeMagicAuthority(byte[] key, TimeProvider clock)
             : plan with { RollPreview = preview };
     }
 
-    private sealed class ExactAuthority(NativeMagicEvidencePayload p, IReadOnlySet<string>? reviewedModifierTargets = null) : INativeSpellAcquisitionAuthority,
+    private sealed class ExactAuthority(NativeMagicPlanRequest p, IReadOnlySet<string>? reviewedModifierTargets = null) : INativeSpellAcquisitionAuthority,
         INativeOrdinaryCastingAuthority, INativeCastingAuthority, INativeMagicEffectAuthority,
         INativeHealthAuthority, INativeMagicalLifecycleAuthority, INativeOngoingMagicModifierAuthority
     {

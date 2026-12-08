@@ -3,18 +3,6 @@ using RulesCore.Mechanics;
 
 namespace RulesCore.Host;
 
-/// <summary>
-/// Independent provider must reload the actual owner, full effective
-/// projection, physiology, completed rest and all participating events,
-/// verify active recovery policy, and authorize the exact context/command.
-/// Site delegation alone is not proof of a rest or of character ownership.
-/// No default provider; an absent provider fails closed.
-/// </summary>
-public interface INativeRestHostAuthorityProvider
-{
-    Task<VerifiedNativeRestAuthorization?> VerifyAsync(Guid actorId,
-        NativeRestEndpoints.Request request, CancellationToken cancellationToken);
-}
 public sealed record VerifiedNativeRestAuthorization(Guid CharacterId,
     NativeRestContext Context, NativeRestCommand Command, INativeRestAuthority Authority);
 
@@ -22,12 +10,12 @@ public static class NativeRestEndpoints
 {
     public sealed record Request(Guid CharacterId, long CharacterRevision,
         string RulesetId, string Fingerprint, string RestEventId,
-        NativeRestSignedEvidence? AuthorityEvidence = null);
+        NativeRestContext? Context = null, NativeRestCommand? Command = null);
 
     public static void MapVerifiedRestPlanning(this RouteGroupBuilder group)
     {
-        group.MapPost("/characters/rest/plan", async (Request request,
-            NativeCatalogStore store, IServiceProvider services, HttpContext http) =>
+        group.MapPost("/characters/rest/plan", (Request request,
+            NativeCatalogStore store, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             if (http.Items[typeof(VerifiedCharacterSheetToolIdentity)] is not VerifiedCharacterSheetToolIdentity actor)
@@ -40,9 +28,7 @@ public static class NativeRestEndpoints
                 return Error(400, "invalid_rest_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
-            var provider = services.GetService<INativeRestHostAuthorityProvider>();
-            if (provider is null) return Error(422, "rest_authority_unavailable");
-            var verified = await provider.VerifyAsync(actor.UserId, request, http.RequestAborted);
+            var verified = Validate(actor.UserId, request, catalog.RulesetId, catalog.Fingerprint);
             if (verified is null || verified.CharacterId != request.CharacterId ||
                 verified.Context is not { } context || verified.Command is not { } command ||
                 verified.Authority is null || context.Health is null || context.Character is null ||
@@ -76,6 +62,34 @@ public static class NativeRestEndpoints
                 previousOrdinaryCasting = context.OrdinaryCasting, rest = context.Rest, result
             });
         });
+    }
+
+    // The Site-delegated caller loads persisted before-state and establishes
+    // completion. Core binds the detached calculation to that exact request.
+    public static VerifiedNativeRestAuthorization? Validate(Guid actorId,
+        Request request, string rulesetId, string fingerprint)
+    {
+        if (actorId == Guid.Empty || request is null || request.CharacterId == Guid.Empty ||
+            request.CharacterRevision is < 0 or long.MaxValue ||
+            request.RulesetId != rulesetId || request.Fingerprint != fingerprint ||
+            string.IsNullOrWhiteSpace(request.RestEventId) || request.RestEventId.Length > 160 ||
+            request.Context is not { } context || request.Command is not { } command ||
+            context.Health is not { } health || context.Character is not { } character ||
+            context.RestEventId != request.RestEventId ||
+            health.OwnerId != request.CharacterId.ToString("D") ||
+            health.Revision != request.CharacterRevision ||
+            command.ExpectedRevision != request.CharacterRevision ||
+            character.ContractVersion != 1 || character.RulesetId != rulesetId ||
+            character.Fingerprint != fingerprint)
+            return null;
+        return new(request.CharacterId, context, command, new ExactAuthority(context, command));
+    }
+
+    private sealed class ExactAuthority(NativeRestContext context, NativeRestCommand command)
+        : INativeRestAuthority
+    {
+        public bool Authorizes(NativeRestContext candidate, NativeRestCommand requested) =>
+            ReferenceEquals(context, candidate) && ReferenceEquals(command, requested);
     }
 
     private static IResult Error(int status, string error) =>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using RulesCore.Content;
 using RulesCore.Mechanics;
 
@@ -50,12 +51,18 @@ public sealed record VerifiedOriginInnateAdvancement(
     NativeTableDecisionScope? TrustedScope = null,
     INativeOriginAuthority? Authority = null);
 
+// A source snapshot loaded by the existing owner presentation service.
+// The delegated operation is detached and never grants or writes state.
+public sealed record NativeSavedCharacterTrainingSources(NativeCharacterRequest Primary,
+    JsonElement OriginProfile, IReadOnlyList<NativeEarnedDecisionHistory> History,
+    bool AttackInputsComplete = false);
+
 public static class NativeCharacterTrainingEndpoints
 {
     public sealed record Request(Guid CharacterId, long OriginRevision, long CharacterRevision,
         string RulesetId, string Fingerprint,
         string? AdvancementEventId = null, long? InnateLedgerRevision = null,
-        NativeMagicSignedEvidence? OrdinaryArmorEvidence = null);
+        NativeSavedCharacterTrainingSources? SavedSources = null);
 
     public static void MapVerifiedCharacterTraining(this RouteGroupBuilder group)
     {
@@ -77,15 +84,13 @@ public static class NativeCharacterTrainingEndpoints
                 return Error(400, "invalid_character_training_request");
             if (request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint)
                 return Error(409, "native_content_changed");
-            // Armor is a narrower read-only authority scope. It does not
-            // authorize the full primary-training or advancement contract.
-            if (request.OrdinaryArmorEvidence is not null)
+            // Complete saved-source equipment and attack composition uses
+            // the same training route and native character projector.
+            if (request.SavedSources is { } sources)
             {
-                var authority = services.GetService<SignedOrdinaryArmorTrainingAuthority>();
-                if (authority is null) return Error(422, "ordinary_armor_authority_unavailable");
-                var armor = authority.Verify(actor.UserId, request, catalog);
-                if (armor is null) return Error(422, "ordinary_armor_authority_unverified");
-                var projection = authority.Project(catalog, armor, context.RequestAborted);
+                if (request.AdvancementEventId is not null || request.InnateLedgerRevision is not null)
+                    return Error(422, "character_training_sources_invalid");
+                var projection = ProjectSavedSources(catalog, actor.UserId, request, sources, context.RequestAborted);
                 if (projection is null) return Error(422, "ordinary_armor_sources_unresolved");
                 return Results.Json(new
                 {
@@ -93,7 +98,7 @@ public static class NativeCharacterTrainingEndpoints
                     request.CharacterId, request.OriginRevision, request.CharacterRevision,
                     committed = false, effectiveMechanicsReady = false,
                     supportedScope = "verified-ordinary-armor-training",
-                    result = new { status = "resolved", composedPrimary = armor.Primary, projection }
+                    result = new { status = "resolved", composedPrimary = sources.Primary, projection }
                 });
             }
             var provider = services.GetService<INativeCharacterHostTrainingAuthorityProvider>();
@@ -188,6 +193,48 @@ public static class NativeCharacterTrainingEndpoints
                 (equipment is null || equipment.Status == "resolved") &&
                 (request.AdvancementEventId is null || advancement?.Status == "resolved") ? 200 : 422);
         });
+    }
+
+    public static NativeCharacterProjection? ProjectSavedSources(NativeCatalogSnapshot catalog, Guid actor,
+        Request request, NativeSavedCharacterTrainingSources sources, CancellationToken token)
+    {
+        if (actor == Guid.Empty || request.CharacterId == Guid.Empty || request.CharacterRevision < 0 ||
+            request.OriginRevision < 1 || request.RulesetId != catalog.RulesetId ||
+            request.Fingerprint != catalog.Fingerprint || sources.Primary is not { } input ||
+            input.RulesetId != catalog.RulesetId || input.Fingerprint != catalog.Fingerprint ||
+            input.Advancements is not { Count: 1 } ||
+            input.Advancements[0] is not { Level: >= 1 and <= 20 } inputTrack ||
+            !Guid.TryParseExact(inputTrack.OccurrenceId, "D", out var inputOccurrence) ||
+            inputOccurrence == Guid.Empty || input.ArmorPreview is null ||
+            sources.OriginProfile.ValueKind != JsonValueKind.Object ||
+            sources.History is null || sources.History.Count > 20 ||
+            sources.History.Any(h => h is null || h.Decisions is not { Count: > 0 and <= 64 } ||
+                h.Decisions.Any(d => d is null || string.IsNullOrWhiteSpace(d.DecisionId) ||
+                    d.Outcome.ValueKind != JsonValueKind.Object) ||
+                h.Decisions.Select(d => d.DecisionId).Distinct(StringComparer.Ordinal).Count() != h.Decisions.Count))
+            return null;
+        var primary = sources.Primary;
+        var track = primary.Advancements.Single();
+        var projection = new NativeCharacterProjector(catalog).Project(primary, token);
+        if (projection.Status == "invalid") return null;
+        if (projection.ClassDecisionTracks is { Count: 1 } tracks)
+        {
+            if (tracks[0].ClassId != track.ClassId || tracks[0].OccurrenceId != track.OccurrenceId ||
+                tracks[0].ClassLevel != track.Level || !Guid.TryParseExact(track.OccurrenceId, "D", out var occurrence) ||
+                !sources.History.Select(h => h.ClassLevel).SequenceEqual(Enumerable.Range(1, track.Level)))
+                return null;
+            var restored = NativeClassDecisionPlanner.Resolve(catalog,
+                new(actor, request.CharacterId,
+                    request.CharacterRevision, request.OriginRevision, request.RulesetId, request.Fingerprint,
+                    track.ClassId, occurrence, occurrence, track.Level, new Dictionary<string, string>(),
+                    primary, sources.History, "project"), token);
+            if (restored is not { Status: "resolved", Projection: { } bound }) return null;
+            projection = bound;
+        }
+        else if (projection.ClassDecisionTracks is { Count: > 0 } || sources.History.Count != 0)
+            return null;
+        return NativeOrdinaryArmorOwnerProjection.Complete(catalog, primary, projection, sources.OriginProfile,
+            sources.AttackInputsComplete);
     }
 
     private static object ProjectOriginProgression(NativeCatalogSnapshot catalog,
