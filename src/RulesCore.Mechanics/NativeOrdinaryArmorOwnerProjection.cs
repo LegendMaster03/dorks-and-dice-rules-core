@@ -54,6 +54,7 @@ public static class NativeOrdinaryArmorOwnerProjection
         var result = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(catalog,
             projection with { EffectiveEquipment = composed }, equipment);
         if (result.ArmorPreview?.Status is not ("resolved" or "no-armor")) return null;
+        attackInputsComplete &= NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, primary, result);
         return result with
         {
             ActionProjection = !attackInputsComplete || result.ActionProjection is null ? result.ActionProjection :

@@ -106,6 +106,49 @@ public sealed class NativeOrdinaryAttackProjectionTests
         Assert.Empty(unknown.Options);
     }
 
+    [Fact]
+    public void OrdinaryEquipmentDoesNotTreatAttunedOrUnclassifiedItemsAsModeled()
+    {
+        var catalog = Catalog();
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 16 },
+            [new("class.warlock", 1, "class-occurrence")],
+            InventoryOccurrences: [new("club", "baseitem.club", 1, true, true, false)],
+            ArmorPreview: new());
+        var projector = new NativeCharacterProjector(catalog);
+        Assert.True(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, input, projector.Project(input)));
+        var attuned = input with { InventoryOccurrences =
+            [new("club", "baseitem.club", 1, true, true, false), new("other", null, 1, true, false, true)] };
+        Assert.False(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, attuned, projector.Project(attuned)));
+        var equipped = attuned with { InventoryOccurrences =
+            [new("club", "baseitem.club", 1, true, true, false), new("other", null, 1, true, true, false)] };
+        Assert.False(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, equipped, projector.Project(equipped)));
+        var stowed = equipped with { InventoryOccurrences =
+            [new("club", "baseitem.club", 1, true, true, false), new("other", null, 1, true, false, false)] };
+        Assert.True(NativeOrdinaryAttackProjection.OrdinaryEquipmentComplete(catalog, stowed, projector.Project(stowed)));
+    }
+
+    [Fact]
+    public void NativeFinesseAndThrownOptionsRetainTheirGoverningAbilityAndContextDependency()
+    {
+        var catalog = Catalog();
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 16, ["dexterity"] = 12 },
+            [new("class.warlock", 1, "class-occurrence")],
+            InventoryOccurrences: [new("dagger", "baseitem.dagger", 1, true, true, false)],
+            ArmorPreview: new(), ConditionIds: ["condition.frightened"]);
+        var projection = new NativeCharacterProjector(catalog).Project(input);
+        var accuracy = projection.ActionProjection!.Actions.Single(a => a.ActionKey == "weapon:dagger").OrdinaryAccuracy!;
+        Assert.Equal("resolved", accuracy.Status);
+        Assert.Equal(4, accuracy.Options!.Count);
+        Assert.All(accuracy.Options, option =>
+        {
+            Assert.Equal(option.GoverningAbility == "strength" ? 3 : 1, option.Modifier);
+            Assert.Null(option.RollMode);
+            Assert.NotNull(option.RollModeReason);
+        });
+    }
+
     private static NativeCatalogSnapshot Catalog()
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);

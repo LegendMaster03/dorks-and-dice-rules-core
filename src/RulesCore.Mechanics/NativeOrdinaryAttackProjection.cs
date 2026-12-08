@@ -22,6 +22,35 @@ public sealed record NativeOrdinarySpellAccuracyBasis(string Status, string Scop
 
 internal static class NativeOrdinaryAttackProjection
 {
+    // Training completeness does not establish that every equipped or attuned
+    // item has only the ordinary modeled effects. Preserve armor training
+    // independently, but refuse to advertise incomplete attack totals.
+    internal static bool OrdinaryEquipmentComplete(NativeCatalogSnapshot catalog,
+        NativeCharacterRequest primary, NativeCharacterProjection projection)
+    {
+        if (primary.InventoryOccurrences is null || projection.Inventory is not { Status: not "invalid" } inventory)
+            return false;
+        var byId = inventory.Items.ToDictionary(item => item.OccurrenceId, StringComparer.Ordinal);
+        foreach (var occurrence in primary.InventoryOccurrences)
+        {
+            if (occurrence.IsAttuned) return false;
+            if (!occurrence.IsEquipped) continue;
+            if (!byId.TryGetValue(occurrence.OccurrenceId, out var item) ||
+                occurrence.DefinitionId is not { } definitionId || item.DefinitionId != definitionId ||
+                item.RequiresAttunement != false || item.EffectiveCarried != true ||
+                !catalog.TryGetById(definitionId, out var definition) || definition?.Category != "item" ||
+                Text(definition.Definition, "status") != "inventory-facts-only")
+                return false;
+            if (item.InventoryCategory == "shield" &&
+                projection.ShieldPreview is not { Status: "resolved" })
+                return false;
+            if (item.InventoryCategory == "shield" &&
+                projection.ShieldPreview!.HoldingId != occurrence.OccurrenceId)
+                return false;
+        }
+        return true;
+    }
+
     internal static NativeOrdinarySpellAccuracyBasis SpellBasis(NativeCatalogSnapshot catalog,
         NativeCharacterProjection character, IReadOnlyList<string> conditions)
     {
@@ -74,8 +103,6 @@ internal static class NativeOrdinaryAttackProjection
         var bab = Resolved("combat.base-attack-bonus");
         var pm = Resolved("proficiency.bonus");
         var condition = NativeConditionEffects.OrdinaryAttackAdjustment(catalog, conditions);
-        var mode = NativeConditionEffects.RollMode(catalog, conditions,
-            new("attack-roll", "attacks-by-affected-creature"));
         var engine = new NativeEquipmentQualifications(catalog);
         return actions with
         {
@@ -158,6 +185,10 @@ internal static class NativeOrdinaryAttackProjection
                         NativeCombatAttackSourceKind.Weapon, qualification, modifier, conditional, acp);
                     if (accuracy is not { Status: "resolved", AttackBonus: int total, TrainingContribution: int contribution })
                         return false;
+                    // Roll-mode conditions can depend on the actual governing
+                    // ability. Do not collapse alternate profiles to one mode.
+                    var mode = NativeConditionEffects.RollMode(catalog, conditions,
+                        new("attack-roll", "attacks-by-affected-creature", governing));
                     options.Add(new(profileId, delivery, governing, total, baseAttack, proficiency,
                         contribution, modifier, acp, conditional,
                         mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
