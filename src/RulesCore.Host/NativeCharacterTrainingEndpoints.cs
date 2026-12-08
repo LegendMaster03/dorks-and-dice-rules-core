@@ -113,12 +113,11 @@ public static class NativeCharacterTrainingEndpoints
                     verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements,
                     result.Projection?.EarnedClassEquipment);
             if (result.Projection is { } equipmentCharacter && equipment is { Status: "resolved", Equipment: { } composedEquipment })
-                result = result with { Projection = equipmentCharacter with
-                {
-                    EffectiveEquipment = equipment with { CoverageScope = "composed" },
-                    Inventory = NativeInventoryResolver.WithVerifiedEquipmentCoverage(catalog,
-                        equipmentCharacter.Inventory, composedEquipment)
-                } };
+                result = result with { Projection = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(
+                    catalog, equipmentCharacter with
+                    {
+                        EffectiveEquipment = equipment with { CoverageScope = "composed" }
+                    }, composedEquipment) };
             // Derive all supported progression views from the same native
             // character projection. No client-supplied level, separate rank
             // spending, HP mutation or resource initialization is implied.

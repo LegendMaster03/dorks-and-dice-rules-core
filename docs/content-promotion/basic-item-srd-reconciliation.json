@@ -4,17 +4,17 @@
   "counts": {
     "source5e": 244,
     "source55e": 216,
-    "canonical": 257,
-    "massResolved": 195,
+    "canonical": 262,
+    "massResolved": 200,
     "conflicts": 8,
     "unknown": 54,
-    "qualificationLinks": 50,
+    "qualificationLinks": 62,
     "stagedMirrors": 256,
     "missingWorking": 1
   },
   "categories": {
     "ammunition": 10,
-    "armor": 12,
+    "armor": 17,
     "focus": 12,
     "food": 8,
     "gear": 113,
@@ -180,5 +180,10 @@
   ],
   "withoutStagedMirror": [
     "baseitem.firearm-bullet"
-  ]
+  ],
+  "ordinaryArmorReferences": 15,
+  "unresolvedArmorVariants": {
+    "baseitem.ring-mail": "reinforced textile variant; base construction unresolved",
+    "baseitem.studded-leather-armor": "reinforced Leather Armor variant; modification unresolved"
+  }
 }

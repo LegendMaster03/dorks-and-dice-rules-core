@@ -21,7 +21,13 @@ public sealed record NativeCombatAttackTrainingResult(string Status, int? Attack
 
 public static class NativeCombatAttackModifiers
 {
-    public static NativeCombatAttackTrainingResult Resolve(NativeCombatAttackTraining training)
+    public static NativeCombatAttackTrainingResult Resolve(NativeCombatAttackTraining training) =>
+        ResolveWithVerifiedArmor(training, null);
+
+    // Owner must supply the exact current verified attacker armor effects and
+    // exclude its penalty from OtherModifiers.
+    internal static NativeCombatAttackTrainingResult ResolveWithVerifiedArmor(
+        NativeCombatAttackTraining training, NativeOrdinaryArmorEffectProfile? armorEffects)
     {
         ArgumentNullException.ThrowIfNull(training);
         if (!Enum.IsDefined(training.Kind) || !Enum.IsDefined(training.WeaponQualification) ||
@@ -38,7 +44,8 @@ public static class NativeCombatAttackModifiers
             return new(progression.Status, Reason: progression.Reason);
         int contribution = training.Kind == NativeCombatAttackSourceKind.Weapon &&
             training.WeaponQualification == NativeCombatWeaponQualification.Nonproficient ? bab - pm : bab;
-        long total = (long)contribution + training.AbilityModifier + training.OtherModifiers;
+        long total = (long)contribution + training.AbilityModifier + training.OtherModifiers +
+            NativeArmorEffectReceiving.AttackPenalty(armorEffects, training.Kind);
         if (total is < int.MinValue or > int.MaxValue)
             return new("invalid-input", Reason: "Attack bonus exceeds supported numeric range.");
         return new("resolved", (int)total, bab, pm, contribution);
@@ -114,7 +121,32 @@ public static class NativeVerifiedCombatAttack
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256;
 
     public static NativeVerifiedCombatAttackResult Resolve(NativeCatalogSnapshot catalog,
-        NativeVerifiedCombatAttackRequest request, INativeCombatAttackAuthority authority)
+        NativeVerifiedCombatAttackRequest request, INativeCombatAttackAuthority authority) =>
+        ResolveCore(catalog, request, authority, null, null);
+
+    // The owning encounter service must verify both current worn states,
+    // exact actor/revision, complete training and composition (including
+    // absence), and omit armor-derived modifiers from the base inputs.
+    // This is not a public request shape or a replacement for attack authority.
+    internal static NativeVerifiedCombatAttackResult ResolveWithVerifiedArmor(
+        NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request,
+        INativeCombatAttackAuthority authority, NativeVerifiedArmorState attacker,
+        NativeVerifiedArmorState defender)
+    {
+        if (request is null || attacker is null || defender is null ||
+            attacker.CharacterId != request.AttackerId || defender.CharacterId != request.DefenderId)
+            return new("invalid-input", Reason: "Verified armor state must match both attack participants.");
+        var a = NativeArmorEffectReceiving.ResolveState(catalog, attacker);
+        var d = NativeArmorEffectReceiving.ResolveState(catalog, defender);
+        if (a.Status != "resolved" || d.Status != "resolved" ||
+            !NativeArmorEffectReceiving.ExcludesWornArmor(request.DefenderContributions))
+            return new("unresolved-armor-effects", Reason: "Exact worn armor effects and nonduplicated base defenses required.");
+        return ResolveCore(catalog, request, authority, a.Effects, d.Effects);
+    }
+
+    private static NativeVerifiedCombatAttackResult ResolveCore(NativeCatalogSnapshot catalog,
+        NativeVerifiedCombatAttackRequest request, INativeCombatAttackAuthority authority,
+        NativeOrdinaryArmorEffectProfile? attackerArmor, NativeOrdinaryArmorEffectProfile? defenderArmor)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(request);
@@ -176,13 +208,16 @@ public static class NativeVerifiedCombatAttack
         var position = NativePositionDefense.Resolve(r);
         if (position.Status != "resolved")
             return new(position.Status, Reason: position.Reason);
-        var training = NativeCombatAttackModifiers.Resolve(r.Training);
+        var training = NativeCombatAttackModifiers.ResolveWithVerifiedArmor(r.Training, attackerArmor);
         if (training.Status != "resolved" || training.AttackBonus is not int bonus)
             return new(training.Status, Training: training, Reason: training.Reason);
 
         // Retain intrinsic Size in Base AC; pass the verified relative Size
         // replacement to the shared profile modifier instead.
         var contributions = new Dictionary<string, int>(r.DefenderContributions, StringComparer.Ordinal);
+        if (defenderArmor?.DefenseContributions is { } wornArmor)
+            foreach (var pair in wornArmor)
+                contributions[pair.Key] = pair.Value;
         try
         {
             bonus = checked(bonus + position.FlankBonus + (r.AttackerPosture?.Mode == NativeDefensePostureMode.Partial ? -4 : 0) +
@@ -200,14 +235,16 @@ public static class NativeVerifiedCombatAttack
         {
             return new("invalid-input", Reason: "Defensive posture modifier exceeds supported numeric range.");
         }
+        var effectiveProfile = r.DefenseProfile;
         if (r.FeintGrant is not null || position.SuppressDefenderDexterityAndDodge)
         {
+            effectiveProfile = NativeDefenses.WithoutActiveAvoidance(effectiveProfile);
             contributions["dexterity"] = Math.Min(0, contributions.GetValueOrDefault("dexterity"));
             contributions["dodge"] = 0;
         }
         var attack = NativeCombatAttackResolver.ResolveWithVerifiedDefenseAdjustment(catalog,
             new(r.RulesetId, r.Fingerprint, r.AttackKind, bonus, r.FirstDie, r.SecondDie,
-                r.DefenseProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
+                effectiveProfile, contributions, r.AttackerConditionIds, r.DefenderConditionIds,
                 r.BaseRollMode, r.CriticalThreatMinimum, grappleFacts.AttackerFacts, grappleFacts.DefenderFacts),
             position.CoverBonus + (r.DefenderChargeExposure is null ? 0 : -2) + (r.DefensiveAcGrant?.Amount ?? 0) +
                 (r.PassiveEquipmentDefense?.BraceBonus ?? 0),

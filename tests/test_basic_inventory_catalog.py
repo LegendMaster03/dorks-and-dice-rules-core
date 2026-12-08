@@ -32,5 +32,22 @@ class BasicInventoryCatalogTests(unittest.TestCase):
         self.assertEqual(3, by_id["baseitem.longsword"]["weight"])
         self.assertEqual(0.05, by_id["baseitem.arrow"]["weight"])
 
+    def test_ordinary_armor_uses_reviewed_reference_weights_and_preserves_source_facts(self):
+        items = reconciliation.read(reconciliation.NATIVE)
+        types = {t["id"]: t for t in reconciliation.read(reconciliation.PACKAGE / "native/equipment-qualifications.json")["equipmentTypes"]}
+        armor = [i for i in items if i["status"] == "ordinary-armor-reference"]
+        self.assertEqual(15, len(armor))
+        self.assertEqual({t["id"] for t in types.values() if t["equipmentCategory"] == "armor"}, {i["equipmentTypeId"] for i in armor})
+        for item in armor:
+            self.assertEqual(types[item["equipmentTypeId"]]["armorStatistics"]["referenceWeight"], item["weight"])
+            self.assertEqual("medium", item["manufacturedCreatureSize"])
+            self.assertEqual("humanoid", item["designedAnatomy"])
+        by_id = {i["id"]: i for i in items}
+        self.assertEqual(40, by_id["baseitem.chain-mail"]["weight"])
+        self.assertEqual({55}, {ref["weightPounds"] for ref in by_id["baseitem.chain-mail"]["srdReferences"]})
+        for identity in reconciliation.ARMOR_UNRESOLVED_VARIANTS:
+            self.assertNotIn("equipmentTypeId", by_id[identity])
+            self.assertEqual("armor-variant-unresolved", by_id[identity]["status"])
+
 if __name__ == "__main__":
     unittest.main()

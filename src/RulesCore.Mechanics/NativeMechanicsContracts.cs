@@ -49,7 +49,10 @@ public sealed record NativeCharacterRequest(
     IReadOnlyDictionary<string, IReadOnlyList<string>>? ClassEquipmentSelections = null,
     IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
     NativeSavedLifeExperienceInput? SavedLifeExperiences = null,
-    IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null);
+    IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null,
+    // Opt-in owner-declared ordinary armor preview, not combat or mutation authority.
+    NativeArmorPreviewInput? ArmorPreview = null,
+    NativeShieldPreviewInput? ShieldPreview = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null,
@@ -93,7 +96,11 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeSpellAcquisitionGrantOccurrence>? EarnedSpellAcquisitionGrants = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeCharacterEquipmentComposition? EffectiveEquipment = null);
+    NativeCharacterEquipmentComposition? EffectiveEquipment = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeArmorPreviewResult? ArmorPreview = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeShieldPreviewResult? ShieldPreview = null);
 
 /// <summary>Core-owned scope of a class requiring immutable earned decisions.
 /// RequiredChoiceKeys identify ordinary projection placeholders superseded
@@ -204,7 +211,7 @@ public static class NativeDefenses
     /// <summary>Recognized, separately typed defense contributions.</summary>
     public static bool IsRecognizedContribution(string key) => key is
         "armor" or "shield" or "natural-armor" or "external-natural-armor" or
-        "dexterity" or "dodge" or "size" or "deflection" or "intrinsic-deflection";
+        "dexterity" or "dodge" or "size" or "deflection" or "intrinsic-deflection" or "armor-avoidance";
 
     /// <summary>
     /// Intrinsic passive AC subtotal, independent of attack targeting and active avoidance.
@@ -227,6 +234,16 @@ public static class NativeDefenses
         return checked(baseline + EvaluateModifier(profile, contributions));
     }
 
+    // A verified denial of both active defenses changes the effective
+    // profile, without changing the attack's physical/touch targeting.
+    internal static NativeDefenseProfile WithoutActiveAvoidance(NativeDefenseProfile profile) =>
+        profile switch
+        {
+            NativeDefenseProfile.Normal => NativeDefenseProfile.FlatFooted,
+            NativeDefenseProfile.Touch => NativeDefenseProfile.TouchFlatFooted,
+            _ => profile
+        };
+
     // Signed delta from intrinsic Base AC. Retain typed components so exclusions
     // and profile-specific exceptions can be evaluated without double counting.
     internal static int EvaluateModifier(NativeDefenseProfile profile,
@@ -239,7 +256,8 @@ public static class NativeDefenses
         {
             var intrinsic = pair.Key is "natural-armor" or "size" or "intrinsic-deflection";
             var included = !(touch && pair.Key is "armor" or "shield" or "natural-armor" or "external-natural-armor")
-                && !(flat && pair.Key == "dodge");
+                && !(flat && pair.Key == "dodge")
+                && !(profile == NativeDefenseProfile.FlatFooted && pair.Key == "armor-avoidance");
             if (intrinsic)
             {
                 if (!included) modifier = checked(modifier - pair.Value);

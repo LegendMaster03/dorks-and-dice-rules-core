@@ -23,7 +23,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     // Only the host-authorized binding supplies acquisition-time Expertise choices.
     // Ordinary projection exposes outstanding choices but cannot acquire them.
     internal NativeCharacterProjection ProjectWithVerifiedExpertise(NativeCharacterRequest request,
-        IReadOnlyDictionary<string, string>? expertiseSelections, CancellationToken ct = default)
+        IReadOnlyDictionary<string, string>? expertiseSelections, CancellationToken ct = default) =>
+        ProjectCore(request, expertiseSelections, null, ct);
+
+    // Complete owner-verified equipment composition is intentionally separate
+    // from the ordinary request, which contains only inventory flags.
+    internal NativeCharacterArmorBindingResult ProjectWithVerifiedArmor(
+        NativeCharacterRequest request, NativeVerifiedArmorState state,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default)
+    {
+        var resolved = NativeArmorEffectReceiving.ResolveCharacter(catalog, request, state);
+        if (resolved.Status != "resolved") return resolved;
+        var projected = ProjectCore(request with { ArmorPreview = null, ShieldPreview = null }, expertiseSelections, resolved.Effects, ct);
+        return resolved with { Status = projected.Status == "invalid" ? "invalid" : "resolved", Character = projected };
+    }
+
+    private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,
+        IReadOnlyDictionary<string, string>? expertiseSelections,
+        NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -41,6 +58,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         IReadOnlyList<NativeSkillExpertiseChoice>? expertiseChoices = null;
         var expertSkills = new HashSet<string>(StringComparer.Ordinal);
         var jackOfAllTrades = false;
+        NativeArmorPreviewResult? armorPreview = null;
+        NativeShieldPreviewResult? shieldPreview = null;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -94,6 +113,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             Issue("invalid-input-limits", "character",
                 "Character input exceeds bounded numeric or collection limits.");
             return Finish("invalid");
+        }
+        if (request.ArmorPreview is not null)
+        {
+            var preview = NativeArmorPreview.Resolve(catalog, request);
+            armorPreview = preview.Presentation;
+            armorEffects = preview.Effects;
+            if (armorPreview.Status == "unresolved")
+                Issue("armor-preview-unresolved", "inventory", armorPreview.Reason ?? "Declared armor input is incomplete.");
+        }
+        if (request.ShieldPreview is not null)
+        {
+            shieldPreview = NativeShieldPreview.Resolve(catalog, request);
+            if (shieldPreview.Status == "unresolved")
+                Issue("shield-preview-unresolved", "inventory", shieldPreview.Reason ?? "Declared shield input is incomplete.");
         }
         IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
         if (request.IncludeManualConditionBaselines)
@@ -441,8 +474,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             values["initiative"] = new("resolved", dex);
         if (request.BaseWalkSpeed is int walkSpeed)
         {
+            // Fixed equipment speed adjustment precedes condition scaling;
+            // movement cannot be less than zero.
+            var effectiveSpeed = Math.Max(0, walkSpeed + (armorEffects?.SpeedAdjustmentFeet ?? 0) +
+                (shieldPreview?.SpeedAdjustmentFeet ?? 0));
             var projectedSpeed = NativeConditionEffects.WalkSpeed(catalog,
-                conditionIds, walkSpeed);
+                conditionIds, effectiveSpeed);
             values["movement.walk"] = projectedSpeed.Result;
             issues.AddRange(projectedSpeed.Issues);
         }
@@ -452,6 +489,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         if (request.DefenseContributions is not null)
         {
             var contributions = new Dictionary<string, int>(request.DefenseContributions, StringComparer.Ordinal);
+            if (armorEffects?.DefenseContributions is { } wornArmor)
+                foreach (var pair in wornArmor)
+                    contributions[pair.Key] = pair.Value;
+            if (shieldPreview is { Status: "resolved", ShieldContribution: int shield })
+                contributions["shield"] = shield;
             if (!contributions.ContainsKey("dexterity") && abilityMods.TryGetValue("dexterity", out var dexterity))
                 contributions.Add("dexterity", dexterity);
             var recognized = contributions.Keys.All(NativeDefenses.IsRecognizedContribution);
@@ -1084,7 +1126,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 }
                 values[$"{id}.total"] = new("resolved", checked(abilityValue +
                     (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : 0) +
-                    contribution + state.MiscModifier));
+                    contribution + state.MiscModifier +
+                    (prefix == "skill" ? NativeArmorEffectReceiving.SkillPenalty(armorEffects, id) : 0)));
             }
             // Composite children are calculated first, parent modifiers afterwards.
             if (prefix == "skill")
@@ -1140,6 +1183,29 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     values.GetValueOrDefault("advancement.total-level")?.Status == "resolved");
             inventory = NativeInventoryResolver.WithEquipmentCoverage(catalog, inventory,
                 effectiveEquipment?.EstablishedEquipment, false, "known-sources");
+            if (status != "invalid" && armorPreview is not null)
+            {
+                armorPreview = NativeArmorPreview.WithKnownTraining(armorPreview, inventory);
+                if (armorPreview.Status == "unresolved")
+                {
+                    // Missing armor evidence can affect these outputs, but
+                    // never erase the independent intrinsic Base AC.
+                    foreach (var key in values.Keys.Where(key =>
+                        (key.StartsWith("ac.", StringComparison.Ordinal) && key != "ac.base") ||
+                        key == "movement.walk" || NativeArmorPreview.IsAffectedSkillTotal(catalog, key)).ToArray())
+                        values[key] = new("unsupported", null, "Ordinary armor preview unresolved.");
+                }
+                if (armorPreview.Status == "training-unresolved")
+                {
+                    Issue("armor-training-unresolved", "inventory",
+                        "Only a known-source subset is available; absence of training is not established.");
+                    if (status == "resolved") status = "partial";
+                }
+            }
+            if (status != "invalid" && shieldPreview?.Status == "unresolved")
+                foreach (var key in new[] { "ac.normal", "ac.flat-footed", "movement.walk" })
+                    if (values.ContainsKey(key))
+                        values[key] = new("unsupported", null, "Ordinary shield preview unresolved.");
             var actions = status == "invalid" ? null :
                 NativeCharacterActions.Project(catalog, features ?? [], request.InventoryOccurrences, inventory);
             return new(1, catalog.RulesetId, catalog.Fingerprint,
@@ -1156,7 +1222,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
             status == "invalid" ? null : classOptionGroups.ToArray(),
             status == "invalid" ? null : classDecisionTracks.ToArray(),
-            equipment, spellGrants, effectiveEquipment);
+            equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview,
+            status == "invalid" ? null : shieldPreview);
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(

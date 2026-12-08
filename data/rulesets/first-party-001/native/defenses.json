@@ -15,13 +15,15 @@
       "size",
       "deflection",
       "intrinsic-deflection",
-      "external-natural-armor"
+      "external-natural-armor",
+      "armor-avoidance"
     ],
     "other": "Additional legitimate typed or untyped AC contributions remain effective unless the incoming attack or an effect expressly removes them.",
     "dexterity": "Use the applicable effective Dexterity modifier after armor caps and feature exceptions. A negative modifier is a penalty and persists when a positive Dexterity bonus is denied.",
     "dodge": "Dodge contributions are unavailable whenever applicable Dexterity defenses are denied, unless a specific rule explicitly overrides this.",
     "intrinsic-deflection": "Separately classified intrinsic passive deflection; included in Base and all four existing profiles.",
-    "external-natural-armor": "Externally supplied natural armor, excluded from Base and both Touch profiles; otherwise treated as natural armor."
+    "external-natural-armor": "Externally supplied natural armor, excluded from Base and both Touch profiles; otherwise treated as natural armor.",
+    "armor-avoidance": "Signed nonpositive inherent worn-armor avoidance contribution. Include in Normal, Touch and Touch Flat-Footed (Exposed Touch) AC; exclude from Flat-Footed and Base AC. This is independent of Dexterity and dodge and survives denial of positive Dexterity defenses."
   },
   "attackTargeting": {
     "default": "normal",
@@ -41,7 +43,8 @@
         "dodge",
         "size",
         "deflection",
-        "intrinsic-deflection"
+        "intrinsic-deflection",
+        "armor-avoidance"
       ],
       "onlyWhenAttackExplicitlyTargetsTouch": true
     },
@@ -63,6 +66,9 @@
       "deniedDefenses": [
         "positive-dexterity",
         "dodge"
+      ],
+      "excludedContributions": [
+        "armor-avoidance"
       ]
     },
     "touch-flat-footed": {
@@ -94,7 +100,8 @@
     "Prone and Helpless both supply melee exposure penalties in a common nonStackingGroup; use -4 once rather than -8 when both apply.",
     "Defender-specific exceptions such as Uncanny Dodge or source-granted ability to retain an AC component are evaluated before finalizing the suppressed components, to the exact extent granted.",
     "No implicit negative/positive Dexterity conversion, source edition toggle, hidden attack bonus or unlisted AC component is permitted.",
-    "At attack resolution replace the applicable intrinsic absolute size contribution with the approved relative size modifier across all four attack-resolved profiles; retain the intrinsic contribution in attack-independent projections."
+    "At attack resolution replace the applicable intrinsic absolute size contribution with the approved relative size modifier across all four attack-resolved profiles; retain the intrinsic contribution in attack-independent projections.",
+    "Worn armor protection contributes through armor. Its separate armor-avoidance contribution applies to Normal, Touch and Touch Flat-Footed AC only; no change to intrinsic Base AC or negative Dexterity handling."
   ],
   "excludedOrDeferred": [
     "Imported 3.x +2 attack bonus while Invisible is not added on top of denial of Dexterity defense; detailed attack accuracy balancing remains a separate review.",
@@ -188,7 +195,8 @@
       "dexterity",
       "dodge",
       "deflection",
-      "temporary condition adjustments"
+      "temporary condition adjustments",
+      "armor-avoidance"
     ],
     "classification": "natural-armor represents intrinsic natural armor; external-natural-armor represents externally granted natural armor. intrinsic-deflection must be separately classified by the contribution source. Existing deflection is not assumed intrinsic. Do not count any source twice.",
     "missing": "Missing typed contribution map or unconverted contribution identity leaves Base AC unavailable; explicit empty map means no intrinsic modifiers.",

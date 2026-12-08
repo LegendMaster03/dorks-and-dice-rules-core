@@ -8,14 +8,18 @@ namespace RulesCore.Mechanics;
 public sealed record NativeInventoryOccurrenceInput(
     string OccurrenceId, string? DefinitionId, int Quantity,
     bool IsCarried, bool IsEquipped, bool IsAttuned,
-    string? ContainerOccurrenceId = null);
+    string? ContainerOccurrenceId = null, int? ArmorManufacturedSizeIndex = null);
 
 public sealed record NativeInventoryItemProjection(
     string OccurrenceId, string? DefinitionId, string? EquipmentTypeId,
     string? EquipmentCategory, decimal? UnitWeightPounds, bool? RequiresAttunement,
     bool? EffectiveCarried, string Status, string? InventoryCategory = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeInventoryEquipmentCoverage? EquipmentCoverage = null);
+    NativeInventoryEquipmentCoverage? EquipmentCoverage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeArmorHandlingReference? ArmorHandlingReference = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ArmorReferenceWeightPounds = null);
 
 /// <summary>Numerical equipment coverage, not an attack/defense modifier.
 /// A known-source subset establishes only a lower bound, not an exact level
@@ -84,6 +88,37 @@ public static class NativeInventoryResolver
         NativeInventoryProjection? inventory, NativeEquipmentQualificationProjection qualifications) =>
         WithEquipmentCoverage(catalog, inventory, qualifications, true);
 
+    /// <summary>Refresh the ordinary armor preview's binary proficiency from
+    /// the same complete equipment composition that the trusted character
+    /// receiver uses for inventory coverage. No new authority is established
+    /// by this adapter; physical and numeric effects are unchanged.</summary>
+    public static NativeCharacterProjection WithVerifiedCharacterEquipmentCoverage(
+        NativeCatalogSnapshot catalog, NativeCharacterProjection character,
+        NativeEquipmentQualificationProjection qualifications)
+    {
+        var inventory = WithVerifiedEquipmentCoverage(catalog, character.Inventory, qualifications);
+        if (character.ArmorPreview is not { Status: "resolved" or "training-unresolved" } armor)
+            return character with { Inventory = inventory };
+        var refreshed = NativeArmorPreview.WithKnownTraining(armor with
+        {
+            Status = "training-unresolved", Proficient = null,
+            AttackRollAdjustment = null, AffectedSkillDisadvantage = null
+        }, inventory);
+        var issues = character.Issues.Where(issue => issue.Code != "armor-training-unresolved").ToList();
+        if (refreshed.Status == "training-unresolved")
+            issues.Add(new("armor-training-unresolved", "inventory", "Complete armor training could not be established."));
+        // Do not promote a partial character to resolved on the basis of
+        // equipment alone; other dependent values may still be unresolved.
+        return character with
+        {
+            Inventory = inventory, ArmorPreview = refreshed,
+            Issues = issues.OrderBy(issue => issue.Path, StringComparer.Ordinal)
+                .ThenBy(issue => issue.Code, StringComparer.Ordinal).ToArray(),
+            Status = character.Status == "resolved" && refreshed.Status == "training-unresolved"
+                ? "partial" : character.Status
+        };
+    }
+
     public static NativeInventoryProjection Project(NativeCatalogSnapshot catalog,
         IReadOnlyList<NativeInventoryOccurrenceInput> occurrences)
     {
@@ -124,7 +159,7 @@ public static class NativeInventoryResolver
         {
             var issueStart = issues.Count;
             string? typeId = null, category = null, inventoryCategory = null;
-            decimal? weight = null;
+            decimal? weight = null, armorReferenceWeight = null;
             bool? attunement = null;
             var entity = item.DefinitionId is not null &&
                 catalog.TryGetById(item.DefinitionId, out var found) ? found : null;
@@ -153,6 +188,17 @@ public static class NativeInventoryResolver
                     definition.TryGetProperty("weight", out var mass) && mass.ValueKind == JsonValueKind.Number &&
                     mass.TryGetDecimal(out var number) && number is >= 0 and <= 1_000_000)
                     weight = number;
+                if (inventoryCategory == "armor" &&
+                    definition.TryGetProperty("status", out var armorStatus) &&
+                    armorStatus.ValueKind == JsonValueKind.String &&
+                    armorStatus.GetString() == "ordinary-armor-reference")
+                {
+                    armorReferenceWeight = weight;
+                    // The catalog mass describes Medium humanoid armor. The
+                    // owner-declared non-Medium suit has no authored mass yet.
+                    if (item.ArmorManufacturedSizeIndex is int size && size != 0)
+                        weight = null;
+                }
                 if (definition.TryGetProperty("requiresAttunement", out var required) &&
                     required.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     attunement = required.GetBoolean();
@@ -166,7 +212,9 @@ public static class NativeInventoryResolver
             else issues.Add(new("item-definition-unresolved", item.OccurrenceId,
                 "No concrete native item definition is available."));
             if (weight is null)
-                issues.Add(new("item-weight-unresolved", item.OccurrenceId, "Unit mass is not authored in pounds."));
+                issues.Add(new("item-weight-unresolved", item.OccurrenceId, armorReferenceWeight is not null
+                    ? "Actual non-Medium armor mass is unresolved; catalog mass is a Medium reference only."
+                    : "Unit mass is not authored in pounds."));
             if (item.IsEquipped && (typeId is null || item.Quantity != 1))
                 issues.Add(new("equipment-state-unresolved", item.OccurrenceId,
                     "Equipped state requires a concrete equipment type and individual occurrence."));
@@ -195,7 +243,10 @@ public static class NativeInventoryResolver
                 total += weight!.Value * item.Quantity;
             results.Add(new(item.OccurrenceId, item.DefinitionId, typeId, category,
                 weight, attunement, carried, issues.Count == issueStart ? "resolved" : "partial",
-                inventoryCategory ?? category));
+                inventoryCategory ?? category, ArmorHandlingReference:
+                    inventoryCategory == "armor" && item.DefinitionId is { } armorId
+                        ? NativeArmorHandlingResolution.ReadReference(catalog, armorId) : null,
+                ArmorReferenceWeightPounds: armorReferenceWeight));
         }
 
         return new(issues.Count == 0 ? "resolved" : "partial", results,
