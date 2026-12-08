@@ -151,6 +151,7 @@ public static class NativeMechanicsEndpoints
                     innateSpellLedgerBootstrap = privateTunnel ? "unavailable" : "source-matched-preview",
                     startingEquipmentResolution = "authored-grants-only",
                     inventoryProjection = "occurrence-mass-v1",
+                    optionalEncumbrance = "capacity-load-v1",
                     ordinaryArmorPreview = "size-only-v2",
                     ordinaryAttackAccuracy = "owner-source-spell-basis-v1",
                     ordinaryShieldPreview = "declared-single-shield-v1",
