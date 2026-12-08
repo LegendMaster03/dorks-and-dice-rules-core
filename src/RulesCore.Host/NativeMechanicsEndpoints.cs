@@ -19,7 +19,8 @@ public sealed record NativeEquipmentTrainingCoverageRequest(
 
 public sealed record NativeConditionRollRequest(
     string RulesetId, string Fingerprint, IReadOnlyList<string> ConditionIds,
-    NativeRollContext Roll, NativeEffectContext? Facts = null);
+    NativeRollContext Roll, NativeEffectContext? Facts = null,
+    bool DeclaredDisadvantage = false);
 
 /// <summary>
 /// Versioned, authenticated mechanics surface. Ordinary Character Sheet delegation
@@ -142,6 +143,9 @@ public static class NativeMechanicsEndpoints
                     lifeExperiencePreview = "source-qualified-selection",
                     verifiedLifeExperiencePlanning = privateTunnel ? "unavailable" : "host-authority-required",
                     verifiedCharacterTraining = privateTunnel ? "unavailable" : "host-authority-required",
+                    verifiedOrdinaryArmorTraining = !privateTunnel &&
+                        services.GetService<INativeCharacterHostTrainingAuthorityProvider>() is not null
+                        ? "owner-revision-v1" : "unavailable",
                     verifiedScopedSkillChecks = privateTunnel ? "unavailable" : "host-authority-required",
                     biologicalAllocationPreview = NativeOriginFirstPartyBiologicalPricing.Revision,
                     originPersistence = false, originDmAdjudication = false,
@@ -461,7 +465,7 @@ public static class NativeMechanicsEndpoints
                 !string.Equals(request.Fingerprint, catalog.Fingerprint, StringComparison.Ordinal))
                 return Error(409, "ruleset_version_mismatch");
             var result = NativeConditionEffects.RollMode(catalog, request.ConditionIds,
-                request.Roll, request.Facts);
+                request.Roll, request.Facts, request.DeclaredDisadvantage);
             Timing(context, "native-condition-roll", start);
             return result.Status switch
             {

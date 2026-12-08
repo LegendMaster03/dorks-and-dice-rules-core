@@ -8,6 +8,17 @@ namespace RulesCore.Host.Tests;
 public sealed class NativeCatalogTests
 {
     [Fact]
+    public void LightShieldSearchPreservesTheLegacyInventoryIdentity()
+    {
+        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
+        var lightShield = Assert.Single(catalog.Search("Light Shield", "item").Items);
+        Assert.Equal("Light Shield", lightShield.Name);
+        Assert.Equal("baseitem.shield", lightShield.Id);
+        Assert.Equal(lightShield, Assert.Single(catalog.Search("Shield", "item", limit: 100).Items,
+            item => item.Id == "baseitem.shield"));
+    }
+
+    [Fact]
     public void ApprovedPackageLoadsAllNativeRecords()
     {
         var location = RepositoryLocation();

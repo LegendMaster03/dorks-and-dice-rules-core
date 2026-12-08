@@ -2288,7 +2288,7 @@
   },
   {
     "id": "baseitem.shield",
-    "name": "Shield",
+    "name": "Light Shield",
     "kind": "item",
     "inventoryCategory": "shield",
     "equipmentTypeId": "equipment.shield.shield",

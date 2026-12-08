@@ -35,6 +35,12 @@ public static partial class NativeConditionEffects
         NativeEffectContext? facts = null) =>
         RollModeWithVerifiedGrants(catalog, conditionIds, context, facts, false, false);
 
+    // Read-only roll-mode preview. A caller declaration does not authorize a combat roll.
+    public static NativeConditionRollMode RollMode(NativeCatalogSnapshot catalog,
+        IReadOnlyList<string> conditionIds, NativeRollContext context,
+        NativeEffectContext? facts, bool declaredDisadvantage) =>
+        RollModeWithVerifiedGrants(catalog, conditionIds, context, facts, false, declaredDisadvantage);
+
     // Non-condition roll-mode grants are verified by their owning procedure.
     // Combine the actual flags, not a previously collapsed effective mode:
     // advantage and disadvantage can already have cancelled one another.
