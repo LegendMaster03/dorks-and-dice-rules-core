@@ -15,7 +15,9 @@ public sealed record NativeInventoryItemProjection(
     string? EquipmentCategory, decimal? UnitWeightPounds, bool? RequiresAttunement,
     bool? EffectiveCarried, string Status, string? InventoryCategory = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeInventoryEquipmentCoverage? EquipmentCoverage = null);
+    NativeInventoryEquipmentCoverage? EquipmentCoverage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeArmorHandlingReference? ArmorHandlingReference = null);
 
 /// <summary>Numerical equipment coverage, not an attack/defense modifier.
 /// A known-source subset establishes only a lower bound, not an exact level
@@ -195,7 +197,9 @@ public static class NativeInventoryResolver
                 total += weight!.Value * item.Quantity;
             results.Add(new(item.OccurrenceId, item.DefinitionId, typeId, category,
                 weight, attunement, carried, issues.Count == issueStart ? "resolved" : "partial",
-                inventoryCategory ?? category));
+                inventoryCategory ?? category, ArmorHandlingReference:
+                    inventoryCategory == "armor" && item.DefinitionId is { } armorId
+                        ? NativeArmorHandlingResolution.ReadReference(catalog, armorId) : null));
         }
 
         return new(issues.Count == 0 ? "resolved" : "partial", results,

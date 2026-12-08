@@ -20,6 +20,10 @@ public sealed record NativeArmorHandlingDuration(int Value, string Unit)
     public decimal? WorldSeconds => Unit switch { "minute" => Value * 60m, "second" => Value, _ => null };
 }
 
+public sealed record NativeArmorHandlingReference(NativeArmorHandlingDuration Donning,
+    NativeArmorHandlingDuration AssistedDonning, NativeArmorHandlingDuration Removal,
+    NativeArmorHandlingDuration AssistedRemoval);
+
 public sealed record NativeArmorHandlingRequest(string RulesetId, string Fingerprint,
     string CharacterId, long ExpectedCharacterRevision, string HoldingId, long ExpectedHoldingRevision,
     string EventId, NativeArmorHandlingOperation Operation, string? AssistantId = null);
@@ -61,6 +65,40 @@ public static class NativeArmorHandlingResolution
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var value) &&
         value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    private static NativeArmorHandlingDuration? ReadDuration(JsonElement statistics,
+        string key, bool assisted)
+    {
+        if (statistics.ValueKind != JsonValueKind.Object ||
+            !statistics.TryGetProperty(key, out var duration) || duration.ValueKind != JsonValueKind.Object ||
+            !duration.TryGetProperty("value", out var raw) || raw.ValueKind != JsonValueKind.Number ||
+            !raw.TryGetInt32(out var value) || value is < 1 or > 1000000 ||
+            Text(duration, "unit") is not ("action" or "minute") ||
+            Text(duration, "unit") == "action" && value != 1)
+            return null;
+        var unit = Text(duration, "unit")!;
+        return assisted && unit == "minute" ? new(value * 30, "second") : new(value, unit);
+    }
+
+    // Catalog-only reference facts. This does not establish actual fit,
+    // unchanged instance statistics, assistance, work or action expenditure.
+    internal static NativeArmorHandlingReference? ReadReference(
+        NativeCatalogSnapshot catalog, string definitionId)
+    {
+        if (!catalog.TryGetById(definitionId, out var item) || item?.Category != "item" ||
+            Text(item.Definition, "inventoryCategory") != "armor" ||
+            Text(item.Definition, "status") != "ordinary-armor-reference" ||
+            Text(item.Definition, "equipmentTypeId") is not { } typeId ||
+            !catalog.TryGetById(typeId, out var type) || type?.Category != "equipment-type" ||
+            Text(type.Definition, "equipmentCategory") != "armor" ||
+            !type.Definition.TryGetProperty("armorStatistics", out var statistics) ||
+            ReadDuration(statistics, "donning", false) is not { } don ||
+            ReadDuration(statistics, "donning", true) is not { } helpedDon ||
+            ReadDuration(statistics, "removal", false) is not { } remove ||
+            ReadDuration(statistics, "removal", true) is not { } helpedRemove)
+            return null;
+        return new(don, helpedDon, remove, helpedRemove);
+    }
+
     public static NativeArmorHandlingPlan Describe(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
         NativeArmorHandlingRequest request, INativeArmorHandlingAuthority authority)
     {
@@ -95,20 +133,13 @@ public static class NativeArmorHandlingResolution
             return Fail("ineligible", "Armor fit, current equipped state or single-suit restriction prevents this operation.");
 
         var key = request.Operation == NativeArmorHandlingOperation.Don ? "donning" : "removal";
-        if (!statistics.TryGetProperty(key, out var duration) || duration.ValueKind != JsonValueKind.Object ||
-            !duration.TryGetProperty("value", out var raw) || raw.ValueKind != JsonValueKind.Number ||
-            !raw.TryGetInt32(out var value) || value is < 1 or > 1000000 ||
-            Text(duration, "unit") is not ("action" or "minute") ||
-            Text(duration, "unit") == "action" && value != 1)
+        if (ReadDuration(statistics, key, request.AssistantId is not null) is not { } duration)
             return Fail("unresolved-duration", "Authored armor handling duration required.");
         if (!authority.Authorizes(catalog, state, request))
             return Fail("unauthorized", "Actual armor access, physical eligibility and assistance not verified.");
         // Keep half-minute precision without approximating Actions as seconds.
         // A one-Action procedure never becomes free through assistance.
-        var unit = Text(duration, "unit")!;
-        if (request.AssistantId is not null && unit == "minute")
-            return new("resolved", new(value * 30, "second"));
-        return new("resolved", new(value, unit));
+        return new("resolved", duration);
     }
 
     public static NativeArmorHandlingPlan Complete(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,

@@ -272,6 +272,24 @@ public sealed class NativeEquipmentArmorDefenseTests
         }).ShieldPreview!.Status);
     }
 
+    [Fact]
+    public void InventoryExposesReferenceHandlingWithoutEstablishingCompletion()
+    {
+        using var f = new Fixture();
+        var inventory = NativeInventoryResolver.Project(f.Catalog, [
+            new("mail", "baseitem.chain-mail", 1, true, false, false),
+            new("coat", "baseitem.coat", 1, true, false, false),
+            new("shield", "baseitem.heavy-shield", 1, true, false, false)]);
+        var mail = inventory.Items[0].ArmorHandlingReference!;
+        Assert.Equal(new NativeArmorHandlingDuration(4, "minute"), mail.Donning);
+        Assert.Equal(120m, mail.AssistedDonning.WorldSeconds);
+        Assert.Equal(30m, mail.AssistedRemoval.WorldSeconds);
+        var coat = inventory.Items[1].ArmorHandlingReference!;
+        Assert.Equal(new NativeArmorHandlingDuration(1, "action"), coat.Donning);
+        Assert.Equal(coat.Donning, coat.AssistedDonning);
+        Assert.Null(inventory.Items[2].ArmorHandlingReference);
+    }
+
     private sealed class HandlingAuthority(bool completion = true, bool receive = true) : INativeArmorHandlingAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
