@@ -123,8 +123,7 @@ public static class NativeMechanicsEndpoints
                     verifiedRestPlanning = privateTunnel ? "unavailable" : "host-authority-required",
                     verifiedMagicPlanning = !privateTunnel && services.GetService<SignedNativeMagicAuthority>() is not null
                         ? "signed-owner-evidence-v1" : "unavailable",
-                    verifiedClassDecisionPlanning = !privateTunnel && services.GetService<SignedNativeClassDecisionAuthority>() is not null
-                        ? "signed-owner-evidence-v1" : "unavailable",
+                    verifiedClassDecisionPlanning = privateTunnel ? "unavailable" : "owner-revision-v1",
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
                     originPreview = "stateless-first-party",
