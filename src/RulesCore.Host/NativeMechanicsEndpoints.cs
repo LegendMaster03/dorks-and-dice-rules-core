@@ -141,11 +141,7 @@ public static class NativeMechanicsEndpoints
                     lifeExperiencePreview = "source-qualified-selection",
                     verifiedLifeExperiencePlanning = privateTunnel ? "unavailable" : "host-authority-required",
                     verifiedCharacterTraining = privateTunnel ? "unavailable" : "host-authority-required",
-                    verifiedOrdinaryArmorTraining = privateTunnel ? "unavailable" :
-                        services.GetService<INativeCharacterHostTrainingAuthorityProvider>() is not null
-                        ? "owner-revision-v1" :
-                        services.GetService<SignedOrdinaryArmorTrainingAuthority>() is not null
-                        ? "signed-owner-equipment-v1" : "unavailable",
+                    verifiedOrdinaryArmorTraining = privateTunnel ? "unavailable" : "owner-sources-v1",
                     verifiedScopedSkillChecks = privateTunnel ? "unavailable" : "host-authority-required",
                     biologicalAllocationPreview = NativeOriginFirstPartyBiologicalPricing.Revision,
                     originPersistence = false, originDmAdjudication = false,
@@ -156,7 +152,7 @@ public static class NativeMechanicsEndpoints
                     startingEquipmentResolution = "authored-grants-only",
                     inventoryProjection = "occurrence-mass-v1",
                     ordinaryArmorPreview = "declared-fit-v1",
-                    ordinaryAttackAccuracy = "signed-owner-spell-basis-v1",
+                    ordinaryAttackAccuracy = "owner-source-spell-basis-v1",
                     ordinaryShieldPreview = "declared-single-shield-v1",
                      equipmentTraining = "numerical-training-level",
                      manufacturingResolution = "manual-competency-subset",
