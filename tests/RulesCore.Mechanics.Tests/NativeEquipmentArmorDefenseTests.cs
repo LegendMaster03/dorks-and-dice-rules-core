@@ -239,6 +239,39 @@ public sealed class NativeEquipmentArmorDefenseTests
         }).ArmorPreview!.Status);
     }
 
+    [Fact]
+    public void DeclaredShieldAndArmorComposeWithoutChangingTouchOrBaseAc()
+    {
+        using var f = new Fixture();
+        var projector = new NativeCharacterProjector(f.Catalog);
+        var input = f.Character() with { DefenseContributions = new Dictionary<string, int>() };
+        var armorOnly = projector.Project(input with { ArmorPreview = new("armor-holding", 0, 0, true, true) });
+        var withShield = input with {
+            ArmorPreview = new("armor-holding", 0, 0, true, true),
+            InventoryOccurrences = [..input.InventoryOccurrences!, new("shield-holding", "baseitem.heavy-shield", 1, true, true, false)],
+            ShieldPreview = new("shield-holding", true)
+        };
+        var result = projector.Project(withShield);
+        Assert.Equal("resolved", result.ShieldPreview!.Status);
+        Assert.Equal(3, result.ShieldPreview.ShieldContribution);
+        Assert.Equal(armorOnly.Values["ac.normal"].Value + 3, result.Values["ac.normal"].Value);
+        Assert.Equal(armorOnly.Values["ac.flat-footed"].Value + 3, result.Values["ac.flat-footed"].Value);
+        foreach (var key in new[] { "ac.base", "ac.touch", "ac.touch-flat-footed" })
+            Assert.Equal(armorOnly.Values[key].Value, result.Values[key].Value);
+        Assert.Equal(20, result.Values["movement.walk"].Value);
+        var unresolved = projector.Project(withShield with { ShieldPreview = new() });
+        Assert.Equal("unresolved", unresolved.ShieldPreview!.Status);
+        Assert.Equal("unsupported", unresolved.Values["ac.normal"].Status);
+        Assert.Equal("unsupported", unresolved.Values["movement.walk"].Status);
+        Assert.Equal(armorOnly.Values["ac.touch"].Value, unresolved.Values["ac.touch"].Value);
+        Assert.Equal("unresolved", projector.Project(withShield with {
+            DefenseContributions = new Dictionary<string, int> { ["shield"] = 3 }
+        }).ShieldPreview!.Status);
+        Assert.Equal("unresolved", projector.Project(withShield with {
+            InventoryOccurrences = [..withShield.InventoryOccurrences!, new("second-shield", "baseitem.heavy-shield", 1, true, true, false)]
+        }).ShieldPreview!.Status);
+    }
+
     private sealed class HandlingAuthority(bool completion = true, bool receive = true) : INativeArmorHandlingAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
@@ -270,7 +303,8 @@ public sealed class NativeEquipmentArmorDefenseTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(native, "equipment.json"), """
                 {"equipmentGroups":[
-                 {"id":"equipment.group.armor.medium","name":"Medium Armor","kind":"equipment-group","equipmentCategory":"armor"}],
+                 {"id":"equipment.group.armor.medium","name":"Medium Armor","kind":"equipment-group","equipmentCategory":"armor"},
+                 {"id":"equipment.group.shield.all","name":"Shields","kind":"equipment-group","equipmentCategory":"shield"}],
                  "equipmentTypes":[
                  {"id":"equipment.armor.chain-mail","name":"Chain Mail","kind":"equipment-type","equipmentCategory":"armor",
                   "groupIds":["equipment.group.armor.medium"],
@@ -279,7 +313,9 @@ public sealed class NativeEquipmentArmorDefenseTests
                  {"id":"equipment.armor.coat","name":"Armored Coat","kind":"equipment-type","equipmentCategory":"armor",
                   "groupIds":["equipment.group.armor.medium"],
                   "armorStatistics":{"protectionContribution":3,"avoidanceContribution":0,"armorCheckPenalty":-1,"speedAdjustmentFeet":0,
-                    "donning":{"value":1,"unit":"action"},"removal":{"value":1,"unit":"action"}}}]}
+                    "donning":{"value":1,"unit":"action"},"removal":{"value":1,"unit":"action"}}},
+                 {"id":"equipment.shield.heavy-shield","name":"Heavy Shield","kind":"equipment-type","equipmentCategory":"shield",
+                  "groupIds":["equipment.group.shield.all"],"shieldStatistics":{"acBonus":3,"speedAdjustmentFeet":-5}}]}
                 """);
             File.WriteAllText(Path.Combine(native, "items.json"), """
                 [{"id":"baseitem.chain-mail","name":"Chain Mail","kind":"item",
@@ -288,7 +324,10 @@ public sealed class NativeEquipmentArmorDefenseTests
                   "weight":40,"weightUnit":"lb","requiresAttunement":false},
                  {"id":"baseitem.coat","name":"Armored Coat","kind":"item",
                   "inventoryCategory":"armor","equipmentTypeId":"equipment.armor.coat","status":"ordinary-armor-reference",
-                  "weight":20,"weightUnit":"lb","requiresAttunement":false}]
+                  "weight":20,"weightUnit":"lb","requiresAttunement":false},
+                 {"id":"baseitem.heavy-shield","name":"Heavy Shield","kind":"item","inventoryCategory":"shield",
+                  "equipmentTypeId":"equipment.shield.heavy-shield","status":"inventory-facts-only","weight":10,
+                  "weightUnit":"lb","requiresAttunement":false}]
                 """);
             File.WriteAllText(Path.Combine(native, "features.json"), """
                 [{"id":"feature.armor-training","name":"Armor Training","kind":"feature",

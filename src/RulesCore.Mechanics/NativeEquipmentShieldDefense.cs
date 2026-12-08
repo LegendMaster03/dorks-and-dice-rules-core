@@ -14,6 +14,19 @@ internal sealed record NativeEquipmentShieldDefenseProfile(
 
 public sealed partial class NativeEquipmentQualifications
 {
+    // Shared catalog reading, not an assertion that an actual shield is usable
+    // or unmodified. The verified and declared preview callers bind that separately.
+    internal (int Ac, int Speed)? ReadOrdinaryShieldStatistics(string typeId)
+    {
+        if (CategoryOf(typeId) != "shield" ||
+            !catalog.TryGetById(typeId, out var type) || type is null ||
+            !TryObject(type.Definition, "shieldStatistics", out var stats) ||
+            Number(stats, "acBonus") is not int ac || ac is < 0 or > 1_000_000 ||
+            Number(stats, "speedAdjustmentFeet") is not int speed || speed is < -1_000_000 or > 0)
+            return null;
+        return (ac, speed);
+    }
+
     internal NativeEquipmentShieldDefenseProfile ResolveVerifiedShieldDefense(
         NativeEquipmentQualificationProjection projection, NativeVerifiedEquipmentItem item,
         NativeStandardEquipmentAttackRequest source, bool equippedAndPhysicalStateVerified,
@@ -38,12 +51,10 @@ public sealed partial class NativeEquipmentQualifications
         }
         else
         {
-            if (!baseShieldStatisticsVerified || !TryObject(type.Definition, "shieldStatistics", out var standard) ||
-                Number(standard, "acBonus") is not int baseAc ||
-                Number(standard, "speedAdjustmentFeet") is not int baseSpeed)
+            if (!baseShieldStatisticsVerified || ReadOrdinaryShieldStatistics(source.EquipmentTypeId) is not { } ordinary)
                 return Fail("unresolved-actual-shield-statistics");
-            ac = baseAc;
-            speed = baseSpeed;
+            ac = ordinary.Ac;
+            speed = ordinary.Speed;
         }
         if (ac is < 0 or > 1_000_000 || speed is < -1_000_000 or > 0)
             return Fail("invalid-shield-statistics");

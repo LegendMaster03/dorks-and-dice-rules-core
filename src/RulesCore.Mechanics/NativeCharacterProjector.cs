@@ -34,7 +34,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     {
         var resolved = NativeArmorEffectReceiving.ResolveCharacter(catalog, request, state);
         if (resolved.Status != "resolved") return resolved;
-        var projected = ProjectCore(request with { ArmorPreview = null }, expertiseSelections, resolved.Effects, ct);
+        var projected = ProjectCore(request with { ArmorPreview = null, ShieldPreview = null }, expertiseSelections, resolved.Effects, ct);
         return resolved with { Status = projected.Status == "invalid" ? "invalid" : "resolved", Character = projected };
     }
 
@@ -59,6 +59,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var expertSkills = new HashSet<string>(StringComparer.Ordinal);
         var jackOfAllTrades = false;
         NativeArmorPreviewResult? armorPreview = null;
+        NativeShieldPreviewResult? shieldPreview = null;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -120,6 +121,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             armorEffects = preview.Effects;
             if (armorPreview.Status == "unresolved")
                 Issue("armor-preview-unresolved", "inventory", armorPreview.Reason ?? "Declared armor input is incomplete.");
+        }
+        if (request.ShieldPreview is not null)
+        {
+            shieldPreview = NativeShieldPreview.Resolve(catalog, request);
+            if (shieldPreview.Status == "unresolved")
+                Issue("shield-preview-unresolved", "inventory", shieldPreview.Reason ?? "Declared shield input is incomplete.");
         }
         IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
         if (request.IncludeManualConditionBaselines)
@@ -469,7 +476,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         {
             // Fixed equipment speed adjustment precedes condition scaling;
             // movement cannot be less than zero.
-            var effectiveSpeed = Math.Max(0, walkSpeed + (armorEffects?.SpeedAdjustmentFeet ?? 0));
+            var effectiveSpeed = Math.Max(0, walkSpeed + (armorEffects?.SpeedAdjustmentFeet ?? 0) +
+                (shieldPreview?.SpeedAdjustmentFeet ?? 0));
             var projectedSpeed = NativeConditionEffects.WalkSpeed(catalog,
                 conditionIds, effectiveSpeed);
             values["movement.walk"] = projectedSpeed.Result;
@@ -484,6 +492,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (armorEffects?.DefenseContributions is { } wornArmor)
                 foreach (var pair in wornArmor)
                     contributions[pair.Key] = pair.Value;
+            if (shieldPreview is { Status: "resolved", ShieldContribution: int shield })
+                contributions["shield"] = shield;
             if (!contributions.ContainsKey("dexterity") && abilityMods.TryGetValue("dexterity", out var dexterity))
                 contributions.Add("dexterity", dexterity);
             var recognized = contributions.Keys.All(NativeDefenses.IsRecognizedContribution);
@@ -1192,6 +1202,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     if (status == "resolved") status = "partial";
                 }
             }
+            if (status != "invalid" && shieldPreview?.Status == "unresolved")
+                foreach (var key in new[] { "ac.normal", "ac.flat-footed", "movement.walk" })
+                    if (values.ContainsKey(key))
+                        values[key] = new("unsupported", null, "Ordinary shield preview unresolved.");
             var actions = status == "invalid" ? null :
                 NativeCharacterActions.Project(catalog, features ?? [], request.InventoryOccurrences, inventory);
             return new(1, catalog.RulesetId, catalog.Fingerprint,
@@ -1208,7 +1222,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
             status == "invalid" ? null : classOptionGroups.ToArray(),
             status == "invalid" ? null : classDecisionTracks.ToArray(),
-            equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview);
+            equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview,
+            status == "invalid" ? null : shieldPreview);
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
