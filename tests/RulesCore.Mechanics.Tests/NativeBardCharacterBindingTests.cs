@@ -48,7 +48,7 @@ public sealed class NativeBardCharacterBindingTests
             File.WriteAllText(Path.Combine(native, "bard.json"), profile.ToJsonString());
             foreach (var path in new[] { "features/classes/bard/features.json",
                 "rules/bard-artistic-expressions.json", "competencies.json", "skills.json",
-                "equipment-qualifications.json", "equipment-traits.json" })
+                "equipment-qualifications.json", "equipment-traits.json", "rules/ordinary-armor.json" })
                 File.Copy(Path.Combine(source, path), Path.Combine(native, Path.GetFileName(path)));
             if (customize is not null)
             {
