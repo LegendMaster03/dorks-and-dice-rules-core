@@ -12,7 +12,7 @@ public sealed record NativeSavedLifeExperienceInput(NativeLifeExperienceProposal
 internal static class NativeCharacterEquipmentProjection
 {
     internal static NativeCharacterEquipmentComposition ProjectKnown(NativeCatalogSnapshot catalog,
-        NativeCharacterRequest primary, NativeEquipmentQualificationProjection? features, bool advancementValid)
+        NativeCharacterRequest primary, NativeEquipmentQualificationProjection? features, bool advancementValid, bool requireComplete = false)
     {
         var sources = new List<NativeEquipmentQualificationSource>();
         if (advancementValid)
@@ -34,7 +34,7 @@ internal static class NativeCharacterEquipmentProjection
         NativeCharacterEquipmentComposition Compose(IReadOnlyList<NativeLifeExperienceEquipmentReplacement> alternatives) =>
             NativeCharacterEquipmentComposer.ComposeKnown(catalog, life?.ResolvedEquipment,
                 entries, alternatives, life?.ResolvedEquipment is not null
-                    ? life.EquipmentReplacements : null, features);
+                    ? life.EquipmentReplacements : null, features, requireComplete);
         var baseline = Compose([]);
         var composed = baseline;
         var selections = primary.EquipmentDuplicateSelections;

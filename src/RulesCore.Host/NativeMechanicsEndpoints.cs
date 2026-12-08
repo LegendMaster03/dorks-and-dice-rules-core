@@ -143,9 +143,11 @@ public static class NativeMechanicsEndpoints
                     lifeExperiencePreview = "source-qualified-selection",
                     verifiedLifeExperiencePlanning = privateTunnel ? "unavailable" : "host-authority-required",
                     verifiedCharacterTraining = privateTunnel ? "unavailable" : "host-authority-required",
-                    verifiedOrdinaryArmorTraining = !privateTunnel &&
+                    verifiedOrdinaryArmorTraining = privateTunnel ? "unavailable" :
                         services.GetService<INativeCharacterHostTrainingAuthorityProvider>() is not null
-                        ? "owner-revision-v1" : "unavailable",
+                        ? "owner-revision-v1" :
+                        services.GetService<SignedOrdinaryArmorTrainingAuthority>() is not null
+                        ? "signed-owner-equipment-v1" : "unavailable",
                     verifiedScopedSkillChecks = privateTunnel ? "unavailable" : "host-authority-required",
                     biologicalAllocationPreview = NativeOriginFirstPartyBiologicalPricing.Revision,
                     originPersistence = false, originDmAdjudication = false,

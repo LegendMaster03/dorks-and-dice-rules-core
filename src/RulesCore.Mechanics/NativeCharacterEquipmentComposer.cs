@@ -60,7 +60,7 @@ public static class NativeCharacterEquipmentComposer
         NativeEquipmentQualificationProjection? classEntries,
         IReadOnlyList<NativeLifeExperienceEquipmentReplacement> alternatives,
         IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? lifeReplacements,
-        NativeEquipmentQualificationProjection? classFeatures)
+        NativeEquipmentQualificationProjection? classFeatures, bool requireComplete = false)
     {
         var empty = new NativeEquipmentQualificationProjection(1, catalog.RulesetId, catalog.Fingerprint,
             "resolved", [], [], []);
@@ -81,6 +81,15 @@ public static class NativeCharacterEquipmentComposer
             .Concat(classFeatures?.RequiredChoices ?? []).ToArray();
         var issues = (life?.Issues ?? []).Concat(classEntries?.Issues ?? []).Concat(classFeatures?.Issues ?? [])
             .Concat(composed.Issues).ToArray();
+        // Only a trusted caller that has closed every source category may
+        // request complete composition. Each independent resolver must also
+        // have succeeded; do not convert a fallback empty subset into zero.
+        if (requireComplete && life is { Status: "resolved" } && Current(life) &&
+            classEntries is { Status: "resolved" } && Current(classEntries) &&
+            classFeatures is { Status: "resolved" } && Current(classFeatures) &&
+            composed is { Status: "resolved", Equipment: not null } && issues.Length == 0 &&
+            sourceChoices.All(choice => choice.Status == "resolved"))
+            return composed with { CoverageScope = "composed", SourceChoices = sourceChoices };
         return composed with
         {
             Status = composed.Status == "invalid" ? "invalid" : "partial",

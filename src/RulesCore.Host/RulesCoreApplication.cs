@@ -101,6 +101,7 @@ public static class RulesCoreApplication
             // Same authenticated owning character service, distinct HMAC
             // purpose and payload. Magic evidence cannot authorize a class plan.
             builder.Services.AddSingleton(new SignedNativeClassDecisionAuthority(magicKey, TimeProvider.System));
+            builder.Services.AddSingleton(new SignedOrdinaryArmorTrainingAuthority(magicKey, TimeProvider.System));
         }
 
         // Integration tests may replace HTTP transport after host service registration.
