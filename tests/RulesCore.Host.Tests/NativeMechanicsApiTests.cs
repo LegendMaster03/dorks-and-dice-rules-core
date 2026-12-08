@@ -4094,6 +4094,26 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task ReviewedMagicDefinitionsUseOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, validActor: true);
+        using var metadataResponse = await fixture.Client.SendAsync(fixture.Authenticated(
+            HttpMethod.Get, "/api/mechanics/v1/ruleset"));
+        Assert.Equal(HttpStatusCode.OK, metadataResponse.StatusCode);
+        var metadata = await metadataResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var fingerprint = metadata.GetProperty("fingerprint").GetString();
+        var uri = "/api/mechanics/v1/characters/magic/definitions?fingerprint=" + fingerprint;
+        using var anonymous = await fixture.Client.GetAsync(uri);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, uri));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(fingerprint, result.GetProperty("fingerprint").GetString());
+        Assert.Equal(JsonValueKind.Array, result.GetProperty("definitions").ValueKind);
+    }
+
+    [Fact]
     public async Task OrdinaryCharacterSheetDelegationCanProjectThroughPublicIngress()
     {
         await using var fixture = new Fixture();
