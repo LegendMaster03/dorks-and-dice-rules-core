@@ -121,8 +121,7 @@ public static class NativeMechanicsEndpoints
                     nativeOriginHitPointComposition = true,
                     nativeHitDieEntitlements = "class-occurrence-pools",
                     verifiedRestPlanning = privateTunnel ? "unavailable" : "host-authority-required",
-                    verifiedMagicPlanning = !privateTunnel && services.GetService<SignedNativeMagicAuthority>() is not null
-                        ? "signed-owner-evidence-v1" : "unavailable",
+                    verifiedMagicPlanning = privateTunnel ? "unavailable" : "owner-revision-v1",
                     verifiedClassDecisionPlanning = privateTunnel ? "unavailable" : "owner-revision-v1",
                     nativeCatalogSearch = privateTunnel, nativeCatalogBatchResolve = privateTunnel,
                     nativeOptionSearch = true, advancementEligibility = "supported-subset",
