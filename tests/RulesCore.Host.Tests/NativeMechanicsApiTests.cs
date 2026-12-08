@@ -4087,6 +4087,75 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task CompletedRestPlanningUsesOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, validActor: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var character = Guid.NewGuid();
+        NativeHitDieEntitlement pool = new("occurrence", "class.warlock", 8, 2);
+        var health = new NativeHealthState(character.ToString("D"), 7, 20, 8, null,
+            false, false, [new(pool, 2)]);
+        var projection = new NativeCharacterProjection(1, catalog.RulesetId, catalog.Fingerprint, "partial",
+            new Dictionary<string, NativeNumeric>
+            {
+                ["hit-points.maximum"] = new("resolved", 20),
+                ["ability.constitution.modifier"] = new("resolved", 2)
+            }, [], [new("resource.pact-magic", 2, 0, "short-or-long-rest")], [], [],
+            HitDieEntitlements: new("resolved", [pool]));
+        var input = new NativeRestEndpoints.Request(character, 7, catalog.RulesetId,
+            catalog.Fingerprint, "rest", new("rest", NativeRecoveryEvent.ShortRest, health, projection),
+            new(7, new("approved-short-rest", 0, false, []), [new("die", "occurrence", 4)], []));
+        const string url = "/api/mechanics/v1/characters/rest/plan";
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var incomplete = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { Context = null })));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, incomplete.StatusCode);
+        using var stale = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { CharacterRevision = 8 })));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("committed").GetBoolean());
+        Assert.Equal(character, result.GetProperty("characterId").GetGuid());
+        Assert.Equal(14, result.GetProperty("result").GetProperty("health").GetProperty("currentHitPoints").GetInt32());
+        Assert.Equal(2, result.GetProperty("result").GetProperty("resources")[0].GetProperty("current").GetInt32());
+    }
+
+    [Fact]
+    public async Task SavedLifeExperienceAcquisitionUsesOrdinaryDelegationWithoutAnAuthorityKey()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, validActor: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var input = new NativeLifeExperienceEndpoints.VerifiedRequest(Guid.NewGuid(), 0,
+            catalog.RulesetId, catalog.Fingerprint,
+            new NativeLifeExperienceProposal("upbringing.elf.wood", "background.sage"), 7,
+            new(Guid.NewGuid(), Guid.NewGuid()), Acquisition: true);
+        const string url = "/api/mechanics/v1/origins/life-experiences/verified-plan";
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var incomplete = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input with { SavedSources = new(null, Guid.NewGuid()) })));
+        Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+        using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post,
+            url, JsonContent.Create(input)));
+        // A missing starting-item definition remains a real mechanical blocker,
+        // not a missing transport credential.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("committed").GetBoolean());
+        Assert.Equal("saved-source-acquisition", result.GetProperty("supportedScope").GetString());
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("result").GetProperty("earnedProjection").ValueKind);
+        Assert.Contains(result.GetProperty("result").GetProperty("issues").EnumerateArray(),
+            issue => issue.GetProperty("code").GetString() == "starting-item-unverified");
+    }
+
+    [Fact]
     public async Task MagicPlanningUsesOrdinaryDelegationWithoutAnAuthorityKey()
     {
         await using var fixture = new Fixture();
