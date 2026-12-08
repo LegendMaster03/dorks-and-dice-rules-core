@@ -55,3 +55,5 @@ Verified character equipment composition now refreshes the ordinary armor previe
 ## Native rules reference
 
 The approved ordinary armor rules are available as `rule.ordinary-armor` in the native catalog and linked from all 15 ordinary armor types. This is player-facing rule content, not a new execution or authority contract.
+
+Self-review: isolated Bard catalog fixtures now load the linked ordinary armor rule. An explicit non-Medium manufactured size withholds actual armor mass and total carried mass when applicable, while preserving separately labeled Medium reference mass and size-independent defense effects. The preview and verified receiver bind the manufactured size to the inventory occurrence. Unspecified size in the ordinary catalog reference is Medium; no non-Medium mass scaling formula is introduced.

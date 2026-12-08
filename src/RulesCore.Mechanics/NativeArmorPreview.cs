@@ -49,6 +49,7 @@ internal static class NativeArmorPreview
             !suits[0].IsCarried || suits[0].ContainerOccurrenceId is not null || suits[0].IsAttuned ||
             input.Fits != true || input.OrdinaryUnmodified != true ||
             input.ManufacturedSizeIndex is not int manufactured || input.WearerSizeIndex is not int wearer ||
+            (suits[0].ArmorManufacturedSizeIndex ?? 0) != manufactured ||
             Math.Abs((long)manufactured - wearer) > 1)
             return Fail("One individually carried, fitting, ordinary equipped armor occurrence is required.");
         var effects = new NativeEquipmentQualifications(catalog)

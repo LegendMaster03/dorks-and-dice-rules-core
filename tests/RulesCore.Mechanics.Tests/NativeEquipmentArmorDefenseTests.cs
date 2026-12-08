@@ -291,6 +291,34 @@ public sealed class NativeEquipmentArmorDefenseTests
     }
 
     [Fact]
+    public void NonMediumArmorRetainsDefensesWithoutInventingActualMass()
+    {
+        using var f = new Fixture();
+        var request = f.Character();
+        var occurrence = request.InventoryOccurrences!.Single();
+        var larger = request with
+        {
+            InventoryOccurrences = [occurrence with { ArmorManufacturedSizeIndex = 1 }],
+            ArmorPreview = new("armor-holding", 1, 0, true, true)
+        };
+        var projection = new NativeCharacterProjector(f.Catalog).Project(larger);
+        Assert.Equal(6, projection.ArmorPreview!.ProtectionContribution);
+        Assert.Null(projection.Inventory!.CarriedWeightPounds);
+        Assert.Null(projection.Inventory.Items.Single().UnitWeightPounds);
+        Assert.Equal(40m, projection.Inventory.Items.Single().ArmorReferenceWeightPounds);
+        Assert.Equal("unresolved", new NativeCharacterProjector(f.Catalog).Project(larger with
+        {
+            ArmorPreview = new("armor-holding", 0, 0, true, true)
+        }).ArmorPreview!.Status);
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var training = engine.Resolve(new(f.Catalog.RulesetId, f.Catalog.Fingerprint, []));
+        var verified = new NativeCharacterProjector(f.Catalog).ProjectWithVerifiedArmor(larger,
+            new("character", 1, training, f.Holding with { ManufacturedSizeIndex = 1 }));
+        Assert.Equal("resolved", verified.Status);
+        Assert.Equal(6, verified.Effects!.DefenseContributions!["armor"]);
+    }
+
+    [Fact]
     public void CompleteEquipmentCompositionRefreshesArmorTrainingConsequences()
     {
         using var f = new Fixture();

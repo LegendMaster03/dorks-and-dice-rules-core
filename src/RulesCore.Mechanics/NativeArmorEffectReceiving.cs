@@ -50,13 +50,15 @@ internal static class NativeArmorEffectReceiving
         // Unknown or unlinked equipped items can not certify absence of armor.
         if (equipped.Any(i => !byId.TryGetValue(i.OccurrenceId, out var item) ||
             item.EquipmentCategory is not ("weapon" or "shield" or "tool" or "armor") ||
-            item.Status != "resolved"))
+            (item.Status != "resolved" && !(item.EquipmentCategory == "armor" &&
+                inventory.Issues.Where(issue => issue.Path == i.OccurrenceId).All(issue => issue.Code == "item-weight-unresolved")))))
             return new("unresolved-equipped-item");
         var suits = equipped.Where(i => byId[i.OccurrenceId].EquipmentCategory == "armor").ToArray();
         if (state.Holding is null ? suits.Length != 0 :
             suits.Length != 1 || suits[0].OccurrenceId != state.Holding.HoldingId ||
             suits[0].DefinitionId != state.Holding.Definition.DefinitionId ||
-            suits[0].Quantity != 1 || !suits[0].IsCarried || suits[0].ContainerOccurrenceId is not null)
+            suits[0].Quantity != 1 || !suits[0].IsCarried || suits[0].IsAttuned || suits[0].ContainerOccurrenceId is not null ||
+            (suits[0].ArmorManufacturedSizeIndex ?? 0) != state.Holding.ManufacturedSizeIndex)
             return new("unresolved-armor-inventory-binding");
         return resolved;
     }
