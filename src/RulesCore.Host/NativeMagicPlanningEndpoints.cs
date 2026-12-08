@@ -8,7 +8,7 @@ public static class NativeMagicPlanningEndpoints
     public static void MapVerifiedMagicPlanning(this RouteGroupBuilder group)
     {
         group.MapGet("/characters/magic/definitions", (string fingerprint, NativeCatalogStore store,
-            IConfiguration config, IServiceProvider services, HttpContext http) =>
+            IConfiguration config, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             if (http.Items[typeof(VerifiedCharacterSheetToolIdentity)] is not VerifiedCharacterSheetToolIdentity)
@@ -16,7 +16,7 @@ public static class NativeMagicPlanningEndpoints
             var catalog = store.Snapshot;
             if (catalog is null) return Error(503, "native_catalog_unavailable");
             if (catalog.Fingerprint != fingerprint) return Error(409, "native_content_changed");
-            if (services.GetService<SignedNativeMagicAuthority>() is null) return Error(422, "magic_authority_unavailable");
+            // Catalog discovery is a read-only calculation on the existing Site-delegated ingress.
             var definitions = Reviewed(config, catalog);
             return Results.Ok(new { contractVersion = 1, rulesetId = catalog.RulesetId,
                 fingerprint, definitions = definitions.Select(d => new { d.DefinitionId, d.SpellId,
