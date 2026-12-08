@@ -33,8 +33,8 @@
       "type": "entries",
       "name": "Size and fit",
       "entries": [
-        "Armor is manufactured for a specific creature size and anatomy. Fit must be established even if the sizes match. Armor may fit a creature within one size category of its manufactured size when its construction permits. A greater difference is incompatible unless an applicable modification or magic establishes fit. Ordinary armor has no Bulk rating; its defensive statistics are independent of its manufactured size.",
-        "Reference weights describe Medium humanoid armor. Size-dependent material and mass scaling formulas are not yet established. A magical Resizing property is not inherent to all magical armor."
+        "Armor is manufactured for a specific creature size. Armor fits a creature within one size category of its manufactured size; no separate anatomical fit declaration is required. A greater difference is incompatible unless an applicable modification or magic establishes fit. Ordinary armor has no Bulk rating; its defensive statistics are independent of its manufactured size.",
+        "Reference weights describe Medium armor. The item definition provides the default manufactured size unless the instance specifies another size. Size-dependent material and mass scaling formulas are not yet established. A magical Resizing property is not inherent to all magical armor. Use the armor type's ordinary statistics as the base profile and apply authored item modifications separately; no declaration of unmodified status is required."
       ]
     },
     {

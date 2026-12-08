@@ -19,7 +19,9 @@ public sealed record NativeInventoryItemProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeArmorHandlingReference? ArmorHandlingReference = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    decimal? ArmorReferenceWeightPounds = null);
+    decimal? ArmorReferenceWeightPounds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? ArmorManufacturedSizeIndex = null);
 
 /// <summary>Numerical equipment coverage, not an attack/defense modifier.
 /// A known-source subset establishes only a lower bound, not an exact level
@@ -161,6 +163,7 @@ public static class NativeInventoryResolver
             string? typeId = null, category = null, inventoryCategory = null;
             decimal? weight = null, armorReferenceWeight = null;
             bool? attunement = null;
+            int? manufacturedSize = null;
             var entity = item.DefinitionId is not null &&
                 catalog.TryGetById(item.DefinitionId, out var found) ? found : null;
             if (entity is { Category: "item" })
@@ -194,9 +197,10 @@ public static class NativeInventoryResolver
                     armorStatus.GetString() == "ordinary-armor-reference")
                 {
                     armorReferenceWeight = weight;
-                    // The catalog mass describes Medium humanoid armor. The
-                    // owner-declared non-Medium suit has no authored mass yet.
-                    if (item.ArmorManufacturedSizeIndex is int size && size != 0)
+                    manufacturedSize = NativeArmorPreview.ReadManufacturedSize(item, definition);
+                    // Catalog mass describes Medium armor. Non-Medium mass
+                    // remains unmodeled independently of defense statistics.
+                    if (manufacturedSize is not 0)
                         weight = null;
                 }
                 if (definition.TryGetProperty("requiresAttunement", out var required) &&
@@ -246,7 +250,7 @@ public static class NativeInventoryResolver
                 inventoryCategory ?? category, ArmorHandlingReference:
                     inventoryCategory == "armor" && item.DefinitionId is { } armorId
                         ? NativeArmorHandlingResolution.ReadReference(catalog, armorId) : null,
-                ArmorReferenceWeightPounds: armorReferenceWeight));
+                ArmorReferenceWeightPounds: armorReferenceWeight, ArmorManufacturedSizeIndex: manufacturedSize));
         }
 
         return new(issues.Count == 0 ? "resolved" : "partial", results,
