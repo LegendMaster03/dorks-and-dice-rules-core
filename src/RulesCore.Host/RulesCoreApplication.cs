@@ -58,16 +58,6 @@ public static class RulesCoreApplication
                 new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         }
 
-        // Native-only initial creation may be attested by the character-owning
-        // application. No configured key means the existing route remains closed.
-        // This provider never accepts manifested parents or character-specific
-        // feat eligibility; those require their own independent authority.
-        var originCreationKey = builder.Configuration["OriginCreationAuthority:SharedKey"];
-        if (!string.IsNullOrWhiteSpace(originCreationKey))
-            builder.Services.AddSingleton<INativeOriginHostBiologicalAuthorityProvider>(
-                new SignedNativeOnlyBiologicalAuthorityProvider(
-                    Convert.FromBase64String(originCreationKey), TimeProvider.System));
-
         // Integration tests may replace HTTP transport after host service registration.
         configureServices?.Invoke(builder.Services);
         var app = builder.Build();
