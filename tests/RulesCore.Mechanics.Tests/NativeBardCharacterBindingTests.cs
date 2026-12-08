@@ -308,11 +308,10 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Equal(0, armor.AttackRollAdjustment);
             Assert.False(armor.AffectedSkillDisadvantage);
             Assert.DoesNotContain(bound.Character.Issues, issue => issue.Code == "armor-training-unresolved");
-            var medium = request with
-            {
-                InventoryOccurrences = [new("plate", "baseitem.chain-mail", 1, true, true, false, null, 0)]
-            };
-            var untrained = NativeBardCharacterBinding.Project(catalog, "character", medium, history, new Authority(true));
+            // Bard already grants Medium Armor, so compare the same Heavy
+            // Armor on a different verified Expression without Slow Cooking.
+            var untrained = NativeBardCharacterBinding.Project(catalog, "character", request,
+                History(catalog, true), new Authority(true));
             Assert.Equal("training-unresolved", untrained.Character!.ArmorPreview?.Status);
         });
 
