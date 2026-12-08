@@ -307,7 +307,7 @@
     "constructMounts": "Use applicable component and mounting requirements."
   },
   "carryingCapacity": {
-    "status": "owner-approved initial baseline; runtime pending",
+    "status": "owner-approved baseline; shared load calculation implemented",
     "unit": "pounds",
     "formula": "15 × Strength score × applicable size multiplier",
     "sizeMultipliers": {
@@ -326,6 +326,15 @@
     "aboveMaximum": "Requires assistance or an applicable capability.",
     "exceptions": "Scoped features such as Powerful Build can modify the applicable multiplier without changing actual creature size.",
     "grappleBoundary": "Use the approved size-based grapple movement cost when moving a resisting grappled creature, without requiring a weight calculation for ordinary dragging. Apply carrying capacity when actually lifting or supporting the creature's weight.",
-    "pending": "Detailed encumbrance rules, equipment and creature weights, special anatomy, rounding and runtime integration."
+    "pending": "Individual equipment and creature weights, source-specific capacity adjustments and consumer integration.",
+    "optionalEncumbrance": {
+      "status": "owner-approved 2026-12-08",
+      "enabledByDefault": false,
+      "ordinary": "At or below one third of carrying capacity: no penalty.",
+      "encumbered": "Above one third and at or below two thirds: Speed reduced by 10 feet.",
+      "heavilyEncumbered": "Above two thirds and at or below carrying capacity: Speed reduced by 20 feet and Disadvantage on ability checks, attack rolls and saving throws using Strength, Dexterity or Constitution.",
+      "overCapacity": "Above carrying capacity: requires assistance or an applicable capability.",
+      "scope": "Applies to carried inventory only when opted in. Weight is independent of Strength and Size. Ordinary contained items contribute their weight; special containers follow their own authored properties. Ordinary pushing, dragging and lifting remain independent."
+    }
   }
 }
