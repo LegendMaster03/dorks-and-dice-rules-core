@@ -98,9 +98,6 @@ public static class RulesCoreApplication
             var magicKey = SignedNativeMagicAuthority.DecodeKey(
                 builder.Configuration["CharacterAuthority:MagicSigningKey"]!);
             builder.Services.AddSingleton(new SignedNativeMagicAuthority(magicKey, TimeProvider.System));
-            // Same authenticated owning character service, distinct HMAC
-            // purpose and payload. Magic evidence cannot authorize a class plan.
-            builder.Services.AddSingleton(new SignedNativeClassDecisionAuthority(magicKey, TimeProvider.System));
             builder.Services.AddSingleton(new SignedOrdinaryArmorTrainingAuthority(magicKey, TimeProvider.System));
         }
 
