@@ -41,6 +41,33 @@ public sealed partial class NativeEquipmentQualifications
             Text(item.Definition, "status") != "ordinary-armor-reference")
             return Fail("unresolved-actual-armor-statistics");
 
+        var effects = ResolveOrdinaryArmorPhysical(item.Id, holding.HoldingId, holding.Revision);
+        if (effects.Status != "resolved") return effects;
+        var training = DescribeTraining(projection, item.Id);
+        if (training.Coverage.Status != "resolved" ||
+            training.Coverage.TrainingLevel is not int level ||
+            training.Traits.Status != "resolved")
+            return Fail("unresolved-armor-training");
+        return effects with
+        {
+            AttackRollAdjustment = level == 0 ? effects.ArmorCheckPenalty : 0,
+            AffectedSkillDisadvantage = level == 0,
+            Training = training
+        };
+    }
+
+    // Physical reference arithmetic does not depend on training. The caller
+    // establishes occurrence identity and fit, either as verified authority
+    // or explicitly labelled read-only declared preview.
+    internal NativeOrdinaryArmorEffectProfile ResolveOrdinaryArmorPhysical(
+        string itemId, string holdingId, long revision)
+    {
+        NativeOrdinaryArmorEffectProfile Fail(string status) =>
+            new(status, holdingId, revision);
+        if (!catalog.TryGetById(itemId, out var item) || item?.Category != "item" ||
+            Text(item.Definition, "inventoryCategory") != "armor" ||
+            Text(item.Definition, "status") != "ordinary-armor-reference")
+            return Fail("unresolved-actual-armor-statistics");
         var typeId = Text(item.Definition, "equipmentTypeId");
         if (typeId is null || CategoryOf(typeId) != "armor" ||
             !catalog.TryGetById(typeId, out var type) || type is null ||
@@ -54,19 +81,18 @@ public sealed partial class NativeEquipmentQualifications
             acp is < -1_000_000 or > 0 || speed is < -1_000_000 or > 0)
             return Fail("invalid-ordinary-armor-statistics");
 
-        var training = DescribeTraining(projection, item.Id);
-        if (training.Coverage.Status != "resolved" ||
-            training.Coverage.TrainingLevel is not int level ||
-            training.Traits.Status != "resolved")
-            return Fail("unresolved-armor-training");
-        return new("resolved", holding.HoldingId, holding.Revision, typeId,
+        return new("resolved", holdingId, revision, typeId,
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 ["armor"] = protection, ["armor-avoidance"] = avoidance
             },
-            speed, acp, level == 0 ? acp : 0, level == 0,
-            ["skill.balance", "skill.climb", "skill.jump", "skill.swim",
-             "skill.tumble", "skill.escape-artist", "skill.move-silently",
-             "skill.perform-dance"], training);
+            speed, acp, AffectedSkillIds: AffectedArmorSkillIds);
     }
+
+    internal static IReadOnlyList<string> AffectedArmorSkillIds { get; } = Array.AsReadOnly(new[]
+    {
+        "skill.balance", "skill.climb", "skill.jump", "skill.swim",
+        "skill.tumble", "skill.escape-artist", "skill.move-silently",
+        "skill.perform-dance"
+    });
 }

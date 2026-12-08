@@ -206,6 +206,39 @@ public sealed class NativeEquipmentArmorDefenseTests
             new("coat-don", 0, "paid-action"), authority).Status);
     }
 
+    [Fact]
+    public void DeclaredArmorPreviewComputesPhysicalEffectsWithoutInventingTraining()
+    {
+        using var f = new Fixture();
+        var projector = new NativeCharacterProjector(f.Catalog);
+        var input = f.Character();
+        var result = projector.Project(input with
+        {
+            ArmorPreview = new("armor-holding", 0, 0, true, true)
+        });
+        Assert.Equal("training-unresolved", result.ArmorPreview!.Status);
+        Assert.Null(result.ArmorPreview.Proficient);
+        Assert.Null(result.ArmorPreview.AttackRollAdjustment);
+        Assert.Equal(4, result.Values["ac.normal"].Value - projector.Project(input).Values["ac.normal"].Value);
+        Assert.Equal(25, result.Values["movement.walk"].Value);
+        Assert.Equal(1, result.Values["skill.stealth.total"].Value);
+        var incompatible = projector.Project(input with { ArmorPreview = new("armor-holding", 0, 2, true, true) });
+        Assert.Equal("unresolved", incompatible.ArmorPreview!.Status);
+        Assert.Equal("unsupported", incompatible.Values["ac.normal"].Status);
+        Assert.Equal("resolved", incompatible.Values["ac.base"].Status);
+        Assert.Equal("unsupported", incompatible.Values["skill.stealth.total"].Status);
+        Assert.Equal("resolved", incompatible.Values["skill.hide.total"].Status);
+        var absent = projector.Project(input with { InventoryOccurrences = [], ArmorPreview = new() });
+        Assert.Equal("no-armor", absent.ArmorPreview!.Status);
+        Assert.Equal(30, absent.Values["movement.walk"].Value);
+        Assert.Equal("unresolved", projector.Project(input with { ArmorPreview = new() }).ArmorPreview!.Status);
+        Assert.Equal("unresolved", projector.Project(input with
+        {
+            ArmorPreview = new("armor-holding", 0, 0, true, true),
+            DefenseContributions = new Dictionary<string, int> { ["armor"] = 6 }
+        }).ArmorPreview!.Status);
+    }
+
     private sealed class HandlingAuthority(bool completion = true, bool receive = true) : INativeArmorHandlingAuthority
     {
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeArmorHandlingState state,
