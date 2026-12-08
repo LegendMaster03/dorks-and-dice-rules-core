@@ -60,6 +60,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var jackOfAllTrades = false;
         NativeArmorPreviewResult? armorPreview = null;
         NativeShieldPreviewResult? shieldPreview = null;
+        IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -128,7 +129,6 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (shieldPreview.Status == "unresolved")
                 Issue("shield-preview-unresolved", "inventory", shieldPreview.Reason ?? "Declared shield input is incomplete.");
         }
-        IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
         if (request.IncludeManualConditionBaselines)
         {
             // An unknown linked condition is no more executable than a
@@ -1178,6 +1178,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             if (status == "resolved" && issues.Count > 0) status = "partial";
             var inventory = status == "invalid" || request.InventoryOccurrences is null ? null :
                 NativeInventoryResolver.Project(catalog, request.InventoryOccurrences);
+            var encumbrance = status == "invalid" || request.Encumbrance is null ? null :
+                NativeEncumbrance.Project(request.Encumbrance, inventory?.CarriedWeightPounds,
+                    values.GetValueOrDefault("ability.strength.score") is { Status: "resolved", Value: int strength }
+                        ? strength : null);
             var effectiveEquipment = status == "invalid" ? null :
                 NativeCharacterEquipmentProjection.ProjectKnown(catalog, request, equipment,
                     values.GetValueOrDefault("advancement.total-level")?.Status == "resolved");
@@ -1206,10 +1210,31 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 foreach (var key in new[] { "ac.normal", "ac.flat-footed", "movement.walk" })
                     if (values.ContainsKey(key))
                         values[key] = new("unsupported", null, "Ordinary shield preview unresolved.");
+            if (encumbrance?.Status is "unresolved" or "invalid-input" or "assistance-required")
+            {
+                if (values.ContainsKey("movement.walk"))
+                    values["movement.walk"] = new("unsupported", null, "Resolve carried load or applicable assistance.");
+                Issue("encumbrance-unresolved", "inventory", "Resolve carried load or applicable assistance.");
+                if (status == "resolved") status = "partial";
+            }
+            else if (encumbrance is { SpeedReductionFeet: > 0 } &&
+                values.GetValueOrDefault("movement.walk")?.Status == "resolved" &&
+                request.BaseWalkSpeed is int baseSpeed)
+            {
+                // Reuse the identical validated condition set. Fixed penalties
+                // precede scaling, and speed never becomes negative.
+                var speed = Math.Max(0, baseSpeed + (armorEffects?.SpeedAdjustmentFeet ?? 0) +
+                    (shieldPreview?.SpeedAdjustmentFeet ?? 0) - encumbrance.SpeedReductionFeet);
+                var adjusted = NativeConditionEffects.WalkSpeed(catalog, conditionIds, speed);
+                values["movement.walk"] = adjusted.Result;
+                foreach (var issue in adjusted.Issues)
+                    if (!issues.Contains(issue)) issues.Add(issue);
+                if (adjusted.Result.Status != "resolved" && status == "resolved") status = "partial";
+            }
             var actions = status == "invalid" ? null :
                 NativeOrdinaryAttackProjection.Attach(catalog,
                     NativeCharacterActions.Project(catalog, features ?? [], request.InventoryOccurrences, inventory),
-                    inventory, armorPreview, values, request.ConditionIds ?? [], false);
+                    inventory, armorPreview, values, request.ConditionIds ?? [], false, encumbrance);
             return new(1, catalog.RulesetId, catalog.Fingerprint,
             status, values.ToFrozenDictionary(StringComparer.Ordinal), granted.ToArray(),
             resources.OrderBy(r => r.Id, StringComparer.Ordinal).ToArray(), required.ToArray(),
@@ -1225,7 +1250,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : classOptionGroups.ToArray(),
             status == "invalid" ? null : classDecisionTracks.ToArray(),
             equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview,
-            status == "invalid" ? null : shieldPreview);
+            status == "invalid" ? null : shieldPreview, Encumbrance: encumbrance);
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(

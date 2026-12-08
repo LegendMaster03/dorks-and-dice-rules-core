@@ -59,7 +59,7 @@ public static class NativeOrdinaryArmorOwnerProjection
         {
             ActionProjection = !attackInputsComplete || result.ActionProjection is null ? result.ActionProjection :
                 NativeOrdinaryAttackProjection.Attach(catalog, result.ActionProjection,
-                    result.Inventory, result.ArmorPreview, result.Values, primary.ConditionIds ?? [], true),
+                    result.Inventory, result.ArmorPreview, result.Values, primary.ConditionIds ?? [], true, result.Encumbrance),
             OrdinarySpellAccuracy = attackInputsComplete
                 ? NativeOrdinaryAttackProjection.SpellBasis(catalog, result, primary.ConditionIds ?? []) : null
         };

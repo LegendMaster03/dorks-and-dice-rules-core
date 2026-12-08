@@ -28,6 +28,22 @@ public sealed class NativeEncumbranceTests
     }
 
     [Fact]
+    public void CharacterProjectionInputsReuseTheSpatialCapacityAndExposeApplicableAbilities()
+    {
+        var enabled = NativeEncumbrance.Project(new(true, 1), 201, 10);
+        Assert.Equal(300m, enabled.CarryCapacityPounds);
+        Assert.Equal("heavily-encumbered", enabled.Status);
+        Assert.Equal(new[] { "ability.strength", "ability.dexterity", "ability.constitution" },
+            enabled.DisadvantagedAbilityIds);
+        var disabled = NativeEncumbrance.Project(new(false, 1), 201, 10);
+        Assert.Equal(300m, disabled.CarryCapacityPounds);
+        Assert.Equal("disabled", disabled.Status);
+        Assert.Empty(disabled.DisadvantagedAbilityIds);
+        Assert.Equal("unresolved", NativeEncumbrance.Project(new(true), 1, 10).Status);
+        Assert.Equal("unresolved", NativeEncumbrance.Project(new(true, 0), 1, null).Status);
+    }
+
+    [Fact]
     public void DisabledMissingAndScaledCapacityAreIndependent()
     {
         Assert.Equal("disabled", NativeEncumbrance.Evaluate(null, null).Status);

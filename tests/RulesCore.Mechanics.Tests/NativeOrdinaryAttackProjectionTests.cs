@@ -34,6 +34,42 @@ public sealed class NativeOrdinaryAttackProjectionTests
     }
 
     [Fact]
+    public void EncumbranceFlowsThroughRealCharacterMovementAndAttackProjection()
+    {
+        var catalog = Catalog();
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 10,
+                ["constitution"] = 10, ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new("class.warlock", 1, "class-occurrence")],
+            BaseWalkSpeed: 30,
+            InventoryOccurrences: [new("club", "baseitem.club", 1, true, true, false),
+                new("load", "item.backpack", 22, true, false, false)],
+            ArmorPreview: new(), Encumbrance: new(true, 0));
+        var projector = new NativeCharacterProjector(catalog);
+        var heavy = projector.Project(input);
+        Assert.Equal("heavily-encumbered", heavy.Encumbrance!.Status);
+        Assert.Equal(150m, heavy.Encumbrance.CarryCapacityPounds);
+        Assert.Equal(10, heavy.Values["movement.walk"].Value);
+        var attack = Assert.Single(heavy.ActionProjection!.Actions.Single(a =>
+            a.ActionKey == "weapon:club").OrdinaryAccuracy!.Options!);
+        Assert.Equal("disadvantage", attack.RollMode);
+        var disabled = projector.Project(input with { Encumbrance = new(false, 0) });
+        Assert.Equal("disabled", disabled.Encumbrance!.Status);
+        Assert.Equal(30, disabled.Values["movement.walk"].Value);
+        Assert.Equal("normal", Assert.Single(disabled.ActionProjection!.Actions.Single(a =>
+            a.ActionKey == "weapon:club").OrdinaryAccuracy!.Options!).RollMode);
+        var unknown = projector.Project(input with { Encumbrance = new(true) });
+        Assert.Equal("unresolved", unknown.Encumbrance!.Status);
+        Assert.Null(unknown.Values["movement.walk"].Value);
+        Assert.Null(Assert.Single(unknown.ActionProjection!.Actions.Single(a =>
+            a.ActionKey == "weapon:club").OrdinaryAccuracy!.Options!).RollMode);
+        Assert.Equal(0, projector.Project(input with { BaseWalkSpeed = 15 }).Values["movement.walk"].Value);
+        var spell = NativeOrdinaryAttackProjection.SpellBasis(catalog, heavy, []);
+        Assert.Equal("normal", spell.Options.Single(o => o.GoverningAbility == "charisma").RollMode);
+        Assert.Equal("disadvantage", spell.Options.Single(o => o.GoverningAbility == "strength").RollMode);
+    }
+
+    [Fact]
     public void UnknownWeaponTrainingAndUnknownArmorDoNotBecomeZero()
     {
         var catalog = Catalog();

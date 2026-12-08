@@ -52,7 +52,8 @@ public sealed record NativeCharacterRequest(
     IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null,
     // Opt-in owner-declared ordinary armor preview, not combat or mutation authority.
     NativeArmorPreviewInput? ArmorPreview = null,
-    NativeShieldPreviewInput? ShieldPreview = null);
+    NativeShieldPreviewInput? ShieldPreview = null,
+    NativeEncumbranceInput? Encumbrance = null);
 
 /// <summary>Null value is never a calculated zero; it denotes an unavailable result.</summary>
 public sealed record NativeNumeric(string Status, int? Value = null, string? Reason = null,
@@ -102,7 +103,9 @@ public sealed record NativeCharacterProjection(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeShieldPreviewResult? ShieldPreview = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeOrdinarySpellAccuracyBasis? OrdinarySpellAccuracy = null);
+    NativeOrdinarySpellAccuracyBasis? OrdinarySpellAccuracy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeEncumbranceAssessment? Encumbrance = null);
 
 /// <summary>Core-owned scope of a class requiring immutable earned decisions.
 /// RequiredChoiceKeys identify ordinary projection placeholders superseded
