@@ -105,6 +105,22 @@ public static class NativeCompanionPermissions
         NativeCombatActivityState state, NativeCompanionActivityRequest request,
         INativeCompanionCommandAuthority authority)
     {
+        var permitted = AuthorizeUse(relationship, facts, entitlement, definition, authorization, state, request, authority);
+        if (permitted.Status != "resolved") return permitted;
+        var settlement = NativeCombatActivityResolution.Plan(state, request.Activity, authority);
+        return settlement.Status == "resolved" && settlement.State is not null
+            ? permitted with { Activity = settlement }
+            : new(settlement.Status, Reason: settlement.Reason ?? "Ordinary activity settlement rejected.");
+    }
+
+    // Permission/consumption candidate only. The integrated execution path
+    // composes the shared activity/event commitment exactly once.
+    internal static NativeCompanionCommandUsePlan AuthorizeUse(NativeCompanionRelationship relationship,
+        NativeCompanionCreatureFacts facts, NativeCompanionEntitlement entitlement,
+        NativeCompanionCommandDefinition definition, NativeCompanionAuthorization authorization,
+        NativeCombatActivityState state, NativeCompanionActivityRequest request,
+        INativeCompanionCommandAuthority authority)
+    {
         NativeCompanionCommandUsePlan Fail(string status, string reason) => new(status, Reason: reason);
         var activity = request.Activity;
         if (!Id(authorization.Id) || !Id(request.CheckpointId) || !Id(definition.Id) ||
@@ -147,11 +163,8 @@ public static class NativeCompanionPermissions
             return Fail("missing-cost-evidence", "Required owner cost evidence is missing or conflated.");
         if (!authority.AuthorizesUse(relationship, facts, entitlement, definition, authorization, state, request))
             return Fail("unauthorized", "Current owner evidence does not authorize command use.");
-        var settlement = NativeCombatActivityResolution.Plan(state, activity, authority);
-        if (settlement.Status != "resolved" || settlement.State is null)
-            return Fail(settlement.Status, settlement.Reason ?? "Ordinary activity settlement rejected.");
         var next = authorization.Window is NativeCompanionCommandWindow.Immediate or NativeCompanionCommandWindow.SingleActivity
             ? authorization with { Consumed = true } : authorization;
-        return new("resolved", next, settlement);
+        return new("resolved", next);
     }
 }
