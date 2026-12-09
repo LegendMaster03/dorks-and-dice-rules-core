@@ -641,7 +641,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 12,
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
-            [new("class.f", 2, f.ClassOccurrenceId)], DefenseContributions: new Dictionary<string, int> { ["size"] = 0 },
+            [new("class.f", 2, f.ClassOccurrenceId!)], DefenseContributions: new Dictionary<string, int> { ["size"] = 0 },
             CurrentResources: new Dictionary<string, int> { ["resource.fixture.personal"] = 1 },
             HitPointGains: new Dictionary<string, int> { ["first"] = 4, ["second"] = 5 }, BaseWalkSpeed: 30);
         var character = new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(primary, owner, 8, scopes);
