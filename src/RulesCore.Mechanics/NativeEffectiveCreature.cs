@@ -65,7 +65,11 @@ public sealed record NativeCreatureStatisticInputs(
     IReadOnlyDictionary<string, int>? DefenseContributions = null,
     IReadOnlyDictionary<string, int>? MovementSpeeds = null,
     IReadOnlyList<NativeResource>? Resources = null,
-    int AdditionalHitPoints = 0);
+    int AdditionalHitPoints = 0,
+    IReadOnlyList<NativeCreatureDiePool>? AdditionalHitDice = null,
+    int? BaseAttackBonus = null,
+    int? ProficiencyBonus = null,
+    IReadOnlyList<string>? SourceOccurrenceKeys = null);
 
 /// <summary>Read-only occurrence query. Inputs are already authorized and
 /// composed by the caller/owning mechanics; never bind raw player grants to
@@ -77,7 +81,13 @@ public sealed record NativeEffectiveCreatureRequest(string RulesetId, string Fin
     NativeCreatureStatisticInputs? Applicable = null,
     NativeCreatureStatisticInputs? Equipment = null,
     IReadOnlyList<string>? VerifiedFunctionalAnatomyIds = null,
-    NativeEquipmentQualificationProjection? EquipmentQualifications = null);
+    NativeEquipmentQualificationProjection? EquipmentQualifications = null,
+    NativeCreatureStatisticInputs? Temporary = null,
+    string? ApplicableRecipientOccurrenceId = null,
+    IReadOnlyList<NativeCharacterSkillProficiencyGrant>? SkillProficiencyGrants = null,
+    IReadOnlyList<NativeCharacterSkillModifierGrant>? SkillModifierGrants = null,
+    IReadOnlyList<NativeCompetencyTrainingGrant>? CompetencyGrants = null,
+    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null);
 
 /// <summary>Native read dependencies for owning mechanics, not authorization,
 /// a health snapshot, an action receipt, or a complete executable stat block.</summary>
@@ -91,7 +101,8 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     IReadOnlyList<NativeIssue> Issues,
     string? SizeId = null,
     IReadOnlyDictionary<string, int>? Senses = null,
-    NativeEquipmentQualificationProjection? EquipmentQualifications = null);
+    NativeEquipmentQualificationProjection? EquipmentQualifications = null,
+    IReadOnlyList<string>? SubmittedContributionOccurrenceKeys = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -120,6 +131,7 @@ internal static class NativeEffectiveCreature
         Dictionary<string, int>? defense = null;
         NativeCreatureInnateProfile? innate = null;
         NativeEquipmentQualificationProjection? equipment = null;
+        var sourceKeys = new List<string>();
         void Issue(string code, string path, string message) => issues.Add(new(code, path, message));
         void Unknown(string key, string message)
         {
@@ -131,12 +143,21 @@ internal static class NativeEffectiveCreature
             values.ToFrozenDictionary(StringComparer.Ordinal),
             defense?.ToFrozenDictionary(StringComparer.Ordinal), dice.AsReadOnly(),
             resources.AsReadOnly(), attacks.AsReadOnly(), issues.AsReadOnly(), innate?.SizeId,
-            innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment);
+            innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment, sourceKeys.AsReadOnly());
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
             request.ConditionIds.Any(id => !Id(id)) ||
             request.ConditionIds.Distinct(StringComparer.Ordinal).Count() != request.ConditionIds.Count ||
+            (request.Applicable is not null || request.SkillProficiencyGrants is { Count: > 0 } ||
+                request.SkillModifierGrants is { Count: > 0 } || request.CompetencyGrants is { Count: > 0 }) &&
+                request.ApplicableRecipientOccurrenceId != request.OccurrenceId ||
+            request.ApplicableRecipientOccurrenceId is not null &&
+                request.ApplicableRecipientOccurrenceId != request.OccurrenceId ||
+            request.SkillProficiencyGrants is { Count: > 500 } ||
+            request.SkillModifierGrants is { Count: > 500 } ||
+            request.CompetencyGrants is { Count: > 500 } ||
+            request.SkillDuplicateSelections is { Count: > 500 } ||
             request.VerifiedFunctionalAnatomyIds is { Count: > 100 } ||
             request.VerifiedFunctionalAnatomyIds?.Any(id => !Id(id)) == true)
         {
@@ -162,7 +183,7 @@ internal static class NativeEffectiveCreature
             Issue("invalid-native-creature-profile", request.DefinitionId, "Native profile has invalid or unrecognized fields.");
             return Result("invalid");
         }
-        var layers = new[] { request.Permanent, request.Applicable, request.Equipment }
+        var layers = new[] { request.Permanent, request.Applicable, request.Equipment, request.Temporary }
             .OfType<NativeCreatureStatisticInputs>().ToArray();
         static bool DefenseMap(IReadOnlyDictionary<string, int>? map) => map is null ||
             map.Count <= 20 && map.All(p => p.Key != "dexterity" &&
@@ -178,12 +199,23 @@ internal static class NativeEffectiveCreature
                 !BoundedMap(layer.DerivedAbilityScores, Abilities, 0, 1000) ||
                 !BoundedMap(layer.MovementSpeeds, Modes, 0, 1000000) ||
                 !DefenseMap(layer.DefenseContributions) ||
-                layer.AdditionalHitPoints is < -1000000 or > 1000000))
+                layer.AdditionalHitPoints is < -1000000 or > 1000000 ||
+                layer.BaseAttackBonus is < 0 or > 1000000 ||
+                layer.ProficiencyBonus is < 0 or > 1000000 ||
+                layer.AdditionalHitDice is { Count: > 100 } ||
+                layer.SourceOccurrenceKeys is { Count: > 500 } ||
+                layer.SourceOccurrenceKeys?.Any(key => !Id(key)) == true))
         {
             innate = null;
             Issue("invalid-creature-stat-input", request.DefinitionId, "Invalid typed native statistical input.");
             return Result("invalid");
         }
+
+        sourceKeys.AddRange(layers.SelectMany(l => l.SourceOccurrenceKeys ?? [])
+            .Concat((request.SkillProficiencyGrants ?? []).Where(g => g is not null).Select(g => g.OccurrenceId))
+            .Concat((request.SkillModifierGrants ?? []).Where(g => g is not null).Select(g => g.OccurrenceId))
+            .Concat((request.CompetencyGrants ?? []).Where(g => g is not null).Select(g => g.OccurrenceId))
+            .Where(Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
         foreach (var ability in Abilities)
         {
@@ -216,12 +248,16 @@ internal static class NativeEffectiveCreature
         int? Mod(string ability) => Number("ability." + ability + ".modifier");
         if (Mod("dexterity") is int initiative) values["initiative"] = new("resolved", initiative);
         else Unknown("initiative", "Dexterity unresolved.");
-        if (innate.ProficiencyBonus is >= 0 and <= 1000000)
-            values["proficiency.bonus"] = new("resolved", innate.ProficiencyBonus);
-        else Unknown("proficiency.bonus", "No authored native proficiency contribution.");
-        if (innate.BaseAttackBonus is >= 0 and <= 1000000)
-            values["combat.base-attack-bonus"] = new("resolved", innate.BaseAttackBonus);
-        else Unknown("combat.base-attack-bonus", "No authored native base attack contribution.");
+        void Progression(string key, int? basis, IEnumerable<int?> replacements)
+        {
+            var distinct = replacements.OfType<int>().Distinct().ToArray();
+            var value = distinct.Length == 1 ? distinct[0] : basis;
+            if (distinct.Length <= 1 && value is >= 0 and <= 1000000)
+                values[key] = new("resolved", value);
+            else Unknown(key, "Native contribution is absent, invalid or has conflicting resolved replacements.");
+        }
+        Progression("proficiency.bonus", innate.ProficiencyBonus, layers.Select(l => l.ProficiencyBonus));
+        Progression("combat.base-attack-bonus", innate.BaseAttackBonus, layers.Select(l => l.BaseAttackBonus));
 
         // Do not sum unclassified/overlapping defense entries. Their owning
         // system must first establish a legal combined contribution.
@@ -324,15 +360,95 @@ internal static class NativeEffectiveCreature
                 else values[id + ".total"] = new("resolved", total);
             }
         }
-        Training("skill", innate.Skills);
-        Training("competency", innate.Competencies);
+        // Use existing training grant records and composers; the recipient
+        // binder supplies only already applicable occurrences for this creature.
+        var skills = innate.Skills is null ? null :
+            new Dictionary<string, NativeSkillTraining>(innate.Skills, StringComparer.Ordinal);
+        var competencies = innate.Competencies is null ? null :
+            new Dictionary<string, NativeSkillTraining>(innate.Competencies, StringComparer.Ordinal);
+        bool skillsComplete = skills is not null;
+        bool competenciesComplete = competencies is not null;
+        var skillGrants = request.SkillProficiencyGrants ?? [];
+        if (skills is not null && (skillGrants.Count != 0 || request.SkillDuplicateSelections is { Count: > 0 }))
+        {
+            var innateGrants = skills.Where(p => p.Value is { Proficient: true })
+                .Select(p => new NativeCharacterSkillProficiencyGrant(request.DefinitionId,
+                    "innate:" + request.OccurrenceId.Length + ":" + request.OccurrenceId + ":" + p.Key, p.Key));
+            var composition = NativeCharacterTrainingComposer.ComposeSkillProficiencies(catalog,
+                innateGrants.Concat(skillGrants).ToArray(),
+                request.SkillDuplicateSelections ?? new Dictionary<string, string>());
+            issues.AddRange(composition.Issues);
+            if (composition.Status != "resolved")
+            {
+                skillsComplete = false;
+                Issue("skill-grant-composition-unresolved", "skills",
+                    "Native proficiency occurrences or duplicate choices remain unresolved.");
+            }
+            else
+            {
+                var replacements = composition.Replacements.ToDictionary(r => r.OccurrenceId,
+                    r => r.ReplacementSkillId, StringComparer.Ordinal);
+                foreach (var grant in composition.Grants)
+                {
+                    var target = replacements.GetValueOrDefault(grant.OccurrenceId) ?? grant.SkillId;
+                    skills[target] = (skills.GetValueOrDefault(target) ?? new()) with { Proficient = true };
+                }
+            }
+        }
+        var unresolvedSkills = new HashSet<string>(StringComparer.Ordinal);
+        if (skillsComplete && request.SkillModifierGrants is { Count: > 0 } modifiers)
+        {
+            // Existing character policy: one fixed grant may supplement the
+            // base modifier; multiple distinct grants require a stacking rule.
+            if (modifiers.Any(g => g is null || !Id(g.OccurrenceId) || !Id(g.SourceId) || !Id(g.SkillId)))
+            {
+                skillsComplete = false;
+                Issue("invalid-skill-modifier-grant", "skills", "Exact source, occurrence and Skill identity required.");
+            }
+            else
+            {
+                var duplicate = modifiers.GroupBy(g => g.OccurrenceId, StringComparer.Ordinal)
+                    .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+                foreach (var group in modifiers.GroupBy(g => g.SkillId, StringComparer.Ordinal))
+                {
+                    var id = group.Key;
+                    var baseline = skills!.GetValueOrDefault(id) ?? new();
+                    if (!catalog.TryGetById(id, out var skill) || skill?.Category != "skill" ||
+                        group.Count() != 1 || group.Any(g => duplicate.Contains(g.OccurrenceId)) ||
+                        (long)baseline.MiscModifier + group.First().Amount is < -1000000 or > 1000000)
+                    {
+                        unresolvedSkills.Add(id);
+                        Issue("skill-modifier-composition-unresolved", id, "Invalid, duplicate or overlapping fixed modifier.");
+                        continue;
+                    }
+                    skills[id] = baseline with { MiscModifier = baseline.MiscModifier + group.Single().Amount };
+                }
+            }
+        }
+        if (competencies is not null && request.CompetencyGrants is { Count: > 0 } competencyGrants)
+        {
+            var combined = NativeCompetencyTraining.CombineValidated(catalog, competencyGrants);
+            issues.AddRange(combined.Issues);
+            if (combined.Status != "resolved") competenciesComplete = false;
+            else foreach (var (id, grant) in combined.Training)
+            {
+                var baseline = competencies.GetValueOrDefault(id) ?? new();
+                if (baseline.Ranks < 0 || (long)baseline.Ranks + grant.Ranks > 1000000)
+                { competenciesComplete = false; break; }
+                competencies[id] = baseline with { Ranks = baseline.Ranks + grant.Ranks, Proficient = false };
+            }
+        }
+        Training("skill", skillsComplete ? skills : null);
+        foreach (var id in unresolvedSkills) Unknown(id + ".total", "Skill modifier composition unresolved.");
+        Training("competency", competenciesComplete ? competencies : null);
 
-        if (innate.HitDice is { Count: > 0 and <= 100 } pools &&
+        var pools = innate.HitDice?.Concat(layers.SelectMany(l => l.AdditionalHitDice ?? [])).ToArray();
+        if (pools is { Length: > 0 and <= 100 } &&
             pools.All(p => p is not null && Id(p.PoolId) && Id(p.SourceId) &&
                 p.Faces is >= 1 and <= 1000 && p.BaseHitPointGains is { Count: > 0 and <= 1000 } &&
                 p.BaseHitPointGains.All(gain => gain >= 1 && gain <= p.Faces) &&
                 request.OccurrenceId.Length + p.PoolId.Length + 6 <= 160) &&
-            pools.Select(p => p.PoolId).Distinct(StringComparer.Ordinal).Count() == pools.Count)
+            pools.Select(p => p.PoolId).Distinct(StringComparer.Ordinal).Count() == pools.Length)
         {
             foreach (var pool in pools)
                 dice.Add(new(request.OccurrenceId.Length + ":" + request.OccurrenceId + ":" + pool.PoolId,
@@ -341,7 +457,7 @@ internal static class NativeEffectiveCreature
             values["hit-dice.maximum"] = new("resolved", count);
             if (Mod("constitution") is int constitution &&
                 NativeStatisticArithmetic.MaximumHitPoints(pools.SelectMany(p => p.BaseHitPointGains),
-                    constitution, count, layers.Sum(l => l.AdditionalHitPoints)) is >= 1 and <= 1000000 and int maximum)
+                    constitution, count, layers.Sum(l => l.AdditionalHitPoints)) is int maximum && maximum is >= 1 and <= 1000000)
                 values["hit-points.maximum"] = new("resolved", maximum);
             else Unknown("hit-points.maximum", "Native HP gains, Constitution or valid health maximum unresolved.");
         }
