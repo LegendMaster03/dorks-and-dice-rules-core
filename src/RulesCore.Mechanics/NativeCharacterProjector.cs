@@ -47,6 +47,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var issues = new List<NativeIssue>();
         var granted = new SortedSet<string>(StringComparer.Ordinal);
         var progressionGrants = new Dictionary<string, (string ClassId, string OccurrenceId, int Level)>(StringComparer.Ordinal);
+        var recipientAcquisitions = new List<NativeRecipientFeatureAcquisition>();
+        var recipientIdentities = new HashSet<NativeFeatureAcquisitionIdentity>();
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
         var classOptionGroups = new List<NativeClassOptionGroup>();
@@ -342,6 +344,23 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 foreach (var feature in features.EnumerateArray())
                 {
                     var id = feature.GetString()!;
+                    if (catalog.TryGetById(id, out var directed) && directed is not null &&
+                        NativeRecipientFeatureGrants.HasDeclaration(directed.Definition))
+                    {
+                        var identity = new NativeFeatureAcquisitionIdentity(id, advancement.ClassId,
+                            advancement.OccurrenceId, level,
+                            NativeAutomaticClassAcquisition.IsEnabled(definition)
+                                ? NativeAutomaticClassAcquisition.DecisionId : null,
+                            NativeAutomaticClassAcquisition.IsEnabled(definition) ? level : null);
+                        if (!recipientIdentities.Add(identity) ||
+                            NativeRecipientFeatureGrants.Read(catalog, identity) is not { } acquisition)
+                        {
+                            advancementUnresolved = true;
+                            Issue("recipient-feature-grant-invalid", id, "Recipient-aware acquisition is invalid or duplicated.");
+                        }
+                        else recipientAcquisitions.Add(acquisition);
+                        continue;
+                    }
                     granted.Add(id);
                     // First earned milestone is stable for recurring
                     // presentation identities such as ASI.
@@ -858,7 +877,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         completedClasses.GetValueOrDefault(parent), out var subclassGrants))
                 {
                     required.Remove($"advancement.{parent}.subclass");
-                    foreach (var featureId in subclassGrants) granted.Add(featureId);
+                    foreach (var featureId in subclassGrants)
+                    {
+                        if (catalog.TryGetById(featureId, out var directed) && directed is not null &&
+                            NativeRecipientFeatureGrants.HasDeclaration(directed.Definition))
+                        {
+                            // Conventional selected options are a preview, not an immutable
+                            // decision receipt. Preserve the selection source without guessing
+                            // the acquisition-time decision level.
+                            var track = request.Advancements.Single(a => a.ClassId == parent);
+                            var identity = new NativeFeatureAcquisitionIdentity(featureId, parent,
+                                track.OccurrenceId, Number(directed.Definition, "classLevel") ?? 0, option);
+                            if (!recipientIdentities.Add(identity) ||
+                                NativeRecipientFeatureGrants.Read(catalog, identity) is not { } acquisition)
+                                Issue("recipient-feature-grant-invalid", featureId, "Selected recipient-aware acquisition is invalid or duplicated.");
+                            else recipientAcquisitions.Add(acquisition);
+                        }
+                        else granted.Add(featureId);
+                    }
                 }
                 else Issue("option-evaluation-unavailable", option,
                     string.Join(" ", evaluated.Requirements.Where(r => r.Status != "satisfied").Select(r => r.Detail)));
@@ -943,6 +979,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             // A caller must never consume apparently valid class benefits from
             // only the accepted subset of a rejected advancement history.
             granted.Clear();
+            recipientAcquisitions.Clear();
             resources.Clear();
             required.Clear();
             Issue("class-derived-results-withheld", "advancements",
@@ -1250,7 +1287,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : classOptionGroups.ToArray(),
             status == "invalid" ? null : classDecisionTracks.ToArray(),
             equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview,
-            status == "invalid" ? null : shieldPreview, Encumbrance: encumbrance);
+            status == "invalid" ? null : shieldPreview, Encumbrance: encumbrance,
+            RecipientFeatureAcquisitions: status == "invalid" || recipientAcquisitions.Count == 0
+                ? null : recipientAcquisitions.ToArray());
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
@@ -1397,6 +1436,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 {
                     if (grant.ValueKind != JsonValueKind.String ||
                         !catalog.TryGetById(grant.GetString()!, out var feature) || feature is null ||
+                        NativeRecipientFeatureGrants.HasDeclaration(feature.Definition) ||
                         !Object(feature.Definition, "definition", out var featureDefinition) ||
                         !Object(featureDefinition, "mechanics", out var mechanics) ||
                         String(mechanics, "kind") != "asi-or-eligible-feat") continue;
