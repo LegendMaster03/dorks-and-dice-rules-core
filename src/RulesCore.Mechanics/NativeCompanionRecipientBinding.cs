@@ -204,6 +204,7 @@ internal static class NativeCompanionRecipientBinding
         }
         var resolved = NativeRecipientFeatureGrants.Resolve(acquired, bindings);
         var projected = new Dictionary<string, NativeEffectiveCreatureProjection>(StringComparer.Ordinal);
+        bool eligibilityConflict = false;
         foreach (var request in requests)
         {
             var contributions = resolved.Contributions.Where(g => g.Recipient == "companion" &&
@@ -223,11 +224,25 @@ internal static class NativeCompanionRecipientBinding
                 CompetencyGrants = (request.CompetencyGrants ?? [])
                     .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
             }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray());
+            // If a grant changes a characteristic used by an attached
+            // eligibility predicate, do not silently select pre- or post-grant
+            // precedence. Withhold this individual's effective grant projection
+            // when eligibility would change; an explicit source rule is needed.
+            var relationship = state.Maintained.Single(r => r.CreatureOccurrenceId == request.OccurrenceId);
+            if (effective.Status == "partial" && attached[relationship.RelationshipId].Any(e =>
+                NativeCompanionRelationships.Evaluate(e.Eligibility, facts[request.OccurrenceId]) !=
+                NativeCompanionRelationships.Evaluate(e.Eligibility, Facts(effective))))
+            {
+                eligibilityConflict = true;
+                continue;
+            }
             projected.Add(request.OccurrenceId, effective.Status == "partial"
                 ? effective with { RecipientSpellAccess = resolved.SpellAccess(catalog, "companion", request.OccurrenceId) }
                 : effective);
         }
-        return new(projected.Values.Any(p => p.Status != "partial") ? "unresolved-creature" :
-            missingSelection ? "recipient-selection-required" : "partial", projected, resolved, entitlements);
+        return new(eligibilityConflict ? "unresolved-eligibility-composition" :
+            projected.Values.Any(p => p.Status != "partial") ? "unresolved-creature" :
+            missingSelection ? "recipient-selection-required" : "partial", projected,
+            eligibilityConflict ? null : resolved, entitlements);
     }
 }

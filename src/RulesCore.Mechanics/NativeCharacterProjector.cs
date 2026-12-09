@@ -1115,7 +1115,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                             .Concat(recipientPools.SelectMany(p => p.BaseHitPointGains)),
                             constitution, totalLevel + individualDice.Pools.Sum(p => p.Maximum), (int)addition)
                         : null;
-                    if (recipientLayers.Count != 0 && maximum is < 1 or > 1000000) maximum = null;
+                    if ((recipientPools.Length != 0 || recipientLayers.Any(l => l.AdditionalHitPoints != 0)) &&
+                        maximum is < 1 or > 1000000) maximum = null;
                     if (maximum is null)
                     {
                         Issue("hit-point-overflow", "hit-points.maximum", "Combined hit points exceed the transport range.");

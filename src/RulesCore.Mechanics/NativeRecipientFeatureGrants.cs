@@ -271,7 +271,8 @@ internal static class NativeRecipientFeatureGrants
                     case "resource-entitlement":
                         if (!effectId.StartsWith("resource.", StringComparison.Ordinal) ||
                             effectId.StartsWith("resource.spell-slot.", StringComparison.Ordinal) ||
-                            effectId is "resource.pact-magic" or "resource.sorcery-points" or "resource.bardic-inspiration" ||
+                            effectId.StartsWith("resource.mystic-arcanum.", StringComparison.Ordinal) ||
+                            effectId is "resource.pact-magic" or "resource.sorcery-points" or "resource.bardic-inspiration" or NativeBardSinging.ResourceId ||
                             recovery is not ("long-rest" or "short-or-long-rest" or "unsupported")) return null;
                         break;
                     case "hit-die-pool":

@@ -142,8 +142,9 @@ internal static class NativeCompanionLifecycleReceiving
         NativeCompanionBoundProjection Bind(NativeCompanionRelationshipState roster, NativeCompanionIndividualEvidence individual) =>
             NativeCompanionRecipientBinding.Project(catalog, state.CharacterId, state.CharacterRevision, roster,
                 individual.Projection, state.Acquisitions, state.CapacityGrants);
-        var before = acquisition ? baseCreature : Bind(state.Relationships, state.Individual).Creature;
-        if (!HasState(state.Individual, before))
+        var priorBinding = acquisition ? null : Bind(state.Relationships, state.Individual);
+        var before = acquisition ? baseCreature : priorBinding?.Creature;
+        if ((!acquisition && priorBinding?.Status != "partial") || !HasState(state.Individual, before))
             return Fail("unresolved-individual-state", "Current native entitlements must match the existing individual health and resource state.");
 
         var individual = state.Replacement ?? state.Individual;

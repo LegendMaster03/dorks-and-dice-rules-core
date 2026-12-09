@@ -110,6 +110,69 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                   "persistence":"entitlement","repeatable":false,"eligibilityKey":"e"}]}
             ]
             """);
+        File.WriteAllText(Path.Combine(native, "recipient-health-magic.json"), """
+            [
+              {"id":"spell.fixture","kind":"spell","name":"Test spell","level":0,"components":{},"time":[{"unit":"action","number":1}]},
+              {"id":"class.f","name":"F","kind":"class","definition":{
+                "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":8},
+                "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.f.access"]},
+                  {"level":2,"proficiencyBonus":2,"featureGrants":["class-feature.f.training"]}]}},
+              {"id":"class-feature.f.access","name":"F access","kind":"classFeature","parentClass":"class.f","classLevel":1,
+               "companionInvocation":{"integration":"specialized","establishesAccess":true,"eligibility":{"sizes":["size.medium"]},
+                 "advancementGrantSelectorIds":["f"],"procedureIds":["bond","dismiss","return","replace","release"]}},
+              {"id":"class-feature.f.training","name":"F entitlements","kind":"classFeature","parentClass":"class.f","classLevel":2,
+               "recipientGrants":[
+                {"id":"hp","recipient":"companion","effectKind":"maximum-hp-addition","effectId":"hit-points.maximum","amount":3,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"f"},
+                {"id":"dice","recipient":"companion","effectKind":"hit-die-pool","effectId":"hit-dice","amount":1,"dieFaces":8,"baseHitPointGain":4,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"f"},
+                {"id":"armor","recipient":"companion","effectKind":"defense-contribution","effectId":"armor","amount":1,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"f"},
+                {"id":"move","recipient":"companion","effectKind":"movement-speed","effectId":"walk","amount":45,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"f"},
+                {"id":"flight","recipient":"companion","effectKind":"movement-speed","effectId":"fly","amount":30,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"f"},
+                {"id":"resource","recipient":"companion","effectKind":"resource-entitlement","effectId":"resource.fixture.granted","amount":3,
+                 "recovery":"long-rest","persistence":"entitlement","repeatable":false,"eligibilityKey":"f"},
+                {"id":"spell","recipient":"companion","effectKind":"spell-access","effectId":"spell.fixture",
+                 "castingAbility":"wisdom","castingMethod":"component","executor":"companion","resourceProvider":"companion",
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"f"},
+                {"id":"personal-hp","recipient":"character","effectKind":"maximum-hp-addition","effectId":"hit-points.maximum","amount":3,
+                 "persistence":"entitlement","repeatable":false},
+                {"id":"personal-dice","recipient":"character","effectKind":"hit-die-pool","effectId":"hit-dice","amount":1,"dieFaces":8,"baseHitPointGain":4,
+                 "persistence":"entitlement","repeatable":false},
+                {"id":"personal-armor","recipient":"character","effectKind":"defense-contribution","effectId":"armor","amount":1,
+                 "persistence":"entitlement","repeatable":false},
+                {"id":"personal-move","recipient":"character","effectKind":"movement-speed","effectId":"walk","amount":35,
+                 "persistence":"entitlement","repeatable":false},
+                {"id":"personal-resource","recipient":"character","effectKind":"resource-entitlement","effectId":"resource.fixture.personal","amount":2,
+                 "recovery":"short-or-long-rest","persistence":"entitlement","repeatable":false},
+                {"id":"personal-spell","recipient":"character","effectKind":"spell-access","effectId":"spell.fixture",
+                 "castingAbility":"wisdom","castingMethod":"component","executor":"character","resourceProvider":"character",
+                 "persistence":"entitlement","repeatable":false}]},
+              {"id":"class-feature.g.access","name":"G access","kind":"classFeature","parentClass":"class.g","classLevel":1,
+               "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"sizes":["size.medium"]},
+                 "advancementGrantSelectorIds":["g"]}},
+              {"id":"class-feature.g.training","name":"G entitlements","kind":"classFeature","parentClass":"class.g","classLevel":2,
+               "recipientGrants":[
+                {"id":"hp","recipient":"companion","effectKind":"maximum-hp-addition","effectId":"hit-points.maximum","amount":3,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"g"},
+                {"id":"dice","recipient":"companion","effectKind":"hit-die-pool","effectId":"hit-dice","amount":1,"dieFaces":8,"baseHitPointGain":4,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"g"},
+                {"id":"armor","recipient":"companion","effectKind":"defense-contribution","effectId":"armor","amount":2,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"g"},
+                {"id":"move","recipient":"companion","effectKind":"movement-speed","effectId":"walk","amount":50,
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"g"},
+                {"id":"resource","recipient":"companion","effectKind":"resource-entitlement","effectId":"resource.fixture.granted","amount":3,
+                 "recovery":"short-or-long-rest","persistence":"entitlement","repeatable":false,"eligibilityKey":"g"},
+                {"id":"spell","recipient":"companion","effectKind":"spell-access","effectId":"spell.fixture",
+                 "castingAbility":"wisdom","castingMethod":"component","executor":"companion","resourceProvider":"companion",
+                 "persistence":"entitlement","repeatable":false,"eligibilityKey":"g"}]},
+              {"id":"class-feature.h.access","name":"H access","kind":"classFeature","parentClass":"class.h","classLevel":1,
+               "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"maximumHitDice":2},
+                 "advancementGrantSelectorIds":["h"]}}
+            ]
+            """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         projector = new(catalog);
     }
@@ -422,6 +485,162 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                     SourceOccurrenceKeys: [duplicate.OccurrenceKey]) }, [scopes[0]], []);
         Assert.Equal("unresolved-creature", replay.Status);
         Assert.Contains(replay.Creature!.Issues, i => i.Code == "duplicate-creature-recipient-statistic");
+    }
+
+    private NativeVerifiedRecipientAcquisitionProjection EntitlementScope(Guid owner, string suffix, bool accessOnly = false)
+    {
+        var source = "class." + suffix;
+        var occurrence = "occurrence." + suffix;
+        NativeFeatureAcquisitionIdentity Id(string name, int level) =>
+            new("class-feature." + suffix + "." + name, source, occurrence, level,
+                NativeAutomaticClassAcquisition.DecisionId, level);
+        var grants = new List<NativeRecipientFeatureAcquisition> {
+            Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, Id("access", 1)))
+        };
+        if (!accessOnly) grants.Add(Assert.IsType<NativeRecipientFeatureAcquisition>(
+            NativeRecipientFeatureGrants.Read(catalog, Id("training", 2))));
+        return new(owner, 8, catalog.RulesetId, catalog.Fingerprint, source, occurrence, accessOnly ? 1 : 2, grants);
+    }
+
+    private NativeCompanionRelationship EntitlementRelationship(Guid owner,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> scopes, string individual = "runner-a") =>
+        new(owner.ToString("D"), "bond", "monster.native-test-runner", individual, NativeCompanionPersistence.Bonded,
+            NativeCompanionDeployment.Deployed, NativeCompanionRecipientBinding.Entitlements(owner,
+                NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 8, scopes)!).Select(e => e.OccurrenceId).ToArray());
+
+    [Fact]
+    public void DirectedHealthDefenseMovementResourcesAndSpellAccessUseOrdinaryProjection()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var f = EntitlementScope(owner, "f");
+        var scopes = new[] { f };
+        var relationship = EntitlementRelationship(owner, scopes);
+        var state = new NativeCompanionRelationshipState(ownerId, 1, [relationship]);
+        var projected = NativeCompanionRecipientBinding.Project(catalog, owner, 8, state, Request(), scopes, []);
+        Assert.Equal("partial", projected.Status);
+        var effective = projected.Creature!;
+        Assert.Equal(19, effective.Values["hit-points.maximum"].Value);
+        Assert.Equal(3, effective.Values["hit-dice.maximum"].Value);
+        Assert.Equal(14, effective.Values["ac.normal"].Value);
+        Assert.Equal(45, effective.Values["movement.walk"].Value);
+        Assert.Equal(30, effective.Values["movement.fly"].Value);
+        Assert.Equal(2, effective.HitDice.Count);
+        var extra = Assert.Single(effective.HitDice, d => d.Maximum == 1);
+        Assert.Equal(8, extra.Faces);
+        var resource = Assert.Single(effective.Resources, r => r.Id == "resource.fixture.granted");
+        Assert.Equal(3, resource.Maximum);
+        Assert.Null(resource.Current);
+        Assert.Equal(0, NativeResourceResolution.Spend(resource, 1, 1).Current);
+        Assert.Equal(1, NativeResourceResolution.Recover(resource, 1, NativeRecoveryEvent.ShortRest).Current);
+        var spell = Assert.Single(effective.RecipientSpellAccess!);
+        Assert.Equal("eligible", spell.Access.Status);
+        Assert.False(spell.Access.Executable);
+        Assert.Equal("runner-a", spell.Scope.OccurrenceId);
+        Assert.Equal("class-feature.f.training", spell.Scope.SourceId);
+        Assert.Equal("wisdom", spell.Scope.CastingAbility);
+        Assert.Single(spell.Provenance);
+        Assert.Equal("ineligible", NativeSpellAccess.Evaluate(catalog, spell.Scope with { SpellIds = [] }, "spell.fixture").Status);
+
+        var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 12,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new("class.f", 2, f.ClassOccurrenceId)], DefenseContributions: new Dictionary<string, int> { ["size"] = 0 },
+            CurrentResources: new Dictionary<string, int> { ["resource.fixture.personal"] = 1 },
+            HitPointGains: new Dictionary<string, int> { ["first"] = 4, ["second"] = 5 }, BaseWalkSpeed: 30);
+        var character = new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(primary, owner, 8, scopes);
+        Assert.NotNull(character);
+        Assert.Equal(19, character.Values["hit-points.maximum"].Value);
+        Assert.Equal(12, character.Values["ac.normal"].Value);
+        Assert.Equal(35, character.Values["movement.walk"].Value);
+        Assert.Equal(3, character.HitDieEntitlements!.Pools.Sum(p => p.Maximum));
+        Assert.Equal(2, character.HitDieEntitlements.Pools.Count);
+        Assert.Equal(1, Assert.Single(character.Resources, r => r.Id == "resource.fixture.personal").Current);
+        Assert.Equal(ownerId, Assert.Single(character.RecipientSpellAccess!).Scope.OccurrenceId);
+        Assert.Equal("eligible", Assert.Single(character.RecipientSpellAccess!).Access.Status);
+        var preview = new NativeCharacterProjector(catalog).Project(primary);
+        Assert.Equal(11, preview.Values["hit-points.maximum"].Value);
+        Assert.Null(preview.RecipientSpellAccess);
+        Assert.DoesNotContain(preview.Resources, r => r.Id == "resource.fixture.personal");
+
+        var peers = new[] { f, EntitlementScope(owner, "g") };
+        var overlap = NativeCompanionRecipientBinding.Project(catalog, owner, 8,
+            state with { Maintained = [EntitlementRelationship(owner, peers)] }, Request(), peers, []);
+        Assert.Equal("partial", overlap.Status);
+        Assert.Equal(19, overlap.Creature!.Values["hit-points.maximum"].Value);
+        Assert.Equal(3, overlap.Creature.Values["hit-dice.maximum"].Value);
+        Assert.Equal("unsupported", overlap.Creature.Values["ac.normal"].Status);
+        Assert.Equal("unsupported", overlap.Creature.Values["movement.walk"].Status);
+        Assert.Contains(overlap.Creature.Issues, i => i.Code == "resource-entitlements-unresolved");
+        Assert.Empty(overlap.Creature.Resources);
+        Assert.Equal(2, overlap.Creature.RecipientSpellAccess!.Count);
+        Assert.Single(overlap.Creature.RecipientSpellAccess.Select(p => p.Scope.GrantId).Distinct());
+        Assert.Equal(2, Assert.Single(overlap.Grants!.Contributions, p =>
+            p.Recipient == "companion" && p.EffectKind == "hit-die-pool").Provenance.Count);
+        var cycle = new[] { f, EntitlementScope(owner, "h", true) };
+        var unresolved = NativeCompanionRecipientBinding.Project(catalog, owner, 8,
+            state with { Maintained = [EntitlementRelationship(owner, cycle)] }, Request(), cycle, []);
+        Assert.Equal("unresolved-eligibility-composition", unresolved.Status);
+        Assert.Null(unresolved.Creature);
+        Assert.Null(unresolved.Grants);
+    }
+
+    [Fact]
+    public void BondWithEarnedEntitlementGrowthPreservesExistingHealthAndBalances()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var scopes = new[] { EntitlementScope(owner, "f") };
+        var relationship = EntitlementRelationship(owner, scopes);
+        var invocation = Assert.Single(relationship.InvocationOccurrenceIds);
+        var request = Request();
+        var basis = projector.ProjectEffective(request);
+        var hp = new NativeHealthState(request.OccurrenceId, 3, 11, 4, new("temp", 2), false, false,
+            [new(Assert.Single(basis.HitDice), 0)]);
+        var oldResource = Assert.Single(basis.Resources) with { Current = 1 };
+        var individual = new NativeCompanionIndividualEvidence(request, 5, hp, [oldResource]);
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, new(ownerId, 0, []), scopes, [], individual);
+        var proposed = NativeCompanionRecipientBinding.Project(catalog, owner, 8, new(ownerId, 1, [relationship]), request, scopes, []);
+        var pool = Assert.Single(proposed.Creature!.HitDice, d => d.Maximum == 1);
+        var command = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 8,
+            new(request.OccurrenceId, 5, 3), new("bond-event", 0, ownerId, relationship.RelationshipId,
+                new("bond", invocation, NativeCompanionLifecycleOperation.Bond, NativeCompanionPersistence.Bonded), relationship));
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionLifecycleReceivingRequest c) =>
+            NativeCompanionLifecycleReceiving.Plan(catalog, state, c, authority);
+        Assert.Equal("initial-balance-required", Plan(command).Status);
+        var explicitBalances = command with { NewBalances = new(
+            new Dictionary<string, int> { [pool.OccurrenceId] = 0 },
+            new Dictionary<string, int> { ["resource.fixture.granted"] = 1 }) };
+        authority.AllowReceive = false;
+        var refusal = Plan(explicitBalances);
+        Assert.Equal("owner-transaction-unavailable", refusal.Status);
+        Assert.Null(refusal.EntitlementHealth);
+        Assert.Null(refusal.EntitlementResources);
+        authority.AllowReceive = true;
+        var plan = Plan(explicitBalances);
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Equal(19, plan.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(4, plan.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(hp.TemporaryHitPoints, plan.EntitlementHealth.TemporaryHitPoints);
+        Assert.All(plan.EntitlementHealth.HitDice, d => Assert.Equal(0, d.Remaining));
+        Assert.All(plan.EntitlementResources!, r => Assert.Equal(1, r.Current));
+        Assert.Equal(11, hp.MaximumHitPoints);
+        Assert.Equal(4, hp.CurrentHitPoints);
+        Assert.Equal(1, oldResource.Current);
+        Assert.Equal(4, Assert.Single(plan.Revisions!, r => r.Domain == "health").CandidateRevision);
+        Assert.Equal(6, Assert.Single(plan.Revisions!, r => r.Domain == "creature-state").CandidateRevision);
+
+        // A changed maximum is not recovery, and removing a live entitlement
+        // requires an explicit loss/clamping policy rather than a refill.
+        var increased = NativeResourceResolution.ReceiveEntitlementIncrease([oldResource],
+            [oldResource with { Maximum = 4, Current = null }], new Dictionary<string, int>());
+        Assert.Equal("resolved", increased.Status);
+        Assert.Equal(1, Assert.Single(increased.Resources!).Current);
+        Assert.Equal("entitlement-transition-unresolved", NativeResourceResolution.ReceiveEntitlementIncrease([oldResource],
+            [oldResource with { Maximum = 1, Current = null }], new Dictionary<string, int>()).Status);
+        Assert.Equal("entitlement-transition-unresolved", NativeHealthResolution.ReceiveEntitlementIncrease(hp, 10,
+            basis.HitDice, new Dictionary<string, int>()).Status);
     }
 
     [Fact]
