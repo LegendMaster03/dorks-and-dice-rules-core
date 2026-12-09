@@ -127,10 +127,23 @@ public static class NativeClassDecisionPlanner
             if (binding.Character is { } restoredProjection &&
                 VerifyAdditionalAcquisitionHistory(verified, restoredProjection) is { } historyStatus)
                 return new(historyStatus);
+            var restoredRecipients = binding.Status == "resolved" && binding.Character is { } restoredCharacter
+                ? VerifiedRecipients(verified, restoredCharacter) : null;
+            if (restoredRecipients is not null)
+            {
+                binding = NativeBardCharacterBinding.ProjectWithRestoredRecipients(catalog,
+                    verified.CharacterId.ToString("D"), verified.CharacterRevision, verified.Primary, restored.Artistic,
+                    new ExactProjection(verified, restored.Artistic, restored.ExpertiseSelections), restoredRecipients,
+                    token, restored.ExpertiseSelections);
+                if (binding.Status != "resolved" || binding.Character is not { } reprojected)
+                    return new(binding.Status);
+                if (VerifyAdditionalAcquisitionHistory(verified, reprojected) is { } recomposedStatus)
+                    return new(recomposedStatus);
+            }
             if (verified.ResourceAction is not { } action || binding.Character is not { } projected)
                 return new(binding.Status, Projection: binding.Character,
-                    VerifiedRecipientAcquisitions: binding.Status == "resolved" && binding.Character is { } restoredCharacter
-                        ? VerifiedRecipients(verified, restoredCharacter) : null);
+                    VerifiedRecipientAcquisitions: restoredRecipients,
+                    VerifiedRecipientScopes: restoredRecipients is null ? null : [restoredRecipients]);
             var matches = projected.Resources.Where(resource => resource.Id == action.ResourceId).Take(2).ToArray();
             if (action.Spend.HasValue == action.Rest.HasValue ||
                 matches.Length != 1 || matches[0].Current is not int current)
@@ -140,7 +153,8 @@ public static class NativeClassDecisionPlanner
                 ? NativeResourceResolution.Spend(resource, current, spend)
                 : NativeResourceResolution.Recover(resource, current, action.Rest!.Value);
             return new(binding.Status, Projection: projected, ResourceChange: change,
-                VerifiedRecipientAcquisitions: binding.Status == "resolved" ? VerifiedRecipients(verified, projected) : null);
+                VerifiedRecipientAcquisitions: restoredRecipients,
+                VerifiedRecipientScopes: restoredRecipients is null ? null : [restoredRecipients]);
         }
         var context = new NativeBardAcquisitionContext(verified.CharacterId, verified.CharacterRevision,
             verified.OriginRevision, verified.ExistingOccurrenceId, occurrence, verified.TargetLevel, verified.Primary, prior);

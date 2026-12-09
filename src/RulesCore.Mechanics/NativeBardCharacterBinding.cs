@@ -48,7 +48,36 @@ public static class NativeBardCharacterBinding
         string characterId, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
         CancellationToken ct = default,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null) =>
+        ProjectCore(catalog, characterId, primary, artistic, authority, ct, expertiseSelections, null, null);
+
+    /// <summary>After the existing owner restores and verifies every earned
+    /// recipient acquisition receipt, reuse the same artistic binding and
+    /// ordinary Character Projector for independently applicable personal
+    /// grants. This cannot acquire a specialization or advance the character.</summary>
+    public static NativeBardCharacterProjection ProjectWithRestoredRecipients(NativeCatalogSnapshot catalog,
+        string characterId, long characterRevision, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
+        NativeVerifiedRecipientAcquisitionProjection verified, CancellationToken ct = default,
         IReadOnlyDictionary<string, string>? expertiseSelections = null)
+    {
+        if (!Guid.TryParseExact(characterId, "D", out var owner) ||
+            verified.ClassId != Bard || verified.ClassOccurrenceId != artistic.ClassOccurrenceId ||
+            verified.ClassLevel != artistic.Levels.Count ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, characterRevision, [verified])
+                is not { } acquired)
+            return new("invalid", null, null, [], [new("recipient-acquisition-scope-invalid", "advancement.class.bard",
+                "Exact owner-restored artistic recipient evidence is required.")]);
+        return ProjectCore(catalog, characterId, primary, artistic, authority, ct, expertiseSelections,
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired),
+            acquired.Select(a => a.Identity).ToHashSet());
+    }
+
+    private static NativeBardCharacterProjection ProjectCore(NativeCatalogSnapshot catalog,
+        string characterId, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
+        CancellationToken ct, IReadOnlyDictionary<string, string>? expertiseSelections,
+        NativeRecipientGrantResolution? restoredRecipients, IReadOnlySet<NativeFeatureAcquisitionIdentity>? expectedIdentities)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(authority);
@@ -116,7 +145,10 @@ public static class NativeBardCharacterBinding
                 ? primary.EarnedSkillProficiencies
                 : (primary.EarnedSkillProficiencies ?? []).Concat(training.SkillGrants).ToArray()
         };
-        var projection = new NativeCharacterProjector(catalog).ProjectWithVerifiedExpertise(composed, verifiedExpertise, ct);
+        var projector = new NativeCharacterProjector(catalog);
+        var projection = restoredRecipients is null
+            ? projector.ProjectWithVerifiedExpertise(composed, verifiedExpertise, ct)
+            : projector.ProjectWithRecipientGrants(composed, characterId, restoredRecipients, verifiedExpertise, ct);
         if (projection.Status == "invalid" ||
             !projection.RequiredChoices.Contains(ExpressionChoice, StringComparer.Ordinal))
             return Invalid("bard-progression-unresolved", "The native projector did not accept the Bard progression.");
@@ -169,6 +201,10 @@ public static class NativeBardCharacterBinding
             recipientAcquisitions.Add(acquisition);
             presentations.Remove(presentation);
         }
+        if (expectedIdentities is not null &&
+            !expectedIdentities.SetEquals(recipientAcquisitions.Where(a => a.Identity.SourceId == Bard &&
+                a.Identity.ClassOccurrenceId == artistic.ClassOccurrenceId).Select(a => a.Identity)))
+            return Invalid("recipient-acquisition-history-invalid", "Restored evidence must match the actual earned artistic acquisitions.");
         var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
         var allFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray();
         projection = projection with
