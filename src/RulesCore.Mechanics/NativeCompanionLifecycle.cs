@@ -10,8 +10,11 @@ public enum NativeCompanionLifecycleOperation
 public sealed record NativeCompanionRelationshipState(string CharacterId, long Revision,
     IReadOnlyList<NativeCompanionRelationship> Maintained);
 
+public enum NativeCompanionManifestationContinuity { RetainIndividual }
+
 public sealed record NativeCompanionLifecycleProcedure(string Id, string InvocationOccurrenceId,
-    NativeCompanionLifecycleOperation Operation, NativeCompanionPersistence Persistence);
+    NativeCompanionLifecycleOperation Operation, NativeCompanionPersistence Persistence,
+    NativeCompanionManifestationContinuity? ManifestationContinuity = null);
 
 public sealed record NativeCompanionLifecycleCommand(string EventId, long ExpectedRevision,
     string CharacterId, string RelationshipId, NativeCompanionLifecycleProcedure Procedure,
@@ -55,20 +58,24 @@ public static class NativeCompanionLifecycle
         IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants,
         INativeCompanionLifecycleAuthority authority, NativeCompanionCreatureFacts? replacementFacts,
         bool receiveHealth) =>
-        PlanCore(state, command, facts, entitlements, capacityGrants, authority, replacementFacts, receiveHealth);
+        PlanCore(state, command, facts, entitlements, capacityGrants, authority, replacementFacts, receiveHealth, true);
 
     private static NativeCompanionLifecyclePlan PlanCore(NativeCompanionRelationshipState state,
         NativeCompanionLifecycleCommand command, NativeCompanionCreatureFacts facts,
         IReadOnlyList<NativeCompanionEntitlement> entitlements,
         IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants,
         INativeCompanionLifecycleAuthority authority, NativeCompanionCreatureFacts? replacementFacts,
-        bool receiveHealth)
+        bool receiveHealth, bool integrated = false)
     {
         if (!Id(state.CharacterId) || command.CharacterId != state.CharacterId ||
             !Id(command.EventId) || !Id(command.RelationshipId) || !Id(command.Procedure.Id) ||
             !Id(command.Procedure.InvocationOccurrenceId) || !Id(facts.DefinitionId) ||
             state.Revision < 0 || state.Revision == long.MaxValue ||
-            !Enum.IsDefined(command.Procedure.Operation) || !Enum.IsDefined(command.Procedure.Persistence))
+            !Enum.IsDefined(command.Procedure.Operation) || !Enum.IsDefined(command.Procedure.Persistence) ||
+            command.Procedure.ManifestationContinuity is { } continuity &&
+                (!Enum.IsDefined(continuity) || command.Procedure.Persistence != NativeCompanionPersistence.Ephemeral ||
+                 command.Procedure.Operation is not (NativeCompanionLifecycleOperation.Deploy or NativeCompanionLifecycleOperation.Withdraw or
+                    NativeCompanionLifecycleOperation.Dismiss or NativeCompanionLifecycleOperation.Return)))
             return Fail("invalid-input", "Invalid relationship command scope.");
         if (command.ExpectedRevision != state.Revision)
             return Fail("stale-revision", "Relationship snapshot has changed.");
@@ -150,12 +157,15 @@ public static class NativeCompanionLifecycle
             }
             else
             {
-                // Ephemeral end-of-manifestation and loss-of-entitlement handling are not
-                // universally equivalent to dismissal, withdrawal or release.
+                // A manifestation may explicitly retain the same individual. Only
+                // the integrated owner-receiving path may accept these terms; the
+                // owner verifies the authored continuity and all manifestation
+                // effects. The relationship alone never restores health or resources.
                 if (current.Persistence == NativeCompanionPersistence.Ephemeral &&
-                    procedure.Operation is NativeCompanionLifecycleOperation.Withdraw or
-                        NativeCompanionLifecycleOperation.Dismiss or NativeCompanionLifecycleOperation.Return)
-                    return Fail("unresolved-lifecycle", "Ephemeral continuity requires an authored procedure.");
+                    procedure.Operation is NativeCompanionLifecycleOperation.Deploy or NativeCompanionLifecycleOperation.Withdraw or
+                        NativeCompanionLifecycleOperation.Dismiss or NativeCompanionLifecycleOperation.Return &&
+                    (!integrated || procedure.ManifestationContinuity != NativeCompanionManifestationContinuity.RetainIndividual))
+                    return Fail("unresolved-lifecycle", "Ephemeral continuity requires an authored integrated procedure.");
                 NativeCompanionDeployment? next = (procedure.Operation, current.Deployment) switch
                 {
                     (NativeCompanionLifecycleOperation.Deploy, NativeCompanionDeployment.Withdrawn) => NativeCompanionDeployment.Deployed,
