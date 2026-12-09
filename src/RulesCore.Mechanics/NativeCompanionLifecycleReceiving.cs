@@ -292,7 +292,8 @@ internal static class NativeCompanionLifecycleReceiving
         var newIds = current.Select(a => a.Identity).ToHashSet();
         if (!oldIds.IsSubsetOf(newIds) || r.PriorAcquisitions.Any(old =>
             !state.Acquisitions.Any(next => next.ClassId == old.ClassId &&
-                next.ClassOccurrenceId == old.ClassOccurrenceId && next.ClassLevel >= old.ClassLevel)))
+                next.ClassOccurrenceId == old.ClassOccurrenceId && next.ClassLevel >= old.ClassLevel &&
+                next.NonClass == old.NonClass)))
             return Fail("entitlement-transition-unresolved", "Loss or replacement of earned acquisitions requires its own procedure.");
         if (oldIds.SetEquals(newIds))
             return Fail("no-new-acquisition", "No newly earned recipient grant occurrence.");
