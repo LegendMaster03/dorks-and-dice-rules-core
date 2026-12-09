@@ -176,6 +176,21 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "advancementGrantSelectorIds":["i"],"procedureIds":["replace"]}}
             ]
             """);
+        File.WriteAllText(Path.Combine(native, "recipient-feats.json"), """
+            [
+              {"id":"feat.test-bond","name":"Test Bond","kind":"feat",
+               "companionInvocation":{"integration":"limited","establishesAccess":true,
+                 "eligibility":{"sizes":["size.medium"]},"procedureIds":["bond"]}},
+              {"id":"feat.test-training","name":"Test Training","kind":"feat",
+               "prerequisiteFeatIds":["feat.test-bond"],
+               "companionInvocation":{"integration":"limited","establishesAccess":false,
+                 "eligibility":{"sizes":["size.medium"]},"advancementGrantSelectorIds":["ft"]},
+               "recipientGrants":[{"id":"bonus","recipient":"companion","effectKind":"skill-modifier",
+                 "effectId":"skill.test","amount":3,"persistence":"entitlement","repeatable":false,"eligibilityKey":"ft"},
+                 {"id":"personal","recipient":"character","effectKind":"skill-proficiency","effectId":"skill.test",
+                 "persistence":"entitlement","repeatable":false}]}
+            ]
+            """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         projector = new(catalog);
     }
@@ -341,6 +356,55 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeStatisticArithmetic.DuplicateSkillModifierOccurrences([first, second]), 10).Status);
         Assert.Equal("overflow", NativeStatisticArithmetic.ComposeFixedSkillModifier(10, [first], new HashSet<string>(), 10).Status);
         Assert.Equal(3, NativeStatisticArithmetic.ComposeFixedSkillModifier(1, [first], new HashSet<string>(), 10).Value);
+    }
+
+    [Fact]
+    public void IndependentlyRestoredFeatReceiptsComposeWithClassOnSameOrdinaryCreature()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        NativeVerifiedRecipientAcquisitionProjection Feat(string id, string receipt, long revision)
+        {
+            var source = new NativeNonClassAcquisitionIdentity("feat", receipt, revision);
+            var identity = new NativeFeatureAcquisitionIdentity(id, id, null, 0, NonClass: source);
+            return new(owner, 7, catalog.RulesetId, catalog.Fingerprint, null, null, 0,
+                [NativeRecipientFeatureGrants.Read(catalog, identity)!], source);
+        }
+        var access = Feat("feat.test-bond", "receipt.bond", 2);
+        var extension = Feat("feat.test-training", "receipt.training", 4);
+        var classAccess = new NativeFeatureAcquisitionIdentity("class-feature.a.access", "class.a",
+            "occurrence.a", 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+        var classTraining = new NativeFeatureAcquisitionIdentity("class-feature.a.training", "class.a",
+            "occurrence.a", 2, NativeAutomaticClassAcquisition.DecisionId, 2);
+        var classScope = new NativeVerifiedRecipientAcquisitionProjection(owner, 7, catalog.RulesetId,
+            catalog.Fingerprint, "class.a", "occurrence.a", 2,
+            [NativeRecipientFeatureGrants.Read(catalog, classAccess)!, NativeRecipientFeatureGrants.Read(catalog, classTraining)!]);
+        Assert.NotNull(NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7, [access]));
+        Assert.Null(NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7, [extension]));
+        Assert.Null(NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7, [access, access]));
+        Assert.Null(NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 8, [access, extension]));
+        Assert.Null(NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7,
+            [access, Feat("feat.test-training", "receipt.early", 1)]));
+        Assert.Null(NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7,
+            [access, Feat("feat.test-training", "receipt.bond", 4)]));
+        Assert.Null(NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7,
+            [access, Feat("feat.test-training", "receipt.future", 8)]));
+        var scopes = new[] { extension, classScope, access };
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7, scopes)!;
+        Assert.Equal(4, canonical.Count);
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(owner, canonical);
+        Assert.Equal(3, entitlements.Count);
+        var relationship = new NativeCompanionRelationship(ownerId, "relationship-a",
+            "monster.native-test-runner", "runner-a", NativeCompanionPersistence.Bonded,
+            NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
+        var state = new NativeCompanionRelationshipState(ownerId, 1, [relationship]);
+        var result = NativeCompanionRecipientBinding.Project(catalog, owner, 7, state, Request(), scopes, []);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(5, result.Creature!.Values["skill.test.total"].Value);
+        Assert.Equal(2, Assert.Single(result.Grants!.Contributions, g =>
+            g.Recipient == "companion" && g.EffectKind == "skill-modifier").Provenance.Count);
+        Assert.Contains(result.Grants.Contributions, g => g.Recipient == "character");
+        Assert.Equal(3, Assert.Single(state.Maintained).InvocationOccurrenceIds.Count);
     }
 
     [Fact]
