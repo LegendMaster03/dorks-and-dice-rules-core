@@ -14,7 +14,8 @@ internal sealed record NativeCompanionLifecycleReceivingState(Guid CharacterId, 
     IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> Acquisitions,
     IReadOnlyList<NativeCompanionCapacityGrant> CapacityGrants,
     NativeCompanionIndividualEvidence Individual, NativeCompanionIndividualEvidence? Replacement = null,
-    IReadOnlyList<NativeCompanionIndividualEvidence>? OtherIndividuals = null);
+    IReadOnlyList<NativeCompanionIndividualEvidence>? OtherIndividuals = null,
+    NativeCombatHealthExecutionState? CombatRecoveryState = null);
 
 internal sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, string Fingerprint,
     long ExpectedCharacterRevision, NativeCompanionIndividualRevision Individual,
@@ -23,7 +24,8 @@ internal sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? PriorSelections = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? NextSelections = null,
-    NativeCompanionEntitlementLoss? DepartingLoss = null);
+    NativeCompanionEntitlementLoss? DepartingLoss = null,
+    NativeCombatHealthExecutionRequest? CombatRecovery = null);
 
 internal sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
@@ -61,7 +63,8 @@ internal sealed record NativeCompanionLifecycleReceivingPlan(string Status,
     IReadOnlyList<NativeCombatExecutionRevision>? Revisions = null, string? Reason = null,
     NativeHealthState? EntitlementHealth = null, IReadOnlyList<NativeResource>? EntitlementResources = null,
     IReadOnlyList<NativeCompanionIndividualEntitlementChange>? OtherEntitlements = null,
-    NativeCompanionIndividualEntitlementChange? DepartingEntitlements = null);
+    NativeCompanionIndividualEntitlementChange? DepartingEntitlements = null,
+    NativeCombatHealthExecutionPlan? ComposedRecovery = null);
 
 internal sealed record NativeCompanionIndividualEntitlementChange(NativeEffectiveCreatureProjection EffectiveCreature,
     NativeHealthState? Health, IReadOnlyList<NativeResource>? Resources);
@@ -371,6 +374,8 @@ internal static class NativeCompanionLifecycleReceiving
         if (state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
             !Id(r.Command.EventId) || replacing != (state.Replacement is not null) ||
             recovering != (r.Recovery is not null) ||
+            (state.CombatRecoveryState is null) != (r.CombatRecovery is null) ||
+            r.CombatRecovery is not null && (!recovering || state.Individual.Health.CurrentHitPoints != 0) ||
             r.DepartingLoss is { } loss && (!replacing && !releasing ||
                 loss.Health is null && loss.Resources is null) ||
             r.NewBalances is not null && (!acquisition && !replacing ||
@@ -454,18 +459,48 @@ internal static class NativeCompanionLifecycleReceiving
             return Fail("entitlement-transition-unresolved", "Separate explicitly authorized entitlement receiving is required.");
 
         NativeHealthResult? recovery = null;
+        NativeCombatHealthExecutionPlan? composed = null;
         if (r.Recovery is { } recoveryCommand)
         {
-            recovery = NativeHealthResolution.Apply(state.Individual.Health, recoveryCommand, authority);
-            if (recovery.Status != "resolved" || recovery.State is null)
-                return Fail(recovery.Status, recovery.Reason ?? "Ordinary health procedure rejected.");
-            // Actual zero-HP condition and magic consequences require their
-            // existing composed receiver, not a bare HP-only update here.
-            if (recovery.RecoveredFromZero)
-                return Fail("receiver-required", "Receive recovery from zero through the existing condition and health settlement.");
+            if (r.CombatRecovery is { } combat)
+            {
+                // Use the existing full health/condition/magic/event receiver.
+                // The individual, source and exact operation must be identical;
+                // no externally staged plan is accepted or applied twice.
+                if (state.CombatRecoveryState is not { } healthState ||
+                    healthState.Health != state.Individual.Health ||
+                    combat.Recovery is not { } exact ||
+                    exact.Health != recoveryCommand || exact.HealthOwnerId != r.Individual.OccurrenceId ||
+                    exact.TargetId != r.Individual.OccurrenceId ||
+                    combat.Damage is not null || combat.CoupDeGrace is not null ||
+                    recoveryCommand.Operation is not (NativeHealthOperation.Heal or NativeHealthOperation.SpendHitDie))
+                    return Fail("invalid-input", "Exact current individual and ordinary recovery operation required.");
+                if (authority is not INativeCombatHealthExecutionAuthority combatAuthority)
+                    return Fail("receiver-required", "The existing composed health receiver must participate.");
+                composed = NativeCombatHealthExecution.Plan(catalog, healthState, combat, combatAuthority);
+                if (composed.Status != "ready-for-owner-commit" || composed.Health is not { } healed ||
+                    composed.Envelope is not { } envelope)
+                    return Fail(composed.Status, composed.Reason ?? "Composed recovery rejected.");
+                if (healed.OwnerId != r.Individual.OccurrenceId || healed.CurrentHitPoints <= 0 ||
+                    composed.HealthCondition is not { Add: false } removed ||
+                    removed.TargetId != r.Individual.OccurrenceId ||
+                    envelope.NewReceiptIds.Contains(r.Command.EventId, StringComparer.Ordinal))
+                    return Fail("invalid-input", "Exact recovery from zero and distinct lifecycle receipt required.");
+                recovery = new("resolved", healed, healed.CurrentHitPoints, true);
+            }
+            else
+            {
+                recovery = NativeHealthResolution.Apply(state.Individual.Health, recoveryCommand, authority);
+                if (recovery.Status != "resolved" || recovery.State is null)
+                    return Fail(recovery.Status, recovery.Reason ?? "Ordinary health procedure rejected.");
+                if (recovery.RecoveredFromZero)
+                    return Fail("receiver-required", "Receive recovery from zero through the existing condition and health settlement.");
+            }
         }
 
-        var receipts = r.Recovery is { } h ? new[] { r.Command.EventId, h.EventId } : [r.Command.EventId];
+        var receipts = composed?.Envelope is { } composedEnvelope
+            ? composedEnvelope.NewReceiptIds.Prepend(r.Command.EventId).ToArray()
+            : r.Recovery is { } h ? new[] { r.Command.EventId, h.EventId } : [r.Command.EventId];
         if (!authority.CanClaimReceipts(state, receipts))
             return Fail("duplicate-event", "Lifecycle or health receipt was already claimed.");
         var revisions = new List<NativeCombatExecutionRevision> {
@@ -484,13 +519,24 @@ internal static class NativeCompanionLifecycleReceiving
                 entitlementHealth?.Revision ?? successor.Health.Revision));
         }
         foreach (var other in others) AddIndividualRevisions(revisions, other);
+        if (composed?.Envelope is { } recoveryEnvelope)
+        {
+            foreach (var dependency in recoveryEnvelope.Revisions)
+            {
+                var existing = revisions.SingleOrDefault(v =>
+                    v.Domain == dependency.Domain && v.OwnerId == dependency.OwnerId);
+                if (existing is null) revisions.Add(dependency);
+                else if (existing != dependency)
+                    return Fail("stale-revision", "Composed recovery conflicts with an existing lifecycle dependency.");
+            }
+        }
         var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", relationship.State,
             operation == NativeCompanionLifecycleOperation.Release ? null : effective, after.Grants, recovery,
             replacing || operation == NativeCompanionLifecycleOperation.Release ? r.Individual.OccurrenceId : null,
             Array.AsReadOnly(receipts), revisions.AsReadOnly(), EntitlementHealth: entitlementHealth,
             EntitlementResources: entitlementResources,
             DepartingEntitlements: departure is { } departed && (departed.Health is not null || departed.Resources is not null)
-                ? new(baseCreature, departed.Health, departed.Resources) : null);
+                ? new(baseCreature, departed.Health, departed.Resources) : null, ComposedRecovery: composed);
         return authority.CanReceiveAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Lifecycle, procedure costs and all applicable owners must receive atomically.");
     }
