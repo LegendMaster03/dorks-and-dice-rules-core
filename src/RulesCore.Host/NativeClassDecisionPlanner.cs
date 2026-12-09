@@ -91,9 +91,11 @@ public static class NativeClassDecisionPlanner
         // Dispatch is Core-owned. Consumers send opaque choice keys and
         // resolved decision history, not class-specific DTOs or mechanics.
         if (verified.ClassId != "class.bard") return ResolveAutomatic(catalog, verified, token);
-        // Mixed specialized decision tracks need their own restored decision
-        // context; never treat them as automatic or ignore supplied histories.
-        if (verified.OtherClassHistories is { Count: > 0 }) return new("unsupported-mixed-class-decisions");
+        // A committed peer track is restored through its own existing
+        // planner. Advancing a specialized track with peers is separately
+        // gated until its pre-acquisition projection is composed.
+        if (verified.Operation == "advance" && verified.OtherClassHistories is { Count: > 0 })
+            return new("unsupported-mixed-class-decisions");
         const string expression = "expression";
         const string technique = "technique";
         const string specialization = "specialization";
@@ -103,19 +105,8 @@ public static class NativeClassDecisionPlanner
                 occurrence + ":expertise:" + verified.TargetLevel + ":2" } : [];
         if (verified.Selections.Keys.Any(k => !(verified.TargetLevel == 1 && k == expression) &&
             k != technique && k != specialization && !keys.Contains(k, StringComparer.Ordinal))) return new("invalid-choice");
-        var prior = new List<NativeBardAcquisitionOutcome>();
-        try
-        {
-            foreach (var row in verified.History)
-            {
-                var decision = row.Decisions.SingleOrDefault(d => d.DecisionId == NativeBardAcquisition.DecisionId);
-                if (decision is null || decision.Outcome.Deserialize<NativeBardAcquisitionOutcome>(Wire) is not { } outcome ||
-                    outcome.Artistic?.BardLevel != row.ClassLevel) return new("history-invalid");
-                prior.Add(outcome);
-            }
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
-        { return new("history-invalid"); }
+        var prior = ReadBardOutcomes(verified);
+        if (prior is null) return new("history-invalid");
         if (verified.Operation == "project")
         {
             var restored = NativeBardAcquisition.Restore(catalog, occurrence, prior);
@@ -127,23 +118,31 @@ public static class NativeClassDecisionPlanner
             if (binding.Character is { } restoredProjection &&
                 VerifyAdditionalAcquisitionHistory(verified, restoredProjection) is { } historyStatus)
                 return new(historyStatus);
-            var restoredRecipients = binding.Status == "resolved" && binding.Character is { } restoredCharacter
-                ? VerifiedRecipients(verified, restoredCharacter) : null;
-            if (restoredRecipients is not null)
+            if (binding.Status != "resolved" || binding.Character is not { } restoredCharacter)
+                return new(binding.Status);
+            var peers = RestoreOtherTracks(catalog, verified, restoredCharacter, token);
+            if (peers.Status != "resolved" || peers.Projection is null) return new(peers.Status);
+            var restoredRecipients = VerifiedRecipients(verified, peers.Projection);
+            var scopes = peers.Scopes!.ToList();
+            if (restoredRecipients is not null) scopes.Add(restoredRecipients);
+            if (scopes.Count != 0)
             {
                 binding = NativeBardCharacterBinding.ProjectWithRestoredRecipients(catalog,
                     verified.CharacterId.ToString("D"), verified.CharacterRevision, verified.Primary, restored.Artistic,
-                    new ExactProjection(verified, restored.Artistic, restored.ExpertiseSelections), restoredRecipients,
+                    new ExactProjection(verified, restored.Artistic, restored.ExpertiseSelections), scopes,
                     token, restored.ExpertiseSelections);
                 if (binding.Status != "resolved" || binding.Character is not { } reprojected)
                     return new(binding.Status);
-                if (VerifyAdditionalAcquisitionHistory(verified, reprojected) is { } recomposedStatus)
-                    return new(recomposedStatus);
+                foreach (var track in peers.Requests!.Append(verified))
+                    if (VerifyTrackHistory(track, reprojected) is { } recomposedStatus) return new(recomposedStatus);
             }
+            binding = binding with { Character = binding.Character! with {
+                RequiredChoices = binding.Character!.RequiredChoices.Where(k => !peers.Cleared!.Contains(k)).ToArray()
+            }};
             if (verified.ResourceAction is not { } action || binding.Character is not { } projected)
                 return new(binding.Status, Projection: binding.Character,
                     VerifiedRecipientAcquisitions: restoredRecipients,
-                    VerifiedRecipientScopes: restoredRecipients is null ? null : [restoredRecipients]);
+                    VerifiedRecipientScopes: scopes.AsReadOnly());
             var matches = projected.Resources.Where(resource => resource.Id == action.ResourceId).Take(2).ToArray();
             if (action.Spend.HasValue == action.Rest.HasValue ||
                 matches.Length != 1 || matches[0].Current is not int current)
@@ -154,7 +153,7 @@ public static class NativeClassDecisionPlanner
                 : NativeResourceResolution.Recover(resource, current, action.Rest!.Value);
             return new(binding.Status, Projection: projected, ResourceChange: change,
                 VerifiedRecipientAcquisitions: restoredRecipients,
-                VerifiedRecipientScopes: restoredRecipients is null ? null : [restoredRecipients]);
+                VerifiedRecipientScopes: scopes.AsReadOnly());
         }
         var context = new NativeBardAcquisitionContext(verified.CharacterId, verified.CharacterRevision,
             verified.OriginRevision, verified.ExistingOccurrenceId, occurrence, verified.TargetLevel, verified.Primary, prior);
@@ -210,40 +209,13 @@ public static class NativeClassDecisionPlanner
             projection.Issues.Any(i => i.Code is "class-feature-provenance-invalid" or "class-feature-ancestry-invalid" or
                 "grant-definition-unavailable" or "class-spell-acquisition-grant-unresolved" or "recipient-feature-grant-invalid"))
             return new("projection-unresolved");
-        var otherTracks = tracks.Where(t => t.OccurrenceId != occurrence).ToArray();
-        var others = verified.OtherClassHistories ?? [];
-        if (others.Count != otherTracks.Length ||
-            others.Select(o => o.OccurrenceId).Distinct().Count() != others.Count)
-            return new("additional-class-history-required");
-        var cleared = new HashSet<string>(StringComparer.Ordinal) { key };
-        var scopes = new List<NativeVerifiedRecipientAcquisitionProjection>();
-        var restoredRequests = new List<NativeClassDecisionRequest>();
-        foreach (var other in otherTracks)
-        {
-            var history = others.SingleOrDefault(o => o.OccurrenceId.ToString("D") == other.OccurrenceId &&
-                o.ClassId == other.ClassId && o.ClassLevel == other.ClassLevel);
-            if (history is null || !ValidCommittedHistory(history.History, other.ClassLevel))
-                return new("additional-class-history-required");
-            var otherKey = NativeAutomaticClassAcquisition.RequiredKey(other.ClassId);
-            if (!catalog.TryGetById(other.ClassId, out var otherClass) || otherClass?.Category != "class" ||
-                !otherClass.Definition.TryGetProperty("definition", out var otherDefinition) ||
-                !NativeAutomaticClassAcquisition.IsEnabled(otherDefinition) ||
-                !other.RequiredChoiceKeys.SequenceEqual(new[] { otherKey }) || !projection.RequiredChoices.Contains(otherKey))
-                return new("unsupported-mixed-class-decisions");
-            var restore = verified with { ClassId = other.ClassId, ExistingOccurrenceId = history.OccurrenceId,
-                ProposedOccurrenceId = history.OccurrenceId, TargetLevel = other.ClassLevel,
-                History = history.History, Operation = "project", OtherClassHistories = null, ResourceAction = null };
-            if (VerifyAutomaticHistory(restore, projection) is { } otherStatus)
-                return new(otherStatus);
-            if (VerifiedRecipients(restore, projection) is { } priorScope) scopes.Add(priorScope);
-            restoredRequests.Add(restore);
-            cleared.Add(otherKey);
-        }
-        // A projection may expose nonautomatic candidates. They are never
-        // silently promoted into a verified automatic cohort.
-        if ((projection.RecipientFeatureAcquisitions ?? []).Any(a =>
-                !tracks.Any(t => t.ClassId == a.Identity.SourceId && t.OccurrenceId == a.Identity.ClassOccurrenceId)))
-            return new("recipient-acquisition-history-review-required");
+        var peers = RestoreOtherTracks(catalog, verified, projection, token);
+        if (peers.Status != "resolved" || peers.Projection is null) return new(peers.Status);
+        projection = peers.Projection;
+        var cleared = peers.Cleared!;
+        cleared.Add(key);
+        var scopes = peers.Scopes!.ToList();
+        var restoredRequests = peers.Requests!;
         if (VerifyAutomaticHistory(verified, projection) is { } historyStatus)
             return new(historyStatus);
         var currentScope = VerifiedRecipients(verified, projection);
@@ -263,9 +235,14 @@ public static class NativeClassDecisionPlanner
         // a prospective advance, but the new level's grants do not.
         if (scopes.Count != 0)
         {
-            var restoredProjection = new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(
-                verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token,
-                verified.Operation == "advance" ? verified.ProposedOccurrenceId : null);
+            var pending = verified.Operation == "advance" ? verified.ProposedOccurrenceId : (Guid?)null;
+            var restoredProjection = peers.Bard is { } bard
+                ? NativeBardCharacterBinding.ProjectWithRestoredRecipients(catalog, verified.CharacterId.ToString("D"),
+                    verified.CharacterRevision, verified.Primary, bard.History.Artistic!,
+                    new ExactProjection(bard.Request, bard.History.Artistic!, bard.History.ExpertiseSelections!), scopes,
+                    token, bard.History.ExpertiseSelections, pending).Character
+                : new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(
+                    verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token, pending);
             if (restoredProjection is null) return new("recipient-acquisition-history-review-required");
             if (restoredProjection.Status == "invalid" || restoredProjection.EarnedSpellAcquisitionGrants is null)
                 return new("projection-unresolved");
@@ -273,7 +250,7 @@ public static class NativeClassDecisionPlanner
             // The reprojected ordinary inputs may affect a prerequisite.
             // Recheck receipt descriptions rather than trusting the first preview.
             foreach (var restore in restoredRequests.Append(verified))
-                if (VerifyAutomaticHistory(restore, projection) is { } recomposedStatus)
+                if (VerifyTrackHistory(restore, projection) is { } recomposedStatus)
                     return new(recomposedStatus);
         }
         projection = projection with { RequiredChoices = projection.RequiredChoices.Where(k => !cleared.Contains(k)).ToArray() };
@@ -317,6 +294,101 @@ public static class NativeClassDecisionPlanner
             catalog.Fingerprint, verified.ClassId, verified.ExistingOccurrenceId, verified.TargetLevel,
             AddRecipientAcquisitionDecision(verified, projection, outcomes), verified.ProposedOccurrenceId), [], projection);
     }
+
+    private sealed record RestoredBardTrack(NativeClassDecisionRequest Request, NativeBardAcquisitionHistory History);
+    private sealed record RestoredOtherTracks(string Status, NativeCharacterProjection? Projection = null,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection>? Scopes = null,
+        IReadOnlyList<NativeClassDecisionRequest>? Requests = null, HashSet<string>? Cleared = null,
+        RestoredBardTrack? Bard = null);
+
+    private static RestoredOtherTracks RestoreOtherTracks(NativeCatalogSnapshot catalog,
+        NativeClassDecisionRequest verified, NativeCharacterProjection projection, CancellationToken token)
+    {
+        var occurrence = verified.ProposedOccurrenceId.ToString("D");
+        var tracks = projection.ClassDecisionTracks ?? [];
+        var otherTracks = tracks.Where(t => t.OccurrenceId != occurrence).ToArray();
+        var others = verified.OtherClassHistories ?? [];
+        if (others.Count != otherTracks.Length ||
+            others.Select(o => o.OccurrenceId).Distinct().Count() != others.Count)
+            return new("additional-class-history-required");
+        var cleared = new HashSet<string>(StringComparer.Ordinal);
+        var requests = new List<NativeClassDecisionRequest>();
+        RestoredBardTrack? bard = null;
+        foreach (var other in otherTracks)
+        {
+            var history = others.SingleOrDefault(o => o.OccurrenceId.ToString("D") == other.OccurrenceId &&
+                o.ClassId == other.ClassId && o.ClassLevel == other.ClassLevel);
+            if (history is null || !ValidCommittedHistory(history.History, other.ClassLevel))
+                return new("additional-class-history-required");
+            var restore = verified with { ClassId = other.ClassId, ExistingOccurrenceId = history.OccurrenceId,
+                ProposedOccurrenceId = history.OccurrenceId, TargetLevel = other.ClassLevel,
+                History = history.History, Operation = "project", OtherClassHistories = null,
+                ResourceAction = null, Selections = new Dictionary<string, string>() };
+            if (other.ClassId == "class.bard")
+            {
+                const string expressionKey = "advancement.class.bard.artistic-expression";
+                if (bard is not null || verified.ClassId == "class.bard" ||
+                    !other.RequiredChoiceKeys.SequenceEqual(new[] { expressionKey }))
+                    return new("unsupported-mixed-class-decisions");
+                var outcomes = ReadBardOutcomes(restore);
+                if (outcomes is null) return new("history-invalid");
+                var restored = NativeBardAcquisition.Restore(catalog, other.OccurrenceId, outcomes);
+                if (restored.Status != "resolved" || restored.Artistic is null || restored.ExpertiseSelections is null)
+                    return new(restored.Status);
+                var binding = NativeBardCharacterBinding.Project(catalog, verified.CharacterId.ToString("D"),
+                    verified.Primary, restored.Artistic, new ExactProjection(restore, restored.Artistic,
+                        restored.ExpertiseSelections), token, restored.ExpertiseSelections);
+                if (binding.Status != "resolved" || binding.Character is null) return new(binding.Status);
+                projection = binding.Character;
+                bard = new(restore, restored);
+                cleared.Add(expressionKey);
+            }
+            else
+            {
+                var otherKey = NativeAutomaticClassAcquisition.RequiredKey(other.ClassId);
+                if (!catalog.TryGetById(other.ClassId, out var otherClass) || otherClass?.Category != "class" ||
+                    !otherClass.Definition.TryGetProperty("definition", out var otherDefinition) ||
+                    !NativeAutomaticClassAcquisition.IsEnabled(otherDefinition) ||
+                    !other.RequiredChoiceKeys.SequenceEqual(new[] { otherKey }) || !projection.RequiredChoices.Contains(otherKey))
+                    return new("unsupported-mixed-class-decisions");
+                cleared.Add(otherKey);
+            }
+            requests.Add(restore);
+        }
+        // Never silently treat a nondecision preview as acquired evidence.
+        if ((projection.RecipientFeatureAcquisitions ?? []).Any(a =>
+                !tracks.Any(t => t.ClassId == a.Identity.SourceId && t.OccurrenceId == a.Identity.ClassOccurrenceId)))
+            return new("recipient-acquisition-history-review-required");
+        var scopes = new List<NativeVerifiedRecipientAcquisitionProjection>();
+        foreach (var restore in requests)
+        {
+            if (VerifyTrackHistory(restore, projection) is { } status) return new(status);
+            if (VerifiedRecipients(restore, projection) is { } scope) scopes.Add(scope);
+        }
+        return new("resolved", projection, scopes.AsReadOnly(), requests.AsReadOnly(), cleared, bard);
+    }
+
+    private static IReadOnlyList<NativeBardAcquisitionOutcome>? ReadBardOutcomes(NativeClassDecisionRequest verified)
+    {
+        var prior = new List<NativeBardAcquisitionOutcome>();
+        try
+        {
+            foreach (var row in verified.History)
+            {
+                var decision = row.Decisions.SingleOrDefault(d => d.DecisionId == NativeBardAcquisition.DecisionId);
+                if (decision is null || decision.Outcome.Deserialize<NativeBardAcquisitionOutcome>(Wire) is not { } outcome ||
+                    outcome.Artistic?.BardLevel != row.ClassLevel) return null;
+                prior.Add(outcome);
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
+        { return null; }
+        return prior.AsReadOnly();
+    }
+
+    private static string? VerifyTrackHistory(NativeClassDecisionRequest verified, NativeCharacterProjection projection) =>
+        verified.ClassId == "class.bard" ? VerifyAdditionalAcquisitionHistory(verified, projection) :
+            VerifyAutomaticHistory(verified, projection);
 
     private static string? VerifyAutomaticHistory(NativeClassDecisionRequest verified, NativeCharacterProjection projection)
     {

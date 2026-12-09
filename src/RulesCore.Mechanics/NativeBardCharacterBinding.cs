@@ -59,25 +59,43 @@ public static class NativeBardCharacterBinding
         string characterId, long characterRevision, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
         NativeVerifiedRecipientAcquisitionProjection verified, CancellationToken ct = default,
-        IReadOnlyDictionary<string, string>? expertiseSelections = null)
+        IReadOnlyDictionary<string, string>? expertiseSelections = null) =>
+        verified.ClassId != Bard || verified.ClassOccurrenceId != artistic.ClassOccurrenceId
+            ? new("invalid", null, null, [], [new("recipient-acquisition-scope-invalid", "advancement.class.bard",
+                "Exact owner-restored artistic recipient evidence is required.")])
+            : ProjectWithRestoredRecipients(catalog, characterId, characterRevision, primary, artistic, authority,
+                [verified], ct, expertiseSelections);
+
+    /// <summary>Compose the ordinary character and the verified artistic
+    /// history once over all receipt-restored class tracks. A pending level
+    /// may preserve its preceding acquisitions, never acquire its candidates.</summary>
+    public static NativeBardCharacterProjection ProjectWithRestoredRecipients(NativeCatalogSnapshot catalog,
+        string characterId, long characterRevision, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified, CancellationToken ct = default,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, Guid? pendingClassOccurrenceId = null)
     {
+        var pending = pendingClassOccurrenceId?.ToString("D");
         if (!Guid.TryParseExact(characterId, "D", out var owner) ||
-            verified.ClassId != Bard || verified.ClassOccurrenceId != artistic.ClassOccurrenceId ||
-            verified.ClassLevel != artistic.Levels.Count ||
-            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, characterRevision, [verified])
+            primary.Advancements is null ||
+            pending is not null && primary.Advancements.Count(a => a is not null && a.OccurrenceId == pending) != 1 ||
+            verified.Any(v => !primary.Advancements.Any(a => a is not null && a.ClassId == v.ClassId &&
+                a.OccurrenceId == v.ClassOccurrenceId && a.Level == v.ClassLevel + (a.OccurrenceId == pending ? 1 : 0))) ||
+            verified.Any(v => v.ClassId == Bard && (v.ClassOccurrenceId != artistic.ClassOccurrenceId ||
+                artistic.Levels.Count != v.ClassLevel + (v.ClassOccurrenceId == pending ? 1 : 0))) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, characterRevision, verified)
                 is not { } acquired)
             return new("invalid", null, null, [], [new("recipient-acquisition-scope-invalid", "advancement.class.bard",
-                "Exact owner-restored artistic recipient evidence is required.")]);
+                "Exact owner-restored class recipient evidence is required.")]);
         return ProjectCore(catalog, characterId, primary, artistic, authority, ct, expertiseSelections,
-            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired),
-            acquired.Select(a => a.Identity).ToHashSet());
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired), verified);
     }
 
     private static NativeBardCharacterProjection ProjectCore(NativeCatalogSnapshot catalog,
         string characterId, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
         CancellationToken ct, IReadOnlyDictionary<string, string>? expertiseSelections,
-        NativeRecipientGrantResolution? restoredRecipients, IReadOnlySet<NativeFeatureAcquisitionIdentity>? expectedIdentities)
+        NativeRecipientGrantResolution? restoredRecipients, IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection>? restoredScopes)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(authority);
@@ -201,10 +219,12 @@ public static class NativeBardCharacterBinding
             recipientAcquisitions.Add(acquisition);
             presentations.Remove(presentation);
         }
-        if (expectedIdentities is not null &&
-            !expectedIdentities.SetEquals(recipientAcquisitions.Where(a => a.Identity.SourceId == Bard &&
-                a.Identity.ClassOccurrenceId == artistic.ClassOccurrenceId).Select(a => a.Identity)))
-            return Invalid("recipient-acquisition-history-invalid", "Restored evidence must match the actual earned artistic acquisitions.");
+        if (restoredScopes is not null && !restoredScopes.SelectMany(v => v.Acquisitions).Select(a => a.Identity).ToHashSet()
+            .SetEquals(recipientAcquisitions.Where(a => restoredScopes.Any(v => v.ClassId == a.Identity.SourceId &&
+                v.ClassOccurrenceId == a.Identity.ClassOccurrenceId && a.Identity.AcquisitionLevel <= v.ClassLevel &&
+                (a.Identity.DecisionAcquisitionLevel is null || a.Identity.DecisionAcquisitionLevel <= v.ClassLevel)))
+                .Select(a => a.Identity)))
+            return Invalid("recipient-acquisition-history-invalid", "Restored evidence must match actual earned class acquisitions.");
         var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
         var allFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray();
         projection = projection with
