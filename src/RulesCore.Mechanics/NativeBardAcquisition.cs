@@ -107,7 +107,21 @@ public static class NativeBardAcquisition
 
     public static NativeBardAcquisitionResult Plan(NativeCatalogSnapshot catalog,
         NativeBardAcquisitionContext context, NativeBardAcquisitionSelection selection,
-        INativeBardAcquisitionAuthority authority, CancellationToken ct = default)
+        INativeBardAcquisitionAuthority authority, CancellationToken ct = default) =>
+        PlanCore(catalog, context, selection, authority, ct, null);
+
+    /// <summary>Existing Bard decision planner with exact owner-restored
+    /// prior class-track receipts. The pending level is not earned and
+    /// cannot contribute to the pre-acquisition projection.</summary>
+    public static NativeBardAcquisitionResult PlanWithRestoredRecipients(NativeCatalogSnapshot catalog,
+        NativeBardAcquisitionContext context, NativeBardAcquisitionSelection selection,
+        INativeBardAcquisitionAuthority authority, IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
+        CancellationToken ct = default) => PlanCore(catalog, context, selection, authority, ct, verified);
+
+    private static NativeBardAcquisitionResult PlanCore(NativeCatalogSnapshot catalog,
+        NativeBardAcquisitionContext context, NativeBardAcquisitionSelection selection,
+        INativeBardAcquisitionAuthority authority, CancellationToken ct,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection>? verified)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(context);
@@ -132,6 +146,17 @@ public static class NativeBardAcquisition
             bard.Definition.TryGetProperty("selectable", out var flag) && flag.ValueKind == JsonValueKind.False)
             return new("class-not-selectable");
         if (!authority.Authorizes(context, selection)) return new("unauthorized");
+        NativeRecipientGrantResolution? restored = null;
+        if (verified is not null)
+        {
+            if (verified.Any(v => !primary.Advancements.Any(track => track is not null &&
+                track.ClassId == v.ClassId && track.OccurrenceId == v.ClassOccurrenceId &&
+                track.Level == v.ClassLevel + (track.OccurrenceId == context.ProposedOccurrenceId ? 1 : 0))) ||
+                NativeCompanionRecipientBinding.ReadAcquisitions(catalog, context.CharacterId, context.CharacterRevision,
+                    verified) is not { } acquired)
+                return new("recipient-acquisition-history-review-required");
+            restored = NativeCompanionRecipientBinding.ResolveIndependentCharacter(context.CharacterId.ToString("D"), acquired);
+        }
 
         NativeBardArtisticAdvancementState? state;
         IReadOnlyDictionary<string, string> previousExpertise;
@@ -193,11 +218,14 @@ public static class NativeBardAcquisition
         if (kind == "skill") skills!.TryAdd(trainingId, new());
         else competencies!.TryAdd(trainingId, new());
         primary = primary with { Skills = skills, Competencies = competencies };
-        var before = new NativeCharacterProjector(catalog).Project(primary with
+        var beforeInputs = primary with
         {
             EarnedSkillProficiencies = (primary.EarnedSkillProficiencies ?? []).Concat(priorTraining.SkillGrants).ToArray(),
             EarnedCompetencyTraining = (primary.EarnedCompetencyTraining ?? []).Concat(priorTraining.CompetencyGrants).ToArray()
-        }, ct);
+        };
+        var projector = new NativeCharacterProjector(catalog);
+        var before = restored is null ? projector.Project(beforeInputs, ct) :
+            projector.ProjectWithRecipientGrants(beforeInputs, context.CharacterId.ToString("D"), restored, ct: ct);
         if (before.Status == "invalid") return new("training-unresolved");
         var numeric = before.Values.GetValueOrDefault(trainingId + (kind == "competency" ? ".level" : ".proficient"));
         if (numeric is not { Status: "resolved", Value: int value }) return new("training-unresolved");
@@ -218,8 +246,10 @@ public static class NativeBardAcquisition
             supplied.Values.Any(string.IsNullOrWhiteSpace)) return new("expertise-invalid");
         var all = previousExpertise.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         foreach (var (key, skill) in supplied) all.Add(key, skill);
-        var binding = NativeBardCharacterBinding.Project(catalog, context.CharacterId.ToString("D"),
-            primary, advanced.State, new DerivedBindingAuthority(), ct, all);
+        var binding = verified is null ? NativeBardCharacterBinding.Project(catalog, context.CharacterId.ToString("D"),
+            primary, advanced.State, new DerivedBindingAuthority(), ct, all) :
+            NativeBardCharacterBinding.ProjectWithRestoredRecipients(catalog, context.CharacterId.ToString("D"),
+                context.CharacterRevision, primary, advanced.State, new DerivedBindingAuthority(), verified, ct, all, occurrence);
         if (binding.Status != "resolved" || binding.Character is null) return new("projection-unresolved", Binding: binding);
         var choices = binding.Character.ExpertiseChoices ?? [];
         if (choices.Any(c => c.ClassLevel < level && c.Status != "resolved"))

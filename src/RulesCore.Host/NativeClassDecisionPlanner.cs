@@ -91,11 +91,8 @@ public static class NativeClassDecisionPlanner
         // Dispatch is Core-owned. Consumers send opaque choice keys and
         // resolved decision history, not class-specific DTOs or mechanics.
         if (verified.ClassId != "class.bard") return ResolveAutomatic(catalog, verified, token);
-        // A committed peer track is restored through its own existing
-        // planner. Advancing a specialized track with peers is separately
-        // gated until its pre-acquisition projection is composed.
-        if (verified.Operation == "advance" && verified.OtherClassHistories is { Count: > 0 })
-            return new("unsupported-mixed-class-decisions");
+        // Restore committed peer tracks through their existing planners.
+        // No prospective recipient acquisition is applied before commit.
         const string expression = "expression";
         const string technique = "technique";
         const string specialization = "specialization";
@@ -155,16 +152,47 @@ public static class NativeClassDecisionPlanner
                 VerifiedRecipientAcquisitions: restoredRecipients,
                 VerifiedRecipientScopes: scopes.AsReadOnly());
         }
+        var raw = new NativeCharacterProjector(catalog).Project(verified.Primary, token);
+        var advancePeers = RestoreOtherTracks(catalog, verified, raw, token);
+        if (advancePeers.Status != "resolved" || advancePeers.Projection is null) return new(advancePeers.Status);
+        var advanceScopes = advancePeers.Scopes!.ToList();
+        // Reconstruct only preceding artistic grant candidates from the
+        // restored preceding decision state, not the proposed selection.
+        var priorCandidates = ScopedRecipients(verified, advancePeers.Projection)
+            .Where(a => EarnedAt(a.Identity, verified.ClassId) <= verified.History.Count).ToList();
+        if (prior.Count != 0)
+        {
+            var preceding = NativeBardAcquisition.Restore(catalog, occurrence, prior);
+            if (preceding.Status != "resolved" || preceding.Artistic is null)
+                return new(preceding.Status);
+            var artisticCandidates = NativeBardCharacterBinding.ReadArtisticRecipientCandidates(catalog, preceding.Artistic);
+            if (artisticCandidates is null) return new("recipient-acquisition-history-review-required");
+            priorCandidates.AddRange(artisticCandidates);
+        }
+        if (VerifyRecipientAcquisitionHistory(verified, raw with { RecipientFeatureAcquisitions = priorCandidates }) is { } priorStatus)
+            return new(priorStatus);
+        if (priorCandidates.Count != 0)
+            advanceScopes.Add(new(verified.CharacterId, verified.CharacterRevision, verified.RulesetId, verified.Fingerprint,
+                verified.ClassId, occurrence, verified.History.Count, priorCandidates));
         var context = new NativeBardAcquisitionContext(verified.CharacterId, verified.CharacterRevision,
             verified.OriginRevision, verified.ExistingOccurrenceId, occurrence, verified.TargetLevel, verified.Primary, prior);
         var selection = new NativeBardAcquisitionSelection(verified.Selections.GetValueOrDefault(expression),
             verified.Selections.GetValueOrDefault(technique),
             verified.Selections.Where(p => keys.Contains(p.Key, StringComparer.Ordinal)).ToDictionary(p => p.Key, p => p.Value),
             verified.Selections.GetValueOrDefault(specialization));
-        var result = NativeBardAcquisition.Plan(catalog, context, selection, new Exact(context, selection), token);
-        if (result.Status == "resolved" && result.Binding?.Character is { } advancedProjection &&
-            VerifyAdditionalAcquisitionHistory(verified, advancedProjection) is { } priorHistoryStatus)
-            return new(priorHistoryStatus);
+        var result = advanceScopes.Count == 0
+            ? NativeBardAcquisition.Plan(catalog, context, selection, new Exact(context, selection), token)
+            : NativeBardAcquisition.PlanWithRestoredRecipients(catalog, context, selection, new Exact(context, selection),
+                advanceScopes, token);
+        if (result.Status == "resolved" && result.Binding?.Character is { } advancedProjection)
+        {
+            foreach (var track in advancePeers.Requests!.Append(verified))
+                if (VerifyTrackHistory(track, advancedProjection) is { } priorHistoryStatus) return new(priorHistoryStatus);
+            result = result with { Binding = result.Binding with { Character = advancedProjection with
+            {
+                RequiredChoices = advancedProjection.RequiredChoices.Where(k => !advancePeers.Cleared!.Contains(k)).ToArray()
+            }}};
+        }
         var choices = new List<NativeAcquisitionChoiceGroup>();
         if (result.ExpressionOptions is { Count: > 0 } expressions)
             choices.Add(new(expression, "Artistic Expression", expressions.Select(o =>
