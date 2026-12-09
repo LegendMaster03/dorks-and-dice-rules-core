@@ -1051,6 +1051,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var individual = new NativeCompanionIndividualEvidence(request, 4, health,
             effective.Resources.Select(resource => resource with { Current = 1 }).ToArray());
         var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, current, [], individual);
+        Assert.Equal("invalid-acquisition-scope", NativeCompanionRecipientBinding.Project(catalog, owner, 8,
+            roster, request, current, []).Status);
         var lostPool = Assert.Single(effective.HitDice, die => die.Maximum == 1);
         var dispositions = new NativeCompanionEntitlementLoss(
             new(11, new Dictionary<string, int?> { [lostPool.OccurrenceId] = null }),
