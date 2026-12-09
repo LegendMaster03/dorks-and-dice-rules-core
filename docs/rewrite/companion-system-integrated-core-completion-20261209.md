@@ -47,6 +47,8 @@ Ran 826 tests in 7.642s
 ```
 The focus suite is included in full Mechanics totals. No unexecuted test is counted as passing. This report-only commit follows the code revision.
 
+Post-validation test-style correction: the 63 warnings on the final code run include one new xUnit2017 warning from the cooperative receipt assertion. Commit `255f5bc16e16f73f3cd72c7d99d7715ef25ff758` replaces Assert.False(collection.Contains(...)) with Assert.DoesNotContain(...), preserving the same assertion. Compared with the fully validated `20629cece37747cd499fdaf4048ea27a79008624`, only this one test assertion and this report differ; no production code has changed. The correction's [run 48247469935](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48247469935) was in_progress when recorded. The 31 focused, 3250 Mechanics, 227 Host, and 826 Python successes above refer to the completed exact code run, not an assumed later result.
+
 ## Branch and ancestry
 
 Development branch: `feature/companion-integrated-core-20261209`. Integration target (unchanged): `feature/companion-system-20261209`.
