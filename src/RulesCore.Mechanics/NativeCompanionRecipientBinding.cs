@@ -222,7 +222,7 @@ internal static class NativeCompanionRecipientBinding
                     .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()).ToArray(),
                 CompetencyGrants = (request.CompetencyGrants ?? [])
                     .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
-            }, contributions.Select(g => g.AbilityStatistics()).OfType<NativeCreatureStatisticInputs>().ToArray()));
+            }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray()));
         }
         return new(projected.Values.Any(p => p.Status != "partial") ? "unresolved-creature" :
             missingSelection ? "recipient-selection-required" : "partial", projected, resolved, entitlements);

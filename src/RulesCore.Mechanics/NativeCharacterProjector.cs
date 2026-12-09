@@ -80,7 +80,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default) =>
         ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
             expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
-                g.RecipientOccurrenceId == ownerId).Select(g => g.AbilityStatistics())
+                g.RecipientOccurrenceId == ownerId).Select(g => g.Statistics())
                 .OfType<NativeCreatureStatisticInputs>().ToArray());
 
     private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,

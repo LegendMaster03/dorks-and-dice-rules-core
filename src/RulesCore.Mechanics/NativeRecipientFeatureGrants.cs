@@ -18,7 +18,9 @@ public sealed record NativeRecipientGrantIdentity(NativeFeatureAcquisitionIdenti
 public sealed record NativeRecipientGrantOccurrence(NativeRecipientGrantIdentity Identity,
     string Recipient, string EffectKind, string EffectId, int? Amount,
     string Persistence, bool Repeatable, string? EligibilityKey,
-    string? Executor, string? ResourceProvider);
+    string? Executor, string? ResourceProvider,
+    string? Recovery = null, int? DieFaces = null, int? BaseHitPointGain = null,
+    string? CastingAbility = null, NativeCastingMethod? CastingMethod = null);
 
 /// <summary>Read-only ownership and candidate mechanical contributions, not an execution receipt.</summary>
 public sealed record NativeRecipientFeatureAcquisition(NativeFeatureAcquisitionIdentity Identity,
@@ -45,18 +47,31 @@ internal sealed record NativeRecipientGrantApplicability(NativeRecipientGrantOcc
 /// The owning subsystem decides statistical composition of distinct contributions.</summary>
 internal sealed record NativeApplicableRecipientGrant(string Recipient, string RecipientOccurrenceId,
     string EffectKind, string EffectId, int? Amount, string? ExecutorOccurrenceId,
-    string? ResourceProviderOccurrenceId, IReadOnlyList<NativeRecipientGrantOccurrence> Provenance)
+    string? ResourceProviderOccurrenceId, IReadOnlyList<NativeRecipientGrantOccurrence> Provenance,
+    string? Recovery = null, int? DieFaces = null, int? BaseHitPointGain = null,
+    string? CastingAbility = null, NativeCastingMethod? CastingMethod = null)
 {
     // For additive typed training input, use an unambiguous stable occurrence key.
     // Non-repeatable effects share a key across sources; repeatable effects include
     // acquisition identity. This is a projection key, not persistent creature state.
-    internal string OccurrenceKey => "recipient-grant:" + Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+    internal string OccurrenceKey
+    {
+        get
         {
-            Recipient, RecipientOccurrenceId, EffectKind, EffectId, Amount,
-            ExecutorOccurrenceId, ResourceProviderOccurrenceId,
-            Repeat = Provenance.Count == 1 && Provenance[0].Repeatable ? Provenance[0].Identity : null
-        }))));
+            var identity = new
+            {
+                Recipient, RecipientOccurrenceId, EffectKind, EffectId, Amount,
+                ExecutorOccurrenceId, ResourceProviderOccurrenceId,
+                Repeat = Provenance.Count == 1 && Provenance[0].Repeatable ? Provenance[0].Identity : null
+            };
+            // Preserve all previously issued occurrence keys.
+            var serialized = Recovery is null && DieFaces is null && BaseHitPointGain is null &&
+                CastingAbility is null && CastingMethod is null
+                ? JsonSerializer.Serialize(identity)
+                : JsonSerializer.Serialize(new { identity, Recovery, DieFaces, BaseHitPointGain, CastingAbility, CastingMethod });
+            return "recipient-grant:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(serialized)));
+        }
+    }
 
     internal NativeCharacterSkillModifierGrant? SkillModifier() =>
         EffectKind == "skill-modifier" && Amount is int amount
@@ -72,7 +87,7 @@ internal sealed record NativeApplicableRecipientGrant(string Recipient, string R
     // One independently applicable statistic layer per occurrence preserves
     // overlap evidence for the common arithmetic. Do not pre-collapse
     // conflicting replacements into a single map entry.
-    internal NativeCreatureStatisticInputs? AbilityStatistics() =>
+    internal NativeCreatureStatisticInputs? Statistics() =>
         Amount is not int amount ? null : EffectKind switch
         {
             "ability-addition" => new(AbilityAdditions: new Dictionary<string, int> { [EffectId] = amount },
@@ -81,6 +96,16 @@ internal sealed record NativeApplicableRecipientGrant(string Recipient, string R
                 SourceOccurrenceKeys: [OccurrenceKey]),
             "ability-derived" => new(DerivedAbilityScores: new Dictionary<string, int> { [EffectId] = amount },
                 SourceOccurrenceKeys: [OccurrenceKey]),
+            "maximum-hp-addition" => new(AdditionalHitPoints: amount, SourceOccurrenceKeys: [OccurrenceKey]),
+            "defense-contribution" => new(DefenseContributions: new Dictionary<string, int> { [EffectId] = amount },
+                SourceOccurrenceKeys: [OccurrenceKey]),
+            "movement-speed" => new(MovementSpeeds: new Dictionary<string, int> { [EffectId] = amount },
+                SourceOccurrenceKeys: [OccurrenceKey]),
+            "resource-entitlement" when Recovery is not null => new(Resources: [new(EffectId, amount, null, Recovery)],
+                SourceOccurrenceKeys: [OccurrenceKey]),
+            "hit-die-pool" when DieFaces is int faces && BaseHitPointGain is int gain =>
+                new(AdditionalHitDice: [new(OccurrenceKey, OccurrenceKey, faces,
+                    Enumerable.Repeat(gain, amount).ToArray())], SourceOccurrenceKeys: [OccurrenceKey]),
             _ => null
         };
 }
@@ -139,7 +164,8 @@ internal static class NativeRecipientFeatureGrants
         {
             if (g.ValueKind != JsonValueKind.Object ||
                 g.EnumerateObject().Any(p => p.Name is not ("id" or "recipient" or "effectKind" or "effectId" or
-                    "amount" or "persistence" or "repeatable" or "eligibilityKey" or "executor" or "resourceProvider")) ||
+                    "amount" or "persistence" or "repeatable" or "eligibilityKey" or "executor" or "resourceProvider" or
+                    "recovery" or "dieFaces" or "baseHitPointGain" or "castingAbility" or "castingMethod")) ||
                 g.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != g.EnumerateObject().Count() ||
                 Text(g, "id") is not string id || !Key(id) || !seen.Add(id) ||
                 Text(g, "recipient") is not ("character" or "companion" or "relationship") ||
@@ -165,10 +191,20 @@ internal static class NativeRecipientFeatureGrants
                 if (a.ValueKind != JsonValueKind.Number || !a.TryGetInt32(out var value) ||
                     (kind == "ability-addition" ? value is < -1000 or > 1000 || value == 0 :
                         kind is "ability-minimum" or "ability-derived" ? value is < 0 or > 1000 :
+                        kind is "movement-speed" or "resource-entitlement" ? value is < 0 or > 1_000_000 :
+                        kind is "maximum-hp-addition" or "defense-contribution" ? value is < -1_000_000 or > 1_000_000 || value == 0 :
                         value is < 1 or > 1_000_000))
                     return null;
                 amount = value;
             }
+            string? recovery = Text(g, "recovery");
+            int? faces = null, baseGain = null;
+            string? castingAbility = Text(g, "castingAbility");
+            NativeCastingMethod? castingMethod = null;
+            if (g.TryGetProperty("recovery", out _) && kind != "resource-entitlement" ||
+                (g.TryGetProperty("dieFaces", out _) || g.TryGetProperty("baseHitPointGain", out _)) && kind != "hit-die-pool" ||
+                (g.TryGetProperty("castingAbility", out _) || g.TryGetProperty("castingMethod", out _)) && kind != "spell-access")
+                return null;
             if (kind is "skill-modifier" or "skill-proficiency" or "competency-ranks")
             {
                 if (recipient == "relationship" || executor is not null || provider is not null ||
@@ -183,6 +219,57 @@ internal static class NativeRecipientFeatureGrants
                     effectId is not ("strength" or "dexterity" or "constitution" or "intelligence" or "wisdom" or "charisma"))
                     return null;
             }
+            else if (kind is "maximum-hp-addition" or "defense-contribution" or "movement-speed" or
+                "resource-entitlement" or "hit-die-pool")
+            {
+                if (recipient == "relationship" || executor is not null || provider is not null || amount is null)
+                    return null;
+                switch (kind)
+                {
+                    case "maximum-hp-addition":
+                        if (effectId != "hit-points.maximum") return null;
+                        break;
+                    case "defense-contribution":
+                        if (effectId == "dexterity" || !NativeDefenses.IsRecognizedContribution(effectId)) return null;
+                        break;
+                    case "movement-speed":
+                        if (effectId is not ("walk" or "fly" or "swim" or "climb" or "burrow") ||
+                            recipient == "character" && effectId != "walk") return null;
+                        break;
+                    case "resource-entitlement":
+                        if (!effectId.StartsWith("resource.", StringComparison.Ordinal) ||
+                            effectId.StartsWith("resource.spell-slot.", StringComparison.Ordinal) ||
+                            effectId is "resource.pact-magic" or "resource.sorcery-points" or "resource.bardic-inspiration" ||
+                            recovery is not ("long-rest" or "short-or-long-rest" or "unsupported")) return null;
+                        break;
+                    case "hit-die-pool":
+                        // Explicit fixed base gains only: never assume a die roll,
+                        // an average or a character-level-to-creature conversion.
+                        if (effectId != "hit-dice" || amount is < 1 or > 1000 ||
+                            !g.TryGetProperty("dieFaces", out var die) || die.ValueKind != JsonValueKind.Number ||
+                            !die.TryGetInt32(out var f) || f is < 1 or > 1000 ||
+                            !g.TryGetProperty("baseHitPointGain", out var gain) || gain.ValueKind != JsonValueKind.Number ||
+                            !gain.TryGetInt32(out var hp) || hp < 1 || hp > f) return null;
+                        faces = f; baseGain = hp;
+                        break;
+                }
+            }
+            else if (kind == "spell-access")
+            {
+                if (amount is not null || recipient == "relationship" || executor != recipient || provider != recipient ||
+                    castingAbility is not ("strength" or "dexterity" or "constitution" or "intelligence" or "wisdom" or "charisma") ||
+                    NativeSpellCompatibility.Read(catalog, effectId).Facts is not { } facts) return null;
+                castingMethod = Text(g, "castingMethod") switch
+                {
+                    "component" => NativeCastingMethod.Component,
+                    "vocal" => NativeCastingMethod.Vocal,
+                    "inscribed" => NativeCastingMethod.Inscribed,
+                    "material" => NativeCastingMethod.Material,
+                    _ => null
+                };
+                if (castingMethod is not { } method || NativeSpellCompatibility.Evaluate(facts, method).Status != "compatible")
+                    return null;
+            }
             else if (kind == "capability")
             {
                 // Native identity only. Execution is still owned by the referenced
@@ -194,7 +281,7 @@ internal static class NativeRecipientFeatureGrants
             }
             else return null;
             grants.Add(new(new(identity, id), recipient, kind, effectId, amount, persistence,
-                repeatable.GetBoolean(), eligibility, executor, provider));
+                repeatable.GetBoolean(), eligibility, executor, provider, recovery, faces, baseGain, castingAbility, castingMethod));
         }
         return new(identity, feature.Name, grants.ToArray(), invocation);
     }
@@ -249,10 +336,12 @@ internal static class NativeRecipientFeatureGrants
         {
             x.Grant.Recipient, x.Binding.RecipientOccurrenceId, x.Grant.EffectKind,
             x.Grant.EffectId, x.Grant.Amount, x.Binding.ExecutorOccurrenceId, x.Binding.ResourceProviderOccurrenceId,
+            x.Grant.Recovery, x.Grant.DieFaces, x.Grant.BaseHitPointGain, x.Grant.CastingAbility, x.Grant.CastingMethod,
             Repeat = x.Grant.Repeatable ? x.Grant.Identity : null
         }).Select(g => new NativeApplicableRecipientGrant(g.Key.Recipient, g.Key.RecipientOccurrenceId,
             g.Key.EffectKind, g.Key.EffectId, g.Key.Amount, g.Key.ExecutorOccurrenceId,
-            g.Key.ResourceProviderOccurrenceId, g.Select(x => x.Grant).ToArray())).ToArray();
+            g.Key.ResourceProviderOccurrenceId, g.Select(x => x.Grant).ToArray(), g.Key.Recovery, g.Key.DieFaces, g.Key.BaseHitPointGain,
+            g.Key.CastingAbility, g.Key.CastingMethod)).ToArray();
         return new(applicability.ToArray(), contributions);
     }
 }
