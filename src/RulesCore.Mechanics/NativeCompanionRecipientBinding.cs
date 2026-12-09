@@ -20,32 +20,57 @@ internal sealed record NativeCompanionRosterProjection(string Status,
 
 internal static class NativeCompanionRecipientBinding
 {
-    // Re-read the actual catalog from the exact restored class occurrences.
-    // The existing class-decision receiver validates the saved acquisition
-    // receipts; this kernel must not be called with a catalog preview.
+    // Re-read actual catalog definitions from exact owner-restored scopes.
+    // Class receipts and independently verified feat receipts are peers.
+    // Neither catalog previews nor raw client-selected effects are evidence.
     internal static IReadOnlyList<NativeRecipientFeatureAcquisition>? ReadAcquisitions(
         NativeCatalogSnapshot catalog, Guid characterId, long characterRevision,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified)
     {
         if (characterId == Guid.Empty || characterRevision < 0 ||
-            verified.Any(v => v.CharacterId != characterId || v.CharacterRevision != characterRevision ||
+            verified.Any(v => v is null || v.CharacterId != characterId || v.CharacterRevision != characterRevision ||
                 v.RulesetId != catalog.RulesetId || v.Fingerprint != catalog.Fingerprint ||
-                v.ClassLevel is < 1 or > 1000 || string.IsNullOrWhiteSpace(v.ClassId) ||
-                string.IsNullOrWhiteSpace(v.ClassOccurrenceId)) ||
-            verified.Select(v => v.ClassOccurrenceId).Distinct(StringComparer.Ordinal).Count() != verified.Count)
+                v.Acquisitions is null || (v.NonClass is null
+                    ? v.ClassLevel is < 1 or > 1000 || string.IsNullOrWhiteSpace(v.ClassId) ||
+                      string.IsNullOrWhiteSpace(v.ClassOccurrenceId)
+                    : v.ClassId is not null || v.ClassOccurrenceId is not null || v.ClassLevel != 0 ||
+                      v.NonClass.Kind != "feat" || v.NonClass.AcceptedRevision < 0 ||
+                      v.NonClass.AcceptedRevision > characterRevision || v.Acquisitions.Count != 1)) ||
+            verified.Where(v => v.NonClass is null).Select(v => v.ClassOccurrenceId)
+                .Distinct(StringComparer.Ordinal).Count() != verified.Count(v => v.NonClass is null) ||
+            verified.Where(v => v.NonClass is not null).Select(v => v.NonClass!.OccurrenceId)
+                .Distinct(StringComparer.Ordinal).Count() != verified.Count(v => v.NonClass is not null))
             return null;
         var acquired = new List<NativeRecipientFeatureAcquisition>();
         var seen = new HashSet<NativeFeatureAcquisitionIdentity>();
+        var feats = new Dictionary<string, NativeNonClassAcquisitionIdentity>(StringComparer.Ordinal);
         foreach (var v in verified)
             foreach (var a in v.Acquisitions)
             {
+                if (a is null || a.Identity is null) return null;
                 var identity = a.Identity;
-                if (identity.SourceId != v.ClassId || identity.ClassOccurrenceId != v.ClassOccurrenceId ||
-                    identity.AcquisitionLevel > v.ClassLevel || identity.DecisionAcquisitionLevel > v.ClassLevel ||
-                    !seen.Add(identity) || NativeRecipientFeatureGrants.Read(catalog, identity) is not { } canonical)
+                if (v.NonClass is null
+                    ? identity.NonClass is not null || identity.SourceId != v.ClassId ||
+                      identity.ClassOccurrenceId != v.ClassOccurrenceId || identity.AcquisitionLevel > v.ClassLevel ||
+                      identity.DecisionAcquisitionLevel > v.ClassLevel
+                    : identity.NonClass != v.NonClass)
                     return null;
+                if (!seen.Add(identity) || NativeRecipientFeatureGrants.Read(catalog, identity) is not { } canonical)
+                    return null;
+                if (v.NonClass is not null && !feats.TryAdd(identity.FeatureId, v.NonClass))
+                    return null; // This bounded reader does not implement repeatable feats.
                 acquired.Add(canonical);
             }
+        // Only prerequisites with independently restored earlier feat receipts
+        // are accepted. No class level, choice or free feat opportunity is invented.
+        foreach (var feat in feats)
+        {
+            if (!catalog.TryGetById(feat.Key, out var definition) || definition is null ||
+                NativeRecipientFeatureGrants.RequiredFeats(definition.Definition) is not { } required ||
+                required.Any(id => !feats.TryGetValue(id, out var prior) ||
+                    prior.AcceptedRevision >= feat.Value.AcceptedRevision))
+                return null;
+        }
         return acquired;
     }
 
@@ -194,6 +219,7 @@ internal static class NativeCompanionRecipientBinding
             var source = grant.Identity.Acquisition;
             var matching = attached[relationship.RelationshipId].Where(e => e.AcquisitionIdentity is { } a &&
                 a.SourceId == source.SourceId && a.ClassOccurrenceId == source.ClassOccurrenceId &&
+                a.NonClass == source.NonClass &&
                 e.AdvancementGrantSelectorIds?.Contains(grant.EligibilityKey ?? "", StringComparer.Ordinal) == true)
                 .Select(e => NativeCompanionRelationships.Evaluate(e.Eligibility, facts[relationship.CreatureOccurrenceId])).ToArray();
             var eligibility = matching.Contains(NativeCompanionEligibilityStatus.Eligible) ? "eligible" :
