@@ -68,6 +68,21 @@ internal sealed record NativeApplicableRecipientGrant(string Recipient, string R
     internal NativeCompetencyTrainingGrant? CompetencyTraining() =>
         EffectKind == "competency-ranks" && Amount is int amount
             ? new(EffectId, OccurrenceKey, EffectId, amount) : null;
+
+    // One independently applicable statistic layer per occurrence preserves
+    // overlap evidence for the common arithmetic. Do not pre-collapse
+    // conflicting replacements into a single map entry.
+    internal NativeCreatureStatisticInputs? AbilityStatistics() =>
+        Amount is not int amount ? null : EffectKind switch
+        {
+            "ability-addition" => new(AbilityAdditions: new Dictionary<string, int> { [EffectId] = amount },
+                SourceOccurrenceKeys: [OccurrenceKey]),
+            "ability-minimum" => new(AbilityMinimums: new Dictionary<string, int> { [EffectId] = amount },
+                SourceOccurrenceKeys: [OccurrenceKey]),
+            "ability-derived" => new(DerivedAbilityScores: new Dictionary<string, int> { [EffectId] = amount },
+                SourceOccurrenceKeys: [OccurrenceKey]),
+            _ => null
+        };
 }
 
 internal sealed record NativeRecipientGrantResolution(
@@ -147,7 +162,10 @@ internal static class NativeRecipientFeatureGrants
             int? amount = null;
             if (g.TryGetProperty("amount", out var a))
             {
-                if (a.ValueKind != JsonValueKind.Number || !a.TryGetInt32(out var value) || value is < 1 or > 1_000_000)
+                if (a.ValueKind != JsonValueKind.Number || !a.TryGetInt32(out var value) ||
+                    (kind == "ability-addition" ? value is < -1000 or > 1000 || value == 0 :
+                        kind is "ability-minimum" or "ability-derived" ? value is < 0 or > 1000 :
+                        value is < 1 or > 1_000_000))
                     return null;
                 amount = value;
             }
@@ -157,6 +175,12 @@ internal static class NativeRecipientFeatureGrants
                     !catalog.TryGetById(effectId, out var target) || target is null ||
                     target.Category != (kind == "competency-ranks" ? "competency" : "skill") ||
                     (kind == "skill-proficiency" ? amount is not null : amount is null))
+                    return null;
+            }
+            else if (kind is "ability-addition" or "ability-minimum" or "ability-derived")
+            {
+                if (recipient == "relationship" || executor is not null || provider is not null || amount is null ||
+                    effectId is not ("strength" or "dexterity" or "constitution" or "intelligence" or "wisdom" or "charisma"))
                     return null;
             }
             else if (kind == "capability")

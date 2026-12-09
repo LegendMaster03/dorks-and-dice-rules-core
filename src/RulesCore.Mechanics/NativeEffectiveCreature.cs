@@ -10,6 +10,21 @@ public static class NativeStatisticArithmetic
 {
     public static int AbilityModifier(int score) => (int)Math.Floor((score - 10L) / 2.0);
 
+    internal static int? ComposeAbilityScore(int? basis, string ability,
+        IReadOnlyList<NativeCreatureStatisticInputs> layers)
+    {
+        var derived = layers.Where(l => l.DerivedAbilityScores?.ContainsKey(ability) == true)
+            .Select(l => l.DerivedAbilityScores![ability]).Distinct().ToArray();
+        if (derived.Length > 1) return null;
+        var resolved = derived.Length == 1 ? derived[0] : basis;
+        if (resolved is null) return null;
+        long score = resolved.Value + layers.Sum(l => (long)(l.AbilityAdditions?.GetValueOrDefault(ability) ?? 0));
+        foreach (var layer in layers)
+            if (layer.AbilityMinimums?.TryGetValue(ability, out var minimum) == true)
+                score = Math.Max(score, minimum);
+        return score is >= 0 and <= 1000 ? (int)score : null;
+    }
+
     public static int? MaximumHitPoints(IEnumerable<int> baseGains, int constitutionModifier,
         int hitDice, int additionalHitPoints = 0)
     {
@@ -138,7 +153,7 @@ internal static class NativeEffectiveCreature
             pair.Value >= minimum && pair.Value <= maximum);
 
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
-        NativeEffectiveCreatureRequest request)
+        NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -201,8 +216,18 @@ internal static class NativeEffectiveCreature
             Issue("invalid-native-creature-profile", request.DefinitionId, "Native profile has invalid or unrecognized fields.");
             return Result("invalid");
         }
-        var layers = new[] { request.Permanent, request.Applicable, request.Equipment, request.Temporary }
+        var ordinaryLayers = new[] { request.Permanent, request.Applicable, request.Equipment, request.Temporary }
             .OfType<NativeCreatureStatisticInputs>().ToArray();
+        recipientLayers ??= [];
+        var recipientKeys = recipientLayers.SelectMany(l => l.SourceOccurrenceKeys ?? []).ToArray();
+        if (recipientLayers.Count > 500 || recipientKeys.Distinct(StringComparer.Ordinal).Count() != recipientKeys.Length ||
+            ordinaryLayers.SelectMany(l => l.SourceOccurrenceKeys ?? []).Intersect(recipientKeys, StringComparer.Ordinal).Any())
+        {
+            Issue("duplicate-creature-recipient-statistic", request.OccurrenceId,
+                "Recipient statistic contributions must be applied once to the ordinary input layers.");
+            return Result("invalid");
+        }
+        var layers = ordinaryLayers.Concat(recipientLayers).ToArray();
         static bool DefenseMap(IReadOnlyDictionary<string, int>? map) => map is null ||
             map.Count <= 20 && map.All(p => p.Key != "dexterity" &&
                 NativeDefenses.IsRecognizedContribution(p.Key) && p.Value is >= -1000000 and <= 1000000);
@@ -238,23 +263,10 @@ internal static class NativeEffectiveCreature
         foreach (var ability in Abilities)
         {
             var key = "ability." + ability;
-            var derived = layers.Where(l => l.DerivedAbilityScores?.ContainsKey(ability) == true)
-                .Select(l => l.DerivedAbilityScores![ability]).Distinct().ToArray();
-            int? basis = derived.Length == 1 ? derived[0] : innate.AbilityScores?.GetValueOrDefault(ability);
-            if (derived.Length > 1 || basis is null ||
-                derived.Length == 0 && innate.AbilityScores?.ContainsKey(ability) != true)
+            int? basis = innate.AbilityScores?.TryGetValue(ability, out var innateScore) == true ? innateScore : null;
+            if (NativeStatisticArithmetic.ComposeAbilityScore(basis, ability, layers) is not int score)
             {
-                Unknown(key + ".score", "Ability basis is missing or derived values conflict.");
-                Unknown(key + ".modifier", "Effective ability score unresolved.");
-                continue;
-            }
-            int score = basis.Value + layers.Sum(l => l.AbilityAdditions?.GetValueOrDefault(ability) ?? 0);
-            foreach (var layer in layers)
-                if (layer.AbilityMinimums?.TryGetValue(ability, out var minimum) == true)
-                    score = Math.Max(score, minimum);
-            if (score is < 0 or > 1000)
-            {
-                Unknown(key + ".score", "Effective ability score is outside the native range.");
+                Unknown(key + ".score", "Ability basis, replacement composition or effective range unresolved.");
                 Unknown(key + ".modifier", "Effective ability score unresolved.");
                 continue;
             }

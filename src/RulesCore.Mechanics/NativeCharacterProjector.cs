@@ -38,9 +38,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         return resolved with { Status = projected.Status == "invalid" ? "invalid" : "resolved", Character = projected };
     }
 
+    // Only an existing owner-verified recipient binding reaches this overload.
+    // The ordinary request remains a base/owner-composed input, not a grant API.
+    internal NativeCharacterProjection ProjectWithRecipientGrants(NativeCharacterRequest primary,
+        string ownerId, NativeRecipientGrantResolution resolved,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default) =>
+        ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
+            expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
+                g.RecipientOccurrenceId == ownerId).Select(g => g.AbilityStatistics())
+                .OfType<NativeCreatureStatisticInputs>().ToArray());
+
     private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,
         IReadOnlyDictionary<string, string>? expertiseSelections,
-        NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct)
+        NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct,
+        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -165,6 +176,18 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 values[$"ability.{key}.modifier"] = new("input-required", null, "Valid ability score required.");
                 Issue("ability-required", $"ability.{key}", "Missing or invalid score.");
                 continue;
+            }
+            if (recipientLayers is { Count: > 0 })
+            {
+                if (NativeStatisticArithmetic.ComposeAbilityScore(score, key, recipientLayers) is not int composed)
+                {
+                    values[$"ability.{key}.score"] = new("unsupported", null, "Recipient ability composition unresolved.");
+                    values[$"ability.{key}.modifier"] = new("unsupported", null, "Recipient ability composition unresolved.");
+                    Issue("recipient-ability-composition-unresolved", $"ability.{key}",
+                        "Conflicting replacements or effective ability range require resolution.");
+                    continue;
+                }
+                score = composed;
             }
             var modifier = NativeStatisticArithmetic.AbilityModifier(score);
             abilityMods[key] = modifier;

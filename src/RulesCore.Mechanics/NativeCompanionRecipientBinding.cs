@@ -209,11 +209,12 @@ internal static class NativeCompanionRecipientBinding
             var contributions = resolved.Contributions.Where(g => g.Recipient == "companion" &&
                 g.RecipientOccurrenceId == request.OccurrenceId).ToArray();
             var applicable = request.Applicable ?? new();
-            projected.Add(request.OccurrenceId, projector.ProjectEffective(request with
+            projected.Add(request.OccurrenceId, NativeEffectiveCreature.Resolve(catalog, request with
             {
                 ApplicableRecipientOccurrenceId = request.OccurrenceId,
                 Applicable = applicable with { SourceOccurrenceKeys = (applicable.SourceOccurrenceKeys ?? [])
-                    .Concat(contributions.Where(g => g.EffectKind != "capability").Select(g => g.OccurrenceKey))
+                    .Concat(contributions.Where(g => g.EffectKind is "skill-modifier" or "skill-proficiency" or "competency-ranks")
+                        .Select(g => g.OccurrenceKey))
                     .Distinct(StringComparer.Ordinal).ToArray() },
                 SkillModifierGrants = (request.SkillModifierGrants ?? [])
                     .Concat(contributions.Select(g => g.SkillModifier()).OfType<NativeCharacterSkillModifierGrant>()).ToArray(),
@@ -221,7 +222,7 @@ internal static class NativeCompanionRecipientBinding
                     .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()).ToArray(),
                 CompetencyGrants = (request.CompetencyGrants ?? [])
                     .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
-            }));
+            }, contributions.Select(g => g.AbilityStatistics()).OfType<NativeCreatureStatisticInputs>().ToArray()));
         }
         return new(projected.Values.Any(p => p.Status != "partial") ? "unresolved-creature" :
             missingSelection ? "recipient-selection-required" : "partial", projected, resolved, entitlements);
