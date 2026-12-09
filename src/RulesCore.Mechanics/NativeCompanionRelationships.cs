@@ -25,13 +25,16 @@ public sealed record NativeCompanionEntitlement(string CharacterId, string Occur
     string SourceId, NativeCompanionIntegration Integration, NativeCompanionEligibility Eligibility,
     bool EstablishesAccess, IReadOnlyList<string>? ProcedureIds = null,
     IReadOnlyList<string>? AutonomousActivityIds = null, IReadOnlyList<string>? CommandIds = null,
-    IReadOnlyList<string>? CooperativeCapabilityIds = null);
+    IReadOnlyList<string>? CooperativeCapabilityIds = null,
+    IReadOnlyList<string>? AdvancementGrantSelectorIds = null,
+    IReadOnlyList<string>? ExtensionProcedureIds = null);
 
 /// <summary>Relationship references only; persistent creature data remains with its existing owner.
 /// Withdrawal and dismissal do not remove the maintained relationship.</summary>
 public sealed record NativeCompanionRelationship(string CharacterId, string RelationshipId,
     string DefinitionId, string CreatureOccurrenceId, NativeCompanionPersistence Persistence,
-    NativeCompanionDeployment Deployment, IReadOnlyList<string> InvocationOccurrenceIds);
+    NativeCompanionDeployment Deployment, IReadOnlyList<string> InvocationOccurrenceIds,
+    string? ManifestationStateId = null);
 
 public sealed record NativeCompanionEligibilityResult(string OccurrenceId,
     NativeCompanionEligibilityStatus Status);
@@ -111,8 +114,7 @@ public static class NativeCompanionRelationships
     {
         if (!Id(characterId) || verified.Any(g => g.CharacterId != characterId ||
             !Id(g.OccurrenceId) || g.Limits.Maintained < 1 || g.Limits.Deployed < 1 ||
-            g.Limits.Directed < 1 || g.Limits.Deployed > g.Limits.Maintained ||
-            g.Limits.Directed > g.Limits.Deployed) ||
+            g.Limits.Directed < 1) ||
             verified.Select(g => g.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != verified.Count)
             return new("invalid-input");
         var distinct = verified.Select(g => g.Limits).Distinct().ToArray();
