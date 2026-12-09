@@ -128,6 +128,7 @@ public static class NativeCompanionCommandExecution
         var rel = relationship;
         var attached = s.Entitlements.Where(e => rel.InvocationOccurrenceIds.Contains(e.OccurrenceId, StringComparer.Ordinal)).ToArray();
         if (rel.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != rel.InvocationOccurrenceIds.Count ||
+            attached.Length != rel.InvocationOccurrenceIds.Count ||
             rel.DefinitionId != s.Facts.DefinitionId ||
             !NativeCompanionRelationships.HasAccess(rel.CharacterId, s.Facts, attached))
             return "unauthorized";
