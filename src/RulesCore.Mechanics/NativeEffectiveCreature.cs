@@ -25,6 +25,24 @@ public static class NativeStatisticArithmetic
         return score is >= 0 and <= 1000 ? (int)score : null;
     }
 
+    // An explicit replacement is independent of the original basis. Distinct
+    // simultaneous replacements are unresolved, not additive or prioritized.
+    internal static int? ComposeReplacement(int? basis, IEnumerable<int?> replacements)
+    {
+        var distinct = replacements.OfType<int>().Distinct().ToArray();
+        return distinct.Length switch { 0 => basis, 1 => distinct[0], _ => null };
+    }
+
+    internal static Dictionary<string, int>? ComposeDefenseContributions(
+        IReadOnlyDictionary<string, int> basis, IEnumerable<NativeCreatureStatisticInputs> layers)
+    {
+        var result = new Dictionary<string, int>(basis, StringComparer.Ordinal);
+        foreach (var layer in layers)
+            foreach (var pair in layer.DefenseContributions ?? new Dictionary<string, int>())
+                if (!result.TryAdd(pair.Key, pair.Value)) return null;
+        return result;
+    }
+
     public static int? MaximumHitPoints(IEnumerable<int> baseGains, int constitutionModifier,
         int hitDice, int additionalHitPoints = 0)
     {
@@ -280,9 +298,8 @@ internal static class NativeEffectiveCreature
         else Unknown("initiative", "Dexterity unresolved.");
         void Progression(string key, int? basis, IEnumerable<int?> replacements)
         {
-            var distinct = replacements.OfType<int>().Distinct().ToArray();
-            var value = distinct.Length == 1 ? distinct[0] : basis;
-            if (distinct.Length <= 1 && value is >= 0 and <= 1000000)
+            var value = NativeStatisticArithmetic.ComposeReplacement(basis, replacements);
+            if (value is >= 0 and <= 1000000)
                 values[key] = new("resolved", value);
             else Unknown(key, "Native contribution is absent, invalid or has conflicting resolved replacements.");
         }
@@ -293,13 +310,8 @@ internal static class NativeEffectiveCreature
         // system must first establish a legal combined contribution.
         if (innate.DefenseContributions is not null && Mod("dexterity") is int dex)
         {
-            defense = new(innate.DefenseContributions, StringComparer.Ordinal);
-            bool conflict = false;
-            foreach (var layer in layers)
-                foreach (var pair in layer.DefenseContributions ?? new Dictionary<string, int>())
-                    if (!defense.TryAdd(pair.Key, pair.Value)) conflict = true;
-            if (conflict) defense = null;
-            else
+            defense = NativeStatisticArithmetic.ComposeDefenseContributions(innate.DefenseContributions, layers);
+            if (defense is not null)
             {
                 defense.Add("dexterity", dex);
                 values["ac.base"] = new("resolved", NativeDefenses.EvaluateBase(defense));
@@ -328,9 +340,10 @@ internal static class NativeEffectiveCreature
             {
                 var key = "movement." + mode;
                 var replacements = layers.Where(l => l.MovementSpeeds?.ContainsKey(mode) == true)
-                    .Select(l => l.MovementSpeeds![mode]).Distinct().ToArray();
-                if (replacements.Length > 1) { Unknown(key, "Conflicting resolved base speeds."); continue; }
-                var speed = replacements.Length == 1 ? replacements[0] : innate.MovementSpeeds[mode];
+                    .Select(l => (int?)l.MovementSpeeds![mode]);
+                int? basis = innate.MovementSpeeds.TryGetValue(mode, out var nativeSpeed) ? nativeSpeed : null;
+                if (NativeStatisticArithmetic.ComposeReplacement(basis, replacements) is not int speed)
+                { Unknown(key, "Conflicting or missing resolved base speeds."); continue; }
                 values[key + ".base"] = new("resolved", speed);
                 var factors = NativeConditionEffects.MovementSpeedFactors(catalog, request.ConditionIds, null, null);
                 if (factors.Status != "resolved")
@@ -476,16 +489,10 @@ internal static class NativeEffectiveCreature
         Training("competency", competenciesComplete ? competencies : null);
 
         var pools = innate.HitDice?.Concat(layers.SelectMany(l => l.AdditionalHitDice ?? [])).ToArray();
-        if (pools is { Length: > 0 and <= 100 } &&
-            pools.All(p => p is not null && Id(p.PoolId) && Id(p.SourceId) &&
-                p.Faces is >= 1 and <= 1000 && p.BaseHitPointGains is { Count: > 0 and <= 1000 } &&
-                p.BaseHitPointGains.All(gain => gain >= 1 && gain <= p.Faces) &&
-                request.OccurrenceId.Length + p.PoolId.Length + 6 <= 160) &&
-            pools.Select(p => p.PoolId).Distinct(StringComparer.Ordinal).Count() == pools.Length)
+        if (pools is { Length: > 0 } &&
+            NativeHitDieEntitlements.ProjectIndividualPools(request.OccurrenceId, pools) is { Status: "resolved" } individualPools)
         {
-            foreach (var pool in pools)
-                dice.Add(new(request.OccurrenceId.Length + ":" + request.OccurrenceId + ":" + pool.PoolId,
-                    pool.SourceId, pool.Faces, pool.BaseHitPointGains.Count));
+            dice.AddRange(individualPools.Pools);
             int count = dice.Sum(p => p.Maximum);
             values["hit-dice.maximum"] = new("resolved", count);
             if (Mod("constitution") is int constitution &&

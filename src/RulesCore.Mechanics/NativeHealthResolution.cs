@@ -47,6 +47,25 @@ public static class NativeHitDieEntitlements
         return new("resolved", pools.AsReadOnly());
     }
 
+    /// <summary>Project explicitly authored individual pools, including
+    /// recorded or explicitly fixed base HP gains. Does not grant HP or
+    /// initialize remaining dice. Both ordinary creature and character
+    /// recipient projections use this validation and identity construction.</summary>
+    internal static NativeHitDieEntitlementResult ProjectIndividualPools(string ownerId,
+        IReadOnlyList<NativeCreatureDiePool> pools)
+    {
+        bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
+        if (!Id(ownerId) || pools.Count > 100 ||
+            pools.Any(p => p is null || !Id(p.PoolId) || !Id(p.SourceId) ||
+                p.Faces is < 1 or > 1000 || p.BaseHitPointGains is not { Count: > 0 and <= 1000 } ||
+                p.BaseHitPointGains.Any(gain => gain < 1 || gain > p.Faces) ||
+                ownerId.Length + p.PoolId.Length + 6 > 160) ||
+            pools.Select(p => p.PoolId).Distinct(StringComparer.Ordinal).Count() != pools.Count)
+            return new("unresolved", [], "Invalid or overlapping individual Hit Die pools.");
+        return new("resolved", pools.Select(p => new NativeHitDieEntitlement(
+            ownerId.Length + ":" + ownerId + ":" + p.PoolId, p.SourceId, p.Faces, p.BaseHitPointGains.Count)).ToArray());
+    }
+
     private static bool Object(JsonElement parent, string key, out JsonElement value)
     {
         value = default;

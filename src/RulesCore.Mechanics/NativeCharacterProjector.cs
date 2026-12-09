@@ -81,12 +81,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
             expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
                 g.RecipientOccurrenceId == ownerId).Select(g => g.Statistics())
-                .OfType<NativeCreatureStatisticInputs>().ToArray());
+                .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId);
 
     private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,
         IReadOnlyDictionary<string, string>? expertiseSelections,
         NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct,
-        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
+        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null, string? recipientOwnerId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -109,6 +109,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         NativeArmorPreviewResult? armorPreview = null;
         NativeShieldPreviewResult? shieldPreview = null;
         IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
+        recipientLayers ??= [];
+        var recipientPools = recipientLayers.SelectMany(l => l.AdditionalHitDice ?? []).ToArray();
+        var recipientResources = recipientLayers.SelectMany(l => l.Resources ?? []).ToArray();
+        var individualDice = NativeHitDieEntitlements.ProjectIndividualPools(recipientOwnerId ?? "no-recipient", recipientPools);
+        int? effectiveWalkBasis = null;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -550,7 +555,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             // The per-value condition invalidation pass below withholds
             // initiative when its dependencies are unresolved.
             values["initiative"] = new("resolved", dex);
-        if (request.BaseWalkSpeed is int walkSpeed)
+        effectiveWalkBasis = NativeStatisticArithmetic.ComposeReplacement(request.BaseWalkSpeed,
+            recipientLayers.Where(l => l.MovementSpeeds?.ContainsKey("walk") == true)
+                .Select(l => (int?)l.MovementSpeeds!["walk"]));
+        if (effectiveWalkBasis is int walkSpeed)
         {
             // Fixed equipment speed adjustment precedes condition scaling;
             // movement cannot be less than zero.
@@ -561,8 +569,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             values["movement.walk"] = projectedSpeed.Result;
             issues.AddRange(projectedSpeed.Issues);
         }
-        else Issue("movement-input-required", "movement.walk",
-            "No authoritative base movement has been projected from native ancestry or features.");
+        else
+        {
+            if (recipientLayers.Any(l => l.MovementSpeeds?.ContainsKey("walk") == true))
+                values["movement.walk"] = new("unsupported", null, "Conflicting recipient movement replacements.");
+            Issue("movement-input-required", "movement.walk",
+                "No authoritative or compatible base movement has been projected from native ancestry or features.");
+        }
 
         if (request.DefenseContributions is not null)
         {
@@ -574,7 +587,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 contributions["shield"] = shield;
             if (!contributions.ContainsKey("dexterity") && abilityMods.TryGetValue("dexterity", out var dexterity))
                 contributions.Add("dexterity", dexterity);
-            var recognized = contributions.Keys.All(NativeDefenses.IsRecognizedContribution);
+            var merged = NativeStatisticArithmetic.ComposeDefenseContributions(contributions, recipientLayers);
+            var recognized = merged is not null && merged.Keys.All(NativeDefenses.IsRecognizedContribution);
+            if (merged is not null) contributions = merged;
+            else Issue("recipient-defense-composition-unresolved", "defense",
+                "Overlapping typed defense contributions require their existing composition rule.");
             // Base AC is not an attack-targeting profile. It has no Dexterity
             // dependency and excludes temporary condition/avoidance adjustments.
             values["ac.base"] = recognized
@@ -1048,6 +1065,25 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             resources.RemoveAll(r => r.Id.StartsWith("resource.spell-slot.", StringComparison.Ordinal));
             Issue("multiclass-spell-slots-unsupported", "resources", "No approved multiclass casting combination evaluator.");
         }
+        if (!advancementUnresolved && recipientResources.Length != 0)
+        {
+            foreach (var group in recipientResources.GroupBy(r => r.Id, StringComparer.Ordinal))
+            {
+                if (group.Count() != 1 || resources.Any(r => r.Id == group.Key))
+                {
+                    resources.RemoveAll(r => r.Id == group.Key);
+                    Issue("recipient-resource-composition-unresolved", group.Key,
+                        "Overlapping resource entitlements require an explicit owning rule.");
+                }
+                else
+                {
+                    var resource = group.Single();
+                    resources.Add(Resource(resource.Id, resource.Maximum, resource.Recovery, resource.SpellLevel));
+                }
+            }
+        }
+        if (individualDice.Status != "resolved")
+            Issue("recipient-hit-dice-unresolved", "hit-dice", individualDice.Reason ?? "Recipient pools unavailable.");
         if (!advancementUnresolved && request.HitPointGains is not null &&
             request.HitPointGains.Count > 0 &&
             abilityMods.TryGetValue("constitution", out var constitution) && totalLevel > 0)
@@ -1057,7 +1093,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             {
                 int? originBonus = request.OriginHitPointContribution is { } contribution
                     ? NativeOriginHitPointProgressionProjector.EvaluateBonus(contribution, totalLevel) : 0;
-                if (originBonus is null)
+                if (individualDice.Status != "resolved")
+                    values["hit-points.maximum"] = new("unsupported", null, "Recipient Hit Die pools unresolved.");
+                else if (originBonus is null)
                 {
                     Issue("origin-hit-point-contribution-unresolved", "hit-points.maximum",
                         "The supplied Origin HP contribution has an unsupported formula or invalid input.");
@@ -1065,8 +1103,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 }
                 else
                 {
-                    var maximum = NativeStatisticArithmetic.MaximumHitPoints(request.HitPointGains.Values,
-                        constitution, totalLevel, originBonus.Value);
+                    long addition = originBonus.Value + recipientLayers.Sum(l => (long)l.AdditionalHitPoints);
+                    int? maximum = addition is >= int.MinValue and <= int.MaxValue
+                        ? NativeStatisticArithmetic.MaximumHitPoints(request.HitPointGains.Values
+                            .Concat(recipientPools.SelectMany(p => p.BaseHitPointGains)),
+                            constitution, totalLevel + individualDice.Pools.Sum(p => p.Maximum), (int)addition)
+                        : null;
+                    if (recipientLayers.Count != 0 && maximum is < 1 or > 1000000) maximum = null;
                     if (maximum is null)
                     {
                         Issue("hit-point-overflow", "hit-points.maximum", "Combined hit points exceed the transport range.");
@@ -1316,7 +1359,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             }
             else if (encumbrance is { SpeedReductionFeet: > 0 } &&
                 values.GetValueOrDefault("movement.walk")?.Status == "resolved" &&
-                request.BaseWalkSpeed is int baseSpeed)
+                effectiveWalkBasis is int baseSpeed)
             {
                 // Reuse the identical validated condition set. Fixed penalties
                 // precede scaling, and speed never becomes negative.
@@ -1343,13 +1386,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : skillDuplicateChoices,
             status == "invalid" ? null : effectiveSkillGrants,
             inventory, actions, status == "invalid" ? null : expertiseChoices,
-            status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
+            status == "invalid" ? null : CombinedHitDice(),
             status == "invalid" ? null : classOptionGroups.ToArray(),
             status == "invalid" ? null : classDecisionTracks.ToArray(),
             equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview,
             status == "invalid" ? null : shieldPreview, Encumbrance: encumbrance,
             RecipientFeatureAcquisitions: status == "invalid" || recipientAcquisitions.Count == 0
                 ? null : recipientAcquisitions.ToArray());
+        }
+
+        NativeHitDieEntitlementResult CombinedHitDice()
+        {
+            var ordinary = NativeHitDieEntitlements.Project(catalog, request);
+            if (recipientPools.Length == 0) return ordinary;
+            if (ordinary.Status != "resolved" || individualDice.Status != "resolved")
+                return new("unresolved", [], "Ordinary or recipient Hit Die entitlements unavailable.");
+            var combined = ordinary.Pools.Concat(individualDice.Pools).ToArray();
+            return combined.Length <= 100 && combined.Select(p => p.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == combined.Length
+                ? new("resolved", combined) : new("unresolved", [], "Overlapping or excessive Hit Die entitlements.");
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
