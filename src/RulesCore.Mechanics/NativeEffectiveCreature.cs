@@ -153,7 +153,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     string? SizeId = null,
     IReadOnlyDictionary<string, int>? Senses = null,
     NativeEquipmentQualificationProjection? EquipmentQualifications = null,
-    IReadOnlyList<string>? SubmittedContributionOccurrenceKeys = null);
+    IReadOnlyList<string>? SubmittedContributionOccurrenceKeys = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeRecipientSpellAccessProjection>? RecipientSpellAccess = null);
 
 internal static class NativeEffectiveCreature
 {

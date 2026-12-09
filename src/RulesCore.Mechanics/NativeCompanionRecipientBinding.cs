@@ -209,7 +209,7 @@ internal static class NativeCompanionRecipientBinding
             var contributions = resolved.Contributions.Where(g => g.Recipient == "companion" &&
                 g.RecipientOccurrenceId == request.OccurrenceId).ToArray();
             var applicable = request.Applicable ?? new();
-            projected.Add(request.OccurrenceId, NativeEffectiveCreature.Resolve(catalog, request with
+            var effective = NativeEffectiveCreature.Resolve(catalog, request with
             {
                 ApplicableRecipientOccurrenceId = request.OccurrenceId,
                 Applicable = applicable with { SourceOccurrenceKeys = (applicable.SourceOccurrenceKeys ?? [])
@@ -222,7 +222,10 @@ internal static class NativeCompanionRecipientBinding
                     .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()).ToArray(),
                 CompetencyGrants = (request.CompetencyGrants ?? [])
                     .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
-            }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray()));
+            }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray());
+            projected.Add(request.OccurrenceId, effective.Status == "partial"
+                ? effective with { RecipientSpellAccess = resolved.SpellAccess(catalog, "companion", request.OccurrenceId) }
+                : effective);
         }
         return new(projected.Values.Any(p => p.Status != "partial") ? "unresolved-creature" :
             missingSelection ? "recipient-selection-required" : "partial", projected, resolved, entitlements);

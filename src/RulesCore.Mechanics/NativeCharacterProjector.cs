@@ -77,11 +77,17 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     // The ordinary request remains a base/owner-composed input, not a grant API.
     internal NativeCharacterProjection ProjectWithRecipientGrants(NativeCharacterRequest primary,
         string ownerId, NativeRecipientGrantResolution resolved,
-        IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default) =>
-        ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default)
+    {
+        var projected = ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
             expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
                 g.RecipientOccurrenceId == ownerId).Select(g => g.Statistics())
                 .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId);
+        return projected.Status != "invalid" &&
+            projected.Values.GetValueOrDefault("advancement.total-level")?.Status == "resolved"
+            ? projected with { RecipientSpellAccess = resolved.SpellAccess(catalog, "character", ownerId) }
+            : projected;
+    }
 
     private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,
         IReadOnlyDictionary<string, string>? expertiseSelections,

@@ -110,9 +110,41 @@ internal sealed record NativeApplicableRecipientGrant(string Recipient, string R
         };
 }
 
+/// <summary>One resolved spell-access entitlement with its exact permissible
+/// granting sources. Identical nonrepeatable benefits share a GrantId;
+/// choosing a source does not create another spell or payment allowance.
+/// This read-only projection cannot authorize casting.</summary>
+public sealed record NativeRecipientSpellAccessProjection(NativeSpellGrantScope Scope,
+    NativeSpellAccessResult Access, IReadOnlyList<NativeRecipientGrantIdentity> Provenance);
+
 internal sealed record NativeRecipientGrantResolution(
     IReadOnlyList<NativeRecipientGrantApplicability> Applicability,
-    IReadOnlyList<NativeApplicableRecipientGrant> Contributions);
+    IReadOnlyList<NativeApplicableRecipientGrant> Contributions)
+{
+    internal IReadOnlyList<NativeRecipientSpellAccessProjection>? SpellAccess(NativeCatalogSnapshot catalog,
+        string recipient, string occurrenceId)
+    {
+        var projected = new List<NativeRecipientSpellAccessProjection>();
+        foreach (var g in Contributions.Where(g => g.Recipient == recipient && g.RecipientOccurrenceId == occurrenceId &&
+                     g.EffectKind == "spell-access" && g.ExecutorOccurrenceId == occurrenceId &&
+                     g.ResourceProviderOccurrenceId == occurrenceId))
+        {
+            if (g.CastingAbility is not { } ability || g.CastingMethod is not { } method ||
+                NativeSpellCompatibility.Read(catalog, g.EffectId).Facts is not { } facts)
+                continue;
+            // Each actual granting feature is a possible source of the same
+            // entitlement. Never silently choose a primary invocation.
+            foreach (var source in g.Provenance.GroupBy(p => p.Identity.Acquisition.FeatureId, StringComparer.Ordinal))
+            {
+                var scope = new NativeSpellGrantScope(catalog.RulesetId, catalog.Fingerprint, g.OccurrenceKey,
+                    source.Key, occurrenceId, facts.Level, ability, [g.EffectId], [method]);
+                var access = NativeSpellAccess.Evaluate(catalog, scope, g.EffectId);
+                projected.Add(new(scope, access, source.Select(p => p.Identity).ToArray()));
+            }
+        }
+        return projected.Count == 0 ? null : projected.AsReadOnly();
+    }
+}
 
 /// <summary>Shared acquisition reader and recipient binding boundary. It does not
 /// advance a creature, calculate statistics, own relationship state, or authorize execution.</summary>
