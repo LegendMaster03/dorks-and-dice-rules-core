@@ -4,6 +4,49 @@
 
 **Partial implementation; do not merge, deploy, or initiate Pact of the Chain redesign on the assumption that the shared system is complete.** The three pinned workstreams have been combined, corrected, and validated together. Additional receipt-backed acquisition and relationship-to-creature grant binding are implemented and tested. Production lifecycle, grant application, command settlement, cooperation, and consumer receiving are not complete. The successful validation is not an end-to-end acceptance result.
 
+## Continuation — lifecycle, command and cooperative check receiving
+
+The following supersedes the initial D5–D7 progress assessment below. The initial integration history and evidence are retained. **Status remains partial; do not merge or deploy.** Development continued from the verified documentation commit `b2cd5ae0837fd9cef98de6c0067eb04a1186c717` (its CI passed). Integration target remained unchanged.
+
+Code revision: `20629cece37747cd499fdaf4048ea27a79008624`. Six subsequent commits, seven changed code/test paths:
+- `5aa534490f892968752e3c5d94a0baf171f662c2` and `b5eeeea498c2a0ed307f8e21729f32f58145bac0`: command issue/use receiving and five command test cases.
+- `1f1ef5cfcb26c72414be44fac6a58eb6ccdadf23` and `df8b7e06dafff85d65668c48f3bc0efd3b504d4d`: bounded lifecycle receiving and integrated lifecycle test.
+- `559d68587f71455647c06ef633501dbbbc25c35e` and `20629cece37747cd499fdaf4048ea27a79008624`: delegated cooperative Skill check and integrated test.
+
+### D5
+
+NativeCompanionLifecycleReceiving reuses the canonical recipient binder, relationship planner, NativeHealthResolution, existing resource entitlements and health snapshots. Bonding, dismissal/return and other existing bounded lifecycle transitions stage the relationship without reconstructing an individual. The actual saved HP, Hit Dice availability, resource balances and owner-supplied independent state remain read dependencies. Replacement requires a different verified individual, reevaluates attached peer invocations and earned applicable grants, preserves the relationship and does not copy the old individual's state or replay learning. Both individuals' health and state revisions are read dependencies. Explicit living-creature recovery may use Heal, SpendHitDie or RecoverHitDice. Ordinary dead-creature revival is unsupported; recovery from zero requiring condition/magic settlement refuses and must use the existing composed receiver. Resource recovery, full manifestation/position/encounter consequences, lost-entitlement and defeated-slot policy, multiple-recipient selection, and actual durable receiving remain outstanding. The integrated test verifies bonding, dismissal/return, healing, late atomic refusal, stale revision, dead/zero refusal, replacement training/provenance and independent HP/die/resource values.
+
+### D6
+
+NativeCompanionCommandExecution composes NativeCompanionPermissions with NativeCombatCommitmentResolution, NativeCombatActivityResolution, NativeCombatEventResolution and NativeCombatExecutionEnvelope. Issuance stages the owner cost and issued authorization; use stages the companion commitment, applicable recurring ordinary owner cost and permission consumption, with exact distinct receipt claims. The owner verifies current canonical procedures, complete relationship/roster/capacity, actor mapping, communication and restrictions, and historical issue payment. Single-use permissions are consumed; continuing permissions still require each authored recurring payment. Both activity states retain their own selected action-budget policy and ordinary turns. The scheduler mode and revision are read dependencies, not a new scheduler. Replayed cost/commitment receipts, stale revisions, spent budgets and late receiving refusal produce no partial candidates. The five test cases use an in-memory test authority and ordinary activity boundaries in Standard and Block contexts under both resource policies; these are not actual persisted scheduler acceptance.
+
+The bounded implementation explicitly supports ordinary owner costs (Action, Bonus Action, Reaction, attack replacement, object interaction) using existing settlement; an expressly cost-free issue uses the ordinary FreeActivity path. More specialized resource/granted-action costs require their existing exact receiver. No universal command cost/window has been selected. The permission collection is proposed as part of the existing relationship revision in the owner-loaded transport, not a new store or approved physical persistence schema; actual owners must map and atomically receive it. The current Before-to-During commitment path is intentionally narrower than all possible authored timing. Source-specific effect settlement and authorization revocation/retention on actual lifecycle changes remain owner obligations.
+
+### D7
+
+NativeCompanionCooperativeSkillExecution provides one bounded, explicitly authorized cooperation case: a companion performs its own ordinary default-ability Skill check for an owner's task. The existing canonical recipient binder supplies the effective Skill total, and the actual paid command's current event, evidence, capability and authorization are verified. The existing NativeCombatTimedAbilityCheck handles the actual dice, conditions, effects and checkpoint; no new skill formula, universal Help bonus, extra dice or payment. The envelope includes additional character, relationship, individual, owner activity and scheduler read dependencies. The test runs the actual issuance and commitment planners, then the ordinary check receiver using the companion's acquired +3 Skill modifier; a die of 12 and modifier of 5 yield 17. Incorrect modifier, missing capability, stale state, replay and late receiving refusal are tested. It is a bounded delegated Skill check, not implementation of arbitrary shared perception, attack, defense, spellcasting or movement cooperation.
+
+### Acceptance matrix updates
+
+Cases 1, 7–9 and 12: no change to incomplete real authored content/general receipt or character/relationship effects. Cases 16, 19–23: cross-contract lifecycle candidates now demonstrate independent state and grant rebinding; production owner receiving and source-specific restoration remain outstanding. Cases 26–29: composed commitment and receipt tests now demonstrate ordinary owner/companion expenditure, consumption, recurring cost, and non-replay at the candidate boundary. Cases 30–31: both mode contexts tested, actual scheduler/initiative integration remains unverified. Case 32: one ordinary delegated Skill check is demonstrated through existing timed check receiving; other cooperation families remain unauthored/unimplemented. Case 33: late refusal and stale/replay checks now demonstrated across composed candidates; actual durable concurrency/rollback still not demonstrated. Cases 34–38: repository regressions and architectural audit remain distinct from full consumer acceptance.
+
+No production content, class design, historical source, authentication, storage or deployment workflow was changed in this continuation. No production authority was registered. D5–D7 are materially advanced but still partial. D2–D4 gaps in the initial report remain, particularly full creature-native executable capabilities, general automatic multiclass/elective acquisition, all-recipient application and explicit multi-recipient selection. Reuse actual typed owner procedures for further coverage; do not fill the missing mechanics with new universal defaults.
+
+### Continuation validation
+
+Command tests and full suite passed on `b5eeeea498c2a0ed307f8e21729f32f58145bac0`: [run 48245449522](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48245449522), 29 focused, 3248 Mechanics, 227 Host, 826 Python. Lifecycle full validation on `df8b7e06dafff85d65668c48f3bc0efd3b504d4d`: [run 48246162322](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48246162322), 30 focused, 3249 Mechanics, 227 Host, 826 Python, 62 warnings and zero build errors. Cooperative implementation before the additional test also passed [run 48246788735](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48246788735). The exact final code run [48246902393](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48246902393) has the following observed results at this report's creation (completed, success):
+```
+    63 Warning(s)
+    0 Error(s)
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 656 ms - RulesCore.Mechanics.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   227, Skipped:     0, Total:   227, Duration: 59 s - RulesCore.Host.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:  3250, Skipped:     0, Total:  3250, Duration: 1 m 41 s - RulesCore.Mechanics.Tests.dll (net10.0)
+  "records": 2042,
+Ran 826 tests in 7.642s
+```
+The focus suite is included in full Mechanics totals. No unexecuted test is counted as passing. This report-only commit follows the code revision.
+
 ## Branch and ancestry
 
 Development branch: `feature/companion-integrated-core-20261209`. Integration target (unchanged): `feature/companion-system-20261209`.
