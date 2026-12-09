@@ -5,9 +5,12 @@ namespace RulesCore.Mechanics.Tests;
 
 public sealed class NativeCompanionLifecycleTests
 {
-    private sealed class Authority(bool allowed = true) : INativeCompanionLifecycleAuthority
+    private sealed class Authority(bool allowed = true) : INativeCompanionLifecycleAuthority, INativeCompanionInvocationAttachmentAuthority
     {
         public bool Authorizes(NativeCompanionRelationshipState state, NativeCompanionLifecycleCommand command,
+            NativeCompanionCreatureFacts facts, IReadOnlyList<NativeCompanionEntitlement> entitlements,
+            IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants) => allowed;
+        public bool Authorizes(NativeCompanionRelationshipState state, NativeCompanionInvocationAttachmentCommand command,
             NativeCompanionCreatureFacts facts, IReadOnlyList<NativeCompanionEntitlement> entitlements,
             IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants) => allowed;
     }
@@ -71,5 +74,25 @@ public sealed class NativeCompanionLifecycleTests
         Assert.Equal("integration-required", Plan(s, Command(s, NativeCompanionLifecycleOperation.Replace, "replace")).Status);
         Assert.Equal("integration-required", Plan(s, Command(s, NativeCompanionLifecycleOperation.Restore, "restore")).Status);
         Assert.Equal(NewRelationship().CreatureOccurrenceId, Assert.Single(s.Maintained).CreatureOccurrenceId);
+    }
+
+    [Fact]
+    public void LaterInvocationAttachesWithoutDuplicatingCreatureOrGrantingCapacity()
+    {
+        var relationship = NewRelationship();
+        var state = new NativeCompanionRelationshipState("owner", 0, [relationship]);
+        var peer = Entitlement with { OccurrenceId = "other", SourceId = "feature.other", EstablishesAccess = false };
+        var command = new NativeCompanionInvocationAttachmentCommand("attach", 0, "owner", "bond-1", ["other"]);
+        var plan = NativeCompanionInvocationAttachment.Plan(state, command, Facts,
+            [Entitlement, peer], [], new Authority());
+        Assert.Equal("resolved", plan.Status);
+        var next = Assert.Single(Assert.IsType<NativeCompanionRelationshipState>(plan.State).Maintained);
+        Assert.Equal(relationship.CreatureOccurrenceId, next.CreatureOccurrenceId);
+        Assert.Equal(relationship.RelationshipId, next.RelationshipId);
+        Assert.Equal(new[] { "invocation", "other" }, next.InvocationOccurrenceIds.ToArray());
+        Assert.Equal("unauthorized", NativeCompanionInvocationAttachment.Plan(state, command, Facts,
+            [Entitlement, peer with { Eligibility = new(Types: ["fiend"]) }], [], new Authority()).Status);
+        Assert.Equal("unauthorized", NativeCompanionInvocationAttachment.Plan(state, command, Facts,
+            [Entitlement, peer], [], new Authority(false)).Status);
     }
 }
