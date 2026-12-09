@@ -12,7 +12,12 @@ public sealed record NativeClassDecisionRequest(Guid ActorId, Guid CharacterId,
     Guid? ExistingOccurrenceId, Guid ProposedOccurrenceId, int TargetLevel,
     IReadOnlyDictionary<string, string> Selections, NativeCharacterRequest Primary,
     IReadOnlyList<NativeEarnedDecisionHistory> History,
-    string Operation = "advance", NativeBoundResourceAction? ResourceAction = null);
+    string Operation = "advance", NativeBoundResourceAction? ResourceAction = null,
+    IReadOnlyList<NativeOtherClassDecisionHistory>? OtherClassHistories = null);
+// Other committed class tracks are independently restored, not inferred
+// from Primary's candidate progression or the target track's receipts.
+public sealed record NativeOtherClassDecisionHistory(string ClassId, Guid OccurrenceId, int ClassLevel,
+    IReadOnlyList<NativeEarnedDecisionHistory> History);
 public sealed record NativeBoundResourceAction(string ResourceId, int? Spend, NativeRecoveryEvent? Rest);
 public sealed record NativeEarnedDecisionHistory(int ClassLevel, IReadOnlyList<NativeBardAcquisitionDecision> Decisions);
 public sealed record NativeAcquisitionChoiceOption(string Value, string DisplayName, string Status);
@@ -21,7 +26,8 @@ public sealed record NativeAcquisitionChoiceGroup(string Key, string DisplayName
 public sealed record NativeClassDecisionResult(string Status, NativeBardAcquisitionPlan? Plan = null,
     IReadOnlyList<NativeAcquisitionChoiceGroup>? Choices = null,
     NativeCharacterProjection? Projection = null, NativeResourceChange? ResourceChange = null,
-    NativeVerifiedRecipientAcquisitionProjection? VerifiedRecipientAcquisitions = null);
+    NativeVerifiedRecipientAcquisitionProjection? VerifiedRecipientAcquisitions = null,
+    IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection>? VerifiedRecipientScopes = null);
 
 public sealed record NativeRecipientAcquisitionDecision(IReadOnlyList<NativeFeatureAcquisitionIdentity> Acquisitions)
 {
@@ -61,8 +67,23 @@ public static class NativeClassDecisionPlanner
                 h.Decisions.Select(d => d.DecisionId).Distinct(StringComparer.Ordinal).Count() != h.Decisions.Count) ||
             !p.History.Select(h => h.ClassLevel).SequenceEqual(Enumerable.Range(1,
                 p.TargetLevel - (p.Operation == "advance" ? 1 : 0)))) return null;
+        if (p.OtherClassHistories is { } others &&
+            (others.Count > 99 || others.Any(o => o is null || !Id(o.ClassId) ||
+                o.OccurrenceId == Guid.Empty || o.OccurrenceId == p.ProposedOccurrenceId ||
+                o.ClassLevel is < 1 or > 20 || p.Primary.Advancements.Count(a => a is not null &&
+                    a.ClassId == o.ClassId && a.OccurrenceId == o.OccurrenceId.ToString("D") && a.Level == o.ClassLevel) != 1 ||
+                !ValidCommittedHistory(o.History, o.ClassLevel)) ||
+                others.Select(o => o.OccurrenceId).Distinct().Count() != others.Count))
+            return null;
         return p;
     }
+
+    private static bool ValidCommittedHistory(IReadOnlyList<NativeEarnedDecisionHistory> history, int level) =>
+        history is not null && history.Count == level &&
+        history.Select(h => h?.ClassLevel ?? 0).SequenceEqual(Enumerable.Range(1, level)) &&
+        history.All(h => h is not null && h.Decisions is { Count: > 0 and <= 64 } &&
+            h.Decisions.All(d => d is not null && Id(d.DecisionId) && d.Outcome.ValueKind == JsonValueKind.Object) &&
+            h.Decisions.Select(d => d.DecisionId).Distinct(StringComparer.Ordinal).Count() == h.Decisions.Count);
 
     public static NativeClassDecisionResult Resolve(NativeCatalogSnapshot catalog,
         NativeClassDecisionRequest verified, CancellationToken token)
@@ -70,6 +91,9 @@ public static class NativeClassDecisionPlanner
         // Dispatch is Core-owned. Consumers send opaque choice keys and
         // resolved decision history, not class-specific DTOs or mechanics.
         if (verified.ClassId != "class.bard") return ResolveAutomatic(catalog, verified, token);
+        // Mixed specialized decision tracks need their own restored decision
+        // context; never treat them as automatic or ignore supplied histories.
+        if (verified.OtherClassHistories is { Count: > 0 }) return new("unsupported-mixed-class-decisions");
         const string expression = "expression";
         const string technique = "technique";
         const string specialization = "specialization";
@@ -164,40 +188,72 @@ public static class NativeClassDecisionPlanner
         var key = NativeAutomaticClassAcquisition.RequiredKey(verified.ClassId);
         if (projection.Status == "invalid" ||
             projection.Values.GetValueOrDefault("advancement.total-level")?.Status != "resolved" ||
-            projection.ClassDecisionTracks is not { Count: 1 } tracks ||
-            tracks[0].ClassId != verified.ClassId || tracks[0].OccurrenceId != occurrence ||
-            tracks[0].ClassLevel != verified.TargetLevel ||
-            !tracks[0].RequiredChoiceKeys.SequenceEqual(new[] { key }) ||
+            projection.ClassDecisionTracks is not { Count: > 0 } tracks ||
+            tracks.Count(t => t.ClassId == verified.ClassId && t.OccurrenceId == occurrence &&
+                t.ClassLevel == verified.TargetLevel && t.RequiredChoiceKeys.SequenceEqual(new[] { key })) != 1 ||
             !projection.RequiredChoices.Contains(key) ||
             projection.EarnedSpellAcquisitionGrants is null ||
             projection.Issues.Any(i => i.Code is "class-feature-provenance-invalid" or "class-feature-ancestry-invalid" or
                 "grant-definition-unavailable" or "class-spell-acquisition-grant-unresolved" or "recipient-feature-grant-invalid"))
             return new("projection-unresolved");
-        try
+        var otherTracks = tracks.Where(t => t.OccurrenceId != occurrence).ToArray();
+        var others = verified.OtherClassHistories ?? [];
+        if (others.Count != otherTracks.Length ||
+            others.Select(o => o.OccurrenceId).Distinct().Count() != others.Count)
+            return new("additional-class-history-required");
+        var cleared = new HashSet<string>(StringComparer.Ordinal) { key };
+        var scopes = new List<NativeVerifiedRecipientAcquisitionProjection>();
+        foreach (var other in otherTracks)
         {
-            foreach (var row in verified.History)
+            var history = others.SingleOrDefault(o => o.OccurrenceId.ToString("D") == other.OccurrenceId &&
+                o.ClassId == other.ClassId && o.ClassLevel == other.ClassLevel);
+            if (history is null || !ValidCommittedHistory(history.History, other.ClassLevel))
+                return new("additional-class-history-required");
+            var otherKey = NativeAutomaticClassAcquisition.RequiredKey(other.ClassId);
+            if (!catalog.TryGetById(other.ClassId, out var otherClass) || otherClass?.Category != "class" ||
+                !otherClass.Definition.TryGetProperty("definition", out var otherDefinition) ||
+                !NativeAutomaticClassAcquisition.IsEnabled(otherDefinition) ||
+                !other.RequiredChoiceKeys.SequenceEqual(new[] { otherKey }) || !projection.RequiredChoices.Contains(otherKey))
+                return new("unsupported-mixed-class-decisions");
+            var restore = verified with { ClassId = other.ClassId, ExistingOccurrenceId = history.OccurrenceId,
+                ProposedOccurrenceId = history.OccurrenceId, TargetLevel = other.ClassLevel,
+                History = history.History, Operation = "project", OtherClassHistories = null, ResourceAction = null };
+            if (VerifyAutomaticHistory(restore, projection) is { } otherStatus)
+                return new(otherStatus);
+            if (VerifiedRecipients(restore, projection) is { } priorScope) scopes.Add(priorScope);
+            cleared.Add(otherKey);
+        }
+        // A projection may expose nonautomatic candidates. They are never
+        // silently promoted into a verified automatic cohort.
+        if ((projection.RecipientFeatureAcquisitions ?? []).Any(a =>
+                !tracks.Any(t => t.ClassId == a.Identity.SourceId && t.OccurrenceId == a.Identity.ClassOccurrenceId)))
+            return new("recipient-acquisition-history-review-required");
+        if (VerifyAutomaticHistory(verified, projection) is { } historyStatus)
+            return new(historyStatus);
+        var currentScope = VerifiedRecipients(verified, projection);
+        if (currentScope is not null) scopes.Add(currentScope);
+        if (verified.Operation == "project")
+        {
+            // Only restored receipt-backed acquisitions reach mechanical
+            // application. Without a relationship snapshot only independent
+            // character grants are eligible; retain unbound companion grants.
+            var acquired = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, verified.CharacterId,
+                verified.CharacterRevision, scopes);
+            if (acquired is null) return new("recipient-acquisition-history-review-required");
+            var ownerId = verified.CharacterId.ToString("D");
+            var resolved = NativeCompanionRecipientBinding.ResolveIndependentCharacter(ownerId, acquired);
+            if (resolved.Contributions.Any(g => g.Recipient == "character"))
             {
-                var decision = row.Decisions.SingleOrDefault(d => d.DecisionId == NativeAutomaticClassAcquisition.DecisionId);
-                if (decision is null) return new("automatic-progression-history-review-required");
-                if (decision.Outcome.ValueKind != JsonValueKind.Object ||
-                    decision.Outcome.EnumerateObject().Count() != 3 ||
-                    decision.Outcome.Deserialize<NativeAutomaticClassLevelDecision>(Wire) !=
-                        new NativeAutomaticClassLevelDecision(verified.ClassId, occurrence, row.ClassLevel) ||
-                    row.Decisions.Any(d => d.DecisionId != NativeAutomaticClassAcquisition.DecisionId &&
-                        d.DecisionId != NativeSpellAcquisitionGrantOccurrence.DecisionId &&
-                        d.DecisionId != NativeRecipientAcquisitionDecision.DecisionId))
-                    return new("history-invalid");
+                projection = new NativeCharacterProjector(catalog).ProjectWithRecipientGrants(verified.Primary,
+                    ownerId, resolved, ct: token);
+                if (projection.Status == "invalid") return new("projection-unresolved");
             }
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
-        { return new("history-invalid"); }
-        if (VerifyAdditionalAcquisitionHistory(verified, projection) is { } historyStatus)
-            return new(historyStatus);
-        projection = projection with { RequiredChoices = projection.RequiredChoices.Where(k => k != key).ToArray() };
+        projection = projection with { RequiredChoices = projection.RequiredChoices.Where(k => !cleared.Contains(k)).ToArray() };
         if (verified.Operation == "project")
         {
             if (verified.ResourceAction is not { } action) return new("resolved", Projection: projection,
-                VerifiedRecipientAcquisitions: VerifiedRecipients(verified, projection));
+                VerifiedRecipientAcquisitions: currentScope, VerifiedRecipientScopes: scopes.AsReadOnly());
             var matches = projection.Resources.Where(resource => resource.Id == action.ResourceId).Take(2).ToArray();
             if (action.Spend.HasValue == action.Rest.HasValue ||
                 matches.Length != 1 || matches[0].Current is not int current)
@@ -206,7 +262,7 @@ public static class NativeClassDecisionPlanner
                 ? NativeResourceResolution.Spend(matches[0], current, spend)
                 : NativeResourceResolution.Recover(matches[0], current, action.Rest!.Value);
             return new("resolved", Projection: projection, ResourceChange: change,
-                VerifiedRecipientAcquisitions: VerifiedRecipients(verified, projection));
+                VerifiedRecipientAcquisitions: currentScope, VerifiedRecipientScopes: scopes.AsReadOnly());
         }
         // Ordinary prerequisite/option validation remains the existing owner
         // advancement gate. Do not issue a resolved plan with outstanding
@@ -231,6 +287,30 @@ public static class NativeClassDecisionPlanner
         return new("resolved", new(verified.CharacterRevision, verified.OriginRevision, catalog.RulesetId,
             catalog.Fingerprint, verified.ClassId, verified.ExistingOccurrenceId, verified.TargetLevel,
             AddRecipientAcquisitionDecision(verified, projection, outcomes), verified.ProposedOccurrenceId), [], projection);
+    }
+
+    private static string? VerifyAutomaticHistory(NativeClassDecisionRequest verified, NativeCharacterProjection projection)
+    {
+        var occurrence = verified.ProposedOccurrenceId.ToString("D");
+        try
+        {
+            foreach (var row in verified.History)
+            {
+                var decision = row.Decisions.SingleOrDefault(d => d.DecisionId == NativeAutomaticClassAcquisition.DecisionId);
+                if (decision is null) return "automatic-progression-history-review-required";
+                if (decision.Outcome.ValueKind != JsonValueKind.Object ||
+                    decision.Outcome.EnumerateObject().Count() != 3 ||
+                    decision.Outcome.Deserialize<NativeAutomaticClassLevelDecision>(Wire) !=
+                        new NativeAutomaticClassLevelDecision(verified.ClassId, occurrence, row.ClassLevel) ||
+                    row.Decisions.Any(d => d.DecisionId != NativeAutomaticClassAcquisition.DecisionId &&
+                        d.DecisionId != NativeSpellAcquisitionGrantOccurrence.DecisionId &&
+                        d.DecisionId != NativeRecipientAcquisitionDecision.DecisionId))
+                    return "history-invalid";
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
+        { return "history-invalid"; }
+        return VerifyAdditionalAcquisitionHistory(verified, projection);
     }
 
     // Compare the derived grant descriptions with independently accepted
