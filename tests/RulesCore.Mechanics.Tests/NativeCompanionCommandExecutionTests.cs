@@ -305,7 +305,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.Equal("owner-transaction-unavailable", refused.Status);
         Assert.Null(refused.Check);
         Assert.Null(refused.Envelope);
-        Assert.False(authority.Claims.Contains("check-roll"));
+        Assert.DoesNotContain("check-roll", authority.Claims);
         authority.AllowCooperationReceive = true;
         var result = Plan(request);
         Assert.Equal("ready-for-owner-commit", result.Status);
