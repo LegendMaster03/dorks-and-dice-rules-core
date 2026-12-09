@@ -155,12 +155,27 @@ public static class NativeBardCharacterBinding
             AcquisitionDecisionId = NativeBardAcquisition.DecisionId,
             DecisionAcquisitionLevel = artistic.Levels.Single(row => row.SpecializationId == feature.ParentFeatureId).BardLevel
         }));
+        var recipientAcquisitions = (projection.RecipientFeatureAcquisitions ?? []).ToList();
+        foreach (var presentation in presentations.ToArray())
+        {
+            if (!catalog.TryGetById(presentation.Id, out var entity) || entity is null ||
+                !NativeRecipientFeatureGrants.HasDeclaration(entity.Definition)) continue;
+            if (presentation.SourceId is not string source || presentation.ClassOccurrenceId is not string occurrence ||
+                presentation.AcquisitionLevel is not int acquisitionLevel ||
+                NativeRecipientFeatureGrants.Read(catalog, new(presentation.Id, source, occurrence,
+                    acquisitionLevel, presentation.AcquisitionDecisionId, presentation.DecisionAcquisitionLevel)) is not { } acquisition ||
+                recipientAcquisitions.Any(a => a.Identity == acquisition.Identity))
+                return Invalid("recipient-feature-grant-invalid", "Verified artistic recipient grant is unavailable.");
+            recipientAcquisitions.Add(acquisition);
+            presentations.Remove(presentation);
+        }
         var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
         var allFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray();
         projection = projection with
         {
             FeatureIds = featureIds,
             GrantedFeatures = allFeatures,
+            RecipientFeatureAcquisitions = recipientAcquisitions.Count == 0 ? null : recipientAcquisitions.ToArray(),
             ActionProjection = NativeCharacterActions.Project(catalog, allFeatures,
                 composed.InventoryOccurrences, projection.Inventory),
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()

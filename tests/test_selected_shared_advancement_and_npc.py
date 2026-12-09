@@ -26,6 +26,10 @@ class SelectedAdvancementAndCreaturePolicies(unittest.TestCase):
         d=self.load("exclusive-companion-paths.json")
         self.assertFalse(d["druid"]["bothAutomatically"])
         self.assertIn("Find Familiar",d["independentGrants"])
+        self.assertEqual({"scope":"character","maintained":1,"deployed":1,
+                          "directedPerIndividualCommand":1,"dismissalFreesMaintainedSlot":False,
+                          "additionalInvocationsIncreaseCapacity":False,"explicitIncreaseRequired":True,
+                          "ordinaryUnrelatedCreaturesCount":False},d["capacity"])
 
 if __name__=="__main__":
     unittest.main()

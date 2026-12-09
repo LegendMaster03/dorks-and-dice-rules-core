@@ -159,7 +159,7 @@ public static class NativeClassDecisionPlanner
             !projection.RequiredChoices.Contains(key) ||
             projection.EarnedSpellAcquisitionGrants is null ||
             projection.Issues.Any(i => i.Code is "class-feature-provenance-invalid" or "class-feature-ancestry-invalid" or
-                "grant-definition-unavailable" or "class-spell-acquisition-grant-unresolved"))
+                "grant-definition-unavailable" or "class-spell-acquisition-grant-unresolved" or "recipient-feature-grant-invalid"))
             return new("projection-unresolved");
         try
         {

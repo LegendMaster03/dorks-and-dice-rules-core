@@ -433,6 +433,22 @@
     "inventoryRole": "historic-snapshot-only; never gate future valid catalog additions/removals"
   },
   "sourceDivergences": {
+    "monster.owl": {
+      "reconciliationDocument": "docs/rewrite/companion-shared-creature-mechanics-completion-20261209.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Workstream A explicitly normalizes source ability scores, movement, size and sensory range into native effective-profile inputs. No imported attack, defense, Hit Die, HP, trait or skill formulas are promoted. Preserved working evidence is unchanged.",
+      "changedPaths": [
+        "/definition/nativeEffectiveProfile"
+      ]
+    },
+    "monster.wolf": {
+      "reconciliationDocument": "docs/rewrite/companion-shared-creature-mechanics-completion-20261209.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Workstream A explicitly normalizes source ability scores, movement, size and sensory range into native effective-profile inputs. No imported attack, defense, Hit Die, HP, trait or skill formulas are promoted. Preserved working evidence is unchanged.",
+      "changedPaths": [
+        "/definition/nativeEffectiveProfile"
+      ]
+    },
     "baseitem.longsword": {
       "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
       "sourceBaselineStatus": "retained-native-definition",
