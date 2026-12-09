@@ -265,4 +265,135 @@ public sealed class NativeClassDecisionPlannerTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void ElectedBardSpecializationAcquiresRecipientGrantsOnlyAtTheEarnedFeatureLevel()
+    {
+        DirectoryInfo? repo = new(AppContext.BaseDirectory);
+        while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "data", "rulesets", "first-party-001",
+            "native", "rules", "bard-artistic-expressions.json")))
+            repo = repo.Parent;
+        Assert.NotNull(repo);
+        var source = Path.Combine(repo!.FullName, "data", "rulesets", "first-party-001");
+        var root = Path.Combine(Path.GetTempPath(), "recipient-elective-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // Test-only catalog copy. Replace one existing specialization's
+            // level-six feature with a synthetic recipient declaration. This
+            // does not redesign the real specialization or publish a ruling.
+            var dir = Path.Combine(root, "first-party-001");
+            Directory.CreateDirectory(dir);
+            File.Copy(Path.Combine(source, "manifest.json"), Path.Combine(dir, "manifest.json"));
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(source, "native"), "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(dir, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+            const string featureId = "artistic-specialization-feature.bard.cubism-level-6";
+            var path = Path.Combine(dir, "native", "rules", "bard-artistic-expressions.json");
+            var records = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsArray();
+            var index = Enumerable.Range(0, records.Count).Single(i => records[i]!["id"]!.GetValue<string>() == featureId);
+            records[index] = System.Text.Json.Nodes.JsonNode.Parse("""
+                {"id":"artistic-specialization-feature.bard.cubism-level-6","name":"Test directed specialization improvement",
+                 "kind":"artistic-specialization-feature","parentSpecialization":"artistic-specialization.bard.cubism",
+                 "minimumBardLevel":6,"recipientGrants":[
+                   {"id":"personal","recipient":"character","effectKind":"ability-addition","effectId":"strength",
+                    "amount":2,"persistence":"entitlement","repeatable":false},
+                   {"id":"companion","recipient":"companion","effectKind":"ability-minimum","effectId":"strength",
+                    "amount":12,"persistence":"entitlement","repeatable":false,"eligibilityKey":"fixture"}],
+                 "companionInvocation":{"integration":"limited","establishesAccess":true,
+                   "eligibility":{"sizes":["size.tiny"]},"advancementGrantSelectorIds":["fixture"]}}
+                """);
+            File.WriteAllText(path, records.ToJsonString());
+            var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            var actor = Guid.NewGuid();
+            var owner = Guid.NewGuid();
+            var occurrence = Guid.NewGuid();
+            var track = occurrence.ToString("D");
+            var history = new List<NativeEarnedDecisionHistory>();
+            var expression = NativeBardPainting.ExpressionId;
+            var state = NativeBardArtisticAdvancement.Initialize(catalog, track, expression)!;
+            var expertise = new Dictionary<string, string>
+            {
+                [track + ":expertise:2:1"] = "skill.arcana",
+                [track + ":expertise:2:2"] = "skill.appraise"
+            };
+            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            for (var level = 1; level <= 2; level++)
+            {
+                state = NativeBardArtisticAdvancement.Advance(catalog, state, level - 1, level, level - 1, null).State!;
+                history.Add(new(level, [new(NativeBardAcquisition.DecisionId,
+                    JsonSerializer.SerializeToElement(new NativeBardAcquisitionOutcome(expression, state.Levels[^1],
+                        level == 2 ? expertise : new Dictionary<string, string>()), json))]));
+            }
+            var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+                new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 14,
+                    ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 16 },
+                [new("class.bard", 3, track)], Skills: new Dictionary<string, NativeSkillTraining>
+                {
+                    ["skill.arcana"] = new(Proficient: true), ["skill.appraise"] = new(Proficient: true)
+                }, Competencies: new Dictionary<string, NativeSkillTraining>());
+            var evidence = new NativeClassDecisionRequest(actor, owner, 7, 3, catalog.RulesetId, catalog.Fingerprint,
+                "class.bard", occurrence, occurrence, 3, new Dictionary<string, string>(), primary, history);
+            NativeClassDecisionResult Resolve(NativeClassDecisionRequest request)
+            {
+                Assert.NotNull(NativeClassDecisionPlanner.Validate(actor, request, catalog.RulesetId, catalog.Fingerprint));
+                return NativeClassDecisionPlanner.Resolve(catalog, request, default);
+            }
+            for (var level = 3; level <= 6; level++)
+            {
+                evidence = evidence with
+                {
+                    TargetLevel = level, Primary = primary with { Advancements = [new("class.bard", level, track)] },
+                    Selections = level == 3
+                        ? new Dictionary<string, string> { ["specialization"] = NativeBardPaintingTechniques.CubismId }
+                        : new Dictionary<string, string>()
+                };
+                var candidate = Resolve(evidence);
+                Assert.Equal("resolved", candidate.Status);
+                Assert.Null(candidate.VerifiedRecipientAcquisitions);
+                Assert.Equal(10, candidate.Projection!.Values["ability.strength.score"].Value);
+                var plan = Assert.IsType<NativeBardAcquisitionPlan>(candidate.Plan);
+                if (level < 6)
+                {
+                    Assert.DoesNotContain(plan.Decisions, d => d.DecisionId == NativeRecipientAcquisitionDecision.DecisionId);
+                    Assert.DoesNotContain(candidate.Projection.RecipientFeatureAcquisitions ?? [],
+                        a => a.Identity.FeatureId == featureId);
+                }
+                else
+                {
+                    var decision = Assert.Single(plan.Decisions, d => d.DecisionId == NativeRecipientAcquisitionDecision.DecisionId);
+                    var acquired = Assert.Single(decision.Outcome.Deserialize<NativeRecipientAcquisitionDecision>(json)!.Acquisitions);
+                    Assert.Equal(featureId, acquired.FeatureId);
+                    Assert.Equal(6, acquired.AcquisitionLevel);
+                    Assert.Equal(3, acquired.DecisionAcquisitionLevel);
+                    Assert.Equal(NativeBardAcquisition.DecisionId, acquired.DecisionId);
+                }
+                history.Add(new(level, plan.Decisions));
+            }
+            var restore = evidence with { Operation = "project", Selections = new Dictionary<string, string>() };
+            var restored = Resolve(restore);
+            Assert.Equal("resolved", restored.Status);
+            Assert.Equal(12, restored.Projection!.Values["ability.strength.score"].Value);
+            var acquisition = Assert.Single(restored.VerifiedRecipientAcquisitions!.Acquisitions);
+            Assert.Equal(featureId, acquisition.Identity.FeatureId);
+            Assert.Equal(2, acquisition.Grants.Count);
+            Assert.Equal(NativeBardPaintingTechniques.CubismId,
+                Assert.Single(restored.Projection.FeatureIds, id => id == NativeBardPaintingTechniques.CubismId));
+            var last = history[^1];
+            history[^1] = last with { Decisions = last.Decisions.Where(d =>
+                d.DecisionId != NativeRecipientAcquisitionDecision.DecisionId).ToArray() };
+            Assert.Equal("recipient-acquisition-history-review-required", Resolve(restore).Status);
+            history[^1] = last;
+            var decisionRow = history[2];
+            var choice = decisionRow.Decisions.Single(d => d.DecisionId == NativeBardAcquisition.DecisionId);
+            var outcome = choice.Outcome.Deserialize<NativeBardAcquisitionOutcome>(json)!;
+            history[2] = decisionRow with { Decisions = [new(NativeBardAcquisition.DecisionId,
+                JsonSerializer.SerializeToElement(outcome with { Artistic = outcome.Artistic with
+                    { SpecializationId = NativeBardPaintingTechniques.FuturismId } }, json))] };
+            Assert.NotEqual("resolved", Resolve(restore).Status);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
 }
