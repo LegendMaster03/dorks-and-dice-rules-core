@@ -20,7 +20,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             [
               {"id":"monster.fixture","name":"Fixture creature","kind":"monster","definition":{"nativeEffectiveProfile":{
                 "abilityScores":{"strength":14,"dexterity":10,"constitution":10,"intelligence":8,"wisdom":10,"charisma":8},
-                "sizeId":"size.medium","baseAttackBonus":1,"proficiencyBonus":2,"naturalAttacks":[{"id":"fixture-bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"fixture-jaw"}],"skills":{"skill.fixture":{"ability":"strength"},"skill.perception":{"ability":"wisdom"}},"resources":[]}}},
+                "sizeId":"size.medium","movementSpeeds":{"walk":40},"baseAttackBonus":1,"proficiencyBonus":2,"naturalAttacks":[{"id":"fixture-bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"fixture-jaw"}],"skills":{"skill.fixture":{"ability":"strength"},"skill.perception":{"ability":"wisdom"}},"resources":[]}}},
               {"id":"class-feature.fixture.access","name":"Access","kind":"classFeature","parentClass":"class.fixture","classLevel":1,
                "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"definitionIds":["monster.fixture"]},
                  "commandIds":["command"],"cooperativeCapabilityIds":["fixture.delegate-skill","fixture.observe","fixture.coordinate-attack","fixture.magic"],"advancementGrantSelectorIds":["fixture"]}},
@@ -53,7 +53,8 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     // Test-only receiving simulation. The real owner must independently load
     // its snapshots and persist all revisions and claims in one transaction.
     private sealed class Authority : INativeCompanionCommandExecutionAuthority, INativeCompanionCooperativeSkillAuthority,
-        INativeCompanionBoundaryAuthority, INativeCompanionCooperativeAttackAuthority, INativeCompanionCooperativeMagicAuthority
+        INativeCompanionBoundaryAuthority, INativeCompanionCooperativeAttackAuthority, INativeCompanionCooperativeMagicAuthority,
+        INativeCompanionAutonomousMovementAuthority
     {
         internal HashSet<string> Claims { get; } = new(StringComparer.Ordinal);
         internal bool AllowReceive = true;
@@ -61,6 +62,40 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         internal bool AllowExecution = true;
         internal bool AllowBoundary = true;
         internal bool AllowBoundaryReceive = true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool AuthorizesSpeed(NativeCatalogSnapshot c, NativeCombatActivityState a, long revision,
+            NativeMovementSpeedRequest r) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatMovementResponseRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeMovementInterruptionRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
+            NativeCombatActivityCommand c, NativeCombatEventCommand cp) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, decimal speed) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, NativeCombatTimedActivityPlan p) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r, NativeCombatTimedActivityPlan p) => true;
+        public bool AuthorizesSpatial(NativeCatalogSnapshot c, NativeCombatActivityState mover,
+            NativeCombatEventState e, NativeMountedState mounted, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot conditions, IReadOnlyList<NativeCombatActivityState> activities,
+            long pos, long effects, NativeMovementSpatialRequest r) => true;
+        public bool CanReceiveSpatialAtomically(NativeCatalogSnapshot c, NativeCombatActivityState mover,
+            NativeCombatEventState e, NativeMountedState mounted, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot conditions, IReadOnlyList<NativeCombatActivityState> activities,
+            long pos, long effects, NativeMovementSpatialRequest r, NativeMovementSpatialPlan candidate) => AllowReceive;
+        public bool AuthorizesAutonomousMovement(NativeCatalogSnapshot c, NativeCompanionAutonomousMovementState s,
+            NativeCompanionAutonomousMovementRequest r) => AllowCooperation &&
+            !Claims.Contains(r.Movement.TimedMovement.Checkpoint.CommandId) &&
+            !Claims.Contains(r.Movement.TimedMovement.Checkpoint.EvidenceId!);
+        public bool CanReceiveAutonomousMovementAtomically(NativeCatalogSnapshot c, NativeCompanionAutonomousMovementState s,
+            NativeCompanionAutonomousMovementRequest r, NativeMovementSpatialPlan p) => AllowCooperationReceive;
         public bool Authorizes(NativeReadyState r, NativeCombatActivityState a, NativeReadyCommand c) => true;
         public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand c) => true;
         public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand c) =>
@@ -174,7 +209,8 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             ? new[] { s.OwnerActivity.ActorId, s.CompanionActivity.ActorId } : [activeActor];
         return s with { Schedule = new(s.Events.EncounterId, s.ScheduleOwnerId, s.ScheduleRevision, s.InitiativeMode,
             "block-" + s.ScheduleRevision, active, s.OwnerActivity.ActorId, s.CompanionActivity.ActorId,
-            s.OwnerActivity.ActorId, 12, 12, s.OwnerActivity.TurnId, s.CompanionActivity.TurnId) };
+            s.OwnerActivity.ActorId, 12, 12, s.OwnerActivity.TurnId, s.CompanionActivity.TurnId,
+            "bond", s.Relationships.Maintained.Single(r => r.RelationshipId == "bond").CreatureOccurrenceId) };
     }
 
     private (NativeCombatBoundaryExecutionState Actor, NativeCompanionBoundaryRequest Request) BoundaryInput(
@@ -289,6 +325,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     private NativeCompanionCommandExecutionState Issue(NativeCompanionCommandExecutionState s,
         NativeCompanionCommandDefinition d, Authority authority)
     {
+        s = WithSchedule(s, s.OwnerActivity.ActorId);
         var payment = Pay(s.OwnerActivity, "issue", "issue-source");
         s = s with { Events = Open(s.Events, payment, authority) };
         var request = new NativeCompanionCommandIssueRequest(Scope(s), d, "auth", payment,
@@ -434,10 +471,11 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void DelegatedSkillUsesActualCompanionProjectionAndExistingPaidActivity(bool relationshipGrant, bool perception)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    public void DelegatedSkillUsesActualCompanionProjectionAndExistingPaidActivity(bool relationshipGrant, bool perception, bool multi)
     {
         var authority = new Authority();
         var owner = Guid.NewGuid();
@@ -458,6 +496,11 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             new(ownerId, "bond", "monster.fixture", "individual.fixture", NativeCompanionPersistence.Bonded,
                 NativeCompanionDeployment.Deployed, [entitlement.OccurrenceId])]),
             Facts = new("monster.fixture", Size: "size.medium"), Entitlements = entitlements };
+        if (multi)
+            s = s with { Relationships = s.Relationships with { Maintained = [..s.Relationships.Maintained,
+                new(ownerId, "other-bond", "monster.fixture", "individual.other", NativeCompanionPersistence.Bonded,
+                    NativeCompanionDeployment.Dismissed, [entitlement.OccurrenceId])] },
+                CapacityGrants = [new(ownerId, "fixture-capacity", new(2, 1, 1))] };
         var definition = Definition(NativeCompanionCommandWindow.SingleActivity, false) with
         {
             InvocationOccurrenceId = entitlement.OccurrenceId, ActivityId = "delegated-skill", ActivitySourceId = "skill-source"
@@ -470,13 +513,17 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
             "monster.fixture", "individual.fixture", []);
         var current = new NativeCompanionCooperativeSkillState(s, owner, 4, acquisitions, creature, 3, 1);
+        if (multi)
+            current = current with { OtherCreatures = [new(creature with { OccurrenceId = "individual.other" }, 4)],
+                Selections = acquisitions.SelectMany(a => a.Acquisitions).SelectMany(a => a.Grants)
+                    .Select(g => new NativeCompanionRecipientSelection(g.Identity, "bond")).ToArray() };
         var cp = new NativeCombatEventCommand("check-checkpoint", s.Events.Revision, s.Events.EncounterId,
             NativeCombatEventOperation.Provisional, "skill-activity", EvidenceId: "check-roll");
         var check = new NativeCombatTimedAbilityCheckRequest(
             new(catalog.RulesetId, catalog.Fingerprint, "effects", 1, []),
             new(s.CompanionActivity.ActorId, perception ? "wisdom" : "strength", 12, null, []),
             "skill-source", "check-roll", s.CompanionActivity.Revision, perception ? 0 : 5, cp, perception ? "skill.perception" : "skill.fixture");
-        var bound = NativeCompanionRecipientBinding.Project(catalog, owner, 4, s.Relationships, creature, acquisitions, []);
+        var bound = NativeCompanionCooperativeBinding.ProjectTarget(catalog, current, "bond");
         var capability = Assert.Single(bound.Grants!.Contributions, g => g.Recipient == "relationship" &&
             g.ResourceProviderOccurrenceId == ownerId);
         var otherProvider = Assert.Single(bound.Grants.Contributions, g => g.Recipient == "relationship" &&
@@ -486,6 +533,9 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             relationshipGrant ? capability.OccurrenceKey : null, perception ? NativeCompanionCooperationKind.SharedPerception : NativeCompanionCooperationKind.Skill);
         NativeCombatTimedAbilityCheckPlan Plan(NativeCompanionCooperativeSkillRequest r) =>
             NativeCompanionCooperativeSkillExecution.Plan(catalog, current, r, authority);
+        if (multi)
+            Assert.Equal("unresolved-check", NativeCompanionCooperativeSkillExecution.Plan(catalog,
+                current with { OtherCreatures = [] }, request, authority).Status);
         Assert.Equal("invalid-check-evidence", Plan(request with { Check = check with { VerifiedModifier = 99 } }).Status);
         Assert.Equal("unauthorized", Plan(request with { CapabilityId = "not-earned" }).Status);
         Assert.Equal("unauthorized", Plan(request with { RelationshipCapabilityOccurrenceKey = "unearned" }).Status);
@@ -508,6 +558,8 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var result = Plan(request);
         Assert.Equal("ready-for-owner-commit", result.Status);
         Assert.Equal(perception ? 12 : 17, result.Total);
+        if (multi)
+            Assert.Contains(result.Envelope!.Revisions, r => r.Domain == "creature-state" && r.OwnerId == "individual.other" && r.ExpectedRevision == 4);
         if (relationshipGrant)
             Assert.Equal(capability.OccurrenceKey, authority.ReceivedCapability!.OccurrenceKey);
         else
@@ -655,6 +707,69 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.False(result.Casting.Committed);
         Assert.False(s.CompanionActivity.PrimaryActionAvailable);
         foreach (var id in result.Envelope!.NewReceiptIds) Assert.True(authority.Claims.Add(id));
+        Assert.Equal("unauthorized", Plan(request).Status);
+    }
+
+
+    [Fact]
+    public void AutonomousMovementUsesExistingSpatialReceivingWithoutOwnerPayment()
+    {
+        var authority = new Authority();
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var access = new NativeFeatureAcquisitionIdentity("class-feature.fixture.access", "class.fixture",
+            "class-occurrence", 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+        var acquisitions = new NativeVerifiedRecipientAcquisitionProjection[] {
+            new(owner, 4, catalog.RulesetId, catalog.Fingerprint, "class.fixture", "class-occurrence", 1,
+                [NativeRecipientFeatureGrants.Read(catalog, access)!])
+        };
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 4, acquisitions)!);
+        var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
+            "monster.fixture", "individual.fixture", []);
+        var s = Setup(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard, authority);
+        s = s with { Relationships = new(ownerId, 0, [
+            new(ownerId, "bond", "monster.fixture", "individual.fixture", NativeCompanionPersistence.Bonded,
+                NativeCompanionDeployment.Deployed, [Assert.Single(entitlements).OccurrenceId])]),
+            Facts = new("monster.fixture", Size: "size.medium"), Entitlements = entitlements };
+        s = Boundary(s, false, "owner-turn", false, authority);
+        s = Boundary(s, true, "companion-turn", true, authority);
+        var move = Pay(s.CompanionActivity, "movement-id", "movement", NativeCombatActivityKind.Move,
+            NativeCombatPayment.None) with { MovementCost = 10, MovementLimit = 40 };
+        s = s with { Events = Open(s.Events, move, authority) };
+        var cp = Checkpoint(s.Events, move);
+        var scope = new NativeCombatTimedActivityScope(catalog.RulesetId, catalog.Fingerprint, "effects", 1, []);
+        var speed = new NativeMovementSpeedRequest("encounter", "companion-actor", cp.EvidenceId!,
+            "movement.walk", s.CompanionActivity.Revision, scope, 40, [], []);
+        var timed = new NativeCombatTimedMovementRequest(scope, move, cp, 40,
+            new(NativeCombatMovementCause.OwnMovementOrAction, cp.EvidenceId!, []), speed);
+        var movement = new NativeMovementSpatialRequest("positions", 8, 0, 0, 0, "size.medium",
+            timed, [new("segment", 10, 10, true, [])], true, [], [], []);
+        var state = new NativeCompanionAutonomousMovementState(
+            new(s, owner, 4, acquisitions, creature, 3, 1),
+            new("encounter", 0, []), new("encounter", 0, []),
+            new("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []), [s.OwnerActivity, s.CompanionActivity], 8);
+        var request = new NativeCompanionAutonomousMovementRequest(Scope(s), 4, 3, "movement.walk", movement);
+        NativeMovementSpatialPlan Plan(NativeCompanionAutonomousMovementRequest r) =>
+            NativeCompanionAutonomousMovementExecution.Plan(catalog, state, r, authority);
+        Assert.Equal("invalid-movement-evidence", Plan(request with { MovementModeId = "movement.fly" }).Status);
+        Assert.Equal("invalid-movement-evidence", Plan(request with { Movement = movement with {
+            TimedMovement = timed with { ApplicableSpeed = 99 } } }).Status);
+        Assert.Equal("stale-revision", Plan(request with { ExpectedCreatureStateRevision = 2 }).Status);
+        authority.AllowCooperationReceive = false;
+        var refused = Plan(request);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Envelope);
+        authority.AllowCooperationReceive = true;
+        var result = Plan(request);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(10m, result.Movement!.Activity!.MovementSpent);
+        Assert.Equal(s.CompanionActivity.PrimaryActionAvailable, result.Movement.Activity.PrimaryActionAvailable);
+        Assert.Equal(s.CompanionActivity.Budget, result.Movement.Activity.Budget);
+        Assert.Empty(s.Authorizations);
+        Assert.Equal(s.OwnerActivity.Revision, Assert.Single(result.Envelope!.Revisions,
+            r => r.Domain == "activity" && r.OwnerId == "owner-actor").CandidateRevision);
+        foreach (var id in result.Envelope.NewReceiptIds) Assert.True(authority.Claims.Add(id));
         Assert.Equal("unauthorized", Plan(request).Status);
     }
 

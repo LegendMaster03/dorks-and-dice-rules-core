@@ -356,8 +356,8 @@ public static class NativeClassDecisionPlanner
             {
                 const string expressionKey = "advancement.class.bard.artistic-expression";
                 if (bard is not null || verified.ClassId == "class.bard" ||
-                    !other.RequiredChoiceKeys.SequenceEqual(new[] { expressionKey }))
-                    return new("unsupported-mixed-class-decisions");
+                    !other.RequiredChoiceKeys.Contains(expressionKey) || !projection.RequiredChoices.Contains(expressionKey))
+                    return new("bard-decision-track-unresolved");
                 var outcomes = ReadBardOutcomes(restore);
                 if (outcomes is null) return new("history-invalid");
                 var restored = NativeBardAcquisition.Restore(catalog, other.OccurrenceId, outcomes);
