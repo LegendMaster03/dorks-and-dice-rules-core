@@ -9,6 +9,15 @@ internal sealed record NativeCompanionBoundProjection(string Status,
     NativeRecipientGrantResolution? Grants = null,
     IReadOnlyList<NativeCompanionEntitlement>? Entitlements = null);
 
+// An explicit owner-held selection of one concrete relationship for one
+// authored grant occurrence. Multiple recipients require distinct grants.
+internal sealed record NativeCompanionRecipientSelection(NativeRecipientGrantIdentity Grant, string RelationshipId);
+
+internal sealed record NativeCompanionRosterProjection(string Status,
+    IReadOnlyDictionary<string, NativeEffectiveCreatureProjection>? Creatures = null,
+    NativeRecipientGrantResolution? Grants = null,
+    IReadOnlyList<NativeCompanionEntitlement>? Entitlements = null);
+
 internal static class NativeCompanionRecipientBinding
 {
     // Re-read the actual catalog from the exact restored class occurrences.
@@ -56,11 +65,70 @@ internal static class NativeCompanionRecipientBinding
             : new(projection.DefinitionId);
     }
 
+    private static bool IndependentCharacter(NativeRecipientGrantOccurrence grant) =>
+        grant.Recipient == "character" && grant.EligibilityKey is null && grant.Executor != "companion" &&
+        grant.ResourceProvider is not ("companion" or "relationship");
+
+    internal static NativeRecipientGrantResolution ResolveIndependentCharacter(string ownerId,
+        IReadOnlyList<NativeRecipientFeatureAcquisition> acquired) =>
+        NativeRecipientFeatureGrants.Resolve(acquired, acquired.SelectMany(a => a.Grants)
+            .Where(IndependentCharacter)
+            .Select(g => new NativeRecipientGrantBinding(g.Identity, ownerId, "eligible", true,
+                g.Executor == "character" ? ownerId : null,
+                g.ResourceProvider == "character" ? ownerId : null)).ToArray());
+
+    // Compose only already verified, applicable personal training through the
+    // ordinary character projector. This is not a second progression path.
+    internal static NativeCharacterRequest ApplyCharacterTraining(NativeCharacterRequest primary,
+        string ownerId, NativeRecipientGrantResolution resolved)
+    {
+        var contributions = resolved.Contributions.Where(g => g.Recipient == "character" &&
+            g.RecipientOccurrenceId == ownerId).ToArray();
+        if (contributions.Length == 0) return primary;
+        return primary with
+        {
+            EarnedSkillModifiers = (primary.EarnedSkillModifiers ?? [])
+                .Concat(contributions.Select(g => g.SkillModifier()).OfType<NativeCharacterSkillModifierGrant>()).ToArray(),
+            EarnedSkillProficiencies = (primary.EarnedSkillProficiencies ?? [])
+                .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()).ToArray(),
+            EarnedCompetencyTraining = (primary.EarnedCompetencyTraining ?? [])
+                .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
+        };
+    }
+
     internal static NativeCompanionBoundProjection Project(NativeCatalogSnapshot catalog,
         Guid owner, long characterRevision, NativeCompanionRelationshipState state,
         NativeEffectiveCreatureRequest request,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
         IReadOnlyList<NativeCompanionCapacityGrant> verifiedCapacity)
+    {
+        // Preserve the existing single-recipient contract. A multi-slot owner
+        // must supply the complete roster and explicit per-grant selection.
+        if (state.Maintained.Count > 1)
+        {
+            var ownerId = owner.ToString("D");
+            if (state.CharacterId != ownerId || state.Revision < 0 ||
+                ReadAcquisitions(catalog, owner, characterRevision, verified) is not { } acquired)
+                return new("invalid-acquisition-scope");
+            var entitlements = Entitlements(owner, acquired);
+            if (NativeCompanionRelationships.CheckCapacity(ownerId, state.Maintained, [],
+                    NativeCompanionRelationships.ResolveCapacity(ownerId, verifiedCapacity)) != "resolved")
+                return new("unresolved-capacity", Entitlements: entitlements);
+            return new("recipient-selection-required", Grants: ResolveIndependentCharacter(ownerId, acquired),
+                Entitlements: entitlements);
+        }
+        var roster = ProjectRoster(catalog, owner, characterRevision, state,
+            state.Maintained.Count == 0 ? [] : [request], verified, verifiedCapacity);
+        return new(roster.Status, roster.Creatures?.GetValueOrDefault(request.OccurrenceId),
+            roster.Grants, roster.Entitlements);
+    }
+
+    internal static NativeCompanionRosterProjection ProjectRoster(NativeCatalogSnapshot catalog,
+        Guid owner, long characterRevision, NativeCompanionRelationshipState state,
+        IReadOnlyList<NativeEffectiveCreatureRequest> requests,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
+        IReadOnlyList<NativeCompanionCapacityGrant> verifiedCapacity,
+        IReadOnlyList<NativeCompanionRecipientSelection>? selections = null)
     {
         var ownerId = owner.ToString("D");
         if (state.CharacterId != ownerId || state.Revision < 0 ||
@@ -70,78 +138,92 @@ internal static class NativeCompanionRecipientBinding
         var capacity = NativeCompanionRelationships.ResolveCapacity(ownerId, verifiedCapacity);
         if (NativeCompanionRelationships.CheckCapacity(ownerId, state.Maintained, [], capacity) != "resolved")
             return new("unresolved-capacity", Entitlements: entitlements);
-        // Multiple slots require an explicit, owner-verified per-grant selection.
-        // Do not implicitly broadcast advancement to every maintained individual.
-        if (state.Maintained.Count != 1)
-            return new(state.Maintained.Count == 0 ? "unbound" : "recipient-selection-required",
-                Grants: NativeRecipientFeatureGrants.Resolve(acquired, acquired.SelectMany(a => a.Grants)
-                    .Where(g => g.Recipient == "character" && g.EligibilityKey is null && g.Executor != "companion" &&
-                        g.ResourceProvider is not ("companion" or "relationship"))
-                    .Select(g => new NativeRecipientGrantBinding(g.Identity, ownerId, "eligible", true,
-                        g.Executor == "character" ? ownerId : null,
-                        g.ResourceProvider == "character" ? ownerId : null)).ToArray()),
-                Entitlements: entitlements);
-        var relationship = state.Maintained[0];
-        if (relationship.DefinitionId != request.DefinitionId ||
-            relationship.CreatureOccurrenceId != request.OccurrenceId ||
-            relationship.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != relationship.InvocationOccurrenceIds.Count)
+        var all = acquired.SelectMany(a => a.Grants).ToArray();
+        var byRelationship = state.Maintained.ToDictionary(r => r.RelationshipId, StringComparer.Ordinal);
+        selections ??= [];
+        if (selections.Count > all.Length || selections.Any(s => s is null ||
+                !byRelationship.ContainsKey(s.RelationshipId) ||
+                !all.Any(g => g.Identity == s.Grant && !IndependentCharacter(g))) ||
+            selections.Select(s => s.Grant).Distinct().Count() != selections.Count)
+            return new("invalid-recipient-selection", Entitlements: entitlements);
+        if (state.Maintained.Count == 0)
+            return requests.Count == 0
+                ? new("unbound", Grants: ResolveIndependentCharacter(ownerId, acquired), Entitlements: entitlements)
+                : new("invalid-recipient", Entitlements: entitlements);
+        if (requests.Count != state.Maintained.Count ||
+            requests.Select(r => r.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != requests.Count ||
+            state.Maintained.Any(r => r.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != r.InvocationOccurrenceIds.Count ||
+                !requests.Any(q => q.OccurrenceId == r.CreatureOccurrenceId && q.DefinitionId == r.DefinitionId)))
             return new("invalid-recipient", Entitlements: entitlements);
+
         var projector = new NativeCreatureProjector(catalog);
-        var basis = projector.ProjectEffective(request);
-        if (basis.Status != "partial") return new("unresolved-creature", basis, Entitlements: entitlements);
-        var facts = Facts(basis);
-        var attached = entitlements.Where(e => relationship.InvocationOccurrenceIds.Contains(e.OccurrenceId,
-            StringComparer.Ordinal)).ToArray();
-        if (!NativeCompanionRelationships.HasAccess(ownerId, facts, attached))
-            return new("unresolved-access", basis, Entitlements: entitlements);
-        string? Role(string? role) => role switch
-        {
-            "character" => ownerId,
-            "companion" => relationship.CreatureOccurrenceId,
-            "relationship" => relationship.RelationshipId,
-            _ => null
-        };
+        var bases = requests.ToDictionary(q => q.OccurrenceId, q => projector.ProjectEffective(q), StringComparer.Ordinal);
+        if (bases.Values.Any(b => b.Status != "partial"))
+            return new("unresolved-creature", bases, Entitlements: entitlements);
+        var facts = bases.ToDictionary(p => p.Key, p => Facts(p.Value), StringComparer.Ordinal);
+        var attached = state.Maintained.ToDictionary(r => r.RelationshipId,
+            r => entitlements.Where(e => r.InvocationOccurrenceIds.Contains(e.OccurrenceId, StringComparer.Ordinal)).ToArray(),
+            StringComparer.Ordinal);
+        if (state.Maintained.Any(r => !NativeCompanionRelationships.HasAccess(ownerId,
+                facts[r.CreatureOccurrenceId], attached[r.RelationshipId])))
+            return new("unresolved-access", bases, Entitlements: entitlements);
+        var selected = selections.ToDictionary(s => s.Grant, s => s.RelationshipId);
         var bindings = new List<NativeRecipientGrantBinding>();
-        foreach (var grant in acquired.SelectMany(a => a.Grants))
+        bool missingSelection = false;
+        foreach (var grant in all)
         {
-            string eligibility;
-            if (grant.Recipient == "character" && grant.EligibilityKey is null &&
-                grant.Executor != "companion" && grant.ResourceProvider is not ("companion" or "relationship"))
-                eligibility = "eligible";
-            else
+            if (IndependentCharacter(grant))
             {
-                var source = grant.Identity.Acquisition;
-                var matching = attached.Where(e => e.AcquisitionIdentity is { } a &&
-                    a.SourceId == source.SourceId && a.ClassOccurrenceId == source.ClassOccurrenceId &&
-                    e.AdvancementGrantSelectorIds?.Contains(grant.EligibilityKey ?? "", StringComparer.Ordinal) == true)
-                    .Select(e => NativeCompanionRelationships.Evaluate(e.Eligibility, facts)).ToArray();
-                eligibility = matching.Contains(NativeCompanionEligibilityStatus.Eligible) ? "eligible" :
-                    matching.Length == 0 || matching.Contains(NativeCompanionEligibilityStatus.Unresolved)
-                        ? "unresolved" : "ineligible";
+                bindings.Add(new(grant.Identity, ownerId, "eligible", true,
+                    grant.Executor == "character" ? ownerId : null,
+                    grant.ResourceProvider == "character" ? ownerId : null));
+                continue;
             }
+            var relationship = selected.TryGetValue(grant.Identity, out var selectedRelationship)
+                ? byRelationship[selectedRelationship]
+                : state.Maintained.Count == 1 ? state.Maintained[0] : null;
+            if (relationship is null) { missingSelection = true; continue; }
+            string? Role(string? role) => role switch
+            {
+                "character" => ownerId,
+                "companion" => relationship.CreatureOccurrenceId,
+                "relationship" => relationship.RelationshipId,
+                _ => null
+            };
+            var source = grant.Identity.Acquisition;
+            var matching = attached[relationship.RelationshipId].Where(e => e.AcquisitionIdentity is { } a &&
+                a.SourceId == source.SourceId && a.ClassOccurrenceId == source.ClassOccurrenceId &&
+                e.AdvancementGrantSelectorIds?.Contains(grant.EligibilityKey ?? "", StringComparer.Ordinal) == true)
+                .Select(e => NativeCompanionRelationships.Evaluate(e.Eligibility, facts[relationship.CreatureOccurrenceId])).ToArray();
+            var eligibility = matching.Contains(NativeCompanionEligibilityStatus.Eligible) ? "eligible" :
+                matching.Length == 0 || matching.Contains(NativeCompanionEligibilityStatus.Unresolved)
+                    ? "unresolved" : "ineligible";
             if (Role(grant.Recipient) is string recipient)
                 bindings.Add(new(grant.Identity, recipient, eligibility, true,
                     Role(grant.Executor), Role(grant.ResourceProvider)));
         }
         var resolved = NativeRecipientFeatureGrants.Resolve(acquired, bindings);
-        var contributions = resolved.Contributions.Where(g => g.Recipient == "companion" &&
-            g.RecipientOccurrenceId == relationship.CreatureOccurrenceId).ToArray();
-        // A consumes the existing B training adapters. Capability references are
-        // retained in the grant resolution but are not executable permissions.
-        var applicable = request.Applicable ?? new();
-        var projected = projector.ProjectEffective(request with
+        var projected = new Dictionary<string, NativeEffectiveCreatureProjection>(StringComparer.Ordinal);
+        foreach (var request in requests)
         {
-            ApplicableRecipientOccurrenceId = request.OccurrenceId,
-            Applicable = applicable with { SourceOccurrenceKeys = (applicable.SourceOccurrenceKeys ?? [])
-                .Concat(contributions.Where(g => g.EffectKind != "capability").Select(g => g.OccurrenceKey))
-                .Distinct(StringComparer.Ordinal).ToArray() },
-            SkillModifierGrants = (request.SkillModifierGrants ?? [])
-                .Concat(contributions.Select(g => g.SkillModifier()).OfType<NativeCharacterSkillModifierGrant>()).ToArray(),
-            SkillProficiencyGrants = (request.SkillProficiencyGrants ?? [])
-                .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()).ToArray(),
-            CompetencyGrants = (request.CompetencyGrants ?? [])
-                .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
-        });
-        return new(projected.Status == "partial" ? "partial" : "unresolved-creature", projected, resolved, entitlements);
+            var contributions = resolved.Contributions.Where(g => g.Recipient == "companion" &&
+                g.RecipientOccurrenceId == request.OccurrenceId).ToArray();
+            var applicable = request.Applicable ?? new();
+            projected.Add(request.OccurrenceId, projector.ProjectEffective(request with
+            {
+                ApplicableRecipientOccurrenceId = request.OccurrenceId,
+                Applicable = applicable with { SourceOccurrenceKeys = (applicable.SourceOccurrenceKeys ?? [])
+                    .Concat(contributions.Where(g => g.EffectKind != "capability").Select(g => g.OccurrenceKey))
+                    .Distinct(StringComparer.Ordinal).ToArray() },
+                SkillModifierGrants = (request.SkillModifierGrants ?? [])
+                    .Concat(contributions.Select(g => g.SkillModifier()).OfType<NativeCharacterSkillModifierGrant>()).ToArray(),
+                SkillProficiencyGrants = (request.SkillProficiencyGrants ?? [])
+                    .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()).ToArray(),
+                CompetencyGrants = (request.CompetencyGrants ?? [])
+                    .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
+            }));
+        }
+        return new(projected.Values.Any(p => p.Status != "partial") ? "unresolved-creature" :
+            missingSelection ? "recipient-selection-required" : "partial", projected, resolved, entitlements);
     }
 }
