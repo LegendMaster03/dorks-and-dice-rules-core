@@ -77,9 +77,21 @@ public static class NativeStatisticArithmetic
 }
 
 /// <summary>Independently authored native die pool. Gains exclude Constitution.
-/// No default rolls, imported average, or owner-level-to-HD conversion.</summary>
+/// Individual recorded gains OR an explicitly reconciled fixed aggregate
+/// baseline with its count. The latter preserves an already selected
+/// stat-block HP baseline without fabricating per-die rolls. No runtime
+/// source parsing, averaging or owner-level-to-HD conversion.</summary>
 public sealed record NativeCreatureDiePool(string PoolId, string SourceId, int Faces,
-    IReadOnlyList<int> BaseHitPointGains);
+    IReadOnlyList<int>? BaseHitPointGains = null, int? FixedCount = null, int? FixedBaseHitPoints = null)
+{
+    internal bool ValidGains => Faces is >= 1 and <= 1000 &&
+        (BaseHitPointGains is { Count: > 0 and <= 1000 } gains && FixedCount is null && FixedBaseHitPoints is null &&
+            gains.All(gain => gain >= 1 && gain <= Faces) ||
+         BaseHitPointGains is null && FixedCount is >= 1 and <= 1000 && FixedBaseHitPoints is int total &&
+            total >= FixedCount.Value && total <= FixedCount.Value * Faces);
+    internal int Count => BaseHitPointGains?.Count ?? FixedCount ?? 0;
+    internal int BaseTotal => BaseHitPointGains?.Sum() ?? FixedBaseHitPoints ?? 0;
+}
 
 /// <summary>A native natural-attack accuracy candidate, not a damage or action
 /// procedure. Anatomy must be independently verified for the occurrence.</summary>
@@ -102,7 +114,8 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyDictionary<string, NativeSkillTraining>? Skills = null,
     IReadOnlyDictionary<string, NativeSkillTraining>? Competencies = null,
     IReadOnlyList<NativeCreatureNaturalAttack>? NaturalAttacks = null,
-    IReadOnlyList<NativeResource>? Resources = null);
+    IReadOnlyList<NativeResource>? Resources = null,
+    string? CreatureTypeId = null, decimal? ChallengeRating = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -155,7 +168,11 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     NativeEquipmentQualificationProjection? EquipmentQualifications = null,
     IReadOnlyList<string>? SubmittedContributionOccurrenceKeys = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeRecipientSpellAccessProjection>? RecipientSpellAccess = null);
+    IReadOnlyList<NativeRecipientSpellAccessProjection>? RecipientSpellAccess = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CreatureTypeId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ChallengeRating = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -196,7 +213,8 @@ internal static class NativeEffectiveCreature
             values.ToFrozenDictionary(StringComparer.Ordinal),
             defense?.ToFrozenDictionary(StringComparer.Ordinal), dice.AsReadOnly(),
             resources.AsReadOnly(), attacks.AsReadOnly(), issues.AsReadOnly(), innate?.SizeId,
-            innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment, sourceKeys.AsReadOnly());
+            innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment, sourceKeys.AsReadOnly(),
+            CreatureTypeId: innate?.CreatureTypeId, ChallengeRating: innate?.ChallengeRating);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -255,6 +273,8 @@ internal static class NativeEffectiveCreature
             !BoundedMap(innate.MovementSpeeds, Modes, 0, 1000000) ||
             !DefenseMap(innate.DefenseContributions) ||
             innate.SizeId is not null && NativeCombatSize.Index(innate.SizeId) is null ||
+            innate.CreatureTypeId is { } typeId && (!catalog.TryGetById(typeId, out var type) || type?.Category != "creatureType") ||
+            innate.ChallengeRating is < 0 or > 1000000 ||
             innate.Senses is { } senses && (senses.Count > 100 ||
                 senses.Any(p => !Id(p.Key) || p.Value is < 0 or > 1000000)) ||
             layers.Any(layer => !BoundedMap(layer.AbilityAdditions, Abilities, -1000, 1000) ||
@@ -498,7 +518,7 @@ internal static class NativeEffectiveCreature
             int count = dice.Sum(p => p.Maximum);
             values["hit-dice.maximum"] = new("resolved", count);
             if (Mod("constitution") is int constitution &&
-                NativeStatisticArithmetic.MaximumHitPoints(pools.SelectMany(p => p.BaseHitPointGains),
+                NativeStatisticArithmetic.MaximumHitPoints(pools.Select(p => p.BaseTotal),
                     constitution, count, layers.Sum(l => l.AdditionalHitPoints)) is int maximum && maximum is >= 1 and <= 1000000)
                 values["hit-points.maximum"] = new("resolved", maximum);
             else Unknown("hit-points.maximum", "Native HP gains, Constitution or valid health maximum unresolved.");

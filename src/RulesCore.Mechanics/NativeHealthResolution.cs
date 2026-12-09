@@ -57,13 +57,12 @@ public static class NativeHitDieEntitlements
         bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
         if (!Id(ownerId) || pools.Count > 100 ||
             pools.Any(p => p is null || !Id(p.PoolId) || !Id(p.SourceId) ||
-                p.Faces is < 1 or > 1000 || p.BaseHitPointGains is not { Count: > 0 and <= 1000 } ||
-                p.BaseHitPointGains.Any(gain => gain < 1 || gain > p.Faces) ||
+                !p.ValidGains ||
                 ownerId.Length + p.PoolId.Length + 6 > 160) ||
             pools.Select(p => p.PoolId).Distinct(StringComparer.Ordinal).Count() != pools.Count)
             return new("unresolved", [], "Invalid or overlapping individual Hit Die pools.");
         return new("resolved", pools.Select(p => new NativeHitDieEntitlement(
-            ownerId.Length + ":" + ownerId + ":" + p.PoolId, p.SourceId, p.Faces, p.BaseHitPointGains.Count)).ToArray());
+            ownerId.Length + ":" + ownerId + ":" + p.PoolId, p.SourceId, p.Faces, p.Count)).ToArray());
     }
 
     private static bool Object(JsonElement parent, string key, out JsonElement value)

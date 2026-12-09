@@ -1113,7 +1113,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     long addition = originBonus.Value + recipientLayers.Sum(l => (long)l.AdditionalHitPoints);
                     int? maximum = addition is >= int.MinValue and <= int.MaxValue
                         ? NativeStatisticArithmetic.MaximumHitPoints(request.HitPointGains.Values
-                            .Concat(recipientPools.SelectMany(p => p.BaseHitPointGains)),
+                            .Concat(recipientPools.Select(p => p.BaseTotal)),
                             constitution, totalLevel + individualDice.Pools.Sum(p => p.Maximum), (int)addition)
                         : null;
                     if ((recipientPools.Length != 0 || recipientLayers.Any(l => l.AdditionalHitPoints != 0)) &&
