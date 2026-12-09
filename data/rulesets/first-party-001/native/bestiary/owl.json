@@ -106,7 +106,25 @@
           }
         }
       }
-    ]
+    ],
+    "nativeEffectiveProfile": {
+      "abilityScores": {
+        "strength": 3,
+        "dexterity": 13,
+        "constitution": 8,
+        "intelligence": 2,
+        "wisdom": 12,
+        "charisma": 7
+      },
+      "movementSpeeds": {
+        "walk": 5,
+        "fly": 60
+      },
+      "sizeId": "size.tiny",
+      "senses": {
+        "sense.darkvision": 120
+      }
+    }
   },
   "statBlockFoundationId": "rule.monster-statblock-foundation"
 }
