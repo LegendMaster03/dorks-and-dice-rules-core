@@ -22,7 +22,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
                 "abilityScores":{"strength":14,"dexterity":10,"constitution":10,"intelligence":8,"wisdom":10,"charisma":8},
                 "sizeId":"size.medium","movementSpeeds":{"walk":40},"baseAttackBonus":1,"proficiencyBonus":2,"naturalAttacks":[{"id":"fixture-bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"fixture-jaw"}],"skills":{"skill.fixture":{"ability":"strength"},"skill.perception":{"ability":"wisdom"}},"resources":[]}}},
               {"id":"class-feature.fixture.access","name":"Access","kind":"classFeature","parentClass":"class.fixture","classLevel":1,
-               "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"definitionIds":["monster.fixture"]},
+               "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"definitionIds":["monster.fixture","monster.owl","monster.wolf"]},
                  "commandIds":["command"],"cooperativeCapabilityIds":["fixture.delegate-skill","fixture.observe","fixture.coordinate-attack","fixture.magic"],"advancementGrantSelectorIds":["fixture"]}},
               {"id":"class-feature.fixture.training","name":"Training","kind":"classFeature","parentClass":"class.fixture","classLevel":2,
                "recipientGrants":[{"id":"training","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.fixture",
@@ -47,6 +47,9 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         using (var spells = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, spellFile))))
             File.WriteAllText(Path.Combine(package, "native", "fire-bolt.json"), spells.RootElement.EnumerateArray()
                 .Single(e => e.GetProperty("id").GetString() == "spell.fire-bolt").GetRawText());
+        foreach (var file in new[] { "bestiary/owl.json", "bestiary/wolf.json", "creature-types.json" })
+            File.Copy(Path.Combine(dir!.FullName, "data/rulesets/first-party-001/native", file),
+                Path.Combine(package, "native", Path.GetFileName(file)));
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
     }
 
@@ -711,8 +714,10 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     }
 
 
-    [Fact]
-    public void AutonomousMovementUsesExistingSpatialReceivingWithoutOwnerPayment()
+    [Theory]
+    [InlineData("monster.owl", "movement.fly", 60, "size.tiny")]
+    [InlineData("monster.wolf", "movement.walk", 40, "size.medium")]
+    public void AutonomousMovementUsesExistingSpatialReceivingWithoutOwnerPayment(string definitionId, string mode, int baseSpeed, string size)
     {
         var authority = new Authority();
         var owner = Guid.NewGuid();
@@ -726,33 +731,33 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var entitlements = NativeCompanionRecipientBinding.Entitlements(owner,
             NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 4, acquisitions)!);
         var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
-            "monster.fixture", "individual.fixture", []);
+            definitionId, "individual.fixture", []);
         var s = Setup(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard, authority);
         s = s with { Relationships = new(ownerId, 0, [
-            new(ownerId, "bond", "monster.fixture", "individual.fixture", NativeCompanionPersistence.Bonded,
+            new(ownerId, "bond", definitionId, "individual.fixture", NativeCompanionPersistence.Bonded,
                 NativeCompanionDeployment.Deployed, [Assert.Single(entitlements).OccurrenceId])]),
-            Facts = new("monster.fixture", Size: "size.medium"), Entitlements = entitlements };
+            Facts = new(definitionId, Size: size), Entitlements = entitlements };
         s = Boundary(s, false, "owner-turn", false, authority);
         s = Boundary(s, true, "companion-turn", true, authority);
         var move = Pay(s.CompanionActivity, "movement-id", "movement", NativeCombatActivityKind.Move,
-            NativeCombatPayment.None) with { MovementCost = 10, MovementLimit = 40 };
+            NativeCombatPayment.None) with { MovementCost = 10, MovementLimit = baseSpeed };
         s = s with { Events = Open(s.Events, move, authority) };
         var cp = Checkpoint(s.Events, move);
         var scope = new NativeCombatTimedActivityScope(catalog.RulesetId, catalog.Fingerprint, "effects", 1, []);
         var speed = new NativeMovementSpeedRequest("encounter", "companion-actor", cp.EvidenceId!,
-            "movement.walk", s.CompanionActivity.Revision, scope, 40, [], []);
-        var timed = new NativeCombatTimedMovementRequest(scope, move, cp, 40,
+            mode, s.CompanionActivity.Revision, scope, baseSpeed, [], []);
+        var timed = new NativeCombatTimedMovementRequest(scope, move, cp, baseSpeed,
             new(NativeCombatMovementCause.OwnMovementOrAction, cp.EvidenceId!, []), speed);
-        var movement = new NativeMovementSpatialRequest("positions", 8, 0, 0, 0, "size.medium",
+        var movement = new NativeMovementSpatialRequest("positions", 8, 0, 0, 0, size,
             timed, [new("segment", 10, 10, true, [])], true, [], [], []);
         var state = new NativeCompanionAutonomousMovementState(
             new(s, owner, 4, acquisitions, creature, 3, 1),
             new("encounter", 0, []), new("encounter", 0, []),
             new("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []), [s.OwnerActivity, s.CompanionActivity], 8);
-        var request = new NativeCompanionAutonomousMovementRequest(Scope(s), 4, 3, "movement.walk", movement);
+        var request = new NativeCompanionAutonomousMovementRequest(Scope(s), 4, 3, mode, movement);
         NativeMovementSpatialPlan Plan(NativeCompanionAutonomousMovementRequest r) =>
             NativeCompanionAutonomousMovementExecution.Plan(catalog, state, r, authority);
-        Assert.Equal("invalid-movement-evidence", Plan(request with { MovementModeId = "movement.fly" }).Status);
+        Assert.Equal("invalid-movement-evidence", Plan(request with { MovementModeId = "movement.swim" }).Status);
         Assert.Equal("invalid-movement-evidence", Plan(request with { Movement = movement with {
             TimedMovement = timed with { ApplicableSpeed = 99 } } }).Status);
         Assert.Equal("stale-revision", Plan(request with { ExpectedCreatureStateRevision = 2 }).Status);
