@@ -267,7 +267,8 @@ public static class NativeClassDecisionPlanner
                 verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token,
                 verified.Operation == "advance" ? verified.ProposedOccurrenceId : null);
             if (restoredProjection is null) return new("recipient-acquisition-history-review-required");
-            if (restoredProjection.Status == "invalid") return new("projection-unresolved");
+            if (restoredProjection.Status == "invalid" || restoredProjection.EarnedSpellAcquisitionGrants is null)
+                return new("projection-unresolved");
             projection = restoredProjection;
             // The reprojected ordinary inputs may affect a prerequisite.
             // Recheck receipt descriptions rather than trusting the first preview.
@@ -298,7 +299,9 @@ public static class NativeClassDecisionPlanner
                 "option-evaluation-unavailable" or "option-parent-unavailable" or "prerequisite-failed" or
                 "exclusive-selection-conflict"))
             return new("choice-required");
-        var grants = projection.EarnedSpellAcquisitionGrants.Where(g =>
+        if (projection.EarnedSpellAcquisitionGrants is not { } spellGrants)
+            return new("projection-unresolved");
+        var grants = spellGrants.Where(g =>
             g.TargetClassId == verified.ClassId && g.TargetOccurrenceId == occurrence &&
             g.GrantedAtClassLevel == verified.TargetLevel).ToArray();
         if (grants.Length > 64) return new("projection-unresolved");
