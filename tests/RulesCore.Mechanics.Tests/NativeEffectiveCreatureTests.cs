@@ -825,6 +825,129 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void OneCommittedAdvancementReceivesDistinctEntitlementsAcrossTheMaintainedRoster()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var current = EntitlementScope(owner, "f");
+        var prior = EntitlementScope(owner, "f", true) with { CharacterRevision = 7 };
+        var first = EntitlementRelationship(owner, [current]);
+        var second = first with { RelationshipId = "second-bond", CreatureOccurrenceId = "runner-b",
+            Deployment = NativeCompanionDeployment.Dismissed };
+        var roster = new NativeCompanionRelationshipState(ownerId, 2, [first, second]);
+        NativeCompanionIndividualEvidence Individual(string id, int hp, int remaining, int resource)
+        {
+            var request = Request(id);
+            var basis = projector.ProjectEffective(request);
+            return new(request, 4, new(id, 3, 11, hp, null, false, false,
+                [new(Assert.Single(basis.HitDice), remaining)]),
+                [Assert.Single(basis.Resources) with { Current = resource }]);
+        }
+        var a = Individual("runner-a", 5, 0, 1);
+        var b = Individual("runner-b", 9, 2, 0);
+        NativeCompanionCapacityGrant[] capacity = [new(ownerId, "verified-capacity", new(2, 1, 1))];
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, [current], capacity, a,
+            OtherIndividuals: [b]);
+        var choices = current.Acquisitions.SelectMany(x => x.Grants).Where(g => g.Recipient == "companion")
+            .Select(g => new NativeCompanionRecipientSelection(g.Identity,
+                g.Identity.GrantId is "dice" or "resource" ? second.RelationshipId : first.RelationshipId)).ToArray();
+        var projected = NativeCompanionRecipientBinding.ProjectRoster(catalog, owner, 8, roster,
+            [a.Projection, b.Projection], [current], capacity, choices);
+        Assert.Equal("partial", projected.Status);
+        var pool = Assert.Single(projected.Creatures!["runner-b"].HitDice, d => d.Maximum == 1);
+        var balances = new NativeCompanionNewEntitlementBalances(new Dictionary<string, int> { [pool.OccurrenceId] = 0 },
+            new Dictionary<string, int> { ["resource.fixture.granted"] = 2 });
+        var r = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "advance-roster", 7, 8, 2, new("runner-a", 4, 3), [prior],
+            OtherIndividualRevisions: [new("runner-b", 4, 3)], NextSelections: choices,
+            OtherNewBalances: new Dictionary<string, NativeCompanionNewEntitlementBalances> { ["runner-b"] = balances });
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionAdvancementReceivingRequest request) =>
+            NativeCompanionLifecycleReceiving.PlanAdvancement(catalog, state, request, authority);
+        Assert.Equal("incomplete-roster-evidence", Plan(r with { OtherIndividualRevisions = [] }).Status);
+        Assert.Equal("recipient-selection-required", Plan(r with { NextSelections = [] }).Status);
+        Assert.Equal("initial-balance-required", Plan(r with { OtherNewBalances = null }).Status);
+        authority.AllowReceive = false;
+        var denied = Plan(r);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.OtherEntitlements);
+        Assert.Null(denied.EntitlementHealth);
+        authority.AllowReceive = true;
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(14, result.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(5, result.EntitlementHealth.CurrentHitPoints);
+        Assert.Null(result.EntitlementResources);
+        var other = Assert.Single(result.OtherEntitlements!);
+        Assert.Equal("runner-b", other.EffectiveCreature.OccurrenceId);
+        Assert.Equal(16, other.Health!.MaximumHitPoints);
+        Assert.Equal(9, other.Health.CurrentHitPoints);
+        Assert.Equal(2, Assert.Single(other.Health.HitDice, d => d.Entitlement.Maximum == 2).Remaining);
+        Assert.Equal(0, Assert.Single(other.Health.HitDice, d => d.Entitlement.Maximum == 1).Remaining);
+        Assert.Equal(0, Assert.Single(other.Resources!, resource => resource.Id == "resource.test").Current);
+        Assert.Equal(2, Assert.Single(other.Resources!, resource => resource.Id == "resource.fixture.granted").Current);
+        Assert.Equal(6, result.Revisions!.Count);
+        Assert.Equal(11, a.Health.MaximumHitPoints);
+        Assert.Equal(11, b.Health.MaximumHitPoints);
+        authority.Claims.Add(r.EventId);
+        Assert.Equal("duplicate-event", Plan(r).Status);
+    }
+
+    [Fact]
+    public void AttachmentUsesCompleteRosterWithoutChangingAnotherIndividual()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var f = EntitlementScope(owner, "f");
+        var i = EntitlementScope(owner, "i", true);
+        var scopes = new[] { f, i };
+        var first = EntitlementRelationship(owner, [i]);
+        var second = first with { RelationshipId = "second-bond", CreatureOccurrenceId = "runner-b",
+            Deployment = NativeCompanionDeployment.Dismissed };
+        var roster = new NativeCompanionRelationshipState(ownerId, 2, [first, second]);
+        NativeCompanionIndividualEvidence Individual(string id, int hp)
+        {
+            var request = Request(id);
+            var basis = projector.ProjectEffective(request);
+            return new(request, 5, new(id, 3, 11, hp, null, false, false,
+                [new(Assert.Single(basis.HitDice), 1)]), [Assert.Single(basis.Resources) with { Current = 0 }]);
+        }
+        var a = Individual("runner-a", 4);
+        var b = Individual("runner-b", 8);
+        NativeCompanionCapacityGrant[] capacity = [new(ownerId, "verified-capacity", new(2, 1, 1))];
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, scopes, capacity, a,
+            OtherIndividuals: [b]);
+        var choices = f.Acquisitions.SelectMany(x => x.Grants).Where(g => g.Recipient == "companion")
+            .Select(g => new NativeCompanionRecipientSelection(g.Identity, first.RelationshipId)).ToArray();
+        var both = EntitlementRelationship(owner, scopes);
+        var projected = NativeCompanionRecipientBinding.ProjectRoster(catalog, owner, 8,
+            roster with { Maintained = [both, second] }, [a.Projection, b.Projection], scopes, capacity, choices);
+        var pool = Assert.Single(projected.Creatures!["runner-a"].HitDice, d => d.Maximum == 1);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 8, scopes)!), e => e.SourceId == "class.f");
+        var command = new NativeCompanionInvocationAttachmentCommand("attach-roster", 2, ownerId, first.RelationshipId,
+            [invocation.OccurrenceId]);
+        var r = new NativeCompanionAttachmentReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 8,
+            new("runner-a", 5, 3), command,
+            new(new Dictionary<string, int> { [pool.OccurrenceId] = 1 },
+                new Dictionary<string, int> { ["resource.fixture.granted"] = 0 }),
+            [new("runner-b", 5, 3)], choices);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionAttachmentReceivingRequest request) =>
+            NativeCompanionLifecycleReceiving.PlanAttachment(catalog, state, request, authority);
+        Assert.Equal("incomplete-roster-evidence", Plan(r with { OtherIndividualRevisions = [] }).Status);
+        var result = Plan(r);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(19, result.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(4, result.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(second, Assert.Single(result.Relationships!.Maintained, rel => rel.RelationshipId == second.RelationshipId));
+        Assert.All(result.Revisions!.Where(rev => rev.OwnerId == "runner-b"),
+            rev => Assert.Equal(rev.ExpectedRevision, rev.CandidateRevision));
+        Assert.Equal(8, b.Health.CurrentHitPoints);
+        Assert.Equal(11, b.Health.MaximumHitPoints);
+    }
+
+    [Fact]
     public void AttachmentReceivesPeerEntitlementsWithoutReplacingTheIndividual()
     {
         var owner = Guid.NewGuid();
