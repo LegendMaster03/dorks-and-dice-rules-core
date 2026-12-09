@@ -22,10 +22,15 @@ internal sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId
     NativeHealthCommand? Recovery = null, NativeCompanionNewEntitlementBalances? NewBalances = null,
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? PriorSelections = null,
-    IReadOnlyList<NativeCompanionRecipientSelection>? NextSelections = null);
+    IReadOnlyList<NativeCompanionRecipientSelection>? NextSelections = null,
+    NativeCompanionEntitlementLoss? DepartingLoss = null);
 
 internal sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
+
+// Exact dispositions for the departing individual, not transferable balances.
+internal sealed record NativeCompanionEntitlementLoss(NativeHealthResolution.EntitlementLoss? Health,
+    IReadOnlyDictionary<string, int?>? Resources);
 
 // An ordinary advancement has already been independently committed by its
 // existing owner. Reconcile the actual prior and newly restored receipts
@@ -55,7 +60,8 @@ internal sealed record NativeCompanionLifecycleReceivingPlan(string Status,
     IReadOnlyList<string>? NewReceiptIds = null,
     IReadOnlyList<NativeCombatExecutionRevision>? Revisions = null, string? Reason = null,
     NativeHealthState? EntitlementHealth = null, IReadOnlyList<NativeResource>? EntitlementResources = null,
-    IReadOnlyList<NativeCompanionIndividualEntitlementChange>? OtherEntitlements = null);
+    IReadOnlyList<NativeCompanionIndividualEntitlementChange>? OtherEntitlements = null,
+    NativeCompanionIndividualEntitlementChange? DepartingEntitlements = null);
 
 internal sealed record NativeCompanionIndividualEntitlementChange(NativeEffectiveCreatureProjection EffectiveCreature,
     NativeHealthState? Health, IReadOnlyList<NativeResource>? Resources);
@@ -66,7 +72,9 @@ internal interface INativeCompanionLifecycleReceivingAuthority : INativeCompanio
     // identities, independent saved HP/HD/resource/condition/equipment state,
     // actual source-specific lifecycle terms and costs, and fresh receipts.
     // Any supplied new pool/resource balance requires explicit source evidence;
-    // new entitlements are not implicit healing or recovery.
+    // new entitlements are not implicit healing or recovery. Verify the exact
+    // authorized loss dispositions and old/new entitlements for the departing
+    // individual; no implicit clamping or transfer to a replacement.
     // Replacement must load an independent individual, not cloned old state.
     bool AuthorizesLifecycle(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
         NativeCompanionLifecycleReceivingRequest request);
@@ -181,7 +189,8 @@ internal static class NativeCompanionLifecycleReceiving
         IReadOnlyList<NativeResource>? Resources = null, string? Reason = null);
 
     private static EntitlementTransition ReceiveEntitlements(NativeCompanionIndividualEvidence individual,
-        NativeEffectiveCreatureProjection? effective, NativeCompanionNewEntitlementBalances? balances)
+        NativeEffectiveCreatureProjection? effective, NativeCompanionNewEntitlementBalances? balances,
+        NativeCompanionEntitlementLoss? loss = null)
     {
         if (effective is not { Status: "partial" } || effective.OccurrenceId != individual.Projection.OccurrenceId ||
             effective.DefinitionId != individual.Projection.DefinitionId ||
@@ -190,12 +199,12 @@ internal static class NativeCompanionLifecycleReceiving
             effective.Issues.Any(i => i.Code == "resource-entitlements-unresolved"))
             return new("unresolved-individual-state", Reason: "Proposed effective individual entitlements unresolved.");
         var empty = new Dictionary<string, int>(StringComparer.Ordinal);
-        var health = NativeHealthResolution.ReceiveEntitlementIncrease(individual.Health,
-            maximum, effective.HitDice, balances?.HitDice ?? empty);
+        var health = NativeHealthResolution.ReceiveEntitlementChange(individual.Health,
+            maximum, effective.HitDice, balances?.HitDice ?? empty, loss?.Health);
         if (health.Status != "resolved" || health.State is null)
             return new(health.Status, Reason: health.Reason ?? "Health entitlement change rejected.");
-        var resources = NativeResourceResolution.ReceiveEntitlementIncrease(individual.Resources,
-            effective.Resources, balances?.Resources ?? empty);
+        var resources = NativeResourceResolution.ReceiveEntitlementChange(individual.Resources,
+            effective.Resources, balances?.Resources ?? empty, loss?.Resources);
         if (resources.Status != "resolved" || resources.Resources is null)
             return new(resources.Status, Reason: resources.Reason ?? "Resource entitlement change rejected.");
         var changedResources = individual.Resources.ToHashSet().SetEquals(resources.Resources) ? null : resources.Resources;
@@ -356,10 +365,13 @@ internal static class NativeCompanionLifecycleReceiving
         var operation = r.Command.Procedure.Operation;
         var acquisition = operation is NativeCompanionLifecycleOperation.Acquire or NativeCompanionLifecycleOperation.Bond;
         var replacing = operation == NativeCompanionLifecycleOperation.Replace;
+        var releasing = operation == NativeCompanionLifecycleOperation.Release;
         var recovering = operation is NativeCompanionLifecycleOperation.Recover or NativeCompanionLifecycleOperation.Restore;
         if (state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
             !Id(r.Command.EventId) || replacing != (state.Replacement is not null) ||
             recovering != (r.Recovery is not null) ||
+            r.DepartingLoss is { } loss && (!replacing && !releasing ||
+                loss.Health is null && loss.Resources is null) ||
             r.NewBalances is not null && (!acquisition && !replacing ||
                 r.NewBalances.HitDice is null || r.NewBalances.Resources is null) ||
             r.Recovery is { } health && (!Id(health.EventId) || health.EventId == r.Command.EventId ||
@@ -408,13 +420,16 @@ internal static class NativeCompanionLifecycleReceiving
             !HasState(state.Individual, before))
             return Fail("unresolved-individual-state", "Current native entitlements must match the existing individual health and resource state.");
 
-        // Replacement also ends the prior individual's entitlement-derived
-        // health/resource benefits. Never leave the old owner with stale
-        // maxima or live pools just because the successor can receive them.
-        // A source-specific entitlement-loss receiver is still required.
-        if (replacing && !HasState(state.Individual, baseCreature))
-            return Fail("entitlement-transition-unresolved",
-                "Replacement requires explicit receiving of the departing individual's lost entitlements.");
+        // The departing individual retains independent state and receives
+        // only its own explicitly authorized entitlement loss. Replacement
+        // then receives the successor's applicable grants independently.
+        EntitlementTransition? departure = null;
+        if (replacing)
+        {
+            departure = ReceiveEntitlements(state.Individual, baseCreature, null, r.DepartingLoss);
+            if (departure.Status != "resolved")
+                return Fail(departure.Status, departure.Reason ?? "Departing entitlement change rejected.");
+        }
         var individual = state.Replacement ?? state.Individual;
         var individualBefore = replacing ? newBase : before;
         if (!HasState(individual, individualBefore))
@@ -429,12 +444,12 @@ internal static class NativeCompanionLifecycleReceiving
         // requires its own complete multi-recipient receiving procedure.
         if (others.Any(other => !UnchangedIndividual(other, priorBinding, after)))
             return Fail("other-recipient-transition-required", "Other maintained individual entitlements must remain unchanged.");
-        var transition = ReceiveEntitlements(individual, effective, r.NewBalances);
+        var transition = ReceiveEntitlements(individual, effective, r.NewBalances, releasing ? r.DepartingLoss : null);
         if (transition.Status != "resolved")
             return Fail(transition.Status, transition.Reason ?? "Entitlement change rejected.");
         var entitlementHealth = transition.Health;
         var entitlementResources = transition.Resources;
-        if ((entitlementHealth is not null || entitlementResources is not null) && !acquisition && !replacing)
+        if ((entitlementHealth is not null || entitlementResources is not null) && !acquisition && !replacing && !releasing)
             return Fail("entitlement-transition-unresolved", "Separate explicitly authorized entitlement receiving is required.");
 
         NativeHealthResult? recovery = null;
@@ -456,9 +471,9 @@ internal static class NativeCompanionLifecycleReceiving
             new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
             new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, relationship.State.Revision),
             new("creature-state", r.Individual.OccurrenceId, state.Individual.StateRevision,
-                !replacing && entitlementResources is not null ? state.Individual.StateRevision + 1 : state.Individual.StateRevision),
+                (replacing ? departure?.Resources : entitlementResources) is not null ? state.Individual.StateRevision + 1 : state.Individual.StateRevision),
             new("health", r.Individual.OccurrenceId, state.Individual.Health.Revision,
-                recovery?.State?.Revision ?? (!replacing ? entitlementHealth?.Revision : null) ?? state.Individual.Health.Revision)
+                recovery?.State?.Revision ?? (replacing ? departure?.Health?.Revision : entitlementHealth?.Revision) ?? state.Individual.Health.Revision)
         };
         if (state.Replacement is { } successor)
         {
@@ -472,7 +487,9 @@ internal static class NativeCompanionLifecycleReceiving
             operation == NativeCompanionLifecycleOperation.Release ? null : effective, after.Grants, recovery,
             replacing || operation == NativeCompanionLifecycleOperation.Release ? r.Individual.OccurrenceId : null,
             Array.AsReadOnly(receipts), revisions.AsReadOnly(), EntitlementHealth: entitlementHealth,
-            EntitlementResources: entitlementResources);
+            EntitlementResources: entitlementResources,
+            DepartingEntitlements: departure is { } departed && (departed.Health is not null || departed.Resources is not null)
+                ? new(baseCreature, departed.Health, departed.Resources) : null);
         return authority.CanReceiveAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Lifecycle, procedure costs and all applicable owners must receive atomically.");
     }
