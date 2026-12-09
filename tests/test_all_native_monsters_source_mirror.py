@@ -11,11 +11,11 @@ WORKING=ROOT / "data/rulesets/first-party-001/working/bestiary"
 # Compare every remaining field exactly; additions or changes to source evidence fail.
 def assert_native_profile_preserved(test, selected, historical):
     profiles = {
-        "monster.owl": ("size.tiny", 120),
-        "monster.wolf": ("size.medium", 60),
+        "monster.owl": ("size.tiny", 120, 0, 4, 1, 2, "1d4 - 1"),
+        "monster.wolf": ("size.medium", 60, 0.25, 8, 2, 9, "2d8 + 2"),
     }
     if selected["id"] in profiles:
-        size, darkvision = profiles[selected["id"]]
+        size, darkvision, cr, faces, count, base_hp, source_formula = profiles[selected["id"]]
         definition = historical["definition"]
         expected = {
             "abilityScores": {name: definition[key] for name, key in (
@@ -24,7 +24,16 @@ def assert_native_profile_preserved(test, selected, historical):
             "movementSpeeds": definition["speed"],
             "sizeId": size,
             "senses": {"sense.darkvision": darkvision},
+            "creatureTypeId": "creature-type.beast",
+            "challengeRating": cr,
+            "hitDice": [{"poolId": "innate", "sourceId": selected["id"], "faces": faces,
+                         "fixedCount": count, "fixedBaseHitPoints": base_hp}],
+            "resources": [],
         }
+        test.assertEqual("beast", definition["type"])
+        test.assertEqual(source_formula, definition["hp"]["formula"])
+        test.assertEqual(definition["hp"]["average"], base_hp + ((definition["con"] - 10) // 2) * count)
+        test.assertEqual(str(cr) if cr == 0 else "1/4", definition["cr"])
         test.assertIn(f"Darkvision {darkvision} ft.", definition["senses"])
         test.assertEqual({"size.tiny": ["T"], "size.medium": ["M"]}[size], definition["size"])
         test.assertEqual(expected, selected["definition"].pop("nativeEffectiveProfile"))

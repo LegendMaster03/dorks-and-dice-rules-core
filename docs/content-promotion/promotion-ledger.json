@@ -434,17 +434,17 @@
   },
   "sourceDivergences": {
     "monster.owl": {
-      "reconciliationDocument": "docs/rewrite/companion-shared-creature-mechanics-completion-20261209.md",
+      "reconciliationDocument": "docs/rewrite/companion-system-integrated-core-completion-20261209.md",
       "sourceBaselineStatus": "retained-native-definition",
-      "reason": "Workstream A explicitly normalizes source ability scores, movement, size and sensory range into native effective-profile inputs. No imported attack, defense, Hit Die, HP, trait or skill formulas are promoted. Preserved working evidence is unchanged.",
+      "reason": "Explicit native normalization of selected abilities, movement, size, senses, creature type, CR, and the existing HP/Hit Die baseline using approved Constitution-per-die and existing-statblock preservation rules. Fixed aggregate base gains preserve the exact selected totals without fictitious rolls. No authored ordinary resource pool for these bounded profiles; unconverted traits and other capabilities remain unresolved. Attack progression, damage, saves and defense are not inferred. Preserved working evidence is unchanged.",
       "changedPaths": [
         "/definition/nativeEffectiveProfile"
       ]
     },
     "monster.wolf": {
-      "reconciliationDocument": "docs/rewrite/companion-shared-creature-mechanics-completion-20261209.md",
+      "reconciliationDocument": "docs/rewrite/companion-system-integrated-core-completion-20261209.md",
       "sourceBaselineStatus": "retained-native-definition",
-      "reason": "Workstream A explicitly normalizes source ability scores, movement, size and sensory range into native effective-profile inputs. No imported attack, defense, Hit Die, HP, trait or skill formulas are promoted. Preserved working evidence is unchanged.",
+      "reason": "Explicit native normalization of selected abilities, movement, size, senses, creature type, CR, and the existing HP/Hit Die baseline using approved Constitution-per-die and existing-statblock preservation rules. Fixed aggregate base gains preserve the exact selected totals without fictitious rolls. No authored ordinary resource pool for these bounded profiles; unconverted traits and other capabilities remain unresolved. Attack progression, damage, saves and defense are not inferred. Preserved working evidence is unchanged.",
       "changedPaths": [
         "/definition/nativeEffectiveProfile"
       ]

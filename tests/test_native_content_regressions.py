@@ -70,6 +70,11 @@ class NativeContentRegressionTests(unittest.TestCase):
                         "movementSpeeds": {"walk": 40},
                         "sizeId": "size.medium",
                         "senses": {"sense.darkvision": 60},
+                        "creatureTypeId": "creature-type.beast",
+                        "challengeRating": 0.25,
+                        "hitDice": [{"poolId": "innate", "sourceId": "monster.wolf", "faces": 8,
+                                     "fixedCount": 2, "fixedBaseHitPoints": 9}],
+                        "resources": [],
                     }, selected_copy["definition"].pop("nativeEffectiveProfile"))
                 self.assertEqual(source, selected_copy)
                 definition = selected["definition"]

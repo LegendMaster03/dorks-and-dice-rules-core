@@ -123,7 +123,19 @@
       "sizeId": "size.tiny",
       "senses": {
         "sense.darkvision": 120
-      }
+      },
+      "creatureTypeId": "creature-type.beast",
+      "challengeRating": 0,
+      "hitDice": [
+        {
+          "poolId": "innate",
+          "sourceId": "monster.owl",
+          "faces": 4,
+          "fixedCount": 1,
+          "fixedBaseHitPoints": 2
+        }
+      ],
+      "resources": []
     }
   },
   "statBlockFoundationId": "rule.monster-statblock-foundation"

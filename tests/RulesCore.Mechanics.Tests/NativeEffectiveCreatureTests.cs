@@ -841,8 +841,33 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var facts = NativeCompanionRecipientBinding.Facts(owl);
         Assert.Equal(NativeCompanionEligibilityStatus.Eligible, NativeCompanionRelationships.Evaluate(
             new(Sizes: ["size.tiny"]), facts));
+        Assert.Equal(NativeCompanionEligibilityStatus.Eligible, NativeCompanionRelationships.Evaluate(
+            new(Types: ["creature-type.beast"], MaximumChallengeRating: 0, MaximumHitDice: 1), facts));
         Assert.Equal(NativeCompanionEligibilityStatus.Unresolved, NativeCompanionRelationships.Evaluate(
-            new(MaximumHitDice: 1), facts));
+            new(RequiredCapabilities: ["flyby"]), facts));
+        Assert.Equal(1, owl.Values["hit-points.maximum"].Value);
+        Assert.Equal(11, wolf.Values["hit-points.maximum"].Value);
+        Assert.Equal(1, Assert.Single(owl.HitDice).Maximum);
+        Assert.Equal(4, Assert.Single(owl.HitDice).Faces);
+        Assert.Equal(2, Assert.Single(wolf.HitDice).Maximum);
+        Assert.Equal(8, Assert.Single(wolf.HitDice).Faces);
+        Assert.Equal("unsupported", owl.Values["ac.normal"].Status);
+        Assert.Equal("unsupported", wolf.Values["combat.base-attack-bonus"].Status);
+        Assert.Empty(owl.NaturalAttackAccuracy);
+        Assert.Empty(wolf.NaturalAttackAccuracy);
+        // Existing HP arithmetic uses the selected fixed base pool rather
+        // than inventing rolls; ordinary Constitution improvements still work.
+        var stronger = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.wolf", "wolf-b", [],
+            Permanent: new(AbilityAdditions: new Dictionary<string, int> { ["constitution"] = 2 })));
+        Assert.Equal(13, stronger.Values["hit-points.maximum"].Value);
+        Assert.NotEqual(Assert.Single(wolf.HitDice).OccurrenceId, Assert.Single(stronger.HitDice).OccurrenceId);
+        var health = new NativeHealthState("wolf-a", 0, 11, 4, null, false, false,
+            [new(Assert.Single(wolf.HitDice), 1)]);
+        var restored = NativeHealthResolution.Apply(health, new("native-wolf-heal", 0, NativeHealthOperation.Heal, 2),
+            new TestHealthAuthority());
+        Assert.Equal("resolved", restored.Status);
+        Assert.Equal(6, restored.State!.CurrentHitPoints);
+        Assert.Equal(4, health.CurrentHitPoints);
         Assert.Equal(NativeCompanionEligibilityStatus.Ineligible, NativeCompanionRelationships.Evaluate(
             new(Sizes: ["size.tiny"]), NativeCompanionRecipientBinding.Facts(wolf)));
     }
