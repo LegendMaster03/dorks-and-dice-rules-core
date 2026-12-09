@@ -180,7 +180,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             [
               {"id":"feat.test-bond","name":"Test Bond","kind":"feat",
                "companionInvocation":{"integration":"limited","establishesAccess":true,
-                 "eligibility":{"sizes":["size.medium"]},"procedureIds":["bond"]}},
+                 "eligibility":{"sizes":["size.medium"]},"procedureIds":["bond","manifest","dismiss","return","replace","release"]}},
               {"id":"feat.test-training","name":"Test Training","kind":"feat",
                "prerequisiteFeatIds":["feat.test-bond"],
                "companionInvocation":{"integration":"limited","establishesAccess":false,
@@ -1276,6 +1276,84 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeCompanionAttachmentReceivingRequest request) => AllowAttachment;
         public bool CanReceiveAttachmentAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
             NativeCompanionAttachmentReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
+    }
+
+    [Fact]
+    public void ExplicitEphemeralManifestationRetainsIndividualUntilAuthorizedReplacementOrRelease()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var source = new NativeNonClassAcquisitionIdentity("feat", "receipt.manifest", 2);
+        var identity = new NativeFeatureAcquisitionIdentity("feat.test-bond", "feat.test-bond", null, 0, NonClass: source);
+        var acquisitions = new NativeVerifiedRecipientAcquisitionProjection[] {
+            new(owner, 7, catalog.RulesetId, catalog.Fingerprint, null, null, 0,
+                [NativeRecipientFeatureGrants.Read(catalog, identity)!], source)
+        };
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7, acquisitions)!));
+        NativeCompanionIndividualEvidence Individual(string id, int hp, int dice, int resource)
+        {
+            var request = Request(id);
+            var projected = projector.ProjectEffective(request);
+            return new(request, 5, new(id, 3, projected.Values["hit-points.maximum"].Value!.Value,
+                hp, null, false, false, projected.HitDice.Select(d => new NativeHitDiePool(d, dice)).ToArray()),
+                projected.Resources.Select(r => r with { Current = resource }).ToArray());
+        }
+        var individual = Individual("runner-a", 4, 0, 1);
+        var successor = Individual("runner-b", 7, 1, 2);
+        var relationship = new NativeCompanionRelationship(ownerId, "ephemeral-a", individual.Projection.DefinitionId,
+            individual.Projection.OccurrenceId, NativeCompanionPersistence.Ephemeral, NativeCompanionDeployment.Deployed,
+            [invocation.OccurrenceId]);
+        var state = new NativeCompanionLifecycleReceivingState(owner, 7, new(ownerId, 0, []), acquisitions, [], individual);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionIndividualRevision Revision(NativeCompanionIndividualEvidence e) =>
+            new(e.Projection.OccurrenceId, e.StateRevision, e.Health.Revision);
+        NativeCompanionLifecycleReceivingRequest Command(NativeCompanionLifecycleOperation operation, string procedure,
+            NativeCompanionRelationship? proposed = null, NativeCompanionManifestationContinuity? continuity = null) =>
+            new(catalog.RulesetId, catalog.Fingerprint, state.CharacterRevision, Revision(state.Individual),
+                new(procedure + "-" + state.Relationships.Revision, state.Relationships.Revision, ownerId,
+                    relationship.RelationshipId, new(procedure, invocation.OccurrenceId, operation,
+                        NativeCompanionPersistence.Ephemeral, continuity), proposed),
+                state.Replacement is { } next ? Revision(next) : null);
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionLifecycleReceivingRequest command) =>
+            NativeCompanionLifecycleReceiving.Plan(catalog, state, command, authority);
+        void Receive(NativeCompanionLifecycleReceivingPlan plan)
+        {
+            Assert.Equal("ready-for-owner-commit", plan.Status);
+            Assert.Null(plan.Recovery);
+            Assert.Null(plan.EntitlementHealth);
+            Assert.Null(plan.EntitlementResources);
+            foreach (var receipt in plan.NewReceiptIds!) Assert.True(authority.Claims.Add(receipt));
+            state = state with { Relationships = plan.Relationships!,
+                Individual = state.Replacement ?? state.Individual, Replacement = null };
+        }
+        Receive(Plan(Command(NativeCompanionLifecycleOperation.Acquire, "manifest", relationship)));
+        Assert.Equal("unresolved-lifecycle", Plan(Command(NativeCompanionLifecycleOperation.Dismiss, "dismiss")).Status);
+        var dismiss = Command(NativeCompanionLifecycleOperation.Dismiss, "dismiss",
+            continuity: NativeCompanionManifestationContinuity.RetainIndividual);
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(dismiss).Status);
+        authority.AllowReceive = true;
+        Receive(Plan(dismiss));
+        Assert.Equal(NativeCompanionDeployment.Dismissed, Assert.Single(state.Relationships.Maintained).Deployment);
+        Assert.Equal("stale-revision", Plan(dismiss).Status);
+        Receive(Plan(Command(NativeCompanionLifecycleOperation.Return, "return",
+            continuity: NativeCompanionManifestationContinuity.RetainIndividual)));
+        Assert.Equal(relationship, Assert.Single(state.Relationships.Maintained));
+        Assert.Same(individual, state.Individual);
+        Assert.Equal(4, state.Individual.Health.CurrentHitPoints);
+        Assert.Equal(0, Assert.Single(state.Individual.Health.HitDice).Remaining);
+        Assert.Equal(1, Assert.Single(state.Individual.Resources).Current);
+        state = state with { Replacement = successor };
+        Receive(Plan(Command(NativeCompanionLifecycleOperation.Replace, "replace",
+            relationship with { CreatureOccurrenceId = successor.Projection.OccurrenceId })));
+        Assert.Same(successor, state.Individual);
+        Assert.Equal(7, state.Individual.Health.CurrentHitPoints);
+        Assert.Equal(1, Assert.Single(state.Individual.Health.HitDice).Remaining);
+        Assert.Equal(2, Assert.Single(state.Individual.Resources).Current);
+        Receive(Plan(Command(NativeCompanionLifecycleOperation.Release, "release")));
+        Assert.Empty(state.Relationships.Maintained);
+        Assert.Same(successor, state.Individual);
     }
 
     [Fact]
