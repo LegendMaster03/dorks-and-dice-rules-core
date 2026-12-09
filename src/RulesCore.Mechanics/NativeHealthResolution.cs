@@ -169,6 +169,38 @@ public static class NativeHealthResolution
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
+    // The actual entitlement owner has independently verified old/new
+    // projections and source-specific initialization of any new pool.
+    // Additive entitlement changes are not healing or a rest. Do not
+    // invent a loss/clamping policy or replenish existing spent dice.
+    internal static NativeHealthResult ReceiveEntitlementIncrease(NativeHealthState state,
+        int maximum, IReadOnlyList<NativeHitDieEntitlement> entitlements,
+        IReadOnlyDictionary<string, int> newPoolBalances)
+    {
+        if (!Valid(state) || maximum < state.MaximumHitPoints || maximum > Bound ||
+            entitlements.Count > 100 || entitlements.Any(p => p is null || !Id(p.OccurrenceId)) ||
+            entitlements.Select(p => p.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != entitlements.Count)
+            return Fail("entitlement-transition-unresolved", "Invalid or decreasing health entitlements require their explicit receiving rule.");
+        var previous = state.HitDice.ToDictionary(p => p.Entitlement.OccurrenceId, StringComparer.Ordinal);
+        if (previous.Values.Any(p => !entitlements.Contains(p.Entitlement)))
+            return Fail("entitlement-transition-unresolved", "Removal or alteration of existing pools requires its owning rule.");
+        var newPools = entitlements.Where(p => !previous.ContainsKey(p.OccurrenceId)).ToArray();
+        if (newPoolBalances.Count != newPools.Length ||
+            newPools.Any(p => !newPoolBalances.TryGetValue(p.OccurrenceId, out var balance) ||
+                balance < 0 || balance > p.Maximum))
+            return Fail("initial-balance-required", "Each actual new pool needs an explicitly authorized initial balance.");
+        if (maximum == state.MaximumHitPoints && newPools.Length == 0)
+            return new("resolved", state);
+        var next = state with
+        {
+            Revision = state.Revision + 1, MaximumHitPoints = maximum,
+            HitDice = entitlements.Select(p => previous.TryGetValue(p.OccurrenceId, out var old)
+                ? old : new NativeHitDiePool(p, newPoolBalances[p.OccurrenceId])).ToArray()
+        };
+        return Valid(next) ? new("resolved", next) :
+            Fail("entitlement-transition-unresolved", "Proposed individual health entitlements invalid.");
+    }
+
     public static NativeHealthResult Apply(NativeHealthState state, NativeHealthCommand command,
         INativeHealthAuthority authority)
     {
