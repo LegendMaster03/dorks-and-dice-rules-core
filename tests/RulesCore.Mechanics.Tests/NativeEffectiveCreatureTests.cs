@@ -541,6 +541,35 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("wisdom", spell.Scope.CastingAbility);
         Assert.Single(spell.Provenance);
         Assert.Equal("ineligible", NativeSpellAccess.Evaluate(catalog, spell.Scope with { SpellIds = [] }, "spell.fixture").Status);
+        // Use the actual projected grant at the existing casting owner
+        // boundary. A fixture has no authored effect delivery; these are
+        // staged native casting transitions, not committed spell effects.
+        var casting = new TestRecipientCastingAuthority(spell.Scope);
+        var cast = new NativeCastingRequest(new("runner-a", "cast-test", catalog.RulesetId, catalog.Fingerprint,
+            spell.Scope.GrantId, spell.Scope.OccurrenceId, "spell.fixture", "base", NativeCastingMethod.Component,
+            0, 0, "runner-a", null, NativeCastingPaymentRoute.AtWill), 1, NativeCastingPhase.Initiate);
+        Assert.Equal("unauthorized", NativeCastingLifecycle.Resolve(catalog, cast with
+        {
+            Identity = cast.Identity with { CasterId = "runner-b" }
+        }, casting).Status);
+        casting.AllowAction = false;
+        Assert.Equal("ineligible", NativeCastingLifecycle.Resolve(catalog, cast, casting).Status);
+        casting.AllowAction = true;
+        var started = NativeCastingLifecycle.Resolve(catalog, cast, casting);
+        Assert.Equal("resolved", started.Status);
+        Assert.False(started.Committed);
+        Assert.Null(started.PaymentPreview);
+        casting.Prior = started.NextEvent;
+        var completed = NativeCastingLifecycle.Resolve(catalog,
+            cast with { Phase = NativeCastingPhase.Complete, ExpectedRevision = 2 }, casting);
+        Assert.Equal("resolved", completed.Status);
+        Assert.False(completed.Committed);
+        Assert.NotNull(completed.CompletionHandoff);
+        Assert.Null(completed.CompletionPayment);
+        Assert.Equal(spell.Scope.SourceId, completed.CompletionHandoff.Context.SourceId);
+        casting.Prior = completed.NextEvent;
+        Assert.Equal("conflict", NativeCastingLifecycle.Resolve(catalog,
+            cast with { Phase = NativeCastingPhase.Complete, ExpectedRevision = 3 }, casting).Status);
 
         var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 12,
@@ -583,6 +612,27 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("unresolved-eligibility-composition", unresolved.Status);
         Assert.Null(unresolved.Creature);
         Assert.Null(unresolved.Grants);
+    }
+
+    // Test-only current scope and lifecycle evidence. Production owners
+    // must load the bound projection and prove action/effect/target claims.
+    private sealed class TestRecipientCastingAuthority(NativeSpellGrantScope scope) : INativeCastingAuthority
+    {
+        public bool AllowAction = true;
+        public NativeCastingEvent? Prior;
+        public NativeCastingEvidence? Load(NativeCastingRequest request)
+        {
+            if (request.Identity.CasterId != scope.OccurrenceId ||
+                request.Identity.OccurrenceId != scope.OccurrenceId || request.Identity.GrantId != scope.GrantId)
+                return null;
+            return new(request, request.ExpectedRevision, scope, new(
+                Action: AllowAction ? NativeCastingGate.Allowed : NativeCastingGate.Denied,
+                ConditionsAndOtherRequirements: NativeCastingGate.Allowed, Target: NativeCastingGate.Allowed,
+                TierAndPaymentRoute: NativeCastingGate.Allowed, Completion: NativeCastingGate.Allowed,
+                EffectHandoff: NativeCastingGate.Allowed), Prior, "cast-action", null,
+                ActionBudget: new("cast-action", scope.OccurrenceId, request.Identity.EventId, null, 0, "action", 1),
+                ConditionIds: []);
+        }
     }
 
     [Fact]
@@ -641,6 +691,47 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             [oldResource with { Maximum = 1, Current = null }], new Dictionary<string, int>()).Status);
         Assert.Equal("entitlement-transition-unresolved", NativeHealthResolution.ReceiveEntitlementIncrease(hp, 10,
             basis.HitDice, new Dictionary<string, int>()).Status);
+
+        // Simulate receiving the exact candidate under the existing owner,
+        // then independently bind a replacement, with a new explicit pool.
+        authority.Claims.Add(command.Command.EventId);
+        state = state with { Relationships = plan.Relationships!, Individual = individual with
+        {
+            StateRevision = 6, Health = plan.EntitlementHealth, Resources = plan.EntitlementResources!
+        }};
+        var release = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 8,
+            new(request.OccurrenceId, 6, 4), new("release-event", 1, ownerId, relationship.RelationshipId,
+                new("release", invocation, NativeCompanionLifecycleOperation.Release, NativeCompanionPersistence.Bonded)));
+        Assert.Equal("entitlement-transition-unresolved", Plan(release).Status);
+        var successorRequest = Request("runner-b");
+        var successorBasis = projector.ProjectEffective(successorRequest);
+        var successor = new NativeCompanionIndividualEvidence(successorRequest, 10,
+            new("runner-b", 7, 11, 7, null, false, false, [new(Assert.Single(successorBasis.HitDice), 1)]),
+            [Assert.Single(successorBasis.Resources) with { Current = 0 }]);
+        var replacement = relationship with { CreatureOccurrenceId = "runner-b" };
+        var newEffective = NativeCompanionRecipientBinding.Project(catalog, owner, 8,
+            new(ownerId, 2, [replacement]), successorRequest, scopes, []);
+        var successorPool = Assert.Single(newEffective.Creature!.HitDice, d => d.Maximum == 1);
+        Assert.NotEqual(pool.OccurrenceId, successorPool.OccurrenceId);
+        state = state with { Replacement = successor };
+        var replace = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 8,
+            new("runner-a", 6, 4), new("replace-event", 1, ownerId, relationship.RelationshipId,
+                new("replace", invocation, NativeCompanionLifecycleOperation.Replace, NativeCompanionPersistence.Bonded), replacement),
+            new("runner-b", 10, 7), NewBalances: new(
+                new Dictionary<string, int> { [successorPool.OccurrenceId] = 1 },
+                new Dictionary<string, int> { ["resource.fixture.granted"] = 2 }));
+        var replaced = Plan(replace);
+        Assert.Equal("ready-for-owner-commit", replaced.Status);
+        Assert.Equal("runner-a", replaced.PreviousCreatureOccurrenceId);
+        Assert.Equal("runner-b", replaced.EntitlementHealth!.OwnerId);
+        Assert.Equal(19, replaced.EntitlementHealth.MaximumHitPoints);
+        Assert.Equal(7, replaced.EntitlementHealth.CurrentHitPoints);
+        Assert.Null(replaced.EntitlementHealth.TemporaryHitPoints);
+        Assert.All(replaced.EntitlementHealth.HitDice, d => Assert.Equal(1, d.Remaining));
+        Assert.Equal(0, Assert.Single(replaced.EntitlementResources!, r => r.Id == oldResource.Id).Current);
+        Assert.Equal(2, Assert.Single(replaced.EntitlementResources!, r => r.Id == "resource.fixture.granted").Current);
+        Assert.Equal(4, state.Individual.Health.CurrentHitPoints);
+        Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
     }
 
     [Fact]

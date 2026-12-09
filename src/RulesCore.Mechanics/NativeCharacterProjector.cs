@@ -1088,8 +1088,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 }
             }
         }
-        if (individualDice.Status != "resolved")
-            Issue("recipient-hit-dice-unresolved", "hit-dice", individualDice.Reason ?? "Recipient pools unavailable.");
+        var combinedDice = CombinedHitDice();
+        if (recipientPools.Length != 0 && combinedDice.Status != "resolved")
+            Issue("recipient-hit-dice-unresolved", "hit-dice", combinedDice.Reason ?? "Recipient pools unavailable.");
         if (!advancementUnresolved && request.HitPointGains is not null &&
             request.HitPointGains.Count > 0 &&
             abilityMods.TryGetValue("constitution", out var constitution) && totalLevel > 0)
@@ -1099,7 +1100,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             {
                 int? originBonus = request.OriginHitPointContribution is { } contribution
                     ? NativeOriginHitPointProgressionProjector.EvaluateBonus(contribution, totalLevel) : 0;
-                if (individualDice.Status != "resolved")
+                if (recipientPools.Length != 0 && combinedDice.Status != "resolved")
                     values["hit-points.maximum"] = new("unsupported", null, "Recipient Hit Die pools unresolved.");
                 else if (originBonus is null)
                 {
