@@ -119,11 +119,11 @@ public static class NativeCompanionCommandExecution
     // A bounded ordinary owner cost. Specialized resource, granted action/
     // reaction and complex dependent expenditure require their actual receiver.
     private static bool OrdinaryCost(NativeCombatActivityCommand c, string procedure) =>
-        c.SourceId == procedure && c.Kind is NativeCombatActivityKind.Action or
+        c.SourceId == procedure && c.Kind is (NativeCombatActivityKind.Action or
             NativeCombatActivityKind.BonusActivity or NativeCombatActivityKind.Reaction or
-            NativeCombatActivityKind.ReplaceAttack or NativeCombatActivityKind.ObjectInteraction &&
-        c.Payment is NativeCombatPayment.PrimaryAction or NativeCombatPayment.BonusAction or
-            NativeCombatPayment.Reaction or NativeCombatPayment.AttackSlot or NativeCombatPayment.ObjectInteraction;
+            NativeCombatActivityKind.ReplaceAttack or NativeCombatActivityKind.ObjectInteraction) &&
+        c.Payment is (NativeCombatPayment.PrimaryAction or NativeCombatPayment.BonusAction or
+            NativeCombatPayment.Reaction or NativeCombatPayment.AttackSlot or NativeCombatPayment.ObjectInteraction);
 
     private static bool AtCommitment(NativeCombatEventState events, NativeCombatActivityCommand activity,
         NativeCombatEventCommand cp) =>

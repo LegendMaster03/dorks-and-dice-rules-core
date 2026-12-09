@@ -150,25 +150,25 @@ public static class NativeCompanionLifecycle
             }
             else
             {
-            // Ephemeral end-of-manifestation and loss-of-entitlement handling are not
-            // universally equivalent to dismissal, withdrawal or release.
-            if (current.Persistence == NativeCompanionPersistence.Ephemeral &&
-                procedure.Operation is NativeCompanionLifecycleOperation.Withdraw or
-                    NativeCompanionLifecycleOperation.Dismiss or NativeCompanionLifecycleOperation.Return)
-                return Fail("unresolved-lifecycle", "Ephemeral continuity requires an authored procedure.");
-            NativeCompanionDeployment? next = (procedure.Operation, current.Deployment) switch
-            {
-                (NativeCompanionLifecycleOperation.Deploy, NativeCompanionDeployment.Withdrawn) => NativeCompanionDeployment.Deployed,
-                (NativeCompanionLifecycleOperation.Withdraw, NativeCompanionDeployment.Deployed) => NativeCompanionDeployment.Withdrawn,
-                (NativeCompanionLifecycleOperation.Dismiss, NativeCompanionDeployment.Deployed) => NativeCompanionDeployment.Dismissed,
-                (NativeCompanionLifecycleOperation.Return, NativeCompanionDeployment.Dismissed) => NativeCompanionDeployment.Deployed,
-                _ => null
-            };
-            if (procedure.Operation == NativeCompanionLifecycleOperation.Release)
-                proposed.Remove(current);
-            else if (next is { } deployment)
-                proposed[proposed.IndexOf(current)] = current with { Deployment = deployment };
-            else return Fail("invalid-transition", "No supported relationship transition for this procedure and state.");
+                // Ephemeral end-of-manifestation and loss-of-entitlement handling are not
+                // universally equivalent to dismissal, withdrawal or release.
+                if (current.Persistence == NativeCompanionPersistence.Ephemeral &&
+                    procedure.Operation is NativeCompanionLifecycleOperation.Withdraw or
+                        NativeCompanionLifecycleOperation.Dismiss or NativeCompanionLifecycleOperation.Return)
+                    return Fail("unresolved-lifecycle", "Ephemeral continuity requires an authored procedure.");
+                NativeCompanionDeployment? next = (procedure.Operation, current.Deployment) switch
+                {
+                    (NativeCompanionLifecycleOperation.Deploy, NativeCompanionDeployment.Withdrawn) => NativeCompanionDeployment.Deployed,
+                    (NativeCompanionLifecycleOperation.Withdraw, NativeCompanionDeployment.Deployed) => NativeCompanionDeployment.Withdrawn,
+                    (NativeCompanionLifecycleOperation.Dismiss, NativeCompanionDeployment.Deployed) => NativeCompanionDeployment.Dismissed,
+                    (NativeCompanionLifecycleOperation.Return, NativeCompanionDeployment.Dismissed) => NativeCompanionDeployment.Deployed,
+                    _ => null
+                };
+                if (procedure.Operation == NativeCompanionLifecycleOperation.Release)
+                    proposed.Remove(current);
+                else if (next is { } deployment)
+                    proposed[proposed.IndexOf(current)] = current with { Deployment = deployment };
+                else return Fail("invalid-transition", "No supported relationship transition for this procedure and state.");
             }
         }
 

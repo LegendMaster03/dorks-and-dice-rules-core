@@ -100,6 +100,10 @@ internal static class NativeCompanionLifecycleReceiving
                 is not { } canonical)
             return Fail("invalid-input", "Exact owner scope and explicitly authorized lifecycle inputs required.");
         var entitlements = NativeCompanionRecipientBinding.Entitlements(state.CharacterId, canonical);
+        // This receiving increment uses the existing single-maintained-recipient
+        // binder. Multiple slots require explicit selection, not implicit broadcast.
+        if (state.Relationships.Maintained.Count > 1)
+            return Fail("recipient-selection-required", "A complete single-recipient roster is required.");
         var current = state.Relationships.Maintained.SingleOrDefault(rel => rel.RelationshipId == r.Command.RelationshipId);
         if (acquisition ? current is not null || r.Command.ProposedRelationship?.CreatureOccurrenceId != r.Individual.OccurrenceId :
             current?.CreatureOccurrenceId != r.Individual.OccurrenceId)
