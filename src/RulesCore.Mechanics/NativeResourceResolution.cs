@@ -10,32 +10,53 @@ internal sealed record NativeResourceEntitlementChange(string Status,
 
 public static class NativeResourceResolution
 {
-    // Reuse the existing resource snapshot contract; changing an entitlement
-    // maximum is not recovery. An explicit source-specific initial value is
-    // required for a new resource. Existing balances remain unchanged.
     internal static NativeResourceEntitlementChange ReceiveEntitlementIncrease(
         IReadOnlyList<NativeResource> current, IReadOnlyList<NativeResource> entitlements,
-        IReadOnlyDictionary<string, int> newBalances)
+        IReadOnlyDictionary<string, int> newBalances) =>
+        ReceiveEntitlementChange(current, entitlements, newBalances, null);
+
+    // The existing owner verifies the exact disposition of each lost
+    // entitlement. A null disposition denotes removal, not a zero balance.
+    // No automatic clamp, replenishment or change of recovery terms.
+    internal static NativeResourceEntitlementChange ReceiveEntitlementChange(
+        IReadOnlyList<NativeResource> current, IReadOnlyList<NativeResource> entitlements,
+        IReadOnlyDictionary<string, int> newBalances, IReadOnlyDictionary<string, int?>? loss)
     {
         bool Valid(NativeResource r) => r is not null && !string.IsNullOrWhiteSpace(r.Id) &&
             r.Id.Length <= 160 && r.Maximum is >= 0 and <= 1000000 &&
             r.Recovery is "long-rest" or "short-or-long-rest" or "unsupported";
+        const string unresolved = "entitlement-transition-unresolved";
         if (current.Count > 100 || entitlements.Count > 100 ||
             current.Any(r => !Valid(r) || r.Current is not int value || value < 0 || value > r.Maximum) ||
             entitlements.Any(r => !Valid(r) || r.Current is not null) ||
             current.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != current.Count ||
             entitlements.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != entitlements.Count)
-            return new("entitlement-transition-unresolved", Reason: "Invalid resource entitlement or balance coverage.");
+            return new(unresolved, Reason: "Invalid resource entitlement or balance coverage.");
         var previous = current.ToDictionary(r => r.Id, StringComparer.Ordinal);
-        if (current.Any(r => !entitlements.Any(e => e.Id == r.Id && e.Maximum >= r.Maximum &&
-                e.Recovery == r.Recovery && e.SpellLevel == r.SpellLevel)))
-            return new("entitlement-transition-unresolved", Reason: "Decreasing, removed or changed resource terms require their owning rule.");
+        var proposed = entitlements.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        if (current.Any(r => proposed.TryGetValue(r.Id, out var next) &&
+                (next.Recovery != r.Recovery || next.SpellLevel != r.SpellLevel)))
+            return new(unresolved, Reason: "Changed resource terms require their owning rule.");
+        var affected = current.Where(r => !proposed.TryGetValue(r.Id, out var next) ||
+            next.Maximum < r.Maximum).ToArray();
+        if (affected.Length != 0)
+        {
+            if (loss is null || loss.Count != affected.Length ||
+                affected.Any(r => !loss.TryGetValue(r.Id, out var remaining) ||
+                    (proposed.TryGetValue(r.Id, out var next)
+                        ? remaining is not int n || n < 0 || n > next.Maximum || n > r.Current!.Value
+                        : remaining is not null)))
+                return new(unresolved, Reason: "Every decreased or removed resource requires an exact authorized disposition.");
+        }
+        else if (loss is not null)
+            return new(unresolved, Reason: "No resource entitlement loss to settle.");
         var added = entitlements.Where(r => !previous.ContainsKey(r.Id)).ToArray();
         if (newBalances.Count != added.Length || added.Any(r => !newBalances.TryGetValue(r.Id, out var balance) ||
                 balance < 0 || balance > r.Maximum))
             return new("initial-balance-required", Reason: "Each actual new resource needs an explicitly authorized initial balance.");
         return new("resolved", entitlements.Select(r => r with { Current = previous.TryGetValue(r.Id, out var old)
-            ? old.Current : newBalances[r.Id] }).ToArray());
+            ? loss is not null && loss.TryGetValue(r.Id, out var remaining) ? remaining : old.Current
+            : newBalances[r.Id] }).ToArray());
     }
 
     public static NativeResourceChange Spend(NativeResource resource, int current, int amount)
