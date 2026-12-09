@@ -166,7 +166,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("ability-required", $"ability.{key}", "Missing or invalid score.");
                 continue;
             }
-            var modifier = (int)Math.Floor((score - 10) / 2.0);
+            var modifier = NativeStatisticArithmetic.AbilityModifier(score);
             abilityMods[key] = modifier;
             values[$"ability.{key}.score"] = new("resolved", score);
             values[$"ability.{key}.modifier"] = new("resolved", modifier);
@@ -460,7 +460,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             values[$"save.{key}"] = advancementUnresolved
                 ? new("unsupported", null, "Class save proficiencies are not validated for this advancement history.")
                 : savingThrowProficiencies.Contains(key) && proficiency is int p
-                ? new("resolved", checked(mod + p))
+                ? new("resolved", NativeStatisticArithmetic.TrainingTotal(mod, p, 0)
+                    ?? throw new OverflowException("Saving throw total exceeds the transport range."))
                 : savingThrowProficiencies.Contains(key)
                     ? new("unsupported", null, "Proficiency progression unresolved.")
                     : new("resolved", mod);
@@ -634,8 +635,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         {
             var withModifiers = new Dictionary<string, NativeSkillTraining>(
                 effectiveSkills ?? new Dictionary<string, NativeSkillTraining>(), StringComparer.Ordinal);
-            var duplicates = modifierGrants.GroupBy(g => g.OccurrenceId, StringComparer.Ordinal)
-                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+            var duplicates = NativeStatisticArithmetic.DuplicateSkillModifierOccurrences(modifierGrants);
             foreach (var group in modifierGrants.GroupBy(g => g.SkillId, StringComparer.Ordinal))
             {
                 if (!catalog.TryGetById(group.Key, out var definition) || definition?.Category != "skill")
@@ -643,7 +643,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     Issue("unknown-skill-modifier-target", group.Key, "Earned modifier does not target a native Skill.");
                     continue;
                 }
-                if (group.Any(grant => duplicates.Contains(grant.OccurrenceId)))
+                var training = withModifiers.GetValueOrDefault(group.Key) ?? new();
+                var composition = NativeStatisticArithmetic.ComposeFixedSkillModifier(training.MiscModifier, group, duplicates, maxMagnitude);
+                if (composition.Status == "duplicate")
                 {
                     Issue("duplicate-skill-modifier-occurrence", group.Key, "One earned modifier occurrence was submitted more than once.");
                     unresolvedSkillModifiers.Add(group.Key);
@@ -652,21 +654,19 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 // A single authored fixed bonus is a known numeric input.
                 // Overlapping earned bonuses still require an approved
                 // stacking rule; do not silently sum or select one.
-                if (group.Count() != 1)
+                if (composition.Status == "overlap")
                 {
                     Issue("skill-modifier-overlap-unresolved", group.Key, "Multiple earned fixed modifiers need a stacking rule.");
                     unresolvedSkillModifiers.Add(group.Key);
                     continue;
                 }
-                var training = withModifiers.GetValueOrDefault(group.Key) ?? new();
-                var amount = (long)training.MiscModifier + group.Single().Amount;
-                if (amount is < -maxMagnitude or > maxMagnitude)
+                if (composition.Value is not int amount)
                 {
                     Issue("skill-modifier-overflow", group.Key, "Combined modifier exceeds the transport limit.");
                     unresolvedSkillModifiers.Add(group.Key);
                     continue;
                 }
-                withModifiers[group.Key] = training with { MiscModifier = (int)amount };
+                withModifiers[group.Key] = training with { MiscModifier = amount };
             }
             // Ensure rejected targets have an entry even when the caller's
             // manual map was sparse, so the affected numeric value is explicit.
@@ -1007,14 +1007,14 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 }
                 else
                 {
-                    var maximum = request.HitPointGains.Values.Sum(value => (long)value) +
-                        (long)constitution * totalLevel + originBonus.Value;
-                    if (maximum is < int.MinValue or > int.MaxValue)
+                    var maximum = NativeStatisticArithmetic.MaximumHitPoints(request.HitPointGains.Values,
+                        constitution, totalLevel, originBonus.Value);
+                    if (maximum is null)
                     {
                         Issue("hit-point-overflow", "hit-points.maximum", "Combined hit points exceed the transport range.");
                         values["hit-points.maximum"] = new("unsupported", null, "Combined hit point calculation overflow.");
                     }
-                    else values["hit-points.maximum"] = new("resolved", (int)maximum);
+                    else values["hit-points.maximum"] = new("resolved", maximum.Value);
                 }
             }
             else
@@ -1161,10 +1161,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     if (jackOfAllTrades || expertise)
                         values[$"{id}.proficiency-contribution"] = new("resolved", contribution);
                 }
-                values[$"{id}.total"] = new("resolved", checked(abilityValue +
-                    (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : 0) +
-                    contribution + state.MiscModifier +
-                    (prefix == "skill" ? NativeArmorEffectReceiving.SkillPenalty(armorEffects, id) : 0)));
+                var total = NativeStatisticArithmetic.TrainingTotal(abilityValue,
+                    checked((prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : 0) + contribution),
+                    checked(state.MiscModifier +
+                        (prefix == "skill" ? NativeArmorEffectReceiving.SkillPenalty(armorEffects, id) : 0)));
+                values[$"{id}.total"] = new("resolved", total
+                    ?? throw new OverflowException("Training total exceeds the transport range."));
             }
             // Composite children are calculated first, parent modifiers afterwards.
             if (prefix == "skill")

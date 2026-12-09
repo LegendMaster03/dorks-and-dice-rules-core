@@ -204,6 +204,19 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Null(NativeStatisticArithmetic.MaximumHitPoints([int.MaxValue], 1, 1));
     }
 
+    [Fact]
+    public void SharedFixedModifierCompositionRejectsDuplicateOverlapAndOverflow()
+    {
+        NativeCharacterSkillModifierGrant first = new("feature.a", "occurrence.a", "skill.test", 2);
+        NativeCharacterSkillModifierGrant second = new("feature.b", "occurrence.b", "skill.test", 3);
+        var duplicate = NativeStatisticArithmetic.DuplicateSkillModifierOccurrences([first, first]);
+        Assert.Equal("duplicate", NativeStatisticArithmetic.ComposeFixedSkillModifier(1, [first], duplicate, 10).Status);
+        Assert.Equal("overlap", NativeStatisticArithmetic.ComposeFixedSkillModifier(1, [first, second],
+            NativeStatisticArithmetic.DuplicateSkillModifierOccurrences([first, second]), 10).Status);
+        Assert.Equal("overflow", NativeStatisticArithmetic.ComposeFixedSkillModifier(10, [first], new HashSet<string>(), 10).Status);
+        Assert.Equal(3, NativeStatisticArithmetic.ComposeFixedSkillModifier(1, [first], new HashSet<string>(), 10).Value);
+    }
+
     private sealed class TestHealthAuthority : INativeHealthAuthority
     {
         public bool Authorizes(NativeHealthState state, NativeHealthCommand command) =>

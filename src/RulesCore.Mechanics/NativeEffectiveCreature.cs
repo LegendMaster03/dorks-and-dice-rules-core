@@ -23,6 +23,24 @@ public static class NativeStatisticArithmetic
         long result = (long)ability + contribution + modifier;
         return result is >= int.MinValue and <= int.MaxValue ? (int)result : null;
     }
+
+    internal static HashSet<string> DuplicateSkillModifierOccurrences(
+        IEnumerable<NativeCharacterSkillModifierGrant> grants) =>
+        grants.GroupBy(g => g.OccurrenceId, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+
+    // Callers retain target and provenance validation and issue reporting.
+    internal static (string Status, int? Value) ComposeFixedSkillModifier(int baseline,
+        IEnumerable<NativeCharacterSkillModifierGrant> grants, IReadOnlySet<string> duplicates,
+        int maximumMagnitude)
+    {
+        var group = grants.ToArray();
+        if (group.Any(g => duplicates.Contains(g.OccurrenceId))) return ("duplicate", null);
+        if (group.Length != 1) return ("overlap", null);
+        long amount = (long)baseline + group[0].Amount;
+        return amount < -maximumMagnitude || amount > maximumMagnitude
+            ? ("overflow", null) : ("resolved", (int)amount);
+    }
 }
 
 /// <summary>Independently authored native die pool. Gains exclude Constitution.
@@ -321,8 +339,10 @@ internal static class NativeEffectiveCreature
                 Mod(ability) is not int modifier ||
                 innate.ProficientSaves.Contains(ability) && Number("proficiency.bonus") is null)
                 Unknown(key, "Native save proficiency or ability unresolved.");
-            else values[key] = new("resolved", modifier +
-                (innate.ProficientSaves.Contains(ability) ? Number("proficiency.bonus")!.Value : 0));
+            else if (NativeStatisticArithmetic.TrainingTotal(modifier,
+                innate.ProficientSaves.Contains(ability) ? Number("proficiency.bonus")!.Value : 0, 0) is int total)
+                values[key] = new("resolved", total);
+            else Unknown(key, "Saving throw total exceeds the transport range.");
         }
         foreach (var (save, ability) in new[] { ("fortitude", "constitution"), ("reflex", "dexterity"), ("will", "wisdom") })
         {
@@ -330,7 +350,9 @@ internal static class NativeEffectiveCreature
             if (innate.BaseSaves?.TryGetValue(save, out var bonus) != true ||
                 bonus is < 0 or > 1000000 || Mod(ability) is not int modifier)
                 Unknown(key, "Explicit native base save contribution required.");
-            else values[key] = new("resolved", bonus + modifier);
+            else if (NativeStatisticArithmetic.TrainingTotal(modifier, bonus, 0) is int total)
+                values[key] = new("resolved", total);
+            else Unknown(key, "Saving throw total exceeds the transport range.");
         }
 
         void Training(string category, IReadOnlyDictionary<string, NativeSkillTraining>? training)
@@ -407,21 +429,20 @@ internal static class NativeEffectiveCreature
             }
             else
             {
-                var duplicate = modifiers.GroupBy(g => g.OccurrenceId, StringComparer.Ordinal)
-                    .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+                var duplicate = NativeStatisticArithmetic.DuplicateSkillModifierOccurrences(modifiers);
                 foreach (var group in modifiers.GroupBy(g => g.SkillId, StringComparer.Ordinal))
                 {
                     var id = group.Key;
                     var baseline = skills!.GetValueOrDefault(id) ?? new();
+                    var composition = NativeStatisticArithmetic.ComposeFixedSkillModifier(baseline.MiscModifier, group, duplicate, 1000000);
                     if (!catalog.TryGetById(id, out var skill) || skill?.Category != "skill" ||
-                        group.Count() != 1 || group.Any(g => duplicate.Contains(g.OccurrenceId)) ||
-                        (long)baseline.MiscModifier + group.First().Amount is < -1000000 or > 1000000)
+                        composition.Value is not int amount)
                     {
                         unresolvedSkills.Add(id);
                         Issue("skill-modifier-composition-unresolved", id, "Invalid, duplicate or overlapping fixed modifier.");
                         continue;
                     }
-                    skills[id] = baseline with { MiscModifier = baseline.MiscModifier + group.Single().Amount };
+                    skills[id] = baseline with { MiscModifier = amount };
                 }
             }
         }
