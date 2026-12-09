@@ -70,7 +70,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest r) => false;
         public bool AuthorizesProjectedProgression(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r,
             NativeProjectedAttackProgression p) => p == new NativeProjectedAttackProgression("individual.fixture", 1, 2);
-        public bool AuthorizesContextualProfile(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r,
+        public bool AuthorizesProfile(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r,
             NativeContextualAttackProfile p) => p.ProfileOccurrenceId == "fixture-bite";
         public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatEventState e,
             long rev, NativeCombatTimedRollRequest r) => true;
