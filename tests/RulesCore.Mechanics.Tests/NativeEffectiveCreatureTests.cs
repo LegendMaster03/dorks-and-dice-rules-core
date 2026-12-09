@@ -1278,6 +1278,113 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeCompanionAttachmentReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
     }
 
+    private sealed class ComposedLifecycleAuthority(bool receive = true, bool healthReceive = true)
+        : NativeConditionOccurrenceResolutionTests.ExecutionAuthority(receive: healthReceive),
+            INativeCompanionLifecycleReceivingAuthority
+    {
+        internal HashSet<string> Claims = new(StringComparer.Ordinal);
+        public bool Authorizes(NativeCompanionRelationshipState state, NativeCompanionLifecycleCommand command,
+            NativeCompanionCreatureFacts facts, IReadOnlyList<NativeCompanionEntitlement> entitlements,
+            IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants) => true;
+        public bool AuthorizesLifecycle(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionLifecycleReceivingRequest request) => true;
+        public bool CanClaimReceipts(NativeCompanionLifecycleReceivingState state, IReadOnlyList<string> ids) =>
+            ids.All(id => !Claims.Contains(id));
+        public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionLifecycleReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => receive;
+    }
+
+    [Fact]
+    public void CompanionRecoveryFromZeroReceivesExactHealthConditionMagicAndEventCandidate()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "data", "rulesets", "first-party-001", "native", "conditions.json")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var source = Path.Combine(dir!.FullName, "data", "rulesets", "first-party-001", "native");
+        var destination = Path.Combine(root, "first-party-001", "native");
+        File.Copy(Path.Combine(source, "conditions.json"), Path.Combine(destination, "conditions.json"));
+        var native = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.a.access", "class.a", "track-a", 1,
+            NativeAutomaticClassAcquisition.DecisionId, 1);
+        NativeVerifiedRecipientAcquisitionProjection[] scopes = [
+            new(owner, 7, native.RulesetId, native.Fingerprint, "class.a", "track-a", 1,
+                [NativeRecipientFeatureGrants.Read(native, identity)!])
+        ];
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(native, owner, 7, scopes)!));
+        var request = new NativeEffectiveCreatureRequest(native.RulesetId, native.Fingerprint,
+            "monster.native-test-runner", "runner-a", []);
+        var projected = new NativeCreatureProjector(native).ProjectEffective(request);
+        var h = new NativeHealthState(request.OccurrenceId, 5, 11, 0, null, false, false,
+            projected.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 3, h,
+            projected.Resources.Select(r => r with { Current = 1 }).ToArray());
+        var rel = new NativeCompanionRelationship(ownerId, "relationship-a", request.DefinitionId,
+            request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed,
+            [invocation.OccurrenceId]);
+        var zero = new NativeConditionOccurrence(h.OwnerId, "condition.unconscious", "hp");
+        var independent = new NativeConditionOccurrence(h.OwnerId, "condition.helpless", "spell");
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", native.RulesetId, native.Fingerprint,
+            0, [zero, independent]);
+        var magic = new NativeMagicLifecycleSnapshot(native.RulesetId, native.Fingerprint, "magic", 2, 1, [], [], []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var events = new NativeCombatEventState("encounter", 2,
+            [new(new("heal", ownerId, "healing-source", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
+        var execution = new NativeCombatHealthExecutionState(h, magic, conditions, grapples, events, []);
+        var state = new NativeCompanionLifecycleReceivingState(owner, 7, new(ownerId, 1, [rel]), scopes, [],
+            individual, CombatRecoveryState: execution);
+        var command = new NativeHealthCommand("heal", h.Revision, NativeHealthOperation.Heal, 4);
+        var recovery = new NativeCombatRecoveryRequest("encounter", h.OwnerId, h.OwnerId, "healing-source",
+            native.RulesetId, native.Fingerprint, command, "hp");
+        var cm = new NativeConditionMagicRequest(new("condition", conditions.ScopeId, conditions.Revision,
+            [new(zero, false)]), magic.ScopeId, magic.Revision, []);
+        var combat = new NativeCombatHealthExecutionRequest(new("checkpoint", events.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "heal", EvidenceId: "healed", Outcome: NativeCombatEventOutcome.Completed),
+            magic.ScopeId, magic.Revision, conditions.Revision, grapples.Revision,
+            Recovery: recovery, Consequences: new(cm, grapples.Revision, []));
+        var r = new NativeCompanionLifecycleReceivingRequest(native.RulesetId, native.Fingerprint, 7,
+            new(h.OwnerId, 3, h.Revision), new("restore-event", 1, ownerId, rel.RelationshipId,
+                new("restore", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Restore, rel.Persistence)),
+            Recovery: command, CombatRecovery: combat);
+        var authority = new ComposedLifecycleAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionLifecycleReceivingRequest req,
+            ComposedLifecycleAuthority? verifier = null) =>
+            NativeCompanionLifecycleReceiving.Plan(native, state, req, verifier ?? authority);
+        var accepted = Plan(r);
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.Equal(4, accepted.Recovery!.State!.CurrentHitPoints);
+        Assert.Same(accepted.Recovery.State, accepted.ComposedRecovery!.Health);
+        Assert.Equal(6, Assert.Single(accepted.Revisions!, x => x.Domain == "health").CandidateRevision);
+        Assert.Contains(independent, accepted.ComposedRecovery.Conditions!.Snapshot!.Roots);
+        Assert.Contains(new NativeConditionOccurrence(h.OwnerId, "condition.prone", "hp"),
+            accepted.ComposedRecovery.Conditions.Snapshot.Roots);
+        Assert.DoesNotContain(zero, accepted.ComposedRecovery.Conditions.Snapshot.Roots);
+        Assert.Contains("condition", accepted.NewReceiptIds!);
+        Assert.Contains("checkpoint", accepted.NewReceiptIds!);
+        Assert.Contains("restore-event", accepted.NewReceiptIds!);
+        Assert.Contains("heal", accepted.NewReceiptIds!);
+        Assert.Equal(4, accepted.NewReceiptIds!.Count);
+        Assert.Equal(rel, Assert.Single(accepted.Relationships!.Maintained));
+        Assert.Equal(0, h.CurrentHitPoints);
+        Assert.Contains(zero, conditions.Roots);
+        Assert.Null(Plan(r, new ComposedLifecycleAuthority(receive: false)).ComposedRecovery);
+        Assert.Null(Plan(r, new ComposedLifecycleAuthority(healthReceive: false)).Recovery);
+        Assert.Equal("invalid-input", Plan(r with { CombatRecovery = combat with
+        {
+            Recovery = recovery with { TargetId = "unrelated" }
+        }}).Status);
+        Assert.Equal("invalid-input", Plan(r with { CombatRecovery = combat with
+        {
+            Consequences = new(cm with { Conditions = cm.Conditions with { Changes = [new(independent, false)] } },
+                grapples.Revision, [])
+        }}).Status);
+        authority.Claims.Add("condition");
+        Assert.Equal("duplicate-event", Plan(r).Status);
+    }
+
     [Fact]
     public void ExplicitEphemeralManifestationRetainsIndividualUntilAuthorizedReplacementOrRelease()
     {
