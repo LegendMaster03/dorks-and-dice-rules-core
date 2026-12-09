@@ -284,8 +284,10 @@ public sealed class NativeClassDecisionPlannerTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
-    [Fact]
-    public void ElectedBardSpecializationAcquiresRecipientGrantsOnlyAtTheEarnedFeatureLevel()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ElectedBardSpecializationAcquiresRecipientGrantsOnlyAtTheEarnedFeatureLevel(bool mixed)
     {
         DirectoryInfo? repo = new(AppContext.BaseDirectory);
         while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "data", "rulesets", "first-party-001",
@@ -324,6 +326,22 @@ public sealed class NativeClassDecisionPlannerTests
                    "eligibility":{"sizes":["size.tiny"]},"advancementGrantSelectorIds":["fixture"]}}
                 """);
             File.WriteAllText(path, records.ToJsonString());
+            File.WriteAllText(Path.Combine(dir, "native", "fixture-automatic-class.json"), """
+                [
+                  {"id":"class.recipient-fixture","name":"Recipient Fixture","kind":"class","definition":{
+                    "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":8},
+                    "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.recipient-fixture.first"]},
+                      {"level":2,"proficiencyBonus":2,"featureGrants":["class-feature.recipient-fixture.second"]}]}},
+                  {"id":"class-feature.recipient-fixture.first","name":"Test first","kind":"classFeature",
+                   "parentClass":"class.recipient-fixture","classLevel":1,"recipientGrants":[
+                    {"id":"personal","recipient":"character","effectKind":"ability-addition","effectId":"strength",
+                     "amount":1,"persistence":"entitlement","repeatable":false}]},
+                  {"id":"class-feature.recipient-fixture.second","name":"Test second","kind":"classFeature",
+                   "parentClass":"class.recipient-fixture","classLevel":2,"recipientGrants":[
+                    {"id":"personal","recipient":"character","effectKind":"ability-addition","effectId":"strength",
+                     "amount":4,"persistence":"entitlement","repeatable":false}]}
+                ]
+                """);
             var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
             var actor = Guid.NewGuid();
             var owner = Guid.NewGuid();
@@ -359,11 +377,24 @@ public sealed class NativeClassDecisionPlannerTests
                 Assert.NotNull(NativeClassDecisionPlanner.Validate(actor, request, catalog.RulesetId, catalog.Fingerprint));
                 return NativeClassDecisionPlanner.Resolve(catalog, request, default);
             }
+            var otherOccurrence = Guid.NewGuid();
+            var otherTrack = new NativeAdvancement("class.recipient-fixture", 1, otherOccurrence.ToString("D"));
+            var otherHistory = Array.Empty<NativeEarnedDecisionHistory>();
+            if (mixed)
+            {
+                var other = Resolve(evidence with { ClassId = otherTrack.ClassId, ExistingOccurrenceId = null,
+                    ProposedOccurrenceId = otherOccurrence, TargetLevel = 1, History = [],
+                    Primary = primary with { Advancements = [otherTrack] } });
+                Assert.Equal("resolved", other.Status);
+                otherHistory = [new(1, other.Plan!.Decisions)];
+                evidence = evidence with { OtherClassHistories = [new(otherTrack.ClassId, otherOccurrence, 1, otherHistory)] };
+            }
             for (var level = 3; level <= 6; level++)
             {
                 evidence = evidence with
                 {
-                    TargetLevel = level, Primary = primary with { Advancements = [new("class.bard", level, track)] },
+                    TargetLevel = level, Primary = primary with { Advancements = mixed
+                        ? [new("class.bard", level, track), otherTrack] : [new("class.bard", level, track)] },
                     Selections = level == 3
                         ? new Dictionary<string, string> { ["specialization"] = NativeBardPaintingTechniques.CubismId }
                         : new Dictionary<string, string>()
@@ -371,7 +402,7 @@ public sealed class NativeClassDecisionPlannerTests
                 var candidate = Resolve(evidence);
                 Assert.Equal("resolved", candidate.Status);
                 Assert.Null(candidate.VerifiedRecipientAcquisitions);
-                Assert.Equal(10, candidate.Projection!.Values["ability.strength.score"].Value);
+                Assert.Equal(mixed ? 11 : 10, candidate.Projection!.Values["ability.strength.score"].Value);
                 var plan = Assert.IsType<NativeBardAcquisitionPlan>(candidate.Plan);
                 if (level < 6)
                 {
@@ -393,7 +424,37 @@ public sealed class NativeClassDecisionPlannerTests
             var restore = evidence with { Operation = "project", Selections = new Dictionary<string, string>() };
             var restored = Resolve(restore);
             Assert.Equal("resolved", restored.Status);
-            Assert.Equal(12, restored.Projection!.Values["ability.strength.score"].Value);
+            Assert.Equal(mixed ? 13 : 12, restored.Projection!.Values["ability.strength.score"].Value);
+            Assert.Equal(mixed ? 2 : 1, restored.VerifiedRecipientScopes!.Count);
+            if (mixed)
+            {
+                var throughAutomatic = restore with { ClassId = otherTrack.ClassId,
+                    ExistingOccurrenceId = otherOccurrence, ProposedOccurrenceId = otherOccurrence,
+                    TargetLevel = 1, History = otherHistory,
+                    OtherClassHistories = [new("class.bard", occurrence, 6, history)] };
+                var reverse = Resolve(throughAutomatic);
+                Assert.Equal("resolved", reverse.Status);
+                Assert.Equal(13, reverse.Projection!.Values["ability.strength.score"].Value);
+                Assert.Equal(2, reverse.VerifiedRecipientScopes!.Count);
+                Assert.Equal(NativeBardPaintingTechniques.CubismId,
+                    Assert.Single(reverse.Projection.FeatureIds, id => id == NativeBardPaintingTechniques.CubismId));
+                Assert.Equal("additional-class-history-required", Resolve(throughAutomatic with { OtherClassHistories = [] }).Status);
+                Assert.Equal("additional-class-history-required", Resolve(restore with { OtherClassHistories = [] }).Status);
+                var forged = otherHistory.Select(row => row with { Decisions = row.Decisions.Where(d =>
+                    d.DecisionId != NativeRecipientAcquisitionDecision.DecisionId).ToArray() }).ToArray();
+                Assert.Equal("recipient-acquisition-history-review-required", Resolve(restore with
+                {
+                    OtherClassHistories = [new(otherTrack.ClassId, otherOccurrence, 1, forged)]
+                }).Status);
+            }
+            var nextBard = restore with { Operation = "advance", TargetLevel = 7, Primary = primary with
+            {
+                Advancements = mixed ? [new("class.bard", 7, track), otherTrack] : [new("class.bard", 7, track)]
+            }};
+            var nextCandidate = Resolve(nextBard);
+            Assert.Equal("resolved", nextCandidate.Status);
+            Assert.Equal(mixed ? 13 : 12, nextCandidate.Projection!.Values["ability.strength.score"].Value);
+            Assert.Null(nextCandidate.VerifiedRecipientAcquisitions);
             var acquisition = Assert.Single(restored.VerifiedRecipientAcquisitions!.Acquisitions);
             Assert.Equal(featureId, acquisition.Identity.FeatureId);
             Assert.Equal(2, acquisition.Grants.Count);
