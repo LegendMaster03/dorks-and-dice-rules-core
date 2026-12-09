@@ -188,7 +188,8 @@ public sealed class NativeClassDecisionPlannerTests
                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.a.training"]}]}},
                   {"id":"class.b","name":"B","kind":"class","definition":{
                     "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":6},
-                    "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.b.training"]}]}},
+                    "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.b.training"]},
+                    {"level":2,"proficiencyBonus":2,"featureGrants":["class-feature.b.future"]}]}},
                   {"id":"class-feature.a.training","name":"Training A","kind":"classFeature",
                    "parentClass":"class.a","classLevel":1,"recipientGrants":[
                     {"id":"strength","recipient":"character","effectKind":"ability-addition","effectId":"strength",
@@ -204,7 +205,10 @@ public sealed class NativeClassDecisionPlannerTests
                     {"id":"modifier","recipient":"character","effectKind":"skill-modifier","effectId":"skill.fixture",
                      "amount":3,"persistence":"entitlement","repeatable":false},
                     {"id":"companion","recipient":"companion","effectKind":"ability-addition","effectId":"strength",
-                     "amount":9,"persistence":"entitlement","repeatable":false,"eligibilityKey":"b"}]}
+                     "amount":9,"persistence":"entitlement","repeatable":false,"eligibilityKey":"b"}]},
+                  {"id":"class-feature.b.future","name":"Future training","kind":"classFeature","parentClass":"class.b",
+                   "classLevel":2,"recipientGrants":[{"id":"increase","recipient":"character","effectKind":"ability-addition",
+                   "effectId":"strength","amount":4,"persistence":"entitlement","repeatable":false}]}
                 ]
                 """);
             var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -236,7 +240,7 @@ public sealed class NativeClassDecisionPlannerTests
             var acquired = Resolve(next);
             Assert.Equal("resolved", acquired.Status);
             Assert.Null(acquired.VerifiedRecipientAcquisitions);
-            Assert.Equal(10, acquired.Projection!.Values["ability.strength.score"].Value);
+            Assert.Equal(12, acquired.Projection!.Values["ability.strength.score"].Value);
             var bHistory = new NativeEarnedDecisionHistory[] { new(1, acquired.Plan!.Decisions) };
             var restore = next with { ExistingOccurrenceId = b, Operation = "project", History = bHistory };
             var restored = Resolve(restore);
@@ -262,6 +266,20 @@ public sealed class NativeClassDecisionPlannerTests
             Assert.Null(new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(restore.Primary, owner, 3, wrongOwner));
             Assert.Null(new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(restore.Primary, owner, 4,
                 restored.VerifiedRecipientScopes));
+            var incompleteScope = restored.VerifiedRecipientScopes.Select(x => x with { Acquisitions = [] }).ToArray();
+            Assert.Null(new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(restore.Primary, owner, 3,
+                incompleteScope));
+            var b2 = restore with { TargetLevel = 2, Operation = "advance",
+                Primary = restore.Primary with { Advancements = [new("class.a", 1, a.ToString("D")),
+                    new("class.b", 2, b.ToString("D"))] } };
+            var future = Resolve(b2);
+            Assert.Equal("resolved", future.Status);
+            Assert.Equal(13, future.Projection!.Values["ability.strength.score"].Value);
+            Assert.Null(future.VerifiedRecipientAcquisitions);
+            Assert.Contains(future.Plan!.Decisions, d => d.DecisionId == NativeRecipientAcquisitionDecision.DecisionId);
+            var restoredFuture = Resolve(b2 with { Operation = "project", History = [.. bHistory, new(2, future.Plan.Decisions)] });
+            Assert.Equal("resolved", restoredFuture.Status);
+            Assert.Equal(17, restoredFuture.Projection!.Values["ability.strength.score"].Value);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

@@ -47,16 +47,30 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     public NativeCharacterProjection? ProjectWithRestoredRecipients(NativeCharacterRequest primary,
         Guid characterId, long characterRevision,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
-        CancellationToken ct = default)
+        CancellationToken ct = default, Guid? pendingClassOccurrenceId = null)
     {
-        if (primary.Advancements is null || verified.Any(v => !primary.Advancements.Any(a =>
-                a.ClassId == v.ClassId && a.OccurrenceId == v.ClassOccurrenceId && a.Level == v.ClassLevel)) ||
+        // A prospective advance may include exactly one new level beyond the
+        // restored track. Prior grants remain active; the pending level's
+        // candidate acquisitions are never admitted as restored evidence.
+        var pending = pendingClassOccurrenceId?.ToString("D");
+        if (primary.Advancements is null ||
+            pending is not null && primary.Advancements.Count(a => a is not null && a.OccurrenceId == pending) != 1 ||
+            verified.Any(v => !primary.Advancements.Any(a => a is not null &&
+                a.ClassId == v.ClassId && a.OccurrenceId == v.ClassOccurrenceId &&
+                a.Level == v.ClassLevel + (a.OccurrenceId == pending ? 1 : 0))) ||
             NativeCompanionRecipientBinding.ReadAcquisitions(catalog, characterId, characterRevision, verified)
                 is not { } acquired)
             return null;
         var ownerId = characterId.ToString("D");
-        return ProjectWithRecipientGrants(primary, ownerId,
+        var projection = ProjectWithRecipientGrants(primary, ownerId,
             NativeCompanionRecipientBinding.ResolveIndependentCharacter(ownerId, acquired), ct: ct);
+        if (projection.Status == "invalid") return projection;
+        var expected = (projection.RecipientFeatureAcquisitions ?? []).Where(a => verified.Any(v =>
+            a.Identity.SourceId == v.ClassId && a.Identity.ClassOccurrenceId == v.ClassOccurrenceId &&
+            a.Identity.AcquisitionLevel <= v.ClassLevel &&
+            (a.Identity.DecisionAcquisitionLevel is null || a.Identity.DecisionAcquisitionLevel <= v.ClassLevel)))
+            .Select(a => a.Identity).ToHashSet();
+        return expected.SetEquals(acquired.Select(a => a.Identity)) ? projection : null;
     }
 
     // Only an existing owner-verified recipient binding reaches this overload.

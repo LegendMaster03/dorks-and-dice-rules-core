@@ -217,6 +217,7 @@ public static class NativeClassDecisionPlanner
             return new("additional-class-history-required");
         var cleared = new HashSet<string>(StringComparer.Ordinal) { key };
         var scopes = new List<NativeVerifiedRecipientAcquisitionProjection>();
+        var restoredRequests = new List<NativeClassDecisionRequest>();
         foreach (var other in otherTracks)
         {
             var history = others.SingleOrDefault(o => o.OccurrenceId.ToString("D") == other.OccurrenceId &&
@@ -235,6 +236,7 @@ public static class NativeClassDecisionPlanner
             if (VerifyAutomaticHistory(restore, projection) is { } otherStatus)
                 return new(otherStatus);
             if (VerifiedRecipients(restore, projection) is { } priorScope) scopes.Add(priorScope);
+            restoredRequests.Add(restore);
             cleared.Add(otherKey);
         }
         // A projection may expose nonautomatic candidates. They are never
@@ -246,19 +248,32 @@ public static class NativeClassDecisionPlanner
             return new(historyStatus);
         var currentScope = VerifiedRecipients(verified, projection);
         if (currentScope is not null) scopes.Add(currentScope);
-        if (verified.Operation == "project")
+        else if (verified.Operation == "advance" && verified.History.Count > 0)
         {
-            // Only restored receipt-backed acquisitions reach mechanical
-            // application. Without a relationship snapshot only independent
-            // character grants are eligible; retain unbound companion grants.
-            if (scopes.Count != 0)
-            {
-                var restoredProjection = new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(
-                    verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token);
-                if (restoredProjection is null) return new("recipient-acquisition-history-review-required");
-                if (restoredProjection.Status == "invalid") return new("projection-unresolved");
-                projection = restoredProjection;
-            }
+            // The target level is still a candidate. Restore only the
+            // preceding committed levels of this same occurrence.
+            var earned = ScopedRecipients(verified, projection)
+                .Where(a => EarnedAt(a.Identity, verified.ClassId) <= verified.History.Count).ToArray();
+            if (earned.Length != 0)
+                scopes.Add(new(verified.CharacterId, verified.CharacterRevision, verified.RulesetId,
+                    verified.Fingerprint, verified.ClassId, occurrence, verified.History.Count, earned));
+        }
+        // Only restored receipt-backed acquisitions reach application. The
+        // previous levels and other committed tracks remain active during
+        // a prospective advance, but the new level's grants do not.
+        if (scopes.Count != 0)
+        {
+            var restoredProjection = new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(
+                verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token,
+                verified.Operation == "advance" ? verified.ProposedOccurrenceId : null);
+            if (restoredProjection is null) return new("recipient-acquisition-history-review-required");
+            if (restoredProjection.Status == "invalid") return new("projection-unresolved");
+            projection = restoredProjection;
+            // The reprojected ordinary inputs may affect a prerequisite.
+            // Recheck receipt descriptions rather than trusting the first preview.
+            foreach (var restore in restoredRequests.Append(verified))
+                if (VerifyAutomaticHistory(restore, projection) is { } recomposedStatus)
+                    return new(recomposedStatus);
         }
         projection = projection with { RequiredChoices = projection.RequiredChoices.Where(k => !cleared.Contains(k)).ToArray() };
         if (verified.Operation == "project")
