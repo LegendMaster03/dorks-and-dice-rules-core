@@ -57,7 +57,8 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     // its snapshots and persist all revisions and claims in one transaction.
     private sealed class Authority : INativeCompanionCommandExecutionAuthority, INativeCompanionCooperativeSkillAuthority,
         INativeCompanionBoundaryAuthority, INativeCompanionCooperativeAttackAuthority, INativeCompanionCooperativeMagicAuthority,
-        INativeCompanionAutonomousMovementAuthority
+        INativeCompanionAutonomousMovementAuthority, INativeCompanionCooperativeMagicHealthAuthority,
+        INativeGroupedCombatDamageAuthority
     {
         internal HashSet<string> Claims { get; } = new(StringComparer.Ordinal);
         internal bool AllowReceive = true;
@@ -144,7 +145,31 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
                 CastingEvent, r.Identity.EventId, null, ActionBudget: new(r.Identity.EventId,
                     r.Identity.CasterId, r.Identity.EventId, r.Identity.EncounterId, r.ExpectedRevision, "action", 1),
                 Physical: new(GestureManipulatorId: "fixture-manipulator"), ConditionIds: []) : null;
-        public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => false;
+        public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => !Claims.Contains(c.EventId);
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r) =>
+            !Claims.Contains(r.EventId);
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot c, NativeHealthState h, NativeVerifiedDamageRequest r,
+            NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicConcentrationDamageEvidence r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeMagicLifecycleSnapshot m,
+            NativeCombatHealthSettlementRequest r, NativeVerifiedDamagePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState h, NativeCombatRecoveryRequest r,
+            NativeHealthResult p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeConditionMagicRequest r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeMagicLifecycleSnapshot m, NativeGrappleState g, IReadOnlyList<NativeCombatActivityState> a,
+            NativeConditionRelationshipRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatHealthExecutionState s,
+            NativeCombatHealthExecutionRequest r, NativeCombatHealthExecutionPlan p) => AllowReceive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, long rev, NativeCombatEventState e) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatHealthExecutionState s, NativeCombatHealthExecutionRequest r,
+            NativeCombatHealthExecutionPlan p) => AllowReceive;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatTargetContext context,
+            NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
+            long revision, NativeCombatSpecializedDamageRequest r) => false;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCompletedMagicCast cast, NativeMagicDefinition d,
             IReadOnlyList<NativeMagicTarget> targets) => cast.CharacterLevel == 2 && d.DefinitionId == "effect.fire-bolt.srd52.creature.v1";
         public bool AuthorizesMagicalCooperation(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
@@ -775,12 +800,41 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             new Dictionary<string, int> { ["dexterity"] = 0 }, [], null, new(NativeRollMode.Normal, 14), null,
             NativeMagicResistance.None, new Dictionary<string, IReadOnlyList<int>> { ["damage"] = new[] { 6 } });
         var cp = new NativeCombatEventCommand("magic-checkpoint", s.Events.Revision, "encounter",
-            NativeCombatEventOperation.Provisional, "cast-id", EvidenceId: "magic-effect-receipt");
+            NativeCombatEventOperation.Resolve, "cast-id", EvidenceId: "magic-effect-receipt",
+            Outcome: NativeCombatEventOutcome.Completed);
         var request = new NativeCompanionCooperativeMagicRequest(Scope(s), definition, "auth", "fixture.magic",
             use.Request.Checkpoint.EvidenceId!, 4, 3, new(identity, 3, NativeCastingPhase.Complete), cast,
             [target], cp, "magic-effect-receipt");
         NativeCompanionCooperativeMagicPlan Plan(NativeCompanionCooperativeMagicRequest r) =>
             NativeCompanionCooperativeMagicExecution.Plan(catalog, current, r, authority);
+        Assert.Equal("receiver-required", Plan(request).Status);
+        var hp = new NativeHealthState("target", 5, 12, 10, new("temporary", 1), false, false, []);
+        var targetActor = NativeCombatActivityResolution.Initialize("encounter", "target", s.CompanionActivity.Budget.PolicyId).State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var hs = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, s.Events,
+            [s.CompanionActivity, s.OwnerActivity, targetActor]);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "cast-id", "companion-actor", "target",
+            definition.ActivitySourceId, catalog.RulesetId, catalog.Fingerprint, "ranged", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Spell, 1, 0),
+            14, null, NativeDefenseProfile.Normal, target.ArmorContributions);
+        var damage = new NativeVerifiedDamageRequest("encounter", "spell-damage", definition.ActivitySourceId,
+            "target", hp.OwnerId, hp.Revision, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Attack, 6,
+            ApplicableDamageReduction: [1], Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit,
+            DamageGroups: [new("fire", [6])]);
+        var hr = new NativeCombatHealthExecutionRequest(cp, magic.ScopeId, magic.Revision, conditions.Revision,
+            grapples.Revision, Damage: new(damage, magic.ScopeId, magic.Revision, []));
+        var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "mapping", 1,
+            new("companion-actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.standard", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                hp.OwnerId, hp.Revision));
+        request = request with { TargetMapping = mapping, HealthReceiving = new(hs, hr) };
+        Assert.Equal("invalid-input", Plan(request with { HealthReceiving = new(hs, hr with { Damage = hr.Damage! with {
+            Damage = damage with { DamageGroups = [new("cold", [6])] } } }) }).Status);
+        Assert.Equal("invalid-input", Plan(request with { HealthReceiving = new(hs, hr with { Damage = hr.Damage! with {
+            Damage = damage with { Attack = attack with { FirstDie = 15 } } } }) }).Status);
+
         Assert.Equal("unauthorized", Plan(request with { EffectCast = cast with { CharacterLevel = 99 } }).Status);
         authority.AllowCooperationReceive = false;
         Assert.Equal("owner-transaction-unavailable", Plan(request).Status);
@@ -789,6 +843,14 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.Equal("ready-for-owner-commit", result.Status);
         Assert.NotNull(result.Casting!.CompletionHandoff);
         Assert.Equal(6, Assert.Single(Assert.Single(result.Effects!.Targets!).Outcomes).Amount);
+        Assert.Equal(5, result.HealthExecution!.Mitigation!.FinalDamage);
+        Assert.Equal(6, result.HealthExecution.Health!.CurrentHitPoints);
+        Assert.Null(result.HealthExecution.Health.TemporaryHitPoints);
+        Assert.Equal(10, hp.CurrentHitPoints);
+        Assert.Contains("spell-damage", result.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("cast-id", result.Envelope.NewReceiptIds);
+        Assert.All(result.Envelope.Revisions.Where(rev => rev.Domain == "activity"), rev =>
+            Assert.Equal(rev.ExpectedRevision, rev.CandidateRevision));
         Assert.False(result.Casting.Committed);
         Assert.False(s.CompanionActivity.PrimaryActionAvailable);
         foreach (var id in result.Envelope!.NewReceiptIds) Assert.True(authority.Claims.Add(id));

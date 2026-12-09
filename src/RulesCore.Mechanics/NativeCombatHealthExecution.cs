@@ -34,6 +34,11 @@ public sealed record NativeCombatHealthExecutionRequest(
     NativeConditionRelationshipRequest? Consequences = null,
     NativeCoupDeGraceRequest? CoupDeGrace = null);
 
+// Exact health owner snapshots and ordinary roll evidence for a single
+// resolved spell delivery, shared by the held and cooperative receivers.
+internal sealed record NativeSpellHealthReceiving(NativeCombatHealthExecutionState State,
+    NativeCombatHealthExecutionRequest Request, NativeVerifiedSavingThrowRequest? Save = null);
+
 public sealed record NativeCombatHealthExecutionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null,
     NativeHealthState? Health = null, NativeMagicLifecycleSnapshot? Magic = null,
@@ -112,6 +117,85 @@ public static class NativeCombatHealthExecution
             }))
             return Fail("invalid-input", "Exact resolved ordinary spell health outcome required.");
         return PlanCore(catalog, current, request, authority, checkpoint.ActivityId);
+    }
+
+    // Common source-pinned delivery receiving. Calling source owners
+    // establish the paid activity and current target mapping before entering.
+    internal static NativeCombatHealthExecutionPlan ReceiveSpellHealth(NativeCatalogSnapshot catalog,
+        NativeMagicDefinition definition, NativeMagicTarget delivery, NativeMagicTargetResult outcome,
+        NativeMagicOutcome resolved, NativeCombatTargetContext mapping, NativeCombatActivityState actor,
+        NativeCombatActivityState target, string sourceId, NativeSpellHealthReceiving receiving,
+        INativeCombatHealthExecutionAuthority authority)
+    {
+        var hs = receiving.State;
+        var hr = receiving.Request;
+        var health = hs.Health;
+        var cp = hr.Checkpoint;
+        if (resolved.Kind == NativeMagicOutcomeKind.Damage)
+        {
+            if (hr.Damage?.Damage is not { } dr || hr.Recovery is not null ||
+                dr.TargetId != delivery.TargetId || dr.HealthOwnerId != health.OwnerId ||
+                dr.SourceId != sourceId || dr.IncomingDamage != resolved.Amount)
+                return Fail("invalid-input", "Exact resolved spell damage grouping and source required.");
+            // Attack-origin damage retains all applicable attack/defense
+            // and mitigation rules. A save-based spell is not an attack.
+            if (definition.Delivery == NativeMagicDelivery.Attack)
+            {
+                if (dr.Origin != NativeDamageOriginKind.Attack ||
+                    dr.AttackDisposition != NativeDamageAttackDisposition.OrdinaryHit ||
+                    dr.Attack is not { Training.Kind: NativeCombatAttackSourceKind.Spell } attack ||
+                    receiving.Save is not null || attack.EventId != cp.ActivityId ||
+                    attack.AttackerId != actor.ActorId || attack.DefenderId != target.ActorId ||
+                    attack.AttackerSizeId != mapping.Actor.SizeId ||
+                    attack.DefenderSizeId != mapping.TargetCombatant.SizeId ||
+                    attack.FirstDie != delivery.DefenseRoll?.First ||
+                    attack.SecondDie != delivery.DefenseRoll?.Second)
+                    return Fail("invalid-input", "Exact historical native spell attack required.");
+                var actual = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
+                if (actual.Status != "resolved" || actual.Attack is not { Hit: true } hit ||
+                    hit.NaturalDie != outcome.SelectedRoll || hit.AttackTotal != outcome.Total ||
+                    hit.ArmorClass != outcome.Defense || hit.RollMode != delivery.DefenseRoll?.Mode)
+                    return Fail("receiver-required", "Actual ordinary native attack must agree with the spell delivery; critical or conflicting outcomes need adjudication.");
+            }
+            else if (definition.Delivery == NativeMagicDelivery.Save)
+            {
+                if (dr.Origin != NativeDamageOriginKind.Other || dr.Attack is not null ||
+                    receiving.Save is not { } save || save.EventId != cp.ActivityId ||
+                    save.EncounterId != actor.EncounterId || save.ActorId != target.ActorId ||
+                    save.SourceId != sourceId || save.Dc != outcome.Defense ||
+                    save.SaveId != definition.Save?.ToString().ToLowerInvariant() ||
+                    save.FirstDie != delivery.DefenseRoll?.First || save.SecondDie != delivery.DefenseRoll?.Second)
+                    return Fail("invalid-input", "Exact historical native saving throw required.");
+                var actual = NativeVerifiedSavingThrow.Resolve(catalog, save, authority);
+                if (actual.Status != "resolved" || actual.Succeeded is not bool succeeded ||
+                    actual.NaturalFace != outcome.SelectedRoll || actual.Total != outcome.Total ||
+                    actual.Mode != delivery.DefenseRoll?.Mode ||
+                    (outcome.DeliveryOutcome == "partial" && !succeeded) ||
+                    (outcome.DeliveryOutcome == "full" && succeeded &&
+                        definition.SaveSuccess != NativeMagicSuccessEffect.Full))
+                    return Fail("receiver-required", "Actual ordinary native save must agree with the spell delivery.");
+            }
+            else return Fail("receiver-required", "Unsupported spell damage delivery.");
+        }
+        else if (hr.Recovery is not { } recovery || hr.Damage is not null || receiving.Save is not null ||
+            definition.Delivery != NativeMagicDelivery.Automatic ||
+            recovery.Health != resolved.HealthCommand || recovery.SourceId != sourceId ||
+            recovery.TargetId != delivery.TargetId || recovery.HealthOwnerId != health.OwnerId)
+            return Fail("invalid-input", "Exact resolved healing and ordinary zero-HP source required.");
+
+        var settled = PlanSpellOutcome(catalog, hs, hr, resolved, authority);
+        if (settled.Status != "ready-for-owner-commit" || settled.Envelope is null ||
+            settled.Health is not { } afterHealth || settled.Events is null)
+            return Fail(settled.Status, settled.Reason ?? "Complete spell health consequences rejected.");
+        // Health Apply copies the read-only Hit Dice collection on
+        // each pure evaluation. Compare its contents, not its identity.
+        if (resolved.Kind == NativeMagicOutcomeKind.Heal &&
+            (resolved.HealthResult?.State is not { } expected ||
+                afterHealth with { HitDice = expected.HitDice } != expected ||
+                !afterHealth.HitDice.SequenceEqual(expected.HitDice)))
+            return Fail("invalid-input", "Shared recovery must match the resolved spell healing candidate.");
+
+        return settled;
     }
 
     private static NativeCombatHealthExecutionPlan PlanCore(NativeCatalogSnapshot catalog,
