@@ -43,7 +43,26 @@ public static class NativeCompanionLifecycle
         NativeCompanionLifecycleCommand command, NativeCompanionCreatureFacts facts,
         IReadOnlyList<NativeCompanionEntitlement> entitlements,
         IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants,
-        INativeCompanionLifecycleAuthority authority)
+        INativeCompanionLifecycleAuthority authority) =>
+        PlanCore(state, command, facts, entitlements, capacityGrants, authority, null, false);
+
+    // Only the integrated receiver may submit verified independent replacement
+    // facts or a staged health procedure. The public relationship-only path
+    // cannot change individual identity or claim a recovery.
+    internal static NativeCompanionLifecyclePlan PlanIntegrated(NativeCompanionRelationshipState state,
+        NativeCompanionLifecycleCommand command, NativeCompanionCreatureFacts facts,
+        IReadOnlyList<NativeCompanionEntitlement> entitlements,
+        IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants,
+        INativeCompanionLifecycleAuthority authority, NativeCompanionCreatureFacts? replacementFacts,
+        bool receiveHealth) =>
+        PlanCore(state, command, facts, entitlements, capacityGrants, authority, replacementFacts, receiveHealth);
+
+    private static NativeCompanionLifecyclePlan PlanCore(NativeCompanionRelationshipState state,
+        NativeCompanionLifecycleCommand command, NativeCompanionCreatureFacts facts,
+        IReadOnlyList<NativeCompanionEntitlement> entitlements,
+        IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants,
+        INativeCompanionLifecycleAuthority authority, NativeCompanionCreatureFacts? replacementFacts,
+        bool receiveHealth)
     {
         if (!Id(state.CharacterId) || command.CharacterId != state.CharacterId ||
             !Id(command.EventId) || !Id(command.RelationshipId) || !Id(command.Procedure.Id) ||
@@ -95,15 +114,42 @@ public static class NativeCompanionLifecycle
         }
         else
         {
-            if (command.ProposedRelationship is not null || current is null ||
-                current.DefinitionId != facts.DefinitionId || current.Persistence != procedure.Persistence ||
-                !current.InvocationOccurrenceIds.Contains(invocation.OccurrenceId, StringComparer.Ordinal))
+            if (current is null || current.DefinitionId != facts.DefinitionId || current.Persistence != procedure.Persistence ||
+                !current.InvocationOccurrenceIds.Contains(invocation.OccurrenceId, StringComparer.Ordinal) ||
+                current.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != current.InvocationOccurrenceIds.Count ||
+                procedure.Operation != NativeCompanionLifecycleOperation.Replace && command.ProposedRelationship is not null)
                 return Fail("invalid-input", "Procedure does not identify the current relationship.");
-            // Recovery/restoration require the health owner; replacement requires earned
-            // grant rebinding and new individual state. Do not fabricate those effects.
-            if (procedure.Operation is NativeCompanionLifecycleOperation.Recover or
-                NativeCompanionLifecycleOperation.Restore or NativeCompanionLifecycleOperation.Replace)
-                return Fail("integration-required", "Procedure requires existing health or recipient-grant settlement.");
+            if (procedure.Operation == NativeCompanionLifecycleOperation.Replace)
+            {
+                if (replacementFacts is null)
+                    return Fail("integration-required", "Replacement requires independent individual state and recipient-grant settlement.");
+                if (command.ProposedRelationship is not { } replacement ||
+                    replacement.CharacterId != current.CharacterId || replacement.RelationshipId != current.RelationshipId ||
+                    replacement.Persistence != current.Persistence || replacement.DefinitionId != replacementFacts.DefinitionId ||
+                    !Id(replacement.CreatureOccurrenceId) || replacement.CreatureOccurrenceId == current.CreatureOccurrenceId ||
+                    replacement.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != replacement.InvocationOccurrenceIds.Count ||
+                    !current.InvocationOccurrenceIds.ToHashSet(StringComparer.Ordinal).SetEquals(replacement.InvocationOccurrenceIds))
+                    return Fail("invalid-input", "Replacement must preserve the relationship and earned invocation references, not the old individual.");
+                var replacementEligibility = NativeCompanionRelationships.Evaluate(invocation.Eligibility, replacementFacts);
+                if (replacementEligibility != NativeCompanionEligibilityStatus.Eligible)
+                    return Fail(replacementEligibility == NativeCompanionEligibilityStatus.Unresolved ? "unresolved-eligibility" : "unauthorized",
+                        "The replacement is not established as eligible for the procedure.");
+                var attached = entitlements.Where(e => replacement.InvocationOccurrenceIds.Contains(e.OccurrenceId, StringComparer.Ordinal)).ToArray();
+                if (!NativeCompanionRelationships.HasAccess(state.CharacterId, replacementFacts, attached))
+                    return Fail("unauthorized", "The replacement requires at least one applicable access entitlement.");
+                // Peer invocations may become inapplicable; retain the earned
+                // references and let the recipient binder reevaluate them.
+                proposed[proposed.IndexOf(current)] = replacement;
+            }
+            else if (procedure.Operation is NativeCompanionLifecycleOperation.Recover or NativeCompanionLifecycleOperation.Restore)
+            {
+                if (!receiveHealth)
+                    return Fail("integration-required", "Procedure requires existing health settlement.");
+                // Same relationship and individual; only the separate health
+                // owner's explicitly authorized operation may change health.
+            }
+            else
+            {
             // Ephemeral end-of-manifestation and loss-of-entitlement handling are not
             // universally equivalent to dismissal, withdrawal or release.
             if (current.Persistence == NativeCompanionPersistence.Ephemeral &&
@@ -123,6 +169,7 @@ public static class NativeCompanionLifecycle
             else if (next is { } deployment)
                 proposed[proposed.IndexOf(current)] = current with { Deployment = deployment };
             else return Fail("invalid-transition", "No supported relationship transition for this procedure and state.");
+            }
         }
 
         var status = NativeCompanionRelationships.CheckCapacity(state.CharacterId, proposed, [], capacity);
