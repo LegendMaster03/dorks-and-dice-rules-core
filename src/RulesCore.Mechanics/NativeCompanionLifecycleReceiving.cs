@@ -147,6 +147,13 @@ internal static class NativeCompanionLifecycleReceiving
         if ((!acquisition && priorBinding?.Status != "partial") || !HasState(state.Individual, before))
             return Fail("unresolved-individual-state", "Current native entitlements must match the existing individual health and resource state.");
 
+        // Replacement also ends the prior individual's entitlement-derived
+        // health/resource benefits. Never leave the old owner with stale
+        // maxima or live pools just because the successor can receive them.
+        // A source-specific entitlement-loss receiver is still required.
+        if (replacing && !HasState(state.Individual, baseCreature))
+            return Fail("entitlement-transition-unresolved",
+                "Replacement requires explicit receiving of the departing individual's lost entitlements.");
         var individual = state.Replacement ?? state.Individual;
         var individualBefore = replacing ? newBase : before;
         if (!HasState(individual, individualBefore))

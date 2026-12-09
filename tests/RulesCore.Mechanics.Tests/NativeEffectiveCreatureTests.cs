@@ -170,7 +170,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"g"}]},
               {"id":"class-feature.h.access","name":"H access","kind":"classFeature","parentClass":"class.h","classLevel":1,
                "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"maximumHitDice":2},
-                 "advancementGrantSelectorIds":["h"]}}
+                 "advancementGrantSelectorIds":["h"]}},
+              {"id":"class-feature.i.access","name":"I access","kind":"classFeature","parentClass":"class.i","classLevel":1,
+               "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{},
+                 "advancementGrantSelectorIds":["i"],"procedureIds":["replace"]}}
             ]
             """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -720,9 +723,37 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             new("runner-b", 10, 7), NewBalances: new(
                 new Dictionary<string, int> { [successorPool.OccurrenceId] = 1 },
                 new Dictionary<string, int> { ["resource.fixture.granted"] = 2 }));
+        // The departing runner would lose active HP, HD and resources;
+        // do not report success without its actual loss settlement.
+        Assert.Equal("entitlement-transition-unresolved", Plan(replace).Status);
+        Assert.Equal(4, state.Individual.Health.CurrentHitPoints);
+        Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
+
+        // A separate owner-verified relationship has an eligible broad
+        // replacement procedure and an inapplicable medium-only peer.
+        // Its departing tiny creature has no recipient health/resource
+        // entitlements to remove; its successor can receive F's benefits.
+        var mixed = new[] { scopes[0], EntitlementScope(owner, "i", true) };
+        var peerIds = NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 8, mixed)!);
+        var oldRequest = Request("winged-old", "monster.native-test-winged");
+        var oldBasis = projector.ProjectEffective(oldRequest);
+        var priorIndividual = new NativeCompanionIndividualEvidence(oldRequest, 6,
+            new("winged-old", 4, 3, 2, new("winged-temp", 1), false, false,
+                [new(Assert.Single(oldBasis.HitDice), 0)]), []);
+        var priorRelationship = relationship with { DefinitionId = oldRequest.DefinitionId,
+            CreatureOccurrenceId = oldRequest.OccurrenceId, InvocationOccurrenceIds = peerIds.Select(e => e.OccurrenceId).ToArray() };
+        state = state with { Acquisitions = mixed, Relationships = new(ownerId, 1, [priorRelationship]),
+            Individual = priorIndividual };
+        replacement = replacement with { InvocationOccurrenceIds = priorRelationship.InvocationOccurrenceIds };
+        replace = replace with { Individual = new("winged-old", 6, 4), Command = replace.Command with
+        {
+            Procedure = replace.Command.Procedure with { InvocationOccurrenceId = peerIds.Single(e => e.SourceId == "class.i").OccurrenceId },
+            ProposedRelationship = replacement
+        }};
         var replaced = Plan(replace);
         Assert.Equal("ready-for-owner-commit", replaced.Status);
-        Assert.Equal("runner-a", replaced.PreviousCreatureOccurrenceId);
+        Assert.Equal("winged-old", replaced.PreviousCreatureOccurrenceId);
         Assert.Equal("runner-b", replaced.EntitlementHealth!.OwnerId);
         Assert.Equal(19, replaced.EntitlementHealth.MaximumHitPoints);
         Assert.Equal(7, replaced.EntitlementHealth.CurrentHitPoints);
@@ -730,7 +761,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.All(replaced.EntitlementHealth.HitDice, d => Assert.Equal(1, d.Remaining));
         Assert.Equal(0, Assert.Single(replaced.EntitlementResources!, r => r.Id == oldResource.Id).Current);
         Assert.Equal(2, Assert.Single(replaced.EntitlementResources!, r => r.Id == "resource.fixture.granted").Current);
-        Assert.Equal(4, state.Individual.Health.CurrentHitPoints);
+        Assert.Equal(2, state.Individual.Health.CurrentHitPoints);
         Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
     }
 
