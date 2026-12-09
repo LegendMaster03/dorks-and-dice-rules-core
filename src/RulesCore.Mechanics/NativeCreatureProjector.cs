@@ -19,6 +19,9 @@ public sealed record NativeCreatureProjection(
 
 public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
 {
+    public NativeEffectiveCreatureProjection ProjectEffective(NativeEffectiveCreatureRequest request) =>
+        NativeEffectiveCreature.Resolve(catalog, request);
+
     public NativeCreatureProjection Project(string entityId)
     {
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -43,7 +46,7 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
             {
                 values[$"ability.{ability}.score"] = new("resolved", score);
                 values[$"ability.{ability}.modifier"] = new("resolved",
-                    (int)Math.Floor((score - 10) / 2.0));
+                    NativeStatisticArithmetic.AbilityModifier(score));
             }
             else issues.Add(new("ability-unconverted", $"{entityId}.{sourceName}",
                 "Source ability is absent or not normalized."));

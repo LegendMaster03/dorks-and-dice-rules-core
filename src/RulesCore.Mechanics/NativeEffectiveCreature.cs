@@ -1,0 +1,406 @@
+using System.Collections.Frozen;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+/// <summary>Source-neutral arithmetic; callers establish the applicable inputs.</summary>
+public static class NativeStatisticArithmetic
+{
+    public static int AbilityModifier(int score) => (int)Math.Floor((score - 10L) / 2.0);
+
+    public static int? MaximumHitPoints(IEnumerable<int> baseGains, int constitutionModifier,
+        int hitDice, int additionalHitPoints = 0)
+    {
+        long result = baseGains.Sum(gain => (long)gain) +
+            (long)constitutionModifier * hitDice + additionalHitPoints;
+        return result is >= int.MinValue and <= int.MaxValue ? (int)result : null;
+    }
+
+    public static int? TrainingTotal(int ability, int contribution, int modifier)
+    {
+        long result = (long)ability + contribution + modifier;
+        return result is >= int.MinValue and <= int.MaxValue ? (int)result : null;
+    }
+}
+
+/// <summary>Independently authored native die pool. Gains exclude Constitution.
+/// No default rolls, imported average, or owner-level-to-HD conversion.</summary>
+public sealed record NativeCreatureDiePool(string PoolId, string SourceId, int Faces,
+    IReadOnlyList<int> BaseHitPointGains);
+
+/// <summary>A native natural-attack accuracy candidate, not a damage or action
+/// procedure. Anatomy must be independently verified for the occurrence.</summary>
+public sealed record NativeCreatureNaturalAttack(string Id, string Delivery,
+    string GoverningAbility, string FunctionalAnatomyId);
+
+/// <summary>Only explicitly reconciled facts in definition.nativeEffectiveProfile
+/// are consumed here. Missing fields mean unknown, not zero or absent.</summary>
+public sealed record NativeCreatureInnateProfile(
+    IReadOnlyDictionary<string, int>? AbilityScores = null,
+    IReadOnlyDictionary<string, int>? MovementSpeeds = null,
+    string? SizeId = null,
+    IReadOnlyDictionary<string, int>? Senses = null,
+    IReadOnlyDictionary<string, int>? DefenseContributions = null,
+    IReadOnlyList<NativeCreatureDiePool>? HitDice = null,
+    int? BaseAttackBonus = null,
+    int? ProficiencyBonus = null,
+    IReadOnlyDictionary<string, int>? BaseSaves = null,
+    IReadOnlyList<string>? ProficientSaves = null,
+    IReadOnlyDictionary<string, NativeSkillTraining>? Skills = null,
+    IReadOnlyDictionary<string, NativeSkillTraining>? Competencies = null,
+    IReadOnlyList<NativeCreatureNaturalAttack>? NaturalAttacks = null,
+    IReadOnlyList<NativeResource>? Resources = null);
+
+/// <summary>Arithmetic inputs after the owning mechanical systems have resolved
+/// applicable contributions. Not a feature-grant or acquisition contract.
+/// Derived ability scores are independently resolved base replacements;
+/// additions and highest applicable minima have already been composed by the
+/// source owner. Missing maps mean no contributions in this supplied layer.</summary>
+public sealed record NativeCreatureStatisticInputs(
+    IReadOnlyDictionary<string, int>? AbilityAdditions = null,
+    IReadOnlyDictionary<string, int>? AbilityMinimums = null,
+    IReadOnlyDictionary<string, int>? DerivedAbilityScores = null,
+    IReadOnlyDictionary<string, int>? DefenseContributions = null,
+    IReadOnlyDictionary<string, int>? MovementSpeeds = null,
+    IReadOnlyList<NativeResource>? Resources = null,
+    int AdditionalHitPoints = 0);
+
+/// <summary>Read-only occurrence query. Inputs are already authorized and
+/// composed by the caller/owning mechanics; never bind raw player grants to
+/// this request. Conditions are an exact current list, not a persisted ledger.
+/// Persistent HP, resource balances and condition ownership remain outside.</summary>
+public sealed record NativeEffectiveCreatureRequest(string RulesetId, string Fingerprint,
+    string DefinitionId, string OccurrenceId, IReadOnlyList<string> ConditionIds,
+    NativeCreatureStatisticInputs? Permanent = null,
+    NativeCreatureStatisticInputs? Applicable = null,
+    NativeCreatureStatisticInputs? Equipment = null,
+    IReadOnlyList<string>? VerifiedFunctionalAnatomyIds = null,
+    NativeEquipmentQualificationProjection? EquipmentQualifications = null);
+
+/// <summary>Native read dependencies for owning mechanics, not authorization,
+/// a health snapshot, an action receipt, or a complete executable stat block.</summary>
+public sealed record NativeEffectiveCreatureProjection(string RulesetId, string Fingerprint,
+    string DefinitionId, string OccurrenceId, string Status,
+    IReadOnlyDictionary<string, NativeNumeric> Values,
+    IReadOnlyDictionary<string, int>? DefenseContributions,
+    IReadOnlyList<NativeHitDieEntitlement> HitDice,
+    IReadOnlyList<NativeResource> Resources,
+    IReadOnlyList<NativeOrdinaryAttackOption> NaturalAttackAccuracy,
+    IReadOnlyList<NativeIssue> Issues,
+    string? SizeId = null,
+    IReadOnlyDictionary<string, int>? Senses = null,
+    NativeEquipmentQualificationProjection? EquipmentQualifications = null);
+
+internal static class NativeEffectiveCreature
+{
+    private static readonly string[] Abilities =
+        ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
+    private static readonly string[] Modes = ["walk", "fly", "swim", "climb", "burrow"];
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+    private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 160;
+    private static bool BoundedMap(IReadOnlyDictionary<string, int>? map, IEnumerable<string> keys,
+        int minimum, int maximum) => map is null || map.Count <= 100 &&
+        map.All(pair => keys.Contains(pair.Key, StringComparer.Ordinal) &&
+            pair.Value >= minimum && pair.Value <= maximum);
+
+    internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
+        NativeEffectiveCreatureRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
+        var issues = new List<NativeIssue>();
+        var dice = new List<NativeHitDieEntitlement>();
+        var resources = new List<NativeResource>();
+        var attacks = new List<NativeOrdinaryAttackOption>();
+        Dictionary<string, int>? defense = null;
+        NativeCreatureInnateProfile? innate = null;
+        NativeEquipmentQualificationProjection? equipment = null;
+        void Issue(string code, string path, string message) => issues.Add(new(code, path, message));
+        void Unknown(string key, string message)
+        {
+            values[key] = new("unsupported", null, message);
+            Issue("creature-stat-unresolved", key, message);
+        }
+        NativeEffectiveCreatureProjection Result(string status) => new(catalog.RulesetId,
+            catalog.Fingerprint, request.DefinitionId, request.OccurrenceId, status,
+            values.ToFrozenDictionary(StringComparer.Ordinal),
+            defense?.ToFrozenDictionary(StringComparer.Ordinal), dice.AsReadOnly(),
+            resources.AsReadOnly(), attacks.AsReadOnly(), issues.AsReadOnly(), innate?.SizeId,
+            innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment);
+        if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
+            request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
+            request.ConditionIds is null || request.ConditionIds.Count > 100 ||
+            request.ConditionIds.Any(id => !Id(id)) ||
+            request.ConditionIds.Distinct(StringComparer.Ordinal).Count() != request.ConditionIds.Count ||
+            request.VerifiedFunctionalAnatomyIds is { Count: > 100 } ||
+            request.VerifiedFunctionalAnatomyIds?.Any(id => !Id(id)) == true)
+        {
+            Issue("invalid-creature-input", "occurrence", "Exact occurrence, catalog and condition scope required.");
+            return Result("invalid");
+        }
+        if (!catalog.TryGetById(request.DefinitionId, out var record) || record?.Category != "monster")
+        {
+            Issue("native-monster-unavailable", request.DefinitionId, "Monster identity unavailable.");
+            return Result("unavailable");
+        }
+        if (!record.Definition.TryGetProperty("definition", out var body) ||
+            body.ValueKind != JsonValueKind.Object ||
+            !body.TryGetProperty("nativeEffectiveProfile", out var profile))
+        {
+            Issue("source-conversion-required", request.DefinitionId,
+                "Source-shaped facts are preliminary; no reconciled native effective profile is authored.");
+            return Result("unsupported");
+        }
+        try { innate = profile.Deserialize<NativeCreatureInnateProfile>(Json); }
+        catch (JsonException)
+        {
+            Issue("invalid-native-creature-profile", request.DefinitionId, "Native profile has invalid or unrecognized fields.");
+            return Result("invalid");
+        }
+        var layers = new[] { request.Permanent, request.Applicable, request.Equipment }
+            .OfType<NativeCreatureStatisticInputs>().ToArray();
+        static bool DefenseMap(IReadOnlyDictionary<string, int>? map) => map is null ||
+            map.Count <= 20 && map.All(p => p.Key != "dexterity" &&
+                NativeDefenses.IsRecognizedContribution(p.Key) && p.Value is >= -1000000 and <= 1000000);
+        if (innate is null || !BoundedMap(innate.AbilityScores, Abilities, 0, 1000) ||
+            !BoundedMap(innate.MovementSpeeds, Modes, 0, 1000000) ||
+            !DefenseMap(innate.DefenseContributions) ||
+            innate.SizeId is not null && NativeCombatSize.Index(innate.SizeId) is null ||
+            innate.Senses is { } senses && (senses.Count > 100 ||
+                senses.Any(p => !Id(p.Key) || p.Value is < 0 or > 1000000)) ||
+            layers.Any(layer => !BoundedMap(layer.AbilityAdditions, Abilities, -1000, 1000) ||
+                !BoundedMap(layer.AbilityMinimums, Abilities, 0, 1000) ||
+                !BoundedMap(layer.DerivedAbilityScores, Abilities, 0, 1000) ||
+                !BoundedMap(layer.MovementSpeeds, Modes, 0, 1000000) ||
+                !DefenseMap(layer.DefenseContributions) ||
+                layer.AdditionalHitPoints is < -1000000 or > 1000000))
+        {
+            innate = null;
+            Issue("invalid-creature-stat-input", request.DefinitionId, "Invalid typed native statistical input.");
+            return Result("invalid");
+        }
+
+        foreach (var ability in Abilities)
+        {
+            var key = "ability." + ability;
+            var derived = layers.Where(l => l.DerivedAbilityScores?.ContainsKey(ability) == true)
+                .Select(l => l.DerivedAbilityScores![ability]).Distinct().ToArray();
+            int? basis = derived.Length == 1 ? derived[0] : innate.AbilityScores?.GetValueOrDefault(ability);
+            if (derived.Length > 1 || basis is null ||
+                derived.Length == 0 && innate.AbilityScores?.ContainsKey(ability) != true)
+            {
+                Unknown(key + ".score", "Ability basis is missing or derived values conflict.");
+                Unknown(key + ".modifier", "Effective ability score unresolved.");
+                continue;
+            }
+            int score = basis.Value + layers.Sum(l => l.AbilityAdditions?.GetValueOrDefault(ability) ?? 0);
+            foreach (var layer in layers)
+                if (layer.AbilityMinimums?.TryGetValue(ability, out var minimum) == true)
+                    score = Math.Max(score, minimum);
+            if (score is < 0 or > 1000)
+            {
+                Unknown(key + ".score", "Effective ability score is outside the native range.");
+                Unknown(key + ".modifier", "Effective ability score unresolved.");
+                continue;
+            }
+            values[key + ".score"] = new("resolved", score);
+            values[key + ".modifier"] = new("resolved", NativeStatisticArithmetic.AbilityModifier(score));
+        }
+        int? Number(string key) => values.GetValueOrDefault(key) is
+            { Status: "resolved", Value: int number } ? number : null;
+        int? Mod(string ability) => Number("ability." + ability + ".modifier");
+        if (Mod("dexterity") is int initiative) values["initiative"] = new("resolved", initiative);
+        else Unknown("initiative", "Dexterity unresolved.");
+        if (innate.ProficiencyBonus is >= 0 and <= 1000000)
+            values["proficiency.bonus"] = new("resolved", innate.ProficiencyBonus);
+        else Unknown("proficiency.bonus", "No authored native proficiency contribution.");
+        if (innate.BaseAttackBonus is >= 0 and <= 1000000)
+            values["combat.base-attack-bonus"] = new("resolved", innate.BaseAttackBonus);
+        else Unknown("combat.base-attack-bonus", "No authored native base attack contribution.");
+
+        // Do not sum unclassified/overlapping defense entries. Their owning
+        // system must first establish a legal combined contribution.
+        if (innate.DefenseContributions is not null && Mod("dexterity") is int dex)
+        {
+            defense = new(innate.DefenseContributions, StringComparer.Ordinal);
+            bool conflict = false;
+            foreach (var layer in layers)
+                foreach (var pair in layer.DefenseContributions ?? new Dictionary<string, int>())
+                    if (!defense.TryAdd(pair.Key, pair.Value)) conflict = true;
+            if (conflict) defense = null;
+            else
+            {
+                defense.Add("dexterity", dex);
+                values["ac.base"] = new("resolved", NativeDefenses.EvaluateBase(defense));
+                foreach (var (kind, name) in new[] { (NativeDefenseProfile.Normal, "normal"),
+                    (NativeDefenseProfile.Touch, "touch"), (NativeDefenseProfile.FlatFooted, "flat-footed"),
+                    (NativeDefenseProfile.TouchFlatFooted, "touch-flat-footed") })
+                {
+                    var result = NativeConditionEffects.ArmorClass(catalog, request.ConditionIds, kind, defense);
+                    values["ac." + name] = result.Result;
+                    issues.AddRange(result.Issues);
+                }
+            }
+        }
+        if (defense is null)
+            foreach (var name in new[] { "base", "normal", "touch", "flat-footed", "touch-flat-footed" })
+                Unknown("ac." + name, "Complete typed defense contributions or stacking resolution required.");
+
+        if (innate.MovementSpeeds is null) Issue("movement-unresolved", "movement", "No native movement modes authored.");
+        else
+        {
+            // Replacement speeds are already resolved by the owning system;
+            // independent conflicting replacements have no default precedence.
+            var modes = innate.MovementSpeeds.Keys.Concat(layers.SelectMany(l =>
+                l.MovementSpeeds?.Keys ?? Enumerable.Empty<string>())).Distinct(StringComparer.Ordinal);
+            foreach (var mode in modes)
+            {
+                var key = "movement." + mode;
+                var replacements = layers.Where(l => l.MovementSpeeds?.ContainsKey(mode) == true)
+                    .Select(l => l.MovementSpeeds![mode]).Distinct().ToArray();
+                if (replacements.Length > 1) { Unknown(key, "Conflicting resolved base speeds."); continue; }
+                var speed = replacements.Length == 1 ? replacements[0] : innate.MovementSpeeds[mode];
+                values[key + ".base"] = new("resolved", speed);
+                var factors = NativeConditionEffects.MovementSpeedFactors(catalog, request.ConditionIds, null, null);
+                if (factors.Status != "resolved")
+                    Unknown(key, factors.Reason ?? "Condition Speed effects unresolved.");
+                else
+                {
+                    var adjusted = factors.HardZero ? 0m : speed * factors.Multiplier;
+                    if (adjusted % 1 != 0) Unknown(key, "Speed rounding unresolved.");
+                    else values[key] = new("resolved", (int)adjusted);
+                }
+            }
+        }
+
+        foreach (var ability in Abilities)
+        {
+            var key = "save." + ability;
+            if (innate.ProficientSaves is null || innate.ProficientSaves.Any(s => !Abilities.Contains(s)) ||
+                Mod(ability) is not int modifier ||
+                innate.ProficientSaves.Contains(ability) && Number("proficiency.bonus") is null)
+                Unknown(key, "Native save proficiency or ability unresolved.");
+            else values[key] = new("resolved", modifier +
+                (innate.ProficientSaves.Contains(ability) ? Number("proficiency.bonus")!.Value : 0));
+        }
+        foreach (var (save, ability) in new[] { ("fortitude", "constitution"), ("reflex", "dexterity"), ("will", "wisdom") })
+        {
+            var key = "save." + save;
+            if (innate.BaseSaves?.TryGetValue(save, out var bonus) != true ||
+                bonus is < 0 or > 1000000 || Mod(ability) is not int modifier)
+                Unknown(key, "Explicit native base save contribution required.");
+            else values[key] = new("resolved", bonus + modifier);
+        }
+
+        void Training(string category, IReadOnlyDictionary<string, NativeSkillTraining>? training)
+        {
+            if (training is null) { Issue("training-unresolved", category, "Native training coverage unknown."); return; }
+            foreach (var (id, state) in training)
+            {
+                if (state is null || state.Ranks < 0 ||
+                    !catalog.TryGetById(id, out var entry) || entry?.Category != category)
+                { Unknown(id + ".total", "Unknown or invalid native training input."); continue; }
+                bool skill = category == "skill";
+                if (skill && entry.Definition.TryGetProperty("childSkills", out _))
+                { Unknown(id + ".total", "Composite training requires shared child composition."); continue; }
+                int level = skill ? 0 : NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks);
+                if (!skill) values[id + ".level"] = new("resolved", level,
+                    LevelName: NativeCompetencyRankNames.ForRank(level),
+                    MaximumLevel: NativeCompetencyRankNames.MaximumLevel);
+                else values[id + ".proficient"] = new("resolved", state.Proficient ? 1 : 0);
+                var ability = state.Ability;
+                if (skill && ability is null && entry.Definition.TryGetProperty("defaultAbility", out var defaultAbility) &&
+                    defaultAbility.ValueKind == JsonValueKind.String) ability = defaultAbility.GetString();
+                int? contribution = skill ? NativeSkillProficiencyContribution.Evaluate(
+                    Number("proficiency.bonus"), state.Proficient, false, false) : level;
+                if (ability is null || Mod(ability) is not int mod || contribution is not int amount ||
+                    NativeStatisticArithmetic.TrainingTotal(mod, amount, state.MiscModifier) is not int total)
+                    Unknown(id + ".total", "Governing ability, proficiency or check total unresolved.");
+                else values[id + ".total"] = new("resolved", total);
+            }
+        }
+        Training("skill", innate.Skills);
+        Training("competency", innate.Competencies);
+
+        if (innate.HitDice is { Count: > 0 and <= 100 } pools &&
+            pools.All(p => p is not null && Id(p.PoolId) && Id(p.SourceId) &&
+                p.Faces is >= 1 and <= 1000 && p.BaseHitPointGains is { Count: > 0 and <= 1000 } &&
+                p.BaseHitPointGains.All(gain => gain >= 1 && gain <= p.Faces) &&
+                request.OccurrenceId.Length + p.PoolId.Length + 6 <= 160) &&
+            pools.Select(p => p.PoolId).Distinct(StringComparer.Ordinal).Count() == pools.Count)
+        {
+            foreach (var pool in pools)
+                dice.Add(new(request.OccurrenceId.Length + ":" + request.OccurrenceId + ":" + pool.PoolId,
+                    pool.SourceId, pool.Faces, pool.BaseHitPointGains.Count));
+            int count = dice.Sum(p => p.Maximum);
+            values["hit-dice.maximum"] = new("resolved", count);
+            if (Mod("constitution") is int constitution &&
+                NativeStatisticArithmetic.MaximumHitPoints(pools.SelectMany(p => p.BaseHitPointGains),
+                    constitution, count, layers.Sum(l => l.AdditionalHitPoints)) is >= 1 and <= 1000000 and int maximum)
+                values["hit-points.maximum"] = new("resolved", maximum);
+            else Unknown("hit-points.maximum", "Native HP gains, Constitution or valid health maximum unresolved.");
+        }
+        else
+        {
+            Unknown("hit-dice.maximum", "Native Hit Die entitlements and recorded base gains required.");
+            Unknown("hit-points.maximum", "Native HP gains unavailable.");
+        }
+
+        if (innate.Resources is null)
+            Issue("resource-entitlements-unresolved", "resources", "Innate resource coverage is unknown.");
+        else
+        {
+            var all = innate.Resources.Concat(layers.SelectMany(l => l.Resources ?? [])).ToArray();
+            if (all.Length <= 100 && all.All(r => r is not null && Id(r.Id) && r.Current is null &&
+                r.Maximum is >= 0 and <= 1000000 && r.Recovery is "long-rest" or "short-or-long-rest" or "unsupported") &&
+                all.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() == all.Length)
+                resources.AddRange(all);
+            else Issue("resource-entitlements-unresolved", "resources", "Invalid or overlapping resource entitlements; no balance inferred.");
+        }
+        if (request.EquipmentQualifications is { } qualifications &&
+            qualifications.RulesetId == catalog.RulesetId && qualifications.Fingerprint == catalog.Fingerprint &&
+            qualifications.Status == "resolved") equipment = qualifications;
+        else Issue("equipment-qualification-unresolved", "equipment", "Verified native qualification coverage required.");
+
+        NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog, request.ConditionIds, values, issues);
+        if (Number("ac.normal") is null || Mod("dexterity") is null) defense = null;
+        var attackAdjustment = NativeConditionEffects.OrdinaryAttackAdjustment(catalog, request.ConditionIds);
+        issues.AddRange(attackAdjustment.Issues);
+        if (innate.NaturalAttacks is null) Issue("attack-capabilities-unresolved", "attacks", "No native attack profiles authored.");
+        else if (innate.NaturalAttacks.Count > 100 ||
+            innate.NaturalAttacks.Any(a => a is null || !Id(a.Id) || !Id(a.FunctionalAnatomyId) ||
+                a.Delivery is not ("melee" or "ranged") || !Abilities.Contains(a.GoverningAbility)) ||
+            innate.NaturalAttacks.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() != innate.NaturalAttacks.Count)
+            Issue("attack-capabilities-unresolved", "attacks", "Invalid authored attack profile.");
+        else foreach (var attack in innate.NaturalAttacks)
+        {
+            if (request.VerifiedFunctionalAnatomyIds?.Contains(attack.FunctionalAnatomyId, StringComparer.Ordinal) != true ||
+                Number("combat.base-attack-bonus") is not int bab || Number("proficiency.bonus") is not int pm ||
+                Mod(attack.GoverningAbility) is not int mod ||
+                attackAdjustment.Result is not { Status: "resolved", Value: int adjustment })
+            {
+                Issue("attack-accuracy-unresolved", attack.Id, "Functional anatomy or native accuracy inputs unavailable.");
+                continue;
+            }
+            var accuracy = NativeCombatAttackModifiers.ResolveProjectedProgression(bab, pm,
+                NativeCombatAttackSourceKind.Natural, NativeCombatWeaponQualification.Unknown, mod, adjustment, 0);
+            if (accuracy is not { Status: "resolved", AttackBonus: int total, TrainingContribution: int contribution })
+            { Issue("attack-accuracy-unresolved", attack.Id, "Native accuracy calculation unresolved."); continue; }
+            var mode = NativeConditionEffects.RollMode(catalog, request.ConditionIds,
+                new("attack-roll", "attacks-by-affected-creature", attack.GoverningAbility));
+            attacks.Add(new(attack.Id, attack.Delivery, attack.GoverningAbility, total, bab, pm,
+                contribution, mod, 0, adjustment,
+                mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
+                mode.Status == "resolved" ? null : "Contextual roll mode unresolved."));
+        }
+        if (innate.Senses is null) Issue("senses-unresolved", "senses", "No native sensory facts authored.");
+        Issue("creature-capability-coverage-partial", request.DefinitionId,
+            "Damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
+        return Result("partial");
+    }
+}
