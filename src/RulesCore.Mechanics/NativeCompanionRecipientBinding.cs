@@ -244,12 +244,18 @@ internal static class NativeCompanionRecipientBinding
                     .Concat(contributions.Where(g => g.EffectKind is "skill-modifier" or "skill-proficiency" or "competency-ranks")
                         .Select(g => g.OccurrenceKey))
                     .Distinct(StringComparer.Ordinal).ToArray() },
+                // An already owner-materialized, exactly equivalent training
+                // occurrence is not awarded twice by a live entitlement. Keep
+                // existing duplicates/conflicting payloads for ordinary validation.
                 SkillModifierGrants = (request.SkillModifierGrants ?? [])
-                    .Concat(contributions.Select(g => g.SkillModifier()).OfType<NativeCharacterSkillModifierGrant>()).ToArray(),
+                    .Concat(contributions.Select(g => g.SkillModifier()).OfType<NativeCharacterSkillModifierGrant>()
+                        .Where(g => !(request.SkillModifierGrants ?? []).Contains(g))).ToArray(),
                 SkillProficiencyGrants = (request.SkillProficiencyGrants ?? [])
-                    .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()).ToArray(),
+                    .Concat(contributions.Select(g => g.SkillProficiency()).OfType<NativeCharacterSkillProficiencyGrant>()
+                        .Where(g => !(request.SkillProficiencyGrants ?? []).Contains(g))).ToArray(),
                 CompetencyGrants = (request.CompetencyGrants ?? [])
-                    .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()).ToArray()
+                    .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()
+                        .Where(g => !(request.CompetencyGrants ?? []).Contains(g))).ToArray()
             }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray());
             // If a grant changes a characteristic used by an attached
             // eligibility predicate, do not silently select pre- or post-grant
