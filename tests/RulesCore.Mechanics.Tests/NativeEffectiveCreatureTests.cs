@@ -864,7 +864,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var health = new NativeHealthState("wolf-a", 0, 11, 4, null, false, false,
             [new(Assert.Single(wolf.HitDice), 1)]);
         var restored = NativeHealthResolution.Apply(health, new("native-wolf-heal", 0, NativeHealthOperation.Heal, 2),
-            new TestHealthAuthority());
+            new TestHealthAuthority("wolf-a", "native-wolf-heal"));
         Assert.Equal("resolved", restored.Status);
         Assert.Equal(6, restored.State!.CurrentHitPoints);
         Assert.Equal(4, health.CurrentHitPoints);
@@ -1012,10 +1012,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             Assert.Single(successor.Health.HitDice).Entitlement.OccurrenceId);
     }
 
-    private sealed class TestHealthAuthority : INativeHealthAuthority
+    private sealed class TestHealthAuthority(string owner = "runner-a", string eventId = "heal-a") : INativeHealthAuthority
     {
         public bool Authorizes(NativeHealthState state, NativeHealthCommand command) =>
-            state.OwnerId == "runner-a" && command.EventId == "heal-a";
+            state.OwnerId == owner && command.EventId == eventId;
     }
 
     private sealed class TestActivityAuthority : INativeCombatActivityAuthority
