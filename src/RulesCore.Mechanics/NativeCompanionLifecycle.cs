@@ -132,3 +132,73 @@ public static class NativeCompanionLifecycle
         return new("resolved", state with { Revision = state.Revision + 1, Maintained = proposed.ToArray() });
     }
 }
+
+public sealed record NativeCompanionInvocationAttachmentCommand(string EventId, long ExpectedRevision,
+    string CharacterId, string RelationshipId, IReadOnlyList<string> InvocationOccurrenceIds);
+
+/// <summary>Verify the exact earned occurrences, recipient selection, catalog and
+/// current owner state. This attaches relationship references only; the existing
+/// feature-grant system owns all acquisition and mechanical application.</summary>
+public interface INativeCompanionInvocationAttachmentAuthority
+{
+    bool Authorizes(NativeCompanionRelationshipState state,
+        NativeCompanionInvocationAttachmentCommand command, NativeCompanionCreatureFacts facts,
+        IReadOnlyList<NativeCompanionEntitlement> entitlements,
+        IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants);
+}
+
+public static class NativeCompanionInvocationAttachment
+{
+    private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value);
+
+    public static NativeCompanionLifecyclePlan Plan(NativeCompanionRelationshipState state,
+        NativeCompanionInvocationAttachmentCommand command, NativeCompanionCreatureFacts facts,
+        IReadOnlyList<NativeCompanionEntitlement> entitlements,
+        IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants,
+        INativeCompanionInvocationAttachmentAuthority authority)
+    {
+        NativeCompanionLifecyclePlan Fail(string status, string reason) => new(status, Reason: reason);
+        if (!Id(state.CharacterId) || command.CharacterId != state.CharacterId ||
+            !Id(command.EventId) || !Id(command.RelationshipId) || !Id(facts.DefinitionId) ||
+            state.Revision < 0 || state.Revision == long.MaxValue ||
+            command.InvocationOccurrenceIds.Count == 0 ||
+            command.InvocationOccurrenceIds.Any(id => !Id(id)) ||
+            command.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != command.InvocationOccurrenceIds.Count ||
+            entitlements.Any(e => e.CharacterId != state.CharacterId || !Id(e.OccurrenceId) || !Id(e.SourceId)) ||
+            entitlements.Select(e => e.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != entitlements.Count)
+            return Fail("invalid-input", "Invalid attachment scope.");
+        if (command.ExpectedRevision != state.Revision)
+            return Fail("stale-revision", "Relationship snapshot has changed.");
+        var capacity = NativeCompanionRelationships.ResolveCapacity(state.CharacterId, capacityGrants);
+        var status = NativeCompanionRelationships.CheckCapacity(state.CharacterId, state.Maintained, [], capacity);
+        if (status != "resolved") return Fail(status, "Current relationship capacity is not resolved.");
+        var current = state.Maintained.SingleOrDefault(r => r.RelationshipId == command.RelationshipId);
+        if (current is null || current.DefinitionId != facts.DefinitionId ||
+            current.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != current.InvocationOccurrenceIds.Count ||
+            command.InvocationOccurrenceIds.Any(id => current.InvocationOccurrenceIds.Contains(id, StringComparer.Ordinal)))
+            return Fail("invalid-input", "Attachment must identify a current relationship and new occurrences.");
+        var additions = entitlements.Where(e => command.InvocationOccurrenceIds.Contains(e.OccurrenceId,
+            StringComparer.Ordinal)).ToArray();
+        if (additions.Length != command.InvocationOccurrenceIds.Count)
+            return Fail("unauthorized", "Attachment lacks an earned invocation.");
+        foreach (var addition in additions)
+        {
+            var eligibility = NativeCompanionRelationships.Evaluate(addition.Eligibility, facts);
+            if (eligibility != NativeCompanionEligibilityStatus.Eligible)
+                return Fail(eligibility == NativeCompanionEligibilityStatus.Unresolved ? "unresolved-eligibility" : "unauthorized",
+                    "New invocation is not established as eligible.");
+        }
+        var ids = current.InvocationOccurrenceIds.Concat(command.InvocationOccurrenceIds)
+            .OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        var attached = entitlements.Where(e => ids.Contains(e.OccurrenceId, StringComparer.Ordinal)).ToArray();
+        if (!NativeCompanionRelationships.HasAccess(state.CharacterId, facts, attached))
+            return Fail("unauthorized", "No applicable access entitlement.");
+        if (!authority.Authorizes(state, command, facts, entitlements, capacityGrants))
+            return Fail("unauthorized", "Owner did not authorize attachment.");
+        // Previously attached but currently inapplicable occurrences are retained as
+        // references; current applicability is evaluated independently on every use.
+        var next = current with { InvocationOccurrenceIds = ids };
+        return new("resolved", state with { Revision = state.Revision + 1,
+            Maintained = state.Maintained.Select(r => r.RelationshipId == next.RelationshipId ? next : r).ToArray() });
+    }
+}
