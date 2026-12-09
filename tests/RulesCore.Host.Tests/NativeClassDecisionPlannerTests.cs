@@ -321,13 +321,18 @@ public sealed class NativeClassDecisionPlannerTests
                    {"id":"personal","recipient":"character","effectKind":"ability-addition","effectId":"strength",
                     "amount":2,"persistence":"entitlement","repeatable":false},
                    {"id":"companion","recipient":"companion","effectKind":"ability-minimum","effectId":"strength",
-                    "amount":12,"persistence":"entitlement","repeatable":false,"eligibilityKey":"fixture"}],
+                    "amount":12,"persistence":"entitlement","repeatable":false,"eligibilityKey":"fixture"},
+                   {"id":"relationship","recipient":"relationship","effectKind":"capability",
+                    "effectId":"class-feature.recipient-fixture.delegation","persistence":"relationship-dependent",
+                    "repeatable":false,"eligibilityKey":"fixture","executor":"companion","resourceProvider":"character"}],
                  "companionInvocation":{"integration":"limited","establishesAccess":true,
                    "eligibility":{"sizes":["size.tiny"]},"advancementGrantSelectorIds":["fixture"]}}
                 """);
             File.WriteAllText(path, records.ToJsonString());
             File.WriteAllText(Path.Combine(dir, "native", "fixture-automatic-class.json"), """
                 [
+                  {"id":"class-feature.recipient-fixture.delegation","name":"Test elected delegation procedure","kind":"classFeature",
+                   "parentClass":"class.bard","classLevel":6,"definition":{"description":"Test-only delegated Skill capability."}},
                   {"id":"class.recipient-fixture","name":"Recipient Fixture","kind":"class","definition":{
                     "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":8},
                     "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.recipient-fixture.first"]},
@@ -457,7 +462,32 @@ public sealed class NativeClassDecisionPlannerTests
             Assert.Null(nextCandidate.VerifiedRecipientAcquisitions);
             var acquisition = Assert.Single(restored.VerifiedRecipientAcquisitions!.Acquisitions);
             Assert.Equal(featureId, acquisition.Identity.FeatureId);
-            Assert.Equal(2, acquisition.Grants.Count);
+            Assert.Equal(3, acquisition.Grants.Count);
+            // Feed the real restored elective receipt into the same roster
+            // binder used by the existing command/cooperation receivers.
+            // The catalog-only preview is never used as acquired evidence.
+            var ownerId = owner.ToString("D");
+            var earned = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner,
+                restore.CharacterRevision, restored.VerifiedRecipientScopes!);
+            Assert.NotNull(earned);
+            var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(owner, earned!));
+            var relationship = new NativeCompanionRelationship(ownerId, "elected-bond", "monster.owl",
+                "elected-owl", NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed,
+                [invocation.OccurrenceId]);
+            var roster = new NativeCompanionRelationshipState(ownerId, 0, [relationship]);
+            var owl = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
+                "monster.owl", "elected-owl", []);
+            var bound = NativeCompanionRecipientBinding.Project(catalog, owner, restore.CharacterRevision,
+                roster, owl, restored.VerifiedRecipientScopes!, []);
+            Assert.Equal("partial", bound.Status);
+            Assert.Equal(12, bound.Creature!.Values["ability.strength.score"].Value);
+            var capability = Assert.Single(bound.Grants!.Contributions, g =>
+                g.Recipient == "relationship" && g.EffectKind == "capability");
+            Assert.Equal("elected-bond", capability.RecipientOccurrenceId);
+            Assert.Equal("elected-owl", capability.ExecutorOccurrenceId);
+            Assert.Equal(ownerId, capability.ResourceProviderOccurrenceId);
+            Assert.Equal("class-feature.recipient-fixture.delegation", capability.EffectId);
+            Assert.Equal(acquisition.Identity, Assert.Single(capability.Provenance).Identity.Acquisition);
             Assert.Equal(NativeBardPaintingTechniques.CubismId,
                 Assert.Single(restored.Projection.FeatureIds, id => id == NativeBardPaintingTechniques.CubismId));
             var last = history[^1];
