@@ -579,6 +579,33 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             request with { Check = check with { Checkpoint = cp with { ExpectedRevision = result.Events!.Revision } } }, authority).Status);
     }
 
+    private sealed class CoordinatedDamageAuthority(HashSet<string> claims, NativeVerifiedCombatAttackRequest committed)
+        : NativeConditionOccurrenceResolutionTests.ExecutionAuthority, INativeCompanionCooperativeDamageAuthority,
+            INativeGroupedCombatDamageAuthority
+    {
+        internal bool AllowReceive = true;
+        internal bool AllowHistory = true;
+        public bool AuthorizesProjectedProgression(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r,
+            NativeProjectedAttackProgression p) => p == committed.Training.ProjectedProgression;
+        public bool AuthorizesProfile(NativeCatalogSnapshot c, NativeVerifiedCombatAttackRequest r,
+            NativeContextualAttackProfile p) => p == committed.ContextualProfile;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot c, NativeHealthState health,
+            NativeVerifiedDamageRequest r, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) =>
+            r.Attack == committed;
+        public bool AuthorizesCoordinatedDamage(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
+            NativeCombatHealthExecutionState target, NativeCompanionCooperativeDamageRequest r,
+            NativeCompanionAuthorization a, NativeApplicableRecipientGrant? g) =>
+            AllowHistory && r.CommittedAttack == committed && claims.Contains(a.Id) &&
+            claims.Contains(r.PaidAttack.CommitmentEvidenceId) && claims.Contains(r.PaidAttack.Roll.RollReceiptId) &&
+            claims.Contains(r.PaidAttack.Roll.Checkpoint.CommandId) &&
+            claims.Contains(r.PaidAttack.Roll.Checkpoint.ActivityId) &&
+            !claims.Contains(r.Settlement.Damage!.Damage.EventId);
+        public bool CanReceiveCoordinatedDamageAtomically(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
+            NativeCombatHealthExecutionState target, NativeCompanionCooperativeDamageRequest r,
+            NativeCombatHealthExecutionPlan candidate, NativeApplicableRecipientGrant? g) =>
+            AllowReceive && candidate.Envelope!.NewReceiptIds.All(id => !claims.Contains(id));
+    }
+
     [Fact]
     public void CoordinatedNaturalAttackUsesPaidActivityAndOrdinaryCombatRoll()
     {
@@ -643,6 +670,61 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             Assert.Equal(r.ExpectedRevision, r.CandidateRevision));
         foreach (var id in result.Envelope.NewReceiptIds) Assert.True(authority.Claims.Add(id));
         Assert.Equal("unauthorized", Plan(request).Status);
+
+        // Receive the actual committed roll through the existing mapped
+        // health, damage, mitigation and event pipeline, not another attack.
+        var afterRoll = current with { Command = s with { Events = result.Events! } };
+        var health = new NativeHealthState("target-health", 5, 12, 10, new("temporary", 1), false, false, []);
+        var targetActor = NativeCombatActivityResolution.Initialize("encounter", "target", s.CompanionActivity.Budget.PolicyId).State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var damageState = new NativeCombatHealthExecutionState(health, magic, conditions, grapples, result.Events!,
+            [s.CompanionActivity, s.OwnerActivity, targetActor]);
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage-receipt", attack.SourceId, "target",
+            health.OwnerId, health.Revision, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Attack, 5,
+            ApplicableDamageReduction: [1], Attack: result.CommittedAttack,
+            AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit,
+            DamageGroups: [new("piercing", [5])], ContextualProfileRolls: [[3]]);
+        var damageCheckpoint = new NativeCombatEventCommand("damage-checkpoint", result.Events!.Revision,
+            "encounter", NativeCombatEventOperation.Resolve, attack.EventId, EvidenceId: "damage-resolved",
+            Outcome: NativeCombatEventOutcome.Completed);
+        var settlement = new NativeCombatHealthExecutionRequest(damageCheckpoint, magic.ScopeId, magic.Revision,
+            conditions.Revision, grapples.Revision, Damage: new(damage, magic.ScopeId, magic.Revision, []));
+        var target = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter",
+            "mapping", 1, new("companion-actor", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.standard", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                health.OwnerId, health.Revision));
+        var hit = new NativeCompanionCooperativeDamageRequest(request, result.CommittedAttack!, target, 1, settlement);
+        var damageAuthority = new CoordinatedDamageAuthority(authority.Claims, result.CommittedAttack!);
+        NativeCombatHealthExecutionPlan Hit(NativeCompanionCooperativeDamageRequest r) =>
+            NativeCompanionCooperativeAttackExecution.PlanHit(catalog, afterRoll, damageState, r, damageAuthority);
+        Assert.Equal("invalid-input", Hit(hit with { CommittedAttack = attack with { FirstDie = 15 } }).Status);
+        Assert.Equal("stale-revision", Hit(hit with { ExpectedMappingRevision = 2 }).Status);
+        damageAuthority.AllowHistory = false;
+        Assert.Equal("unauthorized", Hit(hit).Status);
+        damageAuthority.AllowHistory = true;
+        damageAuthority.AllowReceive = false;
+        var refused = Hit(hit);
+        Assert.Equal("owner-transaction-unavailable", refused.Status);
+        Assert.Null(refused.Health);
+        Assert.Null(refused.Envelope);
+        damageAuthority.AllowReceive = true;
+        var settled = Hit(hit);
+        Assert.Equal("ready-for-owner-commit", settled.Status);
+        Assert.Equal(4, settled.Mitigation!.FinalDamage);
+        Assert.Equal(7, settled.Health!.CurrentHitPoints);
+        Assert.Null(settled.Health.TemporaryHitPoints);
+        Assert.Equal(10, health.CurrentHitPoints);
+        Assert.DoesNotContain("roll-receipt", settled.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain(attack.EventId, settled.Envelope.NewReceiptIds);
+        Assert.Contains("damage-receipt", settled.Envelope.NewReceiptIds);
+        Assert.Contains(settled.Envelope.Revisions, rev => rev.Domain == "companion-relationship");
+        Assert.All(settled.Envelope.Revisions.Where(rev => rev.Domain == "activity"), rev =>
+            Assert.Equal(rev.ExpectedRevision, rev.CandidateRevision));
+        foreach (var receipt in settled.Envelope.NewReceiptIds) Assert.True(authority.Claims.Add(receipt));
+        Assert.Equal("unauthorized", Hit(hit).Status);
     }
 
     [Fact]
