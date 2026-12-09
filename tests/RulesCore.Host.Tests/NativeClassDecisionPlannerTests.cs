@@ -106,4 +106,67 @@ public sealed class NativeClassDecisionPlannerTests
         Assert.Equal("specialization-history-review-required", legacy.Status);
         Assert.Null(legacy.Projection);
     }
+
+    [Fact]
+    public void AutomaticRecipientFeaturesRequireExactStoredAcquisitionReceipt()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "recipient-history-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dir = Path.Combine(root, "first-party-001");
+            Directory.CreateDirectory(Path.Combine(dir, "native"));
+            File.WriteAllText(Path.Combine(dir, "manifest.json"),
+                """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(dir, "native", "classes.json"), """
+                [
+                  {"id":"class.fixture","name":"Fixture","kind":"class","definition":{
+                    "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":8},
+                    "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.fixture.access"]}]}},
+                  {"id":"class-feature.fixture.access","name":"Access","kind":"classFeature",
+                    "parentClass":"class.fixture","classLevel":1,"definition":{},
+                    "companionInvocation":{"integration":"limited","establishesAccess":true,
+                      "eligibility":{"sizes":["size.tiny"]},"advancementGrantSelectorIds":["fixture"]}}
+                ]
+                """);
+            var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            var actor = Guid.NewGuid();
+            var owner = Guid.NewGuid();
+            var occurrence = Guid.NewGuid();
+            var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+                new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 10,
+                    ["constitution"] = 10, ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+                [new("class.fixture", 1, occurrence.ToString("D"))]);
+            var request = new NativeClassDecisionRequest(actor, owner, 3, 0, catalog.RulesetId,
+                catalog.Fingerprint, "class.fixture", null, occurrence, 1,
+                new Dictionary<string, string>(), primary, []);
+            NativeClassDecisionResult Resolve(NativeClassDecisionRequest value) =>
+                NativeClassDecisionPlanner.Resolve(catalog, value, default);
+            var candidate = Resolve(request);
+            Assert.Equal("resolved", candidate.Status);
+            Assert.Null(candidate.VerifiedRecipientAcquisitions);
+            var plan = candidate.Plan!;
+            Assert.Contains(plan.Decisions, d => d.DecisionId == NativeRecipientAcquisitionDecision.DecisionId);
+            var restoredRequest = request with { ExistingOccurrenceId = occurrence, Operation = "project",
+                History = [new(1, plan.Decisions)] };
+            var restored = Resolve(restoredRequest);
+            Assert.Equal("resolved", restored.Status);
+            var evidence = restored.VerifiedRecipientAcquisitions!;
+            Assert.Equal(owner, evidence.CharacterId);
+            Assert.Equal(3, evidence.CharacterRevision);
+            Assert.Equal("class-feature.fixture.access", Assert.Single(evidence.Acquisitions).Identity.FeatureId);
+            Assert.Equal("recipient-acquisition-history-review-required", Resolve(restoredRequest with
+            {
+                History = [new(1, plan.Decisions.Where(d => d.DecisionId != NativeRecipientAcquisitionDecision.DecisionId).ToArray())]
+            }).Status);
+            var invalid = new NativeRecipientAcquisitionDecision([new("class-feature.unearned", "class.fixture",
+                occurrence.ToString("D"), 1, NativeAutomaticClassAcquisition.DecisionId, 1)]);
+            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            Assert.Equal("history-invalid", Resolve(restoredRequest with
+            {
+                History = [new(1, plan.Decisions.Select(d => d.DecisionId == NativeRecipientAcquisitionDecision.DecisionId
+                    ? new NativeBardAcquisitionDecision(d.DecisionId, JsonSerializer.SerializeToElement(invalid, json)) : d).ToArray())]
+            }).Status);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
 }

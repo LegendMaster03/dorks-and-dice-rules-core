@@ -50,6 +50,35 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """{"id":"skill.test","name":"Test Skill","kind":"skill","defaultAbility":"strength"}""");
         File.WriteAllText(Path.Combine(native, "competency.json"),
             """{"id":"competency.test","name":"Test Competency","kind":"competency"}""");
+        File.WriteAllText(Path.Combine(native, "companion-features.json"), """
+            [
+              {"id":"class-feature.a.access","name":"A access","kind":"classFeature","parentClass":"class.a","classLevel":1,
+               "companionInvocation":{"integration":"specialized","establishesAccess":true,
+                 "eligibility":{"sizes":["size.medium"]},"advancementGrantSelectorIds":["a"]}},
+              {"id":"class-feature.a.training","name":"A training","kind":"classFeature","parentClass":"class.a","classLevel":2,
+               "recipientGrants":[
+                 {"id":"bonus","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.test","amount":3,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"a"},
+                 {"id":"personal","recipient":"character","effectKind":"skill-proficiency","effectId":"skill.test",
+                  "persistence":"entitlement","repeatable":false}]},
+              {"id":"class-feature.b.access","name":"B access","kind":"classFeature","parentClass":"class.b","classLevel":1,
+               "companionInvocation":{"integration":"limited","establishesAccess":true,
+                 "eligibility":{"definitionIds":["monster.native-test-runner"]},"advancementGrantSelectorIds":["b"]}},
+              {"id":"class-feature.b.training","name":"B training","kind":"classFeature","parentClass":"class.b","classLevel":2,
+               "recipientGrants":[
+                 {"id":"bonus","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.test","amount":3,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"b"},
+                 {"id":"competency","recipient":"companion","effectKind":"competency-ranks","effectId":"competency.test","amount":2,
+                  "persistence":"entitlement","repeatable":true,"eligibilityKey":"b"}]},
+              {"id":"class-feature.c.access","name":"C access","kind":"classFeature","parentClass":"class.c","classLevel":1,
+               "companionInvocation":{"integration":"limited","establishesAccess":true,
+                 "eligibility":{"sizes":["size.tiny"]},"advancementGrantSelectorIds":["c"]}},
+              {"id":"class-feature.c.training","name":"C training","kind":"classFeature","parentClass":"class.c","classLevel":2,
+               "recipientGrants":[
+                 {"id":"bonus","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.test","amount":9,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"c"}]}
+            ]
+            """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         projector = new(catalog);
     }
@@ -215,6 +244,78 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeStatisticArithmetic.DuplicateSkillModifierOccurrences([first, second]), 10).Status);
         Assert.Equal("overflow", NativeStatisticArithmetic.ComposeFixedSkillModifier(10, [first], new HashSet<string>(), 10).Status);
         Assert.Equal(3, NativeStatisticArithmetic.ComposeFixedSkillModifier(1, [first], new HashSet<string>(), 10).Value);
+    }
+
+    [Fact]
+    public void RestoredAcquisitionsBindThroughActualRelationshipToOrdinaryCreatureTraining()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        NativeVerifiedRecipientAcquisitionProjection Scope(string suffix)
+        {
+            var source = "class." + suffix;
+            var occurrence = "occurrence." + suffix;
+            var access = new NativeFeatureAcquisitionIdentity("class-feature." + suffix + ".access",
+                source, occurrence, 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+            var training = new NativeFeatureAcquisitionIdentity("class-feature." + suffix + ".training",
+                source, occurrence, 2, NativeAutomaticClassAcquisition.DecisionId, 2);
+            return new(owner, 7, catalog.RulesetId, catalog.Fingerprint, source, occurrence, 2,
+                [NativeRecipientFeatureGrants.Read(catalog, access)!, NativeRecipientFeatureGrants.Read(catalog, training)!]);
+        }
+        var scopes = new[] { Scope("a"), Scope("b"), Scope("c") };
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7, scopes)!;
+        Assert.Equal(6, canonical.Count);
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(owner, canonical);
+        Assert.Equal(3, entitlements.Count);
+        var empty = new NativeCompanionRelationshipState(ownerId, 0, []);
+        var before = NativeCompanionRecipientBinding.Project(catalog, owner, 7, empty, Request(), scopes, []);
+        Assert.Equal("unbound", before.Status);
+        Assert.Contains(before.Grants!.Applicability, g => g.Grant.Recipient == "companion" && g.Status == "unbound");
+        Assert.Contains(before.Grants.Contributions, g => g.Recipient == "character");
+        var relationship = new NativeCompanionRelationship(ownerId, "relationship-a",
+            "monster.native-test-runner", "runner-a", NativeCompanionPersistence.Bonded,
+            NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
+        var state = empty with { Revision = 1, Maintained = [relationship] };
+        var result = NativeCompanionRecipientBinding.Project(catalog, owner, 7, state, Request(), scopes, []);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(5, result.Creature!.Values["skill.test.total"].Value);
+        Assert.Equal(3, result.Creature.Values["competency.test.level"].Value);
+        Assert.Equal(2, Assert.Single(result.Grants!.Contributions, g => g.EffectKind == "skill-modifier").Provenance.Count);
+        Assert.Contains(result.Grants.Applicability, g => g.Status == "ineligible" &&
+            g.Grant.Identity.Acquisition.SourceId == "class.c");
+        Assert.Equal(2, projector.ProjectEffective(Request("runner-b")).Values["skill.test.total"].Value);
+        Assert.Equal("invalid-recipient", NativeCompanionRecipientBinding.Project(catalog, owner, 7,
+            state, Request("runner-b"), scopes, []).Status);
+        Assert.Equal("invalid-acquisition-scope", NativeCompanionRecipientBinding.Project(catalog, owner, 8,
+            state, Request(), scopes, []).Status);
+        var replacement = state with { Revision = 2, Maintained = [relationship with { CreatureOccurrenceId = "runner-b" }] };
+        var replaced = NativeCompanionRecipientBinding.Project(catalog, owner, 7, replacement, Request("runner-b"), scopes, []);
+        Assert.Equal(5, replaced.Creature!.Values["skill.test.total"].Value);
+        Assert.NotEqual(Assert.Single(result.Creature.HitDice).OccurrenceId, Assert.Single(replaced.Creature.HitDice).OccurrenceId);
+    }
+
+    [Fact]
+    public void RealNativeOwlAndWolfHaveNormalizedFactsWithoutCompanionMetadata()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "data", "rulesets", "first-party-001", "native", "bestiary", "owl.json")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var native = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(Path.Combine(dir!.FullName, "data", "rulesets"), "first-party-001"));
+        var p = new NativeCreatureProjector(native);
+        var owl = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.owl", "owl-a", []));
+        var wolf = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.wolf", "wolf-a", []));
+        Assert.Equal("partial", owl.Status);
+        Assert.Equal("partial", wolf.Status);
+        Assert.Equal(60, owl.Values["movement.fly"].Value);
+        Assert.Equal(40, wolf.Values["movement.walk"].Value);
+        var facts = NativeCompanionRecipientBinding.Facts(owl);
+        Assert.Equal(NativeCompanionEligibilityStatus.Eligible, NativeCompanionRelationships.Evaluate(
+            new(Sizes: ["size.tiny"]), facts));
+        Assert.Equal(NativeCompanionEligibilityStatus.Unresolved, NativeCompanionRelationships.Evaluate(
+            new(MaximumHitDice: 1), facts));
+        Assert.Equal(NativeCompanionEligibilityStatus.Ineligible, NativeCompanionRelationships.Evaluate(
+            new(Sizes: ["size.tiny"]), NativeCompanionRecipientBinding.Facts(wolf)));
     }
 
     private sealed class TestHealthAuthority : INativeHealthAuthority
