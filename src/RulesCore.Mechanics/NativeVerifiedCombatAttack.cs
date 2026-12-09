@@ -13,7 +13,14 @@ public enum NativeCombatWeaponQualification { Unknown, Proficient, Nonproficient
 public sealed record NativeCombatAttackTraining(
     string PolicyId, IReadOnlyList<NativeProficiencyContribution>? Contributions,
     NativeCombatAttackSourceKind Kind, int AbilityModifier, int OtherModifiers,
-    NativeCombatWeaponQualification WeaponQualification = NativeCombatWeaponQualification.Unknown);
+    NativeCombatWeaponQualification WeaponQualification = NativeCombatWeaponQualification.Unknown,
+    NativeProjectedAttackProgression? ProjectedProgression = null);
+
+/// <summary>Exact resolved ordinary progression from the existing projection
+/// owner. This alternative to experimental point arithmetic is not accepted
+/// by a raw preview or an unverified attack authority.</summary>
+public sealed record NativeProjectedAttackProgression(string IndividualOccurrenceId, int BaseAttackBonus,
+    int ProficiencyModifier);
 
 public sealed record NativeCombatAttackTrainingResult(string Status, int? AttackBonus = null,
     int? BaseAttackBonus = null, int? ProficiencyModifier = null, int? TrainingContribution = null,
@@ -30,6 +37,8 @@ public static class NativeCombatAttackModifiers
         NativeCombatAttackTraining training, NativeOrdinaryArmorEffectProfile? armorEffects)
     {
         ArgumentNullException.ThrowIfNull(training);
+        if (training.ProjectedProgression is not null)
+            return new("unauthorized", Reason: "Resolved projected progression requires its existing owner receiving boundary.");
         if (!Enum.IsDefined(training.Kind) || !Enum.IsDefined(training.WeaponQualification) ||
             (training.Kind != NativeCombatAttackSourceKind.Weapon &&
              training.WeaponQualification != NativeCombatWeaponQualification.Unknown))
@@ -131,6 +140,15 @@ public interface INativeCombatAttackAuthority
     bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request);
 }
 
+public interface INativeProjectedCombatAttackAuthority : INativeCombatAttackAuthority
+{
+    // Verify exact ordinary character/creature occurrence, current or retained
+    // historical projection, progression and governing ability. This is not
+    // a new progression or identity owner.
+    bool AuthorizesProjectedProgression(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request,
+        NativeProjectedAttackProgression progression);
+}
+
 public sealed record NativeVerifiedCombatAttackResult(string Status,
     NativeCombatAttackResult? Attack = null, NativeCombatAttackTrainingResult? Training = null,
     int? RelativeSizeModifier = null, string? Reason = null);
@@ -227,7 +245,20 @@ public static class NativeVerifiedCombatAttack
         var position = NativePositionDefense.Resolve(r);
         if (position.Status != "resolved")
             return new(position.Status, Reason: position.Reason);
-        var training = NativeCombatAttackModifiers.ResolveWithVerifiedArmor(r.Training, attackerArmor);
+        NativeCombatAttackTrainingResult training;
+        if (r.Training.ProjectedProgression is { } projected)
+        {
+            if (!Id(projected.IndividualOccurrenceId) || r.Training.Contributions is not null ||
+                r.Training.PolicyId != "owner-projected" ||
+                authority is not INativeProjectedCombatAttackAuthority projectedAuthority ||
+                !projectedAuthority.AuthorizesProjectedProgression(catalog, r, projected))
+                return new("unauthorized", Reason: "Exact owner-projected progression required; never infer point contributions.");
+            training = NativeCombatAttackModifiers.ResolveProjectedProgression(projected.BaseAttackBonus,
+                projected.ProficiencyModifier, r.Training.Kind, r.Training.WeaponQualification,
+                r.Training.AbilityModifier, r.Training.OtherModifiers,
+                NativeArmorEffectReceiving.AttackPenalty(attackerArmor, r.Training.Kind));
+        }
+        else training = NativeCombatAttackModifiers.ResolveWithVerifiedArmor(r.Training, attackerArmor);
         if (training.Status != "resolved" || training.AttackBonus is not int bonus)
             return new(training.Status, Training: training, Reason: training.Reason);
 

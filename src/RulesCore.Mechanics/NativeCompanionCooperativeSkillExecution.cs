@@ -14,7 +14,8 @@ internal sealed record NativeCompanionCooperativeSkillState(
 internal sealed record NativeCompanionCooperativeSkillRequest(NativeCompanionCommandExecutionScope Scope,
     NativeCompanionCommandDefinition Definition, string AuthorizationId, string CapabilityId,
     string CommitmentEvidenceId, long ExpectedCharacterRevision, long ExpectedCreatureStateRevision,
-    NativeCombatTimedAbilityCheckRequest Check, string? RelationshipCapabilityOccurrenceKey = null);
+    NativeCombatTimedAbilityCheckRequest Check, string? RelationshipCapabilityOccurrenceKey = null,
+    NativeCompanionCooperationKind Kind = NativeCompanionCooperationKind.Skill);
 
 internal interface INativeCompanionCooperativeSkillAuthority : INativeCombatTimedAbilityCheckAuthority
 {
@@ -65,54 +66,25 @@ internal static class NativeCompanionCooperativeSkillExecution
             !s.Creature.ConditionIds.ToHashSet(StringComparer.Ordinal).SetEquals(check.Check.ConditionIds))
             return Fail("invalid-input", "Exact default-ability Skill, conditions and delegated task required.");
 
-        // Use the same recipient composition as ordinary creature projection.
-        // Do not consume supplied arbitrary modifier values or grant lists.
-        var bound = NativeCompanionRecipientBinding.Project(catalog, s.CharacterId, s.CharacterRevision,
-            command.Relationships, s.Creature, s.Acquisitions, command.CapacityGrants);
-        if (bound.Status != "partial" || bound.Creature is not { } effective || bound.Entitlements is not { } entitlements ||
-            effective.Values.GetValueOrDefault(skillId + ".total") is not { Status: "resolved", Value: int total })
-            return Fail("unresolved-check", "Current native Skill total or recipient binding unresolved.");
-        var canonical = command with { Facts = NativeCompanionRecipientBinding.Facts(effective), Entitlements = entitlements };
-        var invalid = NativeCompanionCommandExecution.ValidateScope(catalog, canonical, r.Scope, r.Definition,
-            out var relationship, out var entitlement);
-        if (invalid is not null) return Fail(invalid, "Current relationship or command scope rejected.");
-        var d = r.Definition;
-        var auth = command.Authorizations.SingleOrDefault(a => a.Id == r.AuthorizationId);
-        if (auth is null || auth.Revoked || auth.CharacterId != relationship!.CharacterId ||
-            auth.RelationshipId != relationship.RelationshipId || auth.CreatureOccurrenceId != effective.OccurrenceId ||
-            auth.ActorId != command.CompanionActivity.ActorId || auth.EncounterId != command.Events.EncounterId ||
-            auth.InvocationOccurrenceId != entitlement!.OccurrenceId || auth.CommandId != d.Id ||
-            auth.ActivityId != d.ActivityId || auth.Window != d.Window ||
-            auth.Window is (NativeCompanionCommandWindow.Immediate or NativeCompanionCommandWindow.SingleActivity) && !auth.Consumed)
-            return Fail("unauthorized", "Exact earned cooperative capability and paid command authorization required.");
-        NativeApplicableRecipientGrant? relationshipCapability = null;
-        if (r.RelationshipCapabilityOccurrenceKey is { } occurrence)
-        {
-            // This bounded delegation supports a relationship recipient, the
-            // actual companion executor and the character resource provider.
-            // Other provider roles require their actual existing receiver;
-            // do not silently redirect their resource costs to the character.
-            relationshipCapability = bound.Grants?.Contributions.SingleOrDefault(g =>
-                g.EffectKind == "capability" && g.EffectId == r.CapabilityId &&
-                g.Recipient == "relationship" && g.RecipientOccurrenceId == relationship.RelationshipId &&
-                g.ExecutorOccurrenceId == effective.OccurrenceId &&
-                g.ResourceProviderOccurrenceId == relationship.CharacterId &&
-                g.OccurrenceKey == occurrence);
-            if (relationshipCapability is null)
-                return Fail("unauthorized", "Exact current relationship capability and supported activity roles required.");
-        }
-        else if (entitlement.CooperativeCapabilityIds?.Contains(r.CapabilityId, StringComparer.Ordinal) != true ||
-            !NativeCompanionPermissions.AllowsCooperation(relationship, canonical.Facts, entitlements,
-                r.CapabilityId, NativeCompanionCooperationKind.Skill))
-            return Fail("unauthorized", "Exact directly granted cooperative capability required.");
-        if (command.Events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During, NeedsReevaluation: false } frame ||
-            frame.Opening.ActivityId != check.Checkpoint.ActivityId || frame.Opening.ActorId != command.CompanionActivity.ActorId ||
-            frame.Opening.SourceId != d.ActivitySourceId || check.SourceId != d.ActivitySourceId ||
-            frame.ProvisionalEvidenceId != r.CommitmentEvidenceId ||
-            check.VerifiedModifier != total ||
-            new[] { check.RollReceiptId, check.Checkpoint.CommandId, r.CommitmentEvidenceId,
-                check.Checkpoint.ActivityId, auth.Id }.Distinct(StringComparer.Ordinal).Count() != 5)
-            return Fail("invalid-check-evidence", "Exact paid activity and current projected Skill modifier required.");
+        if (r.Kind is not (NativeCompanionCooperationKind.Skill or NativeCompanionCooperationKind.SharedPerception))
+            return Fail("invalid-input", "This receiver supports Skill checks or explicitly granted shared perception checks.");
+        // Shared perception is bounded to the existing native Perception Skill.
+        // The owner verifies actual communication/sensory context and reports
+        // the result to the identified participant; no universal telepathy.
+        if (r.Kind == NativeCompanionCooperationKind.SharedPerception && skillId != "skill.perception")
+            return Fail("invalid-input", "Shared perception requires an actual native Perception check.");
+        var bound = NativeCompanionCooperativeBinding.Resolve(catalog, s, r.Scope, r.Definition,
+            r.AuthorizationId, r.CapabilityId, r.RelationshipCapabilityOccurrenceKey, r.Kind,
+            r.CommitmentEvidenceId, check.Checkpoint.ActivityId, check.SourceId, check.RollReceiptId,
+            check.Checkpoint.CommandId);
+        if (bound.Status != "resolved" || bound.Creature is not { } effective ||
+            bound.Relationship is not { } relationship || bound.Authorization is not { } auth)
+            return Fail(bound.Status, bound.Reason ?? "Current paid cooperative scope unresolved.");
+        var relationshipCapability = bound.RelationshipCapability;
+        if (effective.Values.GetValueOrDefault(skillId + ".total") is not { Status: "resolved", Value: int total })
+            return Fail("unresolved-check", "Current native Skill total unresolved.");
+        if (check.VerifiedModifier != total)
+            return Fail("invalid-check-evidence", "Exact projected Skill modifier required.");
         if (!authority.AuthorizesCooperation(catalog, s, r, auth, relationshipCapability))
             return Fail("unauthorized", "Actual delegated task, payment history and check evidence were not verified.");
 
@@ -122,13 +94,7 @@ internal static class NativeCompanionCooperativeSkillExecution
             command.Events, s.EffectRevision, check, authority);
         if (plan.Status != "ready-for-owner-commit" || plan.Envelope is not { } envelope)
             return Fail(plan.Status, plan.Reason ?? "Ordinary Skill check rejected.");
-        var dependencies = new NativeCombatExecutionRevision[] {
-            new("character", relationship.CharacterId, s.CharacterRevision, s.CharacterRevision),
-            new("companion-relationship", relationship.CharacterId, command.Relationships.Revision, command.Relationships.Revision),
-            new("creature-state", effective.OccurrenceId, s.CreatureStateRevision, s.CreatureStateRevision),
-            new("activity", command.OwnerActivity.ActorId, command.OwnerActivity.Revision, command.OwnerActivity.Revision),
-            new("schedule", command.ScheduleOwnerId, command.ScheduleRevision, command.ScheduleRevision)
-        };
+        var dependencies = NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective);
         var candidate = plan with { Envelope = envelope with
         {
             Revisions = Array.AsReadOnly(envelope.Revisions.Concat(dependencies).ToArray())
@@ -136,4 +102,69 @@ internal static class NativeCompanionCooperativeSkillExecution
         return authority.CanReceiveCooperationAtomically(catalog, s, r, candidate, relationshipCapability) ? candidate :
             Fail("owner-transaction-unavailable", "Cooperative check and its exact participant dependencies require atomic receiving.");
     }
+}
+
+// Shared read/permission composition for concrete cooperation receivers.
+// Underlying activity/effect owners still verify exact execution evidence.
+internal sealed record NativeCompanionCooperativeBindingResult(string Status,
+    NativeEffectiveCreatureProjection? Creature = null, NativeCompanionRelationship? Relationship = null,
+    NativeCompanionAuthorization? Authorization = null, NativeApplicableRecipientGrant? RelationshipCapability = null,
+    string? Reason = null);
+
+internal static class NativeCompanionCooperativeBinding
+{
+    internal static NativeCompanionCooperativeBindingResult Resolve(NativeCatalogSnapshot catalog,
+        NativeCompanionCooperativeSkillState s, NativeCompanionCommandExecutionScope scope,
+        NativeCompanionCommandDefinition d, string authorizationId, string capabilityId,
+        string? capabilityOccurrence, NativeCompanionCooperationKind kind, string commitment,
+        string activityId, string source, string receipt, string checkpoint)
+    {
+        NativeCompanionCooperativeBindingResult Fail(string status, string reason) => new(status, Reason: reason);
+        var command = s.Command;
+        var bound = NativeCompanionRecipientBinding.Project(catalog, s.CharacterId, s.CharacterRevision,
+            command.Relationships, s.Creature, s.Acquisitions, command.CapacityGrants);
+        if (bound.Status != "partial" || bound.Creature is not { } effective || bound.Entitlements is not { } entitlements)
+            return Fail("unresolved-check", "Current native recipient binding unresolved.");
+        var canonical = command with { Facts = NativeCompanionRecipientBinding.Facts(effective), Entitlements = entitlements };
+        var invalid = NativeCompanionCommandExecution.ValidateScope(catalog, canonical, scope, d,
+            out var relationship, out var entitlement);
+        if (invalid is not null) return Fail(invalid, "Current relationship or command scope rejected.");
+        var auth = command.Authorizations.SingleOrDefault(a => a.Id == authorizationId);
+        if (auth is null || auth.Revoked || auth.CharacterId != relationship!.CharacterId ||
+            auth.RelationshipId != relationship.RelationshipId || auth.CreatureOccurrenceId != effective.OccurrenceId ||
+            auth.ActorId != command.CompanionActivity.ActorId || auth.EncounterId != command.Events.EncounterId ||
+            auth.InvocationOccurrenceId != entitlement!.OccurrenceId || auth.CommandId != d.Id ||
+            auth.ActivityId != d.ActivityId || auth.Window != d.Window ||
+            auth.Window is (NativeCompanionCommandWindow.Immediate or NativeCompanionCommandWindow.SingleActivity) && !auth.Consumed)
+            return Fail("unauthorized", "Exact earned cooperative capability and paid command authorization required.");
+        NativeApplicableRecipientGrant? relationshipCapability = null;
+        if (capabilityOccurrence is { } occurrence)
+        {
+            relationshipCapability = bound.Grants?.Contributions.SingleOrDefault(g =>
+                g.EffectKind == "capability" && g.EffectId == capabilityId &&
+                g.Recipient == "relationship" && g.RecipientOccurrenceId == relationship.RelationshipId &&
+                g.ExecutorOccurrenceId == effective.OccurrenceId &&
+                g.ResourceProviderOccurrenceId == relationship.CharacterId && g.OccurrenceKey == occurrence);
+            if (relationshipCapability is null)
+                return Fail("unauthorized", "Exact current relationship capability and supported activity roles required.");
+        }
+        else if (entitlement.CooperativeCapabilityIds?.Contains(capabilityId, StringComparer.Ordinal) != true ||
+            !NativeCompanionPermissions.AllowsCooperation(relationship, canonical.Facts, entitlements, capabilityId, kind))
+            return Fail("unauthorized", "Exact directly granted cooperative capability required.");
+        if (command.Events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During, NeedsReevaluation: false } frame ||
+            frame.Opening.ActivityId != activityId || frame.Opening.ActorId != command.CompanionActivity.ActorId ||
+            frame.Opening.SourceId != d.ActivitySourceId || source != d.ActivitySourceId ||
+            frame.ProvisionalEvidenceId != commitment ||
+            new[] { receipt, checkpoint, commitment, activityId, auth.Id }.Distinct(StringComparer.Ordinal).Count() != 5)
+            return Fail("invalid-check-evidence", "Exact paid activity and distinct new receipt required.");
+        return new("resolved", effective, relationship, auth, relationshipCapability);
+    }
+
+    internal static IReadOnlyList<NativeCombatExecutionRevision> Dependencies(NativeCompanionCooperativeSkillState s,
+        NativeCompanionRelationship relationship, NativeEffectiveCreatureProjection effective) =>
+        [new("character", relationship.CharacterId, s.CharacterRevision, s.CharacterRevision),
+         new("companion-relationship", relationship.CharacterId, s.Command.Relationships.Revision, s.Command.Relationships.Revision),
+         new("creature-state", effective.OccurrenceId, s.CreatureStateRevision, s.CreatureStateRevision),
+         new("activity", s.Command.OwnerActivity.ActorId, s.Command.OwnerActivity.Revision, s.Command.OwnerActivity.Revision),
+         new("schedule", s.Command.ScheduleOwnerId, s.Command.ScheduleRevision, s.Command.ScheduleRevision)];
 }
