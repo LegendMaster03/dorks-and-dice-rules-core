@@ -69,7 +69,7 @@ public static class NativeCompanionCommandExecution
     private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 160;
     private static NativeCompanionCommandExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
 
-    private static string? Validate(NativeCatalogSnapshot catalog, NativeCompanionCommandExecutionState s,
+    internal static string? ValidateScope(NativeCatalogSnapshot catalog, NativeCompanionCommandExecutionState s,
         NativeCompanionCommandExecutionScope scope, NativeCompanionCommandDefinition d,
         out NativeCompanionRelationship? relationship, out NativeCompanionEntitlement? entitlement)
     {
@@ -169,7 +169,7 @@ public static class NativeCompanionCommandExecution
         NativeCompanionCommandExecutionState s, NativeCompanionCommandIssueRequest r,
         INativeCompanionCommandExecutionAuthority authority)
     {
-        var invalid = Validate(catalog, s, r.Scope, r.Definition, out var rel, out var entitlement);
+        var invalid = ValidateScope(catalog, s, r.Scope, r.Definition, out var rel, out var entitlement);
         if (invalid is not null) return Fail(invalid, "Current command scope or entitlement rejected.");
         var d = r.Definition;
         var pay = r.Commitment;
@@ -206,7 +206,7 @@ public static class NativeCompanionCommandExecution
         NativeCompanionCommandExecutionState s, NativeCompanionCommandExecutionRequest r,
         INativeCompanionCommandExecutionAuthority authority)
     {
-        var invalid = Validate(catalog, s, r.Scope, r.Definition, out var rel, out var entitlement);
+        var invalid = ValidateScope(catalog, s, r.Scope, r.Definition, out var rel, out var entitlement);
         if (invalid is not null) return Fail(invalid, "Current command scope or entitlement rejected.");
         var d = r.Definition;
         var use = r.Use;
