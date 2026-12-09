@@ -824,6 +824,58 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void AttachmentReceivesPeerEntitlementsWithoutReplacingTheIndividual()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var f = EntitlementScope(owner, "f");
+        var i = EntitlementScope(owner, "i", true);
+        var scopes = new[] { f, i };
+        var all = NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 8, scopes)!);
+        var relationship = EntitlementRelationship(owner, [i]);
+        var roster = new NativeCompanionRelationshipState(ownerId, 2, [relationship]);
+        var request = Request();
+        var basis = projector.ProjectEffective(request);
+        var hp = new NativeHealthState(request.OccurrenceId, 3, 11, 4, new("temp", 2), false, false,
+            [new(Assert.Single(basis.HitDice), 1)]);
+        var resource = Assert.Single(basis.Resources) with { Current = 0 };
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, scopes, [],
+            new(request, 5, hp, [resource]));
+        var both = EntitlementRelationship(owner, scopes);
+        var effective = NativeCompanionRecipientBinding.Project(catalog, owner, 8, new(ownerId, 3, [both]),
+            request, scopes, []);
+        var pool = Assert.Single(effective.Creature!.HitDice, d => d.Maximum == 1);
+        var command = new NativeCompanionInvocationAttachmentCommand("attach", 2, ownerId, relationship.RelationshipId,
+            [all.Single(x => x.SourceId == "class.f").OccurrenceId]);
+        var receiving = new NativeCompanionAttachmentReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 8,
+            new(request.OccurrenceId, 5, 3), command, new(
+                new Dictionary<string, int> { [pool.OccurrenceId] = 0 },
+                new Dictionary<string, int> { ["resource.fixture.granted"] = 2 }));
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionAttachmentReceivingRequest r) =>
+            NativeCompanionLifecycleReceiving.PlanAttachment(catalog, state, r, authority);
+        Assert.Equal("unauthorized", Plan(receiving with { Command = command with { InvocationOccurrenceIds = ["not-earned"] } }).Status);
+        Assert.Equal("initial-balance-required", Plan(receiving with { NewBalances = null }).Status);
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(receiving).Status);
+        authority.AllowReceive = true;
+        var candidate = Plan(receiving);
+        Assert.Equal("ready-for-owner-commit", candidate.Status);
+        var attached = Assert.Single(candidate.Relationships!.Maintained);
+        Assert.Equal(relationship.RelationshipId, attached.RelationshipId);
+        Assert.Equal(relationship.CreatureOccurrenceId, attached.CreatureOccurrenceId);
+        Assert.Equal(2, attached.InvocationOccurrenceIds.Count);
+        Assert.Equal(19, candidate.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(4, candidate.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(hp.TemporaryHitPoints, candidate.EntitlementHealth.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(candidate.EntitlementResources!, r => r.Id == resource.Id).Current);
+        Assert.Equal(2, Assert.Single(candidate.EntitlementResources!, r => r.Id == "resource.fixture.granted").Current);
+        authority.Claims.Add(command.EventId);
+        Assert.Equal("duplicate-event", Plan(receiving).Status);
+    }
+
+    [Fact]
     public void RealNativeOwlAndWolfHaveNormalizedFactsWithoutCompanionMetadata()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
@@ -872,7 +924,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             new(Sizes: ["size.tiny"]), NativeCompanionRecipientBinding.Facts(wolf)));
     }
 
-    private sealed class LifecycleReceivingAuthority : INativeCompanionLifecycleReceivingAuthority
+    private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority
     {
         internal bool AllowReceive = true;
         internal HashSet<string> Claims = new(StringComparer.Ordinal);
@@ -891,6 +943,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool CanReceiveAdvancementAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
             NativeCompanionAdvancementReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         internal bool AllowAdvancement = true;
+        internal bool AllowAttachment = true;
+        public bool Authorizes(NativeCompanionRelationshipState state, NativeCompanionInvocationAttachmentCommand command,
+            NativeCompanionCreatureFacts facts, IReadOnlyList<NativeCompanionEntitlement> entitlements,
+            IReadOnlyList<NativeCompanionCapacityGrant> capacityGrants) => AllowAttachment;
+        public bool AuthorizesAttachment(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionAttachmentReceivingRequest request) => AllowAttachment;
+        public bool CanReceiveAttachmentAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionAttachmentReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
     }
 
     [Fact]

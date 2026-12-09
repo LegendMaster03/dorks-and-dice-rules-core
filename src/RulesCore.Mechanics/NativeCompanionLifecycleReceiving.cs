@@ -32,6 +32,10 @@ internal sealed record NativeCompanionAdvancementReceivingRequest(string Ruleset
     IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> PriorAcquisitions,
     NativeCompanionNewEntitlementBalances? NewBalances = null);
 
+internal sealed record NativeCompanionAttachmentReceivingRequest(string RulesetId, string Fingerprint,
+    long ExpectedCharacterRevision, NativeCompanionIndividualRevision Individual,
+    NativeCompanionInvocationAttachmentCommand Command, NativeCompanionNewEntitlementBalances? NewBalances = null);
+
 internal sealed record NativeCompanionLifecycleReceivingPlan(string Status,
     NativeCompanionRelationshipState? Relationships = null,
     NativeEffectiveCreatureProjection? EffectiveCreature = null,
@@ -67,6 +71,17 @@ internal interface INativeCompanionLifecycleReceivingAuthority : INativeCompanio
         NativeCompanionAdvancementReceivingRequest request) => false;
     bool CanReceiveAdvancementAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
         NativeCompanionAdvancementReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
+}
+
+internal interface INativeCompanionAttachmentReceivingAuthority : INativeCompanionLifecycleReceivingAuthority,
+    INativeCompanionInvocationAttachmentAuthority
+{
+    // Existing owner verifies actual history, source-specific attachment
+    // costs and exact new entitlement balances. No primary-source switch.
+    bool AuthorizesAttachment(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAttachmentReceivingRequest request);
+    bool CanReceiveAttachmentAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAttachmentReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
 }
 
 /// <summary>Bounded single-recipient lifecycle receiving over canonical earned
@@ -122,6 +137,60 @@ internal static class NativeCompanionLifecycleReceiving
         if (changedResources is not null && individual.StateRevision == long.MaxValue)
             return new("stale-revision", Reason: "Individual state revision exhausted.");
         return new("resolved", health.State != individual.Health ? health.State : null, changedResources);
+    }
+
+    internal static NativeCompanionLifecycleReceivingPlan PlanAttachment(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionAttachmentReceivingRequest r,
+        INativeCompanionAttachmentReceivingAuthority authority)
+    {
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (state.CharacterRevision != r.ExpectedCharacterRevision ||
+            state.Relationships.Revision != r.Command.ExpectedRevision || !Matches(state.Individual, r.Individual))
+            return Fail("stale-revision", "Current character, relationship or individual state changed.");
+        if (!Id(r.Command.EventId) || state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
+            state.Replacement is not null || r.NewBalances is not null &&
+                (r.NewBalances.HitDice is null || r.NewBalances.Resources is null) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId, state.CharacterRevision,
+                state.Acquisitions) is not { } canonical)
+            return Fail("invalid-acquisition-scope", "Exact owner-restored acquisition scope required.");
+        if (state.Relationships.Maintained.Count != 1 ||
+            state.Relationships.Maintained[0].RelationshipId != r.Command.RelationshipId ||
+            state.Relationships.Maintained[0].CreatureOccurrenceId != r.Individual.OccurrenceId)
+            return Fail("recipient-selection-required", "Bounded attachment requires exact single maintained individual.");
+        if (!authority.AuthorizesAttachment(catalog, state, r))
+            return Fail("unauthorized", "Existing owner did not verify attachment and source-specific costs.");
+        NativeCompanionBoundProjection Bind(NativeCompanionRelationshipState roster) =>
+            NativeCompanionRecipientBinding.Project(catalog, state.CharacterId, state.CharacterRevision, roster,
+                state.Individual.Projection, state.Acquisitions, state.CapacityGrants);
+        var before = Bind(state.Relationships);
+        if (before.Status != "partial" || !HasState(state.Individual, before.Creature))
+            return Fail("unresolved-individual-state", "Actual saved state must match existing entitlements.");
+        var basis = new NativeCreatureProjector(catalog).ProjectEffective(state.Individual.Projection);
+        var attachment = NativeCompanionInvocationAttachment.Plan(state.Relationships, r.Command,
+            NativeCompanionRecipientBinding.Facts(basis), NativeCompanionRecipientBinding.Entitlements(state.CharacterId, canonical),
+            state.CapacityGrants, authority);
+        if (attachment.Status != "resolved" || attachment.State is null)
+            return Fail(attachment.Status, attachment.Reason ?? "Invocation attachment rejected.");
+        var after = Bind(attachment.State);
+        if (after.Status != "partial") return Fail(after.Status, "New recipient binding unresolved.");
+        var transition = ReceiveEntitlements(state.Individual, after.Creature, r.NewBalances);
+        if (transition.Status != "resolved") return Fail(transition.Status, transition.Reason ?? "Entitlement change rejected.");
+        if (!authority.CanClaimReceipts(state, [r.Command.EventId]))
+            return Fail("duplicate-event", "Attachment receipt already claimed.");
+        var revisions = new NativeCombatExecutionRevision[] {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, attachment.State.Revision),
+            new("creature-state", r.Individual.OccurrenceId, state.Individual.StateRevision,
+                transition.Resources is null ? state.Individual.StateRevision : state.Individual.StateRevision + 1),
+            new("health", r.Individual.OccurrenceId, state.Individual.Health.Revision,
+                transition.Health?.Revision ?? state.Individual.Health.Revision)
+        };
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", attachment.State,
+            after.Creature, after.Grants, NewReceiptIds: [r.Command.EventId], Revisions: Array.AsReadOnly(revisions),
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources);
+        return authority.CanReceiveAttachmentAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Attachment, entitlement changes and receipt require atomic receiving.");
     }
 
     internal static NativeCompanionLifecycleReceivingPlan PlanAdvancement(NativeCatalogSnapshot catalog,
