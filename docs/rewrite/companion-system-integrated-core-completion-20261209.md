@@ -49,17 +49,16 @@ Passed!  - Failed:     0, Passed:  3255, Skipped:     0, Total:  3255, Duration:
   "records": 2042,
 Ran 826 tests in 9.424s
 ```
-Exact latest code run [48388299390](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48388299390), job 148604745934, observed in_progress at report creation:
+Exact latest code run [48388299390](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48388299390), job 148604745934, completed successfully:
 ```
-Run actions/checkout@v4: success
-Run actions/setup-dotnet@v4: success
-Run dotnet restore RulesCore.slnx: success
-Run dotnet build RulesCore.slnx -c Release --no-restore: success
-Run dotnet test tests/RulesCore.Mechanics.Tests/RulesCore.Mechanics.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~NativeEffectiveCreatureTests|FullyQualifiedName~NativeRecipientFeatureGrantsTests|FullyQualifiedName~NativeCompanion': success
-Run dotnet test RulesCore.slnx -c Release --no-build: success
-Run python3 tools/audit_native_baseline.py --native data/rulesets/first-party-001/native --strict: success
-Run python3 tools/validate_ruleset_split.py: success
-Run python3 -m unittest discover -s tests -p 'test_*.py' -v: in_progress
+62 Warning(s)
+0 Error(s)
+37 focused Mechanics passed, 0 failed, 0 skipped
+229 Host passed, 0 failed, 0 skipped
+3256 full Mechanics passed, 0 failed, 0 skipped
+Strict catalog audit: 2042 records, passed
+Ruleset split: passed
+826 Python tests, passed
 ```
 Focused tests are included in the full Mechanics suite; pending checks are not counted as passing. The documentation-only commit follows the code revision.
 
