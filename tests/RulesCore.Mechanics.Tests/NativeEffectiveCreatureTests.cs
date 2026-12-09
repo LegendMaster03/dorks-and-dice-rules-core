@@ -989,7 +989,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(request.OccurrenceId, Assert.Single(returned.Relationships!.Maintained).CreatureOccurrenceId);
         Assert.Null(returned.EntitlementHealth);
         Assert.Equal(1, state.Individual.Health.CurrentHitPoints);
-        Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Available));
+        Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
     }
 
     private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority
