@@ -459,7 +459,7 @@ public sealed class NativeConditionOccurrenceResolutionTests
             r with { ExpectedConditionRevision = 1 }, new DisplacementAuthority()).Status);
     }
 
-    private class ExecutionAuthority(bool receive = true, bool allowEvent = true,
+    internal class ExecutionAuthority(bool receive = true, bool allowEvent = true,
         bool allowBreak = true, bool allowMapping = true, bool allowTargetReceive = true,
         bool allowActivity = false, bool allowCoup = true) : INativeMovementAttackExecutionAuthority, INativeCoupDeGraceHealthExecutionAuthority
     {
