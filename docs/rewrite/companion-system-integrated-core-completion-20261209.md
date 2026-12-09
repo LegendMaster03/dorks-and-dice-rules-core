@@ -4,6 +4,65 @@
 
 **Partial implementation; do not merge, deploy, or initiate Pact of the Chain redesign on the assumption that the shared system is complete.** The three pinned workstreams have been combined, corrected, and validated together. Additional receipt-backed acquisition and relationship-to-creature grant binding are implemented and tested. Production lifecycle, grant application, command settlement, cooperation, and consumer receiving are not complete. The successful validation is not an end-to-end acceptance result.
 
+## Continuation — health, defense, movement, resource and magical grant application
+
+**Disposition remains partial; do not merge or deploy.** Prior head `533d05ca97f295f718361ce55e2631bc8ea8616a` passed [48381295731](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48381295731). The development branch was unchanged at the start. Eight commits, nine changed code/test paths, on the same development branch. Integration target remains at the pinned starting revision. No changes to the actual published ruleset, main, deployment, consumer authentication or storage.
+
+- `ff8c9478ca8bd5d6f1af0126c98d1feca292bb29`: explicit typed mechanical grant parameters and preserved previously issued occurrence key construction.
+- `a43a0683480399f31952175efbb113b92697f72a`: apply typed HP/HD, defense, movement and resource contributions using shared ordinary projections and individual Hit Die validation.
+- `a0a2ba12c6e0a8c43dfaf09e6acb7e42d5848816`: existing Health and Resource Systems receive additive entitlement changes without refilling existing balances.
+- `eb4a0d7cfad1d5338738f3dad68165de7651e923`: project exact recipient spell access through NativeSpellGrantScope and NativeSpellAccess.
+- `a259a8d75fba5dc80989e894eadd0750c201051c`: integrated typed adapter, conflict, eligibility feedback and bonding tests.
+- `c9fb3edd11f12e9f9895f40cea4443c30d5cefa8`: actual existing casting lifecycle test and replacement receiving test; combined character HD coverage check.
+- `a81461239c3cea29b8646e79c8082384efd7d46b`: explicitly refuse replacement if the departing individual's effective health/resource entitlements would change and no approved loss settlement exists; independent eligible successor test.
+- `c2bf7252b7310aa47eac234d76d9884ce3542c16`: reuse the same additive receiving for a previously maintained individual following committed ordinary character advancement.
+
+### Typed application and boundaries
+
+The existing canonical recipient grant declaration adds explicit maximum-hp-addition (hit-points.maximum), hit-die-pool (hit-dice, amount, dieFaces, baseHitPointGain), defense-contribution (recognized typed contribution excluding dexterity), movement-speed (explicit replacement mode; character bounded to walk, creature supports existing native modes), resource-entitlement (distinct resource ID, explicit maximum and recovery), and spell-access (native spell, explicit castingAbility and castingMethod, bounded to the recipient as executor and provider). These are implementation parameters, not new balance rules. Hit Die base gains must be explicitly authored fixed values in this bounded case; no assumed rolls or average gains, level conversion, automatic spell slots or universal recharge rule. Special existing class/slot resource IDs are excluded from the generic resource grant adapter to avoid a competing progression rule. Existing resource identities that overlap need their owning composition rule; no silent precedence or addition. New typed parameters participate in occurrence identity and duplicate grouping, while existing occurrence keys are unchanged. Retain exact acquisition provenance.
+
+NativeStatisticArithmetic and NativeHitDieEntitlements supply shared replacement, distinct defense, individual pool validation, HP and ability arithmetic. Ordinary character projection retains armor, shield, encumbrance, condition, origin and class-level processing; creature projection uses independently authored native facts. Distinct explicit speed replacements or defense contributions competing for the same typed key are unresolved. Resource overlap is unresolved. Character projection retains saved resource balances and exposes unknown balances as null. Creature projection remains entitlements only. A granted characteristic changing an attached invocation's eligibility (such as a Hit Die increase crossing a maximum) is explicitly unresolved rather than selecting pre- or post-grant eligibility precedence; the affected effective creature and grant resolution are withheld.
+
+### Health/resource lifecycle and ordinary advancement
+
+NativeHealthResolution.ReceiveEntitlementIncrease and NativeResourceResolution.ReceiveEntitlementIncrease are internal existing-owner composition helpers. The prior individual state must match the prior projected entitlements. They preserve current HP, temporary HP, mortality flags, existing die availability and existing resource values; increasing a maximum is not healing or recovery. Every new pool or resource requires an explicit owner-verified initial value. Existing pool removals/alterations, decreases or changed recovery terms refuse until a source-specific loss/reconciliation rule is provided. Bonding and replacement use the common receiving helper over actual independent individual state, with staged revision changes and receipt claim; late atomic refusal returns no candidate. Replacement also checks the departing creature's post-relationship entitlement coverage. A departing creature that would retain stale HP/HD/resource benefits is blocked pending explicit loss settlement. Independent replacement receiving remains supported when the departing individual's saved health/resource entitlements already match its ordinary projection and the successor's actual initial state/explicit new balances are verified.
+
+PlanAdvancement in NativeCompanionLifecycleReceiving uses the same receiving helper and existing owner authority, with explicit prior applied and current committed character revisions/acquisition receipts, same relationship/individual, exact prior state and monotonic earned identity coverage. It neither grants a new class level nor accepts a preview as earned, and it does not mutate character or relationship revision. It stages the health/resource changes and exact receipt for atomic receiving, denies unverified histories, stale state, missing initial balances, loss, replay and late refusal. Bounded to the single-maintained-recipient path. There is no registered production authority or durable transaction; actual owners must independently verify the prior applied/current committed histories and stage the exact receipt and revision changes. Attachment and multi-slot advancement receiving remain incomplete.
+
+### Magic
+
+NativeRecipientSpellAccessProjection exposes existing NativeSpellGrantScope and NativeSpellAccessResult plus exact granting-source provenance. Duplicate nonrepeatable identical benefits share a GrantId across actual permissible sources; choosing a source does not create an additional allowance. No implied casting permission, action, free use, slot, resource, or spell effect. The test uses a synthetic explicitly authored zero-tier spell and the actual NativeCastingLifecycle with test-only owner evidence for initiation and completion; wrong actor and denied action fail, terminal completion replay fails, no payment or spell-effect delivery is asserted committed. Additional casting routes, provider/executor combinations, actual effect delivery, combat action settlement and source-specific casting resources require their existing receivers. No published creature or spell was changed.
+
+### Current remaining priorities
+
+D2 real native Owl/Wolf executable coverage remains unresolved: the promoted native profiles contain abilities, size, speeds and senses, but no approved native HP/Hit Dice, defense, attack progression/damage or save profile. Do not infer these from source-shaped records. D3 now has bounded typed numerical, training, resource, spell access and a relationship capability route; still missing general mixed specialized/automatic and elective application, source-specific permanent/learned/temporary materialization, other native capability owners, and actual verified roster ingress. D4/D5 still require attachment and multi-slot state receiving, source-specific loss and zero-HP/restoration/manifestation. D6/D7 need actual scheduler and further cooperation/effect execution. Durable receiving through actual owners is still an acceptance blocker, not resolved by test authorities or detached candidates. No new universal mechanical rules, progression, security or persistence systems.
+
+### Validation
+
+Statistical adapters [48386467094](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48386467094), additive state receiving [48386744163](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48386744163), spell access [48386909052](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48386909052), integrated adapters/bond [48387334923](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48387334923), casting and replacement [48387671075](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48387671075), departing loss guard [48387913222](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48387913222) passed. Exact departing-loss code run:
+```
+    62 Warning(s)
+    0 Error(s)
+Passed!  - Failed:     0, Passed:    36, Skipped:     0, Total:    36, Duration: 492 ms - RulesCore.Mechanics.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   229, Skipped:     0, Total:   229, Duration: 42 s - RulesCore.Host.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:  3255, Skipped:     0, Total:  3255, Duration: 1 m 19 s - RulesCore.Mechanics.Tests.dll (net10.0)
+  "records": 2042,
+Ran 826 tests in 9.424s
+```
+Exact latest code run [48388299390](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48388299390), job 148604745934, observed in_progress at report creation:
+```
+Run actions/checkout@v4: success
+Run actions/setup-dotnet@v4: success
+Run dotnet restore RulesCore.slnx: success
+Run dotnet build RulesCore.slnx -c Release --no-restore: success
+Run dotnet test tests/RulesCore.Mechanics.Tests/RulesCore.Mechanics.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~NativeEffectiveCreatureTests|FullyQualifiedName~NativeRecipientFeatureGrantsTests|FullyQualifiedName~NativeCompanion': success
+Run dotnet test RulesCore.slnx -c Release --no-build: success
+Run python3 tools/audit_native_baseline.py --native data/rulesets/first-party-001/native --strict: success
+Run python3 tools/validate_ruleset_split.py: success
+Run python3 -m unittest discover -s tests -p 'test_*.py' -v: in_progress
+```
+Focused tests are included in the full Mechanics suite; pending checks are not counted as passing. The documentation-only commit follows the code revision.
+
 ## Continuation — recipient-aware advancement and application
 
 This increment builds on the earlier lifecycle, command and cooperative receiving work. **Disposition remains partial; do not merge or deploy.** Previous branch head `2b760e5ae4339ab716caeb92bfb53d79b4fa2ceb` and analyzer correction `255f5bc16e16f73f3cd72c7d99d7715ef25ff758` both passed CI. The integration target remains at `6582f19812c2da5a114e8e376a1fa62a37aaa3b0`.
@@ -154,39 +213,39 @@ K = tested kernel behavior only, I = tested bounded cross-contract mechanical/pr
 
 | # | Required case | Evidence / status |
 |---|---|---|
-| 1 | Ordinary native creature without companion metadata | P: real native facts and fixture routing; real production acquisition not demonstrated |
-| 2 | Independent same-definition occurrences | I: distinct occurrence projection/HD; durable individual state not exercised |
-| 3 | Grants affect correct creature | I: selected occurrence training, wrong occurrence rejected |
-| 4 | Derived stats update | I: shared arithmetic and training totals |
-| 5 | Combat, health, resource consumers | P: existing resolver regression; no full projected-input receiving chain |
+| 1 | Ordinary native creature without companion metadata | P: real normalized Owl/Wolf facts, synthetic executable fixtures only; approved native combat profiles remain incomplete |
+| 2 | Independent same-definition occurrences | I: separate occurrence projections and independent lifecycle health/resource evidence; no durable individual store tested |
+| 3 | Grants affect correct creature | I: exact per-grant selection across same-definition individuals; missing and wrong selections rejected |
+| 4 | Derived stats update | I: common ability, HP, Hit Die, defense, movement and training calculations with typed recipient grants |
+| 5 | Combat, health, resource consumers | P: ordinary health/resource receiving, command, Skill and casting lifecycle handoff; complete native creature combat/effect receiving still missing |
 | 6 | Unknown characteristics unresolved | I: real native projection and eligibility tests |
-| 7 | Automatic progression grants companion ability | P: real planner receipt and synthetic companion training binding tested separately; full ability execution absent |
-| 8 | Elective relationship capability | N: contract representation only; directed elective receipt/execution not demonstrated |
-| 9 | Multiple recipients | P: binding/projection supports roles, but all-recipient application incomplete |
-| 10 | Earn before acquisition | I: grant retention without bound relationship and receipt restoration |
-| 11 | Later acquisition applies earned grants | I: late binding to supplied verified relationship fixture; not durable acquisition |
-| 12 | Multiple peer classes | I: three source occurrences bound without primary precedence; general multiclass host issuance incomplete |
-| 13 | Ineligible grants retained | I: ineligible fixture contribution withheld |
-| 14 | Repeatable and non-repeatable composition | K/I: B grant tests and peer duplicate fixed training test; not all effect types |
+| 7 | Automatic progression grants companion ability | I: automatic receipt restoration and committed-advancement receiving on same individual with explicit health/HD/resource grants; production owner not registered |
+| 8 | Elective relationship capability | P: actual elective specialization recipient receipt and relationship capability execution tested separately; complete elective-to-relationship execution chain not demonstrated |
+| 9 | Multiple recipients | I: bounded personal/companion statistics, resource and magical access plus relationship capability execution; production receiving incomplete |
+| 10 | Earn before acquisition | I: earned receipts retained before any maintained individual is bound |
+| 11 | Later acquisition applies earned grants | I: late bonding applies explicit earned health/HD/resource entitlements without refilling existing state; test owner only |
+| 12 | Multiple peer classes | I: automatic multiclass history restoration and peer invocation composition; mixed specialized tracks remain |
+| 13 | Ineligible grants retained | I: ineligible grants withheld; grant-induced eligibility feedback explicitly unresolved |
+| 14 | Repeatable and non-repeatable composition | I: duplicate and repeatable ability/training/HP/HD grants, shared spell entitlement and explicit conflict handling; no arbitrary source precedence |
 | 15 | Ordinary progression | R: full .NET suite |
-| 16 | Acquisition requires entitlement | K: C candidate tests; actual owner acquisition not tested |
+| 16 | Acquisition requires entitlement | I: bond receiving with owner-verified acquisitions; test owner not durable persistence |
 | 17 | Reject unauthorized second companion | K: capacity tests |
-| 18 | Explicit capacity increase | K: capacity tests; multiple-slot grant selection unresolved |
-| 19 | Dismissal keeps bonded slot | K: lifecycle candidate tests |
-| 20 | Return preserves identity and individual state | P: candidate identity preservation; HP/condition/resource receiving not tested |
-| 21 | Restoration versus replacement | P: distinct operation identities and explicit integration-required refusal; not executed |
-| 22 | Replacement advancement and unrelated-state exclusion | P: replacement projection fixture only; no replacement transaction |
-| 23 | Compatible invocation attachment | K: C attachment preserves relationship/individual identity |
+| 18 | Explicit capacity increase | I: explicit verified capacity and per-grant selection; multi-slot lifecycle/command receiving limited |
+| 19 | Dismissal keeps bonded slot | I: dismissed slot retained in lifecycle and roster tests |
+| 20 | Return preserves identity and individual state | I: dismissal/return preserve individual identity, existing HP, dice availability and resource balances |
+| 21 | Restoration versus replacement | P: bounded living recovery and distinct replacement; zero-HP/revival and entitlement-loss settlement unresolved |
+| 22 | Replacement advancement and unrelated-state exclusion | I: independent replacement and earned grant rebinding without transfer; refuse departing health/resource entitlement loss absent explicit receiver |
+| 23 | Compatible invocation attachment | K: invocation attachment preserves relationship and individual identity; actual attachment receiving incomplete |
 | 24 | Innate ability is not permission | K: permission tests |
 | 25 | Ordinary autonomy | K: permission tests |
-| 26 | Owner command payment | N: no actual receiving |
-| 27 | Companion execution expenditure | P: activity candidate planning; no atomic receipt/payment integration |
-| 28 | Unauthorized, expired, consumed, replayed permissions | P: candidate refusal coverage, actual owner replay prevention not demonstrated |
-| 29 | Recurring command costs | N: actual payment not demonstrated |
-| 30 | Standard Initiative boundary | N: companion-specific execution integration missing |
-| 31 | Block Initiative boundary/interleaving | N: companion-specific execution integration missing |
-| 32 | Cooperative execution | N: capability classification is not execution |
-| 33 | Reject stale operation atomically | P: stale candidate rejection; no durable multi-owner transaction |
+| 26 | Owner command payment | I: ordinary owner issue cost and exact authorization receipt using existing activity/event receiving |
+| 27 | Companion execution expenditure | I: separate companion expenditure and authorization consumption through ordinary commitment |
+| 28 | Unauthorized, expired, consumed, replayed permissions | I: scope, timing, consumption, stale and replay checks with test owner; no durable production owner |
+| 29 | Recurring command costs | I: recurring ordinary owner cost and fresh claims; special resource procedures remain |
+| 30 | Standard Initiative boundary | P: Standard mode context and actor boundaries tested; actual scheduler integration not demonstrated |
+| 31 | Block Initiative boundary/interleaving | P: Block mode context and separate budgets tested; actual scheduler/interleaving not demonstrated |
+| 32 | Cooperative execution | I: delegated Skill check through direct or relationship-granted capability; magical lifecycle handoff separately tested; other cooperative families remain |
+| 33 | Reject stale operation atomically | I: late atomic refusal, stale revision and replay across composed candidates; no durable transaction |
 | 34 | Warlock/Bard and unrelated progression | R: full existing suites |
 | 35 | Character/combat regression | R: full existing suites |
 | 36 | Historical source preservation | R: narrow explicit profile assertions plus full source equality for remaining fields |
@@ -239,4 +298,4 @@ Focused tests are a subset of the full suite, not additional test totals. Full s
 
 ## Readiness and recommendation
 
-D1 is complete. D2–D7 now include substantial bounded cross-contract mechanical integration, including shared ability and training application, automatic multiclass and existing elective receipts, explicit roster selection, independent lifecycle and replacement candidates, paid command receiving and delegated cooperative Skill checks. They remain partial: production owner application of all supported recipient effects, complete source-specific lifecycle, authoritative shared initiative, other cooperative capabilities, and durable atomic receiving are not complete. The shared architecture is sufficiently coherent for continued development on this branch, but not for independent final integrated acceptance or mechanical redesign of Pact of the Chain. Retain the branch, do not merge into the integration target or main, and do not deploy. The authoritative design remains unchanged; the new bounded schema and implementation limitations are recorded here, not asserted as approved design revisions.
+D1 is complete. D2–D7 now include substantial bounded mechanical integration: canonical receipt-backed grant application, shared numerical/health/resource inputs, spell access and casting lifecycle, automatic multiclass and existing elective receipt integration, explicit roster selection, independent lifecycle and replacement candidates, additive receiving after ordinary committed advancement, paid command receiving and delegated cooperative Skill checks. They remain partial. Real executable native creature conversion, general recipient effect and durable state materialization, complete source-specific lifecycle, authoritative shared initiative and other cooperative effects, and actual atomic owner receiving are not complete. Retain the branch; do not merge into integration target or main, deploy, or initiate Pact of the Chain redesign on the assumption the shared system is complete. The authoritative design remains unchanged; bounded schema/receiving decisions and unresolved rulings are implementation evidence, not adopted universal mechanics.
