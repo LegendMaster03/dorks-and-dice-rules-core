@@ -164,6 +164,12 @@ internal static class NativeCompanionRecipientBinding
         var capacity = NativeCompanionRelationships.ResolveCapacity(ownerId, verifiedCapacity);
         if (NativeCompanionRelationships.CheckCapacity(ownerId, state.Maintained, [], capacity) != "resolved")
             return new("unresolved-capacity", Entitlements: entitlements);
+        // Unknown attached references are not merely ineligible earned
+        // sources. The old roster must first receive its authorized loss
+        // transition before projection or further execution.
+        if (state.Maintained.Any(rel => rel.InvocationOccurrenceIds.Any(id =>
+                !entitlements.Any(e => e.OccurrenceId == id))))
+            return new("invalid-acquisition-scope", Entitlements: entitlements);
         var all = acquired.SelectMany(a => a.Grants).ToArray();
         var byRelationship = state.Maintained.ToDictionary(r => r.RelationshipId, StringComparer.Ordinal);
         selections ??= [];
