@@ -14,7 +14,7 @@ internal sealed record NativeCompanionCooperativeSkillState(
 internal sealed record NativeCompanionCooperativeSkillRequest(NativeCompanionCommandExecutionScope Scope,
     NativeCompanionCommandDefinition Definition, string AuthorizationId, string CapabilityId,
     string CommitmentEvidenceId, long ExpectedCharacterRevision, long ExpectedCreatureStateRevision,
-    NativeCombatTimedAbilityCheckRequest Check);
+    NativeCombatTimedAbilityCheckRequest Check, string? RelationshipCapabilityOccurrenceKey = null);
 
 internal interface INativeCompanionCooperativeSkillAuthority : INativeCombatTimedAbilityCheckAuthority
 {
@@ -24,12 +24,18 @@ internal interface INativeCompanionCooperativeSkillAuthority : INativeCombatTime
     // retained paid command activity and issuance/consumption receipts,
     // current scheduler and event scope, and a fresh actual check receipt.
     // The already paid activity is historical evidence, never paid again.
+    // A relationship grant supplies the exact resolved recipient, executor,
+    // provider and source provenance; verify its referenced feature actually
+    // implements this task and that its provider's costs are received. A
+    // generic capability identity is never itself an executable procedure.
     bool AuthorizesCooperation(NativeCatalogSnapshot catalog, NativeCompanionCooperativeSkillState current,
-        NativeCompanionCooperativeSkillRequest request, NativeCompanionAuthorization authorization);
+        NativeCompanionCooperativeSkillRequest request, NativeCompanionAuthorization authorization,
+        NativeApplicableRecipientGrant? relationshipCapability);
     // Recheck all extra read dependencies and receive the existing timed
     // check candidate and effects/receipts together. Neither gate writes.
     bool CanReceiveCooperationAtomically(NativeCatalogSnapshot catalog, NativeCompanionCooperativeSkillState current,
-        NativeCompanionCooperativeSkillRequest request, NativeCombatTimedAbilityCheckPlan candidate);
+        NativeCompanionCooperativeSkillRequest request, NativeCombatTimedAbilityCheckPlan candidate,
+        NativeApplicableRecipientGrant? relationshipCapability);
 }
 
 internal static class NativeCompanionCooperativeSkillExecution
@@ -50,7 +56,8 @@ internal static class NativeCompanionCooperativeSkillExecution
             return Fail("stale-revision", "Character or individual state changed.");
         if (s.CharacterId.ToString("D") != command.Relationships.CharacterId ||
             s.CreatureStateRevision < 0 || !Id(r.CapabilityId) || !Id(r.AuthorizationId) ||
-            !Id(r.CommitmentEvidenceId) || check.Tumble is not null ||
+            !Id(r.CommitmentEvidenceId) ||
+            r.RelationshipCapabilityOccurrenceKey is { } key && !Id(key) || check.Tumble is not null ||
             check.SkillId is not { } skillId ||
             !catalog.TryGetById(skillId, out var skill) || skill?.Category != "skill" ||
             !skill.Definition.TryGetProperty("defaultAbility", out var ability) || ability.ValueKind != JsonValueKind.String ||
@@ -76,11 +83,28 @@ internal static class NativeCompanionCooperativeSkillExecution
             auth.ActorId != command.CompanionActivity.ActorId || auth.EncounterId != command.Events.EncounterId ||
             auth.InvocationOccurrenceId != entitlement!.OccurrenceId || auth.CommandId != d.Id ||
             auth.ActivityId != d.ActivityId || auth.Window != d.Window ||
-            auth.Window is (NativeCompanionCommandWindow.Immediate or NativeCompanionCommandWindow.SingleActivity) && !auth.Consumed ||
-            entitlement.CooperativeCapabilityIds?.Contains(r.CapabilityId, StringComparer.Ordinal) != true ||
+            auth.Window is (NativeCompanionCommandWindow.Immediate or NativeCompanionCommandWindow.SingleActivity) && !auth.Consumed)
+            return Fail("unauthorized", "Exact earned cooperative capability and paid command authorization required.");
+        NativeApplicableRecipientGrant? relationshipCapability = null;
+        if (r.RelationshipCapabilityOccurrenceKey is { } occurrence)
+        {
+            // This bounded delegation supports a relationship recipient, the
+            // actual companion executor and the character resource provider.
+            // Other provider roles require their actual existing receiver;
+            // do not silently redirect their resource costs to the character.
+            relationshipCapability = bound.Grants?.Contributions.SingleOrDefault(g =>
+                g.EffectKind == "capability" && g.EffectId == r.CapabilityId &&
+                g.Recipient == "relationship" && g.RecipientOccurrenceId == relationship.RelationshipId &&
+                g.ExecutorOccurrenceId == effective.OccurrenceId &&
+                g.ResourceProviderOccurrenceId == relationship.CharacterId &&
+                g.OccurrenceKey == occurrence);
+            if (relationshipCapability is null)
+                return Fail("unauthorized", "Exact current relationship capability and supported activity roles required.");
+        }
+        else if (entitlement.CooperativeCapabilityIds?.Contains(r.CapabilityId, StringComparer.Ordinal) != true ||
             !NativeCompanionPermissions.AllowsCooperation(relationship, canonical.Facts, entitlements,
                 r.CapabilityId, NativeCompanionCooperationKind.Skill))
-            return Fail("unauthorized", "Exact earned cooperative capability and paid command authorization required.");
+            return Fail("unauthorized", "Exact directly granted cooperative capability required.");
         if (command.Events.Stack?.LastOrDefault() is not { Phase: NativeCombatEventPhase.During, NeedsReevaluation: false } frame ||
             frame.Opening.ActivityId != check.Checkpoint.ActivityId || frame.Opening.ActorId != command.CompanionActivity.ActorId ||
             frame.Opening.SourceId != d.ActivitySourceId || check.SourceId != d.ActivitySourceId ||
@@ -89,7 +113,7 @@ internal static class NativeCompanionCooperativeSkillExecution
             new[] { check.RollReceiptId, check.Checkpoint.CommandId, r.CommitmentEvidenceId,
                 check.Checkpoint.ActivityId, auth.Id }.Distinct(StringComparer.Ordinal).Count() != 5)
             return Fail("invalid-check-evidence", "Exact paid activity and current projected Skill modifier required.");
-        if (!authority.AuthorizesCooperation(catalog, s, r, auth))
+        if (!authority.AuthorizesCooperation(catalog, s, r, auth, relationshipCapability))
             return Fail("unauthorized", "Actual delegated task, payment history and check evidence were not verified.");
 
         // The ordinary check owner handles dice, conditions, timed effects
@@ -109,7 +133,7 @@ internal static class NativeCompanionCooperativeSkillExecution
         {
             Revisions = Array.AsReadOnly(envelope.Revisions.Concat(dependencies).ToArray())
         }};
-        return authority.CanReceiveCooperationAtomically(catalog, s, r, candidate) ? candidate :
+        return authority.CanReceiveCooperationAtomically(catalog, s, r, candidate, relationshipCapability) ? candidate :
             Fail("owner-transaction-unavailable", "Cooperative check and its exact participant dependencies require atomic receiving.");
     }
 }
