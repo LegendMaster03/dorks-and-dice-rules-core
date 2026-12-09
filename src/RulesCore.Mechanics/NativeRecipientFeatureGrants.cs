@@ -8,8 +8,15 @@ namespace RulesCore.Mechanics;
 /// <summary>Identity of the earned feature within the owning character's progression.
 /// The owning character is the scope of the verified projection, not the recipient.</summary>
 public sealed record NativeFeatureAcquisitionIdentity(string FeatureId, string SourceId,
-    string ClassOccurrenceId, int AcquisitionLevel, string? DecisionId = null,
-    int? DecisionAcquisitionLevel = null);
+    string? ClassOccurrenceId, int AcquisitionLevel, string? DecisionId = null,
+    int? DecisionAcquisitionLevel = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeNonClassAcquisitionIdentity? NonClass = null);
+
+// An independently earned source occurrence from its existing owner, not a
+// substitute class track. AcquisitionLevel is zero when there is no class
+// level. AcceptedRevision pins the prior receipt order for a bounded feat chain.
+public sealed record NativeNonClassAcquisitionIdentity(string Kind, string OccurrenceId, long AcceptedRevision);
 
 public sealed record NativeRecipientGrantIdentity(NativeFeatureAcquisitionIdentity Acquisition, string GrantId);
 
@@ -30,8 +37,10 @@ public sealed record NativeRecipientFeatureAcquisition(NativeFeatureAcquisitionI
 /// <summary>Owner-scoped restored class-acquisition evidence from the existing
 /// delegated class-decision receiving boundary. Not a public grant request.</summary>
 public sealed record NativeVerifiedRecipientAcquisitionProjection(Guid CharacterId, long CharacterRevision,
-    string RulesetId, string Fingerprint, string ClassId, string ClassOccurrenceId, int ClassLevel,
-    IReadOnlyList<NativeRecipientFeatureAcquisition> Acquisitions);
+    string RulesetId, string Fingerprint, string? ClassId, string? ClassOccurrenceId, int ClassLevel,
+    IReadOnlyList<NativeRecipientFeatureAcquisition> Acquisitions,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeNonClassAcquisitionIdentity? NonClass = null);
 
 /// <summary>Supplied by the verified relationship/character binding, never by the public
 /// projection request. One evaluation per grant and concrete recipient, including negative
@@ -163,20 +172,43 @@ internal static class NativeRecipientFeatureGrants
     private static bool Key(string? value) => value is { Length: > 0 and <= 160 } &&
         !string.IsNullOrWhiteSpace(value) && value == value.Trim() && !value.Any(char.IsControl);
 
+    // Only this bounded source-neutral feat declaration is supported. This
+    // reads prerequisite identities, not a feat-selection or progression rule.
+    internal static IReadOnlyList<string>? RequiredFeats(JsonElement definition)
+    {
+        if (!definition.TryGetProperty("prerequisiteFeatIds", out var required)) return [];
+        if (required.ValueKind != JsonValueKind.Array || required.GetArrayLength() > 32) return null;
+        var ids = required.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : null).ToArray();
+        return ids.All(Key) && ids.Distinct(StringComparer.Ordinal).Count() == ids.Length
+            ? ids.Select(id => id!).ToArray() : null;
+    }
+
     // The initial opt-in format is exclusive of legacy personal mechanics.
     // Reject rather than accidentally route one feature down both grant paths.
     internal static NativeRecipientFeatureAcquisition? Read(NativeCatalogSnapshot catalog,
         NativeFeatureAcquisitionIdentity identity)
     {
-        if (!catalog.TryGetById(identity.FeatureId, out var feature) || feature is null ||
-            feature.Category is not ("classFeature" or "subclassFeature" or "artistic-specialization-feature") ||
-            !Key(identity.SourceId) || !Key(identity.ClassOccurrenceId) || identity.AcquisitionLevel is < 1 or > 1000)
+        if (!catalog.TryGetById(identity.FeatureId, out var feature) || feature is null || !Key(identity.SourceId))
+            return null;
+        bool feat = identity.NonClass is not null;
+        if (feat
+            ? feature.Category != "feat" || identity.SourceId != identity.FeatureId ||
+              identity.ClassOccurrenceId is not null || identity.AcquisitionLevel != 0 ||
+              identity.DecisionId is not null || identity.DecisionAcquisitionLevel is not null ||
+              identity.NonClass is not { Kind: "feat", AcceptedRevision: >= 0 } source || !Key(source.OccurrenceId)
+            : feature.Category is not ("classFeature" or "subclassFeature" or "artistic-specialization-feature") ||
+              !Key(identity.ClassOccurrenceId) || identity.AcquisitionLevel is < 1 or > 1000)
             return null;
         var d = feature.Definition;
+        if (feat ? RequiredFeats(d) is null || d.TryGetProperty("parentClass", out _) ||
+                d.TryGetProperty("classLevel", out _) || d.TryGetProperty("parentSubclass", out _) ||
+                d.TryGetProperty("parentSpecialization", out _) || d.TryGetProperty("minimumBardLevel", out _) :
+                d.TryGetProperty("prerequisiteFeatIds", out _))
+            return null;
         if (!HasDeclaration(d) || d.EnumerateObject().Any(p => p.Name is not
             ("id" or "name" or "kind" or "source" or "description" or "parentClass" or "classLevel" or
              "parentSubclass" or "parentSpecialization" or "minimumBardLevel" or "definition" or
-             "baselineStatus" or "rulesStatus" or Declaration or "companionInvocation")) ||
+             "baselineStatus" or "rulesStatus" or Declaration or "companionInvocation" or "prerequisiteFeatIds")) ||
             (d.TryGetProperty("definition", out var body) &&
                 (body.ValueKind != JsonValueKind.Object ||
                  body.EnumerateObject().Any(p => p.Name is not ("description" or "name")))) ||
