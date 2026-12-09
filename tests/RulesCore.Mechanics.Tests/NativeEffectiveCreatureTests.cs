@@ -924,6 +924,74 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             new(Sizes: ["size.tiny"]), NativeCompanionRecipientBinding.Facts(wolf)));
     }
 
+    [Theory]
+    [InlineData("owl", 1, "fly", 60)]
+    [InlineData("wolf", 11, "walk", 40)]
+    public void RealNativeCreatureCanBondDismissAndReturnWithIndependentHealth(string species, int maximum,
+        string mode, int speed)
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "data", "rulesets", "first-party-001", "native", "bestiary", "owl.json")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var source = Path.Combine(dir!.FullName, "data", "rulesets", "first-party-001", "native");
+        var destination = Path.Combine(root, "first-party-001", "native");
+        File.Copy(Path.Combine(source, "bestiary", species + ".json"), Path.Combine(destination, "ordinary-monster.json"));
+        File.Copy(Path.Combine(source, "creature-types.json"), Path.Combine(destination, "ordinary-types.json"));
+        // Only the granting feature is synthetic. The creature definition
+        // and taxonomy are the exact selected native records, not copies
+        // with invented combat or companion-specific characteristics.
+        File.WriteAllText(Path.Combine(destination, "ordinary-access.json"), """
+            {"id":"class-feature.native-bond.access","name":"Test ordinary access","kind":"classFeature",
+             "parentClass":"class.native-bond","classLevel":1,
+             "companionInvocation":{"integration":"limited","establishesAccess":true,
+               "eligibility":{"types":["creature-type.beast"],"maximumChallengeRating":0.25,"maximumHitDice":2},
+               "procedureIds":["bond","dismiss","return"]}}
+            """);
+        var native = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.native-bond.access", "class.native-bond",
+            "ordinary-track", 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+        var acquisitions = new NativeVerifiedRecipientAcquisitionProjection[] {
+            new(owner, 1, native.RulesetId, native.Fingerprint, "class.native-bond", "ordinary-track", 1,
+                [NativeRecipientFeatureGrants.Read(native, identity)!])
+        };
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(native, owner, 1, acquisitions)!));
+        var request = new NativeEffectiveCreatureRequest(native.RulesetId, native.Fingerprint, "monster." + species,
+            "ordinary-a", []);
+        var projected = new NativeCreatureProjector(native).ProjectEffective(request);
+        var health = new NativeHealthState(request.OccurrenceId, 1, maximum, 1, null, false, false,
+            projected.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 1, health, []);
+        var state = new NativeCompanionLifecycleReceivingState(owner, 1, new(ownerId, 0, []), acquisitions, [], individual);
+        var relationship = new NativeCompanionRelationship(ownerId, "ordinary-bond", request.DefinitionId,
+            request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed,
+            [invocation.OccurrenceId]);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionLifecycleOperation op, string procedure,
+            NativeCompanionRelationship? proposed = null) =>
+            NativeCompanionLifecycleReceiving.Plan(native, state, new(native.RulesetId, native.Fingerprint, 1,
+                new(request.OccurrenceId, 1, 1),
+                new(procedure + "-event", state.Relationships.Revision, ownerId, relationship.RelationshipId,
+                    new(procedure, invocation.OccurrenceId, op, NativeCompanionPersistence.Bonded), proposed)), authority);
+        var bond = Plan(NativeCompanionLifecycleOperation.Bond, "bond", relationship);
+        Assert.Equal("ready-for-owner-commit", bond.Status);
+        Assert.Equal(speed, bond.EffectiveCreature!.Values["movement." + mode].Value);
+        Assert.Null(bond.EntitlementHealth);
+        state = state with { Relationships = bond.Relationships! };
+        var dismiss = Plan(NativeCompanionLifecycleOperation.Dismiss, "dismiss");
+        Assert.Equal("ready-for-owner-commit", dismiss.Status);
+        state = state with { Relationships = dismiss.Relationships! };
+        var returned = Plan(NativeCompanionLifecycleOperation.Return, "return");
+        Assert.Equal("ready-for-owner-commit", returned.Status);
+        Assert.Equal(request.OccurrenceId, Assert.Single(returned.Relationships!.Maintained).CreatureOccurrenceId);
+        Assert.Null(returned.EntitlementHealth);
+        Assert.Equal(1, state.Individual.Health.CurrentHitPoints);
+        Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Available));
+    }
+
     private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority
     {
         internal bool AllowReceive = true;
