@@ -22,7 +22,14 @@ public sealed record NativeRecipientGrantOccurrence(NativeRecipientGrantIdentity
 
 /// <summary>Read-only ownership and candidate mechanical contributions, not an execution receipt.</summary>
 public sealed record NativeRecipientFeatureAcquisition(NativeFeatureAcquisitionIdentity Identity,
-    string Name, IReadOnlyList<NativeRecipientGrantOccurrence> Grants);
+    string Name, IReadOnlyList<NativeRecipientGrantOccurrence> Grants,
+    NativeCompanionInvocationDefinition? CompanionInvocation = null);
+
+/// <summary>Owner-scoped restored class-acquisition evidence from the existing
+/// delegated class-decision receiving boundary. Not a public grant request.</summary>
+public sealed record NativeVerifiedRecipientAcquisitionProjection(Guid CharacterId, long CharacterRevision,
+    string RulesetId, string Fingerprint, string ClassId, string ClassOccurrenceId, int ClassLevel,
+    IReadOnlyList<NativeRecipientFeatureAcquisition> Acquisitions);
 
 /// <summary>Supplied by the verified relationship/character binding, never by the public
 /// projection request. One evaluation per grant and concrete recipient, including negative
@@ -74,7 +81,8 @@ internal static class NativeRecipientFeatureGrants
     internal const string Declaration = "recipientGrants";
 
     internal static bool HasDeclaration(JsonElement definition) =>
-        definition.ValueKind == JsonValueKind.Object && definition.TryGetProperty(Declaration, out _);
+        definition.ValueKind == JsonValueKind.Object &&
+        (definition.TryGetProperty(Declaration, out _) || definition.TryGetProperty("companionInvocation", out _));
 
     private static string? Text(JsonElement value, string key) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) &&
@@ -96,7 +104,7 @@ internal static class NativeRecipientFeatureGrants
         if (!HasDeclaration(d) || d.EnumerateObject().Any(p => p.Name is not
             ("id" or "name" or "kind" or "source" or "description" or "parentClass" or "classLevel" or
              "parentSubclass" or "parentSpecialization" or "minimumBardLevel" or "definition" or
-             "baselineStatus" or "rulesStatus" or Declaration)) ||
+             "baselineStatus" or "rulesStatus" or Declaration or "companionInvocation")) ||
             (d.TryGetProperty("definition", out var body) &&
                 (body.ValueKind != JsonValueKind.Object ||
                  body.EnumerateObject().Any(p => p.Name is not ("description" or "name")))) ||
@@ -104,10 +112,14 @@ internal static class NativeRecipientFeatureGrants
             (d.TryGetProperty("classLevel", out var level) &&
                 (level.ValueKind != JsonValueKind.Number || !level.TryGetInt32(out var n) || n != identity.AcquisitionLevel)))
             return null;
-        var entries = d.GetProperty(Declaration);
-        if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() is < 1 or > 32) return null;
+        NativeCompanionInvocationDefinition? invocation = null;
+        if (d.TryGetProperty("companionInvocation", out var invocationElement) &&
+            (invocation = NativeCompanionInvocationDefinition.Read(invocationElement)) is null) return null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var grants = new List<NativeRecipientGrantOccurrence>();
+        if (!d.TryGetProperty(Declaration, out var entries))
+            return invocation is null ? null : new(identity, feature.Name, [], invocation);
+        if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() is < 1 or > 32) return null;
         foreach (var g in entries.EnumerateArray())
         {
             if (g.ValueKind != JsonValueKind.Object ||
@@ -160,7 +172,7 @@ internal static class NativeRecipientFeatureGrants
             grants.Add(new(new(identity, id), recipient, kind, effectId, amount, persistence,
                 repeatable.GetBoolean(), eligibility, executor, provider));
         }
-        return new(identity, feature.Name, grants.ToArray());
+        return new(identity, feature.Name, grants.ToArray(), invocation);
     }
 
     /// <summary>Re-evaluate current applicability without mutating the acquired list.

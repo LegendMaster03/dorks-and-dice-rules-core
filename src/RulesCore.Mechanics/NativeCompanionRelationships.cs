@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace RulesCore.Mechanics;
 
 public enum NativeCompanionIntegration { Incidental, Limited, Specialized, Foundational, Central }
@@ -27,7 +31,62 @@ public sealed record NativeCompanionEntitlement(string CharacterId, string Occur
     IReadOnlyList<string>? AutonomousActivityIds = null, IReadOnlyList<string>? CommandIds = null,
     IReadOnlyList<string>? CooperativeCapabilityIds = null,
     IReadOnlyList<string>? AdvancementGrantSelectorIds = null,
-    IReadOnlyList<string>? ExtensionProcedureIds = null);
+    IReadOnlyList<string>? ExtensionProcedureIds = null,
+    NativeFeatureAcquisitionIdentity? AcquisitionIdentity = null);
+
+/// <summary>Catalog-authored invocation parameters, read through the existing
+/// feature acquisition contract. Does not authorize a caller to create a creature.</summary>
+public sealed record NativeCompanionInvocationDefinition(NativeCompanionIntegration Integration,
+    NativeCompanionEligibility Eligibility, bool EstablishesAccess,
+    IReadOnlyList<string>? ProcedureIds = null,
+    IReadOnlyList<string>? AutonomousActivityIds = null,
+    IReadOnlyList<string>? CommandIds = null,
+    IReadOnlyList<string>? CooperativeCapabilityIds = null,
+    IReadOnlyList<string>? AdvancementGrantSelectorIds = null,
+    IReadOnlyList<string>? ExtensionProcedureIds = null)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+    };
+    private static bool Ids(IReadOnlyList<string>? ids) => ids is null ||
+        ids.Count <= 100 && ids.All(id => id is { Length: > 0 and <= 160 } &&
+            !string.IsNullOrWhiteSpace(id) && id == id.Trim() && !id.Any(char.IsControl)) &&
+        ids.Distinct(StringComparer.Ordinal).Count() == ids.Count;
+
+    internal static NativeCompanionInvocationDefinition? Read(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object ||
+            element.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != element.EnumerateObject().Count() ||
+            !element.TryGetProperty("integration", out var integration) || integration.ValueKind != JsonValueKind.String ||
+            !element.TryGetProperty("eligibility", out var eligibility) || eligibility.ValueKind != JsonValueKind.Object ||
+            eligibility.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != eligibility.EnumerateObject().Count() ||
+            !element.TryGetProperty("establishesAccess", out var access) ||
+            access.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return null;
+        NativeCompanionInvocationDefinition? definition;
+        try { definition = element.Deserialize<NativeCompanionInvocationDefinition>(Json); }
+        catch (JsonException) { return null; }
+        if (definition is null || !Enum.IsDefined(definition.Integration) || definition.Eligibility is not { } e ||
+            e.MaximumChallengeRating is < 0 || e.MaximumHitDice is < 0 ||
+            !Ids(e.DefinitionIds) || !Ids(e.Types) || !Ids(e.Sizes) || !Ids(e.RequiredCapabilities) ||
+            !Ids(e.ProhibitedCapabilities) || !Ids(e.TemplateIds) ||
+            !Ids(definition.ProcedureIds) || !Ids(definition.AutonomousActivityIds) || !Ids(definition.CommandIds) ||
+            !Ids(definition.CooperativeCapabilityIds) || !Ids(definition.AdvancementGrantSelectorIds) ||
+            !Ids(definition.ExtensionProcedureIds)) return null;
+        return definition;
+    }
+
+    internal NativeCompanionEntitlement Bind(string characterId, NativeFeatureAcquisitionIdentity acquisition)
+    {
+        // Stable earned occurrence, independent of which individual is selected.
+        var occurrence = "companion-invocation:" + Convert.ToHexString(SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(acquisition, Json)));
+        return new(characterId, occurrence, acquisition.SourceId, Integration, Eligibility,
+            EstablishesAccess, ProcedureIds, AutonomousActivityIds, CommandIds, CooperativeCapabilityIds,
+            AdvancementGrantSelectorIds, ExtensionProcedureIds, acquisition);
+    }
+}
 
 /// <summary>Relationship references only; persistent creature data remains with its existing owner.
 /// Withdrawal and dismissal do not remove the maintained relationship.</summary>

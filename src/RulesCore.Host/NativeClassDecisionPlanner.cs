@@ -23,12 +23,6 @@ public sealed record NativeClassDecisionResult(string Status, NativeBardAcquisit
     NativeCharacterProjection? Projection = null, NativeResourceChange? ResourceChange = null,
     NativeVerifiedRecipientAcquisitionProjection? VerifiedRecipientAcquisitions = null);
 
-// This is a restored, owner-scoped read result, not an advancement plan or
-// committed companion state. The owner must independently load its history.
-public sealed record NativeVerifiedRecipientAcquisitionProjection(Guid CharacterId, long CharacterRevision,
-    string RulesetId, string Fingerprint, string ClassId, string ClassOccurrenceId, int ClassLevel,
-    IReadOnlyList<NativeRecipientFeatureAcquisition> Acquisitions);
-
 public sealed record NativeRecipientAcquisitionDecision(IReadOnlyList<NativeFeatureAcquisitionIdentity> Acquisitions)
 {
     public const string DecisionId = "recipient-feature-acquisition";
