@@ -928,6 +928,81 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("stale-revision", Plan(advance).Status);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AcquisitionLossRetainsPeerAccessOrRequiresExplicitReleaseWithoutTransferringState(bool peer)
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var removed = EntitlementScope(owner, "f");
+        var retained = EntitlementScope(owner, "a", true);
+        NativeVerifiedRecipientAcquisitionProjection[] prior = (peer ? new[] { removed, retained } : [removed])
+            .Select(scope => scope with { CharacterRevision = 7 }).ToArray();
+        NativeVerifiedRecipientAcquisitionProjection[] current = peer ? [retained] : [];
+        var rel = EntitlementRelationship(owner, peer ? [removed, retained] : [removed]);
+        var roster = new NativeCompanionRelationshipState(ownerId, 2, [rel]);
+        var request = Request();
+        var effective = NativeCompanionRecipientBinding.Project(catalog, owner, 7, roster, request, prior, []).Creature!;
+        var health = new NativeHealthState(request.OccurrenceId, 3, 19, 12, new("temp", 2), false, false,
+            effective.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 4, health,
+            effective.Resources.Select(resource => resource with { Current = 1 }).ToArray());
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, current, [], individual);
+        var lostPool = Assert.Single(effective.HitDice, die => die.Maximum == 1);
+        var dispositions = new NativeCompanionEntitlementLoss(
+            new(11, new Dictionary<string, int?> { [lostPool.OccurrenceId] = null }),
+            new Dictionary<string, int?> { ["resource.fixture.granted"] = null });
+        var loss = new NativeCompanionAcquisitionLoss(peer ? [] : [rel.RelationshipId],
+            new Dictionary<string, NativeCompanionEntitlementLoss> { [request.OccurrenceId] = dispositions });
+        var r = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "loss-receipt", 7, 8, 2, new(request.OccurrenceId, 4, 3), prior);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionAcquisitionLoss l) =>
+            NativeCompanionLifecycleReceiving.PlanAcquisitionLoss(catalog, state, r, l, authority);
+        Assert.Equal("entitlement-transition-unresolved",
+            NativeCompanionLifecycleReceiving.PlanAdvancement(catalog, state, r, authority).Status);
+        authority.AllowAcquisitionLoss = false;
+        Assert.Equal("unauthorized", Plan(loss).Status);
+        authority.AllowAcquisitionLoss = true;
+        Assert.Equal("relationship-disposition-required",
+            Plan(loss with { ReleaseRelationshipIds = peer ? [rel.RelationshipId] : [] }).Status);
+        Assert.Equal("entitlement-transition-unresolved",
+            Plan(loss with { IndividualLosses = new Dictionary<string, NativeCompanionEntitlementLoss>() }).Status);
+        authority.AllowReceive = false;
+        var denied = Plan(loss);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Relationships);
+        Assert.Null(denied.EntitlementHealth);
+        Assert.Null(denied.EntitlementResources);
+        authority.AllowReceive = true;
+        var candidate = Plan(loss);
+        Assert.Equal("ready-for-owner-commit", candidate.Status);
+        if (peer)
+        {
+            var remaining = Assert.Single(candidate.Relationships!.Maintained);
+            Assert.Equal(rel.CreatureOccurrenceId, remaining.CreatureOccurrenceId);
+            Assert.Equal(rel.RelationshipId, remaining.RelationshipId);
+            Assert.Equal(rel.Deployment, remaining.Deployment);
+            Assert.Equal(Assert.Single(EntitlementRelationship(owner, [retained]).InvocationOccurrenceIds),
+                Assert.Single(remaining.InvocationOccurrenceIds));
+        }
+        else Assert.Empty(candidate.Relationships!.Maintained);
+        Assert.Equal(3, candidate.Relationships.Revision);
+        Assert.Equal(11, candidate.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(11, candidate.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, candidate.EntitlementHealth.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(candidate.EntitlementHealth.HitDice).Remaining);
+        Assert.Equal(1, Assert.Single(candidate.EntitlementResources!).Current);
+        Assert.Equal("resource.test", Assert.Single(candidate.EntitlementResources!).Id);
+        Assert.Null(candidate.EffectiveCreature!.RecipientSpellAccess);
+        Assert.Equal(19, individual.Health.MaximumHitPoints);
+        Assert.Equal(12, individual.Health.CurrentHitPoints);
+        Assert.Equal(2, individual.Resources.Count);
+        authority.Claims.Add(r.EventId);
+        Assert.Equal("duplicate-event", Plan(loss).Status);
+    }
+
     [Fact]
     public void OneCommittedAdvancementReceivesDistinctEntitlementsAcrossTheMaintainedRoster()
     {
@@ -1268,6 +1343,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool CanReceiveAdvancementAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
             NativeCompanionAdvancementReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         internal bool AllowAdvancement = true;
+        internal bool AllowAcquisitionLoss = true;
+        public bool AuthorizesAcquisitionLoss(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionAdvancementReceivingRequest request, NativeCompanionAcquisitionLoss loss) => AllowAcquisitionLoss;
+        public bool CanReceiveAcquisitionLossAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionAdvancementReceivingRequest request, NativeCompanionAcquisitionLoss loss,
+            NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         internal bool AllowAttachment = true;
         public bool Authorizes(NativeCompanionRelationshipState state, NativeCompanionInvocationAttachmentCommand command,
             NativeCompanionCreatureFacts facts, IReadOnlyList<NativeCompanionEntitlement> entitlements,
