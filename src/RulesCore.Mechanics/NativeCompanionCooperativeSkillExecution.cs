@@ -9,7 +9,11 @@ namespace RulesCore.Mechanics;
 internal sealed record NativeCompanionCooperativeSkillState(
     NativeCompanionCommandExecutionState Command, Guid CharacterId, long CharacterRevision,
     IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> Acquisitions,
-    NativeEffectiveCreatureRequest Creature, long CreatureStateRevision, long EffectRevision);
+    NativeEffectiveCreatureRequest Creature, long CreatureStateRevision, long EffectRevision,
+    IReadOnlyList<NativeCompanionOtherProjectionEvidence>? OtherCreatures = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
+
+internal sealed record NativeCompanionOtherProjectionEvidence(NativeEffectiveCreatureRequest Projection, long StateRevision);
 
 internal sealed record NativeCompanionCooperativeSkillRequest(NativeCompanionCommandExecutionScope Scope,
     NativeCompanionCommandDefinition Definition, string AuthorizationId, string CapabilityId,
@@ -113,6 +117,21 @@ internal sealed record NativeCompanionCooperativeBindingResult(string Status,
 
 internal static class NativeCompanionCooperativeBinding
 {
+    internal static NativeCompanionBoundProjection ProjectTarget(NativeCatalogSnapshot catalog,
+        NativeCompanionCooperativeSkillState s, string relationshipId)
+    {
+        var others = s.OtherCreatures ?? [];
+        if (s.CharacterId.ToString("D") != s.Command.Relationships.CharacterId || s.CreatureStateRevision < 0 ||
+            others.Any(e => e is null || e.StateRevision < 0 || e.Projection.OccurrenceId == s.Creature.OccurrenceId) ||
+            !s.Command.Relationships.Maintained.Any(rel => rel.RelationshipId == relationshipId &&
+                rel.CreatureOccurrenceId == s.Creature.OccurrenceId && rel.DefinitionId == s.Creature.DefinitionId))
+            return new("invalid-recipient");
+        var roster = NativeCompanionRecipientBinding.ProjectRoster(catalog, s.CharacterId, s.CharacterRevision,
+            s.Command.Relationships, others.Select(e => e.Projection).Append(s.Creature).ToArray(),
+            s.Acquisitions, s.Command.CapacityGrants, s.Selections);
+        return new(roster.Status, roster.Creatures?.GetValueOrDefault(s.Creature.OccurrenceId), roster.Grants, roster.Entitlements);
+    }
+
     internal static NativeCompanionCooperativeBindingResult Resolve(NativeCatalogSnapshot catalog,
         NativeCompanionCooperativeSkillState s, NativeCompanionCommandExecutionScope scope,
         NativeCompanionCommandDefinition d, string authorizationId, string capabilityId,
@@ -121,8 +140,7 @@ internal static class NativeCompanionCooperativeBinding
     {
         NativeCompanionCooperativeBindingResult Fail(string status, string reason) => new(status, Reason: reason);
         var command = s.Command;
-        var bound = NativeCompanionRecipientBinding.Project(catalog, s.CharacterId, s.CharacterRevision,
-            command.Relationships, s.Creature, s.Acquisitions, command.CapacityGrants);
+        var bound = ProjectTarget(catalog, s, scope.RelationshipId);
         if (bound.Status != "partial" || bound.Creature is not { } effective || bound.Entitlements is not { } entitlements)
             return Fail("unresolved-check", "Current native recipient binding unresolved.");
         var canonical = command with { Facts = NativeCompanionRecipientBinding.Facts(effective), Entitlements = entitlements };
@@ -161,10 +179,18 @@ internal static class NativeCompanionCooperativeBinding
     }
 
     internal static IReadOnlyList<NativeCombatExecutionRevision> Dependencies(NativeCompanionCooperativeSkillState s,
-        NativeCompanionRelationship relationship, NativeEffectiveCreatureProjection effective) =>
-        [new("character", relationship.CharacterId, s.CharacterRevision, s.CharacterRevision),
+        NativeCompanionRelationship relationship, NativeEffectiveCreatureProjection effective, bool includeOwnerActivity = true)
+    {
+        var revisions = new List<NativeCombatExecutionRevision> {
+         new("character", relationship.CharacterId, s.CharacterRevision, s.CharacterRevision),
          new("companion-relationship", relationship.CharacterId, s.Command.Relationships.Revision, s.Command.Relationships.Revision),
          new("creature-state", effective.OccurrenceId, s.CreatureStateRevision, s.CreatureStateRevision),
-         new("activity", s.Command.OwnerActivity.ActorId, s.Command.OwnerActivity.Revision, s.Command.OwnerActivity.Revision),
-         new("schedule", s.Command.ScheduleOwnerId, s.Command.ScheduleRevision, s.Command.ScheduleRevision)];
+         new("schedule", s.Command.ScheduleOwnerId, s.Command.ScheduleRevision, s.Command.ScheduleRevision)
+        };
+        if (includeOwnerActivity)
+            revisions.Add(new("activity", s.Command.OwnerActivity.ActorId, s.Command.OwnerActivity.Revision, s.Command.OwnerActivity.Revision));
+        revisions.AddRange((s.OtherCreatures ?? []).Select(e => new NativeCombatExecutionRevision("creature-state",
+            e.Projection.OccurrenceId, e.StateRevision, e.StateRevision)));
+        return revisions.AsReadOnly();
+    }
 }

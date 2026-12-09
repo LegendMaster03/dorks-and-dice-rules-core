@@ -74,7 +74,29 @@ public static class NativeCompanionCommandExecution
         NativeCompanionCommandExecutionScope scope, NativeCompanionCommandDefinition d,
         out NativeCompanionRelationship? relationship, out NativeCompanionEntitlement? entitlement)
     {
-        relationship = null; entitlement = null;
+        entitlement = null;
+        var invalid = ValidateRelationshipScope(catalog, s, scope, true, out relationship);
+        if (invalid is not null) return invalid;
+        if (!Id(d.Id) || !Id(d.ActivityId) || !Id(d.ActivitySourceId) ||
+            !Id(d.InvocationOccurrenceId) || !Enum.IsDefined(d.Window) || !Enum.IsDefined(d.ActivityKind) ||
+            d.ActivityKind is NativeCombatActivityKind.StartTurn or NativeCombatActivityKind.EndTurn or
+                NativeCombatActivityKind.ExpireDefense or NativeCombatActivityKind.ExpireChargeExposure ||
+            d.AllowedCompanionPayments is not { Count: > 0 } ||
+            d.AllowedCompanionPayments.Any(p => !Enum.IsDefined(p)) ||
+            d.AllowedCompanionPayments.Distinct().Count() != d.AllowedCompanionPayments.Count)
+            return "invalid-input";
+        var rel = relationship!;
+        entitlement = s.Entitlements.SingleOrDefault(e => e.OccurrenceId == d.InvocationOccurrenceId);
+        return entitlement is not null && NativeCompanionPermissions.Applicable(rel, s.Facts, entitlement) &&
+            entitlement.CommandIds?.Contains(d.Id, StringComparer.Ordinal) == true ? null : "unauthorized";
+    }
+
+    // The same relationship/scheduler gate serves a directed command or an
+    // ordinary autonomous activity. Only the former consumes directed scope.
+    internal static string? ValidateRelationshipScope(NativeCatalogSnapshot catalog, NativeCompanionCommandExecutionState s,
+        NativeCompanionCommandExecutionScope scope, bool directed, out NativeCompanionRelationship? relationship)
+    {
+        relationship = null;
         if (scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint)
             return "ruleset-version-mismatch";
         if (s.Relationships.Revision != scope.ExpectedRelationshipRevision ||
@@ -89,34 +111,27 @@ public static class NativeCompanionCommandExecution
             s.OwnerActivity.ActorId == s.CompanionActivity.ActorId ||
             s.OwnerActivity.EncounterId != s.Events.EncounterId || s.CompanionActivity.EncounterId != s.Events.EncounterId ||
             s.OwnerActivity.Budget.PolicyId != s.CompanionActivity.Budget.PolicyId ||
-            !Id(scope.RelationshipId) || !Id(d.Id) || !Id(d.ActivityId) || !Id(d.ActivitySourceId) ||
-            !Id(d.InvocationOccurrenceId) || !Enum.IsDefined(d.Window) || !Enum.IsDefined(d.ActivityKind) ||
-            d.ActivityKind is NativeCombatActivityKind.StartTurn or NativeCombatActivityKind.EndTurn or
-                NativeCombatActivityKind.ExpireDefense or NativeCombatActivityKind.ExpireChargeExposure ||
-            d.AllowedCompanionPayments is not { Count: > 0 } ||
-            d.AllowedCompanionPayments.Any(p => !Enum.IsDefined(p)) ||
-            d.AllowedCompanionPayments.Distinct().Count() != d.AllowedCompanionPayments.Count ||
+            !Id(scope.RelationshipId) ||
             s.Authorizations.Any(a => a is null || !Id(a.Id) || a.CharacterId != s.Relationships.CharacterId) ||
             s.Authorizations.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() != s.Authorizations.Count ||
             s.Entitlements.Any(e => e.CharacterId != s.Relationships.CharacterId || !Id(e.OccurrenceId) || !Id(e.SourceId)) ||
             s.Entitlements.Select(e => e.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != s.Entitlements.Count)
             return "invalid-input";
-        if (!NativeCompanionInitiativeReceiving.MatchesSchedule(s))
+        if (!NativeCompanionInitiativeReceiving.MatchesSchedule(s) || s.Schedule!.RelationshipId != scope.RelationshipId)
             return "unresolved-schedule";
         var capacity = NativeCompanionRelationships.ResolveCapacity(s.Relationships.CharacterId, s.CapacityGrants);
         var capacityStatus = NativeCompanionRelationships.CheckCapacity(s.Relationships.CharacterId,
-            s.Relationships.Maintained, [scope.RelationshipId], capacity);
+            s.Relationships.Maintained, directed ? [scope.RelationshipId] : [], capacity);
         if (capacityStatus != "resolved") return capacityStatus;
-        relationship = s.Relationships.Maintained.Single(r => r.RelationshipId == scope.RelationshipId);
+        relationship = s.Relationships.Maintained.SingleOrDefault(r => r.RelationshipId == scope.RelationshipId);
+        if (relationship is not { Deployment: NativeCompanionDeployment.Deployed }) return "unauthorized";
         var rel = relationship;
         var attached = s.Entitlements.Where(e => rel.InvocationOccurrenceIds.Contains(e.OccurrenceId, StringComparer.Ordinal)).ToArray();
         if (rel.InvocationOccurrenceIds.Distinct(StringComparer.Ordinal).Count() != rel.InvocationOccurrenceIds.Count ||
             rel.DefinitionId != s.Facts.DefinitionId ||
             !NativeCompanionRelationships.HasAccess(rel.CharacterId, s.Facts, attached))
             return "unauthorized";
-        entitlement = attached.SingleOrDefault(e => e.OccurrenceId == d.InvocationOccurrenceId);
-        return entitlement is not null && NativeCompanionPermissions.Applicable(rel, s.Facts, entitlement) &&
-            entitlement.CommandIds?.Contains(d.Id, StringComparer.Ordinal) == true ? null : "unauthorized";
+        return null;
     }
 
     // A bounded ordinary owner cost. Specialized resource, granted action/

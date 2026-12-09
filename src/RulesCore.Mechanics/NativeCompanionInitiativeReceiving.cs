@@ -11,7 +11,8 @@ public sealed record NativeCompanionScheduleEvidence(string EncounterId, string 
     long Revision, NativeDelayInitiativeMode Mode, string ActiveBlockId,
     IReadOnlyList<string> ActiveMemberIds, string OwnerActorId, string CompanionActorId,
     string CompanionControllerId, decimal OwnerEffectiveInitiative, decimal CompanionEffectiveInitiative,
-    string? OwnerOpenTurnId, string? CompanionOpenTurnId);
+    string? OwnerOpenTurnId, string? CompanionOpenTurnId,
+    string RelationshipId, string CreatureOccurrenceId);
 
 public sealed record NativeCompanionBoundaryRequest(string RelationshipId, long ExpectedRelationshipRevision,
     long ExpectedOtherActivityRevision, NativeCombatBoundaryExecutionRequest Boundary);
@@ -49,6 +50,10 @@ public static class NativeCompanionInitiativeReceiving
             !Id(schedule.ActiveBlockId) || schedule.ActiveMemberIds is not { Count: > 0 and <= 4096 } members ||
             members.Any(id => !Id(id)) || members.Distinct(StringComparer.Ordinal).Count() != members.Count ||
             schedule.Mode == NativeDelayInitiativeMode.Standard && members.Count != 1 ||
+            !Id(schedule.RelationshipId) || !Id(schedule.CreatureOccurrenceId) ||
+            s.Relationships.Maintained.Count(r => r.RelationshipId == schedule.RelationshipId &&
+                r.CreatureOccurrenceId == schedule.CreatureOccurrenceId && r.DefinitionId == s.Facts.DefinitionId &&
+                r.Deployment == NativeCompanionDeployment.Deployed) != 1 ||
             schedule.OwnerActorId != s.OwnerActivity.ActorId || schedule.CompanionActorId != s.CompanionActivity.ActorId ||
             schedule.CompanionControllerId != schedule.OwnerActorId || schedule.OwnerActorId == schedule.CompanionActorId ||
             schedule.OwnerEffectiveInitiative != schedule.CompanionEffectiveInitiative ||
@@ -71,7 +76,8 @@ public static class NativeCompanionInitiativeReceiving
         if (request.ExpectedRelationshipRevision != current.Relationships.Revision ||
             r.ExpectedScheduleRevision != current.ScheduleRevision)
             return Fail("stale-revision", "Relationship or schedule changed.");
-        if (!MatchesSchedule(current) || !NativeCombatActivityResolution.Valid(current.OwnerActivity) ||
+        if (!MatchesSchedule(current) || current.Schedule!.RelationshipId != request.RelationshipId ||
+            !NativeCombatActivityResolution.Valid(current.OwnerActivity) ||
             !NativeCombatActivityResolution.Valid(current.CompanionActivity) ||
             current.Relationships.Revision is < 0 or long.MaxValue ||
             r.ScheduleOwnerId != current.ScheduleOwnerId || r.InitiativeMode != current.InitiativeMode ||
