@@ -766,6 +766,64 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void CommittedClassAdvancementReceivesNewEntitlementsOnSameIndividual()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var prior = EntitlementScope(owner, "f", true) with { CharacterRevision = 7 };
+        var current = EntitlementScope(owner, "f");
+        var relationship = EntitlementRelationship(owner, [current]);
+        var roster = new NativeCompanionRelationshipState(ownerId, 2, [relationship]);
+        var request = Request();
+        var basis = projector.ProjectEffective(request);
+        var hp = new NativeHealthState(request.OccurrenceId, 3, 11, 5, null, false, false,
+            [new(Assert.Single(basis.HitDice), 0)]);
+        var resource = Assert.Single(basis.Resources) with { Current = 1 };
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, [current], [],
+            new(request, 4, hp, [resource]));
+        var effective = NativeCompanionRecipientBinding.Project(catalog, owner, 8, roster, request, [current], []);
+        var pool = Assert.Single(effective.Creature!.HitDice, d => d.Maximum == 1);
+        var advance = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "advance-receipt", 7, 8, 2, new(request.OccurrenceId, 4, 3), [prior],
+            new(new Dictionary<string, int> { [pool.OccurrenceId] = 1 },
+                new Dictionary<string, int> { ["resource.fixture.granted"] = 0 }));
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionAdvancementReceivingRequest r) =>
+            NativeCompanionLifecycleReceiving.PlanAdvancement(catalog, state, r, authority);
+        Assert.Equal("invalid-acquisition-scope", Plan(advance with { PriorAcquisitions = [current] }).Status);
+        Assert.Equal("stale-revision", Plan(advance with { ExpectedCharacterRevision = 9 }).Status);
+        Assert.Equal("initial-balance-required", Plan(advance with { NewBalances = null }).Status);
+        authority.AllowAdvancement = false;
+        Assert.Equal("unauthorized", Plan(advance).Status);
+        authority.AllowAdvancement = true;
+        authority.AllowReceive = false;
+        var denied = Plan(advance);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.EntitlementHealth);
+        Assert.Null(denied.EntitlementResources);
+        authority.AllowReceive = true;
+        var candidate = Plan(advance);
+        Assert.Equal("ready-for-owner-commit", candidate.Status);
+        Assert.Same(roster, candidate.Relationships);
+        Assert.Equal(19, candidate.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(5, candidate.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(0, Assert.Single(candidate.EntitlementHealth.HitDice, d => d.Entitlement.Maximum == 2).Remaining);
+        Assert.Equal(1, Assert.Single(candidate.EntitlementHealth.HitDice, d => d.Entitlement.Maximum == 1).Remaining);
+        Assert.Equal(1, Assert.Single(candidate.EntitlementResources!, r => r.Id == resource.Id).Current);
+        Assert.Equal(0, Assert.Single(candidate.EntitlementResources!, r => r.Id == "resource.fixture.granted").Current);
+        Assert.Equal("eligible", Assert.Single(candidate.EffectiveCreature!.RecipientSpellAccess!).Access.Status);
+        Assert.All(candidate.Revisions!.Where(r => r.Domain is "character" or "companion-relationship"),
+            r => Assert.Equal(r.ExpectedRevision, r.CandidateRevision));
+        Assert.Equal(11, state.Individual.Health.MaximumHitPoints);
+        Assert.Equal(5, state.Individual.Health.CurrentHitPoints);
+        authority.Claims.Add(advance.EventId);
+        Assert.Equal("duplicate-event", Plan(advance).Status);
+        state = state with { Individual = state.Individual with { StateRevision = 5,
+            Health = candidate.EntitlementHealth, Resources = candidate.EntitlementResources! } };
+        Assert.Equal("stale-revision", Plan(advance).Status);
+    }
+
+    [Fact]
     public void RealNativeOwlAndWolfHaveNormalizedFactsWithoutCompanionMetadata()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
@@ -803,6 +861,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             ids.All(id => !Claims.Contains(id));
         public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
             NativeCompanionLifecycleReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
+        public bool AuthorizesAdvancement(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionAdvancementReceivingRequest request) => AllowAdvancement;
+        public bool CanReceiveAdvancementAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionAdvancementReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
+        internal bool AllowAdvancement = true;
     }
 
     [Fact]

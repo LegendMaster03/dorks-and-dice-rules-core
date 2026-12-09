@@ -23,6 +23,15 @@ internal sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId
 internal sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
 
+// An ordinary advancement has already been independently committed by its
+// existing owner. Reconcile the actual prior and newly restored receipts
+// against the same individual; no companion level or choice is acquired here.
+internal sealed record NativeCompanionAdvancementReceivingRequest(string RulesetId, string Fingerprint,
+    string EventId, long PreviousCharacterRevision, long ExpectedCharacterRevision,
+    long ExpectedRelationshipRevision, NativeCompanionIndividualRevision Individual,
+    IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> PriorAcquisitions,
+    NativeCompanionNewEntitlementBalances? NewBalances = null);
+
 internal sealed record NativeCompanionLifecycleReceivingPlan(string Status,
     NativeCompanionRelationshipState? Relationships = null,
     NativeEffectiveCreatureProjection? EffectiveCreature = null,
@@ -50,6 +59,14 @@ internal interface INativeCompanionLifecycleReceivingAuthority : INativeCompanio
     // Refuse when any required owner cannot receive; this predicate writes nothing.
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
         NativeCompanionLifecycleReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
+
+    // The same owner verifies the prior applied receipt set, the newly
+    // committed class history, exact individual state and any initial values.
+    // A legacy lifecycle authority does not implicitly authorize advancement.
+    bool AuthorizesAdvancement(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementReceivingRequest request) => false;
+    bool CanReceiveAdvancementAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
 }
 
 /// <summary>Bounded single-recipient lifecycle receiving over canonical earned
@@ -78,6 +95,95 @@ internal static class NativeCompanionLifecycleReceiving
             e.Resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != e.Resources.Count)
             return false;
         return p.Resources.ToHashSet().SetEquals(e.Resources.Select(r => r with { Current = null }));
+    }
+
+    private sealed record EntitlementTransition(string Status, NativeHealthState? Health = null,
+        IReadOnlyList<NativeResource>? Resources = null, string? Reason = null);
+
+    private static EntitlementTransition ReceiveEntitlements(NativeCompanionIndividualEvidence individual,
+        NativeEffectiveCreatureProjection? effective, NativeCompanionNewEntitlementBalances? balances)
+    {
+        if (effective is not { Status: "partial" } || effective.OccurrenceId != individual.Projection.OccurrenceId ||
+            effective.DefinitionId != individual.Projection.DefinitionId ||
+            effective.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
+            effective.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
+            effective.Issues.Any(i => i.Code == "resource-entitlements-unresolved"))
+            return new("unresolved-individual-state", Reason: "Proposed effective individual entitlements unresolved.");
+        var empty = new Dictionary<string, int>(StringComparer.Ordinal);
+        var health = NativeHealthResolution.ReceiveEntitlementIncrease(individual.Health,
+            maximum, effective.HitDice, balances?.HitDice ?? empty);
+        if (health.Status != "resolved" || health.State is null)
+            return new(health.Status, Reason: health.Reason ?? "Health entitlement change rejected.");
+        var resources = NativeResourceResolution.ReceiveEntitlementIncrease(individual.Resources,
+            effective.Resources, balances?.Resources ?? empty);
+        if (resources.Status != "resolved" || resources.Resources is null)
+            return new(resources.Status, Reason: resources.Reason ?? "Resource entitlement change rejected.");
+        var changedResources = individual.Resources.ToHashSet().SetEquals(resources.Resources) ? null : resources.Resources;
+        if (changedResources is not null && individual.StateRevision == long.MaxValue)
+            return new("stale-revision", Reason: "Individual state revision exhausted.");
+        return new("resolved", health.State != individual.Health ? health.State : null, changedResources);
+    }
+
+    internal static NativeCompanionLifecycleReceivingPlan PlanAdvancement(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionAdvancementReceivingRequest r,
+        INativeCompanionLifecycleReceivingAuthority authority)
+    {
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (r.ExpectedCharacterRevision != state.CharacterRevision ||
+            r.ExpectedRelationshipRevision != state.Relationships.Revision ||
+            !Matches(state.Individual, r.Individual))
+            return Fail("stale-revision", "Current character, relationship or individual state changed.");
+        if (!Id(r.EventId) || r.PreviousCharacterRevision < 0 ||
+            r.PreviousCharacterRevision >= r.ExpectedCharacterRevision ||
+            state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
+            state.Replacement is not null || r.NewBalances is not null &&
+                (r.NewBalances.HitDice is null || r.NewBalances.Resources is null) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId,
+                r.PreviousCharacterRevision, r.PriorAcquisitions) is not { } previous ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId,
+                state.CharacterRevision, state.Acquisitions) is not { } current)
+            return Fail("invalid-acquisition-scope", "Exact prior and newly committed acquisition evidence required.");
+        var oldIds = previous.Select(a => a.Identity).ToHashSet();
+        var newIds = current.Select(a => a.Identity).ToHashSet();
+        if (!oldIds.IsSubsetOf(newIds) || r.PriorAcquisitions.Any(old =>
+            !state.Acquisitions.Any(next => next.ClassId == old.ClassId &&
+                next.ClassOccurrenceId == old.ClassOccurrenceId && next.ClassLevel >= old.ClassLevel)))
+            return Fail("entitlement-transition-unresolved", "Loss or replacement of earned acquisitions requires its own procedure.");
+        if (oldIds.SetEquals(newIds))
+            return Fail("no-new-acquisition", "No newly earned recipient grant occurrence.");
+        if (state.Relationships.Maintained.Count != 1 ||
+            state.Relationships.Maintained[0].CreatureOccurrenceId != r.Individual.OccurrenceId)
+            return Fail("recipient-selection-required", "Bounded advancement receiving requires the exact single maintained individual.");
+        if (!authority.AuthorizesAdvancement(catalog, state, r))
+            return Fail("unauthorized", "The existing owner did not verify prior applied and current committed acquisitions.");
+        NativeCompanionBoundProjection Bind(long revision, IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> acquisitions) =>
+            NativeCompanionRecipientBinding.Project(catalog, state.CharacterId, revision, state.Relationships,
+                state.Individual.Projection, acquisitions, state.CapacityGrants);
+        var before = Bind(r.PreviousCharacterRevision, r.PriorAcquisitions);
+        if (before.Status != "partial" || !HasState(state.Individual, before.Creature))
+            return Fail("unresolved-individual-state", "Actual saved individual does not match the prior applied entitlements.");
+        var after = Bind(state.CharacterRevision, state.Acquisitions);
+        if (after.Status != "partial")
+            return Fail(after.Status, "Current recipient projection unresolved.");
+        var transition = ReceiveEntitlements(state.Individual, after.Creature, r.NewBalances);
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Entitlement change rejected.");
+        if (!authority.CanClaimReceipts(state, [r.EventId]))
+            return Fail("duplicate-event", "Advancement application receipt already claimed.");
+        var revisions = new NativeCombatExecutionRevision[] {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, state.Relationships.Revision),
+            new("creature-state", r.Individual.OccurrenceId, state.Individual.StateRevision,
+                transition.Resources is null ? state.Individual.StateRevision : state.Individual.StateRevision + 1),
+            new("health", r.Individual.OccurrenceId, state.Individual.Health.Revision,
+                transition.Health?.Revision ?? state.Individual.Health.Revision)
+        };
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
+            after.Creature, after.Grants, NewReceiptIds: [r.EventId], Revisions: Array.AsReadOnly(revisions),
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources);
+        return authority.CanReceiveAdvancementAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Advancement entitlement changes and receipt require atomic receiving.");
     }
 
     internal static NativeCompanionLifecycleReceivingPlan Plan(NativeCatalogSnapshot catalog,
@@ -160,29 +266,15 @@ internal static class NativeCompanionLifecycleReceiving
             return Fail("unresolved-individual-state", "Replacement requires its own independently established individual state.");
         var after = Bind(relationship.State, individual);
         var effective = operation == NativeCompanionLifecycleOperation.Release ? baseCreature : after.Creature;
-        if (operation != NativeCompanionLifecycleOperation.Release && after.Status != "partial" ||
-            effective is not { Status: "partial" } ||
-            effective.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
-            effective.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
-            effective.Issues.Any(i => i.Code == "resource-entitlements-unresolved"))
-            return Fail("unresolved-individual-state", "Proposed effective individual entitlements unresolved.");
-
-        var empty = new Dictionary<string, int>(StringComparer.Ordinal);
-        var healthTransition = NativeHealthResolution.ReceiveEntitlementIncrease(individual.Health,
-            maximum, effective.HitDice, r.NewBalances?.HitDice ?? empty);
-        if (healthTransition.Status != "resolved" || healthTransition.State is null)
-            return Fail(healthTransition.Status, healthTransition.Reason ?? "Health entitlement change rejected.");
-        var resourceTransition = NativeResourceResolution.ReceiveEntitlementIncrease(individual.Resources,
-            effective.Resources, r.NewBalances?.Resources ?? empty);
-        if (resourceTransition.Status != "resolved" || resourceTransition.Resources is null)
-            return Fail(resourceTransition.Status, resourceTransition.Reason ?? "Resource entitlement change rejected.");
-        var entitlementHealth = healthTransition.State != individual.Health ? healthTransition.State : null;
-        var entitlementResources = individual.Resources.ToHashSet().SetEquals(resourceTransition.Resources)
-            ? null : resourceTransition.Resources;
+        if (operation != NativeCompanionLifecycleOperation.Release && after.Status != "partial")
+            return Fail(after.Status, "Proposed effective individual projection unresolved.");
+        var transition = ReceiveEntitlements(individual, effective, r.NewBalances);
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Entitlement change rejected.");
+        var entitlementHealth = transition.Health;
+        var entitlementResources = transition.Resources;
         if ((entitlementHealth is not null || entitlementResources is not null) && !acquisition && !replacing)
             return Fail("entitlement-transition-unresolved", "Separate explicitly authorized entitlement receiving is required.");
-        if (entitlementResources is not null && individual.StateRevision == long.MaxValue)
-            return Fail("stale-revision", "Individual state revision exhausted.");
 
         NativeHealthResult? recovery = null;
         if (r.Recovery is { } recoveryCommand)
