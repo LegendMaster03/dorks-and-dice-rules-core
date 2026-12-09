@@ -12,7 +12,8 @@ public sealed record NativeCompanionCommandExecutionState(
     NativeCombatEventState Events, string ScheduleOwnerId, long ScheduleRevision,
     NativeDelayInitiativeMode InitiativeMode,
     NativeCompanionCreatureFacts Facts, IReadOnlyList<NativeCompanionEntitlement> Entitlements,
-    IReadOnlyList<NativeCompanionCapacityGrant> CapacityGrants);
+    IReadOnlyList<NativeCompanionCapacityGrant> CapacityGrants,
+    NativeCompanionScheduleEvidence? Schedule = null);
 
 public sealed record NativeCompanionCommandExecutionScope(string RulesetId, string Fingerprint,
     string RelationshipId, long ExpectedRelationshipRevision, long ExpectedOwnerActivityRevision,
@@ -100,6 +101,8 @@ public static class NativeCompanionCommandExecution
             s.Entitlements.Any(e => e.CharacterId != s.Relationships.CharacterId || !Id(e.OccurrenceId) || !Id(e.SourceId)) ||
             s.Entitlements.Select(e => e.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != s.Entitlements.Count)
             return "invalid-input";
+        if (!NativeCompanionInitiativeReceiving.MatchesSchedule(s))
+            return "unresolved-schedule";
         var capacity = NativeCompanionRelationships.ResolveCapacity(s.Relationships.CharacterId, s.CapacityGrants);
         var capacityStatus = NativeCompanionRelationships.CheckCapacity(s.Relationships.CharacterId,
             s.Relationships.Maintained, [scope.RelationshipId], capacity);

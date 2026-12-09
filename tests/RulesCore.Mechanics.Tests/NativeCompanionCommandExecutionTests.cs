@@ -42,12 +42,30 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
 
     // Test-only receiving simulation. The real owner must independently load
     // its snapshots and persist all revisions and claims in one transaction.
-    private sealed class Authority : INativeCompanionCommandExecutionAuthority, INativeCompanionCooperativeSkillAuthority
+    private sealed class Authority : INativeCompanionCommandExecutionAuthority, INativeCompanionCooperativeSkillAuthority,
+        INativeCompanionBoundaryAuthority
     {
         internal HashSet<string> Claims { get; } = new(StringComparer.Ordinal);
         internal bool AllowReceive = true;
         internal bool AllowIssue = true;
         internal bool AllowExecution = true;
+        internal bool AllowBoundary = true;
+        internal bool AllowBoundaryReceive = true;
+        public bool Authorizes(NativeReadyState r, NativeCombatActivityState a, NativeReadyCommand c) => true;
+        public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand c) => true;
+        public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand c) =>
+            AllowBoundary && !Claims.Contains(c.EventId);
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r) => AllowBoundary;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r, NativeCombatBoundaryExecutionPlan p) => AllowReceive;
+        public bool AuthorizesCompanionBoundary(NativeCatalogSnapshot catalog, NativeCompanionCommandExecutionState current,
+            NativeCombatBoundaryExecutionState actor, NativeCompanionBoundaryRequest request) =>
+            AllowBoundary && !Claims.Contains(request.Boundary.Boundary.EventId);
+        public bool CanReceiveCompanionBoundaryAtomically(NativeCatalogSnapshot catalog, NativeCompanionCommandExecutionState current,
+            NativeCombatBoundaryExecutionState actor, NativeCompanionBoundaryRequest request, NativeCompanionBoundaryPlan candidate) =>
+            AllowBoundaryReceive && candidate.Envelope!.NewReceiptIds.All(id => !Claims.Contains(id));
         internal bool AllowCooperationReceive = true;
         internal bool AllowCooperation = true;
         internal NativeApplicableRecipientGrant? ReceivedCapability;
@@ -99,10 +117,48 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             NativeCompanionCommandExecutionRequest request, NativeCompanionCommandExecutionPlan candidate) => AllowReceive;
     }
 
-    private static NativeCombatActivityState Boundary(NativeCombatActivityState activity, string turn, bool start, Authority authority) =>
-        Assert.IsType<NativeCombatActivityState>(NativeCombatActivityResolution.Plan(activity,
-            new(turn + (start ? "-start" : "-end"), activity.Revision, activity.EncounterId, activity.ActorId, turn, "turn",
-                start ? NativeCombatActivityKind.StartTurn : NativeCombatActivityKind.EndTurn), authority).State);
+    private NativeCompanionCommandExecutionState WithSchedule(NativeCompanionCommandExecutionState s, string activeActor)
+    {
+        var active = s.InitiativeMode == NativeDelayInitiativeMode.Block
+            ? new[] { s.OwnerActivity.ActorId, s.CompanionActivity.ActorId } : [activeActor];
+        return s with { Schedule = new(s.Events.EncounterId, s.ScheduleOwnerId, s.ScheduleRevision, s.InitiativeMode,
+            "block-" + s.ScheduleRevision, active, s.OwnerActivity.ActorId, s.CompanionActivity.ActorId,
+            s.OwnerActivity.ActorId, 12, 12, s.OwnerActivity.TurnId, s.CompanionActivity.TurnId) };
+    }
+
+    private (NativeCombatBoundaryExecutionState Actor, NativeCompanionBoundaryRequest Request) BoundaryInput(
+        NativeCompanionCommandExecutionState s, bool companion, string turn, bool start)
+    {
+        var a = companion ? s.CompanionActivity : s.OwnerActivity;
+        var other = companion ? s.OwnerActivity : s.CompanionActivity;
+        var ready = NativeReadyResolution.Initialize(a.EncounterId, a.ActorId).State!;
+        var delay = NativeDelayResolution.Initialize(a.EncounterId, a.ActorId).State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint,
+            "magic", 0, 0, [], [], []);
+        var actor = new NativeCombatBoundaryExecutionState(a, ready, delay, s.Events, magic);
+        var command = new NativeTurnBoundaryCommand(turn + (start ? "-start" : "-end"), a.EncounterId, "initiative",
+            new(a.ActorId, turn, start ? NativeEffectBoundaryPhase.Start : NativeEffectBoundaryPhase.End),
+            0, a.Revision, ready.Revision, delay.Revision, []);
+        return (actor, new("bond", s.Relationships.Revision, other.Revision,
+            new(catalog.RulesetId, catalog.Fingerprint, s.InitiativeMode, s.ScheduleOwnerId, s.ScheduleRevision,
+                s.Events.Revision, "effects", 0, magic.Revision, command)));
+    }
+
+    private NativeCompanionCommandExecutionState Boundary(NativeCompanionCommandExecutionState s,
+        bool companion, string turn, bool start, Authority authority)
+    {
+        var actorId = companion ? s.CompanionActivity.ActorId : s.OwnerActivity.ActorId;
+        s = WithSchedule(s, actorId);
+        var input = BoundaryInput(s, companion, turn, start);
+        var plan = NativeCompanionInitiativeReceiving.Plan(catalog, s, input.Actor, 0, input.Request, authority);
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        foreach (var id in plan.Envelope!.NewReceiptIds) Assert.True(authority.Claims.Add(id));
+        var next = plan.Boundary!.Boundary!.Activity!;
+        s = s with { Relationships = plan.Relationships!, Authorizations = plan.Authorizations!,
+            OwnerActivity = companion ? s.OwnerActivity : next,
+            CompanionActivity = companion ? next : s.CompanionActivity, ScheduleRevision = s.ScheduleRevision + 1 };
+        return WithSchedule(s, actorId);
+    }
 
     private static NativeCombatActivityState Init(string actor, string policy) =>
         Assert.IsType<NativeCombatActivityState>(NativeCombatActivityResolution.Initialize("encounter", actor, policy).State);
@@ -161,9 +217,10 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed, ["invocation"]);
         var entitlement = new NativeCompanionEntitlement("owner", "invocation", "feature.source",
             NativeCompanionIntegration.Specialized, new(DefinitionIds: ["monster.owl"]), true, CommandIds: ["command"]);
-        return new(new("owner", 0, [rel]), [], Boundary(Init("owner-actor", policy), "owner-turn", true, authority),
+        var s = new NativeCompanionCommandExecutionState(new("owner", 0, [rel]), [], Init("owner-actor", policy),
             Init("companion-actor", policy), NativeCombatEventResolution.Initialize("encounter").State!,
-            "schedule", 1, mode, new("monster.owl"), [entitlement], []);
+            "schedule", 0, mode, new("monster.owl"), [entitlement], []);
+        return Boundary(s, false, "owner-turn", true, authority);
     }
 
     private (NativeCompanionCommandExecutionState State, NativeCompanionCommandExecutionRequest Request)
@@ -190,7 +247,8 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.Equal("owner-transaction-unavailable", denied.Status);
         Assert.Null(denied.Envelope);
         Assert.Null(denied.OwnerActivity);
-        Assert.Empty(authority.Claims);
+        Assert.DoesNotContain("issue", authority.Claims);
+        Assert.DoesNotContain("auth", authority.Claims);
         authority.AllowReceive = true;
         var plan = NativeCompanionCommandExecution.Issue(catalog, s, request, authority);
         Assert.Equal("ready-for-owner-commit", plan.Status);
@@ -201,10 +259,12 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         s = Apply(s, plan, authority);
         Assert.Equal("stale-revision", NativeCompanionCommandExecution.Issue(catalog, s, request, authority).Status);
         s = s with { Events = Close(s.Events, authority) };
-        // The test independently supplies the ordinary scheduler boundaries;
-        // the companion planner cannot create or refresh either turn.
-        return s with { OwnerActivity = Boundary(s.OwnerActivity, "owner-turn", false, authority),
-            CompanionActivity = Boundary(s.CompanionActivity, "companion-turn", true, authority), ScheduleRevision = 2 };
+        // The existing logical boundary receiver advances each actor
+        // independently. Standard has singleton blocks; Block allows
+        // interleaving while each actor has its own logical turn.
+        if (s.InitiativeMode == NativeDelayInitiativeMode.Standard)
+            s = Boundary(s, false, "owner-turn", false, authority);
+        return Boundary(s, true, "companion-turn", true, authority);
     }
 
     [Theory]
@@ -223,7 +283,11 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.Equal("missing-cost-evidence", NativeCompanionCommandExecution.Use(catalog, s,
             request with { RecurringOwnerCost = null }, authority).Status);
         Assert.Equal("stale-revision", NativeCompanionCommandExecution.Use(catalog, s,
-            request with { Scope = request.Scope with { ExpectedScheduleRevision = 1 } }, authority).Status);
+            request with { Scope = request.Scope with { ExpectedScheduleRevision = s.ScheduleRevision - 1 } }, authority).Status);
+        Assert.Equal("unresolved-schedule", NativeCompanionCommandExecution.Use(catalog,
+            s with { Schedule = s.Schedule! with { CompanionControllerId = "wrong-controller" } }, request, authority).Status);
+        Assert.Equal("unresolved-schedule", NativeCompanionCommandExecution.Use(catalog,
+            s with { Schedule = s.Schedule! with { CompanionEffectiveInitiative = 13 } }, request, authority).Status);
         authority.AllowReceive = false;
         var denied = NativeCompanionCommandExecution.Use(catalog, s, request, authority);
         Assert.Equal("owner-transaction-unavailable", denied.Status);
@@ -252,6 +316,47 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.Equal("expired-authorization", NativeCompanionCommandExecution.Use(catalog, again.State, again.Request, authority).Status);
     }
 
+    [Theory]
+    [InlineData(NativeDelayInitiativeMode.Standard)]
+    [InlineData(NativeDelayInitiativeMode.Block)]
+    public void ExistingSchedulerBoundaryRejectsDuplicateRefreshAndExpiresTurnPermission(NativeDelayInitiativeMode mode)
+    {
+        var authority = new Authority();
+        var s = Setup(NativeActionBudgetExperiment.Independent, mode, authority);
+        var duplicate = BoundaryInput(s, false, "owner-turn", true);
+        Assert.Equal("unauthorized", NativeCompanionInitiativeReceiving.Plan(catalog, s,
+            duplicate.Actor, 0, duplicate.Request, authority).Status);
+        var invented = BoundaryInput(s, false, "invented-turn", true);
+        Assert.Equal("invalid-timing", NativeCompanionInitiativeReceiving.Plan(catalog, s,
+            invented.Actor, 0, invented.Request, authority).Status);
+        if (mode == NativeDelayInitiativeMode.Standard)
+        {
+            var wrongBlock = BoundaryInput(s, true, "companion-turn", true);
+            Assert.Equal("invalid-timing", NativeCompanionInitiativeReceiving.Plan(catalog, s,
+                wrongBlock.Actor, 0, wrongBlock.Request, authority).Status);
+            s = Boundary(s, false, "owner-turn", false, authority);
+        }
+        s = Boundary(s, true, "companion-turn", true, authority);
+        var auth = new NativeCompanionAuthorization("turn-auth", "owner", "bond", "individual", "encounter",
+            "companion-actor", "invocation", "command", "attack", NativeCompanionCommandWindow.TurnLimited,
+            RequiredTurnId: "companion-turn");
+        s = s with { Authorizations = [auth] };
+        var end = BoundaryInput(s, true, "companion-turn", false);
+        authority.AllowBoundaryReceive = false;
+        var refusal = NativeCompanionInitiativeReceiving.Plan(catalog, s, end.Actor, 0, end.Request, authority);
+        Assert.Equal("owner-transaction-unavailable", refusal.Status);
+        Assert.Null(refusal.Authorizations);
+        Assert.True(s.CompanionActivity.Budget.OnTurn);
+        Assert.False(Assert.Single(s.Authorizations).Revoked);
+        authority.AllowBoundaryReceive = true;
+        var oldOwner = s.OwnerActivity;
+        s = Boundary(s, true, "companion-turn", false, authority);
+        Assert.True(Assert.Single(s.Authorizations).Revoked);
+        Assert.Same(oldOwner, s.OwnerActivity);
+        Assert.False(s.CompanionActivity.Budget.OnTurn);
+        Assert.Equal("stale-revision", NativeCompanionInitiativeReceiving.Plan(catalog, s, end.Actor, 0, end.Request, authority).Status);
+    }
+
     [Fact]
     public void ContinuingPermissionRequiresFreshCostAndAvailableOrdinaryBudget()
     {
@@ -265,10 +370,10 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         s = Apply(first.State, plan, authority);
         s = s with { Events = Close(s.Events, authority) };
         // A new scheduler cycle restores only the ordinary actor budgets.
-        var ended = Boundary(s.CompanionActivity, "companion-turn", false, authority);
-        var ownerTurn = Boundary(s.OwnerActivity, "owner-next", true, authority);
-        s = s with { OwnerActivity = Boundary(ownerTurn, "owner-next", false, authority),
-            CompanionActivity = Boundary(ended, "companion-next", true, authority), ScheduleRevision = 3 };
+        s = Boundary(s, true, "companion-turn", false, authority);
+        s = Boundary(s, false, "owner-next", true, authority);
+        s = Boundary(s, false, "owner-next", false, authority);
+        s = Boundary(s, true, "companion-next", true, authority);
         var replay = PrepareUse(s, definition, authority, "attack-2", "repeat-1");
         Assert.Equal("duplicate-event", NativeCompanionCommandExecution.Use(catalog, replay.State, replay.Request, authority).Status);
         var legitimate = PrepareUse(s, definition, authority, "attack-3", "repeat-3");
