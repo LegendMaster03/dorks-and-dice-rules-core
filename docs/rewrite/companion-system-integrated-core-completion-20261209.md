@@ -149,7 +149,7 @@ Latest continuation:
 - `d13c0ba2e910b9b77049bc8e6c9d450439931477`: paid at-will cooperative magic completion and source-pinned effect test; [48392862927](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48392862927) passed, 3264 Mechanics, 229 Host, 826 Python, 45 focused, 62 warnings, zero errors, 2042 audit records, split passed.
 - `865330ef082d091fd2366ce965497fce4ac92eb2`: complete-roster targeted lifecycle and explicit second maintained slot. Build [48393389889](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48393389889) failed because the test block was inserted into the wrong method (10 compile errors). Correction `5202f0062cbb20469c34dee7128e2c882424eec7` relocates it into the actual native lifecycle test, without suppressing or weakening tests.
 
-Final exact code workflow [48393711195](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48393711195), job 148624223660: **validation pending when report prepared; do not count as pass.** 
+Final exact code workflow [48393711195](https://github.com/LegendMaster03/dorks-and-dice-rules-core/actions/runs/48393711195), job 148624223660: **success**, exact code revision `5202f0062cbb20469c34dee7128e2c882424eec7`. All workflow steps passed; build 62 warnings and 0 errors; focused 45 passed, full Mechanics 3264 passed, Host 229 passed, all .NET tests 0 failed and 0 skipped; strict native catalog audit 2042 records; split validation passed; 826 Python tests passed. No validation failures remain in this exact code run. The earlier compilation error and fixture-scope failures are documented above. 
 
 Executed non-deploying validation commands (local .NET/GitHub access was unavailable):
 ```sh
