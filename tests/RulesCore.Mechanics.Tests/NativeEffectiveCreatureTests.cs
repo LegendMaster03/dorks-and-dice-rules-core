@@ -728,6 +728,35 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("entitlement-transition-unresolved", Plan(replace).Status);
         Assert.Equal(4, state.Individual.Health.CurrentHitPoints);
         Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
+        // The actual second bond uses a complete independent roster. An
+        // explicit increase permits another maintained slot; neither slot
+        // gains an extra deployed allowance or transfers its personal state.
+        var secondRequest = request with { OccurrenceId = "ordinary-b" };
+        var secondProjection = new NativeCreatureProjector(native).ProjectEffective(secondRequest);
+        var second = new NativeCompanionIndividualEvidence(secondRequest, 2,
+            new("ordinary-b", 2, maximum, maximum, null, false, false,
+                secondProjection.HitDice.Select(d => new NativeHitDiePool(d, d.Maximum)).ToArray()), []);
+        var secondRelationship = relationship with { RelationshipId = "ordinary-second-bond",
+            CreatureOccurrenceId = "ordinary-b", Deployment = NativeCompanionDeployment.Dismissed };
+        var rosterState = state with { Relationships = returned.Relationships!, Individual = second,
+            OtherIndividuals = [individual] };
+        var secondBond = new NativeCompanionLifecycleReceivingRequest(native.RulesetId, native.Fingerprint, 1,
+            new("ordinary-b", 2, 2), new("second-bond", rosterState.Relationships.Revision, ownerId,
+                secondRelationship.RelationshipId,
+                new("bond", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Bond, NativeCompanionPersistence.Bonded),
+                secondRelationship), OtherIndividualRevisions: [new("ordinary-a", 1, 1)]);
+        var rejected = NativeCompanionLifecycleReceiving.Plan(native, rosterState, secondBond, authority);
+        Assert.NotEqual("ready-for-owner-commit", rejected.Status);
+        var expanded = rosterState with { CapacityGrants = [new(ownerId, "verified-capacity", new(2, 1, 1))] };
+        Assert.Equal("incomplete-roster-evidence", NativeCompanionLifecycleReceiving.Plan(native,
+            expanded, secondBond with { OtherIndividualRevisions = [] }, authority).Status);
+        var secondPlan = NativeCompanionLifecycleReceiving.Plan(native, expanded, secondBond, authority);
+        Assert.Equal("ready-for-owner-commit", secondPlan.Status);
+        Assert.Equal(2, secondPlan.Relationships!.Maintained.Count);
+        Assert.Equal(1, secondPlan.Relationships.Maintained.Count(r => r.Deployment == NativeCompanionDeployment.Deployed));
+        Assert.Null(secondPlan.EntitlementHealth);
+        Assert.Equal(1, Assert.Single(secondPlan.Revisions!, r => r.Domain == "health" &&
+            r.OwnerId == "ordinary-a").CandidateRevision);
 
         // A separate owner-verified relationship has an eligible broad
         // replacement procedure and an inapplicable medium-only peer.
