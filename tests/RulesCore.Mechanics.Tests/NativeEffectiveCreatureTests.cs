@@ -706,6 +706,32 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             new(request.OccurrenceId, 6, 4), new("release-event", 1, ownerId, relationship.RelationshipId,
                 new("release", invocation, NativeCompanionLifecycleOperation.Release, NativeCompanionPersistence.Bonded)));
         Assert.Equal("entitlement-transition-unresolved", Plan(release).Status);
+        var loss = new NativeCompanionEntitlementLoss(
+            new(4, new Dictionary<string, int?> { [pool.OccurrenceId] = null }),
+            new Dictionary<string, int?> { ["resource.fixture.granted"] = null });
+        var releaseWithLoss = release with { DepartingLoss = loss };
+        Assert.Equal("entitlement-transition-unresolved", Plan(releaseWithLoss with
+        {
+            DepartingLoss = loss with { Health = loss.Health! with { CurrentHitPoints = 5 } }
+        }).Status);
+        Assert.Equal("entitlement-transition-unresolved", Plan(releaseWithLoss with
+        {
+            DepartingLoss = loss with { Resources = new Dictionary<string, int?> { ["resource.fixture.granted"] = 0 } }
+        }).Status);
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(releaseWithLoss).Status);
+        authority.AllowReceive = true;
+        var released = Plan(releaseWithLoss);
+        Assert.Equal("ready-for-owner-commit", released.Status);
+        Assert.Empty(released.Relationships!.Maintained);
+        Assert.Equal(11, released.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(4, released.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(hp.TemporaryHitPoints, released.EntitlementHealth.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(released.EntitlementHealth.HitDice).Remaining);
+        Assert.Equal(oldResource, Assert.Single(released.EntitlementResources!));
+        Assert.Equal(5, Assert.Single(released.Revisions!, rev => rev.Domain == "health").CandidateRevision);
+        Assert.Equal(7, Assert.Single(released.Revisions!, rev => rev.Domain == "creature-state").CandidateRevision);
+        Assert.Equal(19, state.Individual.Health.MaximumHitPoints);
         var successorRequest = Request("runner-b");
         var successorBasis = projector.ProjectEffective(successorRequest);
         var successor = new NativeCompanionIndividualEvidence(successorRequest, 10,
@@ -726,6 +752,20 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         // The departing runner would lose active HP, HD and resources;
         // do not report success without its actual loss settlement.
         Assert.Equal("entitlement-transition-unresolved", Plan(replace).Status);
+        var replacedWithLoss = Plan(replace with { DepartingLoss = loss });
+        Assert.Equal("ready-for-owner-commit", replacedWithLoss.Status);
+        Assert.Equal("runner-a", replacedWithLoss.DepartingEntitlements!.EffectiveCreature.OccurrenceId);
+        Assert.Equal(released.EntitlementHealth!.MaximumHitPoints, replacedWithLoss.DepartingEntitlements.Health!.MaximumHitPoints);
+        Assert.Equal(4, replacedWithLoss.DepartingEntitlements.Health.CurrentHitPoints);
+        Assert.Equal(oldResource, Assert.Single(replacedWithLoss.DepartingEntitlements.Resources!));
+        Assert.Equal("runner-b", replacedWithLoss.EntitlementHealth!.OwnerId);
+        Assert.Equal(7, replacedWithLoss.EntitlementHealth.CurrentHitPoints);
+        Assert.Null(replacedWithLoss.EntitlementHealth.TemporaryHitPoints);
+        Assert.Equal(1, Assert.Single(replacedWithLoss.EntitlementHealth.HitDice, die => die.Entitlement == successorPool).Remaining);
+        Assert.Equal(0, Assert.Single(replacedWithLoss.EntitlementResources!, resource => resource.Id == oldResource.Id).Current);
+        Assert.Equal(2, Assert.Single(replacedWithLoss.EntitlementResources!, resource => resource.Id == "resource.fixture.granted").Current);
+        Assert.Equal(5, Assert.Single(replacedWithLoss.Revisions!, rev => rev.Domain == "health" && rev.ExpectedRevision == 4).CandidateRevision);
+        Assert.Equal(8, Assert.Single(replacedWithLoss.Revisions!, rev => rev.Domain == "health" && rev.ExpectedRevision == 7).CandidateRevision);
         Assert.Equal(4, state.Individual.Health.CurrentHitPoints);
         Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
 
