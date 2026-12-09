@@ -549,12 +549,20 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("runner-a", capability.ExecutorOccurrenceId);
         Assert.Equal(ownerId, capability.ResourceProviderOccurrenceId);
         Assert.Equal(2, result.Grants.Contributions.Count(g => g.EffectKind == "ability-addition" && g.Recipient == "companion"));
-        var dOnly = NativeCompanionRecipientBinding.Project(catalog, owner, 8, state, Request(), [scopes[0]], []);
+        Assert.Equal("invalid-acquisition-scope",
+            NativeCompanionRecipientBinding.Project(catalog, owner, 8, state, Request(), [scopes[0]], []).Status);
+        // This independent composition fixture represents the roster after
+        // the lost invocation reference has been settled by its owner.
+        var dState = state with { Maintained = [rel with
+        {
+            InvocationOccurrenceIds = [Assert.Single(entitlements, e => e.SourceId == "class.d").OccurrenceId]
+        }] };
+        var dOnly = NativeCompanionRecipientBinding.Project(catalog, owner, 8, dState, Request(), [scopes[0]], []);
         Assert.Equal(18, dOnly.Creature!.Values["ability.strength.score"].Value);
         Assert.Equal(14, dOnly.Creature.Values["ability.dexterity.score"].Value);
         Assert.Equal(4, dOnly.Creature.Values["skill.test.total"].Value);
         var duplicate = dOnly.Grants!.Contributions.First(g => g.EffectKind == "ability-addition" && g.Recipient == "companion");
-        var replay = NativeCompanionRecipientBinding.Project(catalog, owner, 8, state,
+        var replay = NativeCompanionRecipientBinding.Project(catalog, owner, 8, dState,
             Request() with { ApplicableRecipientOccurrenceId = "runner-a",
                 Applicable = new(AbilityAdditions: new Dictionary<string,int> { ["strength"] = 2 },
                     SourceOccurrenceKeys: [duplicate.OccurrenceKey]) }, [scopes[0]], []);
