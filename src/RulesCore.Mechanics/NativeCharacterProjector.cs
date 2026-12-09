@@ -38,6 +38,27 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         return resolved with { Status = projected.Status == "invalid" ? "invalid" : "resolved", Character = projected };
     }
 
+    /// <summary>Project independent personal grants from receipt-restored
+    /// owner evidence. This is a read-only composition boundary, not a public
+    /// entitlement or mutation API. The established host has independently
+    /// verified the full earned decision history; this method rechecks its
+    /// scope and canonical definitions. Relationship-dependent contributions
+    /// require the separate complete roster binding.</summary>
+    public NativeCharacterProjection? ProjectWithRestoredRecipients(NativeCharacterRequest primary,
+        Guid characterId, long characterRevision,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
+        CancellationToken ct = default)
+    {
+        if (primary.Advancements is null || verified.Any(v => !primary.Advancements.Any(a =>
+                a.ClassId == v.ClassId && a.OccurrenceId == v.ClassOccurrenceId && a.Level == v.ClassLevel)) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, characterId, characterRevision, verified)
+                is not { } acquired)
+            return null;
+        var ownerId = characterId.ToString("D");
+        return ProjectWithRecipientGrants(primary, ownerId,
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(ownerId, acquired), ct: ct);
+    }
+
     // Only an existing owner-verified recipient binding reaches this overload.
     // The ordinary request remains a base/owner-composed input, not a grant API.
     internal NativeCharacterProjection ProjectWithRecipientGrants(NativeCharacterRequest primary,

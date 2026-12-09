@@ -237,16 +237,13 @@ public static class NativeClassDecisionPlanner
             // Only restored receipt-backed acquisitions reach mechanical
             // application. Without a relationship snapshot only independent
             // character grants are eligible; retain unbound companion grants.
-            var acquired = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, verified.CharacterId,
-                verified.CharacterRevision, scopes);
-            if (acquired is null) return new("recipient-acquisition-history-review-required");
-            var ownerId = verified.CharacterId.ToString("D");
-            var resolved = NativeCompanionRecipientBinding.ResolveIndependentCharacter(ownerId, acquired);
-            if (resolved.Contributions.Any(g => g.Recipient == "character"))
+            if (scopes.Count != 0)
             {
-                projection = new NativeCharacterProjector(catalog).ProjectWithRecipientGrants(verified.Primary,
-                    ownerId, resolved, ct: token);
-                if (projection.Status == "invalid") return new("projection-unresolved");
+                var restoredProjection = new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(
+                    verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token);
+                if (restoredProjection is null) return new("recipient-acquisition-history-review-required");
+                if (restoredProjection.Status == "invalid") return new("projection-unresolved");
+                projection = restoredProjection;
             }
         }
         projection = projection with { RequiredChoices = projection.RequiredChoices.Where(k => !cleared.Contains(k)).ToArray() };
