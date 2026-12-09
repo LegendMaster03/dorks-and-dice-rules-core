@@ -169,4 +169,100 @@ public sealed class NativeClassDecisionPlannerTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void AutomaticMulticlassRestoresEachTrackBeforeApplyingPersonalRecipientGrants()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "recipient-multiclass-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dir = Path.Combine(root, "first-party-001");
+            Directory.CreateDirectory(Path.Combine(dir, "native"));
+            File.WriteAllText(Path.Combine(dir, "manifest.json"),
+                """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(dir, "native", "classes.json"), """
+                [
+                  {"id":"skill.fixture","name":"Fixture Skill","kind":"skill","defaultAbility":"strength"},
+                  {"id":"class.a","name":"A","kind":"class","definition":{
+                    "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":8},
+                    "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.a.training"]}]}},
+                  {"id":"class.b","name":"B","kind":"class","definition":{
+                    "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":6},
+                    "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.b.training"]}]}},
+                  {"id":"class-feature.a.training","name":"Training A","kind":"classFeature",
+                   "parentClass":"class.a","classLevel":1,"recipientGrants":[
+                    {"id":"strength","recipient":"character","effectKind":"ability-addition","effectId":"strength",
+                     "amount":2,"persistence":"entitlement","repeatable":false},
+                    {"id":"proficiency","recipient":"character","effectKind":"skill-proficiency","effectId":"skill.fixture",
+                     "persistence":"entitlement","repeatable":false}]},
+                  {"id":"class-feature.b.training","name":"Training B","kind":"classFeature",
+                   "parentClass":"class.b","classLevel":1,"recipientGrants":[
+                    {"id":"strength","recipient":"character","effectKind":"ability-addition","effectId":"strength",
+                     "amount":2,"persistence":"entitlement","repeatable":false},
+                    {"id":"repeat","recipient":"character","effectKind":"ability-addition","effectId":"strength",
+                     "amount":1,"persistence":"entitlement","repeatable":true},
+                    {"id":"modifier","recipient":"character","effectKind":"skill-modifier","effectId":"skill.fixture",
+                     "amount":3,"persistence":"entitlement","repeatable":false},
+                    {"id":"companion","recipient":"companion","effectKind":"ability-addition","effectId":"strength",
+                     "amount":9,"persistence":"entitlement","repeatable":false,"eligibilityKey":"b"}]}
+                ]
+                """);
+            var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            var actor = Guid.NewGuid();
+            var owner = Guid.NewGuid();
+            var a = Guid.NewGuid();
+            var b = Guid.NewGuid();
+            var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+                new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 10,
+                    ["constitution"] = 10, ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+                [new("class.a", 1, a.ToString("D"))],
+                Skills: new Dictionary<string, NativeSkillTraining>());
+            var initial = new NativeClassDecisionRequest(actor, owner, 3, 0, catalog.RulesetId,
+                catalog.Fingerprint, "class.a", null, a, 1, new Dictionary<string, string>(), primary, []);
+            NativeClassDecisionResult Resolve(NativeClassDecisionRequest r)
+            {
+                Assert.NotNull(NativeClassDecisionPlanner.Validate(actor, r, catalog.RulesetId, catalog.Fingerprint));
+                return NativeClassDecisionPlanner.Resolve(catalog, r, default);
+            }
+            var first = Resolve(initial);
+            Assert.Equal("resolved", first.Status);
+            Assert.Null(first.VerifiedRecipientAcquisitions);
+            Assert.Equal(10, first.Projection!.Values["ability.strength.score"].Value);
+            var aHistory = new NativeEarnedDecisionHistory[] { new(1, first.Plan!.Decisions) };
+            var next = initial with { ClassId = "class.b", ProposedOccurrenceId = b,
+                Primary = primary with { Advancements = [.. primary.Advancements, new("class.b", 1, b.ToString("D"))] },
+                OtherClassHistories = [new("class.a", a, 1, aHistory)] };
+            Assert.Equal("additional-class-history-required", Resolve(next with { OtherClassHistories = null }).Status);
+            var acquired = Resolve(next);
+            Assert.Equal("resolved", acquired.Status);
+            Assert.Null(acquired.VerifiedRecipientAcquisitions);
+            Assert.Equal(10, acquired.Projection!.Values["ability.strength.score"].Value);
+            var bHistory = new NativeEarnedDecisionHistory[] { new(1, acquired.Plan!.Decisions) };
+            var restore = next with { ExistingOccurrenceId = b, Operation = "project", History = bHistory };
+            var restored = Resolve(restore);
+            Assert.Equal("resolved", restored.Status);
+            Assert.Equal(2, restored.VerifiedRecipientScopes!.Count);
+            Assert.Equal(13, restored.Projection!.Values["ability.strength.score"].Value);
+            Assert.Equal(6, restored.Projection.Values["skill.fixture.total"].Value);
+            Assert.Empty(restored.Projection.RequiredChoices);
+            Assert.Equal(10, new NativeCharacterProjector(catalog).Project(restore.Primary).Values["ability.strength.score"].Value);
+            var missing = aHistory.Select(row => row with
+            {
+                Decisions = row.Decisions.Where(d => d.DecisionId != NativeRecipientAcquisitionDecision.DecisionId).ToArray()
+            }).ToArray();
+            Assert.Equal("recipient-acquisition-history-review-required", Resolve(restore with
+            {
+                OtherClassHistories = [new("class.a", a, 1, missing)]
+            }).Status);
+            Assert.Equal("history-invalid", Resolve(restore with
+            {
+                OtherClassHistories = [new("class.a", a, 1, bHistory)]
+            }).Status);
+            var wrongOwner = restored.VerifiedRecipientScopes.Select(x => x with { CharacterId = Guid.NewGuid() }).ToArray();
+            Assert.Null(new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(restore.Primary, owner, 3, wrongOwner));
+            Assert.Null(new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(restore.Primary, owner, 4,
+                restored.VerifiedRecipientScopes));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
 }

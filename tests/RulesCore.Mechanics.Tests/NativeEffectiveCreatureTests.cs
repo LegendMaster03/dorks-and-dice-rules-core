@@ -79,7 +79,35 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
               {"id":"class-feature.c.training","name":"C training","kind":"classFeature","parentClass":"class.c","classLevel":2,
                "recipientGrants":[
                  {"id":"bonus","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.test","amount":9,
-                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"c"}]}
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"c"}]},
+              {"id":"class-feature.d.access","name":"D access","kind":"classFeature","parentClass":"class.d","classLevel":1,
+               "companionInvocation":{"integration":"limited","establishesAccess":true,
+                 "eligibility":{"sizes":["size.medium"]},"advancementGrantSelectorIds":["d"]}},
+              {"id":"class-feature.d.training","name":"D improvements","kind":"classFeature","parentClass":"class.d","classLevel":2,
+               "recipientGrants":[
+                 {"id":"addition","recipient":"companion","effectKind":"ability-addition","effectId":"strength","amount":2,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"d"},
+                 {"id":"minimum","recipient":"companion","effectKind":"ability-minimum","effectId":"strength","amount":18,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"d"},
+                 {"id":"derived","recipient":"companion","effectKind":"ability-derived","effectId":"dexterity","amount":14,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"d"},
+                 {"id":"personal","recipient":"character","effectKind":"ability-addition","effectId":"wisdom","amount":2,
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"task","recipient":"relationship","effectKind":"capability","effectId":"class-feature.d.task",
+                  "persistence":"relationship-dependent","repeatable":false,"eligibilityKey":"d",
+                  "executor":"companion","resourceProvider":"character"}]},
+              {"id":"class-feature.d.task","name":"Task","kind":"classFeature","parentClass":"class.d","classLevel":2},
+              {"id":"class-feature.e.access","name":"E access","kind":"classFeature","parentClass":"class.e","classLevel":1,
+               "companionInvocation":{"integration":"limited","establishesAccess":true,
+                 "eligibility":{"sizes":["size.medium"]},"advancementGrantSelectorIds":["e"]}},
+              {"id":"class-feature.e.training","name":"E improvements","kind":"classFeature","parentClass":"class.e","classLevel":2,
+               "recipientGrants":[
+                 {"id":"addition","recipient":"companion","effectKind":"ability-addition","effectId":"strength","amount":2,
+                  "persistence":"entitlement","repeatable":true,"eligibilityKey":"e"},
+                 {"id":"minimum","recipient":"companion","effectKind":"ability-minimum","effectId":"strength","amount":20,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"e"},
+                 {"id":"derived","recipient":"companion","effectKind":"ability-derived","effectId":"dexterity","amount":16,
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"e"}]}
             ]
             """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -295,6 +323,105 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var replaced = NativeCompanionRecipientBinding.Project(catalog, owner, 7, replacement, Request("runner-b"), scopes, []);
         Assert.Equal(5, replaced.Creature!.Values["skill.test.total"].Value);
         Assert.NotEqual(Assert.Single(result.Creature.HitDice).OccurrenceId, Assert.Single(replaced.Creature.HitDice).OccurrenceId);
+    }
+
+    [Fact]
+    public void MultipleMaintainedRecipientsRequireExactSelectionAndDoNotBroadcast()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        NativeVerifiedRecipientAcquisitionProjection Scope(string suffix)
+        {
+            var source = "class." + suffix;
+            var occurrence = "occurrence." + suffix;
+            var access = new NativeFeatureAcquisitionIdentity("class-feature." + suffix + ".access",
+                source, occurrence, 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+            var training = new NativeFeatureAcquisitionIdentity("class-feature." + suffix + ".training",
+                source, occurrence, 2, NativeAutomaticClassAcquisition.DecisionId, 2);
+            return new(owner, 7, catalog.RulesetId, catalog.Fingerprint, source, occurrence, 2,
+                [NativeRecipientFeatureGrants.Read(catalog, access)!, NativeRecipientFeatureGrants.Read(catalog, training)!]);
+        }
+        var scopes = new[] { Scope("a"), Scope("b"), Scope("c") };
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 7, scopes)!;
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(owner, canonical);
+        var ids = entitlements.Select(e => e.OccurrenceId).ToArray();
+        var state = new NativeCompanionRelationshipState(ownerId, 1, [
+            new(ownerId, "relationship-a", "monster.native-test-runner", "runner-a",
+                NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed, ids),
+            new(ownerId, "relationship-b", "monster.native-test-runner", "runner-b",
+                NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Dismissed, ids)
+        ]);
+        NativeCompanionCapacityGrant[] capacity = [new(ownerId, "capacity", new(2, 1, 1))];
+        var requests = new[] { Request("runner-a"), Request("runner-b") };
+        NativeCompanionRosterProjection Bind(IReadOnlyList<NativeCompanionRecipientSelection>? choices = null) =>
+            NativeCompanionRecipientBinding.ProjectRoster(catalog, owner, 7, state, requests, scopes, capacity, choices);
+        var unbound = Bind();
+        Assert.Equal("recipient-selection-required", unbound.Status);
+        Assert.All(unbound.Creatures!.Values, p => Assert.Equal(2, p.Values["skill.test.total"].Value));
+        Assert.Single(unbound.Grants!.Contributions, g => g.Recipient == "character");
+        var choices = canonical.SelectMany(a => a.Grants).Where(g => g.Recipient == "companion")
+            .Select(g => new NativeCompanionRecipientSelection(g.Identity,
+                g.Identity.Acquisition.SourceId == "class.b" ? "relationship-b" : "relationship-a")).ToArray();
+        var selected = Bind(choices);
+        Assert.Equal("partial", selected.Status);
+        Assert.Equal(5, selected.Creatures!["runner-a"].Values["skill.test.total"].Value);
+        Assert.Equal(5, selected.Creatures["runner-b"].Values["skill.test.total"].Value);
+        Assert.Equal(1, selected.Creatures["runner-a"].Values["competency.test.level"].Value);
+        Assert.Equal(3, selected.Creatures["runner-b"].Values["competency.test.level"].Value);
+        Assert.Equal(2, selected.Grants!.Contributions.Count(g => g.EffectKind == "skill-modifier"));
+        Assert.Contains(selected.Grants.Applicability, a => a.Status == "ineligible" && a.Grant.Identity.Acquisition.SourceId == "class.c");
+        Assert.Equal("invalid-recipient-selection", Bind([.. choices, choices[0]]).Status);
+        Assert.Equal("invalid-recipient-selection", Bind([choices[0] with { RelationshipId = "not-maintained" }]).Status);
+        Assert.Equal("unresolved-capacity", NativeCompanionRecipientBinding.ProjectRoster(catalog, owner, 7,
+            state, requests, scopes, [], choices).Status);
+        Assert.Equal("invalid-recipient", NativeCompanionRecipientBinding.ProjectRoster(catalog, owner, 7,
+            state, [requests[0]], scopes, capacity, choices).Status);
+    }
+
+    [Fact]
+    public void RecipientAbilityGrantsUseCommonCompositionAndRelationshipRolesRemainDistinct()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        NativeVerifiedRecipientAcquisitionProjection Scope(string suffix)
+        {
+            var source = "class." + suffix;
+            var occurrence = "occurrence." + suffix;
+            NativeFeatureAcquisitionIdentity Id(string name, int level) =>
+                new("class-feature." + suffix + "." + name, source, occurrence, level,
+                    NativeAutomaticClassAcquisition.DecisionId, level);
+            return new(owner, 8, catalog.RulesetId, catalog.Fingerprint, source, occurrence, 2,
+                [NativeRecipientFeatureGrants.Read(catalog, Id("access", 1))!, NativeRecipientFeatureGrants.Read(catalog, Id("training", 2))!]);
+        }
+        var scopes = new[] { Scope("d"), Scope("e") };
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 8, scopes)!;
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(owner, canonical);
+        var rel = new NativeCompanionRelationship(ownerId, "relationship", "monster.native-test-runner", "runner-a",
+            NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
+        var state = new NativeCompanionRelationshipState(ownerId, 1, [rel]);
+        var result = NativeCompanionRecipientBinding.Project(catalog, owner, 8, state, Request(), scopes, []);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(20, result.Creature!.Values["ability.strength.score"].Value);
+        Assert.Equal("unsupported", result.Creature.Values["ability.dexterity.score"].Status);
+        Assert.Equal("unsupported", result.Creature.Values["ac.normal"].Status);
+        Assert.Equal(5, result.Creature.Values["skill.test.total"].Value);
+        var capability = Assert.Single(result.Grants!.Contributions, g => g.Recipient == "relationship");
+        Assert.Equal("class-feature.d.task", capability.EffectId);
+        Assert.Equal("relationship", capability.RecipientOccurrenceId);
+        Assert.Equal("runner-a", capability.ExecutorOccurrenceId);
+        Assert.Equal(ownerId, capability.ResourceProviderOccurrenceId);
+        Assert.Equal(2, result.Grants.Contributions.Count(g => g.EffectKind == "ability-addition" && g.Recipient == "companion"));
+        var dOnly = NativeCompanionRecipientBinding.Project(catalog, owner, 8, state, Request(), [scopes[0]], []);
+        Assert.Equal(18, dOnly.Creature!.Values["ability.strength.score"].Value);
+        Assert.Equal(14, dOnly.Creature.Values["ability.dexterity.score"].Value);
+        Assert.Equal(4, dOnly.Creature.Values["skill.test.total"].Value);
+        var duplicate = dOnly.Grants!.Contributions.First(g => g.EffectKind == "ability-addition" && g.Recipient == "companion");
+        var replay = NativeCompanionRecipientBinding.Project(catalog, owner, 8, state,
+            Request() with { ApplicableRecipientOccurrenceId = "runner-a",
+                Applicable = new(AbilityAdditions: new Dictionary<string,int> { ["strength"] = 2 },
+                    SourceOccurrenceKeys: [duplicate.OccurrenceKey]) }, [scopes[0]], []);
+        Assert.Equal("unresolved-creature", replay.Status);
+        Assert.Contains(replay.Creature!.Issues, i => i.Code == "duplicate-creature-recipient-statistic");
     }
 
     [Fact]
