@@ -188,7 +188,15 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                "recipientGrants":[{"id":"bonus","recipient":"companion","effectKind":"skill-modifier",
                  "effectId":"skill.test","amount":3,"persistence":"entitlement","repeatable":false,"eligibilityKey":"ft"},
                  {"id":"personal","recipient":"character","effectKind":"skill-proficiency","effectId":"skill.test",
-                 "persistence":"entitlement","repeatable":false}]}
+                 "persistence":"entitlement","repeatable":false}]},
+              {"id":"feat.test-learning","name":"Test Learning","kind":"feat",
+               "companionInvocation":{"integration":"limited","establishesAccess":false,
+                 "eligibility":{"sizes":["size.medium"]},"advancementGrantSelectorIds":["learn"]},
+               "recipientGrants":[
+                 {"id":"learned-skill","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.test",
+                  "amount":3,"persistence":"learned","repeatable":false,"eligibilityKey":"learn"},
+                 {"id":"permanent-competency","recipient":"companion","effectKind":"competency-ranks","effectId":"competency.test",
+                  "amount":2,"persistence":"creature-permanent","repeatable":false,"eligibilityKey":"learn"}]}
             ]
             """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -928,6 +936,100 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("stale-revision", Plan(advance).Status);
     }
 
+    [Fact]
+    public void ExplicitIndividualTrainingSurvivesSourceLossAndDoesNotTransferOnReplacement()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var classScope = EntitlementScope(owner, "a");
+        var feat = new NativeNonClassAcquisitionIdentity("feat", "learning-receipt", 6);
+        var identity = new NativeFeatureAcquisitionIdentity("feat.test-learning", "feat.test-learning", null, 0, NonClass: feat);
+        var learning = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var featScope = new NativeVerifiedRecipientAcquisitionProjection(owner, 8, catalog.RulesetId, catalog.Fingerprint,
+            null, null, 0, [learning], feat);
+        var scopes = new[] { classScope, featScope };
+        var rel = EntitlementRelationship(owner, scopes);
+        var roster = new NativeCompanionRelationshipState(ownerId, 2, [rel]);
+        NativeCompanionIndividualEvidence Individual(string id)
+        {
+            var request = Request(id);
+            var basis = projector.ProjectEffective(request);
+            return new(request, 4, new(id, 3, 11, 5, null, false, false,
+                basis.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray()),
+                basis.Resources.Select(resource => resource with { Current = 1 }).ToArray());
+        }
+        var individual = Individual("runner-a");
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, scopes, [], individual);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionTrainingReceivingRequest Train(string id) => new(catalog.RulesetId, catalog.Fingerprint,
+            "train-" + id, state.CharacterRevision, state.Relationships.Revision,
+            new(state.Individual.Projection.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision),
+            Assert.Single(learning.Grants, g => g.Identity.GrantId == id).Identity);
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionTrainingReceivingRequest r) =>
+            NativeCompanionLifecycleReceiving.PlanTraining(catalog, state, r, authority);
+        void Receive(NativeCompanionLifecycleReceivingPlan candidate)
+        {
+            Assert.Equal("ready-for-owner-commit", candidate.Status);
+            foreach (var receipt in candidate.NewReceiptIds!) Assert.True(authority.Claims.Add(receipt));
+            state = state with { Individual = state.Individual with
+            {
+                Projection = candidate.Training!.Projection,
+                StateRevision = state.Individual.StateRevision + 1
+            }};
+        }
+        var before = NativeCompanionRecipientBinding.Project(catalog, owner, 8, roster, individual.Projection, scopes, []);
+        Assert.Equal(5, before.Creature!.Values["skill.test.total"].Value);
+        Assert.Equal(1, before.Creature.Values["competency.test.level"].Value);
+        Assert.Null(individual.Projection.SkillModifierGrants);
+        var trainSkill = Train("learned-skill");
+        authority.AllowTraining = false;
+        Assert.Equal("unauthorized", Plan(trainSkill).Status);
+        authority.AllowTraining = true;
+        authority.AllowReceive = false;
+        Assert.Null(Plan(trainSkill).Training);
+        authority.AllowReceive = true;
+        var learned = Plan(trainSkill);
+        Assert.Equal("ready-for-owner-commit", learned.Status);
+        Assert.Equal(5, learned.EffectiveCreature!.Values["skill.test.total"].Value);
+        Assert.Equal(learned.Training!.OccurrenceKey, Assert.Single(learned.Training.Projection.SkillModifierGrants!).OccurrenceId);
+        Assert.Equal(5, Assert.Single(learned.Revisions!, rev => rev.Domain == "creature-state").CandidateRevision);
+        Receive(learned);
+        Assert.Equal("stale-revision", Plan(trainSkill).Status);
+        Assert.Equal("already-materialized", Plan(Train("learned-skill") with { EventId = "new-receipt" }).Status);
+        var permanent = Plan(Train("permanent-competency"));
+        Assert.Equal("ready-for-owner-commit", permanent.Status);
+        Assert.Equal(3, permanent.EffectiveCreature!.Values["competency.test.level"].Value);
+        Receive(permanent);
+        Assert.Equal(5, state.Individual.Health.CurrentHitPoints);
+        Assert.Equal(1, Assert.Single(state.Individual.Resources).Current);
+        // Remove the source which supplied the permanent training. The
+        // ordinary stored occurrences are independent from the active bond.
+        state = state with { CharacterRevision = 9, Acquisitions = [classScope with { CharacterRevision = 9 }] };
+        var lossRequest = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "lose-learning", 8, 9, 2, new("runner-a", 6, 3), scopes);
+        var lost = NativeCompanionLifecycleReceiving.PlanAcquisitionLoss(catalog, state, lossRequest,
+            new([], new Dictionary<string, NativeCompanionEntitlementLoss>()), authority);
+        Assert.Equal("ready-for-owner-commit", lost.Status);
+        Assert.Equal(3, lost.EffectiveCreature!.Values["competency.test.level"].Value);
+        Assert.Equal(5, lost.EffectiveCreature.Values["skill.test.total"].Value);
+        Assert.Null(lost.EntitlementHealth);
+        Assert.Null(lost.EntitlementResources);
+        state = state with { Relationships = lost.Relationships!, Replacement = Individual("runner-b") };
+        var current = Assert.Single(state.Relationships.Maintained);
+        var replace = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 9,
+            new("runner-a", 6, 3), new("replace-trained", state.Relationships.Revision, ownerId, current.RelationshipId,
+                new("replace", Assert.Single(current.InvocationOccurrenceIds), NativeCompanionLifecycleOperation.Replace,
+                    current.Persistence), current with { CreatureOccurrenceId = "runner-b" }),
+            new("runner-b", 4, 3));
+        var replaced = NativeCompanionLifecycleReceiving.Plan(catalog, state, replace, authority);
+        Assert.Equal("ready-for-owner-commit", replaced.Status);
+        Assert.Equal(1, replaced.EffectiveCreature!.Values["competency.test.level"].Value);
+        Assert.Equal(5, replaced.EffectiveCreature.Values["skill.test.total"].Value);
+        Assert.Single(state.Individual.Projection.CompetencyGrants!);
+        Assert.Single(state.Individual.Projection.SkillModifierGrants!);
+        Assert.Null(state.Replacement.Projection.CompetencyGrants);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1344,6 +1446,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeCompanionAdvancementReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         internal bool AllowAdvancement = true;
         internal bool AllowAcquisitionLoss = true;
+        internal bool AllowTraining = true;
+        public bool AuthorizesTraining(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionTrainingReceivingRequest request) => AllowTraining;
+        public bool CanReceiveTrainingAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionTrainingReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         public bool AuthorizesAcquisitionLoss(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
             NativeCompanionAdvancementReceivingRequest request, NativeCompanionAcquisitionLoss loss) => AllowAcquisitionLoss;
         public bool CanReceiveAcquisitionLossAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
