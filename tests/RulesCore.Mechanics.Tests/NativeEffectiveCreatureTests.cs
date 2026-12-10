@@ -1745,8 +1745,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeCompanionAttachmentReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
     }
 
-    private sealed class ComposedLifecycleAuthority(bool receive = true, bool healthReceive = true)
-        : NativeConditionOccurrenceResolutionTests.ExecutionAuthority(receive: healthReceive),
+    private sealed class ComposedLifecycleAuthority(bool receive = true, bool healthReceive = true,
+        bool mapping = true, bool mappingReceive = true)
+        : NativeConditionOccurrenceResolutionTests.ExecutionAuthority(receive: healthReceive,
+            allowMapping: mapping, allowTargetReceive: mappingReceive),
             INativeCompanionLifecycleReceivingAuthority
     {
         internal HashSet<string> Claims = new(StringComparer.Ordinal);
@@ -1761,8 +1763,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeCompanionLifecycleReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => receive;
     }
 
-    [Fact]
-    public void CompanionRecoveryFromZeroReceivesExactHealthConditionMagicAndEventCandidate()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompanionRecoveryFromZeroReceivesExactHealthConditionMagicAndEventCandidate(bool mappedActor)
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "data", "rulesets", "first-party-001", "native", "conditions.json")))
@@ -1792,19 +1796,29 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var rel = new NativeCompanionRelationship(ownerId, "relationship-a", request.DefinitionId,
             request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed,
             [invocation.OccurrenceId]);
-        var zero = new NativeConditionOccurrence(h.OwnerId, "condition.unconscious", "hp");
-        var independent = new NativeConditionOccurrence(h.OwnerId, "condition.helpless", "spell");
+        var targetActorId = mappedActor ? "encounter-runner" : h.OwnerId;
+        var zero = new NativeConditionOccurrence(targetActorId, "condition.unconscious", "hp");
+        var independent = new NativeConditionOccurrence(targetActorId, "condition.helpless", "spell");
         var conditions = new NativeConditionOccurrenceSnapshot("encounter", native.RulesetId, native.Fingerprint,
             0, [zero, independent]);
         var magic = new NativeMagicLifecycleSnapshot(native.RulesetId, native.Fingerprint, "magic", 2, 1, [], [], []);
         var grapples = NativeGrappleResolution.Initialize("encounter");
         var events = new NativeCombatEventState("encounter", 2,
             [new(new("heal", ownerId, "healing-source", NativeCombatEventKind.Activity, "opening"), NativeCombatEventPhase.Before)]);
-        var execution = new NativeCombatHealthExecutionState(h, magic, conditions, grapples, events, []);
+        var mapping = mappedActor ? new NativeCombatTargetContext(native.RulesetId, native.Fingerprint, "encounter",
+            "mapping", 2, new(ownerId, "combatant-model.standard", "size.medium"),
+            new(targetActorId, "combatant-model.standard", "size.medium"),
+            new(targetActorId, targetActorId, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                h.OwnerId, h.Revision)) : null;
+        var activities = mappedActor ? new[] {
+            NativeCombatActivityResolution.Initialize("encounter", ownerId, NativeActionBudgetExperiment.Independent).State!,
+            NativeCombatActivityResolution.Initialize("encounter", targetActorId, NativeActionBudgetExperiment.Independent).State!
+        } : [];
+        var execution = new NativeCombatHealthExecutionState(h, magic, conditions, grapples, events, activities);
         var state = new NativeCompanionLifecycleReceivingState(owner, 7, new(ownerId, 1, [rel]), scopes, [],
-            individual, CombatRecoveryState: execution);
+            individual, CombatRecoveryState: execution, CombatRecoveryMappingRevision: mappedActor ? 2 : null);
         var command = new NativeHealthCommand("heal", h.Revision, NativeHealthOperation.Heal, 4);
-        var recovery = new NativeCombatRecoveryRequest("encounter", h.OwnerId, h.OwnerId, "healing-source",
+        var recovery = new NativeCombatRecoveryRequest("encounter", targetActorId, h.OwnerId, "healing-source",
             native.RulesetId, native.Fingerprint, command, "hp");
         var cm = new NativeConditionMagicRequest(new("condition", conditions.ScopeId, conditions.Revision,
             [new(zero, false)]), magic.ScopeId, magic.Revision, []);
@@ -1815,7 +1829,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var r = new NativeCompanionLifecycleReceivingRequest(native.RulesetId, native.Fingerprint, 7,
             new(h.OwnerId, 3, h.Revision), new("restore-event", 1, ownerId, rel.RelationshipId,
                 new("restore", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Restore, rel.Persistence)),
-            Recovery: command, CombatRecovery: combat);
+            Recovery: command, CombatRecovery: combat, CombatRecoveryMapping: mapping);
         var authority = new ComposedLifecycleAuthority();
         NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionLifecycleReceivingRequest req,
             ComposedLifecycleAuthority? verifier = null) =>
@@ -1826,8 +1840,19 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Same(accepted.Recovery.State, accepted.ComposedRecovery!.Health);
         Assert.Equal(6, Assert.Single(accepted.Revisions!, x => x.Domain == "health").CandidateRevision);
         Assert.Contains(independent, accepted.ComposedRecovery.Conditions!.Snapshot!.Roots);
-        Assert.Contains(new NativeConditionOccurrence(h.OwnerId, "condition.prone", "hp"),
+        Assert.Contains(new NativeConditionOccurrence(targetActorId, "condition.prone", "hp"),
             accepted.ComposedRecovery.Conditions.Snapshot.Roots);
+        if (mappedActor)
+        {
+            Assert.Contains(accepted.Revisions!, v => v.Domain == "target-mapping" &&
+                v.OwnerId == "mapping" && v.ExpectedRevision == 2 && v.CandidateRevision == 2);
+            Assert.Equal("unauthorized", Plan(r, new ComposedLifecycleAuthority(mapping: false)).Status);
+            Assert.Null(Plan(r, new ComposedLifecycleAuthority(mappingReceive: false)).Recovery);
+            Assert.Equal("stale-revision", Plan(r with { CombatRecoveryMapping = mapping! with { ExpectedMappingRevision = 1 } }).Status);
+            Assert.Equal("invalid-input", Plan(r with { CombatRecoveryMapping = null }).Status);
+            Assert.Equal("invalid-input", Plan(r with { CombatRecoveryMapping = mapping! with {
+                Target = mapping.Target with { ReceiverOwnerId = "unrelated" } } }).Status);
+        }
         Assert.DoesNotContain(zero, accepted.ComposedRecovery.Conditions.Snapshot.Roots);
         Assert.Contains("condition", accepted.NewReceiptIds!);
         Assert.Contains("checkpoint", accepted.NewReceiptIds!);

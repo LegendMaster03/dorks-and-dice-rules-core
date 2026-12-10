@@ -16,7 +16,8 @@ public sealed record NativeCompanionLifecycleReceivingState(Guid CharacterId, lo
     NativeCompanionIndividualEvidence Individual, NativeCompanionIndividualEvidence? Replacement = null,
     IReadOnlyList<NativeCompanionIndividualEvidence>? OtherIndividuals = null,
     NativeCombatHealthExecutionState? CombatRecoveryState = null,
-    NativeCompanionStatisticTimingEvidence? StatisticTiming = null);
+    NativeCompanionStatisticTimingEvidence? StatisticTiming = null,
+    long? CombatRecoveryMappingRevision = null);
 
 public sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, string Fingerprint,
     long ExpectedCharacterRevision, NativeCompanionIndividualRevision Individual,
@@ -26,7 +27,8 @@ public sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, 
     IReadOnlyList<NativeCompanionRecipientSelection>? PriorSelections = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? NextSelections = null,
     NativeCompanionEntitlementLoss? DepartingLoss = null,
-    NativeCombatHealthExecutionRequest? CombatRecovery = null);
+    NativeCombatHealthExecutionRequest? CombatRecovery = null,
+    NativeCombatTargetContext? CombatRecoveryMapping = null);
 
 public sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
@@ -844,6 +846,8 @@ public static class NativeCompanionLifecycleReceiving
             !Id(r.Command.EventId) || replacing != (state.Replacement is not null) ||
             recovering != (r.Recovery is not null) ||
             (state.CombatRecoveryState is null) != (r.CombatRecovery is null) ||
+            (state.CombatRecoveryMappingRevision is null) != (r.CombatRecoveryMapping is null) ||
+            r.CombatRecoveryMapping is not null && r.CombatRecovery is null ||
             r.CombatRecovery is not null && (!recovering || state.Individual.Health.CurrentHitPoints != 0) ||
             r.DepartingLoss is { } loss && (!replacing && !releasing ||
                 loss.Health is null && loss.Resources is null) ||
@@ -940,19 +944,38 @@ public static class NativeCompanionLifecycleReceiving
                     healthState.Health != state.Individual.Health ||
                     combat.Recovery is not { } exact ||
                     exact.Health != recoveryCommand || exact.HealthOwnerId != r.Individual.OccurrenceId ||
-                    exact.TargetId != r.Individual.OccurrenceId ||
+                    (r.CombatRecoveryMapping is null
+                        ? exact.TargetId != r.Individual.OccurrenceId
+                        : r.CombatRecoveryMapping.Target is not { Kind: NativeCombatTargetKind.Creature,
+                            ReceiverKind: NativeCombatDamageReceiverKind.OrdinaryHealth } mapped ||
+                          mapped.ReceiverOwnerId != r.Individual.OccurrenceId || mapped.TargetId != exact.TargetId) ||
                     combat.Damage is not null || combat.CoupDeGrace is not null ||
                     recoveryCommand.Operation is not (NativeHealthOperation.Heal or NativeHealthOperation.SpendHitDie))
                     return Fail("invalid-input", "Exact current individual and ordinary recovery operation required.");
                 if (authority is not INativeCombatHealthExecutionAuthority combatAuthority)
                     return Fail("receiver-required", "The existing composed health receiver must participate.");
-                composed = NativeCombatHealthExecution.Plan(catalog, healthState, combat, combatAuthority);
+                // Encounter actor identity can differ from the persistent
+                // individual/health identity. Reuse the ordinary verified
+                // target receiver for that mapping, preserving its read
+                // revision and complete atomic gate. The identity-equal
+                // legacy path still requires the existing health authority.
+                if (r.CombatRecoveryMapping is { } mapping)
+                {
+                    if (authority is not INativeCombatTargetExecutionAuthority mappedAuthority)
+                        return Fail("receiver-required", "The existing combat target mapping owner must participate.");
+                    var staged = NativeCombatTargetExecution.PlanOrdinary(catalog, mapping,
+                        state.CombatRecoveryMappingRevision!.Value, healthState, combat, mappedAuthority);
+                    if (staged.Status != "ready-for-owner-commit" || staged.Ordinary is null)
+                        return Fail(staged.Status, staged.Reason ?? "Mapped ordinary recovery rejected.");
+                    composed = staged.Ordinary;
+                }
+                else composed = NativeCombatHealthExecution.Plan(catalog, healthState, combat, combatAuthority);
                 if (composed.Status != "ready-for-owner-commit" || composed.Health is not { } healed ||
                     composed.Envelope is not { } envelope)
                     return Fail(composed.Status, composed.Reason ?? "Composed recovery rejected.");
                 if (healed.OwnerId != r.Individual.OccurrenceId || healed.CurrentHitPoints <= 0 ||
                     composed.HealthCondition is not { Add: false } removed ||
-                    removed.TargetId != r.Individual.OccurrenceId ||
+                    removed.TargetId != exact.TargetId ||
                     envelope.NewReceiptIds.Contains(r.Command.EventId, StringComparer.Ordinal))
                     return Fail("invalid-input", "Exact recovery from zero and distinct lifecycle receipt required.");
                 recovery = new("resolved", healed, healed.CurrentHitPoints, true);
