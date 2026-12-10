@@ -473,6 +473,79 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void IndependentAdvancementSurvivesOwnerLoadedBondDismissReturnAndRelease()
+    {
+        var character = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var characterId = character.ToString("D");
+        var request = Request();
+        var foundationScope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+            request.DefinitionId, request.OccurrenceId, 7);
+        var id = "creature-advancement.independent-fixture";
+        var gate = "creature-advancement.capability-fixture";
+        var advancement = new NativeCreatureAdvancementEvidence(foundationScope,
+            NativeCreatureFoundationEstablishment.Ordinary, request,
+            [new(id, "practice", Milestone: new(id, request.OccurrenceId, 7, 2)),
+             new(gate, "capability", Milestone: new(gate, request.OccurrenceId, 7, 1))], []);
+        var projection = projector.ProjectOwnerLoadedAdvancement(foundationScope, new AdvancementAuthority(advancement)).Creature!;
+        var health = new NativeHealthState(request.OccurrenceId, 3, 27, 5, new("temp", 2), false, false,
+            projection.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 7, health,
+            projection.Resources.Select(r => r with { Current = 1 }).ToArray(), advancement);
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.a.access", "class.a", "track-a", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var verified = new NativeVerifiedRecipientAcquisitionProjection(character, 4, catalog.RulesetId, catalog.Fingerprint,
+            "class.a", "track-a", 1, [acquired]);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired]));
+        var relationship = new NativeCompanionRelationship(characterId, "relationship", request.DefinitionId,
+            request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed,
+            [invocation.OccurrenceId]);
+        var state = new NativeCompanionLifecycleReceivingState(character, 4, new(characterId, 0, []), [verified], [], individual);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionLifecycleOperation op, string procedure,
+            NativeCompanionRelationship? proposed = null)
+        {
+            var revision = new NativeCompanionIndividualRevision(request.OccurrenceId, 7, 3);
+            var command = new NativeCompanionLifecycleCommand(procedure + "-event", state.Relationships.Revision,
+                characterId, relationship.RelationshipId,
+                new(procedure, invocation.OccurrenceId, op, NativeCompanionPersistence.Bonded), proposed);
+            var lifecycle = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+                4, revision, command);
+            var scope = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                4, state.Relationships.Revision, revision, command.EventId, NativeCompanionOwnerOperation.Lifecycle);
+            authority.Loaded = new(scope, state, Lifecycle: lifecycle);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, scope, authority);
+        }
+        void Receive(NativeCompanionLifecycleReceivingPlan plan)
+        {
+            Assert.Equal("ready-for-owner-commit", plan.Status);
+            Assert.Null(plan.EntitlementHealth);
+            Assert.Null(plan.EntitlementResources);
+            Assert.Equal(27, plan.EffectiveCreature!.Values["hit-points.maximum"].Value);
+            Assert.Equal(4, plan.EffectiveCreature.Values["hit-dice.maximum"].Value);
+            Assert.Equal(0, plan.EffectiveCreature.Values["movement.walk"].Value);
+            Assert.Empty(plan.EffectiveCreature.NaturalAttackAccuracy);
+            Assert.Equal(projection.HitDice.ToArray(), plan.EffectiveCreature.HitDice.ToArray());
+            Assert.Equal(projection.Resources.ToArray(), plan.EffectiveCreature.Resources.ToArray());
+            state = state with { Relationships = plan.Relationships! };
+        }
+        Receive(Plan(NativeCompanionLifecycleOperation.Bond, "bond", relationship));
+        Receive(Plan(NativeCompanionLifecycleOperation.Dismiss, "dismiss"));
+        Receive(Plan(NativeCompanionLifecycleOperation.Return, "return"));
+        Receive(Plan(NativeCompanionLifecycleOperation.Release, "release"));
+        Assert.Empty(state.Relationships.Maintained);
+        Assert.Equal(5, state.Individual.Health.CurrentHitPoints);
+        Assert.Equal(new NativeTemporaryHitPoints("temp", 2), state.Individual.Health.TemporaryHitPoints);
+        Assert.All(state.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
+        state = state with { Individual = individual with { Advancement = advancement with
+        {
+            Scope = foundationScope with { OwnerId = Guid.NewGuid() }
+        } } };
+        Assert.Equal("unresolved-advancement-evidence",
+            Plan(NativeCompanionLifecycleOperation.Bond, "bond", relationship).Status);
+    }
+
+    [Fact]
     public void AdvancementEligibilityKeepsDefinitionFoundationAndEffectiveFactsDistinct()
     {
         var request = Request();

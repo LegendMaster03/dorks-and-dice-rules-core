@@ -13,7 +13,7 @@ internal static class NativeCreatureAdvancementBinding
         foreach (var (request, revision, evidence) in individuals)
         {
             if (evidence is null) continue;
-            if (evidence.Scope is not { } scope || scope.OwnerId == Guid.Empty ||
+            if (request is null || evidence.Scope is not { } scope || scope.OwnerId == Guid.Empty ||
                 ownerId is Guid id && scope.OwnerId != id || scope.StateRevision != revision ||
                 evidence.Projection != request ||
                 scope.RulesetId != request.RulesetId || scope.Fingerprint != request.Fingerprint ||
@@ -57,6 +57,8 @@ internal static class NativeCreatureAdvancementBinding
                         a.ClassId == v.ClassId && a.ClassOccurrenceId == v.ClassOccurrenceId &&
                         a.ClassLevel == v.ClassLevel && a.NonClass == v.NonClass &&
                         a.Acquisitions is not null && v.Acquisitions is not null &&
+                        a.Acquisitions.All(x => x is not null && x.Identity is not null) &&
+                        v.Acquisitions.All(x => x is not null && x.Identity is not null) &&
                         a.Acquisitions.Select(x => x.Identity).ToHashSet().SetEquals(v.Acquisitions.Select(x => x.Identity)))))
                     return false;
             }

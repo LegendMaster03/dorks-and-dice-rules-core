@@ -240,12 +240,19 @@ public static class NativeCompanionLifecycleReceiving
             !Matches(state.Individual, scope.Individual))
             return Fail("stale-revision", "Current owner-loaded character, individual or relationship revision changed.");
 
-        // The existing lifecycle planners have not yet been extended to
-        // reconcile prior/current advancement receipts and foundations.
-        // Never run an advanced individual through their ordinary fallback.
-        if (state.Individual.Advancement is not null || state.Replacement?.Advancement is not null ||
-            (state.OtherIndividuals ?? []).Any(i => i.Advancement is not null))
-            return Fail("advancement-transition-required", "Generalized advancement requires the extended owner settlement path.");
+        var individuals = (state.OtherIndividuals ?? []).Append(state.Individual)
+            .Concat(state.Replacement is { } replacement ? [replacement] : Array.Empty<NativeCompanionIndividualEvidence>())
+            .ToArray();
+        if (individuals.Any(i => i is null || i.Projection is null || i.Health is null || i.Resources is null) ||
+            !NativeCreatureAdvancementBinding.ValidateIndividuals(scope.OwnerId,
+                individuals.Select(i => (i.Projection, i.StateRevision, i.Advancement))))
+            return Fail("unresolved-advancement-evidence", "Exact current individual advancement evidence required.");
+        // A same-individual independent progression can survive a relationship
+        // operation. Character acquisition changes and other operations need
+        // explicit prior/next advancement evidence before receiving.
+        if (scope.Operation != NativeCompanionOwnerOperation.Lifecycle &&
+            individuals.Any(i => i.Advancement is not null))
+            return Fail("advancement-transition-required", "This operation requires integrated advancement receiving.");
 
         int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic }.Count(x => x is not null);
         if (count != 1 || (scope.Operation == NativeCompanionOwnerOperation.AcquisitionLoss) != (e.Loss is not null))
@@ -316,11 +323,30 @@ public static class NativeCompanionLifecycleReceiving
         NativeCompanionLifecycleReceivingState state, NativeCompanionRelationshipState roster,
         NativeCompanionIndividualEvidence target, long characterRevision,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> acquisitions,
-        IReadOnlyList<NativeCompanionRecipientSelection>? selections) =>
-        NativeCompanionRecipientBinding.ProjectRoster(catalog, state.CharacterId, characterRevision, roster,
-            (state.OtherIndividuals ?? []).Append(target).Where(e => roster.Maintained.Any(rel =>
-                rel.CreatureOccurrenceId == e.Projection.OccurrenceId)).Select(e => e.Projection).ToArray(),
-            acquisitions, state.CapacityGrants, selections);
+        IReadOnlyList<NativeCompanionRecipientSelection>? selections)
+    {
+        var individuals = (state.OtherIndividuals ?? []).Append(target).Where(e => roster.Maintained.Any(rel =>
+            rel.CreatureOccurrenceId == e.Projection.OccurrenceId)).ToArray();
+        if (!NativeCreatureAdvancementBinding.ValidateIndividuals(null,
+                individuals.Select(i => (i.Projection, i.StateRevision, i.Advancement))))
+            return new("unresolved-advancement-evidence");
+        return NativeCompanionRecipientBinding.ProjectRoster(catalog, state.CharacterId, characterRevision, roster,
+            individuals.Select(e => e.Projection).ToArray(), acquisitions, state.CapacityGrants, selections,
+            individuals.Select(e => e.Advancement).OfType<NativeCreatureAdvancementEvidence>().ToArray());
+    }
+
+    private static NativeEffectiveCreatureProjection? IndependentBasis(NativeCatalogSnapshot catalog,
+        NativeCompanionIndividualEvidence individual)
+    {
+        if (individual.Advancement is not { } advancement)
+            return NativeEffectiveCreature.Resolve(catalog, individual.Projection);
+        if (!NativeCreatureAdvancementBinding.ValidateIndividuals(null,
+            [(individual.Projection, individual.StateRevision, advancement)])) return null;
+        var projected = NativeCreatureAdvancement.ProjectEvidence(catalog, advancement.Scope, advancement);
+        return projected.Status == "partial" && projected.Sources is { } sources &&
+            sources.All(s => s.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature)
+            ? projected.Creature : null;
+    }
 
     private static bool UnchangedIndividual(NativeCompanionIndividualEvidence individual,
         NativeCompanionRosterProjection before, NativeCompanionRosterProjection after)
@@ -845,15 +871,22 @@ public static class NativeCompanionLifecycleReceiving
         if (!authority.AuthorizesLifecycle(catalog, state, r))
             return Fail("unauthorized", "Existing owner did not verify the exact lifecycle procedure.");
 
-        var projector = new NativeCreatureProjector(catalog);
-        var baseCreature = projector.ProjectEffective(state.Individual.Projection);
-        if (baseCreature.Status != "partial")
-            return Fail("unresolved-creature", "A native effective individual is required.");
+        // Relationship operations in this bounded path retain an existing
+        // independent advancement binding. The existing lifecycle authority
+        // verifies this retention; no character-dependent source is implicitly
+        // transferred, granted, suspended, or removed by these procedures.
+        if (others.Any(other => other.Advancement is not null &&
+                IndependentBasis(catalog, other) is not { Status: "partial" }))
+            return Fail("advancement-transition-required", "Other advanced individuals require their owning settlement.");
+        var baseCreature = IndependentBasis(catalog, state.Individual);
+        if (baseCreature is not { Status: "partial" })
+            return Fail(state.Individual.Advancement is null ? "unresolved-creature" : "advancement-transition-required",
+                "A resolved ordinary or independently advancing individual is required.");
         NativeEffectiveCreatureProjection? newBase = null;
         if (state.Replacement is { } newIndividual)
         {
-            newBase = projector.ProjectEffective(newIndividual.Projection);
-            if (newBase.Status != "partial" ||
+            newBase = IndependentBasis(catalog, newIndividual);
+            if (newBase is not { Status: "partial" } ||
                 r.Command.ProposedRelationship?.CreatureOccurrenceId != newIndividual.Projection.OccurrenceId)
                 return Fail("unresolved-creature", "The replacement must be an independently verified native individual.");
         }
@@ -877,7 +910,7 @@ public static class NativeCompanionLifecycleReceiving
         // The departing individual retains independent state and receives
         // only its own explicitly authorized entitlement loss. Replacement
         // then receives the successor's applicable grants independently.
-        EntitlementTransition? departure = null;
+        NativeCreatureEntitlementTransition? departure = null;
         if (replacing)
         {
             departure = ReceiveEntitlements(state.Individual, baseCreature, null, r.DepartingLoss);

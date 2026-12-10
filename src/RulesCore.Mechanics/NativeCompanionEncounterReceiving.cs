@@ -70,7 +70,8 @@ public static class NativeCompanionEncounterReceiving
         if (current.CharacterRevision != scope.CharacterRevision || current.CreatureStateRevision != scope.CreatureRevision ||
             current.EffectRevision != scope.EffectRevision || c.Events.Revision != scope.EventRevision)
             return "stale-revision";
-        if (!NativeCreatureAdvancementBinding.ValidateIndividuals(scope.OwnerId,
+        if ((current.OtherCreatures ?? []).Any(i => i is null || i.Projection is null) ||
+            !NativeCreatureAdvancementBinding.ValidateIndividuals(scope.OwnerId,
                 (current.OtherCreatures ?? []).Select(i => (i.Projection, i.StateRevision, i.Advancement))
                     .Append((current.Creature, current.CreatureStateRevision, current.Advancement))))
             return "unresolved-advancement-evidence";
