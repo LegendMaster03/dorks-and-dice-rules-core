@@ -1,0 +1,1035 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+// Read dependencies supplied by the actual individual, health, condition,
+// equipment and resource owners. No state is stored by the Companion System.
+public sealed record NativeCompanionIndividualEvidence(NativeEffectiveCreatureRequest Projection,
+    long StateRevision, NativeHealthState Health, IReadOnlyList<NativeResource> Resources);
+
+public sealed record NativeCompanionIndividualRevision(string OccurrenceId, long StateRevision, long HealthRevision);
+
+public sealed record NativeCompanionLifecycleReceivingState(Guid CharacterId, long CharacterRevision,
+    NativeCompanionRelationshipState Relationships,
+    IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> Acquisitions,
+    IReadOnlyList<NativeCompanionCapacityGrant> CapacityGrants,
+    NativeCompanionIndividualEvidence Individual, NativeCompanionIndividualEvidence? Replacement = null,
+    IReadOnlyList<NativeCompanionIndividualEvidence>? OtherIndividuals = null,
+    NativeCombatHealthExecutionState? CombatRecoveryState = null,
+    NativeCompanionStatisticTimingEvidence? StatisticTiming = null,
+    long? CombatRecoveryMappingRevision = null);
+
+public sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, string Fingerprint,
+    long ExpectedCharacterRevision, NativeCompanionIndividualRevision Individual,
+    NativeCompanionLifecycleCommand Command, NativeCompanionIndividualRevision? Replacement = null,
+    NativeHealthCommand? Recovery = null, NativeCompanionNewEntitlementBalances? NewBalances = null,
+    IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? PriorSelections = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? NextSelections = null,
+    NativeCompanionEntitlementLoss? DepartingLoss = null,
+    NativeCombatHealthExecutionRequest? CombatRecovery = null,
+    NativeCombatTargetContext? CombatRecoveryMapping = null);
+
+public sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
+    IReadOnlyDictionary<string, int> Resources);
+
+// Exact dispositions for the departing individual, not transferable balances.
+public sealed record NativeCompanionEntitlementLoss(NativeHealthResolution.EntitlementLoss? Health,
+    IReadOnlyDictionary<string, int?>? Resources);
+
+// An ordinary advancement has already been independently committed by its
+// existing owner. Reconcile the actual prior and newly restored receipts
+// against the same individual; no companion level or choice is acquired here.
+public sealed record NativeCompanionAdvancementReceivingRequest(string RulesetId, string Fingerprint,
+    string EventId, long PreviousCharacterRevision, long ExpectedCharacterRevision,
+    long ExpectedRelationshipRevision, NativeCompanionIndividualRevision Individual,
+    IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> PriorAcquisitions,
+    NativeCompanionNewEntitlementBalances? NewBalances = null,
+    IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? PriorSelections = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? NextSelections = null,
+    IReadOnlyDictionary<string, NativeCompanionNewEntitlementBalances>? OtherNewBalances = null);
+
+// A pure removal of already earned occurrences, not a new acquisition or a
+// generic retraining rule. The source owner must authorize the actual loss
+// and each explicit relationship disposition. Remaining access is peer-based.
+public sealed record NativeCompanionAcquisitionLoss(
+    IReadOnlyList<string> ReleaseRelationshipIds,
+    IReadOnlyDictionary<string, NativeCompanionEntitlementLoss> IndividualLosses);
+
+// Explicit learning/improvement through the ordinary individual's existing
+// training inputs. The source owner verifies the actual procedure and cost.
+public sealed record NativeCompanionTrainingReceivingRequest(string RulesetId, string Fingerprint,
+    string EventId, long ExpectedCharacterRevision, long ExpectedRelationshipRevision,
+    NativeCompanionIndividualRevision Individual, NativeRecipientGrantIdentity Grant,
+    IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
+
+public sealed record NativeCompanionTrainingMaterialization(NativeEffectiveCreatureRequest Projection,
+    NativeRecipientGrantIdentity Grant, string OccurrenceKey);
+
+// Timing belongs to the existing effect owner. LiveOccurrence is its
+// exact restored occurrence when expiring, not a companion-owned timer.
+public sealed record NativeCompanionStatisticTimingEvidence(string OwnerId, long Revision,
+    NativeEffectTimingOccurrence? LiveOccurrence = null);
+public enum NativeCompanionStatisticOperation { Permanent, Activate, Expire }
+public sealed record NativeCompanionStatisticReceivingRequest(string RulesetId, string Fingerprint,
+    string EventId, long ExpectedCharacterRevision, long ExpectedRelationshipRevision,
+    NativeCompanionIndividualRevision Individual, NativeCompanionStatisticOperation Operation,
+    NativeRecipientGrantIdentity? Grant = null, NativeEffectTimingOccurrence? Establishment = null,
+    NativeEffectTimingObservation? Observation = null, long? ExpectedEffectRevision = null,
+    NativeCompanionNewEntitlementBalances? NewBalances = null, NativeCompanionEntitlementLoss? Loss = null,
+    IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
+
+public sealed record NativeCompanionStatisticMaterialization(NativeEffectiveCreatureRequest Projection,
+    string OccurrenceKey, NativeCompanionStatisticOperation Operation,
+    NativeEffectTimingOccurrence? Timing = null, NativeEffectTimingResult? Observation = null);
+
+public sealed record NativeCompanionAttachmentReceivingRequest(string RulesetId, string Fingerprint,
+    long ExpectedCharacterRevision, NativeCompanionIndividualRevision Individual,
+    NativeCompanionInvocationAttachmentCommand Command, NativeCompanionNewEntitlementBalances? NewBalances = null,
+    IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
+
+public sealed record NativeCompanionLifecycleReceivingPlan(string Status,
+    NativeCompanionRelationshipState? Relationships = null,
+    NativeEffectiveCreatureProjection? EffectiveCreature = null,
+    NativeRecipientGrantResolution? Grants = null,
+    NativeHealthResult? Recovery = null,
+    string? PreviousCreatureOccurrenceId = null,
+    IReadOnlyList<string>? NewReceiptIds = null,
+    IReadOnlyList<NativeCombatExecutionRevision>? Revisions = null, string? Reason = null,
+    NativeHealthState? EntitlementHealth = null, IReadOnlyList<NativeResource>? EntitlementResources = null,
+    IReadOnlyList<NativeCompanionIndividualEntitlementChange>? OtherEntitlements = null,
+    NativeCompanionIndividualEntitlementChange? DepartingEntitlements = null,
+    NativeCombatHealthExecutionPlan? ComposedRecovery = null,
+    NativeCompanionTrainingMaterialization? Training = null,
+    NativeCompanionStatisticMaterialization? Statistic = null);
+
+public sealed record NativeCompanionIndividualEntitlementChange(NativeEffectiveCreatureProjection EffectiveCreature,
+    NativeHealthState? Health, IReadOnlyList<NativeResource>? Resources);
+
+public interface INativeCompanionLifecycleReceivingAuthority : INativeCompanionLifecycleAuthority, INativeHealthAuthority
+{
+    // Verify actual owner, complete current acquisitions/roster, individual
+    // identities, independent saved HP/HD/resource/condition/equipment state,
+    // actual source-specific lifecycle terms and costs, and fresh receipts.
+    // Any supplied new pool/resource balance requires explicit source evidence;
+    // new entitlements are not implicit healing or recovery. Verify the exact
+    // authorized loss dispositions and old/new entitlements for the departing
+    // individual; no implicit clamping or transfer to a replacement.
+    // Replacement must load an independent individual, not cloned old state.
+    bool AuthorizesLifecycle(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionLifecycleReceivingRequest request);
+    bool CanClaimReceipts(NativeCompanionLifecycleReceivingState state, IReadOnlyList<string> ids);
+    // Existing owners receive the relationship, actual procedure effects and
+    // source costs (including manifestation/position/encounter mapping where
+    // required), the optional health candidate and all receipt claims together.
+    // Refuse when any required owner cannot receive; this predicate writes nothing.
+    bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionLifecycleReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
+
+    // The same owner verifies the prior applied receipt set, the newly
+    // committed class history, exact individual state and any initial values.
+    // A legacy lifecycle authority does not implicitly authorize advancement.
+    bool AuthorizesAdvancement(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementReceivingRequest request) => false;
+    bool CanReceiveAdvancementAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
+
+    // Loss authorization is separate from ordinary advancement. Verify the
+    // actual removed/expired sources, explicit release disposition, personal
+    // effects, dependent permissions, and exact individual balance changes.
+    bool AuthorizesAcquisitionLoss(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementReceivingRequest request, NativeCompanionAcquisitionLoss loss) => false;
+    bool CanReceiveAcquisitionLossAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementReceivingRequest request, NativeCompanionAcquisitionLoss loss,
+        NativeCompanionLifecycleReceivingPlan candidate) => false;
+
+    // The existing individual/training and invoking source owners verify
+    // learning requirements, costs, provenance, repeatability and prior
+    // receipts. An acquired declaration alone is not authority to learn.
+    bool AuthorizesTraining(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionTrainingReceivingRequest request) => false;
+    bool CanReceiveTrainingAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionTrainingReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
+}
+
+public interface INativeCompanionStatisticReceivingAuthority : INativeCompanionLifecycleReceivingAuthority,
+    INativeEffectTimingAuthority
+{
+    // Verify the exact invoking procedure, durable learning/improvement or
+    // proposed/actual timed occurrence, current effect-owner revision and
+    // payload, cost, receipt, source history and balance dispositions.
+    // Expiry may occur after the original relationship or source is lost.
+    bool AuthorizesStatistic(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionStatisticReceivingRequest request);
+    bool CanReceiveStatisticAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionStatisticReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
+}
+
+public interface INativeCompanionAttachmentReceivingAuthority : INativeCompanionLifecycleReceivingAuthority,
+    INativeCompanionInvocationAttachmentAuthority
+{
+    // Existing owner verifies actual history, source-specific attachment
+    // costs and exact new entitlement balances. No primary-source switch.
+    bool AuthorizesAttachment(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAttachmentReceivingRequest request);
+    bool CanReceiveAttachmentAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAttachmentReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
+}
+
+// Existing service selects the operation and loads its exact typed evidence.
+// This is an in-process invocation contract, not an HTTP request DTO.
+public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic }
+
+public sealed record NativeCompanionOwnerScope(Guid OwnerId, Guid CharacterId,
+    string RulesetId, string Fingerprint, long CharacterRevision, long RelationshipRevision,
+    NativeCompanionIndividualRevision Individual, string EventId, NativeCompanionOwnerOperation Operation);
+
+public sealed record NativeCompanionOwnerEvidence(NativeCompanionOwnerScope Scope,
+    NativeCompanionLifecycleReceivingState State,
+    NativeCompanionLifecycleReceivingRequest? Lifecycle = null,
+    NativeCompanionAttachmentReceivingRequest? Attachment = null,
+    NativeCompanionAdvancementReceivingRequest? Advancement = null,
+    NativeCompanionAcquisitionLoss? Loss = null,
+    NativeCompanionTrainingReceivingRequest? Training = null,
+    NativeCompanionStatisticReceivingRequest? Statistic = null);
+
+/// <summary>Existing owning service independently authenticates the actor,
+/// restores current and prior acquired scopes, full roster/individual state,
+/// operation terms, and receipt history. Load returns null on any unresolved
+/// owner dependency. The existing operation-specific authority and final
+/// receiving predicates still apply. This interface is not registered in
+/// Host DI or deserialized from a request; no permissive implementation.</summary>
+public interface INativeCompanionOwnerReceivingAuthority : INativeCompanionLifecycleReceivingAuthority
+{
+    NativeCompanionOwnerEvidence? Load(NativeCompanionOwnerScope scope);
+}
+
+/// <summary>Lifecycle receiving over canonical earned acquisitions and
+/// complete independent individual snapshots. No replacement health reset,
+/// arbitrary healing, revival, or source-specific manifestation policy.</summary>
+public static class NativeCompanionLifecycleReceiving
+{
+    private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
+    private static NativeCompanionLifecycleReceivingPlan Fail(string status, string reason) => new(status, Reason: reason);
+
+    /// <summary>Production-callable in-process receiving boundary. Only a
+    /// scope/operation selector crosses this entry point; the existing
+    /// owner loads exact state and operation evidence. All existing planners
+    /// and their authority/atomic-receiving gates remain unchanged. Returned
+    /// candidates are detached; the owner rechecks revisions and commits them
+    /// and all receipts/effects through its existing transaction.</summary>
+    public static NativeCompanionLifecycleReceivingPlan PlanOwnerLoaded(NativeCatalogSnapshot catalog,
+        NativeCompanionOwnerScope scope, INativeCompanionOwnerReceivingAuthority authority)
+    {
+        if (scope is null || authority is null || scope.OwnerId == Guid.Empty || scope.CharacterId == Guid.Empty ||
+            scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
+            scope.CharacterRevision < 0 || scope.RelationshipRevision < 0 || scope.Individual is null ||
+            !Id(scope.EventId) || !Enum.IsDefined(scope.Operation))
+            return Fail("invalid-input", "Exact owner, catalog, revision and operation selector required.");
+        if (authority.Load(scope) is not { State: { } state } e || e.Scope != scope ||
+            state.CharacterId != scope.CharacterId ||
+            state.Relationships is null || state.Relationships.CharacterId != scope.CharacterId.ToString("D") ||
+            state.Individual is null || state.Individual.Projection.OccurrenceId != scope.Individual.OccurrenceId)
+            return Fail("unauthorized", "Actual current owner-loaded individual and relationship evidence required.");
+        if (state.CharacterRevision != scope.CharacterRevision || state.Relationships.Revision != scope.RelationshipRevision ||
+            !Matches(state.Individual, scope.Individual))
+            return Fail("stale-revision", "Current owner-loaded character, individual or relationship revision changed.");
+
+        int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic }.Count(x => x is not null);
+        if (count != 1 || (scope.Operation == NativeCompanionOwnerOperation.AcquisitionLoss) != (e.Loss is not null))
+            return Fail("invalid-input", "Exactly one owner-loaded operation required.");
+        bool Exact(string ruleset, string fingerprint, string eventId, long characterRevision,
+            long relationshipRevision, NativeCompanionIndividualRevision individual) =>
+            ruleset == scope.RulesetId && fingerprint == scope.Fingerprint && eventId == scope.EventId &&
+            characterRevision == scope.CharacterRevision && relationshipRevision == scope.RelationshipRevision &&
+            individual == scope.Individual;
+
+        return scope.Operation switch
+        {
+            NativeCompanionOwnerOperation.Lifecycle when e.Lifecycle is { Command: { } cmd } lifecycle &&
+                cmd.CharacterId == state.Relationships.CharacterId &&
+                Exact(lifecycle.RulesetId, lifecycle.Fingerprint, cmd.EventId, lifecycle.ExpectedCharacterRevision,
+                    cmd.ExpectedRevision, lifecycle.Individual) => Plan(catalog, state, lifecycle, authority),
+            NativeCompanionOwnerOperation.Attachment when e.Attachment is { Command: { } attach } attachment &&
+                attach.CharacterId == state.Relationships.CharacterId &&
+                Exact(attachment.RulesetId, attachment.Fingerprint, attach.EventId, attachment.ExpectedCharacterRevision,
+                    attach.ExpectedRevision, attachment.Individual) &&
+                authority is INativeCompanionAttachmentReceivingAuthority extension =>
+                    PlanAttachment(catalog, state, attachment, extension),
+            NativeCompanionOwnerOperation.Advancement when e.Advancement is { } advance &&
+                Exact(advance.RulesetId, advance.Fingerprint, advance.EventId, advance.ExpectedCharacterRevision,
+                    advance.ExpectedRelationshipRevision, advance.Individual) =>
+                    PlanAdvancement(catalog, state, advance, authority),
+            NativeCompanionOwnerOperation.AcquisitionLoss when e.Advancement is { } removal && e.Loss is { } loss &&
+                Exact(removal.RulesetId, removal.Fingerprint, removal.EventId, removal.ExpectedCharacterRevision,
+                    removal.ExpectedRelationshipRevision, removal.Individual) =>
+                    PlanAcquisitionLoss(catalog, state, removal, loss, authority),
+            NativeCompanionOwnerOperation.Training when e.Training is { } training &&
+                Exact(training.RulesetId, training.Fingerprint, training.EventId, training.ExpectedCharacterRevision,
+                    training.ExpectedRelationshipRevision, training.Individual) =>
+                    PlanTraining(catalog, state, training, authority),
+            NativeCompanionOwnerOperation.Statistic when e.Statistic is { } statistic &&
+                Exact(statistic.RulesetId, statistic.Fingerprint, statistic.EventId, statistic.ExpectedCharacterRevision,
+                    statistic.ExpectedRelationshipRevision, statistic.Individual) &&
+                authority is INativeCompanionStatisticReceivingAuthority effect =>
+                    PlanStatistic(catalog, state, statistic, effect),
+            _ => Fail("receiver-required", "Exact operation evidence and existing operation-specific owner required.")
+        };
+    }
+
+    private static bool Matches(NativeCompanionIndividualEvidence e, NativeCompanionIndividualRevision revision) =>
+        Id(e.Projection.OccurrenceId) && e.Projection.OccurrenceId == revision.OccurrenceId &&
+        e.Health.OwnerId == revision.OccurrenceId && e.StateRevision >= 0 &&
+        e.StateRevision == revision.StateRevision && e.Health.Revision == revision.HealthRevision;
+
+    internal static bool HasState(NativeCompanionIndividualEvidence e, NativeEffectiveCreatureProjection? p)
+    {
+        if (p is null || p.Status != "partial" || p.OccurrenceId != e.Projection.OccurrenceId ||
+            p.DefinitionId != e.Projection.DefinitionId || !NativeHealthResolution.Valid(e.Health) ||
+            p.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int max } ||
+            max != e.Health.MaximumHitPoints ||
+            p.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
+            !p.HitDice.ToHashSet().SetEquals(e.Health.HitDice.Select(d => d.Entitlement)) ||
+            p.Issues.Any(i => i.Code == "resource-entitlements-unresolved") ||
+            e.Resources.Any(r => r is null || r.Current is not int current || current < 0 || current > r.Maximum) ||
+            e.Resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != e.Resources.Count)
+            return false;
+        return p.Resources.ToHashSet().SetEquals(e.Resources.Select(r => r with { Current = null }));
+    }
+
+    private static bool RosterMatches(NativeCompanionLifecycleReceivingState state, string relationshipId,
+        NativeCompanionIndividualRevision target, IReadOnlyList<NativeCompanionIndividualRevision>? revisions)
+    {
+        var others = state.OtherIndividuals ?? [];
+        revisions ??= [];
+        var required = state.Relationships.Maintained.Where(rel => rel.RelationshipId != relationshipId)
+            .Select(rel => rel.CreatureOccurrenceId).ToHashSet(StringComparer.Ordinal);
+        return others.Count == required.Count && revisions.Count == required.Count &&
+            others.Select(e => e.Projection.OccurrenceId).ToHashSet(StringComparer.Ordinal).SetEquals(required) &&
+            revisions.Select(e => e.OccurrenceId).ToHashSet(StringComparer.Ordinal).SetEquals(required) &&
+            others.All(e => revisions.Any(rev => Matches(e, rev))) &&
+            !required.Contains(target.OccurrenceId) &&
+            (state.Replacement is null || !required.Contains(state.Replacement.Projection.OccurrenceId));
+    }
+
+    private static NativeCompanionRosterProjection BindRoster(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionRelationshipState roster,
+        NativeCompanionIndividualEvidence target, long characterRevision,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> acquisitions,
+        IReadOnlyList<NativeCompanionRecipientSelection>? selections) =>
+        NativeCompanionRecipientBinding.ProjectRoster(catalog, state.CharacterId, characterRevision, roster,
+            (state.OtherIndividuals ?? []).Append(target).Where(e => roster.Maintained.Any(rel =>
+                rel.CreatureOccurrenceId == e.Projection.OccurrenceId)).Select(e => e.Projection).ToArray(),
+            acquisitions, state.CapacityGrants, selections);
+
+    private static bool UnchangedIndividual(NativeCompanionIndividualEvidence individual,
+        NativeCompanionRosterProjection before, NativeCompanionRosterProjection after)
+    {
+        var occurrence = individual.Projection.OccurrenceId;
+        var prior = before.Creatures?.GetValueOrDefault(occurrence);
+        var later = after.Creatures?.GetValueOrDefault(occurrence);
+        return HasState(individual, prior) && HasState(individual, later) &&
+            (prior!.SubmittedContributionOccurrenceKeys ?? []).ToHashSet(StringComparer.Ordinal)
+                .SetEquals(later!.SubmittedContributionOccurrenceKeys ?? []) &&
+            prior.Values.OrderBy(v => v.Key).SequenceEqual(later.Values.OrderBy(v => v.Key)) &&
+            (before.Grants?.Contributions.Where(g => g.RecipientOccurrenceId == occurrence)
+                .Select(g => g.OccurrenceKey) ?? []).ToHashSet(StringComparer.Ordinal)
+                .SetEquals(after.Grants?.Contributions.Where(g => g.RecipientOccurrenceId == occurrence)
+                    .Select(g => g.OccurrenceKey) ?? []);
+    }
+
+    private static void AddIndividualRevisions(List<NativeCombatExecutionRevision> revisions,
+        NativeCompanionIndividualEvidence individual, NativeHealthState? health = null,
+        IReadOnlyList<NativeResource>? resources = null)
+    {
+        var id = individual.Projection.OccurrenceId;
+        revisions.Add(new("creature-state", id, individual.StateRevision,
+            resources is null ? individual.StateRevision : individual.StateRevision + 1));
+        revisions.Add(new("health", id, individual.Health.Revision, health?.Revision ?? individual.Health.Revision));
+    }
+
+    private sealed record EntitlementTransition(string Status, NativeHealthState? Health = null,
+        IReadOnlyList<NativeResource>? Resources = null, string? Reason = null);
+
+    private static EntitlementTransition ReceiveEntitlements(NativeCompanionIndividualEvidence individual,
+        NativeEffectiveCreatureProjection? effective, NativeCompanionNewEntitlementBalances? balances,
+        NativeCompanionEntitlementLoss? loss = null)
+    {
+        if (effective is not { Status: "partial" } || effective.OccurrenceId != individual.Projection.OccurrenceId ||
+            effective.DefinitionId != individual.Projection.DefinitionId ||
+            effective.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
+            effective.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
+            effective.Issues.Any(i => i.Code == "resource-entitlements-unresolved"))
+            return new("unresolved-individual-state", Reason: "Proposed effective individual entitlements unresolved.");
+        var empty = new Dictionary<string, int>(StringComparer.Ordinal);
+        var health = NativeHealthResolution.ReceiveEntitlementChange(individual.Health,
+            maximum, effective.HitDice, balances?.HitDice ?? empty, loss?.Health);
+        if (health.Status != "resolved" || health.State is null)
+            return new(health.Status, Reason: health.Reason ?? "Health entitlement change rejected.");
+        var resources = NativeResourceResolution.ReceiveEntitlementChange(individual.Resources,
+            effective.Resources, balances?.Resources ?? empty, loss?.Resources);
+        if (resources.Status != "resolved" || resources.Resources is null)
+            return new(resources.Status, Reason: resources.Reason ?? "Resource entitlement change rejected.");
+        var changedResources = individual.Resources.ToHashSet().SetEquals(resources.Resources) ? null : resources.Resources;
+        if (changedResources is not null && individual.StateRevision == long.MaxValue)
+            return new("stale-revision", Reason: "Individual state revision exhausted.");
+        return new("resolved", health.State != individual.Health ? health.State : null, changedResources);
+    }
+
+    // Bounded materialization of existing typed skill and competency
+    // occurrences only. Other permanent statistics and temporary effects
+    // need their respective state/effect receivers, not a new grant store.
+    internal static NativeCompanionLifecycleReceivingPlan PlanTraining(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionTrainingReceivingRequest r,
+        INativeCompanionLifecycleReceivingAuthority authority)
+    {
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (state.CharacterRevision != r.ExpectedCharacterRevision ||
+            state.Relationships.Revision != r.ExpectedRelationshipRevision ||
+            !Matches(state.Individual, r.Individual) || state.Individual.StateRevision == long.MaxValue)
+            return Fail("stale-revision", "Current character, relationship or individual state changed.");
+        if (!Id(r.EventId) || state.Replacement is not null || state.CombatRecoveryState is not null ||
+            state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId, state.CharacterRevision,
+                state.Acquisitions) is not { } canonical)
+            return Fail("invalid-acquisition-scope", "Exact owner-restored acquisition scope required.");
+        var relationship = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == r.Individual.OccurrenceId);
+        if (relationship is null || !RosterMatches(state, relationship.RelationshipId, r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Training requires complete maintained roster and exact individual revisions.");
+        var acquired = canonical.SelectMany(a => a.Grants).Where(g => g.Identity == r.Grant).ToArray();
+        if (acquired.Length != 1 || acquired[0] is not { Recipient: "companion", Executor: null, ResourceProvider: null } grant ||
+            grant.Persistence is not ("learned" or "creature-permanent") ||
+            grant.EffectKind is not ("skill-modifier" or "skill-proficiency" or "competency-ranks"))
+            return Fail("unsupported-training-grant", "Only an exact earned individual training occurrence can materialize here.");
+
+        var before = BindRoster(catalog, state, state.Relationships, state.Individual, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        if (before.Status != "partial" || before.Grants is null ||
+            !HasState(state.Individual, before.Creatures?.GetValueOrDefault(r.Individual.OccurrenceId)))
+            return Fail("unresolved-individual-state", "Actual saved state and recipient projection must be established.");
+        if (before.Grants.Applicability.Count(a => a.Grant.Identity == r.Grant &&
+            a.RecipientOccurrenceId == r.Individual.OccurrenceId && a.Status == "requires-state-owner") != 1)
+            return Fail("ineligible", "Earned training grant is not applicable to this individual.");
+        if (!authority.AuthorizesTraining(catalog, state, r))
+            return Fail("unauthorized", "The existing owner did not verify the actual learning procedure and cost.");
+
+        var contribution = new NativeApplicableRecipientGrant(grant.Recipient, r.Individual.OccurrenceId,
+            grant.EffectKind, grant.EffectId, grant.Amount, null, null, [grant]);
+        var input = state.Individual.Projection;
+        var basis = new NativeCreatureProjector(catalog).ProjectEffective(input);
+        if (basis.Status != "partial")
+            return Fail("unresolved-creature", "Independent individual basis unresolved.");
+        if (basis.SubmittedContributionOccurrenceKeys?.Contains(contribution.OccurrenceKey, StringComparer.Ordinal) == true)
+            return Fail("already-materialized", "This exact individual training benefit is already present.");
+        var next = input with { ApplicableRecipientOccurrenceId = input.OccurrenceId };
+        if (contribution.SkillModifier() is { } modifier)
+            next = next with { SkillModifierGrants = (next.SkillModifierGrants ?? []).Append(modifier).ToArray() };
+        else if (contribution.SkillProficiency() is { } proficiency)
+            next = next with { SkillProficiencyGrants = (next.SkillProficiencyGrants ?? []).Append(proficiency).ToArray() };
+        else if (contribution.CompetencyTraining() is { } training)
+            next = next with { CompetencyGrants = (next.CompetencyGrants ?? []).Append(training).ToArray() };
+        else return Fail("unsupported-training-grant", "No ordinary training occurrence available.");
+
+        var changed = state.Individual with { Projection = next };
+        var after = BindRoster(catalog, state, state.Relationships, changed, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        var effective = after.Creatures?.GetValueOrDefault(r.Individual.OccurrenceId);
+        var key = grant.EffectId + (grant.EffectKind == "competency-ranks" ? ".level" :
+            grant.EffectKind == "skill-proficiency" ? ".proficient" : ".total");
+        if (after.Status != "partial" || !HasState(changed, effective) ||
+            effective!.Values.GetValueOrDefault(key)?.Status != "resolved" ||
+            effective.SubmittedContributionOccurrenceKeys?.Contains(contribution.OccurrenceKey, StringComparer.Ordinal) != true)
+            return Fail("unresolved-training", "The ordinary individual training composer did not resolve the grant.");
+        if ((state.OtherIndividuals ?? []).Any(other => !UnchangedIndividual(other, before, after)))
+            return Fail("other-recipient-transition-required", "Training must not transfer another individual's benefits.");
+        if (!authority.CanClaimReceipts(state, [r.EventId]))
+            return Fail("duplicate-event", "Training receipt already claimed.");
+        var revisions = new List<NativeCombatExecutionRevision> {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, state.Relationships.Revision),
+            new("creature-state", r.Individual.OccurrenceId, state.Individual.StateRevision, state.Individual.StateRevision + 1),
+            new("health", r.Individual.OccurrenceId, state.Individual.Health.Revision, state.Individual.Health.Revision)
+        };
+        foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
+            effective, after.Grants, NewReceiptIds: [r.EventId], Revisions: revisions.AsReadOnly(),
+            Training: new(next, r.Grant, contribution.OccurrenceKey));
+        return authority.CanReceiveTrainingAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Training, procedure costs and receipt require atomic receiving.");
+    }
+
+    // Materialize the already authored typed statistics through the shared
+    // projection and entitlement receivers. No arbitrary statistic writes,
+    // wall-time expiration, newly selected durations or implicit HP refill.
+    internal static NativeCompanionLifecycleReceivingPlan PlanStatistic(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionStatisticReceivingRequest r,
+        INativeCompanionStatisticReceivingAuthority authority)
+    {
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (state.CharacterRevision != r.ExpectedCharacterRevision ||
+            state.Relationships.Revision != r.ExpectedRelationshipRevision ||
+            !Matches(state.Individual, r.Individual) || state.Individual.StateRevision == long.MaxValue)
+            return Fail("stale-revision", "Current character, relationship or individual state changed.");
+        bool expire = r.Operation == NativeCompanionStatisticOperation.Expire;
+        bool activate = r.Operation == NativeCompanionStatisticOperation.Activate;
+        bool timed = expire || activate;
+        if (!Id(r.EventId) || !Enum.IsDefined(r.Operation) || state.Replacement is not null ||
+            state.CombatRecoveryState is not null || (state.StatisticTiming is not null) != timed ||
+            r.ExpectedEffectRevision.HasValue != timed || (r.Observation is not null) != timed ||
+            (r.Establishment is not null) != activate || (r.Grant is null) != expire ||
+            state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
+            r.NewBalances is { } balances && (balances.HitDice is null || balances.Resources is null) ||
+            r.Loss is { } loss && loss.Health is null && loss.Resources is null ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId, state.CharacterRevision,
+                state.Acquisitions) is not { } canonical)
+            return Fail("invalid-input", "Exact owner scope and explicit statistic operation required.");
+        var effectState = state.StatisticTiming;
+        if (effectState is not null && (effectState.Revision != r.ExpectedEffectRevision ||
+            effectState.Revision is < 0 or long.MaxValue))
+            return Fail("stale-revision", "Current effect-owner state changed.");
+        if (effectState is not null && (!Id(effectState.OwnerId) || (effectState.LiveOccurrence is not null) != expire))
+            return Fail("invalid-input", "Exact restored effect occurrence or fresh establishment required.");
+
+        var individual = state.Individual;
+        var input = individual.Projection;
+        var relationship = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == r.Individual.OccurrenceId);
+        if ((!expire && relationship is null) ||
+            !RosterMatches(state, relationship?.RelationshipId ?? "", r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Exact individual and complete maintained roster required.");
+        var before = BindRoster(catalog, state, state.Relationships, individual, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        var basis = new NativeCreatureProjector(catalog).ProjectEffective(input);
+        var beforeCreature = relationship is null ? basis : before.Creatures?.GetValueOrDefault(input.OccurrenceId);
+        if (before.Status != (state.Relationships.Maintained.Count == 0 ? "unbound" : "partial") ||
+            before.Grants is null || !HasState(individual, beforeCreature) || basis.Status != "partial")
+            return Fail("unresolved-individual-state", "Actual saved state and recipient projection must be established.");
+
+        NativeEffectTimingOccurrence? timing = expire ? effectState!.LiveOccurrence : r.Establishment;
+        NativeEffectTimingResult? observed = null;
+        string key;
+        NativeRecipientGrantOccurrence? grant = null;
+        NativeCreatureStatisticInputs? materialized = null;
+        if (expire)
+        {
+            key = timing!.SourceOccurrenceId;
+            if (!Id(key) || timing.TargetId != input.OccurrenceId ||
+                (input.TemporaryOccurrences ?? []).Count(l => l.SourceOccurrenceKeys?.SequenceEqual([key]) == true) != 1 ||
+                timing.ActivationEventId == r.EventId)
+                return Fail("invalid-input", "Exact existing timed statistic contribution required.");
+        }
+        else
+        {
+            var acquired = canonical.SelectMany(a => a.Grants).Where(g => g.Identity == r.Grant).ToArray();
+            if (acquired.Length != 1 || acquired[0] is not { Recipient: "companion", Executor: null,
+                    ResourceProvider: null } actual ||
+                (activate ? actual.Persistence != "temporary" : actual.Persistence != "creature-permanent") ||
+                before.Grants.Applicability.Count(a => a.Grant.Identity == r.Grant &&
+                    a.RecipientOccurrenceId == input.OccurrenceId && a.Status == "requires-state-owner") != 1)
+                return Fail("ineligible", "Exact applicable earned statistic occurrence required.");
+            grant = actual;
+            var contribution = new NativeApplicableRecipientGrant(grant.Recipient, input.OccurrenceId,
+                grant.EffectKind, grant.EffectId, grant.Amount, null, null, [grant], grant.Recovery,
+                grant.DieFaces, grant.BaseHitPointGain, grant.CastingAbility, grant.CastingMethod);
+            materialized = contribution.Statistics();
+            if (materialized is null)
+                return Fail("unsupported-statistic-grant", "Use the actual owner for nonstatistic grants.");
+            key = contribution.OccurrenceKey;
+            if (basis.SubmittedContributionOccurrenceKeys?.Contains(key, StringComparer.Ordinal) == true)
+                return Fail("already-materialized", "This exact individual benefit already exists.");
+            if (activate && (timing!.SourceOccurrenceId != key || timing.SourceId != grant.Identity.Acquisition.FeatureId ||
+                timing.TargetId != input.OccurrenceId || timing.ActivationEventId != r.EventId ||
+                timing.Id == r.EventId || timing.Criteria is not { Count: > 0 } ||
+                r.Observation!.ElapsedWorldSeconds != timing.ActivatedAtSeconds))
+                return Fail("invalid-input", "The effect owner must establish the exact authored timed contribution.");
+        }
+        if (!authority.AuthorizesStatistic(catalog, state, r))
+            return Fail("unauthorized", "Actual source, effect and individual owner procedure not verified.");
+        if (timed)
+        {
+            if (r.Observation!.EventId != r.EventId)
+                return Fail("invalid-input", "Observation must bind the exact receiving receipt.");
+            observed = NativeEffectTiming.Evaluate(timing!, r.Observation, authority);
+            if (observed.Status != (expire ? "terminate" : "retain"))
+                return Fail(observed.Status == "retain" ? "effect-not-expired" : observed.Status,
+                    observed.Reason ?? "Exact verified timing disposition required.");
+        }
+
+        var next = r.Operation switch
+        {
+            NativeCompanionStatisticOperation.Permanent => input with {
+                PermanentOccurrences = (input.PermanentOccurrences ?? []).Append(materialized!).ToArray() },
+            NativeCompanionStatisticOperation.Activate => input with {
+                TemporaryOccurrences = (input.TemporaryOccurrences ?? []).Append(materialized!).ToArray() },
+            _ => input with { TemporaryOccurrences = (input.TemporaryOccurrences ?? []).Where(l =>
+                l.SourceOccurrenceKeys?.SequenceEqual([key]) != true).ToArray() }
+        };
+        var changed = individual with { Projection = next };
+        var after = BindRoster(catalog, state, state.Relationships, changed, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        var effective = relationship is null ? new NativeCreatureProjector(catalog).ProjectEffective(next) :
+            after.Creatures?.GetValueOrDefault(input.OccurrenceId);
+        if (after.Status != before.Status || effective is not { Status: "partial" })
+            return Fail("unresolved-creature", "Updated individual and roster must project through the ordinary mechanics.");
+        if (grant is not null)
+        {
+            var valueKey = grant.EffectKind switch
+            {
+                "ability-addition" or "ability-minimum" or "ability-derived" => "ability." + grant.EffectId + ".score",
+                "movement-speed" => "movement." + grant.EffectId + ".base",
+                "defense-contribution" => "ac.base",
+                "maximum-hp-addition" => "hit-points.maximum",
+                "hit-die-pool" => "hit-dice.maximum",
+                _ => null
+            };
+            if (valueKey is not null && effective.Values.GetValueOrDefault(valueKey)?.Status != "resolved" ||
+                effective.SubmittedContributionOccurrenceKeys?.Contains(key, StringComparer.Ordinal) != true)
+                return Fail("unresolved-statistic", "The ordinary statistic composer did not resolve the benefit.");
+        }
+        if ((state.OtherIndividuals ?? []).Any(other => !UnchangedIndividual(other, before, after)))
+            return Fail("other-recipient-transition-required", "Individual improvement must not transfer another creature's benefits.");
+        var transition = ReceiveEntitlements(individual, effective, r.NewBalances, r.Loss);
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Individual entitlement change rejected.");
+        if (!authority.CanClaimReceipts(state, [r.EventId]))
+            return Fail("duplicate-event", "Individual statistic receipt already claimed.");
+        var revisions = new List<NativeCombatExecutionRevision> {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, state.Relationships.Revision),
+            new("creature-state", input.OccurrenceId, individual.StateRevision, individual.StateRevision + 1),
+            new("health", input.OccurrenceId, individual.Health.Revision, transition.Health?.Revision ?? individual.Health.Revision)
+        };
+        if (effectState is not null)
+            revisions.Add(new("timed-effects", effectState.OwnerId, effectState.Revision, effectState.Revision + 1));
+        foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
+            effective, after.Grants, NewReceiptIds: [r.EventId], Revisions: revisions.AsReadOnly(),
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources,
+            Statistic: new(next, key, r.Operation, timing, observed));
+        return authority.CanReceiveStatisticAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Individual, effect, costs, entitlements and receipt require atomic receiving.");
+    }
+
+    internal static NativeCompanionLifecycleReceivingPlan PlanAttachment(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionAttachmentReceivingRequest r,
+        INativeCompanionAttachmentReceivingAuthority authority)
+    {
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (state.CharacterRevision != r.ExpectedCharacterRevision ||
+            state.Relationships.Revision != r.Command.ExpectedRevision || !Matches(state.Individual, r.Individual))
+            return Fail("stale-revision", "Current character, relationship or individual state changed.");
+        if (!Id(r.Command.EventId) || state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
+            state.Replacement is not null || r.NewBalances is not null &&
+                (r.NewBalances.HitDice is null || r.NewBalances.Resources is null) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId, state.CharacterRevision,
+                state.Acquisitions) is not { } canonical)
+            return Fail("invalid-acquisition-scope", "Exact owner-restored acquisition scope required.");
+        if (!state.Relationships.Maintained.Any(rel => rel.RelationshipId == r.Command.RelationshipId &&
+                rel.CreatureOccurrenceId == r.Individual.OccurrenceId) ||
+            !RosterMatches(state, r.Command.RelationshipId, r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Attachment requires complete maintained roster and exact individual revisions.");
+        if (!authority.AuthorizesAttachment(catalog, state, r))
+            return Fail("unauthorized", "Existing owner did not verify attachment and source-specific costs.");
+        NativeCompanionRosterProjection Bind(NativeCompanionRelationshipState roster) =>
+            BindRoster(catalog, state, roster, state.Individual, state.CharacterRevision, state.Acquisitions, r.Selections);
+        var before = Bind(state.Relationships);
+        if (before.Status != "partial" ||
+            !HasState(state.Individual, before.Creatures?.GetValueOrDefault(r.Individual.OccurrenceId)))
+            return Fail("unresolved-individual-state", "Actual saved state must match existing entitlements.");
+        var basis = new NativeCreatureProjector(catalog).ProjectEffective(state.Individual.Projection);
+        var attachment = NativeCompanionInvocationAttachment.Plan(state.Relationships, r.Command,
+            NativeCompanionRecipientBinding.Facts(basis), NativeCompanionRecipientBinding.Entitlements(state.CharacterId, canonical),
+            state.CapacityGrants, authority);
+        if (attachment.Status != "resolved" || attachment.State is null)
+            return Fail(attachment.Status, attachment.Reason ?? "Invocation attachment rejected.");
+        var after = Bind(attachment.State);
+        if (after.Status != "partial") return Fail(after.Status, "New recipient binding unresolved.");
+        if ((state.OtherIndividuals ?? []).Any(other => !UnchangedIndividual(other, before, after)))
+            return Fail("other-recipient-transition-required", "Attachment must not transfer another individual's benefits.");
+        var effective = after.Creatures?.GetValueOrDefault(r.Individual.OccurrenceId);
+        var transition = ReceiveEntitlements(state.Individual, effective, r.NewBalances);
+        if (transition.Status != "resolved") return Fail(transition.Status, transition.Reason ?? "Entitlement change rejected.");
+        if (!authority.CanClaimReceipts(state, [r.Command.EventId]))
+            return Fail("duplicate-event", "Attachment receipt already claimed.");
+        var revisions = new List<NativeCombatExecutionRevision> {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, attachment.State.Revision)
+        };
+        AddIndividualRevisions(revisions, state.Individual, transition.Health, transition.Resources);
+        foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", attachment.State,
+            effective, after.Grants, NewReceiptIds: [r.Command.EventId], Revisions: revisions.AsReadOnly(),
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources);
+        return authority.CanReceiveAttachmentAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Attachment, entitlement changes and receipt require atomic receiving.");
+    }
+
+    internal static NativeCompanionLifecycleReceivingPlan PlanAdvancement(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionAdvancementReceivingRequest r,
+        INativeCompanionLifecycleReceivingAuthority authority) =>
+        PlanAcquisitionChange(catalog, state, r, authority, null);
+
+    internal static NativeCompanionLifecycleReceivingPlan PlanAcquisitionLoss(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionAdvancementReceivingRequest r,
+        NativeCompanionAcquisitionLoss loss, INativeCompanionLifecycleReceivingAuthority authority) =>
+        PlanAcquisitionChange(catalog, state, r, authority, loss);
+
+    private static NativeCompanionLifecycleReceivingPlan PlanAcquisitionChange(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionAdvancementReceivingRequest r,
+        INativeCompanionLifecycleReceivingAuthority authority, NativeCompanionAcquisitionLoss? loss)
+    {
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (r.ExpectedCharacterRevision != state.CharacterRevision ||
+            r.ExpectedRelationshipRevision != state.Relationships.Revision ||
+            !Matches(state.Individual, r.Individual))
+            return Fail("stale-revision", "Current character, relationship or individual state changed.");
+        if (!Id(r.EventId) || r.PreviousCharacterRevision < 0 ||
+            r.PreviousCharacterRevision >= r.ExpectedCharacterRevision ||
+            state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
+            state.Replacement is not null || r.NewBalances is not null &&
+                (r.NewBalances.HitDice is null || r.NewBalances.Resources is null) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId,
+                r.PreviousCharacterRevision, r.PriorAcquisitions) is not { } previous ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId,
+                state.CharacterRevision, state.Acquisitions) is not { } current)
+            return Fail("invalid-acquisition-scope", "Exact prior and newly committed acquisition evidence required.");
+        var oldIds = previous.Select(a => a.Identity).ToHashSet();
+        var newIds = current.Select(a => a.Identity).ToHashSet();
+        if (loss is null)
+        {
+            if (!oldIds.IsSubsetOf(newIds) || r.PriorAcquisitions.Any(old =>
+                !state.Acquisitions.Any(next => next.ClassId == old.ClassId &&
+                    next.ClassOccurrenceId == old.ClassOccurrenceId && next.ClassLevel >= old.ClassLevel &&
+                    next.NonClass == old.NonClass)))
+                return Fail("entitlement-transition-unresolved", "Loss or replacement of earned acquisitions requires its own procedure.");
+            if (oldIds.SetEquals(newIds))
+                return Fail("no-new-acquisition", "No newly earned recipient grant occurrence.");
+        }
+        else if (!newIds.IsProperSubsetOf(oldIds) || r.NewBalances is not null || r.OtherNewBalances is not null ||
+            loss.ReleaseRelationshipIds is null || loss.IndividualLosses is null ||
+            loss.ReleaseRelationshipIds.Any(id => !Id(id)) ||
+            loss.ReleaseRelationshipIds.Distinct(StringComparer.Ordinal).Count() != loss.ReleaseRelationshipIds.Count)
+            return Fail("invalid-input", "An acquisition-loss procedure must identify a pure removal and explicit dispositions.");
+        var target = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == r.Individual.OccurrenceId);
+        if (target is null || !RosterMatches(state, target.RelationshipId, r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Advancement requires complete maintained roster and exact individual revisions.");
+        var others = state.OtherIndividuals ?? [];
+        if (r.OtherNewBalances is { } balances && balances.Any(p =>
+            !others.Any(e => e.Projection.OccurrenceId == p.Key) ||
+            p.Value is null || p.Value.HitDice is null || p.Value.Resources is null))
+            return Fail("invalid-input", "Additional initial balances must identify an actual other maintained individual.");
+        // Existing surviving selections do not silently migrate. Removed
+        // selections disappear with their source; redistribution is separate.
+        if (!(r.PriorSelections ?? []).Where(s => newIds.Contains(s.Grant.Acquisition)).ToHashSet()
+            .SetEquals((r.NextSelections ?? []).Where(s => oldIds.Contains(s.Grant.Acquisition))))
+            return Fail("recipient-redistribution-required", "Surviving grant selections must remain unchanged.");
+        if (loss is null ? !authority.AuthorizesAdvancement(catalog, state, r) :
+            !authority.AuthorizesAcquisitionLoss(catalog, state, r, loss))
+            return Fail("unauthorized", "The existing owner did not verify prior applied and current committed acquisitions.");
+        var before = BindRoster(catalog, state, state.Relationships, state.Individual, r.PreviousCharacterRevision,
+            r.PriorAcquisitions, r.PriorSelections);
+        if (before.Status != "partial" || others.Append(state.Individual).Any(e =>
+            !HasState(e, before.Creatures?.GetValueOrDefault(e.Projection.OccurrenceId))))
+            return Fail("unresolved-individual-state", "All actual saved individuals must match the prior applied entitlements.");
+        var proposedRoster = state.Relationships;
+        var individuals = others.Append(state.Individual).ToDictionary(e => e.Projection.OccurrenceId, StringComparer.Ordinal);
+        var bases = new Dictionary<string, NativeEffectiveCreatureProjection>(StringComparer.Ordinal);
+        if (loss is not null)
+        {
+            if (loss.ReleaseRelationshipIds.Any(id => !state.Relationships.Maintained.Any(rel => rel.RelationshipId == id)) ||
+                loss.IndividualLosses.Any(p => !individuals.ContainsKey(p.Key) || p.Value is null ||
+                    p.Value.Health is null && p.Value.Resources is null))
+                return Fail("invalid-input", "Loss dispositions must identify existing maintained relationships and individuals.");
+            var oldInvocations = NativeCompanionRecipientBinding.Entitlements(state.CharacterId, previous)
+                .ToDictionary(e => e.OccurrenceId, StringComparer.Ordinal);
+            var newInvocations = NativeCompanionRecipientBinding.Entitlements(state.CharacterId, current)
+                .ToDictionary(e => e.OccurrenceId, StringComparer.Ordinal);
+            var maintained = new List<NativeCompanionRelationship>();
+            var projector = new NativeCreatureProjector(catalog);
+            bool changed = false;
+            foreach (var rel in state.Relationships.Maintained)
+            {
+                if (rel.InvocationOccurrenceIds.Any(id => !oldInvocations.ContainsKey(id)))
+                    return Fail("invalid-acquisition-scope", "Prior attached invocation is absent from the restored history.");
+                var remaining = rel.InvocationOccurrenceIds.Where(newInvocations.ContainsKey).ToArray();
+                var basis = projector.ProjectEffective(individuals[rel.CreatureOccurrenceId].Projection);
+                if (basis.Status != "partial")
+                    return Fail("unresolved-creature", "Independent creature basis unresolved.");
+                bases.Add(rel.CreatureOccurrenceId, basis);
+                var facts = NativeCompanionRecipientBinding.Facts(basis);
+                var attached = remaining.Select(id => newInvocations[id]).ToArray();
+                bool access = NativeCompanionRelationships.HasAccess(state.Relationships.CharacterId, facts, attached);
+                bool release = loss.ReleaseRelationshipIds.Contains(rel.RelationshipId, StringComparer.Ordinal);
+                if (!access && attached.Any(e => e.EstablishesAccess &&
+                    NativeCompanionRelationships.Evaluate(e.Eligibility, facts) == NativeCompanionEligibilityStatus.Unresolved))
+                    return Fail("unresolved-access", "Remaining access eligibility is unknown.");
+                if (release == access)
+                    return Fail("relationship-disposition-required",
+                        "Loss of final access requires an explicit authorized release; surviving access is retained.");
+                if (release) { changed = true; continue; }
+                changed |= remaining.Length != rel.InvocationOccurrenceIds.Count;
+                maintained.Add(remaining.Length == rel.InvocationOccurrenceIds.Count ? rel :
+                    rel with { InvocationOccurrenceIds = remaining });
+            }
+            if (changed)
+            {
+                if (proposedRoster.Revision == long.MaxValue)
+                    return Fail("stale-revision", "Relationship revision exhausted.");
+                proposedRoster = proposedRoster with { Revision = proposedRoster.Revision + 1, Maintained = maintained.AsReadOnly() };
+            }
+        }
+        var after = BindRoster(catalog, state, proposedRoster, state.Individual, state.CharacterRevision,
+            state.Acquisitions, r.NextSelections);
+        if (after.Status != (proposedRoster.Maintained.Count == 0 ? "unbound" : "partial"))
+            return Fail(after.Status, "Current recipient projection unresolved.");
+        NativeEffectiveCreatureProjection? Effective(string id) =>
+            after.Creatures?.GetValueOrDefault(id) ?? (loss is not null &&
+                !proposedRoster.Maintained.Any(rel => rel.CreatureOccurrenceId == id) ? bases.GetValueOrDefault(id) : null);
+        var effective = Effective(r.Individual.OccurrenceId);
+        var transition = ReceiveEntitlements(state.Individual, effective, r.NewBalances,
+            loss?.IndividualLosses.GetValueOrDefault(r.Individual.OccurrenceId));
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Entitlement change rejected.");
+        var revisions = new List<NativeCombatExecutionRevision> {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, proposedRoster.Revision)
+        };
+        AddIndividualRevisions(revisions, state.Individual, transition.Health, transition.Resources);
+        var changes = new List<NativeCompanionIndividualEntitlementChange>();
+        foreach (var other in others)
+        {
+            var id = other.Projection.OccurrenceId;
+            var projected = Effective(id);
+            var change = ReceiveEntitlements(other, projected, r.OtherNewBalances?.GetValueOrDefault(id),
+                loss?.IndividualLosses.GetValueOrDefault(id));
+            if (change.Status != "resolved")
+                return Fail(change.Status, change.Reason ?? "Additional individual entitlement change rejected.");
+            AddIndividualRevisions(revisions, other, change.Health, change.Resources);
+            changes.Add(new(projected!, change.Health, change.Resources));
+        }
+        if (!authority.CanClaimReceipts(state, [r.EventId]))
+            return Fail("duplicate-event", "Advancement application receipt already claimed.");
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", proposedRoster,
+            effective, after.Grants, NewReceiptIds: [r.EventId], Revisions: revisions.AsReadOnly(),
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources,
+            OtherEntitlements: changes.Count == 0 ? null : changes.AsReadOnly());
+        return (loss is null ? authority.CanReceiveAdvancementAtomically(catalog, state, r, candidate) :
+            authority.CanReceiveAcquisitionLossAtomically(catalog, state, r, loss, candidate)) ? candidate :
+            Fail("owner-transaction-unavailable", "Acquisition entitlement changes and receipt require atomic receiving.");
+    }
+
+    internal static NativeCompanionLifecycleReceivingPlan Plan(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionLifecycleReceivingRequest r,
+        INativeCompanionLifecycleReceivingAuthority authority)
+    {
+        if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (state.CharacterRevision != r.ExpectedCharacterRevision ||
+            state.Relationships.Revision != r.Command.ExpectedRevision ||
+            !Matches(state.Individual, r.Individual) ||
+            (state.Replacement is null) != (r.Replacement is null) ||
+            state.Replacement is { } replacement && !Matches(replacement, r.Replacement!))
+            return Fail("stale-revision", "Current character, relationship or individual state changed.");
+        var operation = r.Command.Procedure.Operation;
+        var acquisition = operation is NativeCompanionLifecycleOperation.Acquire or NativeCompanionLifecycleOperation.Bond;
+        var replacing = operation == NativeCompanionLifecycleOperation.Replace;
+        var releasing = operation == NativeCompanionLifecycleOperation.Release;
+        var recovering = operation is NativeCompanionLifecycleOperation.Recover or NativeCompanionLifecycleOperation.Restore;
+        if (state.CharacterId.ToString("D") != state.Relationships.CharacterId ||
+            !Id(r.Command.EventId) || replacing != (state.Replacement is not null) ||
+            recovering != (r.Recovery is not null) ||
+            (state.CombatRecoveryState is null) != (r.CombatRecovery is null) ||
+            (state.CombatRecoveryMappingRevision is null) != (r.CombatRecoveryMapping is null) ||
+            r.CombatRecoveryMapping is not null && r.CombatRecovery is null ||
+            r.CombatRecovery is not null && (!recovering || state.Individual.Health.CurrentHitPoints != 0) ||
+            r.DepartingLoss is { } loss && (!replacing && !releasing ||
+                loss.Health is null && loss.Resources is null) ||
+            r.NewBalances is not null && (!acquisition && !replacing ||
+                r.NewBalances.HitDice is null || r.NewBalances.Resources is null) ||
+            r.Recovery is { } health && (!Id(health.EventId) || health.EventId == r.Command.EventId ||
+                health.Operation is not (NativeHealthOperation.Heal or NativeHealthOperation.SpendHitDie or NativeHealthOperation.RecoverHitDice)) ||
+            state.Replacement is { } independent && independent.Projection.OccurrenceId == state.Individual.Projection.OccurrenceId ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, state.CharacterId, state.CharacterRevision, state.Acquisitions)
+                is not { } canonical)
+            return Fail("invalid-input", "Exact owner scope and explicitly authorized lifecycle inputs required.");
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(state.CharacterId, canonical);
+        var others = state.OtherIndividuals ?? [];
+        if (!RosterMatches(state, r.Command.RelationshipId, r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Complete independent maintained individual snapshots and revisions required.");
+        var current = state.Relationships.Maintained.SingleOrDefault(rel => rel.RelationshipId == r.Command.RelationshipId);
+        if (acquisition ? current is not null || r.Command.ProposedRelationship?.CreatureOccurrenceId != r.Individual.OccurrenceId :
+            current?.CreatureOccurrenceId != r.Individual.OccurrenceId)
+            return Fail("invalid-individual", "The snapshot does not identify the current or proposed individual.");
+        if (!authority.AuthorizesLifecycle(catalog, state, r))
+            return Fail("unauthorized", "Existing owner did not verify the exact lifecycle procedure.");
+
+        var projector = new NativeCreatureProjector(catalog);
+        var baseCreature = projector.ProjectEffective(state.Individual.Projection);
+        if (baseCreature.Status != "partial")
+            return Fail("unresolved-creature", "A native effective individual is required.");
+        NativeEffectiveCreatureProjection? newBase = null;
+        if (state.Replacement is { } newIndividual)
+        {
+            newBase = projector.ProjectEffective(newIndividual.Projection);
+            if (newBase.Status != "partial" ||
+                r.Command.ProposedRelationship?.CreatureOccurrenceId != newIndividual.Projection.OccurrenceId)
+                return Fail("unresolved-creature", "The replacement must be an independently verified native individual.");
+        }
+        var relationship = NativeCompanionLifecycle.PlanIntegrated(state.Relationships, r.Command,
+            NativeCompanionRecipientBinding.Facts(baseCreature), entitlements, state.CapacityGrants, authority,
+            newBase is null ? null : NativeCompanionRecipientBinding.Facts(newBase), recovering);
+        if (relationship.Status != "resolved" || relationship.State is null)
+            return Fail(relationship.Status, relationship.Reason ?? "Relationship operation rejected.");
+
+        // Rebind through the existing recipient resolver; never replay durable
+        // learning or copy an old individual's permanent/equipment/temporary inputs.
+        NativeCompanionRosterProjection Bind(NativeCompanionRelationshipState roster, NativeCompanionIndividualEvidence individual,
+            IReadOnlyList<NativeCompanionRecipientSelection>? selections)
+            => BindRoster(catalog, state, roster, individual, state.CharacterRevision, state.Acquisitions, selections);
+        var priorBinding = Bind(state.Relationships, state.Individual, r.PriorSelections);
+        var before = acquisition ? baseCreature : priorBinding.Creatures?.GetValueOrDefault(state.Individual.Projection.OccurrenceId);
+        if (priorBinding.Status != (state.Relationships.Maintained.Count == 0 ? "unbound" : "partial") ||
+            !HasState(state.Individual, before))
+            return Fail("unresolved-individual-state", "Current native entitlements must match the existing individual health and resource state.");
+
+        // The departing individual retains independent state and receives
+        // only its own explicitly authorized entitlement loss. Replacement
+        // then receives the successor's applicable grants independently.
+        EntitlementTransition? departure = null;
+        if (replacing)
+        {
+            departure = ReceiveEntitlements(state.Individual, baseCreature, null, r.DepartingLoss);
+            if (departure.Status != "resolved")
+                return Fail(departure.Status, departure.Reason ?? "Departing entitlement change rejected.");
+        }
+        var individual = state.Replacement ?? state.Individual;
+        var individualBefore = replacing ? newBase : before;
+        if (!HasState(individual, individualBefore))
+            return Fail("unresolved-individual-state", "Replacement requires its own independently established individual state.");
+        var after = Bind(relationship.State, individual, r.NextSelections);
+        var effective = operation == NativeCompanionLifecycleOperation.Release ? baseCreature :
+            after.Creatures?.GetValueOrDefault(individual.Projection.OccurrenceId);
+        if (after.Status != (relationship.State.Maintained.Count == 0 ? "unbound" : "partial"))
+            return Fail(after.Status, "Proposed effective roster projection unresolved.");
+        // A single targeted procedure must not silently transfer another
+        // individual's applicable benefits. A deliberate redistribution
+        // requires its own complete multi-recipient receiving procedure.
+        if (others.Any(other => !UnchangedIndividual(other, priorBinding, after)))
+            return Fail("other-recipient-transition-required", "Other maintained individual entitlements must remain unchanged.");
+        var transition = ReceiveEntitlements(individual, effective, r.NewBalances, releasing ? r.DepartingLoss : null);
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Entitlement change rejected.");
+        var entitlementHealth = transition.Health;
+        var entitlementResources = transition.Resources;
+        if ((entitlementHealth is not null || entitlementResources is not null) && !acquisition && !replacing && !releasing)
+            return Fail("entitlement-transition-unresolved", "Separate explicitly authorized entitlement receiving is required.");
+
+        NativeHealthResult? recovery = null;
+        NativeCombatHealthExecutionPlan? composed = null;
+        if (r.Recovery is { } recoveryCommand)
+        {
+            if (r.CombatRecovery is { } combat)
+            {
+                // Use the existing full health/condition/magic/event receiver.
+                // The individual, source and exact operation must be identical;
+                // no externally staged plan is accepted or applied twice.
+                if (state.CombatRecoveryState is not { } healthState ||
+                    healthState.Health != state.Individual.Health ||
+                    combat.Recovery is not { } exact ||
+                    exact.Health != recoveryCommand || exact.HealthOwnerId != r.Individual.OccurrenceId ||
+                    (r.CombatRecoveryMapping is null
+                        ? exact.TargetId != r.Individual.OccurrenceId
+                        : r.CombatRecoveryMapping.Target is not { Kind: NativeCombatTargetKind.Creature,
+                            ReceiverKind: NativeCombatDamageReceiverKind.OrdinaryHealth } mapped ||
+                          mapped.ReceiverOwnerId != r.Individual.OccurrenceId || mapped.TargetId != exact.TargetId) ||
+                    combat.Damage is not null || combat.CoupDeGrace is not null ||
+                    recoveryCommand.Operation is not (NativeHealthOperation.Heal or NativeHealthOperation.SpendHitDie))
+                    return Fail("invalid-input", "Exact current individual and ordinary recovery operation required.");
+                if (authority is not INativeCombatHealthExecutionAuthority combatAuthority)
+                    return Fail("receiver-required", "The existing composed health receiver must participate.");
+                // Encounter actor identity can differ from the persistent
+                // individual/health identity. Reuse the ordinary verified
+                // target receiver for that mapping, preserving its read
+                // revision and complete atomic gate. The identity-equal
+                // legacy path still requires the existing health authority.
+                if (r.CombatRecoveryMapping is { } mapping)
+                {
+                    if (authority is not INativeCombatTargetExecutionAuthority mappedAuthority)
+                        return Fail("receiver-required", "The existing combat target mapping owner must participate.");
+                    var staged = NativeCombatTargetExecution.PlanOrdinary(catalog, mapping,
+                        state.CombatRecoveryMappingRevision!.Value, healthState, combat, mappedAuthority);
+                    if (staged.Status != "ready-for-owner-commit" || staged.Ordinary is null)
+                        return Fail(staged.Status, staged.Reason ?? "Mapped ordinary recovery rejected.");
+                    composed = staged.Ordinary;
+                }
+                else composed = NativeCombatHealthExecution.Plan(catalog, healthState, combat, combatAuthority);
+                if (composed.Status != "ready-for-owner-commit" || composed.Health is not { } healed ||
+                    composed.Envelope is not { } envelope)
+                    return Fail(composed.Status, composed.Reason ?? "Composed recovery rejected.");
+                if (healed.OwnerId != r.Individual.OccurrenceId || healed.CurrentHitPoints <= 0 ||
+                    composed.HealthCondition is not { Add: false } removed ||
+                    removed.TargetId != exact.TargetId ||
+                    envelope.NewReceiptIds.Contains(r.Command.EventId, StringComparer.Ordinal))
+                    return Fail("invalid-input", "Exact recovery from zero and distinct lifecycle receipt required.");
+                recovery = new("resolved", healed, healed.CurrentHitPoints, true);
+            }
+            else
+            {
+                recovery = NativeHealthResolution.Apply(state.Individual.Health, recoveryCommand, authority);
+                if (recovery.Status != "resolved" || recovery.State is null)
+                    return Fail(recovery.Status, recovery.Reason ?? "Ordinary health procedure rejected.");
+                if (recovery.RecoveredFromZero)
+                    return Fail("receiver-required", "Receive recovery from zero through the existing condition and health settlement.");
+            }
+        }
+
+        var receipts = composed?.Envelope is { } composedEnvelope
+            ? composedEnvelope.NewReceiptIds.Prepend(r.Command.EventId).ToArray()
+            : r.Recovery is { } h ? new[] { r.Command.EventId, h.EventId } : [r.Command.EventId];
+        if (!authority.CanClaimReceipts(state, receipts))
+            return Fail("duplicate-event", "Lifecycle or health receipt was already claimed.");
+        var revisions = new List<NativeCombatExecutionRevision> {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, relationship.State.Revision),
+            new("creature-state", r.Individual.OccurrenceId, state.Individual.StateRevision,
+                (replacing ? departure?.Resources : entitlementResources) is not null ? state.Individual.StateRevision + 1 : state.Individual.StateRevision),
+            new("health", r.Individual.OccurrenceId, state.Individual.Health.Revision,
+                recovery?.State?.Revision ?? (replacing ? departure?.Health?.Revision : entitlementHealth?.Revision) ?? state.Individual.Health.Revision)
+        };
+        if (state.Replacement is { } successor)
+        {
+            revisions.Add(new("creature-state", successor.Projection.OccurrenceId, successor.StateRevision,
+                entitlementResources is not null ? successor.StateRevision + 1 : successor.StateRevision));
+            revisions.Add(new("health", successor.Projection.OccurrenceId, successor.Health.Revision,
+                entitlementHealth?.Revision ?? successor.Health.Revision));
+        }
+        foreach (var other in others) AddIndividualRevisions(revisions, other);
+        if (composed?.Envelope is { } recoveryEnvelope)
+        {
+            foreach (var dependency in recoveryEnvelope.Revisions)
+            {
+                var existing = revisions.SingleOrDefault(v =>
+                    v.Domain == dependency.Domain && v.OwnerId == dependency.OwnerId);
+                if (existing is null) revisions.Add(dependency);
+                else if (existing != dependency)
+                    return Fail("stale-revision", "Composed recovery conflicts with an existing lifecycle dependency.");
+            }
+        }
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", relationship.State,
+            operation == NativeCompanionLifecycleOperation.Release ? null : effective, after.Grants, recovery,
+            replacing || operation == NativeCompanionLifecycleOperation.Release ? r.Individual.OccurrenceId : null,
+            Array.AsReadOnly(receipts), revisions.AsReadOnly(), EntitlementHealth: entitlementHealth,
+            EntitlementResources: entitlementResources,
+            DepartingEntitlements: departure is { } departed && (departed.Health is not null || departed.Resources is not null)
+                ? new(baseCreature, departed.Health, departed.Resources) : null, ComposedRecovery: composed);
+        return authority.CanReceiveAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Lifecycle, procedure costs and all applicable owners must receive atomically.");
+    }
+}

@@ -6,17 +6,17 @@ namespace RulesCore.Mechanics;
 // Non-equipment adjustments are already selected and scoped by their
 // actual source owners (including their own stacking/exception rules).
 // Slow/Hamstring remain the exclusive responsibility of timed equipment.
-internal enum NativeMovementSpeedOperation { Add, Multiply, Cap }
-internal sealed record NativeMovementSpeedAdjustment(string SourceId, string OccurrenceId,
+public enum NativeMovementSpeedOperation { Add, Multiply, Cap }
+public sealed record NativeMovementSpeedAdjustment(string SourceId, string OccurrenceId,
     NativeMovementSpeedOperation Operation, decimal Value);
-internal sealed record NativeMovementSpeedRequest(string EncounterId, string ActorId, string EventId,
+public sealed record NativeMovementSpeedRequest(string EncounterId, string ActorId, string EventId,
     string MovementModeId, long ExpectedActivityRevision, NativeCombatTimedActivityScope Scope,
     decimal BaseSpeed, IReadOnlyList<NativeMovementSpeedAdjustment> Adjustments,
     IReadOnlyList<string> EffectiveConditionIds, NativeEffectContext? ConditionFacts = null,
     int? ExhaustionLevel = null);
 internal sealed record NativeMovementSpeedPlan(string Status, decimal? EffectiveSpeed = null,
     decimal? BeforeTimedSpeed = null, NativeEquipmentTimedUsePlan? Timed = null, string? Reason = null);
-internal interface INativeMovementSpeedAuthority : INativeEquipmentTimedUseAuthority
+public interface INativeMovementSpeedAuthority : INativeEquipmentTimedUseAuthority
 {
     // Verify actual movement-mode base Speed; every applicable source,
     // occurrence, adjustment, hard cap, condition identity and level,

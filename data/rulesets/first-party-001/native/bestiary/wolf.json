@@ -106,7 +106,36 @@
           }
         }
       }
-    ]
+    ],
+    "nativeEffectiveProfile": {
+      "abilityScores": {
+        "strength": 14,
+        "dexterity": 15,
+        "constitution": 12,
+        "intelligence": 3,
+        "wisdom": 12,
+        "charisma": 6
+      },
+      "movementSpeeds": {
+        "walk": 40
+      },
+      "sizeId": "size.medium",
+      "senses": {
+        "sense.darkvision": 60
+      },
+      "creatureTypeId": "creature-type.beast",
+      "challengeRating": 0.25,
+      "hitDice": [
+        {
+          "poolId": "innate",
+          "sourceId": "monster.wolf",
+          "faces": 8,
+          "fixedCount": 2,
+          "fixedBaseHitPoints": 9
+        }
+      ],
+      "resources": []
+    }
   },
   "statBlockFoundationId": "rule.monster-statblock-foundation"
 }

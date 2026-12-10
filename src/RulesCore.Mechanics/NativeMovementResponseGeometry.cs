@@ -21,7 +21,7 @@ internal sealed record NativeMovementResponseGeometry(string EncounterId, string
     bool OpportunityAttackProhibited, NativeMovementEntryHistory? Entry = null,
     string? OverrunBypassReceiptId = null, NativeMovementEndpointEvidence? TurnStart = null,
     NativeMovementEndpointEvidence? Endpoint = null, bool MaterialChangeOrInterruption = false);
-internal sealed record NativeMovementResponseGeometryRequest(string PositionOwnerId,
+public sealed record NativeMovementResponseGeometryRequest(string PositionOwnerId,
     long ExpectedPositionRevision, long ExpectedEventRevision, long ExpectedMoverRevision,
     long ExpectedReactorRevision, NativeCombatMovementResponseRequest Response);
 internal sealed record NativeMovementResponseGeometryPlan(string Status,

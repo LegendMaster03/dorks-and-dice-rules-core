@@ -48,7 +48,56 @@ public static class NativeBardCharacterBinding
         string characterId, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
         CancellationToken ct = default,
-        IReadOnlyDictionary<string, string>? expertiseSelections = null)
+        IReadOnlyDictionary<string, string>? expertiseSelections = null) =>
+        ProjectCore(catalog, characterId, primary, artistic, authority, ct, expertiseSelections, null, null);
+
+    /// <summary>After the existing owner restores and verifies every earned
+    /// recipient acquisition receipt, reuse the same artistic binding and
+    /// ordinary Character Projector for independently applicable personal
+    /// grants. This cannot acquire a specialization or advance the character.</summary>
+    public static NativeBardCharacterProjection ProjectWithRestoredRecipients(NativeCatalogSnapshot catalog,
+        string characterId, long characterRevision, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
+        NativeVerifiedRecipientAcquisitionProjection verified, CancellationToken ct = default,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null) =>
+        verified.ClassId != Bard || verified.ClassOccurrenceId != artistic.ClassOccurrenceId
+            ? new("invalid", null, null, [], [new("recipient-acquisition-scope-invalid", "advancement.class.bard",
+                "Exact owner-restored artistic recipient evidence is required.")])
+            : ProjectWithRestoredRecipients(catalog, characterId, characterRevision, primary, artistic, authority,
+                [verified], ct, expertiseSelections);
+
+    /// <summary>Compose the ordinary character and the verified artistic
+    /// history once over all receipt-restored class tracks. A pending level
+    /// may preserve its preceding acquisitions, never acquire its candidates.</summary>
+    public static NativeBardCharacterProjection ProjectWithRestoredRecipients(NativeCatalogSnapshot catalog,
+        string characterId, long characterRevision, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified, CancellationToken ct = default,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, Guid? pendingClassOccurrenceId = null,
+        NativeRestoredRecipientFeats? restoredFeats = null)
+    {
+        var pending = pendingClassOccurrenceId?.ToString("D");
+        if (!Guid.TryParseExact(characterId, "D", out var owner) ||
+            NativeRecipientFeatAcquisition.Combine(catalog, owner, characterRevision, verified, restoredFeats)
+                is not { } all || primary.Advancements is null ||
+            pending is not null && primary.Advancements.Count(a => a is not null && a.OccurrenceId == pending) != 1 ||
+            verified.Any(v => !primary.Advancements.Any(a => a is not null && a.ClassId == v.ClassId &&
+                a.OccurrenceId == v.ClassOccurrenceId && a.Level == v.ClassLevel + (a.OccurrenceId == pending ? 1 : 0))) ||
+            verified.Any(v => v.ClassId == Bard && (v.ClassOccurrenceId != artistic.ClassOccurrenceId ||
+                artistic.Levels.Count != v.ClassLevel + (v.ClassOccurrenceId == pending ? 1 : 0))) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, characterRevision, all)
+                is not { } acquired)
+            return new("invalid", null, null, [], [new("recipient-acquisition-scope-invalid", "advancement.class.bard",
+                "Exact owner-restored class recipient evidence is required.")]);
+        return ProjectCore(catalog, characterId, primary, artistic, authority, ct, expertiseSelections,
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired), all);
+    }
+
+    private static NativeBardCharacterProjection ProjectCore(NativeCatalogSnapshot catalog,
+        string characterId, NativeCharacterRequest primary,
+        NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
+        CancellationToken ct, IReadOnlyDictionary<string, string>? expertiseSelections,
+        NativeRecipientGrantResolution? restoredRecipients, IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection>? restoredScopes)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(authority);
@@ -116,7 +165,10 @@ public static class NativeBardCharacterBinding
                 ? primary.EarnedSkillProficiencies
                 : (primary.EarnedSkillProficiencies ?? []).Concat(training.SkillGrants).ToArray()
         };
-        var projection = new NativeCharacterProjector(catalog).ProjectWithVerifiedExpertise(composed, verifiedExpertise, ct);
+        var projector = new NativeCharacterProjector(catalog);
+        var projection = restoredRecipients is null
+            ? projector.ProjectWithVerifiedExpertise(composed, verifiedExpertise, ct)
+            : projector.ProjectWithRecipientGrants(composed, characterId, restoredRecipients, verifiedExpertise, ct);
         if (projection.Status == "invalid" ||
             !projection.RequiredChoices.Contains(ExpressionChoice, StringComparer.Ordinal))
             return Invalid("bard-progression-unresolved", "The native projector did not accept the Bard progression.");
@@ -124,43 +176,29 @@ public static class NativeBardCharacterBinding
         // The verified binding alone may add earned artistic identities.
         // Ordinary feature/action presentation consumes the same grant list;
         // no separate Bard UI or client-asserted choice becomes a grant.
-        var artisticIds = new[] { artistic.ExpressionId }.Concat(training.TechniqueIds)
-            .Concat(training.SpecializationId is string specialization ? new[] { specialization } : Array.Empty<string>()).ToArray();
-        var presentations = new List<NativeGrantedFeaturePresentation>();
-        foreach (var id in artisticIds)
-        {
-            if (!catalog.TryGetById(id, out var entity) || entity is null ||
-                entity.Category is not ("artistic-expression" or "artistic-technique" or "artistic-specialization"))
-                return Invalid("bard-grant-unavailable", "An earned artistic definition is unavailable.");
-            var level = id == artistic.ExpressionId ? 1 :
-                artistic.Levels.Single(row => row.TechniqueId == id || row.SpecializationId == id).BardLevel;
-            var description = entity.Definition.TryGetProperty("description", out var desc) &&
-                desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
-            presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description,
-                ParentFeatureId: id == artistic.ExpressionId ? null : artistic.ExpressionId,
-                ClassOccurrenceId: artistic.ClassOccurrenceId,
-                AcquisitionDecisionId: NativeBardAcquisition.DecisionId, DecisionAcquisitionLevel: level,
-                ExecutionDependencies: NativeFeatureExecutionPresentation.Read(entity.Definition)));
-        }
-        var specializationFeatures = NativeBardSpecializationProgression.Project(catalog,
-            artistic.ExpressionId, training.SpecializationId,
-            training.SpecializationId is string selected
-                ? artistic.Levels.Single(row => row.SpecializationId == selected).BardLevel : null,
-            advancements[0].Level);
-        if (specializationFeatures.Status != "resolved")
-            return Invalid("bard-specialization-progression-unresolved", "The selected specialization has an invalid progression.");
-        presentations.AddRange(specializationFeatures.Features.Select(feature => feature with
-        {
-            ClassOccurrenceId = artistic.ClassOccurrenceId,
-            AcquisitionDecisionId = NativeBardAcquisition.DecisionId,
-            DecisionAcquisitionLevel = artistic.Levels.Single(row => row.SpecializationId == feature.ParentFeatureId).BardLevel
-        }));
+        var presentations = ReadArtisticPresentations(catalog, artistic, training, out var presentationError);
+        if (presentations is null)
+            return Invalid(presentationError!, "An earned artistic definition or specialization progression is unavailable.");
+        var recipientAcquisitions = (projection.RecipientFeatureAcquisitions ?? []).ToList();
+        if (!AppendArtisticRecipients(catalog, presentations, recipientAcquisitions))
+            return Invalid("recipient-feature-grant-invalid", "Verified artistic recipient grant is unavailable.");
+        if (restoredScopes is not null && !restoredScopes.Where(v => v.NonClass is null).SelectMany(v => v.Acquisitions).Select(a => a.Identity).ToHashSet()
+            .SetEquals(recipientAcquisitions.Where(a => restoredScopes.Any(v => v.ClassId == a.Identity.SourceId &&
+                v.ClassOccurrenceId == a.Identity.ClassOccurrenceId && a.Identity.AcquisitionLevel <= v.ClassLevel &&
+                (a.Identity.DecisionAcquisitionLevel is null || a.Identity.DecisionAcquisitionLevel <= v.ClassLevel)))
+                .Select(a => a.Identity)))
+            return Invalid("recipient-acquisition-history-invalid", "Restored evidence must match actual earned class acquisitions.");
+        if (restoredScopes is not null && Guid.TryParseExact(characterId, "D", out var owner) &&
+            restoredScopes.FirstOrDefault() is { } scope &&
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, scope.CharacterRevision, restoredScopes) is { } canonical)
+            recipientAcquisitions.AddRange(canonical.Where(a => a.Identity.NonClass is not null));
         var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
         var allFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray();
         projection = projection with
         {
             FeatureIds = featureIds,
             GrantedFeatures = allFeatures,
+            RecipientFeatureAcquisitions = recipientAcquisitions.Count == 0 ? null : recipientAcquisitions.ToArray(),
             ActionProjection = NativeCharacterActions.Project(catalog, allFeatures,
                 composed.InventoryOccurrences, projection.Inventory),
             RequiredChoices = projection.RequiredChoices.Where(id => id != ExpressionChoice).ToArray()
@@ -232,5 +270,77 @@ public static class NativeBardCharacterBinding
         var methodGrant = new NativeCastingMethodGrantOccurrence(artistic.ExpressionId,
             artistic.ClassOccurrenceId + ":artistic-expression:1", Bard, artistic.ClassOccurrenceId, 1);
         return new("resolved", projection, artistic.ExpressionId, training.TechniqueIds, [], methodGrant, training.SpecializationId);
+    }
+
+    // This is a read-only catalog candidate description for an already
+    // restored artistic history. The host still compares exact acquisition
+    // identities against each previously committed receipt. It does not
+    // authorize an artistic decision or materialize any grant.
+    public static IReadOnlyList<NativeRecipientFeatureAcquisition>? ReadArtisticRecipientCandidates(
+        NativeCatalogSnapshot catalog, NativeBardArtisticAdvancementState artistic)
+    {
+        var training = NativeBardArtisticAdvancement.ProjectTraining(catalog, artistic);
+        if (training.Status != "resolved") return null;
+        var presentations = ReadArtisticPresentations(catalog, artistic, training, out _);
+        var recipients = new List<NativeRecipientFeatureAcquisition>();
+        return presentations is not null && AppendArtisticRecipients(catalog, presentations, recipients)
+            ? recipients.AsReadOnly() : null;
+    }
+
+    private static List<NativeGrantedFeaturePresentation>? ReadArtisticPresentations(NativeCatalogSnapshot catalog,
+        NativeBardArtisticAdvancementState artistic, NativeBardArtisticTrainingProjection training, out string? error)
+    {
+        error = null;
+        var artisticIds = new[] { artistic.ExpressionId }.Concat(training.TechniqueIds)
+            .Concat(training.SpecializationId is string specialization ? new[] { specialization } : Array.Empty<string>()).ToArray();
+        var presentations = new List<NativeGrantedFeaturePresentation>();
+        foreach (var id in artisticIds)
+        {
+            if (!catalog.TryGetById(id, out var entity) || entity is null ||
+                entity.Category is not ("artistic-expression" or "artistic-technique" or "artistic-specialization"))
+                { error = "bard-grant-unavailable"; return null; }
+            var level = id == artistic.ExpressionId ? 1 :
+                artistic.Levels.Single(row => row.TechniqueId == id || row.SpecializationId == id).BardLevel;
+            var description = entity.Definition.TryGetProperty("description", out var desc) &&
+                desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
+            presentations.Add(new(id, entity.Name, entity.Category, Bard, level, description,
+                ParentFeatureId: id == artistic.ExpressionId ? null : artistic.ExpressionId,
+                ClassOccurrenceId: artistic.ClassOccurrenceId,
+                AcquisitionDecisionId: NativeBardAcquisition.DecisionId, DecisionAcquisitionLevel: level,
+                ExecutionDependencies: NativeFeatureExecutionPresentation.Read(entity.Definition)));
+        }
+        var specializationFeatures = NativeBardSpecializationProgression.Project(catalog,
+            artistic.ExpressionId, training.SpecializationId,
+            training.SpecializationId is string selected
+                ? artistic.Levels.Single(row => row.SpecializationId == selected).BardLevel : null,
+            artistic.Levels.Count);
+        if (specializationFeatures.Status != "resolved")
+            { error = "bard-specialization-progression-unresolved"; return null; }
+        presentations.AddRange(specializationFeatures.Features.Select(feature => feature with
+        {
+            ClassOccurrenceId = artistic.ClassOccurrenceId,
+            AcquisitionDecisionId = NativeBardAcquisition.DecisionId,
+            DecisionAcquisitionLevel = artistic.Levels.Single(row => row.SpecializationId == feature.ParentFeatureId).BardLevel
+        }));
+        return presentations;
+    }
+
+    private static bool AppendArtisticRecipients(NativeCatalogSnapshot catalog,
+        List<NativeGrantedFeaturePresentation> presentations, List<NativeRecipientFeatureAcquisition> recipientAcquisitions)
+    {
+        foreach (var presentation in presentations.ToArray())
+        {
+            if (!catalog.TryGetById(presentation.Id, out var entity) || entity is null ||
+                !NativeRecipientFeatureGrants.HasDeclaration(entity.Definition)) continue;
+            if (presentation.SourceId is not string source || presentation.ClassOccurrenceId is not string occurrence ||
+                presentation.AcquisitionLevel is not int acquisitionLevel ||
+                NativeRecipientFeatureGrants.Read(catalog, new(presentation.Id, source, occurrence,
+                    acquisitionLevel, presentation.AcquisitionDecisionId, presentation.DecisionAcquisitionLevel)) is not { } acquisition ||
+                recipientAcquisitions.Any(a => a.Identity == acquisition.Identity))
+                return false;
+            recipientAcquisitions.Add(acquisition);
+            presentations.Remove(presentation);
+        }
+        return true;
     }
 }

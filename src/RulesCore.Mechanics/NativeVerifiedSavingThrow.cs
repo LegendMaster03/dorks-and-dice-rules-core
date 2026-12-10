@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
@@ -7,7 +8,14 @@ namespace RulesCore.Mechanics;
 /// verified save-specific contributions, never an automatic PM or BAB.</summary>
 public sealed record NativeSavingThrowTraining(string GoverningAbility, int AbilityModifier,
     int OtherModifiers, bool? Proficient = null, string? ProgressionPolicyId = null,
-    IReadOnlyList<NativeProficiencyContribution>? Progression = null, int? ExtendedSaveModifier = null);
+    IReadOnlyList<NativeProficiencyContribution>? Progression = null, int? ExtendedSaveModifier = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    NativeProjectedSavingThrowProficiency? ProjectedProficiency = null);
+
+/// <summary>Exact existing owner-projected ordinary proficiency, rather
+/// than fabricated class progression points. A verified untrained save
+/// can resolve without a PM; a trained save cannot.</summary>
+public sealed record NativeProjectedSavingThrowProficiency(string IndividualOccurrenceId, int? ProficiencyModifier);
 
 public sealed record NativeVerifiedSavingThrowRequest(string EncounterId, string EventId,
     string ActorId, string SourceId, string RulesetId, string Fingerprint, string SaveId, int Dc,
@@ -29,6 +37,15 @@ public interface INativeSavingThrowAuthority
     /// save contributions and other modifiers exclude separately evaluated
     /// condition effects. Save consequences require owning settlement.</summary>
     bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedSavingThrowRequest request);
+}
+
+public interface INativeProjectedSavingThrowAuthority : INativeSavingThrowAuthority
+{
+    // Verify the exact current or retained ordinary projection, individual
+    // to encounter actor mapping, governing ability, proficiency flag and
+    // projected PM. This is not an independent progression owner.
+    bool AuthorizesProjectedProficiency(NativeCatalogSnapshot catalog, NativeVerifiedSavingThrowRequest request,
+        NativeProjectedSavingThrowProficiency proficiency);
 }
 
 public sealed record NativeVerifiedSavingThrowResult(string Status, bool? Succeeded = null,
@@ -63,15 +80,28 @@ public static class NativeVerifiedSavingThrow
                 cover is not (NativeCoverDegree.None or NativeCoverDegree.Half or NativeCoverDegree.ThreeQuarters))) ||
             (extended
                 ? training.ExtendedSaveModifier is null || training.Proficient is not null ||
-                    training.ProgressionPolicyId is not null || training.Progression is not null
+                    training.ProgressionPolicyId is not null || training.Progression is not null ||
+                    training.ProjectedProficiency is not null
                 : training.ExtendedSaveModifier is not null || training.Proficient is null ||
-                    training.ProgressionPolicyId is null || training.Progression is null))
+                    (training.ProjectedProficiency is { } projected
+                        ? training.ProgressionPolicyId != "owner-projected" || training.Progression is not null ||
+                            !Id(projected.IndividualOccurrenceId) || projected.ProficiencyModifier is < 0 or > 1000000 ||
+                            training.Proficient == true && projected.ProficiencyModifier is null
+                        : training.ProgressionPolicyId is null || training.ProgressionPolicyId == "owner-projected" ||
+                            training.Progression is null)))
             return new("invalid-input", Reason: "Exact save identity and its distinct training inputs required.");
         if (!authority.Authorizes(catalog, r))
             return new("unauthorized", Reason: "Exact current save context not verified.");
 
         int contribution;
         if (extended) contribution = training.ExtendedSaveModifier!.Value;
+        else if (training.ProjectedProficiency is { } projectedBasis)
+        {
+            if (authority is not INativeProjectedSavingThrowAuthority projectedAuthority ||
+                !projectedAuthority.AuthorizesProjectedProficiency(catalog,r,projectedBasis))
+                return new("unauthorized",Reason:"Exact ordinary projected save proficiency required.");
+            contribution = training.Proficient == true ? projectedBasis.ProficiencyModifier!.Value : 0;
+        }
         else
         {
             var progression = NativeProficiencyPlaytest.Resolve(training.ProgressionPolicyId, training.Progression);

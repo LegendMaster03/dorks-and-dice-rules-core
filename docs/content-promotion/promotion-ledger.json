@@ -433,6 +433,22 @@
     "inventoryRole": "historic-snapshot-only; never gate future valid catalog additions/removals"
   },
   "sourceDivergences": {
+    "monster.owl": {
+      "reconciliationDocument": "docs/rewrite/companion-system-integrated-core-completion-20261209.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Explicit native normalization of selected abilities, movement, size, senses, creature type, CR, and the existing HP/Hit Die baseline using approved Constitution-per-die and existing-statblock preservation rules. Fixed aggregate base gains preserve the exact selected totals without fictitious rolls. No authored ordinary resource pool for these bounded profiles; unconverted traits and other capabilities remain unresolved. Attack progression, damage, saves and defense are not inferred. Preserved working evidence is unchanged.",
+      "changedPaths": [
+        "/definition/nativeEffectiveProfile"
+      ]
+    },
+    "monster.wolf": {
+      "reconciliationDocument": "docs/rewrite/companion-system-integrated-core-completion-20261209.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Explicit native normalization of selected abilities, movement, size, senses, creature type, CR, and the existing HP/Hit Die baseline using approved Constitution-per-die and existing-statblock preservation rules. Fixed aggregate base gains preserve the exact selected totals without fictitious rolls. No authored ordinary resource pool for these bounded profiles; unconverted traits and other capabilities remain unresolved. Attack progression, damage, saves and defense are not inferred. Preserved working evidence is unchanged.",
+      "changedPaths": [
+        "/definition/nativeEffectiveProfile"
+      ]
+    },
     "baseitem.longsword": {
       "reconciliationDocument": "docs/rewrite/native-inventory-projection.md",
       "sourceBaselineStatus": "retained-native-definition",

@@ -2,15 +2,15 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-internal enum NativeContactReplacementKind { Grapple, Trip }
+public enum NativeContactReplacementKind { Grapple, Trip }
 
 // Declaration of an actual replacement, before the contact roll. No
 // fabricated contact result or opposed contest is required to pay it.
-internal sealed record NativeContactReplacementRequest(NativeContactReplacementKind Kind,
+public sealed record NativeContactReplacementRequest(NativeContactReplacementKind Kind,
     NativeCombatTargetContext Target, NativeCombatActivityCommand Payment, NativeCombatEventCommand Checkpoint,
     long ExpectedGrappleRevision, string? HoldId = null, string? LimbId = null,
     string? TripGrantId = null, bool VerifiedSizeException = false);
-internal sealed record NativeContactReplacementCommitment(NativeContactReplacementRequest Declaration,
+public sealed record NativeContactReplacementCommitment(NativeContactReplacementRequest Declaration,
     NativeCombatEventOpening Opening, NativeCombatExecutionEnvelope Envelope, long PaidActivityRevision,
     long PaidEventRevision)
 {

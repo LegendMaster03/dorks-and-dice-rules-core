@@ -4,21 +4,21 @@ namespace RulesCore.Mechanics;
 
 // Actual timed-effect owner revision, not a new occurrence collection or ledger.
 // Observations are the complete relevant current scope, independently verified.
-internal sealed record NativeCombatTimedRollRequest(
+public sealed record NativeCombatTimedRollRequest(
     string EffectOwnerId, long ExpectedEffectRevision, string RollReceiptId,
     NativeEquipmentTimedUseRequest Effects, NativeCombatEventCommand Checkpoint,
     long ExpectedActivityRevision, NativeVerifiedCombatAttackRequest? Attack = null,
     NativeVerifiedSavingThrowRequest? Save = null, NativeMovementTripGrant? PaidTrip = null,
     NativeContactReplacementCommitment? PaidReplacement = null);
 
-internal sealed record NativeCombatTimedRollPlan(string Status,
+public sealed record NativeCombatTimedRollPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
     NativeEquipmentTimedUsePlan? Effects = null, NativeVerifiedCombatAttackRequest? CommittedAttack = null,
     NativeVerifiedCombatAttackResult? Attack = null, NativeVerifiedSavingThrowRequest? CommittedSave = null,
     NativeVerifiedSavingThrowResult? Save = null, string? Reason = null,
     NativeContactReplacementCommitment? PaidReplacement = null);
 
-internal interface INativeCombatTimedRollAuthority : INativeEquipmentTimedUseAuthority,
+public interface INativeCombatTimedRollAuthority : INativeEquipmentTimedUseAuthority,
     INativeCombatAttackAuthority, INativeSavingThrowAuthority, INativeCombatEventAuthority
 {
     // Verify the current actual effect-owner revision and complete occurrence

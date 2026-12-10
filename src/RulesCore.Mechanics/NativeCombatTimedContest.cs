@@ -4,11 +4,11 @@ namespace RulesCore.Mechanics;
 
 // One actual ability check roll, with the ordinary modifier already
 // independently verified by the check owner. No new skill-training formula.
-internal sealed record NativeCombatTimedCheck(string ActorId, string Ability, int FirstDie,
+public sealed record NativeCombatTimedCheck(string ActorId, string Ability, int FirstDie,
     int? SecondDie, IReadOnlyList<string> ConditionIds, NativeEffectContext? Facts = null,
     bool AdvantageGranted = false, bool DisadvantageGranted = false, bool Emphasis = false);
 
-internal sealed record NativeCombatTimedCheckResult(NativeCombatTimedCheck Check,
+public sealed record NativeCombatTimedCheckResult(NativeCombatTimedCheck Check,
     NativeRollMode Mode, int NaturalFace, NativeEquipmentTimedUsePlan Effects);
 
 internal sealed record NativeCombatTimedContestRequest(NativePhysicalContestRequest Contest,

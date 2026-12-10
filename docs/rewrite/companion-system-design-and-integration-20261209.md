@@ -1,0 +1,70 @@
+# Shared Companion System — design and integration contract
+
+Date: 2026-12-09. Baseline: c59cf9a5b62ff975bb1dee741da47238351e10dd.
+Status: owner-approved mechanical direction and architecture; implementation pending.
+This record supersedes conflicting historical companion proposals. It does not activate rules merely by documenting them. Detailed class features and unresolved numerical policies remain unauthored.
+
+## 1. Scope and decisions
+
+A companion is an individual creature participating in a mechanical relationship with a character. It is not a separate creature category, combatant model, class, or progression engine. Access must be granted by another system (class, feat, spell, item, etc.). Ordinary pets, mounts, allies and summons outside this system do not consume its capacity.
+
+Five degrees of integration describe scope, not tiers or fixed advancement tables: incidental, limited, specialized (major class progression choice), foundational (one of the class's defining systems), central (class built around companions). Companion investment replaces other progression opportunities rather than being necessary for viability. Automatically grant improvements needed for the intended role; elective features provide meaningful alternatives. No independent XP, universal companion level, development currency, mandatory trees, or creature-specific advancement catalog. Revisit creature-specific development and roster mechanics during Trainer design.
+
+Default capacity is one maintained companion per character across all invocations, one deployed companion, and one companion per command. Only explicit capacity grants increase these limits; multiple invocations do not inherently increase capacity. Increases are rare and difficult outside companion-centric classes. Dismissal does not free a maintained slot. Bonded and ephemeral companion use shares ordinary capacity; ordinary unrelated creatures remain outside it. The historical exclusive-companion-paths rule must be reconciled with this baseline without inventing future class progression.
+
+## 2. Invocation and eligibility
+
+Invocations are peers, as classes in multiclassing are peers. No primary or supplementary source, precedence by acquisition order, or requirement to switch primary configuration. Each invoking feature establishes or extends entitlement, eligibility, advancement, permitted activities, cooperation and lifecycle procedures as applicable. A creature may qualify for some sources and not others; retain earned but inapplicable grants without applying them. Compatible contributions compose on the same creature. Multiple authorized procedures can coexist. Procedures cannot implicitly change intrinsic identity, nature, or other source requirements.
+
+Eligibility supports explicit creature references, predicates on existing creature characteristics (type, size, CR, HD, required/excluded capabilities), and authored creature templates where appropriate. Do not require duplicate companion statblocks or companion-only metadata on ordinary creatures. Eligibility is distinct from permission to use particular creature capabilities. Do not infer missing facts from prose or missing source fields; report unresolved eligibility when required native facts are absent.
+
+The Companion System owns relationship, eligibility, capacity, lifecycle and companion-specific authorization/cooperation. Invoking systems declare parameters and capabilities for existing shared mechanics, and implement unique interactions using those mechanics. A change in ordinary cost, range, magnitude, timing or eligibility belongs in configuration where supported; a unique class resource/procedure belongs to the invoking system. Move genuinely shared behavior into the appropriate existing system when a concrete use requires it. No general-purpose scripting language or arbitrary mutations.
+
+## 3. Advancement and shared feature grant contract
+
+Class progression is the primary use case. Existing class leveling, automatic acquisition and elective decisions determine what has been earned. Features may allocate benefits to the character, companion, relationship, or a combination rather than exclusively to the character. The familiar advances with the character; this does not grant an independent class track or imply HD equal to owner level. Resolve each feature's declared class level, total level, milestone or other source. No automatic new class features, ASIs, spell slots or proficiency assumptions for the creature.
+
+Shared infrastructure must distinguish:
+- Source definition and owning character's earned acquisition occurrence (class occurrence, level, decision and feature identity, or the applicable non-class equivalent).
+- Recipient selector authored by the feature: character, eligible companion, or relationship. Multiple recipients are explicit grants, not an implicit broadcast.
+- Concrete recipient occurrence bound from current verified relationship/creature state, not merely a definition ID.
+- Typed effect or capability resolved by its owning mechanical system, eligibility requirements and persistence.
+- Executor and resource provider when the granted activity is used; neither is inferred from the owner alone.
+
+Acquisition is independent of application. An earned but currently inapplicable grant remains earned. An eligible later-acquired companion receives applicable automatic and earned selected grants at current progression, subject to explicit requirements and persistence. Preserve acquisition provenance through projection; distinguish repeatable grant occurrences and different recipients from duplicate non-repeatable benefits. Do not deduplicate mechanical grants solely by feature definition ID. Do not accept raw client-selected effects as earned features.
+
+Use existing statistical/feature rules for composition; no companion-only statistical engine or arbitrary winner. Support additive, derived and minimum-threshold improvements through shared mechanics. Distinct compatible effects coexist, identical non-repeatable benefits do not duplicate, and explicitly repeatable improvements retain occurrence identity. Thresholds take the highest applicable minimum where the statistic's rule permits. Conflicting derived values or mutually incompatible modifications need an authored/shared resolution rule; do not select a primary class, silently sum, or invent precedence. Creature-relative progression offsets or eligibility bands may be authored by invoking systems; no universal CR-to-level mapping. Numerical scaling and advancement schedules remain the invoking feature's responsibility.
+
+Use existing acquisition choices for elective improvements. A choice is not a second companion-specific advancement budget. Do not require an entire companion tree. Reuse ability, training, skill, competency, movement, defense, resource, action and magic grant mechanics where their semantics apply. Extract shared functionality as necessary without routing ordinary monsters through character creation.
+
+## 4. Shared effective creature projection contract
+
+Definition identity is not individual creature identity. Collect innate statistics and capabilities from the native creature definition; resolve persistent individual state, applicable earned grants, equipment and ongoing effects through existing owning systems. Character source collection (origins, class progression, life experience) and bestiary source collection remain distinct. Share genuinely equivalent calculations and typed mechanical inputs/outputs, not character-specific assumptions.
+
+Expose effective occurrence identity, catalog context, relevant provenance, ability scores/modifiers, health/HD entitlements, defense profile, movement, skills, applicable resources and executable capability references as supported. Keep persistent HP, condition and resource ledgers separate from calculated maxima and projections. A read-only projection does not authorize or commit an activity. Unsupported facts must remain unsupported/partial, not guessed or presented as an executable creature. Do not copy source-edition attack or defense formulas into a companion resolver. Standard/Complex combatant classification remains independent of companion status.
+
+Existing NativeCreatureProjector currently projects partial source-shaped numeric data, not executable attacks, traits or typed defenses. Extend this foundation and extract shared arithmetic from NativeCharacterProjector and relevant typed mechanics when needed. Validate using a bounded set of native creature definitions and retain ordinary character behavior; no full Bestiary migration or general character rewrite is required.
+
+## 5. Relationship, lifecycle and state
+
+Support bonded (persistent relationship/individual) and ephemeral (utility/replaceable or temporary) configurations without making them creature types. Physical presence and identity persistence are independent. Maintain earned entitlement, relationship, individual creature state and deployment/manifestation state as distinct facts. Multiple invocations do not create duplicate creatures or health/resource pools.
+
+Support authorized acquisition, bond establishment, deployment, physical withdrawal, dismissal, return, recovery, restoration, replacement and release. Not every relationship permits every procedure; no universal magical storage, resurrection, disappearance at zero HP or free recovery on summoning. Health and mortality belong to the existing health system; explicit lifecycle alternatives may apply. Withdrawal/dismissal does not reset health, resources or conditions. Replacement retains earned applicable progression, not an old individual's innate traits, training, equipment, health, or personal history. Authored grant persistence distinguishes actual creature learning from bond-dependent effects; selection replacement for incompatible choices is feature-specific, not unrestricted retraining. Detailed loss-of-entitlement and defeated-slot handling should be verified against the approved capacity and persistence principles before enabling affected transitions.
+
+## 6. Combat and cooperation
+
+Separate ordinary creature capability, communication/training, authorization, and resource expenditure. Preserve independent actor identity, action resources and movement. Do not grant a second unrestricted turn merely because a relationship exists. Shared initiative is the ordinary design direction, subject to the existing Standard and Block Initiative rules; the underlying turn boundary/refresh policy remains authoritative. No second initiative, health, combat or magic engine.
+
+Ordinary routine communication, following, safety and independent noncombat behavior do not require owner action costs. Restrictive default combat direction: independent movement and self-preservation/Dodge; offensive attacks, tactical assistance and special combat abilities require applicable permissions. Invocations may expand autonomy. Creature capability does not itself establish authorization; special/recharge/legendary/lair/creature-generating abilities require explicit applicable treatment rather than blanket conversion of all source abilities into usable player actions.
+
+Commands specify communication, authorizing source, owner cost, permitted activity, executor cost, timing, duration, and restrictions. Use existing action payment and activity settlement; a command authorizes execution, not new action resources. Support immediate, single-activity, turn-limited or continuing permissions as explicitly defined. A continuing instruction does not automatically waive recurrent costs. Ordinary costs may be free, Action, Bonus Action, Reaction, attack expenditure or other authorized resources. Respect action substitution and the selected underlying action-budget policy. No automatic offensive escalation on owner incapacitation; precise emergency authority and default cost/window remain to be finalized (Bonus Action and single activity in next applicable turn are prior proposals, not universal hardcoded rulings).
+
+Cooperation may involve communication, perception, attacks, defense, magic, movement and skills, with explicitly identified participants and costs. Use existing resolution for the underlying activity. Do not create universal grants of these abilities or preimplement hypothetical Trainer or class interactions. Use existing typed owner/settlement boundaries; do not introduce authentication handshakes, additional persistence owners, or parallel combat databases for this work.
+
+## 7. Integration sequence and acceptance
+
+A: Shared creature projection. B: Recipient-aware feature acquisition/application. A and B share the contracts above; avoid competing abstractions and resolve overlap before parallel edits. C: Relationships, eligibility, capacity, lifecycle, command authorization and cooperative procedures. Integrate A/B/C before redesigning Pact of the Chain as the first real invocation and extension. Current Chain and associated invocations are temporary development playtest material, not required mechanical behavior or migration compatibility. Do not activate historical Druid/Wizard/Sorcerer class definitions or design Trainer here.
+
+Acceptance: ordinary supported creature without companion-specific statblock; automatic and elective advancement to correct recipients; late acquisition and replacement; two independent eligible invocations with no primary; one ineligible invocation does not invalidate another; duplicate/repeatable grant handling; explicit capacity exceptions; preservation of individual state across deployment; ordinary combat/health/resource resolution for companion; no double spend or unearned authorization; unsupported creature facts reported honestly; ordinary character acquisition and projection regressions covered.
+
+This document is a design and integration record, not evidence of implemented behavior. Test against current existing native contracts and report actual validation. No merge/deploy without owner approval.

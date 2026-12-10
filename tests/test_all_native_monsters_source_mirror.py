@@ -7,6 +7,38 @@ ROOT=Path(__file__).resolve().parents[1]
 NATIVE=ROOT / "data/rulesets/first-party-001/native/bestiary"
 WORKING=ROOT / "data/rulesets/first-party-001/working/bestiary"
 
+# Only these explicitly promoted native facts may differ from the reviewed source.
+# Compare every remaining field exactly; additions or changes to source evidence fail.
+def assert_native_profile_preserved(test, selected, historical):
+    profiles = {
+        "monster.owl": ("size.tiny", 120, 0, 4, 1, 2, "1d4 - 1"),
+        "monster.wolf": ("size.medium", 60, 0.25, 8, 2, 9, "2d8 + 2"),
+    }
+    if selected["id"] in profiles:
+        size, darkvision, cr, faces, count, base_hp, source_formula = profiles[selected["id"]]
+        definition = historical["definition"]
+        expected = {
+            "abilityScores": {name: definition[key] for name, key in (
+                ("strength", "str"), ("dexterity", "dex"), ("constitution", "con"),
+                ("intelligence", "int"), ("wisdom", "wis"), ("charisma", "cha"))},
+            "movementSpeeds": definition["speed"],
+            "sizeId": size,
+            "senses": {"sense.darkvision": darkvision},
+            "creatureTypeId": "creature-type.beast",
+            "challengeRating": cr,
+            "hitDice": [{"poolId": "innate", "sourceId": selected["id"], "faces": faces,
+                         "fixedCount": count, "fixedBaseHitPoints": base_hp}],
+            "resources": [],
+        }
+        test.assertEqual("beast", definition["type"])
+        test.assertEqual(source_formula, definition["hp"]["formula"])
+        test.assertEqual(definition["hp"]["average"], base_hp + ((definition["con"] - 10) // 2) * count)
+        test.assertEqual(str(cr) if cr == 0 else "1/4", definition["cr"])
+        test.assertIn(f"Darkvision {darkvision} ft.", definition["senses"])
+        test.assertEqual({"size.tiny": ["T"], "size.medium": ["M"]}[size], definition["size"])
+        test.assertEqual(expected, selected["definition"].pop("nativeEffectiveProfile"))
+    test.assertEqual(historical, selected)
+
 class NativeBestiaryMirrorTests(unittest.TestCase):
     def test_every_native_monster_preserves_selected_definition(self):
         for p in sorted(NATIVE.glob("*.json")):
@@ -15,7 +47,7 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
                 historical=json.loads((WORKING/p.name).read_text(encoding="utf-8"))
                 self.assertEqual("retained-native-definition",historical.pop("baselineStatus"))
                 historical["statBlockFoundationId"]="rule.monster-statblock-foundation"
-                self.assertEqual(historical,selected)
+                assert_native_profile_preserved(self, selected, historical)
 
     def test_every_selected_working_monster_was_promoted_and_aliases_not_duplicated(self):
         native_ids = {

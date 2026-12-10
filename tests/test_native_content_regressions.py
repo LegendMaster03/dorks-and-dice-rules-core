@@ -4,6 +4,7 @@ This suite validates content identities and relationships; it does not execute
 class mechanics, convert source editions, or authorize a release.
 """
 import json
+from copy import deepcopy
 from collections import Counter
 from pathlib import Path
 import unittest
@@ -58,8 +59,23 @@ class NativeContentRegressionTests(unittest.TestCase):
                                  selected["statBlockFoundationId"])
                 source = read(WORKING / "bestiary" / (name + ".json"))
                 self.assertEqual("retained-native-definition", source.pop("baselineStatus"))
-                selected_copy = dict(selected)
+                selected_copy = deepcopy(selected)
                 selected_copy.pop("statBlockFoundationId")
+                if name == "wolf":
+                    self.assertEqual({
+                        "abilityScores": {
+                            "strength": 14, "dexterity": 15, "constitution": 12,
+                            "intelligence": 3, "wisdom": 12, "charisma": 6,
+                        },
+                        "movementSpeeds": {"walk": 40},
+                        "sizeId": "size.medium",
+                        "senses": {"sense.darkvision": 60},
+                        "creatureTypeId": "creature-type.beast",
+                        "challengeRating": 0.25,
+                        "hitDice": [{"poolId": "innate", "sourceId": "monster.wolf", "faces": 8,
+                                     "fixedCount": 2, "fixedBaseHitPoints": 9}],
+                        "resources": [],
+                    }, selected_copy["definition"].pop("nativeEffectiveProfile"))
                 self.assertEqual(source, selected_copy)
                 definition = selected["definition"]
                 self.assertTrue(definition["ac"])

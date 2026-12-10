@@ -5,21 +5,21 @@ namespace RulesCore.Mechanics;
 // The actual check owner verifies the ordinary governing ability and complete
 // non-die modifier (including training, scoped contributions and adjustments).
 // No inference of a skill formula or permission to make the check.
-internal sealed record NativeCombatTimedAbilityCheckRequest(
+public sealed record NativeCombatTimedAbilityCheckRequest(
     NativeCombatTimedActivityScope Scope, NativeCombatTimedCheck Check,
     string SourceId, string RollReceiptId, long ExpectedActivityRevision,
     int VerifiedModifier, NativeCombatEventCommand Checkpoint, string? SkillId = null,
     NativeCombatTimedTumbleTarget? Tumble = null);
-internal sealed record NativeCombatTimedTumbleTarget(string ActorId,
+public sealed record NativeCombatTimedTumbleTarget(string ActorId,
     long ExpectedActivityRevision, int ReflexModifier);
 
-internal sealed record NativeCombatTimedAbilityCheckPlan(string Status,
+public sealed record NativeCombatTimedAbilityCheckPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatEventState? Events = null,
     NativeCombatTimedCheckResult? Check = null, int? Total = null,
     NativeManeuverTumbleCheck? Tumble = null, NativePhysicalContestResult? PassageCheck = null,
     string? Reason = null);
 
-internal interface INativeCombatTimedAbilityCheckAuthority : INativeEquipmentTimedUseAuthority,
+public interface INativeCombatTimedAbilityCheckAuthority : INativeEquipmentTimedUseAuthority,
     INativeCombatEventAuthority
 {
     // Verify actual eligible check, governing ability and total modifier,

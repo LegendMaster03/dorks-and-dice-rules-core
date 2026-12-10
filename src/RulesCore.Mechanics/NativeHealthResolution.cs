@@ -47,6 +47,24 @@ public static class NativeHitDieEntitlements
         return new("resolved", pools.AsReadOnly());
     }
 
+    /// <summary>Project explicitly authored individual pools, including
+    /// recorded or explicitly fixed base HP gains. Does not grant HP or
+    /// initialize remaining dice. Both ordinary creature and character
+    /// recipient projections use this validation and identity construction.</summary>
+    internal static NativeHitDieEntitlementResult ProjectIndividualPools(string ownerId,
+        IReadOnlyList<NativeCreatureDiePool> pools)
+    {
+        bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
+        if (!Id(ownerId) || pools.Count > 100 ||
+            pools.Any(p => p is null || !Id(p.PoolId) || !Id(p.SourceId) ||
+                !p.ValidGains ||
+                ownerId.Length + p.PoolId.Length + 6 > 160) ||
+            pools.Select(p => p.PoolId).Distinct(StringComparer.Ordinal).Count() != pools.Count)
+            return new("unresolved", [], "Invalid or overlapping individual Hit Die pools.");
+        return new("resolved", pools.Select(p => new NativeHitDieEntitlement(
+            ownerId.Length + ":" + ownerId + ":" + p.PoolId, p.SourceId, p.Faces, p.Count)).ToArray());
+    }
+
     private static bool Object(JsonElement parent, string key, out JsonElement value)
     {
         value = default;
@@ -149,6 +167,73 @@ public static class NativeHealthResolution
                 DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
+
+    // Exact, independently authorized dispositions for decreased or removed
+    // entitlements. Null pool balance means the pool ceases to exist. The
+    // caller verifies source terms and receipts; this is not a public command.
+    public sealed record EntitlementLoss(int? CurrentHitPoints,
+        IReadOnlyDictionary<string, int?> HitDice);
+
+    internal static NativeHealthResult ReceiveEntitlementIncrease(NativeHealthState state,
+        int maximum, IReadOnlyList<NativeHitDieEntitlement> entitlements,
+        IReadOnlyDictionary<string, int> newPoolBalances) =>
+        ReceiveEntitlementChange(state, maximum, entitlements, newPoolBalances, null);
+
+    // A changed maximum is neither healing nor damage. Preserve unrelated
+    // balances and mortality, and require an exact disposition for every
+    // decreasing/removed pool. No default clamp or resurrection.
+    internal static NativeHealthResult ReceiveEntitlementChange(NativeHealthState state,
+        int maximum, IReadOnlyList<NativeHitDieEntitlement> entitlements,
+        IReadOnlyDictionary<string, int> newPoolBalances, EntitlementLoss? loss)
+    {
+        const string unresolved = "entitlement-transition-unresolved";
+        if (!Valid(state) || maximum is < 1 or > Bound ||
+            entitlements.Count > 100 || entitlements.Any(p => p is null || !Id(p.OccurrenceId)) ||
+            entitlements.Select(p => p.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != entitlements.Count)
+            return Fail(unresolved, "Invalid health entitlements.");
+        var previous = state.HitDice.ToDictionary(p => p.Entitlement.OccurrenceId, StringComparer.Ordinal);
+        var proposed = entitlements.ToDictionary(p => p.OccurrenceId, StringComparer.Ordinal);
+        var affected = previous.Values.Where(p => !proposed.TryGetValue(p.Entitlement.OccurrenceId, out var next) ||
+            next.Maximum < p.Entitlement.Maximum).ToArray();
+        if (previous.Values.Any(p => proposed.TryGetValue(p.Entitlement.OccurrenceId, out var next) &&
+            (next.SourceId != p.Entitlement.SourceId || next.Faces != p.Entitlement.Faces ||
+             next.Maximum > p.Entitlement.Maximum)))
+            return Fail(unresolved, "Changing an existing pool's identity, die faces or increasing its size requires its owning rule.");
+        bool hpDecrease = maximum < state.MaximumHitPoints;
+        if (hpDecrease || affected.Length != 0)
+        {
+            if (loss is null || loss.HitDice is null || loss.HitDice.Count != affected.Length ||
+                hpDecrease != loss.CurrentHitPoints.HasValue ||
+                affected.Any(p => !loss.HitDice.TryGetValue(p.Entitlement.OccurrenceId, out var remaining) ||
+                    (proposed.TryGetValue(p.Entitlement.OccurrenceId, out var next)
+                        ? remaining is not int n || n < 0 || n > next.Maximum || n > p.Remaining
+                        : remaining is not null)))
+                return Fail(unresolved, "Every decreased or removed entitlement requires an exact authorized disposition.");
+        }
+        else if (loss is not null)
+            return Fail(unresolved, "No entitlement loss to settle.");
+        var current = loss?.CurrentHitPoints ?? state.CurrentHitPoints;
+        if (current < 0 || current > maximum || current > state.CurrentHitPoints ||
+            (current == 0) != (state.CurrentHitPoints == 0))
+            return Fail(unresolved, "A health balance change may not heal, defeat or revive; use the existing health settlement.");
+        var newPools = entitlements.Where(p => !previous.ContainsKey(p.OccurrenceId)).ToArray();
+        if (newPoolBalances.Count != newPools.Length ||
+            newPools.Any(p => !newPoolBalances.TryGetValue(p.OccurrenceId, out var balance) ||
+                balance < 0 || balance > p.Maximum))
+            return Fail("initial-balance-required", "Each actual new pool needs an explicitly authorized initial balance.");
+        if (maximum == state.MaximumHitPoints && newPools.Length == 0 && affected.Length == 0)
+            return new("resolved", state);
+        var nextState = state with
+        {
+            Revision = state.Revision + 1, MaximumHitPoints = maximum, CurrentHitPoints = current,
+            HitDice = entitlements.Select(p => previous.TryGetValue(p.OccurrenceId, out var old)
+                ? new NativeHitDiePool(p, loss is not null && loss.HitDice.TryGetValue(p.OccurrenceId, out var remaining)
+                    ? remaining!.Value : old.Remaining)
+                : new NativeHitDiePool(p, newPoolBalances[p.OccurrenceId])).ToArray()
+        };
+        return Valid(nextState) ? new("resolved", nextState) :
+            Fail(unresolved, "Proposed individual health entitlements invalid.");
+    }
 
     public static NativeHealthResult Apply(NativeHealthState state, NativeHealthCommand command,
         INativeHealthAuthority authority)

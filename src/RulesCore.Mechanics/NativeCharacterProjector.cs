@@ -38,15 +38,80 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         return resolved with { Status = projected.Status == "invalid" ? "invalid" : "resolved", Character = projected };
     }
 
+    /// <summary>Project independent personal grants from receipt-restored
+    /// owner evidence. This is a read-only composition boundary, not a public
+    /// entitlement or mutation API. The established host has independently
+    /// verified the full earned decision history; this method rechecks its
+    /// scope and canonical definitions. Relationship-dependent contributions
+    /// require the separate complete roster binding.</summary>
+    public NativeCharacterProjection? ProjectWithRestoredRecipients(NativeCharacterRequest primary,
+        Guid characterId, long characterRevision,
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
+        CancellationToken ct = default, Guid? pendingClassOccurrenceId = null,
+        NativeRestoredRecipientFeats? restoredFeats = null)
+    {
+        if (NativeRecipientFeatAcquisition.Combine(catalog, characterId, characterRevision, verified, restoredFeats)
+            is not { } all) return null;
+        // A prospective advance may include exactly one new level beyond the
+        // restored track. Prior grants remain active; the pending level's
+        // candidate acquisitions are never admitted as restored evidence.
+        var pending = pendingClassOccurrenceId?.ToString("D");
+        if (primary.Advancements is null ||
+            pending is not null && primary.Advancements.Count(a => a is not null && a.OccurrenceId == pending) != 1 ||
+            verified.Any(v => !primary.Advancements.Any(a => a is not null &&
+                a.ClassId == v.ClassId && a.OccurrenceId == v.ClassOccurrenceId &&
+                a.Level == v.ClassLevel + (a.OccurrenceId == pending ? 1 : 0))) ||
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, characterId, characterRevision, all)
+                is not { } acquired)
+            return null;
+        var ownerId = characterId.ToString("D");
+        var projection = ProjectWithRecipientGrants(primary, ownerId,
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(ownerId, acquired), ct: ct);
+        if (projection.Status == "invalid") return projection;
+        var expected = (projection.RecipientFeatureAcquisitions ?? []).Where(a => verified.Any(v =>
+            a.Identity.SourceId == v.ClassId && a.Identity.ClassOccurrenceId == v.ClassOccurrenceId &&
+            a.Identity.AcquisitionLevel <= v.ClassLevel &&
+            (a.Identity.DecisionAcquisitionLevel is null || a.Identity.DecisionAcquisitionLevel <= v.ClassLevel)))
+            .Select(a => a.Identity).ToHashSet();
+        if (!expected.SetEquals(acquired.Where(a => a.Identity.NonClass is null).Select(a => a.Identity)))
+            return null;
+        // Non-class acquisitions have no candidate class level and must
+        // never become class-history decisions. Present actual restored
+        // provenance alongside the existing class acquisition candidates.
+        var nonClass = acquired.Where(a => a.Identity.NonClass is not null).ToArray();
+        return nonClass.Length == 0 ? projection : projection with {
+            RecipientFeatureAcquisitions = (projection.RecipientFeatureAcquisitions ?? []).Concat(nonClass).ToArray()
+        };
+    }
+
+    // Only an existing owner-verified recipient binding reaches this overload.
+    // The ordinary request remains a base/owner-composed input, not a grant API.
+    internal NativeCharacterProjection ProjectWithRecipientGrants(NativeCharacterRequest primary,
+        string ownerId, NativeRecipientGrantResolution resolved,
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default)
+    {
+        var projected = ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
+            expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
+                g.RecipientOccurrenceId == ownerId).Select(g => g.Statistics())
+                .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId);
+        return projected.Status != "invalid" &&
+            projected.Values.GetValueOrDefault("advancement.total-level")?.Status == "resolved"
+            ? projected with { RecipientSpellAccess = resolved.SpellAccess(catalog, "character", ownerId) }
+            : projected;
+    }
+
     private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,
         IReadOnlyDictionary<string, string>? expertiseSelections,
-        NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct)
+        NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct,
+        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null, string? recipientOwnerId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
         var issues = new List<NativeIssue>();
         var granted = new SortedSet<string>(StringComparer.Ordinal);
         var progressionGrants = new Dictionary<string, (string ClassId, string OccurrenceId, int Level)>(StringComparer.Ordinal);
+        var recipientAcquisitions = new List<NativeRecipientFeatureAcquisition>();
+        var recipientIdentities = new HashSet<NativeFeatureAcquisitionIdentity>();
         var required = new SortedSet<string>(StringComparer.Ordinal);
         var resources = new List<NativeResource>();
         var classOptionGroups = new List<NativeClassOptionGroup>();
@@ -61,6 +126,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         NativeArmorPreviewResult? armorPreview = null;
         NativeShieldPreviewResult? shieldPreview = null;
         IReadOnlyList<string> conditionIds = request.ConditionIds ?? [];
+        recipientLayers ??= [];
+        var recipientPools = recipientLayers.SelectMany(l => l.AdditionalHitDice ?? []).ToArray();
+        var recipientResources = recipientLayers.SelectMany(l => l.Resources ?? []).ToArray();
+        var individualDice = NativeHitDieEntitlements.ProjectIndividualPools(recipientOwnerId ?? "no-recipient", recipientPools);
+        int? effectiveWalkBasis = null;
         void Issue(string code, string path, string detail) => issues.Add(new(code, path, detail));
 
         if (!string.Equals(request.RulesetId, catalog.RulesetId, StringComparison.Ordinal) ||
@@ -164,7 +234,19 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 Issue("ability-required", $"ability.{key}", "Missing or invalid score.");
                 continue;
             }
-            var modifier = (int)Math.Floor((score - 10) / 2.0);
+            if (recipientLayers is { Count: > 0 })
+            {
+                if (NativeStatisticArithmetic.ComposeAbilityScore(score, key, recipientLayers) is not int composed)
+                {
+                    values[$"ability.{key}.score"] = new("unsupported", null, "Recipient ability composition unresolved.");
+                    values[$"ability.{key}.modifier"] = new("unsupported", null, "Recipient ability composition unresolved.");
+                    Issue("recipient-ability-composition-unresolved", $"ability.{key}",
+                        "Conflicting replacements or effective ability range require resolution.");
+                    continue;
+                }
+                score = composed;
+            }
+            var modifier = NativeStatisticArithmetic.AbilityModifier(score);
             abilityMods[key] = modifier;
             values[$"ability.{key}.score"] = new("resolved", score);
             values[$"ability.{key}.modifier"] = new("resolved", modifier);
@@ -342,6 +424,23 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 foreach (var feature in features.EnumerateArray())
                 {
                     var id = feature.GetString()!;
+                    if (catalog.TryGetById(id, out var directed) && directed is not null &&
+                        NativeRecipientFeatureGrants.HasDeclaration(directed.Definition))
+                    {
+                        var identity = new NativeFeatureAcquisitionIdentity(id, advancement.ClassId,
+                            advancement.OccurrenceId, level,
+                            NativeAutomaticClassAcquisition.IsEnabled(definition)
+                                ? NativeAutomaticClassAcquisition.DecisionId : null,
+                            NativeAutomaticClassAcquisition.IsEnabled(definition) ? level : null);
+                        if (!recipientIdentities.Add(identity) ||
+                            NativeRecipientFeatureGrants.Read(catalog, identity) is not { } acquisition)
+                        {
+                            advancementUnresolved = true;
+                            Issue("recipient-feature-grant-invalid", id, "Recipient-aware acquisition is invalid or duplicated.");
+                        }
+                        else recipientAcquisitions.Add(acquisition);
+                        continue;
+                    }
                     granted.Add(id);
                     // First earned milestone is stable for recurring
                     // presentation identities such as ASI.
@@ -441,7 +540,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             values[$"save.{key}"] = advancementUnresolved
                 ? new("unsupported", null, "Class save proficiencies are not validated for this advancement history.")
                 : savingThrowProficiencies.Contains(key) && proficiency is int p
-                ? new("resolved", checked(mod + p))
+                ? new("resolved", NativeStatisticArithmetic.TrainingTotal(mod, p, 0)
+                    ?? throw new OverflowException("Saving throw total exceeds the transport range."))
                 : savingThrowProficiencies.Contains(key)
                     ? new("unsupported", null, "Proficiency progression unresolved.")
                     : new("resolved", mod);
@@ -472,7 +572,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             // The per-value condition invalidation pass below withholds
             // initiative when its dependencies are unresolved.
             values["initiative"] = new("resolved", dex);
-        if (request.BaseWalkSpeed is int walkSpeed)
+        effectiveWalkBasis = NativeStatisticArithmetic.ComposeReplacement(request.BaseWalkSpeed,
+            recipientLayers.Where(l => l.MovementSpeeds?.ContainsKey("walk") == true)
+                .Select(l => (int?)l.MovementSpeeds!["walk"]));
+        if (effectiveWalkBasis is int walkSpeed)
         {
             // Fixed equipment speed adjustment precedes condition scaling;
             // movement cannot be less than zero.
@@ -483,8 +586,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             values["movement.walk"] = projectedSpeed.Result;
             issues.AddRange(projectedSpeed.Issues);
         }
-        else Issue("movement-input-required", "movement.walk",
-            "No authoritative base movement has been projected from native ancestry or features.");
+        else
+        {
+            if (recipientLayers.Any(l => l.MovementSpeeds?.ContainsKey("walk") == true))
+                values["movement.walk"] = new("unsupported", null, "Conflicting recipient movement replacements.");
+            Issue("movement-input-required", "movement.walk",
+                "No authoritative or compatible base movement has been projected from native ancestry or features.");
+        }
 
         if (request.DefenseContributions is not null)
         {
@@ -496,7 +604,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 contributions["shield"] = shield;
             if (!contributions.ContainsKey("dexterity") && abilityMods.TryGetValue("dexterity", out var dexterity))
                 contributions.Add("dexterity", dexterity);
-            var recognized = contributions.Keys.All(NativeDefenses.IsRecognizedContribution);
+            var merged = NativeStatisticArithmetic.ComposeDefenseContributions(contributions, recipientLayers);
+            var recognized = merged is not null && merged.Keys.All(NativeDefenses.IsRecognizedContribution);
+            if (merged is not null) contributions = merged;
+            else Issue("recipient-defense-composition-unresolved", "defense",
+                "Overlapping typed defense contributions require their existing composition rule.");
             // Base AC is not an attack-targeting profile. It has no Dexterity
             // dependency and excludes temporary condition/avoidance adjustments.
             values["ac.base"] = recognized
@@ -615,8 +727,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         {
             var withModifiers = new Dictionary<string, NativeSkillTraining>(
                 effectiveSkills ?? new Dictionary<string, NativeSkillTraining>(), StringComparer.Ordinal);
-            var duplicates = modifierGrants.GroupBy(g => g.OccurrenceId, StringComparer.Ordinal)
-                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+            var duplicates = NativeStatisticArithmetic.DuplicateSkillModifierOccurrences(modifierGrants);
             foreach (var group in modifierGrants.GroupBy(g => g.SkillId, StringComparer.Ordinal))
             {
                 if (!catalog.TryGetById(group.Key, out var definition) || definition?.Category != "skill")
@@ -624,7 +735,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     Issue("unknown-skill-modifier-target", group.Key, "Earned modifier does not target a native Skill.");
                     continue;
                 }
-                if (group.Any(grant => duplicates.Contains(grant.OccurrenceId)))
+                var training = withModifiers.GetValueOrDefault(group.Key) ?? new();
+                var composition = NativeStatisticArithmetic.ComposeFixedSkillModifier(training.MiscModifier, group, duplicates, maxMagnitude);
+                if (composition.Status == "duplicate")
                 {
                     Issue("duplicate-skill-modifier-occurrence", group.Key, "One earned modifier occurrence was submitted more than once.");
                     unresolvedSkillModifiers.Add(group.Key);
@@ -633,21 +746,19 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 // A single authored fixed bonus is a known numeric input.
                 // Overlapping earned bonuses still require an approved
                 // stacking rule; do not silently sum or select one.
-                if (group.Count() != 1)
+                if (composition.Status == "overlap")
                 {
                     Issue("skill-modifier-overlap-unresolved", group.Key, "Multiple earned fixed modifiers need a stacking rule.");
                     unresolvedSkillModifiers.Add(group.Key);
                     continue;
                 }
-                var training = withModifiers.GetValueOrDefault(group.Key) ?? new();
-                var amount = (long)training.MiscModifier + group.Single().Amount;
-                if (amount is < -maxMagnitude or > maxMagnitude)
+                if (composition.Value is not int amount)
                 {
                     Issue("skill-modifier-overflow", group.Key, "Combined modifier exceeds the transport limit.");
                     unresolvedSkillModifiers.Add(group.Key);
                     continue;
                 }
-                withModifiers[group.Key] = training with { MiscModifier = (int)amount };
+                withModifiers[group.Key] = training with { MiscModifier = amount };
             }
             // Ensure rejected targets have an entry even when the caller's
             // manual map was sparse, so the affected numeric value is explicit.
@@ -858,7 +969,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         completedClasses.GetValueOrDefault(parent), out var subclassGrants))
                 {
                     required.Remove($"advancement.{parent}.subclass");
-                    foreach (var featureId in subclassGrants) granted.Add(featureId);
+                    foreach (var featureId in subclassGrants)
+                    {
+                        if (catalog.TryGetById(featureId, out var directed) && directed is not null &&
+                            NativeRecipientFeatureGrants.HasDeclaration(directed.Definition))
+                        {
+                            // Conventional selected options are a preview, not an immutable
+                            // decision receipt. Preserve the selection source without guessing
+                            // the acquisition-time decision level.
+                            var track = request.Advancements.Single(a => a.ClassId == parent);
+                            var identity = new NativeFeatureAcquisitionIdentity(featureId, parent,
+                                track.OccurrenceId, Number(directed.Definition, "classLevel") ?? 0, option);
+                            if (!recipientIdentities.Add(identity) ||
+                                NativeRecipientFeatureGrants.Read(catalog, identity) is not { } acquisition)
+                                Issue("recipient-feature-grant-invalid", featureId, "Selected recipient-aware acquisition is invalid or duplicated.");
+                            else recipientAcquisitions.Add(acquisition);
+                        }
+                        else granted.Add(featureId);
+                    }
                 }
                 else Issue("option-evaluation-unavailable", option,
                     string.Join(" ", evaluated.Requirements.Where(r => r.Status != "satisfied").Select(r => r.Detail)));
@@ -943,6 +1071,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             // A caller must never consume apparently valid class benefits from
             // only the accepted subset of a rejected advancement history.
             granted.Clear();
+            recipientAcquisitions.Clear();
             resources.Clear();
             required.Clear();
             Issue("class-derived-results-withheld", "advancements",
@@ -953,6 +1082,26 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             resources.RemoveAll(r => r.Id.StartsWith("resource.spell-slot.", StringComparison.Ordinal));
             Issue("multiclass-spell-slots-unsupported", "resources", "No approved multiclass casting combination evaluator.");
         }
+        if (!advancementUnresolved && recipientResources.Length != 0)
+        {
+            foreach (var group in recipientResources.GroupBy(r => r.Id, StringComparer.Ordinal))
+            {
+                if (group.Count() != 1 || resources.Any(r => r.Id == group.Key))
+                {
+                    resources.RemoveAll(r => r.Id == group.Key);
+                    Issue("recipient-resource-composition-unresolved", group.Key,
+                        "Overlapping resource entitlements require an explicit owning rule.");
+                }
+                else
+                {
+                    var resource = group.Single();
+                    resources.Add(Resource(resource.Id, resource.Maximum, resource.Recovery, resource.SpellLevel));
+                }
+            }
+        }
+        var combinedDice = CombinedHitDice();
+        if (recipientPools.Length != 0 && combinedDice.Status != "resolved")
+            Issue("recipient-hit-dice-unresolved", "hit-dice", combinedDice.Reason ?? "Recipient pools unavailable.");
         if (!advancementUnresolved && request.HitPointGains is not null &&
             request.HitPointGains.Count > 0 &&
             abilityMods.TryGetValue("constitution", out var constitution) && totalLevel > 0)
@@ -962,7 +1111,9 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             {
                 int? originBonus = request.OriginHitPointContribution is { } contribution
                     ? NativeOriginHitPointProgressionProjector.EvaluateBonus(contribution, totalLevel) : 0;
-                if (originBonus is null)
+                if (recipientPools.Length != 0 && combinedDice.Status != "resolved")
+                    values["hit-points.maximum"] = new("unsupported", null, "Recipient Hit Die pools unresolved.");
+                else if (originBonus is null)
                 {
                     Issue("origin-hit-point-contribution-unresolved", "hit-points.maximum",
                         "The supplied Origin HP contribution has an unsupported formula or invalid input.");
@@ -970,14 +1121,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 }
                 else
                 {
-                    var maximum = request.HitPointGains.Values.Sum(value => (long)value) +
-                        (long)constitution * totalLevel + originBonus.Value;
-                    if (maximum is < int.MinValue or > int.MaxValue)
+                    long addition = originBonus.Value + recipientLayers.Sum(l => (long)l.AdditionalHitPoints);
+                    int? maximum = addition is >= int.MinValue and <= int.MaxValue
+                        ? NativeStatisticArithmetic.MaximumHitPoints(request.HitPointGains.Values
+                            .Concat(recipientPools.Select(p => p.BaseTotal)),
+                            constitution, totalLevel + individualDice.Pools.Sum(p => p.Maximum), (int)addition)
+                        : null;
+                    if ((recipientPools.Length != 0 || recipientLayers.Any(l => l.AdditionalHitPoints != 0)) &&
+                        maximum is < 1 or > 1000000) maximum = null;
+                    if (maximum is null)
                     {
                         Issue("hit-point-overflow", "hit-points.maximum", "Combined hit points exceed the transport range.");
                         values["hit-points.maximum"] = new("unsupported", null, "Combined hit point calculation overflow.");
                     }
-                    else values["hit-points.maximum"] = new("resolved", (int)maximum);
+                    else values["hit-points.maximum"] = new("resolved", maximum.Value);
                 }
             }
             else
@@ -1124,10 +1281,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     if (jackOfAllTrades || expertise)
                         values[$"{id}.proficiency-contribution"] = new("resolved", contribution);
                 }
-                values[$"{id}.total"] = new("resolved", checked(abilityValue +
-                    (prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : 0) +
-                    contribution + state.MiscModifier +
-                    (prefix == "skill" ? NativeArmorEffectReceiving.SkillPenalty(armorEffects, id) : 0)));
+                var total = NativeStatisticArithmetic.TrainingTotal(abilityValue,
+                    checked((prefix == "competency" ? NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) : 0) + contribution),
+                    checked(state.MiscModifier +
+                        (prefix == "skill" ? NativeArmorEffectReceiving.SkillPenalty(armorEffects, id) : 0)));
+                values[$"{id}.total"] = new("resolved", total
+                    ?? throw new OverflowException("Training total exceeds the transport range."));
             }
             // Composite children are calculated first, parent modifiers afterwards.
             if (prefix == "skill")
@@ -1219,7 +1378,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             }
             else if (encumbrance is { SpeedReductionFeet: > 0 } &&
                 values.GetValueOrDefault("movement.walk")?.Status == "resolved" &&
-                request.BaseWalkSpeed is int baseSpeed)
+                effectiveWalkBasis is int baseSpeed)
             {
                 // Reuse the identical validated condition set. Fixed penalties
                 // precede scaling, and speed never becomes negative.
@@ -1246,11 +1405,24 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             status == "invalid" ? null : skillDuplicateChoices,
             status == "invalid" ? null : effectiveSkillGrants,
             inventory, actions, status == "invalid" ? null : expertiseChoices,
-            status == "invalid" ? null : NativeHitDieEntitlements.Project(catalog, request),
+            status == "invalid" ? null : CombinedHitDice(),
             status == "invalid" ? null : classOptionGroups.ToArray(),
             status == "invalid" ? null : classDecisionTracks.ToArray(),
             equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview,
-            status == "invalid" ? null : shieldPreview, Encumbrance: encumbrance);
+            status == "invalid" ? null : shieldPreview, Encumbrance: encumbrance,
+            RecipientFeatureAcquisitions: status == "invalid" || recipientAcquisitions.Count == 0
+                ? null : recipientAcquisitions.ToArray());
+        }
+
+        NativeHitDieEntitlementResult CombinedHitDice()
+        {
+            var ordinary = NativeHitDieEntitlements.Project(catalog, request);
+            if (recipientPools.Length == 0) return ordinary;
+            if (ordinary.Status != "resolved" || individualDice.Status != "resolved")
+                return new("unresolved", [], "Ordinary or recipient Hit Die entitlements unavailable.");
+            var combined = ordinary.Pools.Concat(individualDice.Pools).ToArray();
+            return combined.Length <= 100 && combined.Select(p => p.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == combined.Length
+                ? new("resolved", combined) : new("unresolved", [], "Overlapping or excessive Hit Die entitlements.");
         }
 
         IReadOnlyDictionary<string, NativeSkillTraining> ComposeSourceSkillProficiencies(
@@ -1397,6 +1569,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 {
                     if (grant.ValueKind != JsonValueKind.String ||
                         !catalog.TryGetById(grant.GetString()!, out var feature) || feature is null ||
+                        NativeRecipientFeatureGrants.HasDeclaration(feature.Definition) ||
                         !Object(feature.Definition, "definition", out var featureDefinition) ||
                         !Object(featureDefinition, "mechanics", out var mechanics) ||
                         String(mechanics, "kind") != "asi-or-eligible-feat") continue;
