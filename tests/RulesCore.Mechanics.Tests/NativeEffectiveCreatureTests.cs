@@ -280,6 +280,13 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"milestone":3,"abilityMinimums":{"strength":18}}]}}
             ]
             """);
+        catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        projector = new(catalog);
+    }
+
+    private NativeCatalogSnapshot EstablishmentCatalog()
+    {
+        var native = Path.Combine(root, "first-party-001", "native");
         DirectoryInfo? sourceDir = new(AppContext.BaseDirectory);
         while (sourceDir is not null && !File.Exists(Path.Combine(sourceDir.FullName, "data", "rulesets", "first-party-001", "native", "bestiary", "owl.json")))
             sourceDir = sourceDir.Parent;
@@ -288,8 +295,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         foreach (var species in new[] { "owl", "wolf" })
             File.Copy(Path.Combine(sourceRoot, "bestiary", species + ".json"), Path.Combine(native, "establishment-" + species + ".json"));
         File.Copy(Path.Combine(sourceRoot, "creature-types.json"), Path.Combine(native, "establishment-types.json"));
-        catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
-        projector = new(catalog);
+        return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
     }
 
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",
@@ -439,7 +445,9 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     public void GovernedCreationUsesOrdinaryBestiaryAndRequiresUnusedOccurrenceAndBalances(
         string definition, int originalDice, int faces, int maximum, string mode, int speed)
     {
-        var request = Request(definition: definition);
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var request = Request(definition: definition) with { Fingerprint = catalog.Fingerprint };
         var scope = FoundationScope(request) with { StateRevision = 0 };
         const string id = "creature-advancement.establishment-fixture";
         var next = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
@@ -485,9 +493,48 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void GovernedCreationUsesEarnedCharacterTrackAndIncludesItsReadRevision()
+    {
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var request = Request(definition: "monster.wolf") with { Fingerprint = catalog.Fingerprint };
+        var scope = FoundationScope(request) with { StateRevision = 0 };
+        var characterId = Guid.NewGuid();
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.f.access", "class.f", "track-f", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var training = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog,
+            new("class-feature.f.training", "class.f", "track-f", 2)));
+        var history = new NativeCreatureAdvancementCharacterEvidence(characterId, 4,
+            [new(characterId, 4, catalog.RulesetId, catalog.Fingerprint, "class.f", "track-f", 2, [acquired, training])]);
+        var source = new NativeCreatureAdvancementSource("creature-advancement.class-fixture", "binding-f", characterId, identity);
+        var next = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            request, [source], [history]);
+        var projected = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(next)).Creature!;
+        var pool = Assert.Single(projected.HitDice);
+        var command = new NativeCreatureEstablishmentScope(scope, "class-create", NativeCreatureEstablishmentOperation.Create);
+        var evidence = new NativeCreatureEstablishmentEvidence(command, next, InitialHitPoints: 6,
+            NewHitDice: new Dictionary<string, int> { [pool.OccurrenceId] = 2 });
+        var owner = new EstablishmentOwner(evidence);
+        NativeCreatureEstablishmentPlan Plan() => NativeCreatureEstablishmentReceiving.PlanOwnerLoaded(catalog, command, owner);
+        owner.Current = evidence with { Next = next with { Characters = [] } };
+        Assert.Equal("unresolved-establishment", Plan().Status);
+        owner.Current = evidence;
+        var plan = Plan();
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Equal(6, plan.Health!.MaximumHitPoints);
+        Assert.Equal(2, Assert.Single(plan.Health.HitDice).Remaining);
+        Assert.Equal(new NativeCombatExecutionRevision("character", characterId.ToString("D"), 4, 4),
+            Assert.Single(plan.Revisions!));
+        Assert.Equal(2, plan.Creature!.Values["combat.base-attack-bonus"].Value);
+        Assert.True(plan.RequiresUnusedOccurrence);
+    }
+
+    [Fact]
     public void ExplicitTransformationOfExistingWolfPreservesIdentityHealthAndSpentDice()
     {
-        var request = Request(definition: "monster.wolf");
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var request = Request(definition: "monster.wolf") with { Fingerprint = catalog.Fingerprint };
         var scope = FoundationScope(request);
         const string id = "creature-advancement.establishment-fixture";
         var prior = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary, request, [], []);
@@ -524,8 +571,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(8, plan.Individual.Scope.StateRevision);
         Assert.Equal(11, health.MaximumHitPoints);
         Assert.Equal(1, Assert.Single(health.HitDice).Remaining);
-        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
-            [new(id, "transform", Milestone: new(id, request.OccurrenceId, 7, 1))]).Status);
+        Assert.Equal("unresolved", projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(
+            prior with { Sources = [new(id, "transform", Milestone: new(id, request.OccurrenceId, 7, 1))] })).Status);
     }
 
     private sealed class AdvancementTransitionOwner(NativeCreatureAdvancementTransitionEvidence evidence)
