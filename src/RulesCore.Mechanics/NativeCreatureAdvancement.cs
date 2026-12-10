@@ -66,7 +66,10 @@ internal sealed record NativeCreatureAdvancementDie(string PoolId, int Count,
 internal sealed record NativeCreatureAdvancementFoundationRow(
     IReadOnlyList<NativeCreatureAdvancementDie>? HitDice = null,
     IReadOnlyDictionary<string, int>? AbilityScores = null,
-    int? BaseAttackBonus = null, int? ProficiencyBonus = null);
+    int? BaseAttackBonus = null, int? ProficiencyBonus = null,
+    IReadOnlyDictionary<string, int>? DefenseContributions = null,
+    IReadOnlyDictionary<string, int>? BaseSaves = null,
+    IReadOnlyList<string>? ProficientSaves = null);
 internal sealed record NativeCreatureAdvancementRow(int Milestone,
     NativeCreatureAdvancementFoundationRow? Foundation = null,
     IReadOnlyDictionary<string, int>? AbilityAdditions = null,
@@ -74,7 +77,12 @@ internal sealed record NativeCreatureAdvancementRow(int Milestone,
     int AdditionalHitPoints = 0,
     IReadOnlyList<NativeCreatureAdvancementDie>? AdditionalHitDice = null,
     IReadOnlyList<NativeCreatureCapabilityRule>? CapabilityRules = null,
-    IReadOnlyList<NativeResource>? Resources = null);
+    IReadOnlyList<NativeResource>? Resources = null,
+    IReadOnlyDictionary<string, int>? DefenseContributions = null,
+    IReadOnlyDictionary<string, int>? DerivedAbilityScores = null,
+    IReadOnlyList<string>? SkillProficiencies = null,
+    IReadOnlyDictionary<string, int>? SkillModifiers = null,
+    IReadOnlyDictionary<string, int>? CompetencyRanks = null);
 public enum NativeCreatureAdvancementReferencePoint { Definition, EstablishedFoundation, EffectiveProjection }
 internal sealed record NativeCreatureAdvancementEligibility(
     NativeCreatureAdvancementReferencePoint? ReferencePoint, NativeCompanionEligibility Predicate);
@@ -112,6 +120,18 @@ internal static class NativeCreatureAdvancement
             r.Recovery is "long-rest" or "short-or-long-rest" or "unsupported") &&
         resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() == resources.Count;
 
+    private static bool ValidTraining(NativeCatalogSnapshot catalog, NativeCreatureAdvancementRow row)
+    {
+        bool Entry(string id, string category) => Id(id) && catalog.TryGetById(id, out var item) && item?.Category == category;
+        return (row.SkillProficiencies is null || row.SkillProficiencies.Count is > 0 and <= 100 &&
+                row.SkillProficiencies.All(id => Entry(id, "skill")) &&
+                row.SkillProficiencies.Distinct(StringComparer.Ordinal).Count() == row.SkillProficiencies.Count) &&
+            (row.SkillModifiers is null || row.SkillModifiers.Count is > 0 and <= 100 &&
+                row.SkillModifiers.All(p => Entry(p.Key, "skill") && p.Value is >= -1000000 and <= 1000000 && p.Value != 0)) &&
+            (row.CompetencyRanks is null || row.CompetencyRanks.Count is > 0 and <= 100 &&
+                row.CompetencyRanks.All(p => Entry(p.Key, "competency") && p.Value is >= 1 and <= 1000000));
+    }
+
     private static bool ValidEligibility(IReadOnlyList<NativeCreatureAdvancementEligibility>? rules)
     {
         static bool Keys(IReadOnlyList<string>? keys) => keys is null ||
@@ -148,11 +168,17 @@ internal static class NativeCreatureAdvancement
             result.Progression is not { Count: > 0 and <= 1000 } rows ||
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
+                !AbilityMap(r.DerivedAbilityScores, 0) || !NativeCreatureFoundation.ValidDefense(r.DefenseContributions) ||
+                !ValidTraining(catalog, r) ||
                 r.AdditionalHitPoints is < -1000000 or > 1000000 || !Dice(r.AdditionalHitDice) ||
                 !NativeCreatureCapabilities.ValidRules(r.CapabilityRules) || !ValidResources(r.Resources) ||
                 r.Foundation is { } f && (!Dice(f.HitDice) || !AbilityMap(f.AbilityScores, 0) ||
                     f.BaseAttackBonus is < 0 or > 1000000 || f.ProficiencyBonus is < 0 or > 1000000 ||
-                    f.HitDice is null && f.AbilityScores is null && f.BaseAttackBonus is null && f.ProficiencyBonus is null)) ||
+                    !NativeCreatureFoundation.ValidDefense(f.DefenseContributions) ||
+                    !NativeCreatureFoundation.ValidSaves(f.BaseSaves) ||
+                    !NativeCreatureFoundation.ValidProficientSaves(f.ProficientSaves) ||
+                    f.HitDice is null && f.AbilityScores is null && f.BaseAttackBonus is null && f.ProficiencyBonus is null &&
+                    f.DefenseContributions is null && f.BaseSaves is null && f.ProficientSaves is null)) ||
             rows.Select(r => r.Milestone).Distinct().Count() != rows.Count ||
             !rows.Select(r => r.Milestone).SequenceEqual(rows.Select(r => r.Milestone).Order()) ||
             rows[0].Milestone != 1)
@@ -332,6 +358,9 @@ internal static class NativeCreatureAdvancement
         var foundations = new List<NativeCreatureFoundationContribution>();
         var layers = new List<NativeCreatureStatisticInputs>();
         var capabilityRules = new List<NativeCreatureCapabilityContribution>();
+        var proficiencies = new List<NativeCharacterSkillProficiencyGrant>();
+        var modifiers = new List<NativeCharacterSkillModifierGrant>();
+        var competencies = new List<NativeCompetencyTrainingGrant>();
         // An advancement definition is nonrepeatable for one creature. Equivalent
         // earned peer bindings share its contribution and retain source provenance.
         // Different selected rows for that same benefit need an authored rule.
@@ -353,21 +382,43 @@ internal static class NativeCreatureAdvancement
                 var pools = f.HitDice is null ? null : Pools(id, f.HitDice, inheritedFaces, "foundation:");
                 if (f.HitDice is not null && pools is null)
                     return Fail("Authored or unambiguously inherited foundation die type and gains required.");
-                foundations.Add(new(key, pools, f.AbilityScores, f.BaseAttackBonus, f.ProficiencyBonus));
+                foundations.Add(new(key, pools, f.AbilityScores, f.BaseAttackBonus, f.ProficiencyBonus,
+                    f.DefenseContributions, f.BaseSaves, f.ProficientSaves));
             }
             var additional = row.AdditionalHitDice is null ? null :
                 Pools(id, row.AdditionalHitDice, inheritedFaces, "development:");
             if (row.AdditionalHitDice is not null && additional is null)
                 return Fail("Authored or unambiguously inherited additional die type and gains required.");
             if (row.AbilityAdditions is not null || row.AbilityMinimums is not null ||
-                row.AdditionalHitPoints != 0 || additional is not null || row.Resources is not null)
+                row.AdditionalHitPoints != 0 || additional is not null || row.Resources is not null ||
+                row.DefenseContributions is not null || row.DerivedAbilityScores is not null)
                 layers.Add(new(AbilityAdditions: row.AbilityAdditions, AbilityMinimums: row.AbilityMinimums,
                     AdditionalHitPoints: row.AdditionalHitPoints, AdditionalHitDice: additional, Resources: row.Resources,
+                    DefenseContributions: row.DefenseContributions, DerivedAbilityScores: row.DerivedAbilityScores,
                     SourceOccurrenceKeys: [key]));
+            foreach (var skill in row.SkillProficiencies ?? [])
+                proficiencies.Add(new(id, Key("adv-skill:", key, skill), skill));
+            foreach (var (skill, amount) in row.SkillModifiers ?? new Dictionary<string, int>())
+                modifiers.Add(new(id, Key("adv-mod:", key, skill), skill, amount));
+            foreach (var (competency, ranks) in row.CompetencyRanks ?? new Dictionary<string, int>())
+                competencies.Add(new(id, Key("adv-rank:", key, competency), competency, ranks));
         }
 
         var foundation = new NativeCreatureFoundationEvidence(scope, evidence.Establishment, request, foundations);
-        var effective = NativeEffectiveCreature.Resolve(catalog, composedRequest ?? request,
+        var effectiveRequest = composedRequest ?? request;
+        if (proficiencies.Count + modifiers.Count + competencies.Count > 0)
+        {
+            if (effectiveRequest.ApplicableRecipientOccurrenceId is { } recipient && recipient != scope.OccurrenceId)
+                return Fail("Training contribution recipient scope mismatch.");
+            effectiveRequest = effectiveRequest with
+            {
+                ApplicableRecipientOccurrenceId = scope.OccurrenceId,
+                SkillProficiencyGrants = (effectiveRequest.SkillProficiencyGrants ?? []).Concat(proficiencies).ToArray(),
+                SkillModifierGrants = (effectiveRequest.SkillModifierGrants ?? []).Concat(modifiers).ToArray(),
+                CompetencyGrants = (effectiveRequest.CompetencyGrants ?? []).Concat(competencies).ToArray()
+            };
+        }
+        var effective = NativeEffectiveCreature.Resolve(catalog, effectiveRequest,
             layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules);
         if (effective.Status != "partial")
             return Fail("Effective advancement or foundation composition unresolved.");

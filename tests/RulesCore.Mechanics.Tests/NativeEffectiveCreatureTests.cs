@@ -209,6 +209,17 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """);
         File.WriteAllText(Path.Combine(native, "creature-advancement.json"), """
             [
+              {"id":"creature-advancement.foundation-combat","kind":"creature-advancement","name":"Combat foundation fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.foundation-combat",
+                 "progression":[{"milestone":1,"foundation":{"defenseContributions":{"natural-armor":1,"size":0},
+                    "baseSaves":{"fortitude":2,"reflex":1,"will":0},"proficientSaves":["dexterity"],"proficiencyBonus":2},
+                    "skillProficiencies":["skill.test"],"skillModifiers":{"skill.training-fixture":3},"competencyRanks":{"competency.test":2}},
+                  {"milestone":2,"foundation":{"defenseContributions":{"natural-armor":3,"size":0},
+                    "baseSaves":{"fortitude":3,"reflex":2,"will":1},"proficientSaves":["dexterity","wisdom"],"proficiencyBonus":3},
+                    "skillProficiencies":["skill.test"],"skillModifiers":{"skill.training-fixture":4},"competencyRanks":{"competency.test":3}}]}},
+              {"id":"creature-advancement.foundation-conflict","kind":"creature-advancement","name":"Conflicting foundation",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.foundation-conflict",
+                 "progression":[{"milestone":1,"foundation":{"defenseContributions":{"natural-armor":5}}}]}},
               {"id":"creature-advancement.establishment-fixture","kind":"creature-advancement","name":"Establishment fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.establishment-fixture",
                  "progression":[{"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}}]}},
@@ -425,6 +436,44 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
         projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
             request, sources, characters ?? [])));
+
+    [Fact]
+    public void AuthoredCombatFoundationAndTrainingComposeThroughNativeCalculations()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.foundation-combat";
+        NativeCreatureAdvancementSource Source(string definition, int level) =>
+            new(definition, definition, Milestone: new(definition, request.OccurrenceId, scope.StateRevision, level));
+        var first = Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, [Source(id, 1)]);
+        var later = Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, [Source(id, 2)]);
+        Assert.Equal("partial", first.Status);
+        Assert.Equal("partial", later.Status);
+        var one = first.Creature!;
+        var two = later.Creature!;
+        Assert.Equal(1, one.DefenseContributions!["natural-armor"]);
+        Assert.Equal(3, two.DefenseContributions!["natural-armor"]);
+        Assert.Equal(2, two.Values["ac.base"].Value - one.Values["ac.base"].Value);
+        Assert.Equal(3, one.Values["save.fortitude"].Value);
+        Assert.Equal(4, two.Values["save.fortitude"].Value);
+        Assert.Equal(3, one.Values["save.dexterity"].Value);
+        Assert.Equal(4, two.Values["save.dexterity"].Value);
+        Assert.Equal(0, one.Values["save.wisdom"].Value);
+        Assert.Equal(3, two.Values["save.wisdom"].Value);
+        Assert.Equal(4, one.Values["skill.test.total"].Value);
+        Assert.Equal(5, two.Values["skill.test.total"].Value);
+        Assert.Equal(6, two.Values["skill.training-fixture.total"].Value);
+        Assert.Equal(3, one.Values["competency.test.level"].Value);
+        Assert.Equal(4, two.Values["competency.test.level"].Value);
+        Assert.Equal(2, two.Values["hit-dice.maximum"].Value);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary, [Source(id, 1)]).Status);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            [Source(id, 1), Source("creature-advancement.foundation-conflict", 1)]).Status);
+        var overlapping = request with { Permanent = new(DefenseContributions: new Dictionary<string, int> { ["natural-armor"] = 4 }) };
+        var conflict = Advance(scope, overlapping, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, [Source(id, 1)]);
+        Assert.Equal("partial", conflict.Status);
+        Assert.Equal("unsupported", conflict.Creature!.Values["ac.base"].Status);
+    }
 
     private sealed class EstablishmentOwner(NativeCreatureEstablishmentEvidence evidence) : INativeCreatureEstablishmentAuthority
     {

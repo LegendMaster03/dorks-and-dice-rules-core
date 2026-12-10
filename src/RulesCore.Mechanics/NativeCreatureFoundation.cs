@@ -17,7 +17,10 @@ public sealed record NativeCreatureFoundationScope(Guid OwnerId, string RulesetI
 public sealed record NativeCreatureFoundationContribution(string OccurrenceId,
     IReadOnlyList<NativeCreatureDiePool>? HitDice = null,
     IReadOnlyDictionary<string, int>? AbilityScores = null,
-    int? BaseAttackBonus = null, int? ProficiencyBonus = null);
+    int? BaseAttackBonus = null, int? ProficiencyBonus = null,
+    IReadOnlyDictionary<string, int>? DefenseContributions = null,
+    IReadOnlyDictionary<string, int>? BaseSaves = null,
+    IReadOnlyList<string>? ProficientSaves = null);
 
 public sealed record NativeCreatureFoundationEvidence(NativeCreatureFoundationScope Scope,
     NativeCreatureFoundationEstablishment Establishment, NativeEffectiveCreatureRequest Projection,
@@ -66,6 +69,16 @@ internal static class NativeCreatureFoundation
             : new("unresolved", Reason: "Effective foundation projection was not resolved.", Creature: effective);
     }
 
+    internal static bool ValidDefense(IReadOnlyDictionary<string, int>? map) =>
+        map is null || map.Count <= 20 && map.All(p => p.Key != "dexterity" &&
+            NativeDefenses.IsRecognizedContribution(p.Key) && p.Value is >= -1000000 and <= 1000000);
+    internal static bool ValidSaves(IReadOnlyDictionary<string, int>? map) =>
+        map is null || map.Count <= 3 && map.All(p => p.Key is "fortitude" or "reflex" or "will" &&
+            p.Value is >= 0 and <= 1000000);
+    internal static bool ValidProficientSaves(IReadOnlyList<string>? saves) =>
+        saves is null || saves.Count <= 6 && saves.All(s => NativeCreatureStatblockReader.AbilityNames.Contains(s)) &&
+        saves.Distinct(StringComparer.Ordinal).Count() == saves.Count;
+
     private static bool Valid(NativeCreatureFoundationEvidence evidence)
     {
         if (evidence.Contributions is null || evidence.Contributions.Count > 100 ||
@@ -75,7 +88,10 @@ internal static class NativeCreatureFoundation
         return evidence.Contributions.Count > 0 &&
             evidence.Contributions.All(c => c is not null && Id(c.OccurrenceId) &&
                 (c.HitDice is not null || c.AbilityScores is not null ||
-                    c.BaseAttackBonus is not null || c.ProficiencyBonus is not null) &&
+                    c.BaseAttackBonus is not null || c.ProficiencyBonus is not null ||
+                    c.DefenseContributions is not null || c.BaseSaves is not null || c.ProficientSaves is not null) &&
+                ValidDefense(c.DefenseContributions) && ValidSaves(c.BaseSaves) &&
+                ValidProficientSaves(c.ProficientSaves) &&
                 (c.HitDice is null || c.HitDice.Count > 0 &&
                     NativeHitDieEntitlements.ProjectIndividualPools(evidence.Scope.OccurrenceId, c.HitDice)
                         .Status == "resolved") &&
@@ -130,8 +146,26 @@ internal static class NativeCreatureFoundation
             contributions.Select(c => c.ProficiencyBonus));
         if (bab is null && contributions.Any(c => c.BaseAttackBonus is not null) ||
             pm is null && contributions.Any(c => c.ProficiencyBonus is not null)) return null;
+        // A declared map/set is an explicit complete replacement, not
+        // a claim that missing ordinary coverage is zero. Equal peer maps
+        // compose once; distinct complete replacements are unresolved.
+        var defenses = contributions.Select(c => c.DefenseContributions)
+            .OfType<IReadOnlyDictionary<string, int>>().ToArray();
+        var saves = contributions.Select(c => c.BaseSaves)
+            .OfType<IReadOnlyDictionary<string, int>>().ToArray();
+        var proficient = contributions.Select(c => c.ProficientSaves)
+            .OfType<IReadOnlyList<string>>().ToArray();
+        static bool EqualMaps(IReadOnlyDictionary<string, int>[] maps) =>
+            maps.Length < 2 || maps.Skip(1).All(m => m.Count == maps[0].Count &&
+                m.All(p => maps[0].TryGetValue(p.Key, out int value) && value == p.Value));
+        if (!EqualMaps(defenses) || !EqualMaps(saves) ||
+            proficient.Length > 1 && proficient.Skip(1).Any(s =>
+                !s.ToHashSet(StringComparer.Ordinal).SetEquals(proficient[0]))) return null;
         return basis with
         {
+            DefenseContributions = defenses.FirstOrDefault() ?? basis.DefenseContributions,
+            BaseSaves = saves.FirstOrDefault() ?? basis.BaseSaves,
+            ProficientSaves = proficient.FirstOrDefault() ?? basis.ProficientSaves,
             AbilityScores = scores,
             HitDice = poolSets.Length == 0 ? basis.HitDice : Array.AsReadOnly(poolSets[0]),
             BaseAttackBonus = bab,
