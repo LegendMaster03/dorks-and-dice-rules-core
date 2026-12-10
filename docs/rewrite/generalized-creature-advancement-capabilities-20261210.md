@@ -1,0 +1,11 @@
+# Generalized creature advancement — typed capability gates
+
+Date: 2026-12-10. Phase 2 implementation increment. Prior canonical progression CI 48652241379 passed.
+
+Advancement rows may declare capabilityRules with kind (naturalAttack, movement, sense), targetId (existing typed attack profile, movement mode or sense ID) and available (explicit Boolean). These are availability gates, not acquisition, activity permission, execution or a new capability catalog. Independent equal gates retain all contributing binding IDs. Conflicting gates fail closed with no effective projection. Unknown gate kinds and malformed rules are rejected. Missing rules make no contribution; the selected complete current progression row is authoritative.
+
+The ordinary effective projection supplies typed outputs and native dependencies. Gated natural attack accuracy and damage profiles are withheld together; movement withholding zeros both base and current speed when present; sensory withholding removes the range from the effective sensory map. Possession and availability are exposed separately for targeted capabilities, with unresolved dependencies distinct from absent capabilities. A true gate never creates an absent movement mode, an attack profile or anatomy. Resources and Hit Die entitlements are not altered. The gate is not an actual activity or cost receipt.
+
+The current contract gates availability only. Magnitude changes to natural damage, rider effects, additional attacks, sensory range, special movement effects, mitigation, regeneration, spell access and other owner mechanics still require typed extensions; unknown source prose is not translated. Untargeted capabilities do not receive a complete possession inventory. An independently verified rule must not be bypassed by reprojecting an advanced individual through the ordinary path. The roster/lifecycle/encounter paths and passive owner enforcement require integration before production acceptance. No class content or consumer changed.
+
+Tests cover ordinary outputs before/after gating, retained resource/HD entitlements, missing anatomy, absent flight, peer agreement/conflicts, unsupported kinds. Test data are synthetic. No Pact of Chain schedule is authored.

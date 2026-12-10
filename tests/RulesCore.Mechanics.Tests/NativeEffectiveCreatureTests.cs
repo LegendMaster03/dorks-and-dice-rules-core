@@ -207,6 +207,16 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """);
         File.WriteAllText(Path.Combine(native, "creature-advancement.json"), """
             [
+              {"id":"creature-advancement.capability-fixture","kind":"creature-advancement","name":"Capability fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-fixture","progression":[
+                 {"milestone":1,"capabilityRules":[{"kind":"movement","targetId":"walk","available":false},{"kind":"sense","targetId":"sense.darkvision","available":false},{"kind":"naturalAttack","targetId":"bite","available":false}]},
+                 {"milestone":2,"capabilityRules":[{"kind":"movement","targetId":"walk","available":true},{"kind":"sense","targetId":"sense.darkvision","available":true},{"kind":"naturalAttack","targetId":"bite","available":true},{"kind":"movement","targetId":"fly","available":true}]}]}},
+              {"id":"creature-advancement.capability-peer","kind":"creature-advancement","name":"Capability peer",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-peer","progression":[
+                 {"milestone":1,"capabilityRules":[{"kind":"naturalAttack","targetId":"bite","available":false}]}]}},
+              {"id":"creature-advancement.capability-invalid","kind":"creature-advancement","name":"Invalid capability",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-invalid","progression":[
+                 {"milestone":1,"capabilityRules":[{"kind":"regeneration","targetId":"regen","available":true}]}]}},
               {"id":"creature-advancement.class-fixture","kind":"creature-advancement","name":"Class fixture",
                "definition":{"authority":"characterClass","authoritySourceId":"class.f","progression":[
                  {"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}},
@@ -358,6 +368,71 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
         projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
             request, sources, characters ?? [])));
+
+    [Fact]
+    public void CapabilityProgressionWithholdsNativeOutputsWithoutRemovingPossessionOrResources()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        var id = "creature-advancement.capability-fixture";
+        NativeCreatureAdvancementReadResult At(int milestone, NativeEffectiveCreatureRequest? input = null) =>
+            Advance(scope, input ?? request, NativeCreatureFoundationEstablishment.Ordinary,
+                [new(id, "capability-binding", Milestone: new(id, request.OccurrenceId, scope.StateRevision, milestone))]);
+        var original = projector.ProjectEffective(request);
+        var closed = Assert.IsType<NativeEffectiveCreatureProjection>(At(1).Creature);
+        Assert.Equal(3, closed.CapabilityStates!.Count);
+        Assert.All(closed.CapabilityStates, s =>
+        {
+            Assert.Equal(NativeCreatureCapabilityPossession.Possessed, s.Possession);
+            Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, s.Availability);
+        });
+        Assert.Empty(closed.NaturalAttackAccuracy);
+        Assert.Null(closed.NaturalAttackProfiles);
+        Assert.Equal(0, closed.Values["movement.walk"].Value);
+        Assert.Equal(0, closed.Values["movement.walk.base"].Value);
+        Assert.Empty(closed.Senses!);
+        Assert.Equal(original.Resources.ToArray(), closed.Resources.ToArray());
+        Assert.Equal(original.HitDice.ToArray(), closed.HitDice.ToArray());
+        var opened = Assert.IsType<NativeEffectiveCreatureProjection>(At(2).Creature);
+        Assert.Single(opened.NaturalAttackAccuracy);
+        Assert.Single(opened.NaturalAttackProfiles!);
+        Assert.Equal(40, opened.Values["movement.walk"].Value);
+        Assert.Equal(60, opened.Senses!["sense.darkvision"]);
+        var absent = Assert.Single(opened.CapabilityStates!, s => s.TargetId == "fly");
+        Assert.Equal(NativeCreatureCapabilityPossession.Absent, absent.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, absent.Availability);
+        Assert.False(opened.Values.ContainsKey("movement.fly"));
+        var noAnatomy = Assert.IsType<NativeEffectiveCreatureProjection>(
+            At(2, request with { VerifiedFunctionalAnatomyIds = [] }).Creature);
+        var attack = Assert.Single(noAnatomy.CapabilityStates!, s => s.Kind == NativeCreatureCapabilityKind.NaturalAttack);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, attack.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unresolved, attack.Availability);
+        Assert.Empty(noAnatomy.NaturalAttackAccuracy);
+        Assert.Null(noAnatomy.NaturalAttackProfiles);
+    }
+
+    [Fact]
+    public void CapabilityPeerAgreementRetainsProvenanceAndConflictsFailClosed()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        NativeCreatureAdvancementSource Source(string name, int milestone) =>
+            new("creature-advancement." + name, name, Milestone: new("creature-advancement." + name,
+                request.OccurrenceId, scope.StateRevision, milestone));
+        var agree = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("capability-peer", 1), Source("capability-fixture", 1)]);
+        Assert.Equal("partial", agree.Status);
+        var bite = Assert.Single(agree.Creature!.CapabilityStates!, s => s.TargetId == "bite");
+        Assert.Equal(new[] { "capability-fixture", "capability-peer" }, bite.SourceOccurrenceIds);
+        var conflict = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("capability-peer", 1), Source("capability-fixture", 2)]);
+        Assert.Equal("unresolved", conflict.Status);
+        Assert.Null(conflict.Creature);
+        var unsupported = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("capability-invalid", 1)]);
+        Assert.Equal("unresolved", unsupported.Status);
+        Assert.Null(unsupported.Creature);
+    }
 
     [Fact]
     public void CanonicalClassAdvancementUsesEarnedTrackInsteadOfCallerSelectedLevel()

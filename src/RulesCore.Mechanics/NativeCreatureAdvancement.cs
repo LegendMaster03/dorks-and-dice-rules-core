@@ -64,7 +64,8 @@ internal sealed record NativeCreatureAdvancementRow(int Milestone,
     IReadOnlyDictionary<string, int>? AbilityAdditions = null,
     IReadOnlyDictionary<string, int>? AbilityMinimums = null,
     int AdditionalHitPoints = 0,
-    IReadOnlyList<NativeCreatureAdvancementDie>? AdditionalHitDice = null);
+    IReadOnlyList<NativeCreatureAdvancementDie>? AdditionalHitDice = null,
+    IReadOnlyList<NativeCreatureCapabilityRule>? CapabilityRules = null);
 internal sealed record NativeCreatureAdvancementDefinition(
     NativeCreatureAdvancementAuthorityKind Authority, string AuthoritySourceId,
     IReadOnlyList<NativeCreatureAdvancementRow> Progression);
@@ -111,6 +112,7 @@ internal static class NativeCreatureAdvancement
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
                 r.AdditionalHitPoints is < -1000000 or > 1000000 || !Dice(r.AdditionalHitDice) ||
+                !NativeCreatureCapabilities.ValidRules(r.CapabilityRules) ||
                 r.Foundation is { } f && (!Dice(f.HitDice) || !AbilityMap(f.AbilityScores, 0) ||
                     f.BaseAttackBonus is < 0 or > 1000000 || f.ProficiencyBonus is < 0 or > 1000000 ||
                     f.HitDice is null && f.AbilityScores is null && f.BaseAttackBonus is null && f.ProficiencyBonus is null)) ||
@@ -243,6 +245,7 @@ internal static class NativeCreatureAdvancement
 
         var foundations = new List<NativeCreatureFoundationContribution>();
         var layers = new List<NativeCreatureStatisticInputs>();
+        var capabilityRules = new List<NativeCreatureCapabilityContribution>();
         // An advancement definition is nonrepeatable for one creature. Equivalent
         // earned peer bindings share its contribution and retain source provenance.
         // Different selected rows for that same benefit need an authored rule.
@@ -253,6 +256,9 @@ internal static class NativeCreatureAdvancement
             var row = group.First().Row;
             var id = group.Key;
             var key = Key("advancement:", id, scope.OccurrenceId);
+            capabilityRules.AddRange((row.CapabilityRules ?? []).Select(rule =>
+                new NativeCreatureCapabilityContribution(rule, group.Select(s => s.Source.OccurrenceId)
+                    .Order(StringComparer.Ordinal).ToArray())));
             if (row.Foundation is { } f)
             {
                 if (evidence.Establishment != NativeCreatureFoundationEstablishment.ProgressionGovernedCreation)
@@ -275,6 +281,12 @@ internal static class NativeCreatureAdvancement
 
         var foundation = new NativeCreatureFoundationEvidence(scope, evidence.Establishment, request, foundations);
         var effective = NativeEffectiveCreature.Resolve(catalog, request, layers, foundation);
+        if (effective.Status == "partial" && capabilityRules.Count > 0)
+        {
+            var gated = NativeCreatureCapabilities.Apply(innate, effective, capabilityRules);
+            if (gated is null) return Fail("Conflicting or unsupported capability composition.");
+            effective = gated;
+        }
         return effective.Status == "partial"
             ? new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
                 .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()))
