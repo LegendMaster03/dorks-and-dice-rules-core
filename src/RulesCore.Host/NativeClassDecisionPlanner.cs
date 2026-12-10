@@ -86,11 +86,18 @@ public static class NativeClassDecisionPlanner
             h.Decisions.Select(d => d.DecisionId).Distinct(StringComparer.Ordinal).Count() == h.Decisions.Count);
 
     public static NativeClassDecisionResult Resolve(NativeCatalogSnapshot catalog,
-        NativeClassDecisionRequest verified, CancellationToken token)
+        NativeClassDecisionRequest verified, CancellationToken token, NativeRestoredRecipientFeats? restoredFeats = null)
     {
+        // Only existing in-process owners can supply the opaque restoration.
+        // The delegated HTTP request and route do not accept this parameter.
+        if (restoredFeats is { Scope: { } fs } &&
+            (fs.OwnerId != verified.ActorId || fs.CharacterId != verified.CharacterId ||
+             fs.CharacterRevision != verified.CharacterRevision || fs.RulesetId != catalog.RulesetId ||
+             fs.Fingerprint != catalog.Fingerprint))
+            return new("recipient-acquisition-history-review-required");
         // Dispatch is Core-owned. Consumers send opaque choice keys and
         // resolved decision history, not class-specific DTOs or mechanics.
-        if (verified.ClassId != "class.bard") return ResolveAutomatic(catalog, verified, token);
+        if (verified.ClassId != "class.bard") return ResolveAutomatic(catalog, verified, token, restoredFeats);
         // Restore committed peer tracks through their existing planners.
         // No prospective recipient acquisition is applied before commit.
         const string expression = "expression";
@@ -122,12 +129,12 @@ public static class NativeClassDecisionPlanner
             var restoredRecipients = VerifiedRecipients(verified, peers.Projection);
             var scopes = peers.Scopes!.ToList();
             if (restoredRecipients is not null) scopes.Add(restoredRecipients);
-            if (scopes.Count != 0)
+            if (scopes.Count != 0 || restoredFeats is not null)
             {
                 binding = NativeBardCharacterBinding.ProjectWithRestoredRecipients(catalog,
                     verified.CharacterId.ToString("D"), verified.CharacterRevision, verified.Primary, restored.Artistic,
                     new ExactProjection(verified, restored.Artistic, restored.ExpertiseSelections), scopes,
-                    token, restored.ExpertiseSelections);
+                    token, restored.ExpertiseSelections, restoredFeats: restoredFeats);
                 if (binding.Status != "resolved" || binding.Character is not { } reprojected)
                     return new(binding.Status);
                 foreach (var track in peers.Requests!.Append(verified))
@@ -180,10 +187,10 @@ public static class NativeClassDecisionPlanner
             verified.Selections.GetValueOrDefault(technique),
             verified.Selections.Where(p => keys.Contains(p.Key, StringComparer.Ordinal)).ToDictionary(p => p.Key, p => p.Value),
             verified.Selections.GetValueOrDefault(specialization));
-        var result = advanceScopes.Count == 0
+        var result = advanceScopes.Count == 0 && restoredFeats is null
             ? NativeBardAcquisition.Plan(catalog, context, selection, new Exact(context, selection), token)
             : NativeBardAcquisition.PlanWithRestoredRecipients(catalog, context, selection, new Exact(context, selection),
-                advanceScopes, token);
+                advanceScopes, token, restoredFeats);
         if (result.Status == "resolved" && result.Binding?.Character is { } advancedProjection)
         {
             foreach (var track in advancePeers.Requests!.Append(verified))
@@ -217,7 +224,7 @@ public static class NativeClassDecisionPlanner
     // the same detached plan/receipt contract as a decision-bearing class.
     // No arbitrary selected option, client grant or later-level reconstruction.
     private static NativeClassDecisionResult ResolveAutomatic(NativeCatalogSnapshot catalog,
-        NativeClassDecisionRequest verified, CancellationToken token)
+        NativeClassDecisionRequest verified, CancellationToken token, NativeRestoredRecipientFeats? restoredFeats)
     {
         if (!catalog.TryGetById(verified.ClassId, out var entity) || entity?.Category != "class" ||
             !entity.Definition.TryGetProperty("definition", out var definition) ||
@@ -261,16 +268,16 @@ public static class NativeClassDecisionPlanner
         // Only restored receipt-backed acquisitions reach application. The
         // previous levels and other committed tracks remain active during
         // a prospective advance, but the new level's grants do not.
-        if (scopes.Count != 0)
+        if (scopes.Count != 0 || restoredFeats is not null)
         {
             var pending = verified.Operation == "advance" ? verified.ProposedOccurrenceId : (Guid?)null;
             var restoredProjection = peers.Bard is { } bard
                 ? NativeBardCharacterBinding.ProjectWithRestoredRecipients(catalog, verified.CharacterId.ToString("D"),
                     verified.CharacterRevision, verified.Primary, bard.History.Artistic!,
                     new ExactProjection(bard.Request, bard.History.Artistic!, bard.History.ExpertiseSelections!), scopes,
-                    token, bard.History.ExpertiseSelections, pending).Character
+                    token, bard.History.ExpertiseSelections, pending, restoredFeats).Character
                 : new NativeCharacterProjector(catalog).ProjectWithRestoredRecipients(
-                    verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token, pending);
+                    verified.Primary, verified.CharacterId, verified.CharacterRevision, scopes, token, pending, restoredFeats);
             if (restoredProjection is null) return new("recipient-acquisition-history-review-required");
             if (restoredProjection.Status == "invalid" || restoredProjection.EarnedSpellAcquisitionGrants is null)
                 return new("projection-unresolved");
