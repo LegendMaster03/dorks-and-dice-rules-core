@@ -151,7 +151,14 @@ public sealed record NativeEffectiveCreatureRequest(string RulesetId, string Fin
     IReadOnlyList<NativeCharacterSkillProficiencyGrant>? SkillProficiencyGrants = null,
     IReadOnlyList<NativeCharacterSkillModifierGrant>? SkillModifierGrants = null,
     IReadOnlyList<NativeCompetencyTrainingGrant>? CompetencyGrants = null,
-    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null);
+    IReadOnlyDictionary<string, string>? SkillDuplicateSelections = null,
+    // Independently loaded typed contributions, owned by the individual
+    // and effect systems respectively. Preserve exact per-occurrence removal
+    // without decomposing an aggregate or creating a parallel effect store.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureStatisticInputs>? PermanentOccurrences = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureStatisticInputs>? TemporaryOccurrences = null);
 
 /// <summary>Native read dependencies for owning mechanics, not authorization,
 /// a health snapshot, an action receipt, or a complete executable stat block.</summary>
@@ -188,6 +195,29 @@ internal static class NativeEffectiveCreature
         int minimum, int maximum) => map is null || map.Count <= 100 &&
         map.All(pair => keys.Contains(pair.Key, StringComparer.Ordinal) &&
             pair.Value >= minimum && pair.Value <= maximum);
+
+    // Only equal detached per-occurrence payloads may deduplicate. An
+    // aggregate with a matching source key cannot prove its own contents.
+    private static bool Equivalent(NativeCreatureStatisticInputs a, NativeCreatureStatisticInputs b)
+    {
+        static bool Map(IReadOnlyDictionary<string, int>? x, IReadOnlyDictionary<string, int>? y) =>
+            x is null ? y is null : y is not null && x.Count == y.Count &&
+                x.All(p => y.TryGetValue(p.Key, out var v) && v == p.Value);
+        static bool Seq<T>(IReadOnlyList<T>? x, IReadOnlyList<T>? y) =>
+            x is null ? y is null : y is not null && x.SequenceEqual(y);
+        static bool Pool(NativeCreatureDiePool x, NativeCreatureDiePool y) =>
+            x with { BaseHitPointGains = null } == y with { BaseHitPointGains = null } &&
+            Seq(x.BaseHitPointGains, y.BaseHitPointGains);
+        return Map(a.AbilityAdditions, b.AbilityAdditions) && Map(a.AbilityMinimums, b.AbilityMinimums) &&
+            Map(a.DerivedAbilityScores, b.DerivedAbilityScores) && Map(a.DefenseContributions, b.DefenseContributions) &&
+            Map(a.MovementSpeeds, b.MovementSpeeds) && Seq(a.Resources, b.Resources) &&
+            a.AdditionalHitPoints == b.AdditionalHitPoints &&
+            (a.AdditionalHitDice is null ? b.AdditionalHitDice is null :
+                b.AdditionalHitDice is not null && a.AdditionalHitDice.Count == b.AdditionalHitDice.Count &&
+                a.AdditionalHitDice.Zip(b.AdditionalHitDice).All(p => Pool(p.First, p.Second))) &&
+            a.BaseAttackBonus == b.BaseAttackBonus && a.ProficiencyBonus == b.ProficiencyBonus &&
+            Seq(a.SourceOccurrenceKeys, b.SourceOccurrenceKeys);
+    }
 
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
         NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
@@ -256,16 +286,25 @@ internal static class NativeEffectiveCreature
         }
         var ordinaryLayers = new[] { request.Permanent, request.Applicable, request.Equipment, request.Temporary }
             .OfType<NativeCreatureStatisticInputs>().ToArray();
+        var materialized = (request.PermanentOccurrences ?? []).Concat(request.TemporaryOccurrences ?? []).ToArray();
         recipientLayers ??= [];
         var recipientKeys = recipientLayers.SelectMany(l => l.SourceOccurrenceKeys ?? []).ToArray();
-        if (recipientLayers.Count > 500 || recipientKeys.Distinct(StringComparer.Ordinal).Count() != recipientKeys.Length ||
-            ordinaryLayers.SelectMany(l => l.SourceOccurrenceKeys ?? []).Intersect(recipientKeys, StringComparer.Ordinal).Any())
+        if (materialized.Length > 500 ||
+            materialized.Any(l => l is null || l.SourceOccurrenceKeys is not { Count: 1 } keys || !Id(keys[0])) ||
+            materialized.Select(l => l.SourceOccurrenceKeys![0]).Distinct(StringComparer.Ordinal).Count() != materialized.Length ||
+            materialized.Select(l => l.SourceOccurrenceKeys![0]).Intersect(
+                ordinaryLayers.SelectMany(l => l.SourceOccurrenceKeys ?? []), StringComparer.Ordinal).Any() ||
+            recipientLayers.Count > 500 || recipientKeys.Distinct(StringComparer.Ordinal).Count() != recipientKeys.Length ||
+            ordinaryLayers.SelectMany(l => l.SourceOccurrenceKeys ?? []).Intersect(recipientKeys, StringComparer.Ordinal).Any() ||
+            materialized.Any(l => recipientLayers.Any(r => (r.SourceOccurrenceKeys ?? []).Contains(l.SourceOccurrenceKeys![0],
+                StringComparer.Ordinal) && !Equivalent(l, r))))
         {
             Issue("duplicate-creature-recipient-statistic", request.OccurrenceId,
-                "Recipient statistic contributions must be applied once to the ordinary input layers.");
+                "Recipient statistic contributions must apply once with exact independent occurrence evidence.");
             return Result("invalid");
         }
-        var layers = ordinaryLayers.Concat(recipientLayers).ToArray();
+        var layers = ordinaryLayers.Concat(materialized).Concat(recipientLayers.Where(r =>
+            !materialized.Any(m => Equivalent(m, r)))).ToArray();
         static bool DefenseMap(IReadOnlyDictionary<string, int>? map) => map is null ||
             map.Count <= 20 && map.All(p => p.Key != "dexterity" &&
                 NativeDefenses.IsRecognizedContribution(p.Key) && p.Value is >= -1000000 and <= 1000000);

@@ -196,7 +196,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"id":"learned-skill","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.test",
                   "amount":3,"persistence":"learned","repeatable":false,"eligibilityKey":"learn"},
                  {"id":"permanent-competency","recipient":"companion","effectKind":"competency-ranks","effectId":"competency.test",
-                  "amount":2,"persistence":"creature-permanent","repeatable":false,"eligibilityKey":"learn"}]}
+                  "amount":2,"persistence":"creature-permanent","repeatable":false,"eligibilityKey":"learn"},
+                 {"id":"permanent-constitution","recipient":"companion","effectKind":"ability-addition","effectId":"constitution",
+                  "amount":2,"persistence":"creature-permanent","repeatable":false,"eligibilityKey":"learn"},
+                 {"id":"temporary-hp-limit","recipient":"companion","effectKind":"maximum-hp-addition","effectId":"hit-points.maximum",
+                  "amount":5,"persistence":"temporary","repeatable":false,"eligibilityKey":"learn"}]}
             ]
             """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -945,6 +949,107 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void PermanentStatisticAndTimedEntitlementUseExistingOwnersIncludingExpiryAfterRelease()
+    {
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var access = EntitlementScope(owner, "a");
+        var feat = new NativeNonClassAcquisitionIdentity("feat", "learning-receipt", 6);
+        var identity = new NativeFeatureAcquisitionIdentity("feat.test-learning", "feat.test-learning", null, 0, NonClass: feat);
+        var earned = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var scope = new NativeVerifiedRecipientAcquisitionProjection(owner, 8, catalog.RulesetId, catalog.Fingerprint,
+            null, null, 0, [earned], feat);
+        var scopes = new[] { access, scope };
+        var rel = EntitlementRelationship(owner, scopes);
+        var roster = new NativeCompanionRelationshipState(ownerId, 2, [rel]);
+        var input = Request();
+        var basis = projector.ProjectEffective(input);
+        var health = new NativeHealthState(input.OccurrenceId, 3, 11, 5, new("other-temp-hp", 2), false, false,
+            basis.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var state = new NativeCompanionLifecycleReceivingState(owner, 8, roster, scopes, [],
+            new(input, 4, health, basis.Resources.Select(r => r with { Current = 1 }).ToArray()));
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionStatisticReceivingRequest Change(string receipt, NativeCompanionStatisticOperation operation,
+            NativeRecipientGrantIdentity? grant = null) => new(catalog.RulesetId, catalog.Fingerprint, receipt,
+                state.CharacterRevision, state.Relationships.Revision,
+                new(input.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision), operation, grant);
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionStatisticReceivingRequest r) =>
+            NativeCompanionLifecycleReceiving.PlanStatistic(catalog, state, r, authority);
+        void Receive(NativeCompanionLifecycleReceivingPlan p)
+        {
+            Assert.Equal("ready-for-owner-commit", p.Status);
+            foreach (var id in p.NewReceiptIds!) Assert.True(authority.Claims.Add(id));
+            state = state with { Individual = state.Individual with {
+                Projection = p.Statistic!.Projection, StateRevision = state.Individual.StateRevision + 1,
+                Health = p.EntitlementHealth ?? state.Individual.Health,
+                Resources = p.EntitlementResources ?? state.Individual.Resources } };
+        }
+        var permanent = Assert.Single(earned.Grants, g => g.Identity.GrantId == "permanent-constitution");
+        var p = Change("permanent", NativeCompanionStatisticOperation.Permanent, permanent.Identity);
+        authority.AllowStatistic = false;
+        Assert.Equal("unauthorized", Plan(p).Status);
+        authority.AllowStatistic = true;
+        var trained = Plan(p);
+        Assert.Equal("ready-for-owner-commit", trained.Status);
+        Assert.Equal(13, trained.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(5, trained.EntitlementHealth.CurrentHitPoints);
+        Receive(trained);
+        Assert.Equal("already-materialized", Plan(Change("another", NativeCompanionStatisticOperation.Permanent,
+            permanent.Identity)).Status);
+        var temporary = Assert.Single(earned.Grants, g => g.Identity.GrantId == "temporary-hp-limit");
+        var contribution = new NativeApplicableRecipientGrant("companion", input.OccurrenceId,
+            temporary.EffectKind, temporary.EffectId, temporary.Amount, null, null, [temporary]);
+        var timing = new NativeEffectTimingOccurrence("timed-hp", "effect-scope", identity.FeatureId,
+            contribution.OccurrenceKey, input.OccurrenceId, "activate", 10,
+            [new("duration", NativeEffectCriterionKind.FixedTime, 30)]);
+        state = state with { StatisticTiming = new("effect-owner", 2) };
+        var activate = Change("activate", NativeCompanionStatisticOperation.Activate, temporary.Identity) with {
+            Establishment = timing, Observation = new("effect-scope", "activate", 10, []), ExpectedEffectRevision = 2 };
+        Assert.Equal("invalid-input", Plan(activate with { Establishment = timing with { TargetId = "runner-b" } }).Status);
+        var enlarged = Plan(activate);
+        Assert.Equal("ready-for-owner-commit", enlarged.Status);
+        Assert.Equal(18, enlarged.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(5, enlarged.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(3, Assert.Single(enlarged.Revisions!, rev => rev.Domain == "timed-effects").CandidateRevision);
+        Receive(enlarged);
+        // The source and its access have been lost via the existing owner
+        // reconciliation, but actual individual and timed effect still exist.
+        state = state with { CharacterRevision = 9, Acquisitions = [], StatisticTiming = null };
+        var loss = NativeCompanionLifecycleReceiving.PlanAcquisitionLoss(catalog, state,
+            new(catalog.RulesetId, catalog.Fingerprint, "release-sources", 8, 9, 2,
+                new(input.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision), scopes),
+            new([rel.RelationshipId], new Dictionary<string, NativeCompanionEntitlementLoss>()), authority);
+        Assert.Equal("ready-for-owner-commit", loss.Status);
+        Assert.Empty(loss.Relationships!.Maintained);
+        Assert.Null(loss.EntitlementHealth);
+        state = state with { Relationships = loss.Relationships, StatisticTiming = new("effect-owner", 3, timing) };
+        var expire = Change("expire", NativeCompanionStatisticOperation.Expire) with {
+            Observation = new("effect-scope", "expire", 39, []), ExpectedEffectRevision = 3,
+            Loss = new(new(5, new Dictionary<string, int?>()), null) };
+        Assert.Equal("effect-not-expired", Plan(expire).Status);
+        expire = expire with { Observation = expire.Observation! with { ElapsedWorldSeconds = 40 } };
+        Assert.Equal("entitlement-transition-unresolved", Plan(expire with { Loss = null }).Status);
+        authority.AllowReceive = false;
+        var denied = Plan(expire);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Statistic);
+        Assert.Null(denied.EntitlementHealth);
+        authority.AllowReceive = true;
+        var expired = Plan(expire);
+        Assert.Equal("ready-for-owner-commit", expired.Status);
+        Assert.Equal(13, expired.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(5, expired.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, expired.EntitlementHealth.TemporaryHitPoints);
+        Assert.Single(expired.Statistic!.Projection.PermanentOccurrences!);
+        Assert.Empty(expired.Statistic.Projection.TemporaryOccurrences!);
+        Assert.Null(expired.EntitlementResources);
+        Assert.Equal(18, state.Individual.Health.MaximumHitPoints);
+        Receive(expired);
+        Assert.Equal("stale-revision", Plan(expire).Status);
+        Assert.Equal(11, projector.ProjectEffective(Request("runner-b")).Values["hit-points.maximum"].Value);
+    }
+
+    [Fact]
     public void ExplicitIndividualTrainingSurvivesSourceLossAndDoesNotTransferOnReplacement()
     {
         var owner = Guid.NewGuid();
@@ -1436,7 +1541,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             r.OwnerId == "ordinary-a").CandidateRevision);
     }
 
-    private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority
+    private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority,
+        INativeCompanionStatisticReceivingAuthority
     {
         internal bool AllowReceive = true;
         internal HashSet<string> Claims = new(StringComparer.Ordinal);
@@ -1457,6 +1563,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         internal bool AllowAdvancement = true;
         internal bool AllowAcquisitionLoss = true;
         internal bool AllowTraining = true;
+        internal bool AllowStatistic = true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation observation) => AllowStatistic;
+        public bool AuthorizesStatistic(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionStatisticReceivingRequest request) => AllowStatistic;
+        public bool CanReceiveStatisticAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionStatisticReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         public bool AuthorizesTraining(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
             NativeCompanionTrainingReceivingRequest request) => AllowTraining;
         public bool CanReceiveTrainingAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
