@@ -213,6 +213,117 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         new(catalog.RulesetId, catalog.Fingerprint, definition, occurrence, [],
             VerifiedFunctionalAnatomyIds: definition == "monster.native-test-runner" ? ["jaw"] : ["talons"]);
 
+    private sealed class FoundationAuthority(NativeCreatureFoundationEvidence? evidence)
+        : INativeCreatureFoundationReadAuthority
+    {
+        public NativeCreatureFoundationEvidence? Load(NativeCreatureFoundationScope scope) => evidence;
+    }
+
+    private NativeCreatureFoundationScope FoundationScope(NativeEffectiveCreatureRequest request) =>
+        new(Guid.NewGuid(), request.RulesetId, request.Fingerprint, request.DefinitionId, request.OccurrenceId, 7);
+
+    [Theory]
+    [InlineData("monster.native-test-runner", 8, 14, 40)]
+    [InlineData("monster.native-test-winged", 4, 6, 10)]
+    public void GovernedCreationReplacesInnateDiceButPreservesCreatureIdentity(
+        string definition, int faces, int strength, int walk)
+    {
+        var request = Request(definition: definition);
+        var scope = FoundationScope(request);
+        var original = projector.ProjectEffective(request);
+        var contribution = new NativeCreatureFoundationContribution("source-a",
+            [new("development", "foundation.fixture", faces, [2])],
+            BaseAttackBonus: 0, ProficiencyBonus: 1);
+        var result = projector.ProjectOwnerLoadedFoundation(scope, new FoundationAuthority(new(scope,
+            NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, request, [contribution])));
+        Assert.Equal("partial", result.Status);
+        var creature = Assert.IsType<NativeEffectiveCreatureProjection>(result.Creature);
+        Assert.Equal(original.DefinitionId, creature.DefinitionId);
+        Assert.Equal(original.SizeId, creature.SizeId);
+        Assert.Equal(strength, creature.Values["ability.strength.score"].Value);
+        Assert.Equal(walk, creature.Values["movement.walk"].Value);
+        Assert.Equal(1, creature.Values["hit-dice.maximum"].Value);
+        Assert.Equal(faces, Assert.Single(creature.HitDice).Faces);
+        Assert.Equal(0, creature.Values["combat.base-attack-bonus"].Value);
+        Assert.Equal(1, creature.Values["proficiency.bonus"].Value);
+        var next = contribution with { HitDice = [new("development", "foundation.fixture", faces, [2, 3])] };
+        var advanced = projector.ProjectOwnerLoadedFoundation(scope, new FoundationAuthority(new(scope,
+            NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, request, [next])));
+        Assert.Equal("partial", advanced.Status);
+        Assert.Equal(2, Assert.Single(advanced.Creature!.HitDice).Maximum);
+        Assert.Equal(Assert.Single(creature.HitDice).OccurrenceId, Assert.Single(advanced.Creature.HitDice).OccurrenceId);
+        Assert.Equal(Assert.Single(creature.HitDice).SourceId, Assert.Single(advanced.Creature.HitDice).SourceId);
+    }
+
+    [Fact]
+    public void FoundationUsesSharedArithmeticAndPreservesIndividualAdditionalDice()
+    {
+        var request = Request() with
+        {
+            Permanent = new(AbilityAdditions: new Dictionary<string, int> { ["constitution"] = 2 },
+                AdditionalHitDice: [new("learned", "training.fixture", 4, [3])])
+        };
+        var scope = FoundationScope(request);
+        var contribution = new NativeCreatureFoundationContribution("source-a",
+            [new("development", "foundation.fixture", 6, [4])],
+            new Dictionary<string, int> { ["constitution"] = 14 });
+        var result = projector.ProjectOwnerLoadedFoundation(scope, new FoundationAuthority(new(scope,
+            NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, request, [contribution])));
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(16, result.Creature!.Values["ability.constitution.score"].Value);
+        Assert.Equal(2, result.Creature.Values["hit-dice.maximum"].Value);
+        Assert.Equal(13, result.Creature.Values["hit-points.maximum"].Value);
+        Assert.Equal(2, result.Creature.HitDice.Count);
+    }
+
+    [Fact]
+    public void OrdinaryIndividualsCannotAcquireReplacementFoundationsByProjection()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        var contribution = new NativeCreatureFoundationContribution("source-a",
+            [new("development", "foundation.fixture", 4, [2])]);
+        var refused = projector.ProjectOwnerLoadedFoundation(scope, new FoundationAuthority(new(scope,
+            NativeCreatureFoundationEstablishment.Ordinary, request, [contribution])));
+        Assert.Equal("unresolved", refused.Status);
+        Assert.Null(refused.Creature);
+        var ordinary = projector.ProjectOwnerLoadedFoundation(scope, new FoundationAuthority(new(scope,
+            NativeCreatureFoundationEstablishment.Ordinary, request, [])));
+        Assert.Equal("partial", ordinary.Status);
+        Assert.Equal(2, ordinary.Creature!.Values["hit-dice.maximum"].Value);
+        Assert.Equal(11, ordinary.Creature.Values["hit-points.maximum"].Value);
+        var stale = projector.ProjectOwnerLoadedFoundation(scope with { StateRevision = 8 },
+            new FoundationAuthority(new(scope, NativeCreatureFoundationEstablishment.Ordinary, request, [])));
+        Assert.Equal("unresolved", stale.Status);
+        var wrongOccurrence = projector.ProjectOwnerLoadedFoundation(scope,
+            new FoundationAuthority(new(scope, NativeCreatureFoundationEstablishment.Ordinary,
+                request with { OccurrenceId = "another" }, [])));
+        Assert.Equal("unresolved", wrongOccurrence.Status);
+    }
+
+    [Fact]
+    public void EquivalentPeerFoundationSourcesComposeOnceAndConflictsDoNotFallBack()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        var one = new NativeCreatureFoundationContribution("source-a",
+            [new("development", "foundation.fixture", 4, [2])], BaseAttackBonus: 1);
+        var two = new NativeCreatureFoundationContribution("source-b",
+            [new("development", "foundation.fixture", 4, [2])], BaseAttackBonus: 1);
+        NativeCreatureFoundationReadResult Project(params NativeCreatureFoundationContribution[] contributions) =>
+            projector.ProjectOwnerLoadedFoundation(scope, new FoundationAuthority(new(scope,
+                NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, request, contributions)));
+        var equal = Project(two, one);
+        Assert.Equal("partial", equal.Status);
+        Assert.Equal(new[] { "source-a", "source-b" }, equal.ContributionOccurrenceIds);
+        Assert.Equal(1, equal.Creature!.Values["hit-dice.maximum"].Value);
+        Assert.Equal("unresolved", Project(one, two with { BaseAttackBonus = 2 }).Status);
+        Assert.Equal("unresolved", Project(one, two with { HitDice = [new("development", "foundation.fixture", 4, [3])] }).Status);
+        Assert.Equal("unresolved", Project(one, one).Status);
+        Assert.Equal("unresolved", Project().Status);
+        Assert.Equal("unresolved", Project(one with { HitDice = [new("development", "foundation.fixture", 4, [5])] }).Status);
+    }
+
     [Fact]
     public void OrdinaryCreatureOccurrenceAndResolvedAbilityContributionsDriveDerivedStatistics()
     {

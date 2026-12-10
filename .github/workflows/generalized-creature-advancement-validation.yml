@@ -1,0 +1,26 @@
+name: Generalized creature advancement validation
+on:
+  push:
+    branches: [feature/generalized-creature-advancement]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore RulesCore.slnx
+      - run: dotnet build RulesCore.slnx -c Release --no-restore
+      - run: dotnet test tests/RulesCore.Mechanics.Tests/RulesCore.Mechanics.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~NativeEffectiveCreatureTests|FullyQualifiedName~NativeRecipientFeatureGrantsTests|FullyQualifiedName~NativeCompanion'
+      - run: dotnet test RulesCore.slnx -c Release --no-build
+      - run: python3 tools/audit_native_baseline.py --native data/rulesets/first-party-001/native --strict
+        if: always()
+      - run: python3 tools/validate_ruleset_split.py
+        if: always()
+      - run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+        if: always()

@@ -252,7 +252,8 @@ internal static class NativeEffectiveCreature
     }
 
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
-        NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
+        NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
+        NativeCreatureFoundationEvidence? foundation = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -333,6 +334,16 @@ internal static class NativeEffectiveCreature
             Issue("invalid-native-creature-profile", request.DefinitionId, "Native profile has invalid or unrecognized fields.");
             return Result("invalid");
         }
+        if (foundation is not null)
+        {
+            innate = NativeCreatureFoundation.Apply(innate, foundation);
+            if (innate is null)
+            {
+                Issue("creature-foundation-unresolved", request.OccurrenceId,
+                    "Conflicting or invalid progression-governed foundation contributions.");
+                return Result("invalid");
+            }
+        }
         var ordinaryLayers = new[] { request.Permanent, request.Applicable, request.Equipment, request.Temporary }
             .OfType<NativeCreatureStatisticInputs>().ToArray();
         var materialized = (request.PermanentOccurrences ?? []).Concat(request.TemporaryOccurrences ?? []).ToArray();
@@ -412,7 +423,8 @@ internal static class NativeEffectiveCreature
                 bonus.TryGetInt32(out explicitBonus))
                 // An aggregate source total is not a derived current value
                 // if the effective Dexterity differs or other inputs change.
-                if (layers.Length == 0 && request.ConditionIds.Count == 0)
+                if (layers.Length == 0 && request.ConditionIds.Count == 0 &&
+                    foundation?.Establishment != NativeCreatureFoundationEstablishment.ProgressionGovernedCreation)
                     values["initiative"] = new("resolved", explicitBonus);
                 else Unknown("initiative", "Explicit source initiative requires current typed contributions.");
             else Unknown("initiative", "Declared source initiative progression unresolved.");
