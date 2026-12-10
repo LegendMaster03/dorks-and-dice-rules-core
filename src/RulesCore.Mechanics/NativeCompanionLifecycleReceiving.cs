@@ -29,7 +29,8 @@ public sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, 
     IReadOnlyList<NativeCompanionRecipientSelection>? NextSelections = null,
     NativeCompanionEntitlementLoss? DepartingLoss = null,
     NativeCombatHealthExecutionRequest? CombatRecovery = null,
-    NativeCombatTargetContext? CombatRecoveryMapping = null);
+    NativeCombatTargetContext? CombatRecoveryMapping = null,
+    IReadOnlyList<string>? RetainedIncomingAdvancementBindings = null);
 
 public sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
@@ -1081,25 +1082,44 @@ public static class NativeCompanionLifecycleReceiving
         if (acquisition ? current is not null || r.Command.ProposedRelationship?.CreatureOccurrenceId != r.Individual.OccurrenceId :
             current?.CreatureOccurrenceId != r.Individual.OccurrenceId)
             return Fail("invalid-individual", "The snapshot does not identify the current or proposed individual.");
+        // An incoming already established individual may retain its own
+        // same-character earned bindings. This is an explicit disposition,
+        // not a grant, transfer, implicit establishment or resurrection.
+        // Only the incoming occurrence is considered, never the departing
+        // individual's source list or persistent balances.
+        var incoming = acquisition ? state.Individual : replacing ? state.Replacement : null;
+        var retainedBindings = r.RetainedIncomingAdvancementBindings ?? [];
+        var incomingSources = incoming?.Advancement?.Sources ?? [];
+        if (incomingSources.Any(s => s is null || NativeCreatureAdvancement.Read(catalog, s.DefinitionId) is null))
+            return Fail("unresolved-advancement-evidence", "Incoming advancement source unresolved.");
+        var dependent = incomingSources.Where(s =>
+            NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority !=
+                NativeCreatureAdvancementAuthorityKind.IndependentCreature).ToArray();
+        if (retainedBindings.Any(id => !Id(id)) ||
+            retainedBindings.Distinct(StringComparer.Ordinal).Count() != retainedBindings.Count ||
+            !retainedBindings.ToHashSet(StringComparer.Ordinal).SetEquals(dependent.Select(s => s.OccurrenceId)) ||
+            dependent.Any(s => s.CharacterId != state.CharacterId ||
+                NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority is not
+                    (NativeCreatureAdvancementAuthorityKind.CharacterClass or NativeCreatureAdvancementAuthorityKind.CharacterFeature)))
+            return Fail("advancement-transition-required", "Exact retained incoming character-derived bindings required.");
         if (!authority.AuthorizesLifecycle(catalog, state, r))
-            return Fail("unauthorized", "Existing owner did not verify the exact lifecycle procedure.");
+            return Fail("unauthorized", "Existing owner did not verify the exact lifecycle procedure and retained incoming sources.");
 
-        // Unchanged maintained bindings can survive deployment, dismissal
-        // and recovery. Changing relationship membership requires the
-        // independent basis until explicit binding disposition is supplied.
-        // Other maintained individuals are not transferred by the operation.
+        // Unchanged maintained bindings survive deployment, dismissal and
+        // recovery. Departing character-dependent bindings still need
+        // explicit disposition. Other individuals are not transferred.
         if (others.Any(other => other.Advancement is not null &&
                 CurrentBasis(catalog, state, other) is not { Status: "partial" }))
             return Fail("advancement-transition-required", "Other advanced individuals require their owning settlement.");
         var baseCreature = CurrentBasis(catalog, state, state.Individual,
-            independentOnly: acquisition || replacing || releasing);
+            independentOnly: replacing || releasing || acquisition && dependent.Length == 0);
         if (baseCreature is not { Status: "partial" })
             return Fail(state.Individual.Advancement is null ? "unresolved-creature" : "advancement-transition-required",
                 "A resolved individual with compatible retained advancement is required.");
         NativeEffectiveCreatureProjection? newBase = null;
         if (state.Replacement is { } newIndividual)
         {
-            newBase = CurrentBasis(catalog, state, newIndividual, independentOnly: true);
+            newBase = CurrentBasis(catalog, state, newIndividual, independentOnly: dependent.Length == 0);
             if (newBase is not { Status: "partial" } ||
                 r.Command.ProposedRelationship?.CreatureOccurrenceId != newIndividual.Projection.OccurrenceId)
                 return Fail("unresolved-creature", "The replacement must be an independently verified native individual.");

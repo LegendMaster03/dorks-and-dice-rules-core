@@ -530,6 +530,67 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void AlreadyEstablishedCharacterGovernedCreatureBondsWithExplicitRetainedSource()
+    {
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var request = Request(definition: "monster.wolf") with { Fingerprint = catalog.Fingerprint };
+        var owner = Guid.NewGuid();
+        var character = Guid.NewGuid();
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.f.access", "class.f", "track-f", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 4, catalog.RulesetId, catalog.Fingerprint,
+            identity.SourceId, identity.ClassOccurrenceId, 1, [acquired]);
+        var scope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+            request.DefinitionId, request.OccurrenceId, 0);
+        var source = new NativeCreatureAdvancementSource("creature-advancement.class-fixture", "binding-f", character, identity);
+        var evidence = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            request, [source], [new(character, 4, [track])]);
+        var projected = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(evidence)).Creature!;
+        var pool = Assert.Single(projected.HitDice);
+        var creation = new NativeCreatureEstablishmentScope(scope, "create", NativeCreatureEstablishmentOperation.Create);
+        var creationEvidence = new NativeCreatureEstablishmentEvidence(creation, evidence, InitialHitPoints: 2,
+            NewHitDice: new Dictionary<string, int> { [pool.OccurrenceId] = 0 });
+        var established = NativeCreatureEstablishmentReceiving.PlanOwnerLoaded(catalog, creation, new EstablishmentOwner(creationEvidence));
+        Assert.Equal("ready-for-owner-commit", established.Status);
+        // Model the owner's committed establishment, then a separate bond.
+        var individual = new NativeCompanionIndividualEvidence(request, 0, established.Health!, established.Resources!, evidence);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired]));
+        var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship",
+            request.DefinitionId, request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed,
+            [invocation.OccurrenceId]);
+        var state = new NativeCompanionLifecycleReceivingState(character, 4, new(character.ToString("D"), 0, []), [track], [], individual);
+        var revision = new NativeCompanionIndividualRevision(request.OccurrenceId, 0, 0);
+        var command = new NativeCompanionLifecycleCommand("bond", 0, character.ToString("D"), relationship.RelationshipId,
+            new("bond", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Bond, NativeCompanionPersistence.Bonded), relationship);
+        var lifecycle = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 4, revision, command);
+        var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+            4, 0, revision, command.EventId, NativeCompanionOwnerOperation.Lifecycle);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionLifecycleReceivingRequest operation)
+        {
+            authority.Loaded = new(selector, state, Lifecycle: operation);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        Assert.Equal("advancement-transition-required", Plan(lifecycle).Status);
+        Assert.Equal("advancement-transition-required", Plan(lifecycle with
+        {
+            RetainedIncomingAdvancementBindings = ["wrong-binding"]
+        }).Status);
+        var plan = Plan(lifecycle with { RetainedIncomingAdvancementBindings = [source.OccurrenceId] });
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Equal(3, plan.EffectiveCreature!.Values["hit-points.maximum"].Value);
+        Assert.Equal(1, plan.EffectiveCreature.Values["hit-dice.maximum"].Value);
+        Assert.Equal(pool, Assert.Single(plan.EffectiveCreature.HitDice));
+        Assert.Null(plan.EntitlementHealth);
+        Assert.Null(plan.EntitlementResources);
+        Assert.Null(plan.NextAdvancements);
+        Assert.Equal(0, Assert.Single(individual.Health.HitDice).Remaining);
+        Assert.Equal(2, individual.Health.CurrentHitPoints);
+        Assert.Equal(request.OccurrenceId, Assert.Single(plan.Relationships!.Maintained).CreatureOccurrenceId);
+    }
+
+    [Fact]
     public void ExplicitTransformationOfExistingWolfPreservesIdentityHealthAndSpentDice()
     {
         var catalog = EstablishmentCatalog();
