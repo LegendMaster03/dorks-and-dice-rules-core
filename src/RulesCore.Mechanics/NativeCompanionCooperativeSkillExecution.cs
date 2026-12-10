@@ -43,6 +43,34 @@ internal interface INativeCompanionCooperativeSkillAuthority : INativeCombatTime
         NativeApplicableRecipientGrant? relationshipCapability);
 }
 
+// The actual scene/check owner supplies verified observed facts. These are
+// references, not a new knowledge store, a universal communication channel,
+// an automatic information grant or a second perception roll.
+internal sealed record NativeCompanionObservationEvidence(string ObservationId, string ObserverActorId,
+    string SubjectId, string ReceiverActorId, string HistoricalRollReceiptId, int CheckTotal,
+    IReadOnlyList<string> ObservedFactIds, string CommunicationEvidenceId);
+
+internal sealed record NativeCompanionObservationDeliveryRequest(NativeCompanionCooperativeSkillRequest PaidCheck,
+    NativeCompanionObservationEvidence Evidence, NativeCombatEventCommand Checkpoint, string DeliveryReceiptId);
+
+internal sealed record NativeCompanionObservationDeliveryPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+    NativeCombatEventState? Events = null, NativeCompanionObservationEvidence? Delivery = null, string? Reason = null);
+
+internal interface INativeCompanionObservationDeliveryAuthority : INativeCombatEventAuthority
+{
+    // Verify actual already committed check and exact total, observed subject
+    // and specific discoverable facts, live communication eligibility/channel,
+    // current recipient mapping and all historical payment/roll receipts.
+    bool AuthorizesObservationDelivery(NativeCatalogSnapshot catalog, NativeCompanionCooperativeSkillState current,
+        NativeCompanionObservationDeliveryRequest request, NativeCompanionAuthorization authorization,
+        NativeApplicableRecipientGrant? capability);
+    // Existing encounter/scene and participant owners receive the exact
+    // disclosed observations and terminal checkpoint together, or refuse.
+    bool CanReceiveObservationAtomically(NativeCatalogSnapshot catalog, NativeCompanionCooperativeSkillState current,
+        NativeCompanionObservationDeliveryRequest request, NativeCompanionObservationDeliveryPlan candidate,
+        NativeApplicableRecipientGrant? capability);
+}
+
 internal static class NativeCompanionCooperativeSkillExecution
 {
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
@@ -105,6 +133,67 @@ internal static class NativeCompanionCooperativeSkillExecution
         }};
         return authority.CanReceiveCooperationAtomically(catalog, s, r, candidate, relationshipCapability) ? candidate :
             Fail("owner-transaction-unavailable", "Cooperative check and its exact participant dependencies require atomic receiving.");
+    }
+    // Deliver an already committed Perception result to the authorized
+    // owner participant. Never recalculate a roll after timed effects were
+    // consumed, reveal another target's facts or grant universal telepathy.
+    internal static NativeCompanionObservationDeliveryPlan PlanObservation(NativeCatalogSnapshot catalog,
+        NativeCompanionCooperativeSkillState s, NativeCompanionObservationDeliveryRequest request,
+        INativeCompanionObservationDeliveryAuthority authority)
+    {
+        NativeCompanionObservationDeliveryPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var r = request.PaidCheck;
+        var e = request.Evidence;
+        var cp = request.Checkpoint;
+        var command = s.Command;
+        if (r.Scope.RulesetId != catalog.RulesetId || r.Scope.Fingerprint != catalog.Fingerprint)
+            return Fail("ruleset-version-mismatch", "Current native catalog required.");
+        if (s.CharacterRevision != r.ExpectedCharacterRevision || s.CreatureStateRevision != r.ExpectedCreatureStateRevision ||
+            command.Events.Revision != cp.ExpectedRevision)
+            return Fail("stale-revision", "Character, individual or event state changed.");
+        if (r.Kind != NativeCompanionCooperationKind.SharedPerception || r.Check.SkillId != "skill.perception" ||
+            r.Check.Check.ActorId != command.CompanionActivity.ActorId || e.ObserverActorId != r.Check.Check.ActorId ||
+            e.ReceiverActorId != command.OwnerActivity.ActorId || !Id(e.ObservationId) || !Id(e.SubjectId) ||
+            !Id(e.CommunicationEvidenceId) || e.ObservedFactIds is not { Count: <= 100 } ||
+            e.ObservedFactIds.Any(id => !Id(id)) ||
+            e.ObservedFactIds.Distinct(StringComparer.Ordinal).Count() != e.ObservedFactIds.Count ||
+            e.HistoricalRollReceiptId != r.Check.RollReceiptId ||
+            cp.EncounterId != command.Events.EncounterId || cp.ActivityId != r.Check.Checkpoint.ActivityId ||
+            cp.Operation != NativeCombatEventOperation.Resolve || cp.Outcome != NativeCombatEventOutcome.Completed ||
+            cp.EvidenceId != request.DeliveryReceiptId)
+            return Fail("invalid-input", "Exact historical observation, authorized receiver and terminal delivery checkpoint required.");
+        var bound = NativeCompanionCooperativeBinding.Resolve(catalog, s, r.Scope, r.Definition,
+            r.AuthorizationId, r.CapabilityId, r.RelationshipCapabilityOccurrenceKey, NativeCompanionCooperationKind.SharedPerception,
+            e.HistoricalRollReceiptId, cp.ActivityId, r.Check.SourceId, request.DeliveryReceiptId, cp.CommandId);
+        if (bound.Status != "resolved" || bound.Creature is not { } effective ||
+            bound.Relationship is not { } relationship || bound.Authorization is not { } auth)
+            return Fail(bound.Status, bound.Reason ?? "Current paid observation scope unresolved.");
+        if (auth.RestrictedTargetId is { } target && target != e.SubjectId)
+            return Fail("unauthorized", "Observation is outside the actual command subject.");
+        var historical = new[] { r.AuthorizationId, r.CommitmentEvidenceId, r.Check.RollReceiptId,
+            r.Check.Checkpoint.CommandId, cp.ActivityId, e.ObservationId, e.CommunicationEvidenceId };
+        if (historical.Distinct(StringComparer.Ordinal).Count() != historical.Length ||
+            historical.Contains(cp.CommandId, StringComparer.Ordinal) ||
+            historical.Contains(request.DeliveryReceiptId, StringComparer.Ordinal) ||
+            !NativeCombatEventResolution.FreshCheckpointReceipts(command.Events, cp.CommandId, request.DeliveryReceiptId) ||
+            !authority.AuthorizesObservationDelivery(catalog, s, request, auth, bound.RelationshipCapability))
+            return Fail("unauthorized", "Actual retained check, observed facts and communication evidence not verified.");
+        var advanced = NativeCombatEventResolution.Plan(command.Events, cp, authority);
+        if (advanced.Status != "resolved" || advanced.State is not { } next)
+            return Fail(advanced.Status, advanced.Reason ?? "Observation delivery checkpoint rejected.");
+        var revisions = NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective)
+            .Concat(new NativeCombatExecutionRevision[] {
+                new("activity", command.CompanionActivity.ActorId, command.CompanionActivity.Revision, command.CompanionActivity.Revision),
+                new("events", command.Events.EncounterId, command.Events.Revision, next.Revision)
+            }).ToArray();
+        var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
+            command.Events.EncounterId, e.ObserverActorId, e.ReceiverActorId, r.Check.SourceId,
+            cp.ActivityId, request.DeliveryReceiptId, cp.CommandId,
+            Array.AsReadOnly(new[] { request.DeliveryReceiptId, cp.CommandId }), Array.AsReadOnly(revisions));
+        var candidate = new NativeCompanionObservationDeliveryPlan("ready-for-owner-commit", envelope, next,
+            e with { ObservedFactIds = Array.AsReadOnly(e.ObservedFactIds.ToArray()) });
+        return authority.CanReceiveObservationAtomically(catalog, s, request, candidate, bound.RelationshipCapability)
+            ? candidate : Fail("owner-transaction-unavailable", "Exact disclosed observation and terminal event require atomic receiving.");
     }
 }
 

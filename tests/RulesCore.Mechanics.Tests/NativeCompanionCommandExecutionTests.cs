@@ -58,7 +58,8 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     private sealed class Authority : INativeCompanionCommandExecutionAuthority, INativeCompanionCooperativeSkillAuthority,
         INativeCompanionBoundaryAuthority, INativeCompanionCooperativeAttackAuthority, INativeCompanionCooperativeMagicAuthority,
         INativeCompanionAutonomousMovementAuthority, INativeCompanionCooperativeMagicHealthAuthority,
-        INativeGroupedCombatDamageAuthority, INativeCompanionCooperativeProtectionAuthority
+        INativeGroupedCombatDamageAuthority, INativeCompanionCooperativeProtectionAuthority,
+        INativeCompanionObservationDeliveryAuthority
     {
         internal HashSet<string> Claims { get; } = new(StringComparer.Ordinal);
         internal bool AllowReceive = true;
@@ -192,6 +193,18 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             Claims.Contains(r.Response.OpenCommandId) && !Claims.Contains(r.Settlement.EvidenceId);
         public bool CanReceiveProtectionAtomically(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
             NativeCompanionCooperativeProtectionRequest r, NativeCompanionCooperativeProtectionPlan candidate,
+            NativeApplicableRecipientGrant? capability) => AllowCooperationReceive &&
+            candidate.Envelope!.NewReceiptIds.All(id => !Claims.Contains(id));
+        public bool AuthorizesObservationDelivery(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
+            NativeCompanionObservationDeliveryRequest r, NativeCompanionAuthorization a,
+            NativeApplicableRecipientGrant? capability) => AllowCooperation && Claims.Contains(a.Id) &&
+            Claims.Contains(r.PaidCheck.CommitmentEvidenceId) && Claims.Contains(r.Evidence.HistoricalRollReceiptId) &&
+            Claims.Contains(r.PaidCheck.Check.Checkpoint.CommandId) && Claims.Contains(r.Checkpoint.ActivityId) &&
+            !Claims.Contains(r.DeliveryReceiptId) && r.Evidence.CheckTotal == 12 &&
+            r.Evidence.ObservationId == "actual-observation" && r.Evidence.CommunicationEvidenceId == "actual-channel" &&
+            r.Evidence.ObservedFactIds.SequenceEqual(["visible-footprints"]);
+        public bool CanReceiveObservationAtomically(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
+            NativeCompanionObservationDeliveryRequest r, NativeCompanionObservationDeliveryPlan candidate,
             NativeApplicableRecipientGrant? capability) => AllowCooperationReceive &&
             candidate.Envelope!.NewReceiptIds.All(id => !Claims.Contains(id));
         internal bool AllowCooperationReceive = true;
@@ -616,6 +629,35 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var after = current with { Command = s with { Events = result.Events! } };
         Assert.Equal("invalid-check-evidence", NativeCompanionCooperativeSkillExecution.Plan(catalog, after,
             request with { Check = check with { Checkpoint = cp with { ExpectedRevision = result.Events!.Revision } } }, authority).Status);
+        if (perception)
+        {
+            var evidence = new NativeCompanionObservationEvidence("actual-observation", "companion-actor",
+                "target", "owner-actor", "check-roll", result.Total!.Value, ["visible-footprints"], "actual-channel");
+            var delivery = new NativeCompanionObservationDeliveryRequest(request, evidence,
+                new("delivery-checkpoint", result.Events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                    cp.ActivityId, EvidenceId: "delivery-receipt", Outcome: NativeCombatEventOutcome.Completed),
+                "delivery-receipt");
+            NativeCompanionObservationDeliveryPlan Deliver(NativeCompanionObservationDeliveryRequest r) =>
+                NativeCompanionCooperativeSkillExecution.PlanObservation(catalog, after, r, authority);
+            Assert.Equal("invalid-input", Deliver(delivery with { Evidence = evidence with { ReceiverActorId = "other" } }).Status);
+            Assert.Equal("unauthorized", Deliver(delivery with { Evidence = evidence with { SubjectId = "unrelated" } }).Status);
+            Assert.Equal("unauthorized", Deliver(delivery with { Evidence = evidence with { ObservedFactIds = ["unseen-secret"] } }).Status);
+            Assert.Equal("unauthorized", Deliver(delivery with { Evidence = evidence with { CheckTotal = 99 } }).Status);
+            authority.AllowCooperationReceive = false;
+            Assert.Null(Deliver(delivery).Delivery);
+            authority.AllowCooperationReceive = true;
+            var delivered = Deliver(delivery);
+            Assert.Equal("ready-for-owner-commit", delivered.Status);
+            Assert.Equal("owner-actor", delivered.Envelope!.TargetId);
+            Assert.Equal("visible-footprints", Assert.Single(delivered.Delivery!.ObservedFactIds));
+            Assert.Equal(12, delivered.Delivery.CheckTotal);
+            Assert.Equal(NativeCombatEventPhase.After, delivered.Events!.Stack[^1].Phase);
+            Assert.DoesNotContain("check-roll", delivered.Envelope.NewReceiptIds);
+            Assert.All(delivered.Envelope.Revisions.Where(rev => rev.Domain == "activity"), rev =>
+                Assert.Equal(rev.ExpectedRevision, rev.CandidateRevision));
+            foreach (var receipt in delivered.Envelope.NewReceiptIds) Assert.True(authority.Claims.Add(receipt));
+            Assert.Equal("unauthorized", Deliver(delivery).Status);
+        }
     }
 
     private sealed class CoordinatedDamageAuthority(HashSet<string> claims, NativeVerifiedCombatAttackRequest committed)
