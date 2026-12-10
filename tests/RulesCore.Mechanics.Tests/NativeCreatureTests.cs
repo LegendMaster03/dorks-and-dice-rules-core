@@ -41,6 +41,52 @@ public sealed class NativeCreatureTests
     }
 
     [Fact]
+    public void DirectTypedStatblockNeedsNoSeparateEffectiveProfile()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "rc-statblock-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var package = Path.Combine(root, "first-party-001");
+            Directory.CreateDirectory(Path.Combine(package, "native"));
+            File.WriteAllText(Path.Combine(package, "manifest.json"),
+                """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+            File.WriteAllText(Path.Combine(package, "native", "creatures.json"), """
+                {"monsters":[
+                    {"id":"monster.direct","name":"Direct","kind":"monster","definition":{
+                        "abilityScores":{"strength":14,"dexterity":12,"constitution":12,"wisdom":10},
+                        "sizeId":"size.medium","defenseContributions":{"natural-armor":2,"size":0},
+                        "baseAttackBonus":2,"proficiencyBonus":2,"baseSaves":{"fortitude":1,"reflex":0,"will":0},
+                        "proficientSaves":[],"movementSpeeds":{"walk":30},"resources":[],
+                        "hitDice":[{"poolId":"innate","sourceId":"monster.direct","faces":8,"fixedCount":2,"fixedBaseHitPoints":9}],
+                        "naturalAttacks":[{"id":"bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"jaw",
+                          "damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}]
+                    }},
+                    {"id":"monster.override","name":"Override","kind":"monster","definition":{
+                        "abilityScores":{"strength":14,"dexterity":12},"baseAttackBonus":2,"proficiencyBonus":2,
+                        "nativeEffectiveProfile":{"baseAttackBonus":null,"proficiencyBonus":3}
+                    }}
+                ]}
+                """);
+            var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            var projector = new NativeCreatureProjector(catalog);
+            var direct = projector.ProjectEffective(new(catalog.RulesetId,catalog.Fingerprint,"monster.direct","direct-a",[],
+                VerifiedFunctionalAnatomyIds:["jaw"]));
+            Assert.Equal("partial",direct.Status);
+            Assert.Equal(11,direct.Values["hit-points.maximum"].Value);
+            Assert.Equal(13,direct.Values["ac.normal"].Value);
+            Assert.Equal(2,direct.Values["save.fortitude"].Value);
+            Assert.Equal(4,Assert.Single(direct.NaturalAttackAccuracy).Modifier);
+            Assert.Equal(new NativeContextualDamageDice("piercing",1,4,2),
+                Assert.Single(Assert.Single(direct.NaturalAttackProfiles!).DamageDice));
+            var over = projector.ProjectEffective(new(catalog.RulesetId,catalog.Fingerprint,"monster.override","override-a",[]));
+            Assert.Equal(14,over.Values["ability.strength.score"].Value);
+            Assert.Equal("unsupported",over.Values["combat.base-attack-bonus"].Status);
+            Assert.Equal(3,over.Values["proficiency.bonus"].Value);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void SourceShapedCreatureIsPartialAndDoesNotInventTouchArmorClass()
     {
         var root = Path.Combine(Path.GetTempPath(), "rc-creature-" + Guid.NewGuid().ToString("N"));

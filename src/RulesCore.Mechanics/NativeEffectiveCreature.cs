@@ -125,8 +125,9 @@ public sealed record NativeResolvedCreatureNaturalAttack(string ProfileId, strin
         profile.MaximumRangeFeet == MaximumRangeFeet && DamageDice.SequenceEqual(profile.DamageDice);
 }
 
-/// <summary>Only explicitly reconciled facts in definition.nativeEffectiveProfile
-/// are consumed here. Missing fields mean unknown, not zero or absent.</summary>
+/// <summary>Ordinary statblock inputs. Explicit native fields and safely
+/// normalized foundation source fields share this shape. Missing fields
+/// mean unknown, not zero or absent.</summary>
 public sealed record NativeCreatureInnateProfile(
     IReadOnlyDictionary<string, int>? AbilityScores = null,
     IReadOnlyDictionary<string, int>? MovementSpeeds = null,
@@ -208,17 +209,15 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     decimal? ChallengeRating = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeResolvedCreatureNaturalAttack>? NaturalAttackProfiles = null);
+    IReadOnlyList<NativeResolvedCreatureNaturalAttack>? NaturalAttackProfiles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    NativeCreatureSourceCombatFacts? SourceCombat = null);
 
 internal static class NativeEffectiveCreature
 {
     private static readonly string[] Abilities =
         ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
     private static readonly string[] Modes = ["walk", "fly", "swim", "climb", "burrow"];
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-    };
     private static bool Id(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 160;
     private static bool BoundedMap(IReadOnlyDictionary<string, int>? map, IEnumerable<string> keys,
         int minimum, int maximum) => map is null || map.Count <= 100 &&
@@ -260,6 +259,7 @@ internal static class NativeEffectiveCreature
         var attackProfiles = new List<NativeResolvedCreatureNaturalAttack>();
         Dictionary<string, int>? defense = null;
         NativeCreatureInnateProfile? innate = null;
+        NativeCreatureSourceCombatFacts? sourceCombat = null;
         NativeEquipmentQualificationProjection? equipment = null;
         var sourceKeys = new List<string>();
         void Issue(string code, string path, string message) => issues.Add(new(code, path, message));
@@ -275,7 +275,8 @@ internal static class NativeEffectiveCreature
             resources.AsReadOnly(), attacks.AsReadOnly(), issues.AsReadOnly(), innate?.SizeId,
             innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment, sourceKeys.AsReadOnly(),
             CreatureTypeId: innate?.CreatureTypeId, ChallengeRating: innate?.ChallengeRating,
-            NaturalAttackProfiles: attackProfiles.Count == 0 ? null : attackProfiles.AsReadOnly());
+            NaturalAttackProfiles: attackProfiles.Count == 0 ? null : attackProfiles.AsReadOnly(),
+            SourceCombat: sourceCombat);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -302,14 +303,24 @@ internal static class NativeEffectiveCreature
             return Result("unavailable");
         }
         if (!record.Definition.TryGetProperty("definition", out var body) ||
-            body.ValueKind != JsonValueKind.Object ||
-            !body.TryGetProperty("nativeEffectiveProfile", out var profile))
+            body.ValueKind != JsonValueKind.Object)
         {
             Issue("source-conversion-required", request.DefinitionId,
                 "Source-shaped facts are preliminary; no reconciled native effective profile is authored.");
             return Result("unsupported");
         }
-        try { innate = profile.Deserialize<NativeCreatureInnateProfile>(Json); }
+        try
+        {
+            innate = NativeCreatureStatblockReader.Read(catalog, request.DefinitionId, record.Definition, body);
+            if (innate is null)
+            {
+                Issue("source-conversion-required", request.DefinitionId, "No approved ordinary statblock input basis available.");
+                return Result("unsupported");
+            }
+            if (body.TryGetProperty("ac", out _) || body.TryGetProperty("action", out _) ||
+                body.TryGetProperty("skill", out _) || body.TryGetProperty("save", out _))
+                sourceCombat = NativeCreatureStatblockReader.SourceCombat(body);
+        }
         catch (JsonException)
         {
             Issue("invalid-native-creature-profile", request.DefinitionId, "Native profile has invalid or unrecognized fields.");
@@ -386,7 +397,20 @@ internal static class NativeEffectiveCreature
         int? Number(string key) => values.GetValueOrDefault(key) is
             { Status: "resolved", Value: int number } ? number : null;
         int? Mod(string ability) => Number("ability." + ability + ".modifier");
-        if (Mod("dexterity") is int initiative) values["initiative"] = new("resolved", initiative);
+        if (body.TryGetProperty("initiative", out var sourceInitiative))
+        {
+            if (sourceInitiative.ValueKind == JsonValueKind.Number && sourceInitiative.TryGetInt32(out var explicitBonus) ||
+                sourceInitiative.ValueKind == JsonValueKind.Object &&
+                sourceInitiative.TryGetProperty("bonus", out var bonus) && bonus.ValueKind == JsonValueKind.Number &&
+                bonus.TryGetInt32(out explicitBonus))
+                // An aggregate source total is not a derived current value
+                // if the effective Dexterity differs or other inputs change.
+                if (layers.Length == 0 && request.ConditionIds.Count == 0)
+                    values["initiative"] = new("resolved", explicitBonus);
+                else Unknown("initiative", "Explicit source initiative requires current typed contributions.");
+            else Unknown("initiative", "Declared source initiative progression unresolved.");
+        }
+        else if (Mod("dexterity") is int initiative) values["initiative"] = new("resolved", initiative);
         else Unknown("initiative", "Dexterity unresolved.");
         void Progression(string key, int? basis, IEnumerable<int?> replacements)
         {

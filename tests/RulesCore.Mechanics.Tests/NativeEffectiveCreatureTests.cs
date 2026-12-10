@@ -1608,6 +1608,32 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("unsupported", wolf.Values["combat.base-attack-bonus"].Status);
         Assert.Empty(owl.NaturalAttackAccuracy);
         Assert.Empty(wolf.NaturalAttackAccuracy);
+        Assert.Equal(12, wolf.SourceCombat!.NormalArmorClass);
+        Assert.Equal(5, wolf.SourceCombat.SkillTotals["perception"]);
+        var bite = Assert.Single(wolf.SourceCombat.Attacks);
+        Assert.Equal(4, bite.Accuracy);
+        Assert.Equal(5m, bite.ReachFeet);
+        Assert.Equal(new NativeContextualDamageDice("piercing", 1, 6, 2), bite.Damage);
+        Assert.True(bite.HasUnconvertedConsequences);
+        var talons = Assert.Single(owl.SourceCombat!.Attacks);
+        Assert.Equal(new NativeContextualDamageDice("slashing", 0, 0, 1), talons.Damage);
+        // A third real catalog creature has no separate effective profile.
+        // It resolves through the same ordinary input and projection path.
+        var bear = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.brown-bear", "bear-a", []));
+        Assert.Equal("partial", bear.Status);
+        Assert.Equal(22, bear.Values["hit-points.maximum"].Value);
+        Assert.Equal(3, Assert.Single(bear.HitDice).Maximum);
+        Assert.Equal(10, Assert.Single(bear.HitDice).Faces);
+        Assert.Equal(30, bear.Values["movement.climb"].Value);
+        Assert.Equal("creature-type.beast", bear.CreatureTypeId);
+        Assert.Equal("size.large", bear.SizeId);
+        Assert.Equal(2, bear.SourceCombat!.Attacks.Count);
+        Assert.Equal("unsupported", bear.Values["ac.normal"].Status);
+        Assert.Equal("unsupported", bear.Values["combat.base-attack-bonus"].Status);
+        Assert.Contains(bear.Issues, issue => issue.Code == "resource-entitlements-unresolved");
+        var improvedBear = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.brown-bear", "bear-b", [],
+            Permanent: new(AbilityAdditions: new Dictionary<string, int> { ["constitution"] = 2 })));
+        Assert.Equal(25, improvedBear.Values["hit-points.maximum"].Value);
         // Existing HP arithmetic uses the selected fixed base pool rather
         // than inventing rolls; ordinary Constitution improvements still work.
         var stronger = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.wolf", "wolf-b", [],
