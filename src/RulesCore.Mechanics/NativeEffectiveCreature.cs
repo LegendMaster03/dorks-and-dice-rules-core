@@ -746,9 +746,9 @@ internal static class NativeEffectiveCreature
         if (innate.Senses is null) Issue("senses-unresolved", "senses", "No native sensory facts authored.");
         Issue("creature-capability-coverage-partial", request.DefinitionId,
             "Any unresolved damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
-        var result = Result("partial");
+        var effectiveResult = Result("partial");
         return capabilityRules is { Count: > 0 }
-            ? NativeCreatureCapabilities.Apply(innate, result, capabilityRules) ?? Result("invalid")
-            : result;
+            ? NativeCreatureCapabilities.Apply(innate, effectiveResult, capabilityRules) ?? Result("invalid")
+            : effectiveResult;
     }
 }
