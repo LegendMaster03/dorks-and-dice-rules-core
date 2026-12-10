@@ -14,13 +14,16 @@ public enum NativeCompanionEligibilityStatus { Eligible, Ineligible, Unresolved 
 /// No parsing of imported prose or companion-specific creature definitions.</summary>
 public sealed record NativeCompanionCreatureFacts(string DefinitionId, string? Type = null,
     string? Size = null, decimal? ChallengeRating = null, int? HitDice = null,
-    IReadOnlySet<string>? Capabilities = null, IReadOnlySet<string>? TemplateIds = null);
+    IReadOnlySet<string>? Capabilities = null, IReadOnlySet<string>? TemplateIds = null,
+    NativeCreatureCapabilityFacts? TypedCapabilities = null);
 
 public sealed record NativeCompanionEligibility(
     IReadOnlyList<string>? DefinitionIds = null, IReadOnlyList<string>? Types = null,
     IReadOnlyList<string>? Sizes = null, decimal? MaximumChallengeRating = null,
     int? MaximumHitDice = null, IReadOnlyList<string>? RequiredCapabilities = null,
-    IReadOnlyList<string>? ProhibitedCapabilities = null, IReadOnlyList<string>? TemplateIds = null);
+    IReadOnlyList<string>? ProhibitedCapabilities = null, IReadOnlyList<string>? TemplateIds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureCapabilityPredicate>? CapabilityPredicates = null);
 
 /// <summary>An already verified earned occurrence, not an acquisition engine or a public input.
 /// The acquisition owner must establish provenance and current entitlement before invoking this code.
@@ -71,6 +74,7 @@ public sealed record NativeCompanionInvocationDefinition(NativeCompanionIntegrat
             e.MaximumChallengeRating is < 0 || e.MaximumHitDice is < 0 ||
             !Ids(e.DefinitionIds) || !Ids(e.Types) || !Ids(e.Sizes) || !Ids(e.RequiredCapabilities) ||
             !Ids(e.ProhibitedCapabilities) || !Ids(e.TemplateIds) ||
+            !NativeCreatureCapabilities.ValidPredicates(e.CapabilityPredicates) ||
             !Ids(definition.ProcedureIds) || !Ids(definition.AutonomousActivityIds) || !Ids(definition.CommandIds) ||
             !Ids(definition.CooperativeCapabilityIds) || !Ids(definition.AdvancementGrantSelectorIds) ||
             !Ids(definition.ExtensionProcedureIds)) return null;
@@ -141,6 +145,9 @@ public static class NativeCompanionRelationships
             Check(facts.Capabilities is null ? null : !Contains(facts.Capabilities, capability));
         if (rule.TemplateIds is not null)
             Check(facts.TemplateIds is null ? null : rule.TemplateIds.Any(t => Contains(facts.TemplateIds, t)));
+        if (!NativeCreatureCapabilities.ValidPredicates(rule.CapabilityPredicates)) Check(null);
+        else foreach (var predicate in rule.CapabilityPredicates ?? [])
+            Check(NativeCreatureCapabilities.Matches(facts.TypedCapabilities, predicate));
         if (!Id(facts.DefinitionId)) missing = true;
         return failed ? NativeCompanionEligibilityStatus.Ineligible :
             missing ? NativeCompanionEligibilityStatus.Unresolved : NativeCompanionEligibilityStatus.Eligible;

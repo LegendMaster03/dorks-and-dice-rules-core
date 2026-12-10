@@ -235,6 +235,16 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.eligibility-effective",
                  "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"maximumHitDice":2}}],
                  "progression":[{"milestone":1,"additionalHitDice":[{"poolId":"development","count":1,"faces":4,"baseHitPointGain":2}]}]}},
+              {"id":"creature-advancement.possession-eligibility","kind":"creature-advancement","name":"Possession eligibility",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.possession-eligibility",
+                 "eligibility":[{"referencePoint":"definition","predicate":{"capabilityPredicates":[
+                   {"kind":"naturalAttack","targetId":"bite","requirement":"possessed"}]}}],
+                 "progression":[{"milestone":1,"abilityMinimums":{"strength":14}}]}},
+              {"id":"creature-advancement.availability-eligibility","kind":"creature-advancement","name":"Availability eligibility",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.availability-eligibility",
+                 "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"capabilityPredicates":[
+                   {"kind":"naturalAttack","targetId":"bite","requirement":"available"}]}}],
+                 "progression":[{"milestone":1,"abilityMinimums":{"strength":14}}]}},
               {"id":"creature-advancement.capability-fixture","kind":"creature-advancement","name":"Capability fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-fixture","progression":[
                  {"milestone":1,"capabilityRules":[{"kind":"movement","targetId":"walk","available":false},{"kind":"sense","targetId":"sense.darkvision","available":false},{"kind":"naturalAttack","targetId":"bite","available":false}]},
@@ -1198,6 +1208,50 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 Milestone: new(id, "different-subject", scope.StateRevision, 1))] }
         }] };
         Assert.Equal("unresolved-advancement-evidence", Read().Status);
+    }
+
+    [Fact]
+    public void TypedCapabilityEligibilityDistinguishesPossessionAvailabilityAbsenceAndUnknown()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        NativeCreatureAdvancementSource Source(string id, int level) =>
+            new(id, id, Milestone: new(id, request.OccurrenceId, scope.StateRevision, level));
+        var gate = "creature-advancement.capability-fixture";
+        var possessed = "creature-advancement.possession-eligibility";
+        var available = "creature-advancement.availability-eligibility";
+        var closed = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source(gate, 1), Source(possessed, 1)]);
+        Assert.Equal("partial", closed.Status);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source(gate, 1), Source(available, 1)]).Status);
+        var opened = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source(gate, 2), Source(available, 1)]);
+        Assert.Equal("partial", opened.Status);
+        NativeCompanionEligibilityStatus Test(NativeEffectiveCreatureProjection projection,
+            NativeCreatureCapabilityKind kind, string target, NativeCreatureCapabilityRequirement requirement) =>
+            NativeCompanionRelationships.Evaluate(new(CapabilityPredicates: [new(kind, target, requirement)]),
+                NativeCompanionRecipientBinding.Facts(projection));
+        Assert.Equal(NativeCompanionEligibilityStatus.Eligible, Test(closed.Creature!,
+            NativeCreatureCapabilityKind.NaturalAttack, "bite", NativeCreatureCapabilityRequirement.Possessed));
+        Assert.Equal(NativeCompanionEligibilityStatus.Eligible, Test(closed.Creature!,
+            NativeCreatureCapabilityKind.NaturalAttack, "bite", NativeCreatureCapabilityRequirement.Unavailable));
+        Assert.Equal(NativeCompanionEligibilityStatus.Ineligible, Test(closed.Creature!,
+            NativeCreatureCapabilityKind.NaturalAttack, "bite", NativeCreatureCapabilityRequirement.Absent));
+        Assert.Equal(NativeCompanionEligibilityStatus.Eligible, Test(opened.Creature!,
+            NativeCreatureCapabilityKind.Movement, "fly", NativeCreatureCapabilityRequirement.Absent));
+        var missingAnatomy = projector.ProjectEffective(request with { VerifiedFunctionalAnatomyIds = [] });
+        Assert.Equal(NativeCompanionEligibilityStatus.Eligible, Test(missingAnatomy,
+            NativeCreatureCapabilityKind.NaturalAttack, "bite", NativeCreatureCapabilityRequirement.Possessed));
+        Assert.Equal(NativeCompanionEligibilityStatus.Unresolved, Test(missingAnatomy,
+            NativeCreatureCapabilityKind.NaturalAttack, "bite", NativeCreatureCapabilityRequirement.Unavailable));
+        var native = EstablishmentCatalog();
+        var owl = new NativeCreatureProjector(native).ProjectEffective(Request(definition: "monster.owl") with
+        { Fingerprint = native.Fingerprint });
+        Assert.Equal(NativeCompanionEligibilityStatus.Unresolved, Test(owl,
+            NativeCreatureCapabilityKind.NaturalAttack, "talons", NativeCreatureCapabilityRequirement.Absent));
+        Assert.Equal(NativeCompanionEligibilityStatus.Eligible, Test(owl,
+            NativeCreatureCapabilityKind.Movement, "fly", NativeCreatureCapabilityRequirement.Available));
     }
 
     [Fact]

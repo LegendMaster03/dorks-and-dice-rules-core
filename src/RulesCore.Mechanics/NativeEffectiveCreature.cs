@@ -217,7 +217,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyDictionary<string, NativeSavingThrowTraining>? SavingThrowBases = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureCapabilityState>? CapabilityStates = null);
+    IReadOnlyList<NativeCreatureCapabilityState>? CapabilityStates = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    NativeCreatureCapabilityFacts? CapabilityFacts = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -747,8 +749,13 @@ internal static class NativeEffectiveCreature
         Issue("creature-capability-coverage-partial", request.DefinitionId,
             "Any unresolved damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
         var effectiveResult = Result("partial");
-        return capabilityRules is { Count: > 0 }
-            ? NativeCreatureCapabilities.Apply(innate, effectiveResult, capabilityRules) ?? Result("invalid")
+        var complete = NativeCreatureCapabilities.CompleteCategories(body, innate);
+        var gated = capabilityRules is { Count: > 0 }
+            ? NativeCreatureCapabilities.Apply(innate, effectiveResult, capabilityRules, complete)
             : effectiveResult;
+        return gated is null ? Result("invalid") : gated with
+        {
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, gated, complete)
+        };
     }
 }

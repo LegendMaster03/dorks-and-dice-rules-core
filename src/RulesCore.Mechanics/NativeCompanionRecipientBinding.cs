@@ -159,13 +159,15 @@ public static class NativeCompanionRecipientBinding
 
     internal static NativeCompanionCreatureFacts Facts(NativeEffectiveCreatureProjection projection)
     {
-        // Only explicitly normalized type/CR/HD facts. Capability and template
-        // coverage are not inferred from imported prose or an incomplete profile.
+        // Typed capability facts retain category-specific completeness.
+        // Legacy untyped capability and template sets remain unknown, and
+        // absence is never inferred from imported prose or incomplete coverage.
         var hd = projection.Values.GetValueOrDefault("hit-dice.maximum");
         return projection.Status == "partial"
             ? new(projection.DefinitionId, Type: projection.CreatureTypeId, Size: projection.SizeId,
                 ChallengeRating: projection.ChallengeRating,
-                HitDice: hd is { Status: "resolved", Value: int count } ? count : null)
+                HitDice: hd is { Status: "resolved", Value: int count } ? count : null,
+                TypedCapabilities: projection.CapabilityFacts)
             : new(projection.DefinitionId);
     }
 

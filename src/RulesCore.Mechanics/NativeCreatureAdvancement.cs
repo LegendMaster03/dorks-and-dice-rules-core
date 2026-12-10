@@ -142,7 +142,8 @@ internal static class NativeCreatureAdvancement
             p.MaximumChallengeRating is null or (>= 0 and <= 1000000) &&
             p.MaximumHitDice is null or (>= 0 and <= 1000000) &&
             Keys(p.DefinitionIds) && Keys(p.Types) && Keys(p.Sizes) && Keys(p.RequiredCapabilities) &&
-            Keys(p.ProhibitedCapabilities) && Keys(p.TemplateIds));
+            Keys(p.ProhibitedCapabilities) && Keys(p.TemplateIds) &&
+            NativeCreatureCapabilities.ValidPredicates(p.CapabilityPredicates));
     }
 
     private static bool UniqueFields(JsonElement e) => e.ValueKind switch

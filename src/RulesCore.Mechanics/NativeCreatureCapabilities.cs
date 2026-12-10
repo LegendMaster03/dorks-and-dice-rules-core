@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.Json;
 
 namespace RulesCore.Mechanics;
 
@@ -11,6 +12,15 @@ public enum NativeCreatureCapabilityAvailability { Available, Unavailable, Unres
 public sealed record NativeCreatureCapabilityState(NativeCreatureCapabilityKind Kind, string TargetId,
     NativeCreatureCapabilityPossession Possession, NativeCreatureCapabilityAvailability Availability,
     IReadOnlyList<string> SourceOccurrenceIds, string? Reason = null);
+
+// A bounded category can be complete only if explicitly authored. Imported
+// numeric source facts can establish a known presence but not general absence.
+public sealed record NativeCreatureCapabilityFacts(
+    IReadOnlyList<NativeCreatureCapabilityKind> CompleteCategories,
+    IReadOnlyList<NativeCreatureCapabilityState> States);
+public enum NativeCreatureCapabilityRequirement { Possessed, Absent, Available, Unavailable }
+public sealed record NativeCreatureCapabilityPredicate(NativeCreatureCapabilityKind? Kind,
+    string TargetId, NativeCreatureCapabilityRequirement? Requirement);
 
 /// <summary>A rule gates a typed possessed capability; it does not grant it,
 /// authorize an activity, pay its costs, or bypass native dependencies.</summary>
@@ -39,6 +49,131 @@ internal static class NativeCreatureCapabilities
                 (r.DamageProfile.GoverningAbilityDamageGroupIndex is not int index ||
                     index >= 0 && index < r.DamageProfile.DamageDice.Count))) &&
         rules.Select(r => (r.Kind, r.TargetId)).Distinct().Count() == rules.Count;
+
+    internal static bool ValidPredicates(IReadOnlyList<NativeCreatureCapabilityPredicate>? predicates) =>
+        predicates is null || predicates.Count is > 0 and <= 100 &&
+        predicates.All(p => p is not null && p.Kind is { } kind && Enum.IsDefined(kind) &&
+            p.Requirement is { } requirement && Enum.IsDefined(requirement) &&
+            p.TargetId is { Length: > 0 and <= 160 } && p.TargetId == p.TargetId.Trim() &&
+            !p.TargetId.Any(char.IsControl) && (kind != NativeCreatureCapabilityKind.Movement ||
+                Modes.Contains(p.TargetId, StringComparer.Ordinal))) &&
+        predicates.Select(p => (p.Kind, p.TargetId, p.Requirement)).Distinct().Count() == predicates.Count;
+
+    internal static IReadOnlyList<NativeCreatureCapabilityKind> CompleteCategories(JsonElement body,
+        NativeCreatureInnateProfile innate)
+    {
+        // Match the statblock reader's explicit typed field precedence.
+        // A parsed source subset or type defaults are not a complete
+        // declaration that unlisted capabilities are absent.
+        bool Explicit(string name, JsonValueKind kind)
+        {
+            if (body.TryGetProperty("nativeEffectiveProfile", out var profile) &&
+                profile.ValueKind == JsonValueKind.Object && profile.TryGetProperty(name, out var overlay))
+                return overlay.ValueKind == kind;
+            return body.TryGetProperty(name, out var direct) && direct.ValueKind == kind;
+        }
+        var complete = new List<NativeCreatureCapabilityKind>();
+        if (innate.MovementSpeeds is not null && Explicit("movementSpeeds", JsonValueKind.Object))
+            complete.Add(NativeCreatureCapabilityKind.Movement);
+        if (innate.Senses is not null && Explicit("senses", JsonValueKind.Object))
+            complete.Add(NativeCreatureCapabilityKind.Sense);
+        if (innate.NaturalAttacks is { } attacks && Explicit("naturalAttacks", JsonValueKind.Array) &&
+            attacks.All(a => a is not null && !string.IsNullOrWhiteSpace(a.Id)) &&
+            attacks.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() == attacks.Count)
+            complete.Add(NativeCreatureCapabilityKind.NaturalAttack);
+        return complete.AsReadOnly();
+    }
+
+    private static NativeCreatureCapabilityState EvaluateTarget(NativeCreatureInnateProfile innate,
+        NativeEffectiveCreatureProjection effective, IReadOnlyList<NativeCreatureCapabilityKind> complete,
+        NativeCreatureCapabilityKind kind, string target, bool gate, IReadOnlyList<string> sources)
+    {
+        bool? possessed;
+        bool? executable;
+        switch (kind)
+        {
+            case NativeCreatureCapabilityKind.NaturalAttack:
+                possessed = innate.NaturalAttacks?.Any(a => a is not null && a.Id == target) == true
+                    ? true : complete.Contains(kind) ? false : null;
+                executable = effective.NaturalAttackAccuracy.Any(a => a.ProfileId == target) &&
+                    effective.NaturalAttackProfiles?.Any(a => a.ProfileId == target) == true ? true : null;
+                break;
+            case NativeCreatureCapabilityKind.Movement:
+                var baseSpeed = effective.Values.GetValueOrDefault("movement." + target + ".base");
+                possessed = baseSpeed is { Status: "resolved", Value: int } ||
+                    innate.MovementSpeeds?.ContainsKey(target) == true ? true :
+                    baseSpeed is null && complete.Contains(kind) ? false : null;
+                var speed = effective.Values.GetValueOrDefault("movement." + target);
+                executable = speed is { Status: "resolved", Value: int n } ? n > 0 : null;
+                break;
+            case NativeCreatureCapabilityKind.Sense:
+                possessed = innate.Senses?.ContainsKey(target) == true ? true :
+                    complete.Contains(kind) ? false : null;
+                executable = effective.Senses?.TryGetValue(target, out int range) == true ? range > 0 : null;
+                break;
+            default:
+                possessed = executable = null; break;
+        }
+        var possession = possessed switch
+        {
+            true => NativeCreatureCapabilityPossession.Possessed,
+            false => NativeCreatureCapabilityPossession.Absent,
+            _ => NativeCreatureCapabilityPossession.Unresolved
+        };
+        var availability = possessed == false || !gate
+            ? NativeCreatureCapabilityAvailability.Unavailable
+            : possessed is null || executable is null
+                ? NativeCreatureCapabilityAvailability.Unresolved
+                : executable == true ? NativeCreatureCapabilityAvailability.Available
+                : NativeCreatureCapabilityAvailability.Unavailable;
+        string? reason = availability == NativeCreatureCapabilityAvailability.Available ? null :
+            !gate ? "Progression gate is closed." :
+            possessed == false ? "Capability is not possessed; opening a gate is not a grant." :
+            "Native capability dependencies are unavailable or unresolved.";
+        return new(kind, target, possession, availability, sources, reason);
+    }
+
+    internal static NativeCreatureCapabilityFacts Facts(NativeCreatureInnateProfile innate,
+        NativeEffectiveCreatureProjection effective, IReadOnlyList<NativeCreatureCapabilityKind> complete)
+    {
+        var states = (effective.CapabilityStates ?? []).ToDictionary(s => (s.Kind, s.TargetId));
+        void Add(NativeCreatureCapabilityKind kind, IEnumerable<string> ids)
+        {
+            foreach (var id in ids.Distinct(StringComparer.Ordinal))
+                if (!states.ContainsKey((kind, id)))
+                    states.Add((kind, id), EvaluateTarget(innate, effective, complete, kind, id, true, []));
+        }
+        Add(NativeCreatureCapabilityKind.NaturalAttack, (innate.NaturalAttacks ?? [])
+            .Where(a => a is not null && !string.IsNullOrWhiteSpace(a.Id)).Select(a => a.Id));
+        Add(NativeCreatureCapabilityKind.Movement, Modes.Where(mode =>
+            innate.MovementSpeeds?.ContainsKey(mode) == true ||
+            effective.Values.ContainsKey("movement." + mode + ".base")));
+        Add(NativeCreatureCapabilityKind.Sense, innate.Senses?.Keys ?? []);
+        return new(complete, Array.AsReadOnly(states.Values.OrderBy(s => s.Kind)
+            .ThenBy(s => s.TargetId, StringComparer.Ordinal).ToArray()));
+    }
+
+    internal static bool? Matches(NativeCreatureCapabilityFacts? facts, NativeCreatureCapabilityPredicate predicate)
+    {
+        if (facts is null || !ValidPredicates([predicate]) || predicate.Kind is not { } kind ||
+            predicate.Requirement is not { } requirement) return null;
+        var state = facts.States.SingleOrDefault(s => s.Kind == kind && s.TargetId == predicate.TargetId);
+        if (state is null)
+            return facts.CompleteCategories.Contains(kind) ?
+                requirement is NativeCreatureCapabilityRequirement.Absent or NativeCreatureCapabilityRequirement.Unavailable : null;
+        return requirement switch
+        {
+            NativeCreatureCapabilityRequirement.Possessed => state.Possession == NativeCreatureCapabilityPossession.Unresolved
+                ? null : state.Possession == NativeCreatureCapabilityPossession.Possessed,
+            NativeCreatureCapabilityRequirement.Absent => state.Possession == NativeCreatureCapabilityPossession.Unresolved
+                ? null : state.Possession == NativeCreatureCapabilityPossession.Absent,
+            NativeCreatureCapabilityRequirement.Available => state.Availability == NativeCreatureCapabilityAvailability.Unresolved
+                ? null : state.Availability == NativeCreatureCapabilityAvailability.Available,
+            NativeCreatureCapabilityRequirement.Unavailable => state.Availability == NativeCreatureCapabilityAvailability.Unresolved
+                ? null : state.Availability == NativeCreatureCapabilityAvailability.Unavailable,
+            _ => null
+        };
+    }
 
     private static bool SameDamage(NativeCreatureNaturalDamageProfile x, NativeCreatureNaturalDamageProfile y) =>
         x.ReachFeet == y.ReachFeet && x.NormalRangeFeet == y.NormalRangeFeet &&
@@ -99,7 +234,8 @@ internal static class NativeCreatureCapabilities
     /// ordinary profile, anatomy, conditions and native execution still govern.
     /// No resource entitlement or balance is changed by availability alone.</summary>
     internal static NativeEffectiveCreatureProjection? Apply(NativeCreatureInnateProfile innate,
-        NativeEffectiveCreatureProjection effective, IReadOnlyList<NativeCreatureCapabilityContribution> contributions)
+        NativeEffectiveCreatureProjection effective, IReadOnlyList<NativeCreatureCapabilityContribution> contributions,
+        IReadOnlyList<NativeCreatureCapabilityKind> complete)
     {
         var groups = contributions.GroupBy(c => (c.Rule.Kind, c.Rule.TargetId)).ToArray();
         if (groups.Any(g => g.Select(c => c.Rule.Available).Distinct().Count() != 1)) return null;
@@ -115,50 +251,12 @@ internal static class NativeCreatureCapabilities
             if (group.Key.Kind is not { } kind) return null;
             var target = group.Key.TargetId;
             bool gate = group.First().Rule.Available == true;
-            bool? possessed;
-            bool? executable;
-            switch (kind)
-            {
-                case NativeCreatureCapabilityKind.NaturalAttack:
-                    // Source prose and anatomy alone never establish a native attack.
-                    possessed = innate.NaturalAttacks is { } authored && authored.All(a => a is not null)
-                        ? authored.Any(a => a.Id == target) : null;
-                    executable = accuracy.Any(a => a.ProfileId == target) &&
-                        profiles.Any(a => a.ProfileId == target) ? true : null;
-                    break;
-                case NativeCreatureCapabilityKind.Movement:
-                    // A typed added mode may establish possession as well as an
-                    // innate mode. An unresolved speed does not establish it.
-                    var baseSpeed = values.GetValueOrDefault("movement." + target + ".base");
-                    possessed = baseSpeed is { Status: "resolved", Value: int } ? true :
-                        innate.MovementSpeeds?.ContainsKey(target) == true ? true :
-                        innate.MovementSpeeds is null || baseSpeed is not null ? null : false;
-                    var speed = values.GetValueOrDefault("movement." + target);
-                    executable = speed is { Status: "resolved", Value: int n } ? n > 0 : null;
-                    break;
-                case NativeCreatureCapabilityKind.Sense:
-                    possessed = innate.Senses?.ContainsKey(target);
-                    executable = senses?.ContainsKey(target) == true ? true : null;
-                    break;
-                default: return null;
-            }
-
-            var possession = possessed switch
-            {
-                true => NativeCreatureCapabilityPossession.Possessed,
-                false => NativeCreatureCapabilityPossession.Absent,
-                _ => NativeCreatureCapabilityPossession.Unresolved
-            };
-            var availability = possessed == false || !gate
-                ? NativeCreatureCapabilityAvailability.Unavailable
-                : possessed is null || executable is null
-                    ? NativeCreatureCapabilityAvailability.Unresolved
-                    : executable == true ? NativeCreatureCapabilityAvailability.Available
-                    : NativeCreatureCapabilityAvailability.Unavailable;
-            string? reason = availability == NativeCreatureCapabilityAvailability.Available ? null :
-                !gate ? "Progression gate is closed." :
-                possessed == false ? "Capability is not possessed; opening a gate is not a grant." :
-                "Native capability dependencies are unavailable or unresolved.";
+            var state = EvaluateTarget(innate, effective, complete, kind, target, gate,
+                Array.AsReadOnly(group.SelectMany(c => c.SourceOccurrenceIds)
+                    .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()));
+            var possession = state.Possession;
+            var availability = state.Availability;
+            var reason = state.Reason;
 
             if (availability != NativeCreatureCapabilityAvailability.Available)
             {
@@ -175,9 +273,9 @@ internal static class NativeCreatureCapabilities
                         if (!gate)
                         {
                             var key = "movement." + target;
-                            if (values.ContainsKey(key + ".base") || possessed == true)
+                            if (values.ContainsKey(key + ".base") || possession == NativeCreatureCapabilityPossession.Possessed)
                                 values[key + ".base"] = new("resolved", 0);
-                            if (values.ContainsKey(key) || possessed == true)
+                            if (values.ContainsKey(key) || possession == NativeCreatureCapabilityPossession.Possessed)
                                 values[key] = new("resolved", 0);
                         }
                         break;
@@ -187,9 +285,7 @@ internal static class NativeCreatureCapabilities
                 }
                 issues.Add(new("creature-capability-withheld", target, reason!));
             }
-            states.Add(new(kind, target, possession, availability,
-                Array.AsReadOnly(group.SelectMany(c => c.SourceOccurrenceIds)
-                    .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()), reason));
+            states.Add(state);
         }
         return effective with
         {
