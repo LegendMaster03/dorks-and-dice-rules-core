@@ -26,7 +26,14 @@ public sealed record NativeCreatureAdvancementMilestone(string SourceId, string 
 /// the verified current milestone of the declared progression. Neither is a client request.</summary>
 public sealed record NativeCreatureAdvancementSource(string DefinitionId, string OccurrenceId,
     Guid? CharacterId = null, NativeFeatureAcquisitionIdentity? CharacterAcquisition = null,
-    NativeCreatureAdvancementMilestone? Milestone = null);
+    NativeCreatureAdvancementMilestone? Milestone = null,
+    NativeCreatureAdvancementSuspension? Suspension = null);
+
+// Retained, unavailable balances from an explicit suspension of this exact
+// binding. The existing individual owner persists this with the source.
+// Not an active pool, spendable resource, or new storage owner.
+public sealed record NativeCreatureAdvancementSuspension(string ReceiptId,
+    IReadOnlyList<NativeHitDiePool> HitDice, IReadOnlyList<NativeResource> Resources);
 
 public sealed record NativeCreatureAdvancementEvidence(NativeCreatureFoundationScope Scope,
     NativeCreatureFoundationEstablishment Establishment, NativeEffectiveCreatureRequest Projection,
@@ -43,7 +50,8 @@ public interface INativeCreatureAdvancementReadAuthority
 
 public sealed record NativeCreatureResolvedAdvancement(string DefinitionId, string OccurrenceId,
     NativeCreatureAdvancementAuthorityKind Authority, string SubjectId, long Revision,
-    int CurrentMilestone, int AppliedMilestone, NativeFeatureAcquisitionIdentity? Acquisition = null);
+    int CurrentMilestone, int AppliedMilestone, NativeFeatureAcquisitionIdentity? Acquisition = null,
+    bool Suspended = false);
 
 public sealed record NativeCreatureAdvancementReadResult(string Status,
     NativeEffectiveCreatureProjection? Creature = null,
@@ -161,6 +169,38 @@ internal static class NativeCreatureAdvancement
         };
     }
 
+    // Bounded additive source binding/disposition. Foundation replacement
+    // and capability gates require source-specific transition terms; removing
+    // one must not silently restore an adult foundation or unlock a trait.
+    internal static bool SupportsAdditiveBinding(NativeCreatureAdvancementDefinition definition) =>
+        definition.Authority is NativeCreatureAdvancementAuthorityKind.CharacterClass or
+            NativeCreatureAdvancementAuthorityKind.CharacterFeature &&
+        definition.Progression.All(row => row.Foundation is null && row.CapabilityRules is null);
+
+    internal static bool SameSuspension(NativeCreatureAdvancementSuspension? a,
+        NativeCreatureAdvancementSuspension? b) => a is null ? b is null :
+        b is not null && a.ReceiptId == b.ReceiptId && a.HitDice is not null && b.HitDice is not null &&
+        a.Resources is not null && b.Resources is not null &&
+        a.HitDice.ToHashSet().SetEquals(b.HitDice) && a.Resources.ToHashSet().SetEquals(b.Resources);
+
+    private static bool ValidSuspension(NativeCreatureAdvancementSource source,
+        NativeCreatureAdvancementDefinition definition)
+    {
+        if (source.Suspension is not { } s) return true;
+        return SupportsAdditiveBinding(definition) && Id(s.ReceiptId) &&
+            s.HitDice is { Count: <= 100 } && s.Resources is { Count: <= 100 } &&
+            s.HitDice.All(p => p is not null && p.Entitlement is { } e &&
+                Id(e.OccurrenceId) && e.SourceId == source.DefinitionId &&
+                e.Faces is >= 1 and <= 1000 && e.Maximum is >= 1 and <= 1000000 &&
+                p.Remaining >= 0 && p.Remaining <= e.Maximum) &&
+            s.HitDice.Select(p => p.Entitlement.OccurrenceId).Distinct(StringComparer.Ordinal).Count() == s.HitDice.Count &&
+            s.Resources.All(r => r is not null && Id(r.Id) && r.Current is int balance &&
+                balance >= 0 && balance <= r.Maximum && r.Maximum is >= 0 and <= 1000000 &&
+                r.SpellLevel is null && r.Recovery is "long-rest" or "short-or-long-rest" or "unsupported" &&
+                definition.Progression.Any(row => row.Resources?.Any(e => e.Id == r.Id) == true)) &&
+            s.Resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() == s.Resources.Count;
+    }
+
     private static string Key(string prefix, string definitionId, string id) =>
         prefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new[] { definitionId, id }))));
@@ -235,8 +275,8 @@ internal static class NativeCreatureAdvancement
         var eligibility = new List<NativeCreatureAdvancementEligibility>();
         foreach (var s in sources)
         {
-            if (Read(catalog, s.DefinitionId) is not { } definition)
-                return Fail("Invalid or unavailable native advancement definition: " + s.DefinitionId);
+            if (Read(catalog, s.DefinitionId) is not { } definition || !ValidSuspension(s, definition))
+                return Fail("Invalid or unavailable native advancement definition or suspension: " + s.DefinitionId);
             int value;
             string subject;
             long revision;
@@ -279,10 +319,11 @@ internal static class NativeCreatureAdvancement
                 subject = milestone.SubjectId;
                 revision = milestone.Revision;
             }
-            eligibility.AddRange(definition.Eligibility ?? []);
+            bool suspended = s.Suspension is not null;
+            if (!suspended) eligibility.AddRange(definition.Eligibility ?? []);
             var row = definition.Progression.Last(r => r.Milestone <= value);
             selected.Add((new(s.DefinitionId, s.OccurrenceId, definition.Authority, subject,
-                revision, value, row.Milestone, s.CharacterAcquisition), row));
+                revision, value, suspended ? 0 : row.Milestone, s.CharacterAcquisition, suspended), row));
         }
         if (selected.GroupBy(s => (s.Source.DefinitionId, s.Source.SubjectId, s.Source.Acquisition))
             .Any(g => g.Count() > 1))
@@ -294,7 +335,8 @@ internal static class NativeCreatureAdvancement
         // An advancement definition is nonrepeatable for one creature. Equivalent
         // earned peer bindings share its contribution and retain source provenance.
         // Different selected rows for that same benefit need an authored rule.
-        foreach (var group in selected.GroupBy(s => s.Source.DefinitionId, StringComparer.Ordinal))
+        foreach (var group in selected.Where(s => !s.Source.Suspended)
+            .GroupBy(s => s.Source.DefinitionId, StringComparer.Ordinal))
         {
             if (group.Select(s => s.Row.Milestone).Distinct().Count() != 1)
                 return Fail("Conflicting milestones for the same nonrepeatable advancement.");
@@ -329,6 +371,16 @@ internal static class NativeCreatureAdvancement
             layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules);
         if (effective.Status != "partial")
             return Fail("Effective advancement or foundation composition unresolved.");
+        // A parked balance must not coexist with a newly active pool of
+        // the same identity. Reconciliation is an explicit owner operation.
+        var suspendedBalances = sources.Select(s => s.Suspension).OfType<NativeCreatureAdvancementSuspension>().ToArray();
+        var parkedDice = suspendedBalances.SelectMany(s => s.HitDice).Select(p => p.Entitlement.OccurrenceId).ToArray();
+        var parkedResources = suspendedBalances.SelectMany(s => s.Resources).Select(r => r.Id).ToArray();
+        if (parkedDice.Distinct(StringComparer.Ordinal).Count() != parkedDice.Length ||
+            parkedResources.Distinct(StringComparer.Ordinal).Count() != parkedResources.Length ||
+            effective.HitDice.Any(p => parkedDice.Contains(p.OccurrenceId, StringComparer.Ordinal)) ||
+            effective.Resources.Any(r => parkedResources.Contains(r.Id, StringComparer.Ordinal)))
+            return Fail("Suspended balances overlap active or other retained entitlements; explicit reconciliation required.");
         if (eligibility.Count > 0)
         {
             // These are three deliberately distinct read reference points.

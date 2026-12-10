@@ -151,6 +151,15 @@ public interface INativeCompanionLifecycleReceivingAuthority : INativeCompanionL
         NativeCompanionAdvancementReceivingRequest request, NativeCompanionAcquisitionLoss loss,
         NativeCompanionLifecycleReceivingPlan candidate) => false;
 
+    // A separate, explicitly authorized binding/disposition operation for
+    // an already-earned source. Verify actual application history (including
+    // prior use/removal), retention terms, exact target, costs and receipt;
+    // a removed binding may not be reissued as a fresh full balance.
+    bool AuthorizesAdvancementBinding(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementBindingRequest request) => false;
+    bool CanReceiveAdvancementBindingAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionAdvancementBindingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
+
     // The existing individual/training and invoking source owners verify
     // learning requirements, costs, provenance, repeatability and prior
     // receipts. An acquired declaration alone is not authority to learn.
@@ -186,7 +195,7 @@ public interface INativeCompanionAttachmentReceivingAuthority : INativeCompanion
 
 // Existing service selects the operation and loads its exact typed evidence.
 // This is an in-process invocation contract, not an HTTP request DTO.
-public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic }
+public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic, AdvancementBinding }
 
 public sealed record NativeCompanionOwnerScope(Guid OwnerId, Guid CharacterId,
     string RulesetId, string Fingerprint, long CharacterRevision, long RelationshipRevision,
@@ -199,7 +208,8 @@ public sealed record NativeCompanionOwnerEvidence(NativeCompanionOwnerScope Scop
     NativeCompanionAdvancementReceivingRequest? Advancement = null,
     NativeCompanionAcquisitionLoss? Loss = null,
     NativeCompanionTrainingReceivingRequest? Training = null,
-    NativeCompanionStatisticReceivingRequest? Statistic = null);
+    NativeCompanionStatisticReceivingRequest? Statistic = null,
+    NativeCompanionAdvancementBindingRequest? AdvancementBinding = null);
 
 /// <summary>Existing owning service independently authenticates the actor,
 /// restores current and prior acquired scopes, full roster/individual state,
@@ -257,7 +267,8 @@ public static class NativeCompanionLifecycleReceiving
             proposed.Any(a => a is null || a.Scope is null || a.Scope.OwnerId != scope.OwnerId))
             return Fail("unresolved-advancement-evidence", "Proposed advancement must belong to the same existing owner.");
 
-        int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic }.Count(x => x is not null);
+        int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic,
+            e.AdvancementBinding }.Count(x => x is not null);
         if (count != 1 || (scope.Operation == NativeCompanionOwnerOperation.AcquisitionLoss) != (e.Loss is not null))
             return Fail("invalid-input", "Exactly one owner-loaded operation required.");
         bool Exact(string ruleset, string fingerprint, string eventId, long characterRevision,
@@ -295,6 +306,10 @@ public static class NativeCompanionLifecycleReceiving
                     statistic.ExpectedRelationshipRevision, statistic.Individual) &&
                 authority is INativeCompanionStatisticReceivingAuthority effect =>
                     PlanStatistic(catalog, state, statistic, effect),
+            NativeCompanionOwnerOperation.AdvancementBinding when e.AdvancementBinding is { } binding &&
+                Exact(binding.RulesetId, binding.Fingerprint, binding.EventId, binding.ExpectedCharacterRevision,
+                    binding.ExpectedRelationshipRevision, binding.Individual) =>
+                    PlanAdvancementBinding(catalog, scope.OwnerId, state, binding, authority),
             _ => Fail("receiver-required", "Exact operation evidence and existing operation-specific owner required.")
         };
     }
@@ -709,6 +724,139 @@ public static class NativeCompanionLifecycleReceiving
                 ? ChangedAdvancements(RebaseIndividual(state.Individual, state.Individual.Projection)) : null);
         return authority.CanReceiveAttachmentAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Attachment, entitlement changes and receipt require atomic receiving.");
+    }
+
+    private static NativeCompanionLifecycleReceivingPlan PlanAdvancementBinding(NativeCatalogSnapshot catalog,
+        Guid ownerId, NativeCompanionLifecycleReceivingState state, NativeCompanionAdvancementBindingRequest r,
+        INativeCompanionLifecycleReceivingAuthority authority)
+    {
+        var individual = state.Individual;
+        var input = individual.Projection;
+        if (!Id(r.EventId) || !Id(r.BindingOccurrenceId) || !Enum.IsDefined(r.Operation) ||
+            individual.StateRevision is < 0 or >= long.MaxValue - 1 ||
+            state.Replacement is not null || state.CombatRecoveryState is not null ||
+            r.Character is not { } character || character.CharacterId != state.CharacterId ||
+            character.CharacterRevision != state.CharacterRevision ||
+            r.NewBalances is { } balances && (balances.HitDice is null || balances.Resources is null) ||
+            (r.Source is not null) != (r.Operation == NativeCompanionAdvancementBindingOperation.Bind) ||
+            r.Loss is { } loss && loss.Health is null && loss.Resources is null)
+            return Fail("invalid-input", "Exact binding operation and current owner-restored character evidence required.");
+        var relationship = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == input.OccurrenceId);
+        if (relationship is null || !RosterMatches(state, relationship.RelationshipId, r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Exact maintained individual and full roster required.");
+        var before = BindRoster(catalog, state, state.Relationships, individual, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        var prior = before.Creatures?.GetValueOrDefault(input.OccurrenceId);
+        if (before.Status != "partial" || !HasState(individual, prior) ||
+            (state.OtherIndividuals ?? []).Any(other => !HasState(other, before.Creatures?.GetValueOrDefault(other.Projection.OccurrenceId))))
+            return Fail("unresolved-individual-state", "Actual current roster entitlements must match.");
+        var priorEvidence = individual.Advancement;
+        var sources = priorEvidence?.Sources ?? [];
+        if (priorEvidence is { Establishment: not NativeCreatureFoundationEstablishment.Ordinary })
+            return Fail("advancement-transition-required", "Foundation disposition requires its own authorized procedure.");
+        var selected = sources.SingleOrDefault(s => s.OccurrenceId == r.BindingOccurrenceId);
+        var target = r.Operation == NativeCompanionAdvancementBindingOperation.Bind ? r.Source : selected;
+        if (target is null || target.OccurrenceId != r.BindingOccurrenceId ||
+            target.CharacterId != state.CharacterId || target.CharacterAcquisition is null || target.Milestone is not null ||
+            NativeCreatureAdvancement.Read(catalog, target.DefinitionId) is not { } definition ||
+            !NativeCreatureAdvancement.SupportsAdditiveBinding(definition) ||
+            (r.Operation == NativeCompanionAdvancementBindingOperation.Bind && (selected is not null || target.Suspension is not null)) ||
+            (r.Operation == NativeCompanionAdvancementBindingOperation.Suspend && target.Suspension is not null) ||
+            (r.Operation == NativeCompanionAdvancementBindingOperation.Restore && target.Suspension is null))
+            return Fail("unsupported-advancement-binding", "Exact additive character-derived source and disposition required.");
+        if (!authority.AuthorizesAdvancementBinding(catalog, state, r))
+            return Fail("unauthorized", "Existing owner did not verify actual binding history, source applicability and costs.");
+        var nextRevision = individual.StateRevision + 1;
+        var rebased = RebaseIndividual(individual, input);
+        var nextSources = (rebased.Advancement?.Sources ?? []).ToList();
+        int index = nextSources.FindIndex(s => s.OccurrenceId == r.BindingOccurrenceId);
+        switch (r.Operation)
+        {
+            case NativeCompanionAdvancementBindingOperation.Bind:
+                nextSources.Add(target); break;
+            case NativeCompanionAdvancementBindingOperation.Remove:
+                nextSources.RemoveAt(index); break;
+            case NativeCompanionAdvancementBindingOperation.Suspend:
+                nextSources[index] = target with { Suspension = new(r.EventId, [], []) }; break;
+            case NativeCompanionAdvancementBindingOperation.Restore:
+                nextSources[index] = target with { Suspension = null }; break;
+        }
+        var scope = new NativeCreatureFoundationScope(ownerId, catalog.RulesetId, catalog.Fingerprint,
+            input.DefinitionId, input.OccurrenceId, nextRevision);
+        var evidence = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            input, nextSources.ToArray(), [character]);
+        var changed = rebased with { Advancement = evidence };
+        var after = BindRoster(catalog, state, state.Relationships, changed, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        var effective = after.Creatures?.GetValueOrDefault(input.OccurrenceId);
+        if (after.Status != "partial" || effective is not { Status: "partial" })
+            return Fail(after.Status == "partial" ? "unresolved-creature" : after.Status, "Proposed advancement binding unresolved.");
+        if ((state.OtherIndividuals ?? []).Any(other => !UnchangedIndividual(other, before, after)))
+            return Fail("other-recipient-transition-required", "Binding must not move another individual's benefits.");
+        // This operation changes a single additive source, never the size
+        // or terms of a retained pool/resource. A separate owner rule is
+        // required for partial suspension, resizing or type conversion.
+        var removedDice = individual.Health.HitDice.Where(p =>
+            !effective.HitDice.Any(e => e.OccurrenceId == p.Entitlement.OccurrenceId)).ToArray();
+        var removedResources = individual.Resources.Where(p => !effective.Resources.Any(e => e.Id == p.Id)).ToArray();
+        var addedDice = effective.HitDice.Where(e =>
+            !individual.Health.HitDice.Any(p => p.Entitlement.OccurrenceId == e.OccurrenceId)).ToArray();
+        var addedResources = effective.Resources.Where(e => !individual.Resources.Any(p => p.Id == e.Id)).ToArray();
+        if (individual.Health.HitDice.Any(p => effective.HitDice.Any(e =>
+                e.OccurrenceId == p.Entitlement.OccurrenceId && e != p.Entitlement)) ||
+            individual.Resources.Any(p => effective.Resources.Any(e => e.Id == p.Id && e != p with { Current = null })) ||
+            removedDice.Any(p => p.Entitlement.SourceId != target.DefinitionId) ||
+            addedDice.Any(p => p.SourceId != target.DefinitionId) ||
+            removedResources.Concat(addedResources).Any(p =>
+                !definition.Progression.Any(row => row.Resources?.Any(e => e.Id == p.Id) == true)))
+            return Fail("entitlement-transition-unresolved", "Partial or unrelated entitlement change requires its owning rule.");
+        var restoring = r.Operation == NativeCompanionAdvancementBindingOperation.Restore;
+        var adding = r.Operation == NativeCompanionAdvancementBindingOperation.Bind || restoring;
+        if (adding ? removedDice.Length != 0 || removedResources.Length != 0 || r.Loss is not null :
+            addedDice.Length != 0 || addedResources.Length != 0 || r.NewBalances is not null)
+            return Fail("entitlement-transition-unresolved", "Binding disposition must have the declared direction of entitlement change.");
+        if (restoring)
+        {
+            var retained = target.Suspension!;
+            var newDice = r.NewBalances?.HitDice ?? new Dictionary<string, int>();
+            var newResources = r.NewBalances?.Resources ?? new Dictionary<string, int>();
+            if (!addedDice.ToHashSet().SetEquals(retained.HitDice.Select(p => p.Entitlement)) ||
+                !addedResources.ToHashSet().SetEquals(retained.Resources.Select(p => p with { Current = null })) ||
+                newDice.Count != retained.HitDice.Count || newResources.Count != retained.Resources.Count ||
+                retained.HitDice.Any(p => !newDice.TryGetValue(p.Entitlement.OccurrenceId, out int balance) || balance != p.Remaining) ||
+                retained.Resources.Any(p => !newResources.TryGetValue(p.Id, out int balance) || balance != p.Current))
+                return Fail("retained-balance-required", "Restoration requires exact retained balances and unchanged entitlement terms.");
+        }
+        var transition = ReceiveEntitlements(individual, effective, r.NewBalances, r.Loss);
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Binding entitlement settlement rejected.");
+        if (r.Operation == NativeCompanionAdvancementBindingOperation.Suspend)
+        {
+            // Capture actual unavailable balances, never a caller-selected
+            // refill. Existing owner persists this exact candidate.
+            nextSources[index] = target with { Suspension = new(r.EventId,
+                Array.AsReadOnly(removedDice), Array.AsReadOnly(removedResources)) };
+            evidence = evidence with { Sources = nextSources.ToArray() };
+            changed = changed with { Advancement = evidence };
+            var checkedAfter = BindRoster(catalog, state, state.Relationships, changed, state.CharacterRevision,
+                state.Acquisitions, r.Selections);
+            if (checkedAfter.Status != "partial")
+                return Fail(checkedAfter.Status, "Retained suspension balance coverage unresolved.");
+        }
+        if (!authority.CanClaimReceipts(state, [r.EventId]))
+            return Fail("duplicate-event", "Advancement binding receipt already claimed.");
+        var revisions = new List<NativeCombatExecutionRevision> {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, state.Relationships.Revision),
+            new("creature-state", input.OccurrenceId, individual.StateRevision, nextRevision),
+            new("health", input.OccurrenceId, individual.Health.Revision, transition.Health?.Revision ?? individual.Health.Revision)
+        };
+        foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
+            effective, after.Grants, NewReceiptIds: [r.EventId], Revisions: revisions.AsReadOnly(),
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources, NextAdvancements: [evidence]);
+        return authority.CanReceiveAdvancementBindingAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Binding, retained balances, costs and receipt require atomic receiving.");
     }
 
     internal static NativeCompanionLifecycleReceivingPlan PlanAdvancement(NativeCatalogSnapshot catalog,
