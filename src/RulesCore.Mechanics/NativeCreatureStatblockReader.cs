@@ -81,16 +81,21 @@ internal static class NativeCreatureStatblockReader
         return modifier is int bonus ? (count, faces, bonus) : null;
     }
 
-    private static decimal? Challenge(JsonElement body)
+    internal static string? SourceChallengeText(JsonElement body)
     {
         if (!Field(body, "cr", out var cr)) return null;
         if (cr.ValueKind == JsonValueKind.Object && !Field(cr, "cr", out cr)) return null;
-        var text = cr.ValueKind switch
+        return cr.ValueKind switch
         {
             JsonValueKind.String => cr.GetString(),
             JsonValueKind.Number => cr.GetRawText(),
             _ => null
         };
+    }
+
+    private static decimal? Challenge(JsonElement body)
+    {
+        var text = SourceChallengeText(body);
         if (text is null) return null;
         return text switch
         {
@@ -100,7 +105,7 @@ internal static class NativeCreatureStatblockReader
         };
     }
 
-    private static int? NormalArmor(JsonElement body) =>
+    internal static int? NormalArmor(JsonElement body) =>
         Field(body, "ac", out var a) && a.ValueKind == JsonValueKind.Array &&
         a.GetArrayLength() == 1 && a[0].ValueKind == JsonValueKind.Number &&
         a[0].TryGetInt32(out var ac) ? ac : null;
@@ -162,13 +167,20 @@ internal static class NativeCreatureStatblockReader
             attacks.AsReadOnly(), complete);
     }
 
+    internal static Dictionary<string,int> SourceAbilityScores(JsonElement body) =>
+        Abilities.Where(a=>Integer(body,a.Short) is not null)
+            .ToDictionary(a=>a.Long,a=>Integer(body,a.Short)!.Value,StringComparer.Ordinal);
+
+    internal static IReadOnlyList<string> AbilityNames { get; } =
+        Array.AsReadOnly(Abilities.Select(a=>a.Long).ToArray());
+
     // The source record is already part of the native catalog and explicitly
     // adopts the initial statblock foundation. Normalize only represented
     // fields. No inferred absence of resources, training or defenses.
     private static NativeCreatureInnateProfile FromSource(NativeCatalogSnapshot catalog, string id, JsonElement body)
     {
-        var abilities = Abilities.Where(a => Integer(body,a.Short) is >= 0 and <= 1000)
-            .ToDictionary(a => a.Long, a => Integer(body,a.Short)!.Value, StringComparer.Ordinal);
+        var abilities = SourceAbilityScores(body).Where(a=>a.Value is >= 0 and <= 1000)
+            .ToDictionary(a=>a.Key,a=>a.Value,StringComparer.Ordinal);
         Dictionary<string,int>? speeds = null;
         if (Field(body,"speed",out var speed) && speed.ValueKind == JsonValueKind.Object)
         {
@@ -217,15 +229,8 @@ internal static class NativeCreatureStatblockReader
             // Do not infer the count from HP or invent individual die rolls.
             if (pool.ValidGains) pools = [pool];
         }
-        var cr = Challenge(body);
-        // The selected initial monster-statblock foundation explicitly keeps
-        // the existing 5.x CR proficiency scale. This is not a BAB rule, a
-        // class/HD schedule, or a default for other native creature profiles.
-        int? pm = cr is decimal rating && rating is >= 0 and <= 30 &&
-            (rating == decimal.Truncate(rating) || rating is 0.125m or 0.25m or 0.5m)
-            ? 2 + (int)Math.Floor(Math.Max(0m,rating-1m)/4m) : null;
         return new(AbilityScores:abilities, MovementSpeeds:speeds, SizeId:size, Senses:senses,
-            HitDice:pools, ProficiencyBonus:pm, CreatureTypeId:typeId, ChallengeRating:cr);
+            HitDice:pools, CreatureTypeId:typeId, ChallengeRating:Challenge(body));
     }
 
     // Bounded ordinary single-parent inheritance. Ambiguous or cyclic
@@ -357,11 +362,20 @@ internal static class NativeCreatureStatblockReader
             !(hasProfile && Field(profile,"senses",out _)) && defaults is not null)
             basis = basis with { Senses = defaults.Senses.Where(s=>s.RangeFeet is not null)
                 .ToDictionary(s=>"sense."+s.Kind,s=>s.RangeFeet!.Value,StringComparer.Ordinal) };
-        // Never mix initial CR proficiency with an explicitly authored
-        // native BAB progression unless the block also authors its own PM.
-        if (sourceFoundation && basis.BaseAttackBonus is not null &&
+        // The selected initial monster-statblock foundation explicitly keeps
+        // the 5.x CR proficiency scale. Use the final authored CR after
+        // overrides; never mix the scale with an authored native BAB field
+        // or fabricate progression points. An explicit null PM remains unknown.
+        if (sourceFoundation && !Field(directJson,"baseAttackBonus",out _) &&
+            !(hasProfile && Field(profile,"baseAttackBonus",out _)) &&
             !Field(directJson,"proficiencyBonus",out _) && !(hasProfile && Field(profile,"proficiencyBonus",out _)))
-            basis = basis with { ProficiencyBonus = null };
+        {
+            var cr = basis.ChallengeRating;
+            int? pm = cr is decimal rating && rating is >= 0 and <= 30 &&
+                (rating == decimal.Truncate(rating) || rating is 0.125m or 0.25m or 0.5m)
+                ? 2 + (int)Math.Floor(Math.Max(0m,rating-1m)/4m) : null;
+            basis = basis with { ProficiencyBonus = pm };
+        }
         return basis;
     }
 }

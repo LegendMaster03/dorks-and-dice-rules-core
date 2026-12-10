@@ -64,6 +64,7 @@ public sealed class NativeCreatureTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(package, "native", "creatures.json"), """
                 {"entries":[
+                    {"id":"rule.monster-statblock-foundation","name":"Foundation","kind":"rule"},
                     {"id":"rule.creature-type-inheritance","name":"Type rule","kind":"rule",
                      "genericParent":{"id":"creature","naturalWeaponCompetency":false}},
                     {"id":"creature-type.fixture-parent","name":"Parent","kind":"creatureType","parent":"creature",
@@ -84,6 +85,18 @@ public sealed class NativeCreatureTests
                     {"id":"monster.override","name":"Override","kind":"monster","definition":{
                         "abilityScores":{"strength":14,"dexterity":12},"baseAttackBonus":2,"proficiencyBonus":2,
                         "nativeEffectiveProfile":{"baseAttackBonus":null,"proficiencyBonus":3}
+                    }},
+                    {"id":"monster.cr-override","name":"CR override","kind":"monster",
+                     "statBlockFoundationId":"rule.monster-statblock-foundation","definition":{
+                       "cr":"1/4","nativeEffectiveProfile":{"challengeRating":9}
+                    }},
+                    {"id":"monster.cr-explicit","name":"CR explicit","kind":"monster",
+                     "statBlockFoundationId":"rule.monster-statblock-foundation","definition":{
+                       "cr":"1/4","nativeEffectiveProfile":{"challengeRating":9,"proficiencyBonus":null}
+                    }},
+                    {"id":"monster.cr-native","name":"CR native","kind":"monster",
+                     "statBlockFoundationId":"rule.monster-statblock-foundation","definition":{
+                       "cr":"9","nativeEffectiveProfile":{"baseAttackBonus":1}
                     }}
                 ]}
                 """);
@@ -123,6 +136,11 @@ public sealed class NativeCreatureTests
             Assert.Equal(14,over.Values["ability.strength.score"].Value);
             Assert.Equal("unsupported",over.Values["combat.base-attack-bonus"].Status);
             Assert.Equal(3,over.Values["proficiency.bonus"].Value);
+            NativeEffectiveCreatureProjection From(string id) => projector.ProjectEffective(
+                new(catalog.RulesetId,catalog.Fingerprint,id,"individual",[]));
+            Assert.Equal(4,From("monster.cr-override").Values["proficiency.bonus"].Value);
+            Assert.Equal("unsupported",From("monster.cr-explicit").Values["proficiency.bonus"].Status);
+            Assert.Equal("unsupported",From("monster.cr-native").Values["proficiency.bonus"].Status);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }

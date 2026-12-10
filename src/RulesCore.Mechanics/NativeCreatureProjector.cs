@@ -37,23 +37,19 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
             issues.Add(new("stat-block-unconverted", entityId, "Native typed stats unavailable."));
             return Result("unsupported");
         }
-        var abilities = new (string shortName, string name)[] {
-            ("str", "strength"), ("dex", "dexterity"), ("con", "constitution"),
-            ("int", "intelligence"), ("wis", "wisdom"), ("cha", "charisma") };
-        foreach (var (sourceName, ability) in abilities)
+        var abilities = NativeCreatureStatblockReader.SourceAbilityScores(definition);
+        foreach (var ability in NativeCreatureStatblockReader.AbilityNames)
         {
-            if (ReadNumber(definition, sourceName) is int score)
+            if (abilities.TryGetValue(ability, out var score))
             {
                 values[$"ability.{ability}.score"] = new("resolved", score);
                 values[$"ability.{ability}.modifier"] = new("resolved",
                     NativeStatisticArithmetic.AbilityModifier(score));
             }
-            else issues.Add(new("ability-unconverted", $"{entityId}.{sourceName}",
+            else issues.Add(new("ability-unconverted", $"{entityId}.{ability}",
                 "Source ability is absent or not normalized."));
         }
-        if (definition.TryGetProperty("ac", out var armor) && armor.ValueKind == JsonValueKind.Array &&
-            armor.GetArrayLength() == 1 && armor[0].ValueKind == JsonValueKind.Number &&
-            armor[0].TryGetInt32(out var normal))
+        if (NativeCreatureStatblockReader.NormalArmor(definition) is int normal)
             values["ac.normal"] = new("resolved", normal);
         else issues.Add(new("defense-unconverted", entityId,
             "Normal AC is not a single numeric value."));
@@ -70,18 +66,7 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
                     values[$"movement.{move.Name}"] = new("resolved", feet);
         // CR is preserved as a source-defined string (including fractional CR); it
         // is informational and must not be mistaken for a native proficiency rule.
-        if (definition.TryGetProperty("cr", out var challenge))
-        {
-            if (challenge.ValueKind == JsonValueKind.String)
-                challengeRating = challenge.GetString();
-            else if (challenge.ValueKind == JsonValueKind.Number)
-                challengeRating = challenge.GetRawText();
-            else if (TryObject(definition, "cr", out var challengeObject) &&
-                     challengeObject.TryGetProperty("cr", out var crValue) &&
-                     crValue.ValueKind is JsonValueKind.String or JsonValueKind.Number)
-                challengeRating = crValue.ValueKind == JsonValueKind.String
-                    ? crValue.GetString() : crValue.GetRawText();
-        }
+        challengeRating = NativeCreatureStatblockReader.SourceChallengeText(definition);
 
         // The 2024 source initiative proficiency multiplier is *not* an
         // initiative modifier. Falling back to Dexterity would silently discard
