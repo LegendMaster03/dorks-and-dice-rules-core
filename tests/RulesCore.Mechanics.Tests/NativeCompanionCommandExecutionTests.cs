@@ -20,7 +20,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             [
               {"id":"monster.fixture","name":"Fixture creature","kind":"monster","definition":{"nativeEffectiveProfile":{
                 "abilityScores":{"strength":14,"dexterity":10,"constitution":10,"intelligence":8,"wisdom":10,"charisma":8},
-                "sizeId":"size.medium","movementSpeeds":{"walk":40},"baseAttackBonus":1,"proficiencyBonus":2,"naturalAttacks":[{"id":"fixture-bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"fixture-jaw"}],"skills":{"skill.fixture":{"ability":"strength"},"skill.perception":{"ability":"wisdom"}},"resources":[]}}},
+                "sizeId":"size.medium","movementSpeeds":{"walk":40},"baseAttackBonus":1,"proficiencyBonus":2,"naturalAttacks":[{"id":"fixture-bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"fixture-jaw","damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}],"skills":{"skill.fixture":{"ability":"strength"},"skill.perception":{"ability":"wisdom"}},"resources":[]}}},
               {"id":"class-feature.fixture.access","name":"Access","kind":"classFeature","parentClass":"class.fixture","classLevel":1,
                "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"definitionIds":["monster.fixture","monster.owl","monster.wolf"]},
                  "commandIds":["command"],"cooperativeCapabilityIds":["fixture.delegate-skill","fixture.observe","fixture.coordinate-attack","fixture.magic","fixture.protect"],"advancementGrantSelectorIds":["fixture"]}},
@@ -793,6 +793,17 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             return NativeCompanionEncounterReceiving.Attack(catalog, loaded.Scope, loaded.Owner, authority);
         }
         Assert.Equal("unauthorized", Plan(request with { CapabilityId = "not-earned" }).Status);
+        // The owner verifies real anatomy and position, but even its
+        // permissive fixture authority cannot substitute another authored
+        // reach, damage die or ability modifier.
+        Assert.Equal("invalid-attack-evidence", Plan(request with { Roll = roll with {
+            Attack = attack with { ContextualProfile = attack.ContextualProfile! with { ReachFeet = 10 } } } }).Status);
+        Assert.Equal("invalid-attack-evidence", Plan(request with { Roll = roll with {
+            Attack = attack with { ContextualProfile = attack.ContextualProfile! with {
+                DamageDice = [new("piercing", 1, 6, 2)] } } } }).Status);
+        Assert.Equal("invalid-attack-evidence", Plan(request with { Roll = roll with {
+            Attack = attack with { ContextualProfile = attack.ContextualProfile! with {
+                DamageDice = [new("piercing", 1, 4, 9)] } } } }).Status);
         Assert.Equal("invalid-attack-evidence", Plan(request with { Roll = roll with
         { Attack = attack with { Training = attack.Training with { ProjectedProgression = new("individual.fixture", 99, 2) } } } }).Status);
         authority.AllowCooperationReceive = false;

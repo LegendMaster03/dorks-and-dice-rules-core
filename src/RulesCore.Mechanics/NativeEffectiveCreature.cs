@@ -93,10 +93,37 @@ public sealed record NativeCreatureDiePool(string PoolId, string SourceId, int F
     internal int BaseTotal => BaseHitPointGains?.Sum() ?? FixedBaseHitPoints ?? 0;
 }
 
-/// <summary>A native natural-attack accuracy candidate, not a damage or action
-/// procedure. Anatomy must be independently verified for the occurrence.</summary>
+/// <summary>Optional explicitly authored ordinary damage and reach/range.
+/// The indexed group receives the effective governing ability modifier only
+/// if declared; other static modifiers are already authored. No default
+/// anatomy, size/HD scaling, special rider, or attack entitlement.</summary>
+public sealed record NativeCreatureNaturalDamageProfile(
+    IReadOnlyList<NativeContextualDamageDice> DamageDice,
+    decimal? ReachFeet = null, decimal? NormalRangeFeet = null, decimal? MaximumRangeFeet = null,
+    int? GoverningAbilityDamageGroupIndex = null);
+
+/// <summary>A native natural-attack definition. Anatomy must be
+/// independently verified for the occurrence. An accuracy-only definition
+/// does not imply a native damage or reach profile.</summary>
 public sealed record NativeCreatureNaturalAttack(string Id, string Delivery,
-    string GoverningAbility, string FunctionalAnatomyId);
+    string GoverningAbility, string FunctionalAnatomyId,
+    NativeCreatureNaturalDamageProfile? DamageProfile = null);
+
+/// <summary>Resolved ordinary profile inputs for the existing contextual
+/// attack owner, not a target-specific attack, roll or activity receipt.
+/// Actual anatomy occurrence/geometry, source and payment remain verified
+/// by the ordinary owner.</summary>
+public sealed record NativeResolvedCreatureNaturalAttack(string ProfileId, string Delivery,
+    string GoverningAbility, string FunctionalAnatomyId,
+    IReadOnlyList<NativeContextualDamageDice> DamageDice,
+    decimal? ReachFeet, decimal? NormalRangeFeet, decimal? MaximumRangeFeet)
+{
+    public bool Matches(NativeContextualAttackProfile profile) =>
+        profile is { Kind: NativeContextualAttackKind.Natural, DamageDice: not null } &&
+        profile.ProfileOccurrenceId == ProfileId && profile.AbilityId == GoverningAbility &&
+        profile.ReachFeet == ReachFeet && profile.NormalRangeFeet == NormalRangeFeet &&
+        profile.MaximumRangeFeet == MaximumRangeFeet && DamageDice.SequenceEqual(profile.DamageDice);
+}
 
 /// <summary>Only explicitly reconciled facts in definition.nativeEffectiveProfile
 /// are consumed here. Missing fields mean unknown, not zero or absent.</summary>
@@ -179,7 +206,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? CreatureTypeId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    decimal? ChallengeRating = null);
+    decimal? ChallengeRating = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeResolvedCreatureNaturalAttack>? NaturalAttackProfiles = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -228,6 +257,7 @@ internal static class NativeEffectiveCreature
         var dice = new List<NativeHitDieEntitlement>();
         var resources = new List<NativeResource>();
         var attacks = new List<NativeOrdinaryAttackOption>();
+        var attackProfiles = new List<NativeResolvedCreatureNaturalAttack>();
         Dictionary<string, int>? defense = null;
         NativeCreatureInnateProfile? innate = null;
         NativeEquipmentQualificationProjection? equipment = null;
@@ -244,7 +274,8 @@ internal static class NativeEffectiveCreature
             defense?.ToFrozenDictionary(StringComparer.Ordinal), dice.AsReadOnly(),
             resources.AsReadOnly(), attacks.AsReadOnly(), issues.AsReadOnly(), innate?.SizeId,
             innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment, sourceKeys.AsReadOnly(),
-            CreatureTypeId: innate?.CreatureTypeId, ChallengeRating: innate?.ChallengeRating);
+            CreatureTypeId: innate?.CreatureTypeId, ChallengeRating: innate?.ChallengeRating,
+            NaturalAttackProfiles: attackProfiles.Count == 0 ? null : attackProfiles.AsReadOnly());
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -604,6 +635,33 @@ internal static class NativeEffectiveCreature
                 Issue("attack-accuracy-unresolved", attack.Id, "Functional anatomy or native accuracy inputs unavailable.");
                 continue;
             }
+            // A malformed authored damage profile must not silently become
+            // an accuracy-only profile with unrelated caller-selected dice.
+            NativeResolvedCreatureNaturalAttack? resolvedProfile = null;
+            if (attack.DamageProfile is { } damage)
+            {
+                if (damage.DamageDice is not { Count: > 0 } || !NativeContextualAttackProfiles.ValidDamageDice(damage.DamageDice) ||
+                    !NativeContextualAttackProfiles.ValidDeliveryRanges(attack.Delivery, damage.ReachFeet,
+                        damage.NormalRangeFeet, damage.MaximumRangeFeet) ||
+                    damage.GoverningAbilityDamageGroupIndex is int index && (index < 0 || index >= damage.DamageDice.Count))
+                {
+                    Issue("attack-damage-profile-unresolved", attack.Id, "Invalid explicitly authored natural damage or reach/range.");
+                    continue;
+                }
+                var groups = damage.DamageDice.ToArray();
+                if (damage.GoverningAbilityDamageGroupIndex is int group)
+                {
+                    long combined = (long)groups[group].StaticModifier + mod;
+                    if (combined is < int.MinValue or > int.MaxValue)
+                    {
+                        Issue("attack-damage-profile-unresolved", attack.Id, "Native damage modifier exceeds the transport range.");
+                        continue;
+                    }
+                    groups[group] = groups[group] with { StaticModifier = (int)combined };
+                }
+                resolvedProfile = new(attack.Id, attack.Delivery, attack.GoverningAbility, attack.FunctionalAnatomyId,
+                    Array.AsReadOnly(groups), damage.ReachFeet, damage.NormalRangeFeet, damage.MaximumRangeFeet);
+            }
             var accuracy = NativeCombatAttackModifiers.ResolveProjectedProgression(bab, pm,
                 NativeCombatAttackSourceKind.Natural, NativeCombatWeaponQualification.Unknown, mod, adjustment, 0);
             if (accuracy is not { Status: "resolved", AttackBonus: int total, TrainingContribution: int contribution })
@@ -614,10 +672,12 @@ internal static class NativeEffectiveCreature
                 contribution, mod, 0, adjustment,
                 mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
                 mode.Status == "resolved" ? null : "Contextual roll mode unresolved."));
+            if (resolvedProfile is not null) attackProfiles.Add(resolvedProfile);
+            else Issue("attack-damage-profile-unresolved", attack.Id, "No native damage and reach/range profile authored.");
         }
         if (innate.Senses is null) Issue("senses-unresolved", "senses", "No native sensory facts authored.");
         Issue("creature-capability-coverage-partial", request.DefinitionId,
-            "Damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
+            "Any unresolved damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
         return Result("partial");
     }
 }

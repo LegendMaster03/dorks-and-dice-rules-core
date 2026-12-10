@@ -334,6 +334,19 @@ public static class NativeContextualAttackProfiles
     private static bool Id(string? value) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= 160;
 
+    internal static bool ValidDamageDice(IReadOnlyList<NativeContextualDamageDice>? dice) =>
+        dice is { Count: <= 100 } && !dice.Any(d => d is null || !Id(d.DamageTypeId) ||
+            d.Count is < 0 or > 100_000 ||
+            (d.Count == 0 ? d.Faces != 0 : d.Faces is < 2 or > 100_000));
+
+    internal static bool ValidDeliveryRanges(string delivery, decimal? reach, decimal? normal, decimal? maximum) =>
+        delivery switch
+        {
+            "melee" => reach is >= 0 && normal is null && maximum is null,
+            "ranged" => reach is null && normal is >= 0 && maximum is decimal max && max >= normal.Value,
+            _ => false
+        };
+
     // Returns an exact failure status; successful shape/eligibility still
     // requires the independent owner authority above.
     internal static string? Validate(NativeVerifiedCombatAttackRequest attack,
@@ -343,10 +356,7 @@ public static class NativeContextualAttackProfiles
             profile.ActorId != attack.AttackerId || profile.TargetId != attack.DefenderId ||
             profile.SourceId != attack.SourceId || !Id(profile.ProfileOccurrenceId) ||
             !Id(profile.AbilityId) || !Enum.IsDefined(profile.Kind) || profile.DistanceFeet < 0 ||
-            profile.DamageDice is null || profile.DamageDice.Count > 100 ||
-            profile.DamageDice.Any(d => d is null || !Id(d.DamageTypeId) ||
-                d.Count is < 0 or > 100_000 ||
-                (d.Count == 0 ? d.Faces != 0 : d.Faces is < 2 or > 100_000)))
+            !ValidDamageDice(profile.DamageDice))
             return "invalid-input";
         bool improvised = profile.Kind == NativeContextualAttackKind.Improvised;
         var anatomy = profile.FunctionalAnatomyOccurrenceIds;
@@ -368,24 +378,19 @@ public static class NativeContextualAttackProfiles
                 profile.DamageDice[0] != new NativeContextualDamageDice("bludgeoning", 1, 4,
                     attack.Training.AbilityModifier)))
             return "invalid-input";
+        if (!ValidDeliveryRanges(attack.AttackKind, profile.ReachFeet, profile.NormalRangeFeet, profile.MaximumRangeFeet))
+            return "invalid-input";
         if (attack.AttackKind == "melee")
         {
-            if (profile.ReachFeet is not decimal reach || reach < 0 ||
-                profile.NormalRangeFeet is not null || profile.MaximumRangeFeet is not null)
-                return "invalid-input";
-            if (profile.DistanceFeet > reach) return "ineligible";
+            if (profile.DistanceFeet > profile.ReachFeet!.Value) return "ineligible";
         }
-        else if (attack.AttackKind == "ranged")
+        else
         {
-            if (profile.ReachFeet is not null || profile.NormalRangeFeet is not decimal normal ||
-                profile.MaximumRangeFeet is not decimal maximum || normal < 0 || maximum < normal)
-                return "invalid-input";
-            if (profile.DistanceFeet > maximum) return "ineligible";
+            if (profile.DistanceFeet > profile.MaximumRangeFeet!.Value) return "ineligible";
             if (attack.PositionFacts?.RangedPenalties is not { } penalties ||
-                penalties.LongRange != (profile.DistanceFeet > normal))
+                penalties.LongRange != (profile.DistanceFeet > profile.NormalRangeFeet!.Value))
                 return "invalid-input";
         }
-        else return "invalid-input";
         return null;
     }
 

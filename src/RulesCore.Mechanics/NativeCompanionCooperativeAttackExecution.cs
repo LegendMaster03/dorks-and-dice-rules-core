@@ -95,6 +95,11 @@ internal static class NativeCompanionCooperativeAttackExecution
             attack.Training is not { Kind: NativeCombatAttackSourceKind.Natural, ProjectedProgression: { } progression } ||
             profile.Kind != NativeContextualAttackKind.Natural) return false;
         var options = effective.NaturalAttackAccuracy.Where(a => a.ProfileId == naturalAttackProfileId).ToArray();
+        var authored = effective.NaturalAttackProfiles?.SingleOrDefault(a => a.ProfileId == naturalAttackProfileId);
+        // A catalog-authored ordinary damage profile is now independently
+        // projected, not chosen by the request. Accuracy-only definitions
+        // retain the existing separately authorized contextual profile route.
+        if (authored is not null && !authored.Matches(profile)) return false;
         return options.Length == 1 && effective.SizeId == attack.AttackerSizeId &&
             progression.IndividualOccurrenceId == effective.OccurrenceId &&
             options[0].BaseAttackBonus == progression.BaseAttackBonus &&

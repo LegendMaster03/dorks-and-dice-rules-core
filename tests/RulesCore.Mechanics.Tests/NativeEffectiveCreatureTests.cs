@@ -28,7 +28,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "hitDice":[{"poolId":"innate","sourceId":"monster.native-test-runner","faces":8,"baseHitPointGains":[4,5]}],
                  "baseAttackBonus":3,"proficiencyBonus":2,"baseSaves":{"fortitude":1,"reflex":0,"will":0},
                  "proficientSaves":["strength"],"skills":{"skill.test":{"ability":"strength"}},"competencies":{"competency.test":{"ranks":1,"ability":"wisdom"}},
-                 "naturalAttacks":[{"id":"bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"jaw"}],
+                 "naturalAttacks":[{"id":"bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"jaw",
+                   "damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}],
                  "resources":[{"id":"resource.test","maximum":2,"current":null,"recovery":"long-rest"}]
                }}},
               {"id":"monster.native-test-winged","name":"Native Test Winged","kind":"monster",
@@ -238,6 +239,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(7, effective.Values["save.strength"].Value);
         Assert.Equal(3, effective.Values["save.fortitude"].Value);
         Assert.Equal(8, Assert.Single(effective.NaturalAttackAccuracy).Modifier);
+        var originalProfile = Assert.Single(basis.NaturalAttackProfiles!);
+        var updatedProfile = Assert.Single(effective.NaturalAttackProfiles!);
+        Assert.Equal("jaw", updatedProfile.FunctionalAnatomyId);
+        Assert.Equal(5m, updatedProfile.ReachFeet);
+        Assert.Equal(new NativeContextualDamageDice("piercing", 1, 4, 2), Assert.Single(originalProfile.DamageDice));
+        Assert.Equal(new NativeContextualDamageDice("piercing", 1, 4, 5), Assert.Single(updatedProfile.DamageDice));
         Assert.Contains("grant-a", effective.SubmittedContributionOccurrenceKeys!);
         Assert.Equal("partial", effective.Status);
         Assert.Equal(11, basis.Values["hit-points.maximum"].Value);
