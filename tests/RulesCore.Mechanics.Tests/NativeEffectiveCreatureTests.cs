@@ -370,6 +370,13 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(3, NativeStatisticArithmetic.ComposeFixedSkillModifier(1, [first], new HashSet<string>(), 10).Value);
     }
 
+    private sealed class RosterOwner(NativeCompanionRosterEvidence evidence) : INativeCompanionRosterReadAuthority
+    {
+        internal NativeCompanionRosterEvidence Current = evidence;
+        public NativeCompanionRosterEvidence? Load(NativeCompanionRosterScope scope) =>
+            scope == Current.Scope ? Current : null;
+    }
+
     private sealed class FeatOwner(NativeRecipientFeatEvidence current) : INativeRecipientFeatAcquisitionAuthority
     {
         internal NativeRecipientFeatEvidence Current = current;
@@ -456,14 +463,43 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(1, mixed.Values["skill.test.proficient"].Value);
         Assert.Equal(3, mixed.RecipientFeatureAcquisitions!.Count);
         var allScopes = new[] { classScope }.Concat(restored.Scopes).ToArray();
-        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, character, 6, allScopes)!;
-        var entitlements = NativeCompanionRecipientBinding.Entitlements(character, canonical);
+        var rosterScope = new NativeCompanionRosterScope(owner, character, catalog.RulesetId, catalog.Fingerprint, 6, 0);
+        var rosterOwner = new RosterOwner(new(rosterScope, new(character.ToString("D"), 0, []),
+            [classScope], [], [], RestoredFeats: restored));
+        NativeCompanionOwnerRosterProjection ReadRoster(NativeCompanionRosterScope query) =>
+            NativeCompanionRecipientBinding.ProjectOwnerLoaded(catalog, query, rosterOwner);
+        var unbound = ReadRoster(rosterScope);
+        Assert.Equal("unbound", unbound.Status);
+        var entitlements = unbound.Projection!.Entitlements!;
+        Assert.Equal(3, entitlements.Count);
+        Assert.Null(unbound.Projection.Creatures);
+        Assert.Equal("unauthorized", ReadRoster(rosterScope with { OwnerId = Guid.NewGuid() }).Status);
         var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship-a",
             "monster.native-test-runner", "runner-a", NativeCompanionPersistence.Bonded,
             NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
         var roster = NativeCompanionRecipientBinding.Project(catalog, character, 6,
             new(character.ToString("D"), 1, [relationship]), Request(), allScopes, []);
         Assert.Equal(5, roster.Creature!.Values["skill.test.total"].Value);
+        var request = Request();
+        var basis = projector.ProjectEffective(request);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, null, false, false,
+            basis.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 4, health,
+            basis.Resources.Select(r => r with { Current = 1 }).ToArray());
+        rosterScope = rosterScope with { RelationshipRevision = 1 };
+        rosterOwner.Current = new(rosterScope, new(character.ToString("D"), 1, [relationship]),
+            [classScope], [], [individual], RestoredFeats: restored);
+        var read = ReadRoster(rosterScope);
+        Assert.Equal("partial", read.Status);
+        Assert.Equal(5, read.Projection!.Creatures![request.OccurrenceId].Values["skill.test.total"].Value);
+        Assert.Equal(4, read.ReadRevisions!.Count);
+        Assert.All(read.ReadRevisions, rev => Assert.Equal(rev.ExpectedRevision, rev.CandidateRevision));
+        var actual = rosterOwner.Current;
+        rosterOwner.Current = actual with { Individuals = [] };
+        Assert.Equal("invalid-recipient", ReadRoster(rosterScope).Status);
+        rosterOwner.Current = actual with { Individuals = [individual with { Health = health with { MaximumHitPoints = 12 } }] };
+        Assert.Equal("unresolved-individual-state", ReadRoster(rosterScope).Status);
+        rosterOwner.Current = actual;
         // Historical claims survive removal. A broken prerequisite chain is
         // refused rather than silently treating missing prior access as valid.
         var saved = authority.Current;

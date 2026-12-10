@@ -284,7 +284,7 @@ public static class NativeCompanionLifecycleReceiving
         e.Health.OwnerId == revision.OccurrenceId && e.StateRevision >= 0 &&
         e.StateRevision == revision.StateRevision && e.Health.Revision == revision.HealthRevision;
 
-    private static bool HasState(NativeCompanionIndividualEvidence e, NativeEffectiveCreatureProjection? p)
+    internal static bool HasState(NativeCompanionIndividualEvidence e, NativeEffectiveCreatureProjection? p)
     {
         if (p is null || p.Status != "partial" || p.OccurrenceId != e.Projection.OccurrenceId ||
             p.DefinitionId != e.Projection.DefinitionId || !NativeHealthResolution.Valid(e.Health) ||

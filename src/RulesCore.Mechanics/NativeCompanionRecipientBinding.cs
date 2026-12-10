@@ -13,13 +13,87 @@ internal sealed record NativeCompanionBoundProjection(string Status,
 // authored grant occurrence. Multiple recipients require distinct grants.
 public sealed record NativeCompanionRecipientSelection(NativeRecipientGrantIdentity Grant, string RelationshipId);
 
-internal sealed record NativeCompanionRosterProjection(string Status,
+public sealed record NativeCompanionRosterProjection(string Status,
     IReadOnlyDictionary<string, NativeEffectiveCreatureProjection>? Creatures = null,
     NativeRecipientGrantResolution? Grants = null,
     IReadOnlyList<NativeCompanionEntitlement>? Entitlements = null);
 
-internal static class NativeCompanionRecipientBinding
+// Existing owner supplies the entire current roster including dismissed
+// individuals, not only the selected creature. These contracts are for
+// in-process service composition, not an HTTP request body.
+public sealed record NativeCompanionRosterScope(Guid OwnerId, Guid CharacterId,
+    string RulesetId, string Fingerprint, long CharacterRevision, long RelationshipRevision);
+
+public sealed record NativeCompanionRosterEvidence(NativeCompanionRosterScope Scope,
+    NativeCompanionRelationshipState Relationships,
+    IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> ClassAcquisitions,
+    IReadOnlyList<NativeCompanionCapacityGrant> CapacityGrants,
+    IReadOnlyList<NativeCompanionIndividualEvidence> Individuals,
+    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null,
+    NativeRestoredRecipientFeats? RestoredFeats = null);
+
+public interface INativeCompanionRosterReadAuthority
 {
+    // Independently verify authenticated owner, complete current class/feat
+    // receipt restoration, relationship/individual state and revisions,
+    // capacity and selections. Return null if any owner is unavailable.
+    NativeCompanionRosterEvidence? Load(NativeCompanionRosterScope scope);
+}
+
+public sealed record NativeCompanionOwnerRosterProjection(string Status,
+    NativeCompanionRosterScope? Scope = null, NativeCompanionRelationshipState? Relationships = null,
+    NativeCompanionRosterProjection? Projection = null,
+    IReadOnlyList<NativeCombatExecutionRevision>? ReadRevisions = null, string? Reason = null);
+
+public static class NativeCompanionRecipientBinding
+{
+    /// <summary>Read the actual current roster and available invocations,
+    /// including an unbound character. The existing relationship and individual
+    /// owners load the complete state; the common binder performs the projection.
+    /// No grant, lifecycle, health or resource mutation is authorized by this read.</summary>
+    public static NativeCompanionOwnerRosterProjection ProjectOwnerLoaded(NativeCatalogSnapshot catalog,
+        NativeCompanionRosterScope scope, INativeCompanionRosterReadAuthority authority)
+    {
+        NativeCompanionOwnerRosterProjection Fail(string status, string reason) => new(status, Reason: reason);
+        if (scope is null || authority is null || scope.OwnerId == Guid.Empty || scope.CharacterId == Guid.Empty ||
+            scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
+            scope.CharacterRevision < 0 || scope.RelationshipRevision < 0)
+            return Fail("invalid-input", "Exact current owner, catalog and root revisions required.");
+        if (authority.Load(scope) is not { } evidence || evidence.Scope != scope ||
+            evidence.Relationships is not { } relationships ||
+            relationships.CharacterId != scope.CharacterId.ToString("D") ||
+            evidence.RestoredFeats is { } feats && feats.Scope.OwnerId != scope.OwnerId)
+            return Fail("unauthorized", "Actual owner-loaded roster and acquisition evidence required.");
+        if (relationships.Revision != scope.RelationshipRevision)
+            return Fail("stale-revision", "Current relationship revision changed.");
+        if (NativeRecipientFeatAcquisition.Combine(catalog, scope.CharacterId, scope.CharacterRevision,
+                evidence.ClassAcquisitions, evidence.RestoredFeats) is not { } acquisitions ||
+            evidence.CapacityGrants is null || evidence.Individuals is null ||
+            evidence.Individuals.Any(e => e is null || e.Projection is null || e.Health is null ||
+                e.Resources is null || e.StateRevision < 0 || e.Health.OwnerId != e.Projection.OccurrenceId))
+            return Fail("invalid-acquisition-scope", "Complete independently restored acquisition and individual evidence required.");
+        var result = ProjectRoster(catalog, scope.CharacterId, scope.CharacterRevision, relationships,
+            evidence.Individuals.Select(e => e.Projection).ToArray(), acquisitions, evidence.CapacityGrants, evidence.Selections);
+        if (result.Status is not ("partial" or "unbound"))
+            return Fail(result.Status, "Current roster must be reconciled before owner-backed projection.");
+        // Do not display an entitlement preview as actual saved state if
+        // the health/resource owner has not yet received a changed maximum.
+        if (evidence.Individuals.Any(e => !NativeCompanionLifecycleReceiving.HasState(e,
+                result.Creatures?.GetValueOrDefault(e.Projection.OccurrenceId))))
+            return Fail("unresolved-individual-state", "Actual current health and resource entitlements must agree.");
+        var revisions = new List<NativeCombatExecutionRevision> {
+            new("character", relationships.CharacterId, scope.CharacterRevision, scope.CharacterRevision),
+            new("companion-relationship", relationships.CharacterId, scope.RelationshipRevision, scope.RelationshipRevision)
+        };
+        foreach (var individual in evidence.Individuals)
+        {
+            var id = individual.Projection.OccurrenceId;
+            revisions.Add(new("creature-state", id, individual.StateRevision, individual.StateRevision));
+            revisions.Add(new("health", id, individual.Health.Revision, individual.Health.Revision));
+        }
+        return new(result.Status, scope, relationships, result, revisions.AsReadOnly());
+    }
+
     // Re-read actual catalog definitions from exact owner-restored scopes.
     // Class receipts and independently verified feat receipts are peers.
     // Neither catalog previews nor raw client-selected effects are evidence.
