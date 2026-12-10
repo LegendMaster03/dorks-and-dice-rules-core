@@ -987,7 +987,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var hs = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, s.Events,
             [s.CompanionActivity, s.OwnerActivity, targetActor]);
         var hr = new NativeCombatHealthExecutionRequest(cp, magic.ScopeId, magic.Revision, conditions.Revision,
-            grapples.Revision, Recovery: new("encounter", "target", hp.OwnerId, catalog.RulesetId, catalog.Fingerprint, definition.ActivitySourceId, command));
+            grapples.Revision, Recovery: new("encounter", "target", hp.OwnerId, definition.ActivitySourceId, catalog.RulesetId, catalog.Fingerprint, command));
         var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "mapping", 1,
             new("companion-actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.standard", "size.medium"),
             new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
