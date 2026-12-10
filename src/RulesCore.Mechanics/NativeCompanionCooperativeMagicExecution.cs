@@ -40,7 +40,7 @@ internal interface INativeCompanionCooperativeMagicHealthAuthority : INativeComp
     // The outer magical gate still receives the casting and health changes together.
 }
 
-/// <summary>Bounded at-will magical cooperation completion. The existing
+/// <summary>Bounded ordinary and at-will magical cooperation completion. The existing
 /// casting owner owns initiation and any interrupt procedure; the actual
 /// magic/health owners resolve the source-pinned effect and receive it.
 /// No companion-specific spell scaling, magic resource pool or effect engine.</summary>
@@ -64,8 +64,9 @@ internal static class NativeCompanionCooperativeMagicExecution
         var cast = r.EffectCast;
         var cp = r.Checkpoint;
         if (s.CharacterId.ToString("D") != s.Command.Relationships.CharacterId ||
-            r.Casting.Phase != NativeCastingPhase.Complete || id.PaymentRoute != NativeCastingPaymentRoute.AtWill ||
-            id.ActualTier != 0 || id.CasterId != s.Command.CompanionActivity.ActorId ||
+            r.Casting.Phase != NativeCastingPhase.Complete ||
+            (id.ActualTier == 0 ? id.PaymentRoute != NativeCastingPaymentRoute.AtWill :
+                id.ActualTier is < 1 or > 9 || id.PaymentRoute != NativeCastingPaymentRoute.Ordinary) || id.CasterId != s.Command.CompanionActivity.ActorId ||
             id.EncounterId != s.Command.Events.EncounterId ||
             cp.EncounterId != id.EncounterId || cp.ActivityId != id.EventId ||
             cp.Operation != NativeCombatEventOperation.Resolve || cp.Outcome != NativeCombatEventOutcome.Completed ||
@@ -75,7 +76,7 @@ internal static class NativeCompanionCooperativeMagicExecution
             cast.SpellId != id.SpellId || cast.ActualTier != id.ActualTier || cast.EffectiveTier != id.ActualTier ||
             cast.TargetAdjustment != NativeMagicTargetAdjustment.None || cast.InitialAdjustment is not null ||
             r.Targets.Count != 1 || r.Targets[0].TargetId != id.TargetRef)
-            return Fail("invalid-input", "Exact paid ordinary at-will casting completion and one target required.");
+            return Fail("invalid-input", "Exact paid ordinary or at-will casting completion and one target required.");
         var bound = NativeCompanionCooperativeBinding.Resolve(catalog, s, r.Scope, r.Definition,
             r.AuthorizationId, r.CapabilityId, r.RelationshipCapabilityOccurrenceKey, NativeCompanionCooperationKind.Magic,
             r.CommitmentEvidenceId, id.EventId, r.Definition.ActivitySourceId, r.EffectReceiptId, cp.CommandId);
@@ -95,16 +96,40 @@ internal static class NativeCompanionCooperativeMagicExecution
             !authority.AuthorizesMagicalCooperation(catalog, s, r, auth, bound.RelationshipCapability))
             return Fail("unauthorized", "Actual paid casting, scaling and delivery evidence not verified.");
         var evidence = authority.Load(r.Casting);
-        if (evidence is null || evidence.ActionClaimId != id.EventId || evidence.PaymentClaimId is not null ||
+        if (evidence is null || evidence.ActionClaimId != id.EventId ||
             evidence.Adjustment is not null || evidence.Grant is not { } grant ||
             grant.GrantId != access[0].Scope.GrantId || grant.SourceId != access[0].Scope.SourceId ||
             grant.OccurrenceId != id.OccurrenceId ||
             evidence.ConditionIds is null || !s.Creature.ConditionIds.ToHashSet(StringComparer.Ordinal)
                 .SetEquals(evidence.ConditionIds))
             return Fail("unauthorized", "Existing casting owner must supply the retained paid activity and exact scope.");
+        bool paid = id.PaymentRoute == NativeCastingPaymentRoute.Ordinary;
+        if (paid)
+        {
+            // The existing casting owner must independently establish this individual's
+            // ordinary progression, profile and saved balances. Spell access alone
+            // grants neither a casting level nor a resource.
+            if (evidence.PaymentClaimId is not { Length: > 0 } payment ||
+                new[] { id.EventId, r.AuthorizationId, r.CommitmentEvidenceId, r.EffectReceiptId, cp.CommandId }
+                    .Contains(payment, StringComparer.Ordinal) ||
+                evidence.Ordinary is not { Status: "resolved" } ordinary ||
+                ordinary.Resources is null || ordinary.Resources.Any(x => x is null || x.Current is null) ||
+                ordinary.Resources.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() != ordinary.Resources.Count)
+                return Fail("unresolved-casting-payment", "Exact retained ordinary payment claim and current individual casting resources required.");
+            var canonical = NativeOrdinaryCastingResourceProjection.Project(ordinary.EffectiveLevel, ordinary.Profile,
+                ordinary.Resources.ToDictionary(x => x.Id, x => x.Current!.Value, StringComparer.Ordinal), ordinary.HighTierMask);
+            var entitlements = effective.Resources.Where(x => x.Id == NativeOrdinaryCastingResourceProjection.PointsId ||
+                x.Id.StartsWith("resource.spell-slot.", StringComparison.Ordinal)).ToArray();
+            if (canonical.Status != "resolved" || canonical.MaximumTier != ordinary.MaximumTier ||
+                !canonical.Resources.ToHashSet().SetEquals(ordinary.Resources) ||
+                !entitlements.ToHashSet().SetEquals(canonical.Resources.Select(x => x with { Current = null })))
+                return Fail("unresolved-casting-payment", "Existing individual's verified ordinary resource entitlements and balances must agree.");
+        }
+        else if (evidence.PaymentClaimId is not null)
+            return Fail("unauthorized", "At-will completion must not carry a payment claim.");
         var casting = NativeCastingLifecycle.Resolve(catalog, r.Casting,
             new ExactCastingEvidence(evidence with { Grant = access[0].Scope }));
-        if (casting.Status != "resolved" || casting.CompletionHandoff is null || casting.CompletionPayment is not null)
+        if (casting.Status != "resolved" || casting.CompletionHandoff is null || (paid ? casting.CompletionPayment is not { Status: "resolved" } : casting.CompletionPayment is not null))
             return Fail(casting.Status == "resolved" ? "unresolved-casting" : casting.Status, casting.Reason ?? "Casting completion rejected.");
         var effects = NativeMagicEffectResolution.Resolve(catalog, cast, r.Targets, authority, authority);
         if (effects.Status != "resolved" || effects.Targets is not { Count: 1 } targets ||
@@ -125,7 +150,7 @@ internal static class NativeCompanionCooperativeMagicExecution
         dependencies.Add(new("activity", s.Command.CompanionActivity.ActorId,
             s.Command.CompanionActivity.Revision, s.Command.CompanionActivity.Revision));
         var receipts = new List<string> { r.EffectReceiptId, cp.CommandId };
-        var references = new[] { r.AuthorizationId, r.CommitmentEvidenceId, id.EventId };
+        var references = new[] { r.AuthorizationId, r.CommitmentEvidenceId, id.EventId, evidence.PaymentClaimId };
         NativeCombatHealthExecutionPlan? health = null;
         NativeCombatEventState nextEvents;
         if (outcome.Outcomes is { Count: 1 } && outcome.Outcomes[0] is { } resolved &&

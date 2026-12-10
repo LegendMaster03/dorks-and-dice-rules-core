@@ -30,6 +30,9 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
                  {"id":"magic","recipient":"companion","effectKind":"spell-access","effectId":"spell.fire-bolt",
                   "castingAbility":"wisdom","castingMethod":"component","executor":"companion","resourceProvider":"companion",
                   "persistence":"entitlement","repeatable":false,"eligibilityKey":"fixture"},
+                 {"id":"healing","recipient":"companion","effectKind":"spell-access","effectId":"spell.cure-wounds",
+                  "castingAbility":"wisdom","castingMethod":"component","executor":"companion","resourceProvider":"companion",
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"fixture"},
                  {"id":"delegation","recipient":"relationship","effectKind":"capability","effectId":"class-feature.fixture.delegation",
                   "persistence":"relationship-dependent","repeatable":false,"eligibilityKey":"fixture",
                   "executor":"companion","resourceProvider":"character"},
@@ -47,7 +50,11 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         using (var spells = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, spellFile))))
             File.WriteAllText(Path.Combine(package, "native", "fire-bolt.json"), spells.RootElement.EnumerateArray()
                 .Single(e => e.GetProperty("id").GetString() == "spell.fire-bolt").GetRawText());
-        foreach (var file in new[] { "bestiary/owl.json", "bestiary/wolf.json", "creature-types.json" })
+        using (var spells = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName,
+            "data/rulesets/first-party-001/native/spells/srd-52-051-075.json"))))
+            File.WriteAllText(Path.Combine(package, "native", "cure-wounds.json"), spells.RootElement.EnumerateArray()
+                .Single(e => e.GetProperty("id").GetString() == "spell.cure-wounds").GetRawText());
+        foreach (var file in new[] { "bestiary/owl.json", "bestiary/wolf.json", "creature-types.json", "conditions.json" })
             File.Copy(Path.Combine(dir!.FullName, "data/rulesets/first-party-001/native", file),
                 Path.Combine(package, "native", Path.GetFileName(file)));
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -136,6 +143,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             AllowCooperationReceive;
         internal NativeSpellGrantScope? CastingScope;
         internal NativeCastingEvent? CastingEvent;
+        internal NativeOrdinaryCastingResources? OrdinaryCasting;
         public NativeCastingEvidence? Load(NativeCastingRequest r) =>
             CastingScope is { } scope && Claims.Contains(r.Identity.EventId)
             ? new(r, r.ExpectedRevision, scope,
@@ -143,7 +151,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
                     Target: NativeCastingGate.Allowed, TierAndPaymentRoute: NativeCastingGate.Allowed,
                     VocalCapability: NativeCastingGate.Allowed, GestureCapability: NativeCastingGate.Allowed,
                     Completion: NativeCastingGate.Allowed, EffectHandoff: NativeCastingGate.Allowed),
-                CastingEvent, r.Identity.EventId, null, ActionBudget: new(r.Identity.EventId,
+                CastingEvent, r.Identity.EventId, OrdinaryCasting is null ? null : "slot-claim", Ordinary: OrdinaryCasting, ActionBudget: new(r.Identity.EventId,
                     r.Identity.CasterId, r.Identity.EventId, r.Identity.EncounterId, r.ExpectedRevision, "action", 1),
                 Physical: new(GestureManipulatorId: "fixture-manipulator"), ConditionIds: []) : null;
         public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => !Claims.Contains(c.EventId);
@@ -172,7 +180,8 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             NativeCombatActivityState a, NativeCombatActivityState b, NativeCombatEventState e,
             long revision, NativeCombatSpecializedDamageRequest r) => false;
         public bool Authorizes(NativeCatalogSnapshot c, NativeCompletedMagicCast cast, NativeMagicDefinition d,
-            IReadOnlyList<NativeMagicTarget> targets) => cast.CharacterLevel == 2 && d.DefinitionId == "effect.fire-bolt.srd52.creature.v1";
+            IReadOnlyList<NativeMagicTarget> targets) => cast.CharacterLevel == 2 && (d.DefinitionId == "effect.fire-bolt.srd52.creature.v1" ||
+                d.DefinitionId == "effect.cure-wounds.srd52.v1");
         public bool AuthorizesMagicalCooperation(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
             NativeCompanionCooperativeMagicRequest r, NativeCompanionAuthorization a, NativeApplicableRecipientGrant? g) =>
             AllowCooperation && Claims.Contains(a.Id) && Claims.Contains(r.CommitmentEvidenceId) &&
@@ -915,6 +924,96 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     }
 
     [Fact]
+    public void PaidMagicalCooperationReceivesHealingAndIndividualSlotTogether()
+    {
+        var authority = new Authority();
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var access = new NativeFeatureAcquisitionIdentity("class-feature.fixture.access", "class.fixture",
+            "class-occurrence", 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+        var training = new NativeFeatureAcquisitionIdentity("class-feature.fixture.training", "class.fixture",
+            "class-occurrence", 2, NativeAutomaticClassAcquisition.DecisionId, 2);
+        var acquisitions = new NativeVerifiedRecipientAcquisitionProjection[] {
+            new(owner, 4, catalog.RulesetId, catalog.Fingerprint, "class.fixture", "class-occurrence", 2,
+                [NativeRecipientFeatureGrants.Read(catalog, access)!, NativeRecipientFeatureGrants.Read(catalog, training)!])
+        };
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 4, acquisitions)!);
+        var entitlement = Assert.Single(entitlements);
+        var s = Setup(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard, authority);
+        s = s with { Relationships = new(ownerId, 0, [
+            new(ownerId, "bond", "monster.fixture", "individual.fixture", NativeCompanionPersistence.Bonded,
+                NativeCompanionDeployment.Deployed, [entitlement.OccurrenceId])]),
+            Facts = new("monster.fixture", Size: "size.medium"), Entitlements = entitlements };
+        var definition = Definition(NativeCompanionCommandWindow.SingleActivity, false) with
+        { InvocationOccurrenceId = entitlement.OccurrenceId, ActivityId = "cast", ActivitySourceId = "magic-source" };
+        s = Issue(s, definition, authority);
+        var use = PrepareUse(s, definition, authority, "cast-id");
+        s = Apply(use.State, NativeCompanionCommandExecution.Use(catalog, use.State, use.Request, authority), authority);
+        var ordinary = NativeOrdinaryCastingResourceProjection.Project(1, NativeOrdinaryCastingProfile.SpellSlots,
+            new Dictionary<string, int> { ["resource.spell-slot.1"] = 1 });
+        Assert.Equal("resolved", ordinary.Status);
+        authority.OrdinaryCasting = ordinary;
+        var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
+            "monster.fixture", "individual.fixture", [], Permanent: new(Resources:
+                ordinary.Resources.Select(x => x with { Current = null }).ToArray()));
+        var projected = NativeCompanionRecipientBinding.Project(catalog, owner, 4, s.Relationships, creature, acquisitions, []);
+        var scope = Assert.Single(projected.Creature!.RecipientSpellAccess!, x => x.Access.SpellId == "spell.cure-wounds").Scope;
+        authority.CastingScope = scope;
+        var identity = new NativeCastingIdentity("companion-actor", "cast-id", catalog.RulesetId, catalog.Fingerprint,
+            scope.GrantId, scope.OccurrenceId, "spell.cure-wounds", "base", NativeCastingMethod.Component,
+            1, 0, "target", "encounter", NativeCastingPaymentRoute.Ordinary);
+        var started = NativeCastingLifecycle.Resolve(catalog, new(identity, 2, NativeCastingPhase.Initiate), authority);
+        Assert.Equal("resolved", started.Status);
+        authority.CastingEvent = started.NextEvent;
+        var current = new NativeCompanionCooperativeSkillState(s, owner, 4, acquisitions, creature, 3, 1);
+        var cast = new NativeCompletedMagicCast(catalog.RulesetId, catalog.Fingerprint, "cast-id", "companion-actor",
+            scope.GrantId, scope.OccurrenceId, "spell.cure-wounds", "effect.cure-wounds.srd52.v1",
+            1, 1, 2, null, 0, 1, 10);
+        var hp = new NativeHealthState("target", 5, 12, 4, null, false, false, []);
+        var target = new NativeMagicTarget("target", NativeMagicTargetKind.Creature, hp, false,
+            null, [], null, null, null, NativeMagicResistance.None,
+            new Dictionary<string, IReadOnlyList<int>> { ["heal"] = new[] { 3, 4 } });
+        var effect = NativeMagicEffectResolution.Resolve(catalog, cast, [target], authority, authority);
+        Assert.Equal("resolved", effect.Status);
+        var command = Assert.Single(Assert.Single(effect.Targets!).Outcomes).HealthCommand!;
+        var cp = new NativeCombatEventCommand("magic-checkpoint", s.Events.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "cast-id", EvidenceId: "magic-effect-receipt",
+            Outcome: NativeCombatEventOutcome.Completed);
+        var targetActor = NativeCombatActivityResolution.Initialize("encounter", "target", s.CompanionActivity.Budget.PolicyId).State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var hs = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, s.Events,
+            [s.CompanionActivity, s.OwnerActivity, targetActor]);
+        var hr = new NativeCombatHealthExecutionRequest(cp, magic.ScopeId, magic.Revision, conditions.Revision,
+            grapples.Revision, Recovery: new("encounter", "target", hp.OwnerId, catalog.RulesetId, catalog.Fingerprint, definition.ActivitySourceId, command));
+        var mapping = new NativeCombatTargetContext(catalog.RulesetId, catalog.Fingerprint, "encounter", "mapping", 1,
+            new("companion-actor", "combatant-model.standard", "size.medium"), new("target", "combatant-model.standard", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                hp.OwnerId, hp.Revision));
+        var request = new NativeCompanionCooperativeMagicRequest(Scope(s), definition, "auth", "fixture.magic",
+            use.Request.Checkpoint.EvidenceId!, 4, 3, new(identity, 3, NativeCastingPhase.Complete), cast,
+            [target], cp, "magic-effect-receipt", TargetMapping: mapping, HealthReceiving: new(hs, hr));
+        NativeCompanionCooperativeMagicPlan Plan() => NativeCompanionCooperativeMagicExecution.Plan(catalog, current, request, authority);
+        authority.OrdinaryCasting = ordinary with { Resources = [] };
+        Assert.Equal("unresolved-casting-payment", Plan().Status);
+        authority.OrdinaryCasting = ordinary;
+        authority.AllowCooperationReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        authority.AllowCooperationReceive = true;
+        var result = Plan();
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(new NativeCastingResourceMutation("resource.spell-slot.1", 1, 0),
+            Assert.Single(result.Casting!.CompletionPayment!.Mutations));
+        Assert.Equal(11, result.HealthExecution!.Health!.CurrentHitPoints);
+        Assert.Equal(4, hp.CurrentHitPoints);
+        Assert.DoesNotContain("slot-claim", result.Envelope!.NewReceiptIds);
+        foreach (var id in result.Envelope.NewReceiptIds) Assert.True(authority.Claims.Add(id));
+        Assert.Equal("unauthorized", Plan().Status);
+    }
+
+    [Fact]
     public void MagicalCooperationUsesExistingPaidCastingAndSourcePinnedEffect()
     {
         var authority = new Authority();
@@ -944,7 +1043,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
             "monster.fixture", "individual.fixture", []);
         var projected = NativeCompanionRecipientBinding.Project(catalog, owner, 4, s.Relationships, creature, acquisitions, []);
-        var scope = Assert.Single(projected.Creature!.RecipientSpellAccess!).Scope;
+        var scope = Assert.Single(projected.Creature!.RecipientSpellAccess!, x => x.Access.SpellId == "spell.fire-bolt").Scope;
         authority.CastingScope = scope;
         var identity = new NativeCastingIdentity("companion-actor", "cast-id", catalog.RulesetId, catalog.Fingerprint,
             scope.GrantId, scope.OccurrenceId, "spell.fire-bolt", "base", NativeCastingMethod.Component,
