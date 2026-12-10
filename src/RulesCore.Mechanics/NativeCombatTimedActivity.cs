@@ -4,13 +4,13 @@ namespace RulesCore.Mechanics;
 
 // The existing effect owner supplies the complete actual relevant occurrences
 // at one verified commitment. No independent effect ledger or geometry store.
-internal sealed record NativeCombatTimedActivityScope(string RulesetId, string Fingerprint,
+public sealed record NativeCombatTimedActivityScope(string RulesetId, string Fingerprint,
     string EffectOwnerId, long ExpectedEffectRevision,
     IReadOnlyList<NativeEquipmentTimedObservation> Effects);
-internal sealed record NativeCombatTimedMovementRequest(NativeCombatTimedActivityScope Scope,
+public sealed record NativeCombatTimedMovementRequest(NativeCombatTimedActivityScope Scope,
     NativeCombatActivityCommand Movement, NativeCombatEventCommand Checkpoint,
     decimal ApplicableSpeed, NativeEquipmentMovementDeparture Departure, NativeMovementSpeedRequest? StructuredSpeed = null);
-internal sealed record NativeCombatTimedReactionRequest(NativeCombatTimedActivityScope Scope,
+public sealed record NativeCombatTimedReactionRequest(NativeCombatTimedActivityScope Scope,
     NativeMovementInterruptionRequest Interruption, NativeMovementResponseGeometryRequest? Geometry = null);
 
 // Shared actual Reaction commitment; the source owner verifies trigger,
@@ -29,13 +29,13 @@ internal interface INativeCombatTimedReactionCommitmentAuthority : INativeEquipm
         NativeCombatTimedActivityPlan candidate);
 }
 
-internal sealed record NativeCombatTimedActivityPlan(string Status,
+public sealed record NativeCombatTimedActivityPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCombatActivityState? Activity = null,
     NativeCombatEventState? Events = null, NativeEquipmentTimedUsePlan? Effects = null,
     NativeMovementAttackGrant? OrdinaryAttack = null, string? Reason = null,
     string? ConsumedGrantedReactionId = null, NativeMovementTripGrant? Trip = null);
 
-internal interface INativeCombatTimedActivityAuthority : INativeEquipmentTimedUseAuthority,
+public interface INativeCombatTimedActivityAuthority : INativeEquipmentTimedUseAuthority,
     INativeMovementContinuationAuthority, INativeMovementInterruptionAuthority
 {
     // Verify complete applicable live timed occurrences, actual legal movement

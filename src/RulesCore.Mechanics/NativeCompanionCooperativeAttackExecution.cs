@@ -2,12 +2,12 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-internal sealed record NativeCompanionCooperativeAttackRequest(NativeCompanionCommandExecutionScope Scope,
+public sealed record NativeCompanionCooperativeAttackRequest(NativeCompanionCommandExecutionScope Scope,
     NativeCompanionCommandDefinition Definition, string AuthorizationId, string CapabilityId,
     string CommitmentEvidenceId, long ExpectedCharacterRevision, long ExpectedCreatureStateRevision,
     string NaturalAttackProfileId, NativeCombatTimedRollRequest Roll, string? RelationshipCapabilityOccurrenceKey = null);
 
-internal interface INativeCompanionCooperativeAttackAuthority : INativeCombatTimedRollAuthority,
+public interface INativeCompanionCooperativeAttackAuthority : INativeCombatTimedRollAuthority,
     INativeProjectedCombatAttackAuthority, INativeContextualAttackAuthority
 {
     // Verify actual coordinated participants, exact source-authored natural
@@ -24,13 +24,13 @@ internal interface INativeCompanionCooperativeAttackAuthority : INativeCombatTim
 // The paid attack and its historically committed roll are exact owner
 // evidence, not a second attack request. Ordinary target/health execution
 // receives damage, mitigation, conditions, magic and the event checkpoint.
-internal sealed record NativeCompanionCooperativeDamageRequest(
+public sealed record NativeCompanionCooperativeDamageRequest(
     NativeCompanionCooperativeAttackRequest PaidAttack,
     NativeVerifiedCombatAttackRequest CommittedAttack,
     NativeCombatTargetContext Target, long ExpectedMappingRevision,
     NativeCombatHealthExecutionRequest Settlement);
 
-internal interface INativeCompanionCooperativeDamageAuthority : INativeCombatTargetExecutionAuthority,
+public interface INativeCompanionCooperativeDamageAuthority : INativeCombatTargetExecutionAuthority,
     INativeProjectedCombatAttackAuthority, INativeContextualAttackAuthority
 {
     // Verify the actual prior accepted roll (including timed-effect use),

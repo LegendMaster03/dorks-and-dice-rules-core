@@ -2,7 +2,7 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-internal sealed record NativeCompanionCooperativeMagicRequest(NativeCompanionCommandExecutionScope Scope,
+public sealed record NativeCompanionCooperativeMagicRequest(NativeCompanionCommandExecutionScope Scope,
     NativeCompanionCommandDefinition Definition, string AuthorizationId, string CapabilityId,
     string CommitmentEvidenceId, long ExpectedCharacterRevision, long ExpectedCreatureStateRevision,
     NativeCastingRequest Casting, NativeCompletedMagicCast EffectCast,
@@ -10,12 +10,12 @@ internal sealed record NativeCompanionCooperativeMagicRequest(NativeCompanionCom
     string EffectReceiptId, string? RelationshipCapabilityOccurrenceKey = null,
     NativeCombatTargetContext? TargetMapping = null, NativeSpellHealthReceiving? HealthReceiving = null);
 
-internal sealed record NativeCompanionCooperativeMagicPlan(string Status,
+public sealed record NativeCompanionCooperativeMagicPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCastingTransition? Casting = null,
     NativeMagicEffectResult? Effects = null, NativeCombatEventState? Events = null, string? Reason = null,
     NativeCombatHealthExecutionPlan? HealthExecution = null);
 
-internal interface INativeCompanionCooperativeMagicAuthority : INativeCastingAuthority,
+public interface INativeCompanionCooperativeMagicAuthority : INativeCastingAuthority,
     INativeMagicEffectAuthority, INativeHealthAuthority, INativeCombatEventAuthority
 {
     // Verify exact source-specific magical procedure, actual caster/target,
@@ -33,7 +33,7 @@ internal interface INativeCompanionCooperativeMagicAuthority : INativeCastingAut
         NativeApplicableRecipientGrant? capability);
 }
 
-internal interface INativeCompanionCooperativeMagicHealthAuthority : INativeCompanionCooperativeMagicAuthority,
+public interface INativeCompanionCooperativeMagicHealthAuthority : INativeCompanionCooperativeMagicAuthority,
     INativeCombatTargetExecutionAuthority
 {
     // Exact target mapping and shared health receiving must both be verified.

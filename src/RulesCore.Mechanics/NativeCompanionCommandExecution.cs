@@ -186,7 +186,11 @@ public static class NativeCompanionCommandExecution
 
     public static NativeCompanionCommandExecutionPlan Issue(NativeCatalogSnapshot catalog,
         NativeCompanionCommandExecutionState s, NativeCompanionCommandIssueRequest r,
-        INativeCompanionCommandExecutionAuthority authority)
+        INativeCompanionCommandExecutionAuthority authority) => IssueBound(catalog, s, r, authority, []);
+
+    internal static NativeCompanionCommandExecutionPlan IssueBound(NativeCatalogSnapshot catalog,
+        NativeCompanionCommandExecutionState s, NativeCompanionCommandIssueRequest r,
+        INativeCompanionCommandExecutionAuthority authority, IReadOnlyList<NativeCombatExecutionRevision> reads)
     {
         var invalid = ValidateScope(catalog, s, r.Scope, r.Definition, out var rel, out var entitlement);
         if (invalid is not null) return Fail(invalid, "Current command scope or entitlement rejected.");
@@ -217,13 +221,20 @@ public static class NativeCompanionCommandExecution
             r.RequiredCheckpointId, r.RequiredTurnId, r.RestrictedTargetId);
         var candidate = Candidate(catalog, s, rel, pay, cp, commitment, commitment.Activity,
             s.CompanionActivity, s.Authorizations.Append(authorization).ToArray(), receipts, s.CompanionActivity.ActorId);
+        candidate = candidate with { Envelope = candidate.Envelope! with {
+            Revisions = Array.AsReadOnly(candidate.Envelope.Revisions.Concat(reads).ToArray())
+        }};
         return authority.CanReceiveAtomically(catalog, s, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Issuance, expenditure and receipt claims require atomic receiving.");
     }
 
     public static NativeCompanionCommandExecutionPlan Use(NativeCatalogSnapshot catalog,
         NativeCompanionCommandExecutionState s, NativeCompanionCommandExecutionRequest r,
-        INativeCompanionCommandExecutionAuthority authority)
+        INativeCompanionCommandExecutionAuthority authority) => UseBound(catalog, s, r, authority, []);
+
+    internal static NativeCompanionCommandExecutionPlan UseBound(NativeCatalogSnapshot catalog,
+        NativeCompanionCommandExecutionState s, NativeCompanionCommandExecutionRequest r,
+        INativeCompanionCommandExecutionAuthority authority, IReadOnlyList<NativeCombatExecutionRevision> reads)
     {
         var invalid = ValidateScope(catalog, s, r.Scope, r.Definition, out var rel, out var entitlement);
         if (invalid is not null) return Fail(invalid, "Current command scope or entitlement rejected.");
@@ -268,6 +279,9 @@ public static class NativeCompanionCommandExecution
         var permissions = s.Authorizations.Select(a => a.Id == authorization.Id ? permitted.Authorization : a).ToArray();
         var candidate = Candidate(catalog, s, rel!, pay, cp, commitment, nextOwner, commitment.Activity,
             permissions, receipts, use.TargetId);
+        candidate = candidate with { Envelope = candidate.Envelope! with {
+            Revisions = Array.AsReadOnly(candidate.Envelope.Revisions.Concat(reads).ToArray())
+        }};
         return authority.CanReceiveAtomically(catalog, s, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Owner cost, activity, permission consumption and receipts require atomic receiving.");
     }

@@ -36,7 +36,7 @@ public sealed record NativeCombatHealthExecutionRequest(
 
 // Exact health owner snapshots and ordinary roll evidence for a single
 // resolved spell delivery, shared by the held and cooperative receivers.
-internal sealed record NativeSpellHealthReceiving(NativeCombatHealthExecutionState State,
+public sealed record NativeSpellHealthReceiving(NativeCombatHealthExecutionState State,
     NativeCombatHealthExecutionRequest Request, NativeVerifiedSavingThrowRequest? Save = null);
 
 public sealed record NativeCombatHealthExecutionPlan(string Status,

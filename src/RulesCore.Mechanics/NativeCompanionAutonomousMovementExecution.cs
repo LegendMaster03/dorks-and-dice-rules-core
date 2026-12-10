@@ -2,15 +2,15 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-internal sealed record NativeCompanionAutonomousMovementState(NativeCompanionCooperativeSkillState Current,
+public sealed record NativeCompanionAutonomousMovementState(NativeCompanionCooperativeSkillState Current,
     NativeMountedState Mounted, NativeGrappleState Grapples, NativeConditionOccurrenceSnapshot Conditions,
     IReadOnlyList<NativeCombatActivityState> Activities, long PositionRevision);
 
-internal sealed record NativeCompanionAutonomousMovementRequest(NativeCompanionCommandExecutionScope Scope,
+public sealed record NativeCompanionAutonomousMovementRequest(NativeCompanionCommandExecutionScope Scope,
     long ExpectedCharacterRevision, long ExpectedCreatureStateRevision, string MovementModeId,
     NativeMovementSpatialRequest Movement);
 
-internal interface INativeCompanionAutonomousMovementAuthority : INativeMovementSpatialAuthority, INativeMovementSpeedAuthority
+public interface INativeCompanionAutonomousMovementAuthority : INativeMovementSpatialAuthority, INativeMovementSpeedAuthority
 {
     // The existing scheduler/position/effect owner establishes that the
     // activity is actual ordinary autonomous movement, not a tactical attack

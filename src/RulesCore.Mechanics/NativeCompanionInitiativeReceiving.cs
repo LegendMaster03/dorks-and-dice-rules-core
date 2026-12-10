@@ -67,7 +67,13 @@ public static class NativeCompanionInitiativeReceiving
 
     public static NativeCompanionBoundaryPlan Plan(NativeCatalogSnapshot catalog,
         NativeCompanionCommandExecutionState current, NativeCombatBoundaryExecutionState actor,
-        long effectRevision, NativeCompanionBoundaryRequest request, INativeCompanionBoundaryAuthority authority)
+        long effectRevision, NativeCompanionBoundaryRequest request, INativeCompanionBoundaryAuthority authority) =>
+        PlanBound(catalog, current, actor, effectRevision, request, authority, []);
+
+    internal static NativeCompanionBoundaryPlan PlanBound(NativeCatalogSnapshot catalog,
+        NativeCompanionCommandExecutionState current, NativeCombatBoundaryExecutionState actor,
+        long effectRevision, NativeCompanionBoundaryRequest request, INativeCompanionBoundaryAuthority authority,
+        IReadOnlyList<NativeCombatExecutionRevision> reads)
     {
         NativeCompanionBoundaryPlan Fail(string status, string reason) => new(status, Reason: reason);
         var r = request.Boundary;
@@ -129,7 +135,7 @@ public static class NativeCompanionInitiativeReceiving
             new("activity", other.ActorId, other.Revision, other.Revision)
         };
         var candidate = new NativeCompanionBoundaryPlan("ready-for-owner-commit", envelope with {
-            Revisions = Array.AsReadOnly(envelope.Revisions.Concat(dependencies).ToArray())
+            Revisions = Array.AsReadOnly(envelope.Revisions.Concat(dependencies).Concat(reads).ToArray())
         }, boundary, relationships, Array.AsReadOnly(permissions));
         return authority.CanReceiveCompanionBoundaryAtomically(catalog, current, actor, request, candidate)
             ? candidate : Fail("owner-transaction-unavailable", "Existing scheduler, boundary, effects and permissions require atomic receiving.");

@@ -6,22 +6,22 @@ namespace RulesCore.Mechanics;
 // A bounded authored delegation: the companion executes its own ordinary
 // Skill check for an owner's task. No universal Help bonus, extra dice,
 // second payment, permission transfer or independent check formula.
-internal sealed record NativeCompanionCooperativeSkillState(
+public sealed record NativeCompanionCooperativeSkillState(
     NativeCompanionCommandExecutionState Command, Guid CharacterId, long CharacterRevision,
     IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> Acquisitions,
     NativeEffectiveCreatureRequest Creature, long CreatureStateRevision, long EffectRevision,
     IReadOnlyList<NativeCompanionOtherProjectionEvidence>? OtherCreatures = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
 
-internal sealed record NativeCompanionOtherProjectionEvidence(NativeEffectiveCreatureRequest Projection, long StateRevision);
+public sealed record NativeCompanionOtherProjectionEvidence(NativeEffectiveCreatureRequest Projection, long StateRevision);
 
-internal sealed record NativeCompanionCooperativeSkillRequest(NativeCompanionCommandExecutionScope Scope,
+public sealed record NativeCompanionCooperativeSkillRequest(NativeCompanionCommandExecutionScope Scope,
     NativeCompanionCommandDefinition Definition, string AuthorizationId, string CapabilityId,
     string CommitmentEvidenceId, long ExpectedCharacterRevision, long ExpectedCreatureStateRevision,
     NativeCombatTimedAbilityCheckRequest Check, string? RelationshipCapabilityOccurrenceKey = null,
     NativeCompanionCooperationKind Kind = NativeCompanionCooperationKind.Skill);
 
-internal interface INativeCompanionCooperativeSkillAuthority : INativeCombatTimedAbilityCheckAuthority
+public interface INativeCompanionCooperativeSkillAuthority : INativeCombatTimedAbilityCheckAuthority
 {
     // Verify the explicitly authored delegated task, actual participating
     // owner and individual, canonical invocation/command, current complete
@@ -46,17 +46,17 @@ internal interface INativeCompanionCooperativeSkillAuthority : INativeCombatTime
 // The actual scene/check owner supplies verified observed facts. These are
 // references, not a new knowledge store, a universal communication channel,
 // an automatic information grant or a second perception roll.
-internal sealed record NativeCompanionObservationEvidence(string ObservationId, string ObserverActorId,
+public sealed record NativeCompanionObservationEvidence(string ObservationId, string ObserverActorId,
     string SubjectId, string ReceiverActorId, string HistoricalRollReceiptId, int CheckTotal,
     IReadOnlyList<string> ObservedFactIds, string CommunicationEvidenceId);
 
-internal sealed record NativeCompanionObservationDeliveryRequest(NativeCompanionCooperativeSkillRequest PaidCheck,
+public sealed record NativeCompanionObservationDeliveryRequest(NativeCompanionCooperativeSkillRequest PaidCheck,
     NativeCompanionObservationEvidence Evidence, NativeCombatEventCommand Checkpoint, string DeliveryReceiptId);
 
-internal sealed record NativeCompanionObservationDeliveryPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+public sealed record NativeCompanionObservationDeliveryPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeCombatEventState? Events = null, NativeCompanionObservationEvidence? Delivery = null, string? Reason = null);
 
-internal interface INativeCompanionObservationDeliveryAuthority : INativeCombatEventAuthority
+public interface INativeCompanionObservationDeliveryAuthority : INativeCombatEventAuthority
 {
     // Verify actual already committed check and exact total, observed subject
     // and specific discoverable facts, live communication eligibility/channel,

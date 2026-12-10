@@ -4,7 +4,7 @@ namespace RulesCore.Mechanics;
 
 // The existing effect owner retains this typed payload alongside its shared
 // timing occurrence. No independent turn clock, condition, or state store.
-internal sealed record NativeEquipmentTimedOccurrence(NativeEquipmentMasteryUse Use,
+public sealed record NativeEquipmentTimedOccurrence(NativeEquipmentMasteryUse Use,
     NativeEquipmentMasteryEffect Effect, string RecipientId, string? RestrictedTargetId,
     int? Magnitude, NativeEffectTimingOccurrence Timing, string? ReleaseFootprintId = null);
 internal sealed record NativeEquipmentTimedMasteryRequest(string TraitId,
@@ -439,18 +439,18 @@ public sealed partial class NativeEquipmentQualifications
 // Exact effect application observations can be included in the existing
 // NativeTurnBoundaryCommand.Effects. At roll commitment the same owner
 // verifies live observations and receives the consumption handoff.
-internal enum NativeEquipmentTimedUseKind { Speed, Attack, AbilityCheck, SavingThrow, Reaction, VoluntaryMovement, MovementDeparture }
+public enum NativeEquipmentTimedUseKind { Speed, Attack, AbilityCheck, SavingThrow, Reaction, VoluntaryMovement, MovementDeparture }
 // Actual completed movement segment and its verified vacated original
 // footprints, not a planned path, pre-movement guard or a coordinate inference.
-internal sealed record NativeEquipmentMovementDeparture(NativeCombatMovementCause Cause,
+public sealed record NativeEquipmentMovementDeparture(NativeCombatMovementCause Cause,
     string EvidenceId, IReadOnlyList<string> VacatedFootprintIds);
-internal sealed record NativeEquipmentTimedObservation(NativeEquipmentTimedOccurrence Occurrence,
+public sealed record NativeEquipmentTimedObservation(NativeEquipmentTimedOccurrence Occurrence,
     NativeEffectTimingObservation Timing);
-internal sealed record NativeEquipmentTimedUseRequest(string EncounterId, string EventId,
+public sealed record NativeEquipmentTimedUseRequest(string EncounterId, string EventId,
     string ActorId, NativeEquipmentTimedUseKind Kind, IReadOnlyList<NativeEquipmentTimedObservation> Effects,
     string? AttackTargetId = null, string? HoldingId = null, string? Ability = null,
     decimal? ApplicableSpeed = null, NativeEquipmentMovementDeparture? Departure = null);
-internal interface INativeEquipmentTimedUseAuthority : INativeEffectTimingAuthority
+public interface INativeEquipmentTimedUseAuthority : INativeEffectTimingAuthority
 {
     // Verify exact current live occurrences and complete coverage, actual
     // eligible roll commitment (not a preview), scope/actor/holding identity
@@ -462,7 +462,7 @@ internal interface INativeEquipmentTimedUseAuthority : INativeEffectTimingAuthor
     // No effect refresh on switching.
     bool Authorizes(NativeEquipmentTimedUseRequest request);
 }
-internal sealed record NativeEquipmentTimedUsePlan(string Status,
+public sealed record NativeEquipmentTimedUsePlan(string Status,
     bool Advantage = false, bool Disadvantage = false, decimal? Speed = null,
     IReadOnlyList<string>? ConsumedOccurrenceIds = null, IReadOnlyList<string>? ExpiredOccurrenceIds = null,
     string? Reason = null, bool ReactionsPrevented = false, bool VoluntaryMovementPrevented = false);

@@ -4,17 +4,17 @@ namespace RulesCore.Mechanics;
 
 // Existing paid companion Reaction and the exact incoming attack window.
 // The source owner independently verifies magnitude and any other costs.
-internal sealed record NativeCompanionCooperativeProtectionRequest(NativeCompanionCommandExecutionScope Scope,
+public sealed record NativeCompanionCooperativeProtectionRequest(NativeCompanionCommandExecutionScope Scope,
     NativeCompanionCommandDefinition Definition, string AuthorizationId, string CapabilityId,
     string CommitmentEvidenceId, long ExpectedCharacterRevision, long ExpectedCreatureStateRevision,
     NativeDefensiveResponseRequest Response, NativeDefensiveResponseSettlement Settlement,
     string? RelationshipCapabilityOccurrenceKey = null);
 
-internal sealed record NativeCompanionCooperativeProtectionPlan(string Status,
+public sealed record NativeCompanionCooperativeProtectionPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeDefensiveResponsePlan? Response = null,
     string? Reason = null);
 
-internal interface INativeCompanionCooperativeProtectionAuthority : INativeDefensiveResponseAuthority
+public interface INativeCompanionCooperativeProtectionAuthority : INativeDefensiveResponseAuthority
 {
     // Verify the actual already committed command/reaction, opening history,
     // protected participant, source, geometry, conditions and magnitude.

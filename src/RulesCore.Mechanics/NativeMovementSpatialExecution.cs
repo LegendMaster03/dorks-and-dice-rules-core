@@ -5,31 +5,31 @@ namespace RulesCore.Mechanics;
 // The position owner subdivides an actual completed path wherever terrain,
 // clearance or passage eligibility changes. Ordinary cost precedes both
 // independent terrain multipliers. No coordinate model is assumed.
-internal sealed record NativeMovementSqueezeFacts(string AccommodatedSizeId, bool PhysicallyPossible,
+public sealed record NativeMovementSqueezeFacts(string AccommodatedSizeId, bool PhysicallyPossible,
     bool VerifiedNarrowerException = false);
-internal sealed record NativeMovementOccupantFacts(string ActorId, string SizeId, NativeSpatialOccupant Occupant,
+public sealed record NativeMovementOccupantFacts(string ActorId, string SizeId, NativeSpatialOccupant Occupant,
     bool PhysicallyPossible, bool VerifiedPassageCapability = false);
-internal sealed record NativeMovementSegment(string EvidenceId, decimal DistanceFeet, decimal OrdinaryCost,
+public sealed record NativeMovementSegment(string EvidenceId, decimal DistanceFeet, decimal OrdinaryCost,
     bool ClearanceVerified, IReadOnlyList<string> DifficultTerrainSourceIds,
     NativeMovementSqueezeFacts? Squeeze = null, IReadOnlyList<NativeMovementOccupantFacts>? Occupants = null);
-internal sealed record NativeMovementEndOccupant(string ActorId, string SizeId, bool PhysicallyPossible,
+public sealed record NativeMovementEndOccupant(string ActorId, string SizeId, bool PhysicallyPossible,
     bool VerifiedMountedOrOtherException = false);
-internal sealed record NativeCarriedMovementPath(string RelationshipId, string RiderId,
+public sealed record NativeCarriedMovementPath(string RelationshipId, string RiderId,
     string MountId, string EvidenceId, bool Moved);
-internal sealed record NativeMovementSpatialRequest(string PositionOwnerId, long ExpectedPositionRevision,
+public sealed record NativeMovementSpatialRequest(string PositionOwnerId, long ExpectedPositionRevision,
     long ExpectedMountedRevision, long ExpectedGrappleRevision, long ExpectedConditionRevision,
     string MoverSizeId, NativeCombatTimedMovementRequest TimedMovement,
     IReadOnlyList<NativeMovementSegment> Segments, bool EndsMovement,
     IReadOnlyList<NativeMovementEndOccupant> EndOccupants,
     IReadOnlyList<NativeCarriedMovementPath> CarriedPaths,
     IReadOnlyList<NativeDisplacementHoldReach> HoldReach, string? ReachConditionEventId = null);
-internal sealed record NativeMovementSpatialPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
+public sealed record NativeMovementSpatialPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeCombatTimedActivityPlan? Movement = null, NativeGrappleState? Grapples = null,
     NativeConditionOccurrencePlan? Conditions = null,
     IReadOnlyList<NativeCarriedMovementPath>? CarriedPaths = null,
     decimal? DistanceFeet = null, decimal? MovementCost = null, string? Reason = null);
 
-internal interface INativeMovementSpatialAuthority : INativeCombatTimedActivityAuthority,
+public interface INativeMovementSpatialAuthority : INativeCombatTimedActivityAuthority,
     INativeGrappleAuthority, INativeConditionOccurrenceAuthority
 {
     // Verify exact geometry, revisions, ordinary per-mode path cost, all
