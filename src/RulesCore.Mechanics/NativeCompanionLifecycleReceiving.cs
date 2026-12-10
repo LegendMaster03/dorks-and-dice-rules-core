@@ -5,7 +5,8 @@ namespace RulesCore.Mechanics;
 // Read dependencies supplied by the actual individual, health, condition,
 // equipment and resource owners. No state is stored by the Companion System.
 public sealed record NativeCompanionIndividualEvidence(NativeEffectiveCreatureRequest Projection,
-    long StateRevision, NativeHealthState Health, IReadOnlyList<NativeResource> Resources);
+    long StateRevision, NativeHealthState Health, IReadOnlyList<NativeResource> Resources,
+    NativeCreatureAdvancementEvidence? Advancement = null);
 
 public sealed record NativeCompanionIndividualRevision(string OccurrenceId, long StateRevision, long HealthRevision);
 
@@ -238,6 +239,13 @@ public static class NativeCompanionLifecycleReceiving
         if (state.CharacterRevision != scope.CharacterRevision || state.Relationships.Revision != scope.RelationshipRevision ||
             !Matches(state.Individual, scope.Individual))
             return Fail("stale-revision", "Current owner-loaded character, individual or relationship revision changed.");
+
+        // The existing lifecycle planners have not yet been extended to
+        // reconcile prior/current advancement receipts and foundations.
+        // Never run an advanced individual through their ordinary fallback.
+        if (state.Individual.Advancement is not null || state.Replacement?.Advancement is not null ||
+            (state.OtherIndividuals ?? []).Any(i => i.Advancement is not null))
+            return Fail("advancement-transition-required", "Generalized advancement requires the extended owner settlement path.");
 
         int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic }.Count(x => x is not null);
         if (count != 1 || (scope.Operation == NativeCompanionOwnerOperation.AcquisitionLoss) != (e.Loss is not null))

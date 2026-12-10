@@ -72,8 +72,12 @@ public static class NativeCompanionRecipientBinding
             evidence.Individuals.Any(e => e is null || e.Projection is null || e.Health is null ||
                 e.Resources is null || e.StateRevision < 0 || e.Health.OwnerId != e.Projection.OccurrenceId))
             return Fail("invalid-acquisition-scope", "Complete independently restored acquisition and individual evidence required.");
+        if (!NativeCreatureAdvancementBinding.ValidateIndividuals(scope.OwnerId,
+                evidence.Individuals.Select(i => (i.Projection, i.StateRevision, i.Advancement))))
+            return Fail("unresolved-advancement-evidence", "Exact current individual advancement evidence required.");
         var result = ProjectRoster(catalog, scope.CharacterId, scope.CharacterRevision, relationships,
-            evidence.Individuals.Select(e => e.Projection).ToArray(), acquisitions, evidence.CapacityGrants, evidence.Selections);
+            evidence.Individuals.Select(e => e.Projection).ToArray(), acquisitions, evidence.CapacityGrants,
+            evidence.Selections, evidence.Individuals.Select(i => i.Advancement).OfType<NativeCreatureAdvancementEvidence>().ToArray());
         if (result.Status is not ("partial" or "unbound"))
             return Fail(result.Status, "Current roster must be reconciled before owner-backed projection.");
         // Do not display an entitlement preview as actual saved state if
@@ -228,7 +232,8 @@ public static class NativeCompanionRecipientBinding
         IReadOnlyList<NativeEffectiveCreatureRequest> requests,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
         IReadOnlyList<NativeCompanionCapacityGrant> verifiedCapacity,
-        IReadOnlyList<NativeCompanionRecipientSelection>? selections = null)
+        IReadOnlyList<NativeCompanionRecipientSelection>? selections = null,
+        IReadOnlyList<NativeCreatureAdvancementEvidence>? advancements = null)
     {
         var ownerId = owner.ToString("D");
         if (state.CharacterId != ownerId || state.Revision < 0 ||
@@ -262,8 +267,20 @@ public static class NativeCompanionRecipientBinding
                 !requests.Any(q => q.OccurrenceId == r.CreatureOccurrenceId && q.DefinitionId == r.DefinitionId)))
             return new("invalid-recipient", Entitlements: entitlements);
 
-        var projector = new NativeCreatureProjector(catalog);
-        var bases = requests.ToDictionary(q => q.OccurrenceId, q => projector.ProjectEffective(q), StringComparer.Ordinal);
+        if (!NativeCreatureAdvancementBinding.ValidateRoster(catalog, owner, characterRevision,
+                verified, requests, advancements))
+            return new("unresolved-advancement-evidence", Entitlements: entitlements);
+        var advancementByIndividual = (advancements ?? []).ToDictionary(a => a.Scope.OccurrenceId, StringComparer.Ordinal);
+        NativeEffectiveCreatureProjection? Resolve(NativeEffectiveCreatureRequest q,
+            IReadOnlyList<NativeCreatureStatisticInputs>? layers = null) =>
+            advancementByIndividual.TryGetValue(q.OccurrenceId, out var advancement)
+                ? NativeCreatureAdvancement.ProjectEvidence(catalog, advancement.Scope, advancement,
+                    q, layers).Creature
+                : NativeEffectiveCreature.Resolve(catalog, q, layers);
+        var resolvedBases = requests.Select(q => (q.OccurrenceId, Projection: Resolve(q))).ToArray();
+        if (resolvedBases.Any(p => p.Projection is null))
+            return new("unresolved-advancement-evidence", Entitlements: entitlements);
+        var bases = resolvedBases.ToDictionary(p => p.OccurrenceId, p => p.Projection!, StringComparer.Ordinal);
         if (bases.Values.Any(b => b.Status != "partial"))
             return new("unresolved-creature", bases, Entitlements: entitlements);
         var facts = bases.ToDictionary(p => p.Key, p => Facts(p.Value), StringComparer.Ordinal);
@@ -317,7 +334,7 @@ public static class NativeCompanionRecipientBinding
             var contributions = resolved.Contributions.Where(g => g.Recipient == "companion" &&
                 g.RecipientOccurrenceId == request.OccurrenceId).ToArray();
             var applicable = request.Applicable ?? new();
-            var effective = NativeEffectiveCreature.Resolve(catalog, request with
+            var effective = Resolve(request with
             {
                 ApplicableRecipientOccurrenceId = request.OccurrenceId,
                 Applicable = applicable with { SourceOccurrenceKeys = (applicable.SourceOccurrenceKeys ?? [])
@@ -337,6 +354,8 @@ public static class NativeCompanionRecipientBinding
                     .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()
                         .Where(g => !(request.CompetencyGrants ?? []).Contains(g))).ToArray()
             }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray());
+            if (effective is null)
+                return new("unresolved-advancement-evidence", Entitlements: entitlements);
             // If a grant changes a characteristic used by an attached
             // eligibility predicate, do not silently select pre- or post-grant
             // precedence. Withhold this individual's effective grant projection

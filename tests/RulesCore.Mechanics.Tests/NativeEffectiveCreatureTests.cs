@@ -207,6 +207,18 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """);
         File.WriteAllText(Path.Combine(native, "creature-advancement.json"), """
             [
+              {"id":"creature-advancement.eligibility-definition","kind":"creature-advancement","name":"Definition eligibility",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.eligibility-definition",
+                 "eligibility":[{"referencePoint":"definition","predicate":{"maximumHitDice":1}}],
+                 "progression":[{"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"faces":4,"baseHitPointGain":2}]}}]}},
+              {"id":"creature-advancement.eligibility-foundation","kind":"creature-advancement","name":"Foundation eligibility",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.eligibility-foundation",
+                 "eligibility":[{"referencePoint":"establishedFoundation","predicate":{"maximumHitDice":2}}],
+                 "progression":[{"milestone":1,"additionalHitDice":[{"poolId":"development","count":1,"faces":4,"baseHitPointGain":2}]}]}},
+              {"id":"creature-advancement.eligibility-effective","kind":"creature-advancement","name":"Effective eligibility",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.eligibility-effective",
+                 "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"maximumHitDice":2}}],
+                 "progression":[{"milestone":1,"additionalHitDice":[{"poolId":"development","count":1,"faces":4,"baseHitPointGain":2}]}]}},
               {"id":"creature-advancement.capability-fixture","kind":"creature-advancement","name":"Capability fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-fixture","progression":[
                  {"milestone":1,"capabilityRules":[{"kind":"movement","targetId":"walk","available":false},{"kind":"sense","targetId":"sense.darkvision","available":false},{"kind":"naturalAttack","targetId":"bite","available":false}]},
@@ -377,6 +389,76 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
         projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
             request, sources, characters ?? [])));
+
+    [Fact]
+    public void AdvancementEligibilityKeepsDefinitionFoundationAndEffectiveFactsDistinct()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        NativeCreatureAdvancementSource Source(string name) =>
+            new("creature-advancement." + name, name, Milestone: new("creature-advancement." + name,
+                request.OccurrenceId, scope.StateRevision, 1));
+        Assert.Equal("unresolved", Advance(scope, request,
+            NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, [Source("eligibility-definition")]).Status);
+        var foundation = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("eligibility-foundation")]);
+        Assert.Equal("partial", foundation.Status);
+        Assert.Equal(3, foundation.Creature!.Values["hit-dice.maximum"].Value);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("eligibility-effective")]).Status);
+    }
+
+    [Fact]
+    public void OwnerLoadedRosterComposesAdvancementAndOrdinaryRecipientGrantsWithoutFallback()
+    {
+        var request = Request();
+        var character = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var scope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+            request.DefinitionId, request.OccurrenceId, 7);
+        var access = new NativeFeatureAcquisitionIdentity("class-feature.a.access", "class.a", "track-a", 1);
+        var training = new NativeFeatureAcquisitionIdentity("class-feature.a.training", "class.a", "track-a", 2);
+        var acquired = new[] { NativeRecipientFeatureGrants.Read(catalog, access)!,
+            NativeRecipientFeatureGrants.Read(catalog, training)! };
+        var verified = new NativeVerifiedRecipientAcquisitionProjection(character, 4, catalog.RulesetId,
+            catalog.Fingerprint, "class.a", "track-a", 2, acquired);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, acquired));
+        var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship",
+            request.DefinitionId, request.OccurrenceId, NativeCompanionPersistence.Bonded,
+            NativeCompanionDeployment.Deployed, [invocation.OccurrenceId]);
+        var id = "creature-advancement.capability-fixture";
+        var advancement = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            request, [new(id, "binding", Milestone: new(id, request.OccurrenceId, scope.StateRevision, 1))], []);
+        var basis = projector.ProjectEffective(request);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, null, false, false,
+            basis.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 7, health,
+            basis.Resources.Select(r => r with { Current = 1 }).ToArray(), advancement);
+        var rosterScope = new NativeCompanionRosterScope(owner, character, catalog.RulesetId, catalog.Fingerprint, 4, 1);
+        var rosterOwner = new RosterOwner(new(rosterScope, new(character.ToString("D"), 1, [relationship]),
+            [verified], [], [individual]));
+        NativeCompanionOwnerRosterProjection Read() =>
+            NativeCompanionRecipientBinding.ProjectOwnerLoaded(catalog, rosterScope, rosterOwner);
+        var read = Read();
+        Assert.Equal("partial", read.Status);
+        var effective = read.Projection!.Creatures![request.OccurrenceId];
+        Assert.Equal(5, effective.Values["skill.test.total"].Value);
+        Assert.Equal(0, effective.Values["movement.walk"].Value);
+        Assert.Empty(effective.NaturalAttackAccuracy);
+        Assert.Empty(effective.Senses!);
+        Assert.Equal(3, effective.CapabilityStates!.Count);
+        rosterOwner.Current = rosterOwner.Current with { Individuals = [individual with
+        {
+            Advancement = advancement with { Scope = scope with { StateRevision = 6 } }
+        }] };
+        Assert.Equal("unresolved-advancement-evidence", Read().Status);
+        rosterOwner.Current = rosterOwner.Current with { Individuals = [individual with
+        {
+            Advancement = advancement with { Sources = [new(id, "binding",
+                Milestone: new(id, "different-subject", scope.StateRevision, 1))] }
+        }] };
+        Assert.Equal("unresolved-advancement-evidence", Read().Status);
+    }
 
     [Fact]
     public void CapabilityProgressionWithholdsNativeOutputsWithoutRemovingPossessionOrResources()

@@ -66,9 +66,13 @@ internal sealed record NativeCreatureAdvancementRow(int Milestone,
     int AdditionalHitPoints = 0,
     IReadOnlyList<NativeCreatureAdvancementDie>? AdditionalHitDice = null,
     IReadOnlyList<NativeCreatureCapabilityRule>? CapabilityRules = null);
+public enum NativeCreatureAdvancementReferencePoint { Definition, EstablishedFoundation, EffectiveProjection }
+internal sealed record NativeCreatureAdvancementEligibility(
+    NativeCreatureAdvancementReferencePoint? ReferencePoint, NativeCompanionEligibility Predicate);
 internal sealed record NativeCreatureAdvancementDefinition(
     NativeCreatureAdvancementAuthorityKind Authority, string AuthoritySourceId,
-    IReadOnlyList<NativeCreatureAdvancementRow> Progression);
+    IReadOnlyList<NativeCreatureAdvancementRow> Progression,
+    IReadOnlyList<NativeCreatureAdvancementEligibility>? Eligibility = null);
 
 internal static class NativeCreatureAdvancement
 {
@@ -89,6 +93,19 @@ internal static class NativeCreatureAdvancement
             (d.Faces is null || d.Faces is >= 1 and <= 1000 && d.BaseHitPointGain <= d.Faces)) &&
         dice.Select(d => d.PoolId).Distinct(StringComparer.Ordinal).Count() == dice.Count;
 
+    private static bool ValidEligibility(IReadOnlyList<NativeCreatureAdvancementEligibility>? rules)
+    {
+        static bool Keys(IReadOnlyList<string>? keys) => keys is null ||
+            keys.Count is > 0 and <= 100 && keys.All(Id) &&
+            keys.Distinct(StringComparer.Ordinal).Count() == keys.Count;
+        return rules is null || rules.Count is > 0 and <= 100 && rules.All(r => r is not null &&
+            r.ReferencePoint is { } point && Enum.IsDefined(point) && r.Predicate is { } p &&
+            p.MaximumChallengeRating is null or (>= 0 and <= 1000000) &&
+            p.MaximumHitDice is null or (>= 0 and <= 1000000) &&
+            Keys(p.DefinitionIds) && Keys(p.Types) && Keys(p.Sizes) && Keys(p.RequiredCapabilities) &&
+            Keys(p.ProhibitedCapabilities) && Keys(p.TemplateIds));
+    }
+
     private static bool UniqueFields(JsonElement e) => e.ValueKind switch
     {
         JsonValueKind.Object => e.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -108,6 +125,7 @@ internal static class NativeCreatureAdvancement
         catch (JsonException) { return null; }
         if (result is null || !Enum.IsDefined(result.Authority) || !Id(result.AuthoritySourceId) ||
             !catalog.TryGetById(result.AuthoritySourceId, out var source) || source is null ||
+            !ValidEligibility(result.Eligibility) ||
             result.Progression is not { Count: > 0 and <= 1000 } rows ||
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
@@ -150,12 +168,26 @@ internal static class NativeCreatureAdvancement
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(authority);
+        if (scope is null || scope.OwnerId == Guid.Empty || scope.StateRevision < 0 ||
+            scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
+            !Id(scope.DefinitionId) || !Id(scope.OccurrenceId))
+            return new("unresolved", Reason: "Exact individual scope required.");
+        return ProjectEvidence(catalog, scope, authority.Load(scope));
+    }
+
+    // The existing roster owner has already supplied the complete individual
+    // evidence. The binder may add only its canonically resolved recipient
+    // contributions; this is not an additional client-facing input.
+    internal static NativeCreatureAdvancementReadResult ProjectEvidence(NativeCatalogSnapshot catalog,
+        NativeCreatureFoundationScope scope, NativeCreatureAdvancementEvidence? evidence,
+        NativeEffectiveCreatureRequest? composedRequest = null,
+        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
+    {
         NativeCreatureAdvancementReadResult Fail(string reason) => new("unresolved", Reason: reason);
         if (scope is null || scope.OwnerId == Guid.Empty || scope.StateRevision < 0 ||
             scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
             !Id(scope.DefinitionId) || !Id(scope.OccurrenceId))
             return Fail("Exact owner, individual revision and catalog required.");
-        var evidence = authority.Load(scope);
         if (evidence is null || evidence.Scope != scope || evidence.Projection is not { } request ||
             request.RulesetId != scope.RulesetId || request.Fingerprint != scope.Fingerprint ||
             request.DefinitionId != scope.DefinitionId || request.OccurrenceId != scope.OccurrenceId ||
@@ -189,6 +221,7 @@ internal static class NativeCreatureAdvancement
         }
 
         var selected = new List<(NativeCreatureResolvedAdvancement Source, NativeCreatureAdvancementRow Row)>();
+        var eligibility = new List<NativeCreatureAdvancementEligibility>();
         foreach (var s in sources)
         {
             if (Read(catalog, s.DefinitionId) is not { } definition)
@@ -235,6 +268,7 @@ internal static class NativeCreatureAdvancement
                 subject = milestone.SubjectId;
                 revision = milestone.Revision;
             }
+            eligibility.AddRange(definition.Eligibility ?? []);
             var row = definition.Progression.Last(r => r.Milestone <= value);
             selected.Add((new(s.DefinitionId, s.OccurrenceId, definition.Authority, subject,
                 revision, value, row.Milestone, s.CharacterAcquisition), row));
@@ -280,10 +314,37 @@ internal static class NativeCreatureAdvancement
         }
 
         var foundation = new NativeCreatureFoundationEvidence(scope, evidence.Establishment, request, foundations);
-        var effective = NativeEffectiveCreature.Resolve(catalog, request, layers, foundation, capabilityRules);
-        return effective.Status == "partial"
-            ? new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
-                .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()))
-            : Fail("Effective advancement or foundation composition unresolved.");
+        var effective = NativeEffectiveCreature.Resolve(catalog, composedRequest ?? request,
+            layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules);
+        if (effective.Status != "partial")
+            return Fail("Effective advancement or foundation composition unresolved.");
+        if (eligibility.Count > 0)
+        {
+            // These are three deliberately distinct read reference points.
+            // No equipment, transient conditions or subsequent improvements
+            // enter the definition or established-foundation comparisons.
+            // A creation/transition owner must separately validate the prior
+            // individual foundation before authorizing a proposed change.
+            var clean = new NativeEffectiveCreatureRequest(scope.RulesetId, scope.Fingerprint,
+                scope.DefinitionId, scope.OccurrenceId, []);
+            var definitionBasis = NativeEffectiveCreature.Resolve(catalog, clean);
+            var foundationBasis = NativeEffectiveCreature.Resolve(catalog, clean, foundation: foundation);
+            foreach (var rule in eligibility)
+            {
+                var point = rule.ReferencePoint switch
+                {
+                    NativeCreatureAdvancementReferencePoint.Definition => definitionBasis,
+                    NativeCreatureAdvancementReferencePoint.EstablishedFoundation => foundationBasis,
+                    NativeCreatureAdvancementReferencePoint.EffectiveProjection => effective,
+                    _ => null
+                };
+                if (point is not { Status: "partial" } ||
+                    NativeCompanionRelationships.Evaluate(rule.Predicate, NativeCompanionRecipientBinding.Facts(point)) !=
+                        NativeCompanionEligibilityStatus.Eligible)
+                    return Fail("Advancement eligibility is inapplicable or unresolved at " + rule.ReferencePoint + ".");
+            }
+        }
+        return new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
+            .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()));
     }
 }
