@@ -370,6 +370,99 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(3, NativeStatisticArithmetic.ComposeFixedSkillModifier(1, [first], new HashSet<string>(), 10).Value);
     }
 
+    private sealed class FeatOwner(NativeRecipientFeatEvidence current) : INativeRecipientFeatAcquisitionAuthority
+    {
+        internal NativeRecipientFeatEvidence Current = current;
+        internal bool Allow = true;
+        public NativeRecipientFeatEvidence? Load(NativeRecipientFeatScope scope) =>
+            Current.Scope == scope ? Current : null;
+        public bool AuthorizesAcquisition(NativeRecipientFeatEvidence state, NativeRecipientFeatCommand command) =>
+            Allow && ReferenceEquals(state, Current) && command.SourceOccurrenceId == "earned-opportunity-source";
+        internal void Receive(NativeRecipientFeatAcquisitionPlan p)
+        {
+            Assert.Equal("ready-for-owner-commit", p.Status);
+            Assert.False(p.Committed);
+            Assert.Equal(Current.Scope, p.Scope);
+            var receipt = p.Receipt!;
+            Current = Current with {
+                Scope = Current.Scope with { CharacterRevision = receipt.AcceptedRevision },
+                ActiveReceipts = Current.ActiveReceipts.Append(receipt).ToArray(),
+                AcceptedEventIds = Current.AcceptedEventIds.Append(receipt.EventId).ToArray(),
+                ConsumedOpportunityIds = Current.ConsumedOpportunityIds.Append(receipt.OpportunityId).ToArray()
+            };
+        }
+    }
+
+    [Fact]
+    public void FeatAcquisitionRequiresActualOwnerOpportunityAndRestoredPersonalAndCompanionGrants()
+    {
+        var character = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var scope = new NativeRecipientFeatScope(owner, character, 4, catalog.RulesetId, catalog.Fingerprint);
+        var authority = new FeatOwner(new(scope, [], [], []));
+        NativeRecipientFeatCommand Command(string feat, string id, string opportunity) =>
+            new(authority.Current.Scope, id, feat, opportunity, "earned-opportunity-source");
+        NativeRecipientFeatAcquisitionPlan Plan(NativeRecipientFeatCommand c) =>
+            NativeRecipientFeatAcquisition.Plan(catalog, c, authority);
+        NativeRestoredRecipientFeats Restore() =>
+            Assert.IsType<NativeRestoredRecipientFeats>(
+                NativeRecipientFeatAcquisition.Restore(catalog, authority.Current.Scope, authority).Restored);
+        var bond = Command("feat.test-bond", "bond-receipt", "first-opportunity");
+        Assert.Equal("ineligible", Plan(Command("feat.test-training", "training-receipt", "second-opportunity")).Status);
+        authority.Allow = false;
+        Assert.Equal("unauthorized", Plan(bond).Status);
+        authority.Allow = true;
+        Assert.Equal("unauthorized", Plan(bond with { SourceOccurrenceId = "invented" }).Status);
+        Assert.Equal("unauthorized", Plan(bond with { Scope = scope with { OwnerId = Guid.NewGuid() } }).Status);
+        var candidate = Plan(bond);
+        Assert.Equal("ready-for-owner-commit", candidate.Status);
+        Assert.Empty(Restore().Scopes); // no entitlement from a plan
+        authority.Receive(candidate);
+        Assert.Equal("unauthorized", Plan(bond).Status);
+        Assert.Equal("duplicate-acquisition", Plan(Command("feat.test-training", "other", "first-opportunity")).Status);
+        Assert.Equal("duplicate-acquisition", Plan(Command("feat.test-bond", "other", "second-opportunity")).Status);
+        var first = Restore();
+        Assert.Single(first.Scopes);
+        var extension = Plan(Command("feat.test-training", "training-receipt", "second-opportunity"));
+        authority.Receive(extension);
+        var restored = Restore();
+        Assert.Equal(2, restored.Scopes.Count);
+        Assert.Equal(6, restored.Scope.CharacterRevision);
+        Assert.Equal(new long[] { 5, 6 }, restored.Scopes.Select(s => s.NonClass!.AcceptedRevision));
+        var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 12,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new("class.f", 1, "class-occurrence")]);
+        var characterProjector = new NativeCharacterProjector(catalog);
+        Assert.Null(characterProjector.ProjectWithRestoredRecipients(primary, character, 6, restored.Scopes));
+        Assert.Null(characterProjector.ProjectWithRestoredRecipients(primary, character, 6, [], restoredFeats: first));
+        Assert.Null(characterProjector.ProjectWithRestoredRecipients(primary, owner, 6, [], restoredFeats: restored));
+        var ordinary = characterProjector.Project(primary);
+        var projected = characterProjector.ProjectWithRestoredRecipients(primary, character, 6, [], restoredFeats: restored);
+        Assert.NotNull(projected);
+        Assert.NotEqual("invalid", projected.Status);
+        Assert.Equal(1, projected.Values["skill.test.proficient"].Value);
+        Assert.Equal(0, ordinary.Values["skill.test.proficient"].Value);
+        Assert.Contains(projected.RecipientFeatureAcquisitions!, a => a.Identity.FeatureId == "feat.test-training");
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, character, 6, restored.Scopes)!;
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(character, canonical);
+        var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship-a",
+            "monster.native-test-runner", "runner-a", NativeCompanionPersistence.Bonded,
+            NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
+        var roster = NativeCompanionRecipientBinding.Project(catalog, character, 6,
+            new(character.ToString("D"), 1, [relationship]), Request(), restored.Scopes, []);
+        Assert.Equal(5, roster.Creature!.Values["skill.test.total"].Value);
+        // Historical claims survive removal. A broken prerequisite chain is
+        // refused rather than silently treating missing prior access as valid.
+        var saved = authority.Current;
+        authority.Current = saved with { ActiveReceipts = [saved.ActiveReceipts[1]] };
+        Assert.Equal("unresolved-feat-history",
+            NativeRecipientFeatAcquisition.Restore(catalog, authority.Current.Scope, authority).Status);
+        authority.Current = saved with { ActiveReceipts = [] };
+        Assert.Equal("duplicate-acquisition", Plan(Command("feat.test-bond", "bond-receipt", "new-opportunity")).Status);
+        Assert.Equal("duplicate-acquisition", Plan(Command("feat.test-bond", "new-receipt", "first-opportunity")).Status);
+    }
+
     [Fact]
     public void IndependentlyRestoredFeatReceiptsComposeWithClassOnSameOrdinaryCreature()
     {

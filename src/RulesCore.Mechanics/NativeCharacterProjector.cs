@@ -47,8 +47,11 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     public NativeCharacterProjection? ProjectWithRestoredRecipients(NativeCharacterRequest primary,
         Guid characterId, long characterRevision,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
-        CancellationToken ct = default, Guid? pendingClassOccurrenceId = null)
+        CancellationToken ct = default, Guid? pendingClassOccurrenceId = null,
+        NativeRestoredRecipientFeats? restoredFeats = null)
     {
+        if (NativeRecipientFeatAcquisition.Combine(catalog, characterId, characterRevision, verified, restoredFeats)
+            is not { } all) return null;
         // A prospective advance may include exactly one new level beyond the
         // restored track. Prior grants remain active; the pending level's
         // candidate acquisitions are never admitted as restored evidence.
@@ -58,7 +61,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             verified.Any(v => !primary.Advancements.Any(a => a is not null &&
                 a.ClassId == v.ClassId && a.OccurrenceId == v.ClassOccurrenceId &&
                 a.Level == v.ClassLevel + (a.OccurrenceId == pending ? 1 : 0))) ||
-            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, characterId, characterRevision, verified)
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, characterId, characterRevision, all)
                 is not { } acquired)
             return null;
         var ownerId = characterId.ToString("D");
@@ -70,7 +73,15 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             a.Identity.AcquisitionLevel <= v.ClassLevel &&
             (a.Identity.DecisionAcquisitionLevel is null || a.Identity.DecisionAcquisitionLevel <= v.ClassLevel)))
             .Select(a => a.Identity).ToHashSet();
-        return expected.SetEquals(acquired.Select(a => a.Identity)) ? projection : null;
+        if (!expected.SetEquals(acquired.Where(a => a.Identity.NonClass is null).Select(a => a.Identity)))
+            return null;
+        // Non-class acquisitions have no candidate class level and must
+        // never become class-history decisions. Present actual restored
+        // provenance alongside the existing class acquisition candidates.
+        var nonClass = acquired.Where(a => a.Identity.NonClass is not null).ToArray();
+        return nonClass.Length == 0 ? projection : projection with {
+            RecipientFeatureAcquisitions = (projection.RecipientFeatureAcquisitions ?? []).Concat(nonClass).ToArray()
+        };
     }
 
     // Only an existing owner-verified recipient binding reaches this overload.

@@ -73,22 +73,24 @@ public static class NativeBardCharacterBinding
         string characterId, long characterRevision, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified, CancellationToken ct = default,
-        IReadOnlyDictionary<string, string>? expertiseSelections = null, Guid? pendingClassOccurrenceId = null)
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, Guid? pendingClassOccurrenceId = null,
+        NativeRestoredRecipientFeats? restoredFeats = null)
     {
         var pending = pendingClassOccurrenceId?.ToString("D");
         if (!Guid.TryParseExact(characterId, "D", out var owner) ||
-            primary.Advancements is null ||
+            NativeRecipientFeatAcquisition.Combine(catalog, owner, characterRevision, verified, restoredFeats)
+                is not { } all || primary.Advancements is null ||
             pending is not null && primary.Advancements.Count(a => a is not null && a.OccurrenceId == pending) != 1 ||
             verified.Any(v => !primary.Advancements.Any(a => a is not null && a.ClassId == v.ClassId &&
                 a.OccurrenceId == v.ClassOccurrenceId && a.Level == v.ClassLevel + (a.OccurrenceId == pending ? 1 : 0))) ||
             verified.Any(v => v.ClassId == Bard && (v.ClassOccurrenceId != artistic.ClassOccurrenceId ||
                 artistic.Levels.Count != v.ClassLevel + (v.ClassOccurrenceId == pending ? 1 : 0))) ||
-            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, characterRevision, verified)
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, characterRevision, all)
                 is not { } acquired)
             return new("invalid", null, null, [], [new("recipient-acquisition-scope-invalid", "advancement.class.bard",
                 "Exact owner-restored class recipient evidence is required.")]);
         return ProjectCore(catalog, characterId, primary, artistic, authority, ct, expertiseSelections,
-            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired), verified);
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired), all);
     }
 
     private static NativeBardCharacterProjection ProjectCore(NativeCatalogSnapshot catalog,
@@ -180,12 +182,16 @@ public static class NativeBardCharacterBinding
         var recipientAcquisitions = (projection.RecipientFeatureAcquisitions ?? []).ToList();
         if (!AppendArtisticRecipients(catalog, presentations, recipientAcquisitions))
             return Invalid("recipient-feature-grant-invalid", "Verified artistic recipient grant is unavailable.");
-        if (restoredScopes is not null && !restoredScopes.SelectMany(v => v.Acquisitions).Select(a => a.Identity).ToHashSet()
+        if (restoredScopes is not null && !restoredScopes.Where(v => v.NonClass is null).SelectMany(v => v.Acquisitions).Select(a => a.Identity).ToHashSet()
             .SetEquals(recipientAcquisitions.Where(a => restoredScopes.Any(v => v.ClassId == a.Identity.SourceId &&
                 v.ClassOccurrenceId == a.Identity.ClassOccurrenceId && a.Identity.AcquisitionLevel <= v.ClassLevel &&
                 (a.Identity.DecisionAcquisitionLevel is null || a.Identity.DecisionAcquisitionLevel <= v.ClassLevel)))
                 .Select(a => a.Identity)))
             return Invalid("recipient-acquisition-history-invalid", "Restored evidence must match actual earned class acquisitions.");
+        if (restoredScopes is not null && Guid.TryParseExact(characterId, "D", out var owner) &&
+            restoredScopes.FirstOrDefault() is { } scope &&
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, scope.CharacterRevision, restoredScopes) is { } canonical)
+            recipientAcquisitions.AddRange(canonical.Where(a => a.Identity.NonClass is not null));
         var featureIds = projection.FeatureIds.Concat(presentations.Select(p => p.Id)).Distinct(StringComparer.Ordinal).ToArray();
         var allFeatures = (projection.GrantedFeatures ?? []).Concat(presentations).ToArray();
         projection = projection with
