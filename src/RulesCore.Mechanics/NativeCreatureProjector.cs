@@ -28,6 +28,12 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
         NativeCreatureFoundationScope scope, INativeCreatureFoundationReadAuthority authority) =>
         NativeCreatureFoundation.Project(catalog, scope, authority);
 
+    /// <summary>Resolve authored progression from actual earned source evidence.
+    /// The existing owner verifies application and current state; this is a read only.</summary>
+    public NativeCreatureAdvancementReadResult ProjectOwnerLoadedAdvancement(
+        NativeCreatureFoundationScope scope, INativeCreatureAdvancementReadAuthority authority) =>
+        NativeCreatureAdvancement.Project(catalog, scope, authority);
+
     public NativeCreatureProjection Project(string entityId)
     {
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);

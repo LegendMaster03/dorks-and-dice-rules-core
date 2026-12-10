@@ -1,0 +1,283 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+public enum NativeCreatureAdvancementAuthorityKind
+{
+    CharacterClass, CharacterFeature, IndependentCreature, SynchronizedProgression
+}
+
+/// <summary>Existing owner-restored class/feat history, not a new acquisition ledger.</summary>
+public sealed record NativeCreatureAdvancementCharacterEvidence(Guid CharacterId, long CharacterRevision,
+    IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> ClassAcquisitions,
+    NativeRestoredRecipientFeats? RestoredFeats = null);
+
+/// <summary>Current evidence of a milestone owned by an existing authorized progression.
+/// No XP, level-up or choice is granted by this record.</summary>
+public sealed record NativeCreatureAdvancementMilestone(string SourceId, string SubjectId,
+    long Revision, int Value);
+
+/// <summary>One existing owner-authorized binding of an earned progression to an individual.
+/// Character-derived sources name the exact earned acquisition; other authorities supply
+/// the verified current milestone of the declared progression. Neither is a client request.</summary>
+public sealed record NativeCreatureAdvancementSource(string DefinitionId, string OccurrenceId,
+    Guid? CharacterId = null, NativeFeatureAcquisitionIdentity? CharacterAcquisition = null,
+    NativeCreatureAdvancementMilestone? Milestone = null);
+
+public sealed record NativeCreatureAdvancementEvidence(NativeCreatureFoundationScope Scope,
+    NativeCreatureFoundationEstablishment Establishment, NativeEffectiveCreatureRequest Projection,
+    IReadOnlyList<NativeCreatureAdvancementSource> Sources,
+    IReadOnlyList<NativeCreatureAdvancementCharacterEvidence> Characters);
+
+public interface INativeCreatureAdvancementReadAuthority
+{
+    // The existing owner independently restores all current receipts/milestone evidence,
+    // verifies source-to-individual applicability and establishment, and supplies the
+    // complete snapshot. No caller-selected source or progression value is authoritative.
+    NativeCreatureAdvancementEvidence? Load(NativeCreatureFoundationScope scope);
+}
+
+public sealed record NativeCreatureResolvedAdvancement(string DefinitionId, string OccurrenceId,
+    NativeCreatureAdvancementAuthorityKind Authority, string SubjectId, long Revision,
+    int CurrentMilestone, int AppliedMilestone, NativeFeatureAcquisitionIdentity? Acquisition = null);
+
+public sealed record NativeCreatureAdvancementReadResult(string Status,
+    NativeEffectiveCreatureProjection? Creature = null,
+    IReadOnlyList<NativeCreatureResolvedAdvancement>? Sources = null, string? Reason = null);
+
+/// <summary>Bounded native declaration: each row is the complete authored contribution
+/// at its milestone, not an implicit additive award for every previous row. Omitted
+/// fields mean no contribution. Die gains are explicit; null faces inherit only an
+/// unambiguous ordinary die type. No default level-to-HD or average formula.</summary>
+internal sealed record NativeCreatureAdvancementDie(string PoolId, int Count,
+    int BaseHitPointGain, int? Faces = null);
+internal sealed record NativeCreatureAdvancementFoundationRow(
+    IReadOnlyList<NativeCreatureAdvancementDie>? HitDice = null,
+    IReadOnlyDictionary<string, int>? AbilityScores = null,
+    int? BaseAttackBonus = null, int? ProficiencyBonus = null);
+internal sealed record NativeCreatureAdvancementRow(int Milestone,
+    NativeCreatureAdvancementFoundationRow? Foundation = null,
+    IReadOnlyDictionary<string, int>? AbilityAdditions = null,
+    IReadOnlyDictionary<string, int>? AbilityMinimums = null,
+    int AdditionalHitPoints = 0,
+    IReadOnlyList<NativeCreatureAdvancementDie>? AdditionalHitDice = null);
+internal sealed record NativeCreatureAdvancementDefinition(
+    NativeCreatureAdvancementAuthorityKind Authority, string AuthoritySourceId,
+    IReadOnlyList<NativeCreatureAdvancementRow> Progression);
+
+internal static class NativeCreatureAdvancement
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+    };
+    private static bool Id(string? value) => value is { Length: > 0 and <= 160 } &&
+        value == value.Trim() && !value.Any(char.IsControl);
+    private static bool AbilityMap(IReadOnlyDictionary<string, int>? map, int minimum) =>
+        map is null || map.Count is > 0 and <= 6 && map.All(p =>
+            NativeCreatureStatblockReader.AbilityNames.Contains(p.Key) && p.Value >= minimum && p.Value <= 1000);
+    private static bool Dice(IReadOnlyList<NativeCreatureAdvancementDie>? dice) =>
+        dice is null || dice.Count is > 0 and <= 100 && dice.All(d =>
+            d is not null && Id(d.PoolId) && d.Count is >= 1 and <= 1000 &&
+            d.BaseHitPointGain is >= 1 and <= 1000 &&
+            (d.Faces is null || d.Faces is >= 1 and <= 1000 && d.BaseHitPointGain <= d.Faces)) &&
+        dice.Select(d => d.PoolId).Distinct(StringComparer.Ordinal).Count() == dice.Count;
+
+    private static bool UniqueFields(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Object => e.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count() == e.EnumerateObject().Count() && e.EnumerateObject().All(p => UniqueFields(p.Value)),
+        JsonValueKind.Array => e.EnumerateArray().All(UniqueFields),
+        _ => true
+    };
+
+    private static NativeCreatureAdvancementDefinition? Read(NativeCatalogSnapshot catalog, string id)
+    {
+        if (!catalog.TryGetById(id, out var entity) || entity?.Category != "creature-advancement" ||
+            !entity.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object ||
+            !UniqueFields(body) || !body.TryGetProperty("authority", out var authority) ||
+            authority.ValueKind != JsonValueKind.String) return null;
+        NativeCreatureAdvancementDefinition? result;
+        try { result = body.Deserialize<NativeCreatureAdvancementDefinition>(Json); }
+        catch (JsonException) { return null; }
+        if (result is null || !Enum.IsDefined(result.Authority) || !Id(result.AuthoritySourceId) ||
+            !catalog.TryGetById(result.AuthoritySourceId, out var source) || source is null ||
+            result.Progression is not { Count: > 0 and <= 1000 } rows ||
+            rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
+                !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
+                r.AdditionalHitPoints is < -1000000 or > 1000000 || !Dice(r.AdditionalHitDice) ||
+                r.Foundation is { } f && (!Dice(f.HitDice) || !AbilityMap(f.AbilityScores, 0) ||
+                    f.BaseAttackBonus is < 0 or > 1000000 || f.ProficiencyBonus is < 0 or > 1000000 ||
+                    f.HitDice is null && f.AbilityScores is null && f.BaseAttackBonus is null && f.ProficiencyBonus is null)) ||
+            rows.Select(r => r.Milestone).Distinct().Count() != rows.Count ||
+            !rows.Select(r => r.Milestone).SequenceEqual(rows.Select(r => r.Milestone).Order()) ||
+            rows[0].Milestone != 1)
+            return null;
+        return result.Authority switch
+        {
+            NativeCreatureAdvancementAuthorityKind.CharacterClass when source.Category == "class" => result,
+            NativeCreatureAdvancementAuthorityKind.CharacterFeature when source.Category is
+                "classFeature" or "subclassFeature" or "artistic-specialization-feature" or "feat" &&
+                rows.Count == 1 => result,
+            NativeCreatureAdvancementAuthorityKind.IndependentCreature when source.Id == id => result,
+            NativeCreatureAdvancementAuthorityKind.SynchronizedProgression => result,
+            _ => null
+        };
+    }
+
+    private static string Key(string prefix, string definitionId, string id) =>
+        prefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new[] { definitionId, id }))));
+
+    private static NativeCreatureDiePool[]? Pools(string definitionId,
+        IReadOnlyList<NativeCreatureAdvancementDie> dice, int? inheritedFaces, string prefix)
+    {
+        var pools = dice.Select(d => new NativeCreatureDiePool(Key(prefix, definitionId, d.PoolId),
+            definitionId, d.Faces ?? inheritedFaces ?? 0,
+            FixedCount: d.Count, FixedBaseHitPoints: d.Count * d.BaseHitPointGain)).ToArray();
+        return pools.All(p => p.ValidGains) ? pools : null;
+    }
+
+    internal static NativeCreatureAdvancementReadResult Project(NativeCatalogSnapshot catalog,
+        NativeCreatureFoundationScope scope, INativeCreatureAdvancementReadAuthority authority)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(authority);
+        NativeCreatureAdvancementReadResult Fail(string reason) => new("unresolved", Reason: reason);
+        if (scope is null || scope.OwnerId == Guid.Empty || scope.StateRevision < 0 ||
+            scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
+            !Id(scope.DefinitionId) || !Id(scope.OccurrenceId))
+            return Fail("Exact owner, individual revision and catalog required.");
+        var evidence = authority.Load(scope);
+        if (evidence is null || evidence.Scope != scope || evidence.Projection is not { } request ||
+            request.RulesetId != scope.RulesetId || request.Fingerprint != scope.Fingerprint ||
+            request.DefinitionId != scope.DefinitionId || request.OccurrenceId != scope.OccurrenceId ||
+            !Enum.IsDefined(evidence.Establishment) ||
+            evidence.Sources is not { Count: <= 100 } sources || evidence.Characters is not { Count: <= 100 } characters ||
+            sources.Any(s => s is null || !Id(s.DefinitionId) || !Id(s.OccurrenceId)) ||
+            sources.Select(s => s.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != sources.Count ||
+            characters.Any(c => c is null || c.CharacterId == Guid.Empty || c.CharacterRevision < 0 ||
+                c.ClassAcquisitions is null || c.RestoredFeats is { } feats && feats.Scope.OwnerId != scope.OwnerId) ||
+            characters.Select(c => c.CharacterId).Distinct().Count() != characters.Count)
+            return Fail("Invalid or incomplete owner-loaded advancement evidence.");
+        if (!catalog.TryGetById(scope.DefinitionId, out var creature) || creature?.Category != "monster" ||
+            !creature.Definition.TryGetProperty("definition", out var body))
+            return Fail("Ordinary creature definition unavailable.");
+        NativeCreatureInnateProfile? innate;
+        try { innate = NativeCreatureStatblockReader.Read(catalog, scope.DefinitionId, creature.Definition, body, out _); }
+        catch (JsonException) { return Fail("Invalid ordinary creature foundation."); }
+        if (innate is null) return Fail("Ordinary creature foundation unresolved.");
+        var faces = (innate.HitDice ?? []).Select(p => p.Faces).Distinct().ToArray();
+        int? inheritedFaces = faces.Length == 1 ? faces[0] : null;
+
+        var earned = new Dictionary<Guid, IReadOnlyList<NativeRecipientFeatureAcquisition>>();
+        foreach (var c in characters)
+        {
+            if (NativeRecipientFeatAcquisition.Combine(catalog, c.CharacterId, c.CharacterRevision,
+                    c.ClassAcquisitions, c.RestoredFeats) is not { } combined ||
+                NativeCompanionRecipientBinding.ReadAcquisitions(catalog, c.CharacterId, c.CharacterRevision,
+                    combined) is not { } acquisitions)
+                return Fail("Canonical earned character acquisition history required.");
+            earned.Add(c.CharacterId, acquisitions);
+        }
+
+        var selected = new List<(NativeCreatureResolvedAdvancement Source, NativeCreatureAdvancementRow Row)>();
+        foreach (var s in sources)
+        {
+            if (Read(catalog, s.DefinitionId) is not { } definition)
+                return Fail("Invalid or unavailable native advancement definition: " + s.DefinitionId);
+            int value;
+            string subject;
+            long revision;
+            if (definition.Authority is NativeCreatureAdvancementAuthorityKind.CharacterClass or
+                NativeCreatureAdvancementAuthorityKind.CharacterFeature)
+            {
+                if (s.Milestone is not null || s.CharacterId is not Guid characterId ||
+                    s.CharacterAcquisition is not { } identity ||
+                    !earned.TryGetValue(characterId, out var acquisitions) ||
+                    acquisitions.SingleOrDefault(a => a.Identity == identity) is not { } acquired ||
+                    acquired.CreatureAdvancementIds?.Contains(s.DefinitionId, StringComparer.Ordinal) != true)
+                    return Fail("Exact earned feature authorizing the advancement is required.");
+                var character = characters.Single(c => c.CharacterId == characterId);
+                subject = characterId.ToString("D");
+                revision = character.CharacterRevision;
+                if (definition.Authority == NativeCreatureAdvancementAuthorityKind.CharacterClass)
+                {
+                    if (identity.NonClass is not null || identity.SourceId != definition.AuthoritySourceId ||
+                        character.ClassAcquisitions.SingleOrDefault(c => c.ClassOccurrenceId == identity.ClassOccurrenceId &&
+                            c.ClassId == identity.SourceId) is not { } track)
+                        return Fail("Exact earned class occurrence required.");
+                    value = track.ClassLevel;
+                }
+                else
+                {
+                    if (identity.FeatureId != definition.AuthoritySourceId)
+                        return Fail("Earned feature does not match the declared authority.");
+                    value = 1;
+                }
+            }
+            else
+            {
+                if (s.CharacterId is not null || s.CharacterAcquisition is not null ||
+                    s.Milestone is not { } milestone || milestone.SourceId != definition.AuthoritySourceId ||
+                    !Id(milestone.SubjectId) || milestone.Revision < 0 || milestone.Value is < 1 or > 1000 ||
+                    definition.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature &&
+                        (milestone.SubjectId != scope.OccurrenceId || milestone.Revision != scope.StateRevision))
+                    return Fail("Exact authorized current milestone evidence required.");
+                value = milestone.Value;
+                subject = milestone.SubjectId;
+                revision = milestone.Revision;
+            }
+            var row = definition.Progression.Last(r => r.Milestone <= value);
+            selected.Add((new(s.DefinitionId, s.OccurrenceId, definition.Authority, subject,
+                revision, value, row.Milestone, s.CharacterAcquisition), row));
+        }
+        if (selected.GroupBy(s => (s.Source.DefinitionId, s.Source.SubjectId, s.Source.Acquisition))
+            .Any(g => g.Count() > 1))
+            return Fail("Duplicate advancement binding for the same earned source.");
+
+        var foundations = new List<NativeCreatureFoundationContribution>();
+        var layers = new List<NativeCreatureStatisticInputs>();
+        // An advancement definition is nonrepeatable for one creature. Equivalent
+        // earned peer bindings share its contribution and retain source provenance.
+        // Different selected rows for that same benefit need an authored rule.
+        foreach (var group in selected.GroupBy(s => s.Source.DefinitionId, StringComparer.Ordinal))
+        {
+            if (group.Select(s => s.Row.Milestone).Distinct().Count() != 1)
+                return Fail("Conflicting milestones for the same nonrepeatable advancement.");
+            var row = group.First().Row;
+            var id = group.Key;
+            var key = Key("advancement:", id, scope.OccurrenceId);
+            if (row.Foundation is { } f)
+            {
+                if (evidence.Establishment != NativeCreatureFoundationEstablishment.ProgressionGovernedCreation)
+                    return Fail("An existing ordinary individual cannot receive a replacement foundation.");
+                var pools = f.HitDice is null ? null : Pools(id, f.HitDice, inheritedFaces, "foundation:");
+                if (f.HitDice is not null && pools is null)
+                    return Fail("Authored or unambiguously inherited foundation die type and gains required.");
+                foundations.Add(new(key, pools, f.AbilityScores, f.BaseAttackBonus, f.ProficiencyBonus));
+            }
+            var additional = row.AdditionalHitDice is null ? null :
+                Pools(id, row.AdditionalHitDice, inheritedFaces, "development:");
+            if (row.AdditionalHitDice is not null && additional is null)
+                return Fail("Authored or unambiguously inherited additional die type and gains required.");
+            if (row.AbilityAdditions is not null || row.AbilityMinimums is not null ||
+                row.AdditionalHitPoints != 0 || additional is not null)
+                layers.Add(new(AbilityAdditions: row.AbilityAdditions, AbilityMinimums: row.AbilityMinimums,
+                    AdditionalHitPoints: row.AdditionalHitPoints, AdditionalHitDice: additional,
+                    SourceOccurrenceKeys: [key]));
+        }
+
+        var foundation = new NativeCreatureFoundationEvidence(scope, evidence.Establishment, request, foundations);
+        var effective = NativeEffectiveCreature.Resolve(catalog, request, layers, foundation);
+        return effective.Status == "partial"
+            ? new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
+                .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()))
+            : Fail("Effective advancement or foundation composition unresolved.");
+    }
+}

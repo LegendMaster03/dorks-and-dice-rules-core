@@ -32,7 +32,9 @@ public sealed record NativeRecipientGrantOccurrence(NativeRecipientGrantIdentity
 /// <summary>Read-only ownership and candidate mechanical contributions, not an execution receipt.</summary>
 public sealed record NativeRecipientFeatureAcquisition(NativeFeatureAcquisitionIdentity Identity,
     string Name, IReadOnlyList<NativeRecipientGrantOccurrence> Grants,
-    NativeCompanionInvocationDefinition? CompanionInvocation = null);
+    NativeCompanionInvocationDefinition? CompanionInvocation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? CreatureAdvancementIds = null);
 
 /// <summary>Owner-scoped restored class-acquisition evidence from the existing
 /// delegated class-decision receiving boundary. Not a public grant request.</summary>
@@ -163,7 +165,8 @@ internal static class NativeRecipientFeatureGrants
 
     internal static bool HasDeclaration(JsonElement definition) =>
         definition.ValueKind == JsonValueKind.Object &&
-        (definition.TryGetProperty(Declaration, out _) || definition.TryGetProperty("companionInvocation", out _));
+        (definition.TryGetProperty(Declaration, out _) || definition.TryGetProperty("companionInvocation", out _) ||
+            definition.TryGetProperty("creatureAdvancementIds", out _));
 
     private static string? Text(JsonElement value, string key) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) &&
@@ -208,7 +211,8 @@ internal static class NativeRecipientFeatureGrants
         if (!HasDeclaration(d) || d.EnumerateObject().Any(p => p.Name is not
             ("id" or "name" or "kind" or "source" or "description" or "parentClass" or "classLevel" or
              "parentSubclass" or "parentSpecialization" or "minimumBardLevel" or "definition" or
-             "baselineStatus" or "rulesStatus" or Declaration or "companionInvocation" or "prerequisiteFeatIds")) ||
+             "baselineStatus" or "rulesStatus" or Declaration or "companionInvocation" or "prerequisiteFeatIds" or
+             "creatureAdvancementIds")) ||
             (d.TryGetProperty("definition", out var body) &&
                 (body.ValueKind != JsonValueKind.Object ||
                  body.EnumerateObject().Any(p => p.Name is not ("description" or "name")))) ||
@@ -219,10 +223,23 @@ internal static class NativeRecipientFeatureGrants
         NativeCompanionInvocationDefinition? invocation = null;
         if (d.TryGetProperty("companionInvocation", out var invocationElement) &&
             (invocation = NativeCompanionInvocationDefinition.Read(invocationElement)) is null) return null;
+        IReadOnlyList<string>? advancementIds = null;
+        if (d.TryGetProperty("creatureAdvancementIds", out var advancement))
+        {
+            if (advancement.ValueKind != JsonValueKind.Array || advancement.GetArrayLength() is < 1 or > 32)
+                return null;
+            var ids = advancement.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() : null).ToArray();
+            if (ids.Any(id => !Key(id) || !catalog.TryGetById(id!, out var target) ||
+                    target?.Category != "creature-advancement") ||
+                ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
+                return null;
+            advancementIds = ids.Select(id => id!).ToArray();
+        }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var grants = new List<NativeRecipientGrantOccurrence>();
         if (!d.TryGetProperty(Declaration, out var entries))
-            return invocation is null ? null : new(identity, feature.Name, [], invocation);
+            return invocation is null && advancementIds is null ? null :
+                new(identity, feature.Name, [], invocation, advancementIds);
         if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() is < 1 or > 32) return null;
         foreach (var g in entries.EnumerateArray())
         {
@@ -348,7 +365,7 @@ internal static class NativeRecipientFeatureGrants
             grants.Add(new(new(identity, id), recipient, kind, effectId, amount, persistence,
                 repeatable.GetBoolean(), eligibility, executor, provider, recovery, faces, baseGain, castingAbility, castingMethod));
         }
-        return new(identity, feature.Name, grants.ToArray(), invocation);
+        return new(identity, feature.Name, grants.ToArray(), invocation, advancementIds);
     }
 
     /// <summary>Re-evaluate current applicability without mutating the acquired list.

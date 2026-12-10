@@ -119,6 +119,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.f.access"]},
                   {"level":2,"proficiencyBonus":2,"featureGrants":["class-feature.f.training"]}]}},
               {"id":"class-feature.f.access","name":"F access","kind":"classFeature","parentClass":"class.f","classLevel":1,
+               "creatureAdvancementIds":["creature-advancement.class-fixture"],
                "companionInvocation":{"integration":"specialized","establishesAccess":true,"eligibility":{"sizes":["size.medium"]},
                  "advancementGrantSelectorIds":["f"],"procedureIds":["bond","dismiss","return","replace","release"]}},
               {"id":"class-feature.f.training","name":"F entitlements","kind":"classFeature","parentClass":"class.f","classLevel":2,
@@ -202,6 +203,28 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                   "amount":2,"persistence":"creature-permanent","repeatable":false,"eligibilityKey":"learn"},
                  {"id":"temporary-hp-limit","recipient":"companion","effectKind":"maximum-hp-addition","effectId":"hit-points.maximum",
                   "amount":5,"persistence":"temporary","repeatable":false,"eligibilityKey":"learn"}]}
+            ]
+            """);
+        File.WriteAllText(Path.Combine(native, "creature-advancement.json"), """
+            [
+              {"id":"creature-advancement.class-fixture","kind":"creature-advancement","name":"Class fixture",
+               "definition":{"authority":"characterClass","authoritySourceId":"class.f","progression":[
+                 {"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}},
+                 {"milestone":2,"foundation":{"hitDice":[{"poolId":"development","count":2,"baseHitPointGain":2}],"baseAttackBonus":2,"proficiencyBonus":2},
+                  "abilityMinimums":{"strength":12}}]}},
+              {"id":"creature-advancement.independent-fixture","kind":"creature-advancement","name":"Independent fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.independent-fixture","progression":[
+                 {"milestone":1,"abilityAdditions":{"constitution":2},"additionalHitDice":[{"poolId":"practice","count":1,"faces":6,"baseHitPointGain":3}]},
+                 {"milestone":2,"abilityAdditions":{"constitution":4},"additionalHitDice":[{"poolId":"practice","count":2,"faces":6,"baseHitPointGain":3}]}]}},
+              {"id":"creature-advancement.feat-fixture","kind":"creature-advancement","name":"Feature fixture",
+               "definition":{"authority":"characterFeature","authoritySourceId":"feat.advancement-fixture","progression":[
+                 {"milestone":1,"abilityMinimums":{"dexterity":15},"additionalHitPoints":2}]}},
+              {"id":"feat.advancement-fixture","kind":"feat","name":"Advancement fixture",
+               "creatureAdvancementIds":["creature-advancement.feat-fixture"]},
+              {"id":"creature-advancement.sync-fixture","kind":"creature-advancement","name":"Synchronized fixture",
+               "definition":{"authority":"synchronizedProgression","authoritySourceId":"creature-advancement.sync-fixture","progression":[
+                 {"milestone":1,"abilityMinimums":{"strength":14}},
+                 {"milestone":3,"abilityMinimums":{"strength":18}}]}}
             ]
             """);
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -322,6 +345,115 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("unresolved", Project(one, one).Status);
         Assert.Equal("unresolved", Project().Status);
         Assert.Equal("unresolved", Project(one with { HitDice = [new("development", "foundation.fixture", 4, [5])] }).Status);
+    }
+
+    private sealed class AdvancementAuthority(NativeCreatureAdvancementEvidence? evidence)
+        : INativeCreatureAdvancementReadAuthority
+    {
+        public NativeCreatureAdvancementEvidence? Load(NativeCreatureFoundationScope scope) => evidence;
+    }
+
+    private NativeCreatureAdvancementReadResult Advance(NativeCreatureFoundationScope scope,
+        NativeEffectiveCreatureRequest request, NativeCreatureFoundationEstablishment establishment,
+        NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
+        projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
+            request, sources, characters ?? [])));
+
+    [Fact]
+    public void CanonicalClassAdvancementUsesEarnedTrackInsteadOfCallerSelectedLevel()
+    {
+        var request = Request(definition: "monster.native-test-winged");
+        var scope = FoundationScope(request);
+        var characterId = Guid.NewGuid();
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.f.access", "class.f", "track-f", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        NativeCreatureAdvancementCharacterEvidence History(int level) => new(characterId, 4,
+            [new(characterId, 4, catalog.RulesetId, catalog.Fingerprint, "class.f", "track-f", level, [acquired])]);
+        var source = new NativeCreatureAdvancementSource("creature-advancement.class-fixture", "binding-f",
+            characterId, identity);
+        var first = Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            [source], [History(1)]);
+        var second = Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            [source], [History(2)]);
+        Assert.Equal("partial", first.Status);
+        Assert.Equal("partial", second.Status);
+        Assert.Equal(1, first.Creature!.Values["hit-dice.maximum"].Value);
+        Assert.Equal(2, second.Creature!.Values["hit-dice.maximum"].Value);
+        Assert.Equal(4, Assert.Single(second.Creature.HitDice).Faces);
+        Assert.Equal(Assert.Single(first.Creature.HitDice).OccurrenceId, Assert.Single(second.Creature.HitDice).OccurrenceId);
+        Assert.Equal(12, second.Creature.Values["ability.strength.score"].Value);
+        Assert.Equal(2, Assert.Single(second.Sources!).CurrentMilestone);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [source], [History(2)]).Status);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            [source]).Status);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            [source with { Milestone = new("class.f", characterId.ToString("D"), 4, 9) }], [History(2)]).Status);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            [source, source with { OccurrenceId = "duplicate-binding" }], [History(2)]).Status);
+    }
+
+    [Fact]
+    public void IndependentAdvancementKeepsOrdinaryFoundationAndUsesSharedHealthArithmetic()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        var id = "creature-advancement.independent-fixture";
+        var source = new NativeCreatureAdvancementSource(id, "practice-binding",
+            Milestone: new(id, request.OccurrenceId, scope.StateRevision, 2));
+        var result = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary, [source]);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(4, result.Creature!.Values["hit-dice.maximum"].Value);
+        Assert.Equal(16, result.Creature.Values["ability.constitution.score"].Value);
+        Assert.Equal(27, result.Creature.Values["hit-points.maximum"].Value);
+        Assert.Equal(2, result.Creature.HitDice.Count);
+        Assert.Contains(result.Creature.HitDice, p => p.SourceId == request.DefinitionId && p.Maximum == 2);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [source with { Milestone = source.Milestone! with { SubjectId = "another-individual" } }]).Status);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [source with { Milestone = source.Milestone! with { Revision = scope.StateRevision - 1 } }]).Status);
+    }
+
+    [Fact]
+    public void SynchronizedMilestonesSelectAuthoredRowsAndRetainPeerProvenance()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        var id = "creature-advancement.sync-fixture";
+        var a = new NativeCreatureAdvancementSource(id, "sync-a", Milestone: new(id, "party-a", 12, 3));
+        var b = new NativeCreatureAdvancementSource(id, "sync-b", Milestone: new(id, "party-b", 18, 4));
+        var result = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary, [a, b]);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(18, result.Creature!.Values["ability.strength.score"].Value);
+        Assert.Equal(2, result.Sources!.Count);
+        Assert.All(result.Sources, s => Assert.Equal(3, s.AppliedMilestone));
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [a, b with { Milestone = b.Milestone! with { Value = 1 } }]).Status);
+    }
+
+    [Fact]
+    public void FeatureAdvancementRequiresExactRestoredFeatRatherThanCatalogPresence()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        var id = Guid.NewGuid();
+        var featScope = new NativeRecipientFeatScope(scope.OwnerId, id, 4, catalog.RulesetId, catalog.Fingerprint);
+        var receipt = new NativeRecipientFeatReceipt("earned-feat", "feat.advancement-fixture", "opportunity", "source", 3);
+        var nonClass = new NativeNonClassAcquisitionIdentity("feat", receipt.EventId, receipt.AcceptedRevision);
+        var identity = new NativeFeatureAcquisitionIdentity(receipt.FeatId, receipt.FeatId, null, 0, NonClass: nonClass);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var restored = new NativeRestoredRecipientFeats(featScope,
+            [new(id, 4, catalog.RulesetId, catalog.Fingerprint, null, null, 0, [acquired], nonClass)]);
+        var source = new NativeCreatureAdvancementSource("creature-advancement.feat-fixture", "feat-binding", id, identity);
+        var result = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [source], [new(id, 4, [], restored)]);
+        Assert.Equal("partial", result.Status);
+        Assert.Equal(15, result.Creature!.Values["ability.dexterity.score"].Value);
+        Assert.Equal(13, result.Creature.Values["hit-points.maximum"].Value);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [source], [new(id, 4, [])]).Status);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [source], [new(id, 5, [], restored)]).Status);
     }
 
     [Fact]
