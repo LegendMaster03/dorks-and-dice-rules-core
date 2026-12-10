@@ -23,7 +23,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
                 "sizeId":"size.medium","movementSpeeds":{"walk":40},"baseAttackBonus":1,"proficiencyBonus":2,"naturalAttacks":[{"id":"fixture-bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"fixture-jaw"}],"skills":{"skill.fixture":{"ability":"strength"},"skill.perception":{"ability":"wisdom"}},"resources":[]}}},
               {"id":"class-feature.fixture.access","name":"Access","kind":"classFeature","parentClass":"class.fixture","classLevel":1,
                "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"definitionIds":["monster.fixture","monster.owl","monster.wolf"]},
-                 "commandIds":["command"],"cooperativeCapabilityIds":["fixture.delegate-skill","fixture.observe","fixture.coordinate-attack","fixture.magic"],"advancementGrantSelectorIds":["fixture"]}},
+                 "commandIds":["command"],"cooperativeCapabilityIds":["fixture.delegate-skill","fixture.observe","fixture.coordinate-attack","fixture.magic","fixture.protect"],"advancementGrantSelectorIds":["fixture"]}},
               {"id":"class-feature.fixture.training","name":"Training","kind":"classFeature","parentClass":"class.fixture","classLevel":2,
                "recipientGrants":[{"id":"training","recipient":"companion","effectKind":"skill-modifier","effectId":"skill.fixture",
                  "amount":3,"persistence":"entitlement","repeatable":false,"eligibilityKey":"fixture"},
@@ -58,7 +58,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
     private sealed class Authority : INativeCompanionCommandExecutionAuthority, INativeCompanionCooperativeSkillAuthority,
         INativeCompanionBoundaryAuthority, INativeCompanionCooperativeAttackAuthority, INativeCompanionCooperativeMagicAuthority,
         INativeCompanionAutonomousMovementAuthority, INativeCompanionCooperativeMagicHealthAuthority,
-        INativeGroupedCombatDamageAuthority
+        INativeGroupedCombatDamageAuthority, INativeCompanionCooperativeProtectionAuthority
     {
         internal HashSet<string> Claims { get; } = new(StringComparer.Ordinal);
         internal bool AllowReceive = true;
@@ -180,6 +180,20 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         public bool CanReceiveMagicalCooperationAtomically(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
             NativeCompanionCooperativeMagicRequest r, NativeCompanionCooperativeMagicPlan p, NativeApplicableRecipientGrant? g) =>
             AllowCooperationReceive;
+        public bool Authorizes(NativeCombatEventState e, NativeCombatActivityState a,
+            NativeDefensiveResponseRequest r) => false; // The protective Reaction must already have been paid.
+        public bool Authorizes(NativeCombatEventState e, NativePendingDefensiveResponse p,
+            NativeDefensiveResponseSettlement s) => Claims.Contains(p.Request.ResponseEventId) &&
+            !Claims.Contains(s.CommandId) && s.Amount == 3;
+        public bool AuthorizesProtection(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
+            NativeCompanionCooperativeProtectionRequest r, NativeCompanionAuthorization a,
+            NativeApplicableRecipientGrant? capability) => AllowCooperation && Claims.Contains(a.Id) &&
+            Claims.Contains(r.CommitmentEvidenceId) && Claims.Contains(r.Response.ResponseEventId) &&
+            Claims.Contains(r.Response.OpenCommandId) && !Claims.Contains(r.Settlement.EvidenceId);
+        public bool CanReceiveProtectionAtomically(NativeCatalogSnapshot c, NativeCompanionCooperativeSkillState s,
+            NativeCompanionCooperativeProtectionRequest r, NativeCompanionCooperativeProtectionPlan candidate,
+            NativeApplicableRecipientGrant? capability) => AllowCooperationReceive &&
+            candidate.Envelope!.NewReceiptIds.All(id => !Claims.Contains(id));
         internal bool AllowCooperationReceive = true;
         internal bool AllowCooperation = true;
         internal NativeApplicableRecipientGrant? ReceivedCapability;
@@ -750,6 +764,112 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             Assert.Equal(rev.ExpectedRevision, rev.CandidateRevision));
         foreach (var receipt in settled.Envelope.NewReceiptIds) Assert.True(authority.Claims.Add(receipt));
         Assert.Equal("unauthorized", Hit(hit).Status);
+    }
+
+    [Fact]
+    public void ProtectiveCooperationSettlesAlreadyPaidReactionAndReducesActualIncomingDamage()
+    {
+        var authority = new Authority();
+        var owner = Guid.NewGuid();
+        var ownerId = owner.ToString("D");
+        var access = new NativeFeatureAcquisitionIdentity("class-feature.fixture.access", "class.fixture",
+            "class-occurrence", 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+        NativeVerifiedRecipientAcquisitionProjection[] acquisitions = [
+            new(owner, 4, catalog.RulesetId, catalog.Fingerprint, "class.fixture", "class-occurrence", 1,
+                [NativeRecipientFeatureGrants.Read(catalog, access)!]) ];
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(owner,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, owner, 4, acquisitions)!);
+        var entitlement = Assert.Single(entitlements);
+        var s = Setup(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard, authority);
+        s = s with { Relationships = new(ownerId, 0, [
+            new(ownerId, "bond", "monster.fixture", "individual.fixture", NativeCompanionPersistence.Bonded,
+                NativeCompanionDeployment.Deployed, [entitlement.OccurrenceId])]),
+            Facts = new("monster.fixture", Size: "size.medium"), Entitlements = entitlements };
+        var definition = Definition(NativeCompanionCommandWindow.SingleActivity, false) with
+        { InvocationOccurrenceId = entitlement.OccurrenceId, ActivityKind = NativeCombatActivityKind.Reaction,
+            AllowedCompanionPayments = [NativeCombatPayment.Reaction] };
+        s = Issue(s, definition, authority);
+        var attacker = NativeCombatActivityResolution.Initialize("encounter", "attacker", s.CompanionActivity.Budget.PolicyId).State!;
+        var incoming = new NativeCombatEventOpening("incoming", "attacker", "weapon", NativeCombatEventKind.Activity, "incoming-opened");
+        var events = NativeCombatEventResolution.Plan(s.Events, new("incoming-open", s.Events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "incoming", incoming), authority).State!;
+        events = NativeCombatEventResolution.Plan(events, new("hit-checkpoint", events.Revision, "encounter",
+            NativeCombatEventOperation.Provisional, "incoming", EvidenceId: "hit-roll"), authority).State!;
+        var pay = Pay(s.CompanionActivity, "protect", definition.ActivitySourceId,
+            NativeCombatActivityKind.Reaction, NativeCombatPayment.Reaction);
+        var response = new NativeDefensiveResponseRequest("encounter", pay.EventId, "protect-open", events.Revision,
+            s.CompanionActivity.Revision, "companion-actor", "attacker", "target", "incoming",
+            definition.ActivitySourceId, entitlement.OccurrenceId, "hit-roll",
+            NativeDefensiveEffectKind.FlatDamageReduction, "incoming-damage");
+        events = NativeCombatEventResolution.Plan(events, new(response.OpenCommandId, events.Revision, "encounter",
+            NativeCombatEventOperation.Open, pay.EventId,
+            new(pay.EventId, "companion-actor", response.SourceId, NativeCombatEventKind.Reaction, "protect-opening",
+                NativeCombatTriggerKind.Event, "incoming", NativeCombatEventPhase.During, "hit-roll",
+                entitlement.OccurrenceId)), authority).State!;
+        Assert.True(authority.Claims.Add(response.OpenCommandId));
+        s = s with { Events = events };
+        var cp = Checkpoint(events, pay);
+        var use = new NativeCompanionCommandExecutionRequest(Scope(s), definition, "auth",
+            new(definition.ActivityId, cp.EvidenceId!, pay, "target"), cp);
+        s = Apply(s, NativeCompanionCommandExecution.Use(catalog, s, use, authority), authority);
+        Assert.False(s.CompanionActivity.Budget.ReactionAvailable);
+        Assert.True(s.CompanionActivity.PrimaryActionAvailable);
+        var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
+            "monster.fixture", "individual.fixture", []);
+        var current = new NativeCompanionCooperativeSkillState(s, owner, 4, acquisitions, creature, 3, 1);
+        var settlement = new NativeDefensiveResponseSettlement("protect-settle", s.Events.Revision, "protect-grant", 3);
+        var request = new NativeCompanionCooperativeProtectionRequest(Scope(s), definition, "auth", "fixture.protect",
+            cp.EvidenceId!, 4, 3, response, settlement);
+        NativeCompanionCooperativeProtectionPlan Plan(NativeCompanionCooperativeProtectionRequest r) =>
+            NativeCompanionCooperativeProtectionExecution.Plan(catalog, current, r, authority);
+        Assert.Equal("unauthorized", Plan(request with { Response = response with { ProtectedTargetId = "other" } }).Status);
+        Assert.Equal("invalid-timing", Plan(request with { Response = response with { AttackEventId = "other" } }).Status);
+        authority.AllowCooperationReceive = false;
+        var denied = Plan(request);
+        Assert.Equal("owner-transaction-unavailable", denied.Status);
+        Assert.Null(denied.Response);
+        authority.AllowCooperationReceive = true;
+        var accepted = Plan(request);
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.Equal(3, accepted.Response!.Grant!.Amount);
+        Assert.Null(accepted.Response.Activity); // no second Reaction commitment
+        Assert.All(accepted.Envelope!.Revisions.Where(rev => rev.Domain == "activity"), rev =>
+            Assert.Equal(rev.ExpectedRevision, rev.CandidateRevision));
+        foreach (var receipt in accepted.Envelope.NewReceiptIds) Assert.True(authority.Claims.Add(receipt));
+        Assert.Equal("unauthorized", Plan(request).Status);
+        events = accepted.Response.Events!;
+        events = NativeCombatEventResolution.Plan(events, new("protect-close", events.Revision, "encounter",
+            NativeCombatEventOperation.Close, "protect", EvidenceId: "protect-closed"), authority).State!;
+        events = NativeCombatEventResolution.Plan(events, new("reevaluate-hit", events.Revision, "encounter",
+            NativeCombatEventOperation.Reevaluate, "incoming", EvidenceId: "hit-retained",
+            Reevaluation: NativeCombatReevaluation.Continue), authority).State!;
+        var hp = new NativeHealthState("target", 3, 12, 10, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 0, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var target = NativeCombatActivityResolution.Initialize("encounter", "target", s.CompanionActivity.Budget.PolicyId).State!;
+        var hs = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, events,
+            [attacker, target, s.CompanionActivity, s.OwnerActivity]);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "incoming", "attacker", "target", "weapon",
+            catalog.RulesetId, catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [], NativeCombatAttackSourceKind.Weapon, 3, 0,
+                NativeCombatWeaponQualification.Proficient), 14, null, NativeDefenseProfile.Normal,
+            new Dictionary<string, int>());
+        var damage = new NativeVerifiedDamageRequest("encounter", "incoming-damage", "weapon", "target", hp.OwnerId,
+            hp.Revision, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Attack, 8,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit,
+            DefensiveDamageGrant: accepted.Response.Grant, DamageGroups: [new("slashing", [8])],
+            DefensiveGroupId: "slashing");
+        var hr = new NativeCombatHealthExecutionRequest(new("damage-resolve", events.Revision, "encounter",
+            NativeCombatEventOperation.Resolve, "incoming", EvidenceId: "damage-resolved", Outcome: NativeCombatEventOutcome.Completed),
+            magic.ScopeId, magic.Revision, conditions.Revision, grapples.Revision,
+            Damage: new(damage, magic.ScopeId, magic.Revision, []));
+        var received = NativeCombatHealthExecution.Plan(catalog, hs, hr, authority);
+        Assert.Equal("ready-for-owner-commit", received.Status);
+        Assert.Equal(5, received.Mitigation!.FinalDamage);
+        Assert.Equal(5, received.Health!.CurrentHitPoints);
+        Assert.DoesNotContain("protect-grant", received.Envelope!.NewReceiptIds);
+        Assert.Equal(10, hp.CurrentHitPoints);
     }
 
     [Fact]
