@@ -364,6 +364,9 @@ public sealed class NativeClassDecisionPlannerTests
             File.WriteAllText(path, records.ToJsonString());
             File.WriteAllText(Path.Combine(dir, "native", "fixture-automatic-class.json"), """
                 [
+                  {"id":"feat.recipient-fixture","name":"Test feat","kind":"feat","recipientGrants":[
+                    {"id":"personal","recipient":"character","effectKind":"ability-addition","effectId":"wisdom",
+                     "amount":2,"persistence":"entitlement","repeatable":false}]},
                   {"id":"class-feature.recipient-fixture.delegation","name":"Test elected delegation procedure","kind":"classFeature",
                    "parentClass":"class.bard","classLevel":6,"definition":{"description":"Test-only delegated Skill capability."}},
                   {"id":"class.recipient-fixture","name":"Recipient Fixture","kind":"class","definition":{
@@ -410,6 +413,12 @@ public sealed class NativeClassDecisionPlannerTests
                 }, Competencies: new Dictionary<string, NativeSkillTraining>());
             var evidence = new NativeClassDecisionRequest(actor, owner, 7, 3, catalog.RulesetId, catalog.Fingerprint,
                 "class.bard", occurrence, occurrence, 3, new Dictionary<string, string>(), primary, history);
+            var featScope = new NativeRecipientFeatScope(actor, owner, 7, catalog.RulesetId, catalog.Fingerprint);
+            var featState = new NativeRecipientFeatEvidence(featScope,
+                [new("feat-receipt", "feat.recipient-fixture", "earned-opportunity", "actual-source", 6)],
+                ["feat-receipt"], ["earned-opportunity"]);
+            var feats = NativeRecipientFeatAcquisition.Restore(catalog, featScope, new SavedFeatOwner(featState)).Restored;
+            Assert.NotNull(feats);
             NativeClassDecisionResult Resolve(NativeClassDecisionRequest request)
             {
                 Assert.NotNull(NativeClassDecisionPlanner.Validate(actor, request, catalog.RulesetId, catalog.Fingerprint));
@@ -438,6 +447,11 @@ public sealed class NativeClassDecisionPlannerTests
                         : new Dictionary<string, string>()
                 };
                 var candidate = Resolve(evidence);
+                var withFeat = NativeClassDecisionPlanner.Resolve(catalog, evidence, default, feats);
+                Assert.Equal("resolved", withFeat.Status);
+                Assert.Equal(14, withFeat.Projection!.Values["ability.wisdom.score"].Value);
+                Assert.Equal(candidate.Plan!.Decisions.Select(d => d.Outcome.GetRawText()),
+                    withFeat.Plan!.Decisions.Select(d => d.Outcome.GetRawText()));
                 Assert.Equal("resolved", candidate.Status);
                 Assert.Null(candidate.VerifiedRecipientAcquisitions);
                 Assert.Equal(mixed ? 11 : 10, candidate.Projection!.Values["ability.strength.score"].Value);
@@ -461,6 +475,12 @@ public sealed class NativeClassDecisionPlannerTests
             }
             var restore = evidence with { Operation = "project", Selections = new Dictionary<string, string>() };
             var restored = Resolve(restore);
+            var restoredWithFeat = NativeClassDecisionPlanner.Resolve(catalog, restore, default, feats);
+            Assert.Equal("resolved", restoredWithFeat.Status);
+            Assert.Equal(14, restoredWithFeat.Projection!.Values["ability.wisdom.score"].Value);
+            Assert.Contains(restoredWithFeat.Projection.RecipientFeatureAcquisitions!,
+                x => x.Identity.FeatureId == "feat.recipient-fixture");
+            Assert.Equal(mixed ? 2 : 1, restoredWithFeat.VerifiedRecipientScopes!.Count);
             Assert.Equal("resolved", restored.Status);
             Assert.Equal(mixed ? 13 : 12, restored.Projection!.Values["ability.strength.score"].Value);
             Assert.Equal(mixed ? 2 : 1, restored.VerifiedRecipientScopes!.Count);
@@ -471,6 +491,10 @@ public sealed class NativeClassDecisionPlannerTests
                     TargetLevel = 1, History = otherHistory,
                     OtherClassHistories = [new("class.bard", occurrence, 6, history)] };
                 var reverse = Resolve(throughAutomatic);
+                var reverseWithFeat = NativeClassDecisionPlanner.Resolve(catalog, throughAutomatic, default, feats);
+                Assert.Equal("resolved", reverseWithFeat.Status);
+                Assert.Equal(14, reverseWithFeat.Projection!.Values["ability.wisdom.score"].Value);
+                Assert.Equal(2, reverseWithFeat.VerifiedRecipientScopes!.Count);
                 Assert.Equal("resolved", reverse.Status);
                 Assert.Equal(13, reverse.Projection!.Values["ability.strength.score"].Value);
                 Assert.Equal(2, reverse.VerifiedRecipientScopes!.Count);
