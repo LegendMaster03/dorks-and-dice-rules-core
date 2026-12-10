@@ -432,7 +432,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 12,
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
-            [new("class.f", 1, "class-occurrence")]);
+            [new("class.f", 1, "class-occurrence")],
+            Skills: new Dictionary<string, NativeSkillTraining> { ["skill.test"] = new() });
         var characterProjector = new NativeCharacterProjector(catalog);
         Assert.Null(characterProjector.ProjectWithRestoredRecipients(primary, character, 6, restored.Scopes));
         Assert.Null(characterProjector.ProjectWithRestoredRecipients(primary, character, 6, [], restoredFeats: first));
@@ -444,13 +445,24 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(1, projected.Values["skill.test.proficient"].Value);
         Assert.Equal(0, ordinary.Values["skill.test.proficient"].Value);
         Assert.Contains(projected.RecipientFeatureAcquisitions!, a => a.Identity.FeatureId == "feat.test-training");
-        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, character, 6, restored.Scopes)!;
+        // Class scope is independently restored by the existing class owner.
+        // The fixture uses the exact catalog candidate identity as its saved receipt.
+        var classScope = new NativeVerifiedRecipientAcquisitionProjection(character, 6,
+            catalog.RulesetId, catalog.Fingerprint, "class.f", "class-occurrence", 1,
+            [Assert.Single(ordinary.RecipientFeatureAcquisitions!)]);
+        var mixed = characterProjector.ProjectWithRestoredRecipients(primary, character, 6,
+            [classScope], restoredFeats: restored);
+        Assert.NotNull(mixed);
+        Assert.Equal(1, mixed.Values["skill.test.proficient"].Value);
+        Assert.Equal(3, mixed.RecipientFeatureAcquisitions!.Count);
+        var allScopes = new[] { classScope }.Concat(restored.Scopes).ToArray();
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(catalog, character, 6, allScopes)!;
         var entitlements = NativeCompanionRecipientBinding.Entitlements(character, canonical);
         var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship-a",
             "monster.native-test-runner", "runner-a", NativeCompanionPersistence.Bonded,
             NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
         var roster = NativeCompanionRecipientBinding.Project(catalog, character, 6,
-            new(character.ToString("D"), 1, [relationship]), Request(), restored.Scopes, []);
+            new(character.ToString("D"), 1, [relationship]), Request(), allScopes, []);
         Assert.Equal(5, roster.Creature!.Values["skill.test.total"].Value);
         // Historical claims survive removal. A broken prerequisite chain is
         // refused rather than silently treating missing prior access as valid.
