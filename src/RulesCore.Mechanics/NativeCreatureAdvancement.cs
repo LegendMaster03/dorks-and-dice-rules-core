@@ -125,7 +125,7 @@ internal static class NativeCreatureAdvancement
         _ => true
     };
 
-    private static NativeCreatureAdvancementDefinition? Read(NativeCatalogSnapshot catalog, string id)
+    internal static NativeCreatureAdvancementDefinition? Read(NativeCatalogSnapshot catalog, string id)
     {
         if (!catalog.TryGetById(id, out var entity) || entity?.Category != "creature-advancement" ||
             !entity.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object ||

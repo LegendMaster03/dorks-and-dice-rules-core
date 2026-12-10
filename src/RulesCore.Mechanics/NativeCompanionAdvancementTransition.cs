@@ -83,7 +83,9 @@ internal static class NativeCompanionAdvancementTransition
             // Compare the actual restored tracks for bound class sources.
             // Canonical projection later verifies the authored authority.
             if (!loss)
-                foreach (var source in nextSources.Where(s => s.CharacterAcquisition is { NonClass: null }))
+                foreach (var source in nextSources.Where(s => s.CharacterAcquisition is { NonClass: null } &&
+                    NativeCreatureAdvancement.Read(catalog, s.DefinitionId)?.Authority ==
+                        NativeCreatureAdvancementAuthorityKind.CharacterClass))
                 {
                     var identity = source.CharacterAcquisition!;
                     var before = request.PriorAcquisitions.SingleOrDefault(v =>

@@ -250,13 +250,9 @@ public static class NativeCompanionLifecycleReceiving
             !NativeCreatureAdvancementBinding.ValidateIndividuals(scope.OwnerId,
                 individuals.Select(i => (i.Projection, i.StateRevision, i.Advancement))))
             return Fail("unresolved-advancement-evidence", "Exact current individual advancement evidence required.");
-        // A same-individual independent progression can survive a relationship
-        // operation. Character acquisition changes and other operations need
-        // explicit prior/next advancement evidence before receiving.
-        if (scope.Operation is not (NativeCompanionOwnerOperation.Lifecycle or
-                NativeCompanionOwnerOperation.Advancement or NativeCompanionOwnerOperation.AcquisitionLoss) &&
-            individuals.Any(i => i.Advancement is not null))
-            return Fail("advancement-transition-required", "This operation requires integrated advancement receiving.");
+        // Operation-specific planners verify the exact current basis and
+        // retain bindings on individual-only materialization. A source change
+        // requires explicit prior/next advancement receiving, never omission.
         if (e.Advancement?.NextAdvancements is { } proposed &&
             proposed.Any(a => a is null || a.Scope is null || a.Scope.OwnerId != scope.OwnerId))
             return Fail("unresolved-advancement-evidence", "Proposed advancement must belong to the same existing owner.");
@@ -342,17 +338,50 @@ public static class NativeCompanionLifecycleReceiving
             individuals.Select(e => e.Advancement).OfType<NativeCreatureAdvancementEvidence>().ToArray());
     }
 
-    private static NativeEffectiveCreatureProjection? IndependentBasis(NativeCatalogSnapshot catalog,
-        NativeCompanionIndividualEvidence individual)
+    private static NativeEffectiveCreatureProjection? CurrentBasis(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionIndividualEvidence individual,
+        bool independentOnly = false)
     {
         if (individual.Advancement is not { } advancement)
             return NativeEffectiveCreature.Resolve(catalog, individual.Projection);
         if (!NativeCreatureAdvancementBinding.ValidateIndividuals(null,
-            [(individual.Projection, individual.StateRevision, advancement)])) return null;
+            [(individual.Projection, individual.StateRevision, advancement)]) ||
+            !NativeCreatureAdvancementBinding.ValidateRoster(catalog, state.CharacterId, state.CharacterRevision,
+                state.Acquisitions, [individual.Projection], [advancement])) return null;
         var projected = NativeCreatureAdvancement.ProjectEvidence(catalog, advancement.Scope, advancement);
         return projected.Status == "partial" && projected.Sources is { } sources &&
-            sources.All(s => s.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature)
+            (!independentOnly || sources.All(s => s.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature))
             ? projected.Creature : null;
+    }
+
+    // A separately authorized individual change updates the evidence's
+    // individual revision, not its milestone, authorizing acquisition,
+    // source or establishment. No new binding or independent growth.
+    private static NativeCompanionIndividualEvidence RebaseIndividual(NativeCompanionIndividualEvidence individual,
+        NativeEffectiveCreatureRequest request)
+    {
+        var revision = individual.StateRevision + 1;
+        var advancement = individual.Advancement;
+        return individual with
+        {
+            Projection = request,
+            StateRevision = revision,
+            Advancement = advancement is null ? null : advancement with
+            {
+                Scope = advancement.Scope with { StateRevision = revision },
+                Projection = request,
+                Sources = advancement.Sources.Select(s => s.Milestone is { } m &&
+                    m.SubjectId == individual.Projection.OccurrenceId && m.Revision == individual.StateRevision
+                    ? s with { Milestone = m with { Revision = revision } } : s).ToArray()
+            }
+        };
+    }
+
+    private static IReadOnlyList<NativeCreatureAdvancementEvidence>? ChangedAdvancements(
+        params NativeCompanionIndividualEvidence[] individuals)
+    {
+        var changed = individuals.Select(i => i.Advancement).OfType<NativeCreatureAdvancementEvidence>().ToArray();
+        return changed.Length == 0 ? null : Array.AsReadOnly(changed);
     }
 
     private static bool UnchangedIndividual(NativeCompanionIndividualEvidence individual,
@@ -429,8 +458,8 @@ public static class NativeCompanionLifecycleReceiving
         var contribution = new NativeApplicableRecipientGrant(grant.Recipient, r.Individual.OccurrenceId,
             grant.EffectKind, grant.EffectId, grant.Amount, null, null, [grant]);
         var input = state.Individual.Projection;
-        var basis = new NativeCreatureProjector(catalog).ProjectEffective(input);
-        if (basis.Status != "partial")
+        var basis = CurrentBasis(catalog, state, state.Individual);
+        if (basis is not { Status: "partial" })
             return Fail("unresolved-creature", "Independent individual basis unresolved.");
         if (basis.SubmittedContributionOccurrenceKeys?.Contains(contribution.OccurrenceKey, StringComparer.Ordinal) == true)
             return Fail("already-materialized", "This exact individual training benefit is already present.");
@@ -443,7 +472,7 @@ public static class NativeCompanionLifecycleReceiving
             next = next with { CompetencyGrants = (next.CompetencyGrants ?? []).Append(training).ToArray() };
         else return Fail("unsupported-training-grant", "No ordinary training occurrence available.");
 
-        var changed = state.Individual with { Projection = next };
+        var changed = RebaseIndividual(state.Individual, next);
         var after = BindRoster(catalog, state, state.Relationships, changed, state.CharacterRevision,
             state.Acquisitions, r.Selections);
         var effective = after.Creatures?.GetValueOrDefault(r.Individual.OccurrenceId);
@@ -466,7 +495,7 @@ public static class NativeCompanionLifecycleReceiving
         foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
         var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
             effective, after.Grants, NewReceiptIds: [r.EventId], Revisions: revisions.AsReadOnly(),
-            Training: new(next, r.Grant, contribution.OccurrenceKey));
+            Training: new(next, r.Grant, contribution.OccurrenceKey), NextAdvancements: ChangedAdvancements(changed));
         return authority.CanReceiveTrainingAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Training, procedure costs and receipt require atomic receiving.");
     }
@@ -512,10 +541,10 @@ public static class NativeCompanionLifecycleReceiving
             return Fail("incomplete-roster-evidence", "Exact individual and complete maintained roster required.");
         var before = BindRoster(catalog, state, state.Relationships, individual, state.CharacterRevision,
             state.Acquisitions, r.Selections);
-        var basis = new NativeCreatureProjector(catalog).ProjectEffective(input);
+        var basis = CurrentBasis(catalog, state, individual);
         var beforeCreature = relationship is null ? basis : before.Creatures?.GetValueOrDefault(input.OccurrenceId);
         if (before.Status != (state.Relationships.Maintained.Count == 0 ? "unbound" : "partial") ||
-            before.Grants is null || !HasState(individual, beforeCreature) || basis.Status != "partial")
+            before.Grants is null || !HasState(individual, beforeCreature) || basis is not { Status: "partial" })
             return Fail("unresolved-individual-state", "Actual saved state and recipient projection must be established.");
 
         NativeEffectTimingOccurrence? timing = expire ? effectState!.LiveOccurrence : r.Establishment;
@@ -577,10 +606,10 @@ public static class NativeCompanionLifecycleReceiving
             _ => input with { TemporaryOccurrences = (input.TemporaryOccurrences ?? []).Where(l =>
                 l.SourceOccurrenceKeys?.SequenceEqual([key]) != true).ToArray() }
         };
-        var changed = individual with { Projection = next };
+        var changed = RebaseIndividual(individual, next);
         var after = BindRoster(catalog, state, state.Relationships, changed, state.CharacterRevision,
             state.Acquisitions, r.Selections);
-        var effective = relationship is null ? new NativeCreatureProjector(catalog).ProjectEffective(next) :
+        var effective = relationship is null ? CurrentBasis(catalog, state, changed) :
             after.Creatures?.GetValueOrDefault(input.OccurrenceId);
         if (after.Status != before.Status || effective is not { Status: "partial" })
             return Fail("unresolved-creature", "Updated individual and roster must project through the ordinary mechanics.");
@@ -618,7 +647,7 @@ public static class NativeCompanionLifecycleReceiving
         var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
             effective, after.Grants, NewReceiptIds: [r.EventId], Revisions: revisions.AsReadOnly(),
             EntitlementHealth: transition.Health, EntitlementResources: transition.Resources,
-            Statistic: new(next, key, r.Operation, timing, observed));
+            Statistic: new(next, key, r.Operation, timing, observed), NextAdvancements: ChangedAdvancements(changed));
         return authority.CanReceiveStatisticAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Individual, effect, costs, entitlements and receipt require atomic receiving.");
     }
@@ -650,7 +679,9 @@ public static class NativeCompanionLifecycleReceiving
         if (before.Status != "partial" ||
             !HasState(state.Individual, before.Creatures?.GetValueOrDefault(r.Individual.OccurrenceId)))
             return Fail("unresolved-individual-state", "Actual saved state must match existing entitlements.");
-        var basis = new NativeCreatureProjector(catalog).ProjectEffective(state.Individual.Projection);
+        var basis = CurrentBasis(catalog, state, state.Individual);
+        if (basis is not { Status: "partial" })
+            return Fail("unresolved-creature", "Current individual advancement basis unresolved.");
         var attachment = NativeCompanionInvocationAttachment.Plan(state.Relationships, r.Command,
             NativeCompanionRecipientBinding.Facts(basis), NativeCompanionRecipientBinding.Entitlements(state.CharacterId, canonical),
             state.CapacityGrants, authority);
@@ -673,7 +704,9 @@ public static class NativeCompanionLifecycleReceiving
         foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
         var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", attachment.State,
             effective, after.Grants, NewReceiptIds: [r.Command.EventId], Revisions: revisions.AsReadOnly(),
-            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources);
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources,
+            NextAdvancements: transition.Resources is not null && state.Individual.Advancement is not null
+                ? ChangedAdvancements(RebaseIndividual(state.Individual, state.Individual.Projection)) : null);
         return authority.CanReceiveAttachmentAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Attachment, entitlement changes and receipt require atomic receiving.");
     }
@@ -903,21 +936,22 @@ public static class NativeCompanionLifecycleReceiving
         if (!authority.AuthorizesLifecycle(catalog, state, r))
             return Fail("unauthorized", "Existing owner did not verify the exact lifecycle procedure.");
 
-        // Relationship operations in this bounded path retain an existing
-        // independent advancement binding. The existing lifecycle authority
-        // verifies this retention; no character-dependent source is implicitly
-        // transferred, granted, suspended, or removed by these procedures.
+        // Unchanged maintained bindings can survive deployment, dismissal
+        // and recovery. Changing relationship membership requires the
+        // independent basis until explicit binding disposition is supplied.
+        // Other maintained individuals are not transferred by the operation.
         if (others.Any(other => other.Advancement is not null &&
-                IndependentBasis(catalog, other) is not { Status: "partial" }))
+                CurrentBasis(catalog, state, other) is not { Status: "partial" }))
             return Fail("advancement-transition-required", "Other advanced individuals require their owning settlement.");
-        var baseCreature = IndependentBasis(catalog, state.Individual);
+        var baseCreature = CurrentBasis(catalog, state, state.Individual,
+            independentOnly: acquisition || replacing || releasing);
         if (baseCreature is not { Status: "partial" })
             return Fail(state.Individual.Advancement is null ? "unresolved-creature" : "advancement-transition-required",
-                "A resolved ordinary or independently advancing individual is required.");
+                "A resolved individual with compatible retained advancement is required.");
         NativeEffectiveCreatureProjection? newBase = null;
         if (state.Replacement is { } newIndividual)
         {
-            newBase = IndependentBasis(catalog, newIndividual);
+            newBase = CurrentBasis(catalog, state, newIndividual, independentOnly: true);
             if (newBase is not { Status: "partial" } ||
                 r.Command.ProposedRelationship?.CreatureOccurrenceId != newIndividual.Projection.OccurrenceId)
                 return Fail("unresolved-creature", "The replacement must be an independently verified native individual.");
@@ -1062,13 +1096,20 @@ public static class NativeCompanionLifecycleReceiving
                     return Fail("stale-revision", "Composed recovery conflicts with an existing lifecycle dependency.");
             }
         }
+        var changedAdvancements = new List<NativeCompanionIndividualEvidence>();
+        if ((replacing ? departure?.Resources : entitlementResources) is not null &&
+            state.Individual.Advancement is not null)
+            changedAdvancements.Add(RebaseIndividual(state.Individual, state.Individual.Projection));
+        if (state.Replacement is { Advancement: not null } advancedSuccessor && entitlementResources is not null)
+            changedAdvancements.Add(RebaseIndividual(advancedSuccessor, advancedSuccessor.Projection));
         var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", relationship.State,
             operation == NativeCompanionLifecycleOperation.Release ? null : effective, after.Grants, recovery,
             replacing || operation == NativeCompanionLifecycleOperation.Release ? r.Individual.OccurrenceId : null,
             Array.AsReadOnly(receipts), revisions.AsReadOnly(), EntitlementHealth: entitlementHealth,
             EntitlementResources: entitlementResources,
             DepartingEntitlements: departure is { } departed && (departed.Health is not null || departed.Resources is not null)
-                ? new(baseCreature, departed.Health, departed.Resources) : null, ComposedRecovery: composed);
+                ? new(baseCreature, departed.Health, departed.Resources) : null, ComposedRecovery: composed,
+            NextAdvancements: ChangedAdvancements(changedAdvancements.ToArray()));
         return authority.CanReceiveAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Lifecycle, procedure costs and all applicable owners must receive atomically.");
     }
