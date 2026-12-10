@@ -354,6 +354,26 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("unsupported", conflicting.Values["ac.normal"].Status);
     }
 
+    [Theory]
+    [InlineData("""{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":1}""")]
+    [InlineData("""{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":1}],"reachFeet":5}""")]
+    [InlineData("""{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"normalRangeFeet":5,"maximumRangeFeet":10}""")]
+    public void InvalidAuthoredNaturalDamageNeverFallsBackToAccuracyOnly(string invalid)
+    {
+        const string original = """{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}""";
+        var path = Path.Combine(root, "first-party-001", "native", "creatures.json");
+        var content = File.ReadAllText(path);
+        Assert.Contains(original, content);
+        File.WriteAllText(path, content.Replace(original, invalid, StringComparison.Ordinal));
+        var native = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        var projection = new NativeCreatureProjector(native).ProjectEffective(Request() with
+            { RulesetId = native.RulesetId, Fingerprint = native.Fingerprint });
+        Assert.Equal("partial", projection.Status);
+        Assert.Empty(projection.NaturalAttackAccuracy);
+        Assert.Null(projection.NaturalAttackProfiles);
+        Assert.Contains(projection.Issues, issue => issue.Code == "attack-damage-profile-unresolved");
+    }
+
     [Fact]
     public void ExistingArithmeticHandlesNegativeModifiersAndOverflow()
     {
