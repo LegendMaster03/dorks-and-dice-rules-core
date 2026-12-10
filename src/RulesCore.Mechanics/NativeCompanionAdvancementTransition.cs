@@ -64,6 +64,7 @@ internal static class NativeCompanionAdvancementTransition
                 a.DefinitionId == b.DefinitionId && a.OccurrenceId == b.OccurrenceId &&
                 a.CharacterId == b.CharacterId && a.CharacterAcquisition == b.CharacterAcquisition &&
                 NativeCreatureAdvancement.SameSuspension(a.Suspension, b.Suspension) &&
+                NativeCreatureElectives.SameReceipts(a.ElectiveReceipts, b.ElectiveReceipts) &&
                 (a.Milestone is null && b.Milestone is null ||
                     a.Milestone is { } x && b.Milestone is { } y &&
                     x.SourceId == y.SourceId && x.SubjectId == y.SubjectId && x.Value == y.Value);
@@ -77,7 +78,7 @@ internal static class NativeCompanionAdvancementTransition
             // previously earned source in this bounded character event.
             foreach (var source in nextSources.Where(n => !oldSources.Any(o => Same(o, n))))
                 if (loss || source.CharacterId != state.CharacterId ||
-                    source.Suspension is not null ||
+                    source.Suspension is not null || source.ElectiveReceipts is { Count: > 0 } ||
                     source.CharacterAcquisition is not { } acquisition || oldIds.Contains(acquisition) ||
                     !newIds.Contains(acquisition))
                     return false;

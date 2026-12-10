@@ -1,0 +1,9 @@
+# Generalized creature advancement — elective acquisition
+
+Date: 2026-12-10. Phase 2 increment. Previous typed capability eligibility CI 48672322995 passed.
+
+An advancement definition may declare local electiveOpportunities (ID, minimumMilestone, option IDs) and electiveOptions (ID, bounded contribution, repeatable, prerequisiteOptionIds). Opportunities are earned once per individual/source/authoring ID, independently of intrinsic progression. No automatic choice, universal creature level or XP. Options reuse native row statistic/training inputs and shared composition; this bounded set excludes foundation replacement, capabilities, die pools and resources. Repeatable options use stackable additions/ranks, not fixed replacements. Distinct peer sources of the same definition with electives require explicit shared opportunity ownership and are withheld for now.
+
+The existing feat and elective receivers share acquisition history validation and consumed-event/opportunity checks. The existing owner restores complete history including removed sources, verifies opportunity and costs, and receives a detached receipt and effects atomically. Receipts attach to the exact source in existing individual state, and canonical reads re-read the authored option and validate earned opportunity, prior prerequisite receipts and repeatability. Suspended parent sources withhold benefits and retain their receipts. Ordinary progression, binding and establishment cannot manufacture elective receipts. No separate ledger, authentication or public endpoint.
+
+Tests cover unspent intrinsic progression, exact acquisition, HP without healing, nonrepeatability, missing prerequisite, repeatable competency ranks, replay, not-yet-earned opportunity and owner/atomic rejection. This increment receives independent individual choices only. Complete companion roster receiving and broader elective effects remain outstanding. No class content edits.

@@ -761,7 +761,8 @@ public static class NativeCompanionLifecycleReceiving
             target.CharacterId != state.CharacterId || target.CharacterAcquisition is null || target.Milestone is not null ||
             NativeCreatureAdvancement.Read(catalog, target.DefinitionId) is not { } definition ||
             !NativeCreatureAdvancement.SupportsAdditiveBinding(definition) ||
-            (r.Operation == NativeCompanionAdvancementBindingOperation.Bind && (selected is not null || target.Suspension is not null)) ||
+            (r.Operation == NativeCompanionAdvancementBindingOperation.Bind && (selected is not null || target.Suspension is not null ||
+                target.ElectiveReceipts is { Count: > 0 })) ||
             (r.Operation == NativeCompanionAdvancementBindingOperation.Suspend && target.Suspension is not null) ||
             (r.Operation == NativeCompanionAdvancementBindingOperation.Restore && target.Suspension is null))
             return Fail("unsupported-advancement-binding", "Exact additive character-derived source and disposition required.");

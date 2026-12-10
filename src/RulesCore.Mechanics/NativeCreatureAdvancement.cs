@@ -27,7 +27,8 @@ public sealed record NativeCreatureAdvancementMilestone(string SourceId, string 
 public sealed record NativeCreatureAdvancementSource(string DefinitionId, string OccurrenceId,
     Guid? CharacterId = null, NativeFeatureAcquisitionIdentity? CharacterAcquisition = null,
     NativeCreatureAdvancementMilestone? Milestone = null,
-    NativeCreatureAdvancementSuspension? Suspension = null);
+    NativeCreatureAdvancementSuspension? Suspension = null,
+    IReadOnlyList<NativeCreatureElectiveReceipt>? ElectiveReceipts = null);
 
 // Retained, unavailable balances from an explicit suspension of this exact
 // binding. The existing individual owner persists this with the source.
@@ -55,7 +56,8 @@ public sealed record NativeCreatureResolvedAdvancement(string DefinitionId, stri
 
 public sealed record NativeCreatureAdvancementReadResult(string Status,
     NativeEffectiveCreatureProjection? Creature = null,
-    IReadOnlyList<NativeCreatureResolvedAdvancement>? Sources = null, string? Reason = null);
+    IReadOnlyList<NativeCreatureResolvedAdvancement>? Sources = null, string? Reason = null,
+    IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null);
 
 /// <summary>Bounded native declaration: each row is the complete authored contribution
 /// at its milestone, not an implicit additive award for every previous row. Omitted
@@ -89,7 +91,9 @@ internal sealed record NativeCreatureAdvancementEligibility(
 internal sealed record NativeCreatureAdvancementDefinition(
     NativeCreatureAdvancementAuthorityKind Authority, string AuthoritySourceId,
     IReadOnlyList<NativeCreatureAdvancementRow> Progression,
-    IReadOnlyList<NativeCreatureAdvancementEligibility>? Eligibility = null);
+    IReadOnlyList<NativeCreatureAdvancementEligibility>? Eligibility = null,
+    IReadOnlyList<NativeCreatureElectiveOpportunity>? ElectiveOpportunities = null,
+    IReadOnlyList<NativeCreatureElectiveOption>? ElectiveOptions = null);
 
 internal static class NativeCreatureAdvancement
 {
@@ -98,7 +102,7 @@ internal static class NativeCreatureAdvancement
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
-    private static bool Id(string? value) => value is { Length: > 0 and <= 160 } &&
+    internal static bool Id(string? value) => value is { Length: > 0 and <= 160 } &&
         value == value.Trim() && !value.Any(char.IsControl);
     private static bool AbilityMap(IReadOnlyDictionary<string, int>? map, int minimum) =>
         map is null || map.Count is > 0 and <= 6 && map.All(p =>
@@ -165,7 +169,11 @@ internal static class NativeCreatureAdvancement
         catch (JsonException) { return null; }
         if (result is null || !Enum.IsDefined(result.Authority) || !Id(result.AuthoritySourceId) ||
             !catalog.TryGetById(result.AuthoritySourceId, out var source) || source is null ||
-            !ValidEligibility(result.Eligibility) ||
+            !ValidEligibility(result.Eligibility) || !NativeCreatureElectives.ValidDefinition(result,
+                row => ValidTraining(catalog, row) && AbilityMap(row.AbilityAdditions, -1000) &&
+                    AbilityMap(row.AbilityMinimums, 0) && AbilityMap(row.DerivedAbilityScores, 0) &&
+                    NativeCreatureFoundation.ValidDefense(row.DefenseContributions) &&
+                    row.AdditionalHitPoints is >= 0 and <= 1000000) ||
             result.Progression is not { Count: > 0 and <= 1000 } rows ||
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
@@ -356,6 +364,8 @@ internal static class NativeCreatureAdvancement
             .Any(g => g.Count() > 1))
             return Fail("Duplicate advancement binding for the same earned source.");
 
+        var elective = NativeCreatureElectives.Resolve(catalog, scope, sources, selected.Select(s => s.Source).ToArray());
+        if (elective is null) return Fail("Unresolved earned elective opportunity or receipt history.");
         var foundations = new List<NativeCreatureFoundationContribution>();
         var layers = new List<NativeCreatureStatisticInputs>();
         var capabilityRules = new List<NativeCreatureCapabilityContribution>();
@@ -365,17 +375,22 @@ internal static class NativeCreatureAdvancement
         // An advancement definition is nonrepeatable for one creature. Equivalent
         // earned peer bindings share its contribution and retain source provenance.
         // Different selected rows for that same benefit need an authored rule.
+        var contributions = new List<(string Id, string Key, NativeCreatureAdvancementRow Row, IReadOnlyList<string> Sources)>();
         foreach (var group in selected.Where(s => !s.Source.Suspended)
             .GroupBy(s => s.Source.DefinitionId, StringComparer.Ordinal))
         {
             if (group.Select(s => s.Row.Milestone).Distinct().Count() != 1)
                 return Fail("Conflicting milestones for the same nonrepeatable advancement.");
-            var row = group.First().Row;
-            var id = group.Key;
-            var key = Key("advancement:", id, scope.OccurrenceId);
+            contributions.Add((group.Key, Key("advancement:", group.Key, scope.OccurrenceId), group.First().Row,
+                group.Select(s => s.Source.OccurrenceId).Order(StringComparer.Ordinal).ToArray()));
+        }
+        foreach (var choice in elective.Contributions)
+            contributions.Add((choice.DefinitionId, Key("adv-elective:", choice.Receipt.EventId, scope.OccurrenceId),
+                choice.Contribution, [choice.BindingOccurrenceId]));
+        foreach (var (id, key, row, provenance) in contributions)
+        {
             capabilityRules.AddRange((row.CapabilityRules ?? []).Select(rule =>
-                new NativeCreatureCapabilityContribution(rule, group.Select(s => s.Source.OccurrenceId)
-                    .Order(StringComparer.Ordinal).ToArray())));
+                new NativeCreatureCapabilityContribution(rule, provenance)));
             if (row.Foundation is { } f)
             {
                 if (evidence.Establishment == NativeCreatureFoundationEstablishment.Ordinary)
@@ -460,6 +475,7 @@ internal static class NativeCreatureAdvancement
             }
         }
         return new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
-            .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()));
+            .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()),
+            ElectiveOpportunities: elective.Opportunities);
     }
 }

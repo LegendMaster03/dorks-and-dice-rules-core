@@ -209,6 +209,16 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """);
         File.WriteAllText(Path.Combine(native, "creature-advancement.json"), """
             [
+              {"id":"creature-advancement.elective-fixture","kind":"creature-advancement","name":"Elective fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-fixture",
+                 "progression":[{"milestone":1,"abilityAdditions":{"strength":2}},{"milestone":2,"abilityAdditions":{"strength":4}}],
+                 "electiveOpportunities":[{"id":"first","minimumMilestone":1,"optionIds":["stamina","study","practice"]},
+                   {"id":"second","minimumMilestone":2,"optionIds":["stamina","study","practice","advanced-study"]},
+                   {"id":"third","minimumMilestone":2,"optionIds":["practice","advanced-study"]}],
+                 "electiveOptions":[{"id":"stamina","contribution":{"milestone":1,"additionalHitPoints":2}},
+                   {"id":"study","contribution":{"milestone":1,"skillModifiers":{"skill.training-fixture":3}}},
+                   {"id":"practice","repeatable":true,"contribution":{"milestone":1,"competencyRanks":{"competency.test":1}}},
+                   {"id":"advanced-study","prerequisiteOptionIds":["study"],"contribution":{"milestone":1,"abilityAdditions":{"intelligence":2}}}]}},
               {"id":"creature-advancement.foundation-combat","kind":"creature-advancement","name":"Combat foundation fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.foundation-combat",
                  "progression":[{"milestone":1,"foundation":{"defenseContributions":{"natural-armor":1,"size":0},
@@ -446,6 +456,79 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
         projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
             request, sources, characters ?? [])));
+
+    private sealed class ElectiveOwner(NativeCreatureElectiveEvidence evidence) : INativeCreatureElectiveReceivingAuthority
+    {
+        internal NativeCreatureElectiveEvidence Current = evidence;
+        internal bool Allow = true, Atomic = true;
+        public NativeCreatureElectiveEvidence? Load(NativeCreatureElectiveScope scope) => Current.Scope == scope ? Current : null;
+        public bool AuthorizesAcquisition(NativeCatalogSnapshot catalog, NativeCreatureElectiveEvidence evidence) => Allow;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureElectiveEvidence evidence,
+            NativeCreatureAdvancementTransitionPlan candidate) => Atomic;
+    }
+
+    [Fact]
+    public void ElectiveAdvancementUsesEarnedOpportunitiesAndExplicitReceipts()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.elective-fixture";
+        var source = new NativeCreatureAdvancementSource(id, "development", Milestone: new(id, request.OccurrenceId, 7, 2));
+        var current = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary, request, [source], []);
+        NativeCreatureAdvancementReadResult Read(NativeCreatureAdvancementEvidence e) =>
+            projector.ProjectOwnerLoadedAdvancement(e.Scope, new AdvancementAuthority(e));
+        var before = Read(current);
+        Assert.Equal("partial", before.Status);
+        Assert.All(before.ElectiveOpportunities!, o => Assert.Equal("unspent", o.Status));
+        Assert.Equal(18, before.Creature!.Values["ability.strength.score"].Value);
+        Assert.Equal(11, before.Creature.Values["hit-points.maximum"].Value);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, new("temp", 2), false, false,
+            before.Creature.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var resources = before.Creature.Resources.Select(r => r with { Current = 1 }).ToArray();
+        var first = before.ElectiveOpportunities!.Single(o => o.AuthoredOpportunityId == "first");
+        var second = before.ElectiveOpportunities!.Single(o => o.AuthoredOpportunityId == "second");
+        var third = before.ElectiveOpportunities!.Single(o => o.AuthoredOpportunityId == "third");
+        var command = new NativeCreatureElectiveScope(scope, 3, "choice-first");
+        var selection = new NativeCreatureElectiveSelection(command.EventId, source.OccurrenceId, first.OpportunityId, "stamina");
+        var owner = new ElectiveOwner(new(command, current, health, resources, selection, [], []));
+        NativeCreatureAdvancementTransitionPlan Plan(NativeCreatureElectiveScope s) =>
+            NativeCreatureElectiveReceiving.PlanOwnerLoaded(catalog, s, owner);
+        owner.Allow = false;
+        Assert.Equal("unauthorized", Plan(command).Status);
+        owner.Allow = true;
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(command).Status);
+        owner.Atomic = true;
+        var accepted = Plan(command);
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.Equal(13, accepted.Health!.MaximumHitPoints);
+        Assert.Equal(5, accepted.Health.CurrentHitPoints);
+        Assert.All(accepted.Health.HitDice, p => Assert.Equal(0, p.Remaining));
+        var next = accepted.Next!;
+        Assert.Equal(8, next.Scope.StateRevision);
+        Assert.Equal("stamina", Assert.Single(Assert.Single(next.Sources).ElectiveReceipts!).OptionId);
+        Assert.Equal("selected", Read(next).ElectiveOpportunities!.Single(o => o.OpportunityId == first.OpportunityId).Status);
+        var command2 = new NativeCreatureElectiveScope(next.Scope, accepted.Health.Revision, "choice-second");
+        owner.Current = new(command2, next, accepted.Health, resources,
+            new(command2.EventId, source.OccurrenceId, second.OpportunityId, "stamina"), [command.EventId], [first.OpportunityId]);
+        Assert.Equal("ineligible", Plan(command2).Status);
+        owner.Current = owner.Current with { Selection = owner.Current.Selection with { OptionId = "advanced-study" } };
+        Assert.Equal("ineligible", Plan(command2).Status);
+        owner.Current = owner.Current with { Selection = owner.Current.Selection with { OptionId = "practice" } };
+        var practiced = Plan(command2);
+        Assert.Equal("ready-for-owner-commit", practiced.Status);
+        var command3 = new NativeCreatureElectiveScope(practiced.Next!.Scope, accepted.Health.Revision, "choice-third");
+        owner.Current = new(command3, practiced.Next, accepted.Health, resources,
+            new(command3.EventId, source.OccurrenceId, third.OpportunityId, "practice"),
+            [command.EventId, command2.EventId], [first.OpportunityId, second.OpportunityId]);
+        var repeated = Plan(command3);
+        Assert.Equal("ready-for-owner-commit", repeated.Status);
+        Assert.Equal(before.Creature.Values["competency.test.level"].Value + 2, repeated.Creature!.Values["competency.test.level"].Value);
+        owner.Current = owner.Current with { ConsumedOpportunityIds = [first.OpportunityId, second.OpportunityId, third.OpportunityId] };
+        Assert.Equal("duplicate-acquisition", Plan(command3).Status);
+        Assert.Equal("not-earned", Read(current with { Sources = [source with { Milestone = source.Milestone! with { Value = 1 } }] })
+            .ElectiveOpportunities!.Single(o => o.OpportunityId == second.OpportunityId).Status);
+    }
 
     [Fact]
     public void AuthoredCombatFoundationAndTrainingComposeThroughNativeCalculations()

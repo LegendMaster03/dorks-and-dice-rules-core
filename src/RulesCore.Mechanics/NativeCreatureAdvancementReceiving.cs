@@ -74,6 +74,8 @@ public static class NativeCreatureAdvancementReceiving
             evidence.Sources.All(s => s is not null && s.CharacterId is null && s.CharacterAcquisition is null &&
                 s.Milestone is { } m && m.SubjectId == individual.OccurrenceId &&
                 m.Revision == evidence.Scope.StateRevision);
+        if (!NativeCreatureElectives.RetainsReceipts(e.Prior.Sources, e.Next.Sources))
+            return Fail("elective-transition-required", "Progression cannot acquire or change elective receipts implicitly.");
         if (!Local(e.Prior) || !Local(e.Next))
             return Fail("integrated-receiver-required", "External progression authority requires the owning transaction.");
         var prior = NativeCreatureAdvancement.ProjectEvidence(catalog, individual, e.Prior);
