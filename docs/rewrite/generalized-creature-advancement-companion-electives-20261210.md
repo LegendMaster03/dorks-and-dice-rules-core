@@ -1,0 +1,7 @@
+# Generalized creature advancement — companion elective receiving
+
+Date: 2026-12-10. Phase 2 increment.
+
+The same canonical choice staging is now reachable through the existing owner-loaded companion roster operation Elective. The owner restores the complete current individual and acquisition history, authorizes opportunity and costs, and atomically receives the detached receipt, health changes and unchanged relationship/roster dependencies. All other maintained individuals must retain their state and contributions. Character-derived and independent sources compose in the ordinary binder. A dismissed maintained individual is not reset and may receive an authorized choice. Independent and maintained choices use the same receipt and rule composition; loss disposition is explicit if an option reduces an entitlement. Effective creature projections expose the earned opportunity states, including selected/unspent/not-earned/suspended, without introducing a choice API on the public host.
+
+The synthetic class-derived fixture has an elective HP option at its second milestone. Tests verify actual roster receiving, depleted dice, unchanged resource balance, dismissed deployment, owner/receipt rejection and next individual revision. No active class content. Broader elective effects and integrated cross-owner/compound lifecycle operations remain outstanding.

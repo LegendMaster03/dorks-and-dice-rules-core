@@ -219,7 +219,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureCapabilityState>? CapabilityStates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    NativeCreatureCapabilityFacts? CapabilityFacts = null);
+    NativeCreatureCapabilityFacts? CapabilityFacts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null);
 
 internal static class NativeEffectiveCreature
 {

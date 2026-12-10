@@ -474,6 +474,7 @@ internal static class NativeCreatureAdvancement
                     return Fail("Advancement eligibility is inapplicable or unresolved at " + rule.ReferencePoint + ".");
             }
         }
+        effective = effective with { ElectiveOpportunities = elective.Opportunities.Count == 0 ? null : elective.Opportunities };
         return new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
             .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()),
             ElectiveOpportunities: elective.Opportunities);

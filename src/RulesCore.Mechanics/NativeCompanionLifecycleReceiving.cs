@@ -161,6 +161,12 @@ public interface INativeCompanionLifecycleReceivingAuthority : INativeCompanionL
     bool CanReceiveAdvancementBindingAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
         NativeCompanionAdvancementBindingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
 
+    // Existing acquisition owner verifies opportunity history, eligibility and cost.
+    bool AuthorizesElective(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionElectiveReceivingRequest request) => false;
+    bool CanReceiveElectiveAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionElectiveReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
+
     // The existing individual/training and invoking source owners verify
     // learning requirements, costs, provenance, repeatability and prior
     // receipts. An acquired declaration alone is not authority to learn.
@@ -196,7 +202,7 @@ public interface INativeCompanionAttachmentReceivingAuthority : INativeCompanion
 
 // Existing service selects the operation and loads its exact typed evidence.
 // This is an in-process invocation contract, not an HTTP request DTO.
-public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic, AdvancementBinding }
+public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic, AdvancementBinding, Elective }
 
 public sealed record NativeCompanionOwnerScope(Guid OwnerId, Guid CharacterId,
     string RulesetId, string Fingerprint, long CharacterRevision, long RelationshipRevision,
@@ -210,7 +216,8 @@ public sealed record NativeCompanionOwnerEvidence(NativeCompanionOwnerScope Scop
     NativeCompanionAcquisitionLoss? Loss = null,
     NativeCompanionTrainingReceivingRequest? Training = null,
     NativeCompanionStatisticReceivingRequest? Statistic = null,
-    NativeCompanionAdvancementBindingRequest? AdvancementBinding = null);
+    NativeCompanionAdvancementBindingRequest? AdvancementBinding = null,
+    NativeCompanionElectiveReceivingRequest? Elective = null);
 
 /// <summary>Existing owning service independently authenticates the actor,
 /// restores current and prior acquired scopes, full roster/individual state,
@@ -269,7 +276,7 @@ public static class NativeCompanionLifecycleReceiving
             return Fail("unresolved-advancement-evidence", "Proposed advancement must belong to the same existing owner.");
 
         int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic,
-            e.AdvancementBinding }.Count(x => x is not null);
+            e.AdvancementBinding, e.Elective }.Count(x => x is not null);
         if (count != 1 || (scope.Operation == NativeCompanionOwnerOperation.AcquisitionLoss) != (e.Loss is not null))
             return Fail("invalid-input", "Exactly one owner-loaded operation required.");
         bool Exact(string ruleset, string fingerprint, string eventId, long characterRevision,
@@ -311,6 +318,10 @@ public static class NativeCompanionLifecycleReceiving
                 Exact(binding.RulesetId, binding.Fingerprint, binding.EventId, binding.ExpectedCharacterRevision,
                     binding.ExpectedRelationshipRevision, binding.Individual) =>
                     PlanAdvancementBinding(catalog, scope.OwnerId, state, binding, authority),
+            NativeCompanionOwnerOperation.Elective when e.Elective is { Selection: { } selection } elective &&
+                Exact(elective.RulesetId, elective.Fingerprint, selection.EventId, elective.ExpectedCharacterRevision,
+                    elective.ExpectedRelationshipRevision, elective.Individual) =>
+                    PlanElective(catalog, state, elective, authority),
             _ => Fail("receiver-required", "Exact operation evidence and existing operation-specific owner required.")
         };
     }
@@ -725,6 +736,57 @@ public static class NativeCompanionLifecycleReceiving
                 ? ChangedAdvancements(RebaseIndividual(state.Individual, state.Individual.Projection)) : null);
         return authority.CanReceiveAttachmentAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Attachment, entitlement changes and receipt require atomic receiving.");
+    }
+
+    private static NativeCompanionLifecycleReceivingPlan PlanElective(NativeCatalogSnapshot catalog,
+        NativeCompanionLifecycleReceivingState state, NativeCompanionElectiveReceivingRequest r,
+        INativeCompanionLifecycleReceivingAuthority authority)
+    {
+        var individual = state.Individual;
+        if (individual.Advancement is not { } current || individual.StateRevision is < 0 or >= long.MaxValue - 1 ||
+            state.Replacement is not null || state.CombatRecoveryState is not null)
+            return Fail("unresolved-elective-history", "Current established advancement and exact individual state required.");
+        var relationship = state.Relationships.Maintained.SingleOrDefault(rel =>
+            rel.CreatureOccurrenceId == individual.Projection.OccurrenceId);
+        if (relationship is null || !RosterMatches(state, relationship.RelationshipId, r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Exact maintained individual and full roster required.");
+        var before = BindRoster(catalog, state, state.Relationships, individual,
+            state.CharacterRevision, state.Acquisitions, r.Selections);
+        if (before.Status != "partial" || !HasState(individual, before.Creatures?.GetValueOrDefault(current.Scope.OccurrenceId)) ||
+            (state.OtherIndividuals ?? []).Any(other => !HasState(other,
+                before.Creatures?.GetValueOrDefault(other.Projection.OccurrenceId))))
+            return Fail("unresolved-individual-state", "Actual current full roster and entitlements required.");
+        var next = NativeCreatureElectives.Stage(catalog, current, r.Selection,
+            r.AcceptedEventIds, r.ConsumedOpportunityIds, out var status);
+        if (next is null) return Fail(status, "Elective opportunity, prior choices or receipt unavailable.");
+        if (!authority.AuthorizesElective(catalog, state, r))
+            return Fail("unauthorized", "Existing acquisition owner did not verify opportunity and cost.");
+        var changed = individual with { StateRevision = next.Scope.StateRevision, Advancement = next };
+        var after = BindRoster(catalog, state, state.Relationships, changed,
+            state.CharacterRevision, state.Acquisitions, r.Selections);
+        var effective = after.Creatures?.GetValueOrDefault(current.Scope.OccurrenceId);
+        if (after.Status != "partial" || effective is not { Status: "partial" })
+            return Fail(after.Status == "partial" ? "unresolved-creature" : after.Status, "Proposed elective projection unresolved.");
+        if ((state.OtherIndividuals ?? []).Any(other => !UnchangedIndividual(other, before, after)))
+            return Fail("other-recipient-transition-required", "Elective acquisition cannot move another individual's benefits.");
+        var transition = ReceiveEntitlements(individual, effective, null, r.Loss);
+        if (transition.Status != "resolved")
+            return Fail(transition.Status, transition.Reason ?? "Elective entitlement settlement rejected.");
+        if (!authority.CanClaimReceipts(state, [r.Selection.EventId]))
+            return Fail("duplicate-event", "Elective receipt already claimed.");
+        var revisions = new List<NativeCombatExecutionRevision>
+        {
+            new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
+            new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, state.Relationships.Revision),
+            new("creature-state", current.Scope.OccurrenceId, individual.StateRevision, next.Scope.StateRevision),
+            new("health", current.Scope.OccurrenceId, individual.Health.Revision, transition.Health?.Revision ?? individual.Health.Revision)
+        };
+        foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
+            effective, after.Grants, NewReceiptIds: [r.Selection.EventId], Revisions: revisions.AsReadOnly(),
+            EntitlementHealth: transition.Health, EntitlementResources: transition.Resources, NextAdvancements: [next]);
+        return authority.CanReceiveElectiveAtomically(catalog, state, r, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Choice, costs, receipt and complete roster require atomic receiving.");
     }
 
     private static NativeCompanionLifecycleReceivingPlan PlanAdvancementBinding(NativeCatalogSnapshot catalog,

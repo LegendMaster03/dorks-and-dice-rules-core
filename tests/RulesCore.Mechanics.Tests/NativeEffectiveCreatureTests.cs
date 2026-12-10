@@ -288,7 +288,9 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"milestone":1,"additionalHitDice":[{"poolId":"development","count":1,"faces":6,"baseHitPointGain":3}],
                   "resources":[{"id":"resource.creature-advancement.roster","maximum":2,"recovery":"long-rest"}]},
                  {"milestone":2,"additionalHitDice":[{"poolId":"development","count":2,"faces":6,"baseHitPointGain":3}],
-                  "resources":[{"id":"resource.creature-advancement.roster","maximum":3,"recovery":"long-rest"}]}]}},
+                  "resources":[{"id":"resource.creature-advancement.roster","maximum":3,"recovery":"long-rest"}]}],
+                 "electiveOpportunities":[{"id":"second","minimumMilestone":2,"optionIds":["stamina"]}],
+                 "electiveOptions":[{"id":"stamina","contribution":{"milestone":1,"additionalHitPoints":2}}]}},
               {"id":"creature-advancement.class-fixture","kind":"creature-advancement","name":"Class fixture",
                "definition":{"authority":"characterClass","authoritySourceId":"class.f","progression":[
                  {"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}},
@@ -465,6 +467,70 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool AuthorizesAcquisition(NativeCatalogSnapshot catalog, NativeCreatureElectiveEvidence evidence) => Allow;
         public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureElectiveEvidence evidence,
             NativeCreatureAdvancementTransitionPlan candidate) => Atomic;
+    }
+
+    [Fact]
+    public void MaintainedCharacterAdvancingCreatureReceivesElectiveThroughFullRoster()
+    {
+        var request = Request();
+        var owner = Guid.NewGuid();
+        var character = Guid.NewGuid();
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.progression-fixture.access",
+            "class.progression-fixture", "track", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 5, catalog.RulesetId, catalog.Fingerprint,
+            identity.SourceId, identity.ClassOccurrenceId, 2, [acquired]);
+        var scope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+            request.DefinitionId, request.OccurrenceId, 7);
+        var source = new NativeCreatureAdvancementSource("creature-advancement.roster-fixture", "binding", character, identity);
+        var evidence = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary, request,
+            [source], [new(character, 5, [track])]);
+        var projected = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(evidence));
+        var basis = projected.Creature!;
+        var opportunity = Assert.Single(projected.ElectiveOpportunities!);
+        var hp = basis.Values["hit-points.maximum"].Value!.Value;
+        var individual = new NativeCompanionIndividualEvidence(request, 7,
+            new(request.OccurrenceId, 3, hp, 5, null, false, false,
+                basis.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray()),
+            basis.Resources.Select(r => r with { Current = 1 }).ToArray(), evidence);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired]));
+        var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship", request.DefinitionId,
+            request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Dismissed, [invocation.OccurrenceId]);
+        var state = new NativeCompanionLifecycleReceivingState(character, 5,
+            new(character.ToString("D"), 1, [relationship]), [track], [], individual);
+        var selection = new NativeCreatureElectiveSelection("select-stamina", source.OccurrenceId, opportunity.OpportunityId, "stamina");
+        var command = new NativeCompanionElectiveReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 5, 1,
+            new(request.OccurrenceId, 7, 3), selection, [], []);
+        var ownerScope = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint, 5, 1,
+            command.Individual, selection.EventId, NativeCompanionOwnerOperation.Elective);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionElectiveReceivingRequest r)
+        {
+            authority.Loaded = new(ownerScope, state, Elective: r);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, ownerScope, authority);
+        }
+        authority.AllowElective = false;
+        Assert.Equal("unauthorized", Plan(command).Status);
+        authority.AllowElective = true;
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(command).Status);
+        authority.AllowReceive = true;
+        authority.Claims.Add(selection.EventId);
+        Assert.Equal("duplicate-event", Plan(command).Status);
+        authority.Claims.Clear();
+        var plan = Plan(command);
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Equal(hp + 2, plan.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(5, plan.EntitlementHealth.CurrentHitPoints);
+        Assert.All(plan.EntitlementHealth.HitDice, d => Assert.Equal(0, d.Remaining));
+        Assert.Null(plan.EntitlementResources);
+        Assert.Equal("selected", Assert.Single(plan.EffectiveCreature!.ElectiveOpportunities!).Status);
+        Assert.Equal(NativeCompanionDeployment.Dismissed, Assert.Single(plan.Relationships!.Maintained).Deployment);
+        var next = Assert.Single(plan.NextAdvancements!);
+        Assert.Equal(8, next.Scope.StateRevision);
+        Assert.Equal("stamina", Assert.Single(Assert.Single(next.Sources).ElectiveReceipts!).OptionId);
+        Assert.Equal(8, Assert.Single(plan.Revisions!, r => r.Domain == "creature-state").CandidateRevision);
+        Assert.Equal("duplicate-acquisition", Plan(command with { ConsumedOpportunityIds = [opportunity.OpportunityId] }).Status);
     }
 
     [Fact]
@@ -3100,6 +3166,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeCompanionAdvancementBindingRequest request) => AllowAdvancement;
         public bool CanReceiveAdvancementBindingAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
             NativeCompanionAdvancementBindingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
+        internal bool AllowElective = true;
+        public bool AuthorizesElective(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionElectiveReceivingRequest request) => AllowElective;
+        public bool CanReceiveElectiveAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionElectiveReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         internal bool AllowAdvancement = true;
         internal bool AllowAcquisitionLoss = true;
         internal bool AllowTraining = true;
