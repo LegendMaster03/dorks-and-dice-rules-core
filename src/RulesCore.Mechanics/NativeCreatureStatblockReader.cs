@@ -14,6 +14,11 @@ public sealed record NativeCreatureSourceAttack(string Name, string Delivery,
     int Accuracy, decimal? ReachFeet, decimal? NormalRangeFeet, decimal? MaximumRangeFeet,
     NativeContextualDamageDice Damage, int AverageDamage, bool HasUnconvertedConsequences);
 
+public sealed record NativeCreatureTypeSenseDefault(string Kind, int? RangeFeet);
+public sealed record NativeCreatureTypeDefaults(IReadOnlyList<string> TypeChain,
+    int? HitDieFaces, IReadOnlyList<string>? StrongSaves,
+    bool? NaturalWeaponCompetency, IReadOnlyList<NativeCreatureTypeSenseDefault> Senses);
+
 public sealed record NativeCreatureSourceCombatFacts(int? NormalArmorClass,
     IReadOnlyDictionary<string, int> SkillTotals, IReadOnlyDictionary<string, int> SaveTotals,
     IReadOnlyList<NativeCreatureSourceAttack> Attacks, bool AttackCoverageComplete);
@@ -116,8 +121,8 @@ internal static class NativeCreatureStatblockReader
     internal static NativeCreatureSourceCombatFacts SourceCombat(JsonElement body)
     {
         var attacks = new List<NativeCreatureSourceAttack>();
-        bool complete = true;
-        if (Field(body, "action", out var actions))
+        bool complete = Field(body, "action", out var actions);
+        if (complete)
         {
             if (actions.ValueKind != JsonValueKind.Array || actions.GetArrayLength() > 100) complete = false;
             else foreach (var action in actions.EnumerateArray())
@@ -212,8 +217,88 @@ internal static class NativeCreatureStatblockReader
             // Do not infer the count from HP or invent individual die rolls.
             if (pool.ValidGains) pools = [pool];
         }
+        var cr = Challenge(body);
+        // The selected initial monster-statblock foundation explicitly keeps
+        // the existing 5.x CR proficiency scale. This is not a BAB rule, a
+        // class/HD schedule, or a default for other native creature profiles.
+        int? pm = cr is decimal rating && rating is >= 0 and <= 30 &&
+            (rating == decimal.Truncate(rating) || rating is 0.125m or 0.25m or 0.5m)
+            ? 2 + (int)Math.Floor(Math.Max(0m,rating-1m)/4m) : null;
         return new(AbilityScores:abilities, MovementSpeeds:speeds, SizeId:size, Senses:senses,
-            HitDice:pools, CreatureTypeId:typeId, ChallengeRating:Challenge(body));
+            HitDice:pools, ProficiencyBonus:pm, CreatureTypeId:typeId, ChallengeRating:cr);
+    }
+
+    // Bounded ordinary single-parent inheritance. Ambiguous or cyclic
+    // ancestry remains unresolved; never pick one of multiple parents.
+    // Preserve exact qualitative traits separately from numeric projection.
+    private static NativeCreatureTypeDefaults? TypeDefaults(NativeCatalogSnapshot catalog, string? typeId)
+    {
+        if (typeId is null ||
+            !catalog.TryGetById("rule.creature-type-inheritance",out var rule) ||
+            rule?.Category != "rule") return null;
+        var chain = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var definitions = new List<JsonElement>();
+        string? current = typeId;
+        while (current is not null && current != "creature")
+        {
+            if (chain.Count >= 32 || !seen.Add(current) ||
+                !catalog.TryGetById(current,out var type) || type?.Category != "creatureType")
+                return null;
+            chain.Add(current);
+            definitions.Add(type.Definition);
+            if (!Field(type.Definition,"parent",out var parent) || parent.ValueKind != JsonValueKind.String ||
+                parent.GetString() is not { Length: > 0 } parentId) return null;
+            current = parentId;
+        }
+        if (current != "creature") return null;
+        if (Field(rule.Definition,"genericParent",out var root)) definitions.Add(root);
+        int? faces = null;
+        IReadOnlyList<string>? strong = null;
+        bool? natural = null;
+        var senses = new Dictionary<string,NativeCreatureTypeSenseDefault>(StringComparer.Ordinal);
+        foreach (var definition in definitions.AsEnumerable().Reverse())
+        {
+            if (Field(definition,"hitDie",out var hd))
+                faces = hd.ValueKind == JsonValueKind.Number && hd.TryGetInt32(out var die) &&
+                    die is >= 2 and <= 1000 ? die : null;
+            if (Field(definition,"savingThrowDefaults",out var saves) && Field(saves,"strong",out var strengths))
+                strong = strengths.ValueKind == JsonValueKind.Array &&
+                    strengths.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String &&
+                        x.GetString() is "fortitude" or "reflex" or "will")
+                    ? Array.AsReadOnly(strengths.EnumerateArray().Select(x=>x.GetString()!).Distinct(StringComparer.Ordinal).ToArray()) : null;
+            if (Field(definition,"naturalWeaponCompetency",out var competency))
+                natural = competency.ValueKind switch
+                {
+                    JsonValueKind.True => true, JsonValueKind.False => false, _ => null
+                };
+            if (Field(definition,"senses",out var ss) && ss.ValueKind == JsonValueKind.Array)
+                foreach (var sense in ss.EnumerateArray())
+                    if (String(sense,"kind") is { Length: > 0 } kind)
+                        senses[kind] = new(kind,Integer(sense,"rangeFeet") is >= 0 and <= 1000000 and int n ? n : null);
+        }
+        return new(chain.AsReadOnly(),faces,strong,natural,Array.AsReadOnly(senses.Values.ToArray()));
+    }
+
+    // A typed pool may omit its die size and use the actual inherited
+    // default. Explicit invalid/overridden sizes are never repaired. Counts
+    // and gains remain supplied by the creature definition.
+    private static JsonElement WithInheritedFaces(JsonElement overlay,int? faces)
+    {
+        if (faces is null || !Field(overlay,"hitDice",out var pools) ||
+            pools.ValueKind != JsonValueKind.Array) return overlay;
+        if (!pools.EnumerateArray().Any(p => p.ValueKind == JsonValueKind.Object && !Field(p,"faces",out _)))
+            return overlay;
+        var obj = overlay.EnumerateObject().ToDictionary(p=>p.Name,p=>p.Value,StringComparer.Ordinal);
+        var rows = pools.EnumerateArray().Select(p =>
+        {
+            if (p.ValueKind != JsonValueKind.Object || Field(p,"faces",out _)) return p;
+            var fields = p.EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value,StringComparer.Ordinal);
+            fields.Add("faces",JsonSerializer.SerializeToElement(faces.Value));
+            return JsonSerializer.SerializeToElement(fields);
+        }).ToArray();
+        obj["hitDice"] = JsonSerializer.SerializeToElement(rows);
+        return JsonSerializer.SerializeToElement(obj);
     }
 
     // Overlay at field granularity. An explicit null is unknown, an explicit
@@ -247,8 +332,9 @@ internal static class NativeCreatureStatblockReader
     }
 
     internal static NativeCreatureInnateProfile? Read(NativeCatalogSnapshot catalog, string id,
-        JsonElement record, JsonElement body)
+        JsonElement record, JsonElement body, out NativeCreatureTypeDefaults? defaults)
     {
+        defaults = null;
         bool sourceFoundation = String(record,"statBlockFoundationId") == "rule.monster-statblock-foundation" &&
             catalog.TryGetById("rule.monster-statblock-foundation",out var foundation) && foundation?.Category == "rule";
         var direct = body.EnumerateObject().Where(p => TypedKeys.Contains(p.Name,StringComparer.Ordinal) &&
@@ -257,11 +343,25 @@ internal static class NativeCreatureStatblockReader
         bool hasProfile = Field(body,"nativeEffectiveProfile",out var profile);
         if (!sourceFoundation && direct.Count == 0 && !hasProfile) return null;
         var basis = sourceFoundation ? FromSource(catalog,id,body) : new NativeCreatureInnateProfile();
-        if (direct.Count != 0) basis = Overlay(basis,JsonSerializer.SerializeToElement(direct));
-        if (hasProfile) basis = Overlay(basis,profile);
-        // Explicit type-derived numeric saves, proficiency progression and
-        // other defaults are not invented here. Retained source values
-        // override type defaults; missing native inputs remain unknown.
+        var directJson = JsonSerializer.SerializeToElement(direct);
+        var typeId = basis.CreatureTypeId;
+        if (Field(directJson,"creatureTypeId",out _)) typeId = String(directJson,"creatureTypeId");
+        if (hasProfile && Field(profile,"creatureTypeId",out _)) typeId = String(profile,"creatureTypeId");
+        defaults = TypeDefaults(catalog,typeId);
+        if (direct.Count != 0) basis = Overlay(basis,WithInheritedFaces(directJson,defaults?.HitDieFaces));
+        if (hasProfile) basis = Overlay(basis,WithInheritedFaces(profile,defaults?.HitDieFaces));
+        // Preserve previously reconciled source senses and explicit empty
+        // or unknown overrides. For a newly authored ordinary typed block,
+        // inherit only numeric sensory defaults when no field is authored.
+        if (!sourceFoundation && !Field(body,"senses",out _) &&
+            !(hasProfile && Field(profile,"senses",out _)) && defaults is not null)
+            basis = basis with { Senses = defaults.Senses.Where(s=>s.RangeFeet is not null)
+                .ToDictionary(s=>"sense."+s.Kind,s=>s.RangeFeet!.Value,StringComparer.Ordinal) };
+        // Never mix initial CR proficiency with an explicitly authored
+        // native BAB progression unless the block also authors its own PM.
+        if (sourceFoundation && basis.BaseAttackBonus is not null &&
+            !Field(directJson,"proficiencyBonus",out _) && !(hasProfile && Field(profile,"proficiencyBonus",out _)))
+            basis = basis with { ProficiencyBonus = null };
         return basis;
     }
 }

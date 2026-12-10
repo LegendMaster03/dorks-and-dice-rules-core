@@ -40,6 +40,18 @@ public sealed class NativeCreatureTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
+    private sealed class ProjectedSaveAuthority(NativeEffectiveCreatureProjection expected, bool permit = true)
+        : INativeProjectedSavingThrowAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest request) =>
+            permit && expected.RulesetId == c.RulesetId && expected.Fingerprint == c.Fingerprint &&
+            request.ActorId == "direct-actor" &&
+            expected.SavingThrowBases?.GetValueOrDefault(request.SaveId) == request.Training;
+        public bool AuthorizesProjectedProficiency(NativeCatalogSnapshot c, NativeVerifiedSavingThrowRequest request,
+            NativeProjectedSavingThrowProficiency proficiency) =>
+            Authorizes(c,request) && proficiency.IndividualOccurrenceId == expected.OccurrenceId;
+    }
+
     [Fact]
     public void DirectTypedStatblockNeedsNoSeparateEffectiveProfile()
     {
@@ -51,13 +63,21 @@ public sealed class NativeCreatureTests
             File.WriteAllText(Path.Combine(package, "manifest.json"),
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(package, "native", "creatures.json"), """
-                {"monsters":[
+                {"entries":[
+                    {"id":"rule.creature-type-inheritance","name":"Type rule","kind":"rule",
+                     "genericParent":{"id":"creature","naturalWeaponCompetency":false}},
+                    {"id":"creature-type.fixture-parent","name":"Parent","kind":"creatureType","parent":"creature",
+                     "hitDie":8,"naturalWeaponCompetency":true,"savingThrowDefaults":{"strong":["fortitude"]},
+                     "senses":[{"kind":"darkvision","rangeFeet":60}]},
+                    {"id":"creature-type.fixture-child","name":"Child","kind":"creatureType","parent":"creature-type.fixture-parent",
+                     "savingThrowDefaults":{"strong":["reflex"]},"senses":[{"kind":"low-light-vision"}]},
                     {"id":"monster.direct","name":"Direct","kind":"monster","definition":{
                         "abilityScores":{"strength":14,"dexterity":12,"constitution":12,"wisdom":10},
                         "sizeId":"size.medium","defenseContributions":{"natural-armor":2,"size":0},
                         "baseAttackBonus":2,"proficiencyBonus":2,"baseSaves":{"fortitude":1,"reflex":0,"will":0},
-                        "proficientSaves":[],"movementSpeeds":{"walk":30},"resources":[],
-                        "hitDice":[{"poolId":"innate","sourceId":"monster.direct","faces":8,"fixedCount":2,"fixedBaseHitPoints":9}],
+                        "proficientSaves":["strength"],"movementSpeeds":{"walk":30},"resources":[],
+                        "creatureTypeId":"creature-type.fixture-child",
+                        "hitDice":[{"poolId":"innate","sourceId":"monster.direct","fixedCount":2,"fixedBaseHitPoints":9}],
                         "naturalAttacks":[{"id":"bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"jaw",
                           "damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}]
                     }},
@@ -75,6 +95,27 @@ public sealed class NativeCreatureTests
             Assert.Equal(11,direct.Values["hit-points.maximum"].Value);
             Assert.Equal(13,direct.Values["ac.normal"].Value);
             Assert.Equal(2,direct.Values["save.fortitude"].Value);
+            Assert.Equal(4,direct.Values["save.strength"].Value);
+            Assert.Equal(8,Assert.Single(direct.HitDice).Faces);
+            Assert.Equal(60,direct.Senses!["sense.darkvision"]);
+            Assert.Equal(new[]{"reflex"},direct.TypeDefaults!.StrongSaves);
+            Assert.Equal(true,direct.TypeDefaults.NaturalWeaponCompetency);
+            Assert.Contains(direct.TypeDefaults.Senses,s=>s.Kind=="low-light-vision" && s.RangeFeet is null);
+            var save = new NativeVerifiedSavingThrowRequest("encounter","save","direct-actor","source",
+                catalog.RulesetId,catalog.Fingerprint,"strength",14,direct.SavingThrowBases!["strength"],10,null,false,[]);
+            var result = NativeVerifiedSavingThrow.Resolve(catalog,save,new ProjectedSaveAuthority(direct));
+            Assert.Equal("resolved",result.Status);
+            Assert.True(result.Succeeded);
+            Assert.Equal(14,result.Total);
+            Assert.Equal("unauthorized",NativeVerifiedSavingThrow.Resolve(catalog,save with {
+                Training=save.Training with { ProjectedProficiency=new("other-individual",2) }
+            },new ProjectedSaveAuthority(direct)).Status);
+            var fort = NativeVerifiedSavingThrow.Resolve(catalog,save with {
+                SaveId="fortitude",Dc=12,Training=direct.SavingThrowBases["fortitude"]
+            },new ProjectedSaveAuthority(direct));
+            Assert.Equal("resolved",fort.Status);
+            Assert.True(fort.Succeeded);
+            Assert.Equal(12,fort.Total);
             Assert.Equal(4,Assert.Single(direct.NaturalAttackAccuracy).Modifier);
             Assert.Equal(new NativeContextualDamageDice("piercing",1,4,2),
                 Assert.Single(Assert.Single(direct.NaturalAttackProfiles!).DamageDice));

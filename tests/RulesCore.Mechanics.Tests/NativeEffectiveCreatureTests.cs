@@ -1630,6 +1630,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(2, bear.SourceCombat!.Attacks.Count);
         Assert.Equal("unsupported", bear.Values["ac.normal"].Status);
         Assert.Equal("unsupported", bear.Values["combat.base-attack-bonus"].Status);
+        Assert.Equal(2,bear.Values["proficiency.bonus"].Value);
+        Assert.Equal(8,bear.TypeDefaults!.HitDieFaces);
+        Assert.Equal(new[]{"fortitude","reflex"},bear.TypeDefaults.StrongSaves);
+        Assert.Equal(10,Assert.Single(bear.HitDice).Faces); // explicit statblock override
         Assert.Contains(bear.Issues, issue => issue.Code == "resource-entitlements-unresolved");
         var improvedBear = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.brown-bear", "bear-b", [],
             Permanent: new(AbilityAdditions: new Dictionary<string, int> { ["constitution"] = 2 })));

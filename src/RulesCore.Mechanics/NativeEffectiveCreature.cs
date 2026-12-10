@@ -211,7 +211,11 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeResolvedCreatureNaturalAttack>? NaturalAttackProfiles = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    NativeCreatureSourceCombatFacts? SourceCombat = null);
+    NativeCreatureSourceCombatFacts? SourceCombat = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    NativeCreatureTypeDefaults? TypeDefaults = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<string, NativeSavingThrowTraining>? SavingThrowBases = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -260,6 +264,8 @@ internal static class NativeEffectiveCreature
         Dictionary<string, int>? defense = null;
         NativeCreatureInnateProfile? innate = null;
         NativeCreatureSourceCombatFacts? sourceCombat = null;
+        NativeCreatureTypeDefaults? typeDefaults = null;
+        var saveBases = new Dictionary<string,NativeSavingThrowTraining>(StringComparer.Ordinal);
         NativeEquipmentQualificationProjection? equipment = null;
         var sourceKeys = new List<string>();
         void Issue(string code, string path, string message) => issues.Add(new(code, path, message));
@@ -276,7 +282,8 @@ internal static class NativeEffectiveCreature
             innate?.Senses?.ToFrozenDictionary(StringComparer.Ordinal), equipment, sourceKeys.AsReadOnly(),
             CreatureTypeId: innate?.CreatureTypeId, ChallengeRating: innate?.ChallengeRating,
             NaturalAttackProfiles: attackProfiles.Count == 0 ? null : attackProfiles.AsReadOnly(),
-            SourceCombat: sourceCombat);
+            SourceCombat: sourceCombat, TypeDefaults: typeDefaults,
+            SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal));
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -311,7 +318,7 @@ internal static class NativeEffectiveCreature
         }
         try
         {
-            innate = NativeCreatureStatblockReader.Read(catalog, request.DefinitionId, record.Definition, body);
+            innate = NativeCreatureStatblockReader.Read(catalog, request.DefinitionId, record.Definition, body, out typeDefaults);
             if (innate is null)
             {
                 Issue("source-conversion-required", request.DefinitionId, "No approved ordinary statblock input basis available.");
@@ -482,7 +489,12 @@ internal static class NativeEffectiveCreature
                 Unknown(key, "Native save proficiency or ability unresolved.");
             else if (NativeStatisticArithmetic.TrainingTotal(modifier,
                 innate.ProficientSaves.Contains(ability) ? Number("proficiency.bonus")!.Value : 0, 0) is int total)
+            {
                 values[key] = new("resolved", total);
+                saveBases[ability] = new(ability, modifier, 0,
+                    Proficient: innate.ProficientSaves.Contains(ability), ProgressionPolicyId: "owner-projected",
+                    ProjectedProficiency: new(request.OccurrenceId,Number("proficiency.bonus")));
+            }
             else Unknown(key, "Saving throw total exceeds the transport range.");
         }
         foreach (var (save, ability) in new[] { ("fortitude", "constitution"), ("reflex", "dexterity"), ("will", "wisdom") })
@@ -492,7 +504,10 @@ internal static class NativeEffectiveCreature
                 bonus is < 0 or > 1000000 || Mod(ability) is not int modifier)
                 Unknown(key, "Explicit native base save contribution required.");
             else if (NativeStatisticArithmetic.TrainingTotal(modifier, bonus, 0) is int total)
+            {
                 values[key] = new("resolved", total);
+                saveBases[save] = new(ability,modifier,0,ExtendedSaveModifier:bonus);
+            }
             else Unknown(key, "Saving throw total exceeds the transport range.");
         }
 
@@ -640,6 +655,8 @@ internal static class NativeEffectiveCreature
         else Issue("equipment-qualification-unresolved", "equipment", "Verified native qualification coverage required.");
 
         NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog, request.ConditionIds, values, issues);
+        foreach (var save in saveBases.Keys.Where(save=>Number("save."+save) is null ||
+            Mod(saveBases[save].GoverningAbility) is null).ToArray()) saveBases.Remove(save);
         if (Number("ac.normal") is null || Mod("dexterity") is null) defense = null;
         var attackAdjustment = NativeConditionEffects.OrdinaryAttackAdjustment(catalog, request.ConditionIds);
         issues.AddRange(attackAdjustment.Issues);
