@@ -1171,8 +1171,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             "train-" + id, state.CharacterRevision, state.Relationships.Revision,
             new(state.Individual.Projection.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision),
             Assert.Single(learning.Grants, g => g.Identity.GrantId == id).Identity);
-        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionTrainingReceivingRequest r) =>
-            NativeCompanionLifecycleReceiving.PlanTraining(catalog, state, r, authority);
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionTrainingReceivingRequest r)
+        {
+            var scope = new NativeCompanionOwnerScope(owner, owner, r.RulesetId, r.Fingerprint,
+                r.ExpectedCharacterRevision, r.ExpectedRelationshipRevision, r.Individual,
+                r.EventId, NativeCompanionOwnerOperation.Training);
+            authority.Loaded = new(scope, state, Training: r);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, scope, authority);
+        }
         void Receive(NativeCompanionLifecycleReceivingPlan candidate)
         {
             Assert.Equal("ready-for-owner-commit", candidate.Status);
@@ -1188,6 +1194,13 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(1, before.Creature.Values["competency.test.level"].Value);
         Assert.Null(individual.Projection.SkillModifierGrants);
         var trainSkill = Train("learned-skill");
+        var selector = new NativeCompanionOwnerScope(owner, owner, catalog.RulesetId, catalog.Fingerprint,
+            8, 2, trainSkill.Individual, trainSkill.EventId, NativeCompanionOwnerOperation.Training);
+        Assert.Equal("unauthorized", NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority).Status);
+        authority.Loaded = new(selector, state, Training: trainSkill with { EventId = "wrong-event" });
+        Assert.Equal("receiver-required", NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority).Status);
+        Assert.Equal("unauthorized", NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog,
+            selector with { OwnerId = Guid.NewGuid() }, authority).Status);
         authority.AllowTraining = false;
         Assert.Equal("unauthorized", Plan(trainSkill).Status);
         authority.AllowTraining = true;
@@ -1635,8 +1648,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority,
-        INativeCompanionStatisticReceivingAuthority
+        INativeCompanionStatisticReceivingAuthority, INativeCompanionOwnerReceivingAuthority
     {
+        internal NativeCompanionOwnerEvidence? Loaded;
+        public NativeCompanionOwnerEvidence? Load(NativeCompanionOwnerScope scope) =>
+            Loaded?.Scope == scope ? Loaded : null;
         internal bool AllowReceive = true;
         internal HashSet<string> Claims = new(StringComparer.Ordinal);
         public bool Authorizes(NativeCompanionRelationshipState state, NativeCompanionLifecycleCommand command,

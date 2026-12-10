@@ -171,7 +171,7 @@ public static class NativeHealthResolution
     // Exact, independently authorized dispositions for decreased or removed
     // entitlements. Null pool balance means the pool ceases to exist. The
     // caller verifies source terms and receipts; this is not a public command.
-    internal sealed record EntitlementLoss(int? CurrentHitPoints,
+    public sealed record EntitlementLoss(int? CurrentHitPoints,
         IReadOnlyDictionary<string, int?> HitDice);
 
     internal static NativeHealthResult ReceiveEntitlementIncrease(NativeHealthState state,

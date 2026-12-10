@@ -49,12 +49,12 @@ internal sealed record NativeRecipientGrantBinding(NativeRecipientGrantIdentity 
     string RecipientOccurrenceId, string Eligibility, bool Available,
     string? ExecutorOccurrenceId = null, string? ResourceProviderOccurrenceId = null);
 
-internal sealed record NativeRecipientGrantApplicability(NativeRecipientGrantOccurrence Grant,
+public sealed record NativeRecipientGrantApplicability(NativeRecipientGrantOccurrence Grant,
     string Status, string? RecipientOccurrenceId = null);
 
 /// <summary>One mechanical contribution with every applicable acquisition retained.
 /// The owning subsystem decides statistical composition of distinct contributions.</summary>
-internal sealed record NativeApplicableRecipientGrant(string Recipient, string RecipientOccurrenceId,
+public sealed record NativeApplicableRecipientGrant(string Recipient, string RecipientOccurrenceId,
     string EffectKind, string EffectId, int? Amount, string? ExecutorOccurrenceId,
     string? ResourceProviderOccurrenceId, IReadOnlyList<NativeRecipientGrantOccurrence> Provenance,
     string? Recovery = null, int? DieFaces = null, int? BaseHitPointGain = null,
@@ -63,7 +63,7 @@ internal sealed record NativeApplicableRecipientGrant(string Recipient, string R
     // For additive typed training input, use an unambiguous stable occurrence key.
     // Non-repeatable effects share a key across sources; repeatable effects include
     // acquisition identity. This is a projection key, not persistent creature state.
-    internal string OccurrenceKey
+    public string OccurrenceKey
     {
         get
         {
@@ -126,7 +126,7 @@ internal sealed record NativeApplicableRecipientGrant(string Recipient, string R
 public sealed record NativeRecipientSpellAccessProjection(NativeSpellGrantScope Scope,
     NativeSpellAccessResult Access, IReadOnlyList<NativeRecipientGrantIdentity> Provenance);
 
-internal sealed record NativeRecipientGrantResolution(
+public sealed record NativeRecipientGrantResolution(
     IReadOnlyList<NativeRecipientGrantApplicability> Applicability,
     IReadOnlyList<NativeApplicableRecipientGrant> Contributions)
 {

@@ -4,12 +4,12 @@ namespace RulesCore.Mechanics;
 
 // Read dependencies supplied by the actual individual, health, condition,
 // equipment and resource owners. No state is stored by the Companion System.
-internal sealed record NativeCompanionIndividualEvidence(NativeEffectiveCreatureRequest Projection,
+public sealed record NativeCompanionIndividualEvidence(NativeEffectiveCreatureRequest Projection,
     long StateRevision, NativeHealthState Health, IReadOnlyList<NativeResource> Resources);
 
-internal sealed record NativeCompanionIndividualRevision(string OccurrenceId, long StateRevision, long HealthRevision);
+public sealed record NativeCompanionIndividualRevision(string OccurrenceId, long StateRevision, long HealthRevision);
 
-internal sealed record NativeCompanionLifecycleReceivingState(Guid CharacterId, long CharacterRevision,
+public sealed record NativeCompanionLifecycleReceivingState(Guid CharacterId, long CharacterRevision,
     NativeCompanionRelationshipState Relationships,
     IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> Acquisitions,
     IReadOnlyList<NativeCompanionCapacityGrant> CapacityGrants,
@@ -18,7 +18,7 @@ internal sealed record NativeCompanionLifecycleReceivingState(Guid CharacterId, 
     NativeCombatHealthExecutionState? CombatRecoveryState = null,
     NativeCompanionStatisticTimingEvidence? StatisticTiming = null);
 
-internal sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, string Fingerprint,
+public sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, string Fingerprint,
     long ExpectedCharacterRevision, NativeCompanionIndividualRevision Individual,
     NativeCompanionLifecycleCommand Command, NativeCompanionIndividualRevision? Replacement = null,
     NativeHealthCommand? Recovery = null, NativeCompanionNewEntitlementBalances? NewBalances = null,
@@ -28,17 +28,17 @@ internal sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId
     NativeCompanionEntitlementLoss? DepartingLoss = null,
     NativeCombatHealthExecutionRequest? CombatRecovery = null);
 
-internal sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
+public sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
 
 // Exact dispositions for the departing individual, not transferable balances.
-internal sealed record NativeCompanionEntitlementLoss(NativeHealthResolution.EntitlementLoss? Health,
+public sealed record NativeCompanionEntitlementLoss(NativeHealthResolution.EntitlementLoss? Health,
     IReadOnlyDictionary<string, int?>? Resources);
 
 // An ordinary advancement has already been independently committed by its
 // existing owner. Reconcile the actual prior and newly restored receipts
 // against the same individual; no companion level or choice is acquired here.
-internal sealed record NativeCompanionAdvancementReceivingRequest(string RulesetId, string Fingerprint,
+public sealed record NativeCompanionAdvancementReceivingRequest(string RulesetId, string Fingerprint,
     string EventId, long PreviousCharacterRevision, long ExpectedCharacterRevision,
     long ExpectedRelationshipRevision, NativeCompanionIndividualRevision Individual,
     IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> PriorAcquisitions,
@@ -51,27 +51,27 @@ internal sealed record NativeCompanionAdvancementReceivingRequest(string Ruleset
 // A pure removal of already earned occurrences, not a new acquisition or a
 // generic retraining rule. The source owner must authorize the actual loss
 // and each explicit relationship disposition. Remaining access is peer-based.
-internal sealed record NativeCompanionAcquisitionLoss(
+public sealed record NativeCompanionAcquisitionLoss(
     IReadOnlyList<string> ReleaseRelationshipIds,
     IReadOnlyDictionary<string, NativeCompanionEntitlementLoss> IndividualLosses);
 
 // Explicit learning/improvement through the ordinary individual's existing
 // training inputs. The source owner verifies the actual procedure and cost.
-internal sealed record NativeCompanionTrainingReceivingRequest(string RulesetId, string Fingerprint,
+public sealed record NativeCompanionTrainingReceivingRequest(string RulesetId, string Fingerprint,
     string EventId, long ExpectedCharacterRevision, long ExpectedRelationshipRevision,
     NativeCompanionIndividualRevision Individual, NativeRecipientGrantIdentity Grant,
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
 
-internal sealed record NativeCompanionTrainingMaterialization(NativeEffectiveCreatureRequest Projection,
+public sealed record NativeCompanionTrainingMaterialization(NativeEffectiveCreatureRequest Projection,
     NativeRecipientGrantIdentity Grant, string OccurrenceKey);
 
 // Timing belongs to the existing effect owner. LiveOccurrence is its
 // exact restored occurrence when expiring, not a companion-owned timer.
-internal sealed record NativeCompanionStatisticTimingEvidence(string OwnerId, long Revision,
+public sealed record NativeCompanionStatisticTimingEvidence(string OwnerId, long Revision,
     NativeEffectTimingOccurrence? LiveOccurrence = null);
-internal enum NativeCompanionStatisticOperation { Permanent, Activate, Expire }
-internal sealed record NativeCompanionStatisticReceivingRequest(string RulesetId, string Fingerprint,
+public enum NativeCompanionStatisticOperation { Permanent, Activate, Expire }
+public sealed record NativeCompanionStatisticReceivingRequest(string RulesetId, string Fingerprint,
     string EventId, long ExpectedCharacterRevision, long ExpectedRelationshipRevision,
     NativeCompanionIndividualRevision Individual, NativeCompanionStatisticOperation Operation,
     NativeRecipientGrantIdentity? Grant = null, NativeEffectTimingOccurrence? Establishment = null,
@@ -80,17 +80,17 @@ internal sealed record NativeCompanionStatisticReceivingRequest(string RulesetId
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
 
-internal sealed record NativeCompanionStatisticMaterialization(NativeEffectiveCreatureRequest Projection,
+public sealed record NativeCompanionStatisticMaterialization(NativeEffectiveCreatureRequest Projection,
     string OccurrenceKey, NativeCompanionStatisticOperation Operation,
     NativeEffectTimingOccurrence? Timing = null, NativeEffectTimingResult? Observation = null);
 
-internal sealed record NativeCompanionAttachmentReceivingRequest(string RulesetId, string Fingerprint,
+public sealed record NativeCompanionAttachmentReceivingRequest(string RulesetId, string Fingerprint,
     long ExpectedCharacterRevision, NativeCompanionIndividualRevision Individual,
     NativeCompanionInvocationAttachmentCommand Command, NativeCompanionNewEntitlementBalances? NewBalances = null,
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
 
-internal sealed record NativeCompanionLifecycleReceivingPlan(string Status,
+public sealed record NativeCompanionLifecycleReceivingPlan(string Status,
     NativeCompanionRelationshipState? Relationships = null,
     NativeEffectiveCreatureProjection? EffectiveCreature = null,
     NativeRecipientGrantResolution? Grants = null,
@@ -105,10 +105,10 @@ internal sealed record NativeCompanionLifecycleReceivingPlan(string Status,
     NativeCompanionTrainingMaterialization? Training = null,
     NativeCompanionStatisticMaterialization? Statistic = null);
 
-internal sealed record NativeCompanionIndividualEntitlementChange(NativeEffectiveCreatureProjection EffectiveCreature,
+public sealed record NativeCompanionIndividualEntitlementChange(NativeEffectiveCreatureProjection EffectiveCreature,
     NativeHealthState? Health, IReadOnlyList<NativeResource>? Resources);
 
-internal interface INativeCompanionLifecycleReceivingAuthority : INativeCompanionLifecycleAuthority, INativeHealthAuthority
+public interface INativeCompanionLifecycleReceivingAuthority : INativeCompanionLifecycleAuthority, INativeHealthAuthority
 {
     // Verify actual owner, complete current acquisitions/roster, individual
     // identities, independent saved HP/HD/resource/condition/equipment state,
@@ -154,7 +154,7 @@ internal interface INativeCompanionLifecycleReceivingAuthority : INativeCompanio
         NativeCompanionTrainingReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => false;
 }
 
-internal interface INativeCompanionStatisticReceivingAuthority : INativeCompanionLifecycleReceivingAuthority,
+public interface INativeCompanionStatisticReceivingAuthority : INativeCompanionLifecycleReceivingAuthority,
     INativeEffectTimingAuthority
 {
     // Verify the exact invoking procedure, durable learning/improvement or
@@ -167,7 +167,7 @@ internal interface INativeCompanionStatisticReceivingAuthority : INativeCompanio
         NativeCompanionStatisticReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
 }
 
-internal interface INativeCompanionAttachmentReceivingAuthority : INativeCompanionLifecycleReceivingAuthority,
+public interface INativeCompanionAttachmentReceivingAuthority : INativeCompanionLifecycleReceivingAuthority,
     INativeCompanionInvocationAttachmentAuthority
 {
     // Existing owner verifies actual history, source-specific attachment
@@ -178,13 +178,106 @@ internal interface INativeCompanionAttachmentReceivingAuthority : INativeCompani
         NativeCompanionAttachmentReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
 }
 
+// Existing service selects the operation and loads its exact typed evidence.
+// This is an in-process invocation contract, not an HTTP request DTO.
+public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic }
+
+public sealed record NativeCompanionOwnerScope(Guid OwnerId, Guid CharacterId,
+    string RulesetId, string Fingerprint, long CharacterRevision, long RelationshipRevision,
+    NativeCompanionIndividualRevision Individual, string EventId, NativeCompanionOwnerOperation Operation);
+
+public sealed record NativeCompanionOwnerEvidence(NativeCompanionOwnerScope Scope,
+    NativeCompanionLifecycleReceivingState State,
+    NativeCompanionLifecycleReceivingRequest? Lifecycle = null,
+    NativeCompanionAttachmentReceivingRequest? Attachment = null,
+    NativeCompanionAdvancementReceivingRequest? Advancement = null,
+    NativeCompanionAcquisitionLoss? Loss = null,
+    NativeCompanionTrainingReceivingRequest? Training = null,
+    NativeCompanionStatisticReceivingRequest? Statistic = null);
+
+/// <summary>Existing owning service independently authenticates the actor,
+/// restores current and prior acquired scopes, full roster/individual state,
+/// operation terms, and receipt history. Load returns null on any unresolved
+/// owner dependency. The existing operation-specific authority and final
+/// receiving predicates still apply. This interface is not registered in
+/// Host DI or deserialized from a request; no permissive implementation.</summary>
+public interface INativeCompanionOwnerReceivingAuthority : INativeCompanionLifecycleReceivingAuthority
+{
+    NativeCompanionOwnerEvidence? Load(NativeCompanionOwnerScope scope);
+}
+
 /// <summary>Lifecycle receiving over canonical earned acquisitions and
 /// complete independent individual snapshots. No replacement health reset,
 /// arbitrary healing, revival, or source-specific manifestation policy.</summary>
-internal static class NativeCompanionLifecycleReceiving
+public static class NativeCompanionLifecycleReceiving
 {
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
     private static NativeCompanionLifecycleReceivingPlan Fail(string status, string reason) => new(status, Reason: reason);
+
+    /// <summary>Production-callable in-process receiving boundary. Only a
+    /// scope/operation selector crosses this entry point; the existing
+    /// owner loads exact state and operation evidence. All existing planners
+    /// and their authority/atomic-receiving gates remain unchanged. Returned
+    /// candidates are detached; the owner rechecks revisions and commits them
+    /// and all receipts/effects through its existing transaction.</summary>
+    public static NativeCompanionLifecycleReceivingPlan PlanOwnerLoaded(NativeCatalogSnapshot catalog,
+        NativeCompanionOwnerScope scope, INativeCompanionOwnerReceivingAuthority authority)
+    {
+        if (scope is null || authority is null || scope.OwnerId == Guid.Empty || scope.CharacterId == Guid.Empty ||
+            scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
+            scope.CharacterRevision < 0 || scope.RelationshipRevision < 0 || scope.Individual is null ||
+            !Id(scope.EventId) || !Enum.IsDefined(scope.Operation))
+            return Fail("invalid-input", "Exact owner, catalog, revision and operation selector required.");
+        if (authority.Load(scope) is not { State: { } state } e || e.Scope != scope ||
+            state.CharacterId != scope.CharacterId ||
+            state.Relationships is null || state.Relationships.CharacterId != scope.CharacterId.ToString("D") ||
+            state.Individual is null || state.Individual.Projection.OccurrenceId != scope.Individual.OccurrenceId)
+            return Fail("unauthorized", "Actual current owner-loaded individual and relationship evidence required.");
+        if (state.CharacterRevision != scope.CharacterRevision || state.Relationships.Revision != scope.RelationshipRevision ||
+            !Matches(state.Individual, scope.Individual))
+            return Fail("stale-revision", "Current owner-loaded character, individual or relationship revision changed.");
+
+        int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic }.Count(x => x is not null);
+        if (count != 1 || (scope.Operation == NativeCompanionOwnerOperation.AcquisitionLoss) != (e.Loss is not null))
+            return Fail("invalid-input", "Exactly one owner-loaded operation required.");
+        bool Exact(string ruleset, string fingerprint, string eventId, long characterRevision,
+            long relationshipRevision, NativeCompanionIndividualRevision individual) =>
+            ruleset == scope.RulesetId && fingerprint == scope.Fingerprint && eventId == scope.EventId &&
+            characterRevision == scope.CharacterRevision && relationshipRevision == scope.RelationshipRevision &&
+            individual == scope.Individual;
+
+        return scope.Operation switch
+        {
+            NativeCompanionOwnerOperation.Lifecycle when e.Lifecycle is { Command: { } cmd } lifecycle &&
+                cmd.CharacterId == state.Relationships.CharacterId &&
+                Exact(lifecycle.RulesetId, lifecycle.Fingerprint, cmd.EventId, lifecycle.ExpectedCharacterRevision,
+                    cmd.ExpectedRevision, lifecycle.Individual) => Plan(catalog, state, lifecycle, authority),
+            NativeCompanionOwnerOperation.Attachment when e.Attachment is { Command: { } attach } attachment &&
+                attach.CharacterId == state.Relationships.CharacterId &&
+                Exact(attachment.RulesetId, attachment.Fingerprint, attach.EventId, attachment.ExpectedCharacterRevision,
+                    attach.ExpectedRevision, attachment.Individual) &&
+                authority is INativeCompanionAttachmentReceivingAuthority extension =>
+                    PlanAttachment(catalog, state, attachment, extension),
+            NativeCompanionOwnerOperation.Advancement when e.Advancement is { } advance &&
+                Exact(advance.RulesetId, advance.Fingerprint, advance.EventId, advance.ExpectedCharacterRevision,
+                    advance.ExpectedRelationshipRevision, advance.Individual) =>
+                    PlanAdvancement(catalog, state, advance, authority),
+            NativeCompanionOwnerOperation.AcquisitionLoss when e.Advancement is { } removal && e.Loss is { } loss &&
+                Exact(removal.RulesetId, removal.Fingerprint, removal.EventId, removal.ExpectedCharacterRevision,
+                    removal.ExpectedRelationshipRevision, removal.Individual) =>
+                    PlanAcquisitionLoss(catalog, state, removal, loss, authority),
+            NativeCompanionOwnerOperation.Training when e.Training is { } training &&
+                Exact(training.RulesetId, training.Fingerprint, training.EventId, training.ExpectedCharacterRevision,
+                    training.ExpectedRelationshipRevision, training.Individual) =>
+                    PlanTraining(catalog, state, training, authority),
+            NativeCompanionOwnerOperation.Statistic when e.Statistic is { } statistic &&
+                Exact(statistic.RulesetId, statistic.Fingerprint, statistic.EventId, statistic.ExpectedCharacterRevision,
+                    statistic.ExpectedRelationshipRevision, statistic.Individual) &&
+                authority is INativeCompanionStatisticReceivingAuthority effect =>
+                    PlanStatistic(catalog, state, statistic, effect),
+            _ => Fail("receiver-required", "Exact operation evidence and existing operation-specific owner required.")
+        };
+    }
 
     private static bool Matches(NativeCompanionIndividualEvidence e, NativeCompanionIndividualRevision revision) =>
         Id(e.Projection.OccurrenceId) && e.Projection.OccurrenceId == revision.OccurrenceId &&

@@ -11,7 +11,7 @@ internal sealed record NativeCompanionBoundProjection(string Status,
 
 // An explicit owner-held selection of one concrete relationship for one
 // authored grant occurrence. Multiple recipients require distinct grants.
-internal sealed record NativeCompanionRecipientSelection(NativeRecipientGrantIdentity Grant, string RelationshipId);
+public sealed record NativeCompanionRecipientSelection(NativeRecipientGrantIdentity Grant, string RelationshipId);
 
 internal sealed record NativeCompanionRosterProjection(string Status,
     IReadOnlyDictionary<string, NativeEffectiveCreatureProjection>? Creatures = null,
