@@ -8,7 +8,7 @@ internal enum NativeEquipmentMasteryPhase : byte
     SettledDamagingHit, SettledOrdinaryMiss, BeforeFocusedAttack, BeforeManeuverEligibility
 }
 
-internal enum NativeEquipmentMasteryEffect : byte
+public enum NativeEquipmentMasteryEffect : byte
 {
     PushContest, PullContest, TripContest, DisarmContest,
     SpeedReduction, NextAttackDisadvantage, NextAttackAgainstTargetAdvantage,

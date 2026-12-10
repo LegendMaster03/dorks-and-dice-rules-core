@@ -2,7 +2,7 @@ namespace RulesCore.Mechanics;
 
 // Use records are committed by the authoritative event/turn owner. This is a
 // source-specific receipt check, not a new turn clock, resource or state store.
-internal sealed record NativeEquipmentMasteryUse(
+public sealed record NativeEquipmentMasteryUse(
     Guid OperationId, string ActorId, string TurnRefreshId, string TraitId,
     string EventId, string HoldingId, long HoldingRevision,
     string? OriginatingAttackId = null, bool OptionalAttackRider = false,
