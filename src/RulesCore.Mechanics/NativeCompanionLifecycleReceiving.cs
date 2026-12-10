@@ -294,20 +294,8 @@ public static class NativeCompanionLifecycleReceiving
         e.Health.OwnerId == revision.OccurrenceId && e.StateRevision >= 0 &&
         e.StateRevision == revision.StateRevision && e.Health.Revision == revision.HealthRevision;
 
-    internal static bool HasState(NativeCompanionIndividualEvidence e, NativeEffectiveCreatureProjection? p)
-    {
-        if (p is null || p.Status != "partial" || p.OccurrenceId != e.Projection.OccurrenceId ||
-            p.DefinitionId != e.Projection.DefinitionId || !NativeHealthResolution.Valid(e.Health) ||
-            p.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int max } ||
-            max != e.Health.MaximumHitPoints ||
-            p.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
-            !p.HitDice.ToHashSet().SetEquals(e.Health.HitDice.Select(d => d.Entitlement)) ||
-            p.Issues.Any(i => i.Code == "resource-entitlements-unresolved") ||
-            e.Resources.Any(r => r is null || r.Current is not int current || current < 0 || current > r.Maximum) ||
-            e.Resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != e.Resources.Count)
-            return false;
-        return p.Resources.ToHashSet().SetEquals(e.Resources.Select(r => r with { Current = null }));
-    }
+    internal static bool HasState(NativeCompanionIndividualEvidence e, NativeEffectiveCreatureProjection? p) =>
+        NativeCreatureEntitlementSettlement.Matches(e.Projection, e.Health, e.Resources, p);
 
     private static bool RosterMatches(NativeCompanionLifecycleReceivingState state, string relationshipId,
         NativeCompanionIndividualRevision target, IReadOnlyList<NativeCompanionIndividualRevision>? revisions)
@@ -360,33 +348,12 @@ public static class NativeCompanionLifecycleReceiving
         revisions.Add(new("health", id, individual.Health.Revision, health?.Revision ?? individual.Health.Revision));
     }
 
-    private sealed record EntitlementTransition(string Status, NativeHealthState? Health = null,
-        IReadOnlyList<NativeResource>? Resources = null, string? Reason = null);
-
-    private static EntitlementTransition ReceiveEntitlements(NativeCompanionIndividualEvidence individual,
+    private static NativeCreatureEntitlementTransition ReceiveEntitlements(NativeCompanionIndividualEvidence individual,
         NativeEffectiveCreatureProjection? effective, NativeCompanionNewEntitlementBalances? balances,
-        NativeCompanionEntitlementLoss? loss = null)
-    {
-        if (effective is not { Status: "partial" } || effective.OccurrenceId != individual.Projection.OccurrenceId ||
-            effective.DefinitionId != individual.Projection.DefinitionId ||
-            effective.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
-            effective.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
-            effective.Issues.Any(i => i.Code == "resource-entitlements-unresolved"))
-            return new("unresolved-individual-state", Reason: "Proposed effective individual entitlements unresolved.");
-        var empty = new Dictionary<string, int>(StringComparer.Ordinal);
-        var health = NativeHealthResolution.ReceiveEntitlementChange(individual.Health,
-            maximum, effective.HitDice, balances?.HitDice ?? empty, loss?.Health);
-        if (health.Status != "resolved" || health.State is null)
-            return new(health.Status, Reason: health.Reason ?? "Health entitlement change rejected.");
-        var resources = NativeResourceResolution.ReceiveEntitlementChange(individual.Resources,
-            effective.Resources, balances?.Resources ?? empty, loss?.Resources);
-        if (resources.Status != "resolved" || resources.Resources is null)
-            return new(resources.Status, Reason: resources.Reason ?? "Resource entitlement change rejected.");
-        var changedResources = individual.Resources.ToHashSet().SetEquals(resources.Resources) ? null : resources.Resources;
-        if (changedResources is not null && individual.StateRevision == long.MaxValue)
-            return new("stale-revision", Reason: "Individual state revision exhausted.");
-        return new("resolved", health.State != individual.Health ? health.State : null, changedResources);
-    }
+        NativeCompanionEntitlementLoss? loss = null) =>
+        NativeCreatureEntitlementSettlement.Receive(individual.Projection, individual.StateRevision,
+            individual.Health, individual.Resources, effective, balances?.HitDice, balances?.Resources,
+            loss?.Health, loss?.Resources);
 
     // Bounded materialization of existing typed skill and competency
     // occurrences only. Other permanent statistics and temporary effects

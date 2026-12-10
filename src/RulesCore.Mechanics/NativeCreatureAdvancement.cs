@@ -65,7 +65,8 @@ internal sealed record NativeCreatureAdvancementRow(int Milestone,
     IReadOnlyDictionary<string, int>? AbilityMinimums = null,
     int AdditionalHitPoints = 0,
     IReadOnlyList<NativeCreatureAdvancementDie>? AdditionalHitDice = null,
-    IReadOnlyList<NativeCreatureCapabilityRule>? CapabilityRules = null);
+    IReadOnlyList<NativeCreatureCapabilityRule>? CapabilityRules = null,
+    IReadOnlyList<NativeResource>? Resources = null);
 public enum NativeCreatureAdvancementReferencePoint { Definition, EstablishedFoundation, EffectiveProjection }
 internal sealed record NativeCreatureAdvancementEligibility(
     NativeCreatureAdvancementReferencePoint? ReferencePoint, NativeCompanionEligibility Predicate);
@@ -92,6 +93,16 @@ internal static class NativeCreatureAdvancement
             d.BaseHitPointGain is >= 1 and <= 1000 &&
             (d.Faces is null || d.Faces is >= 1 and <= 1000 && d.BaseHitPointGain <= d.Faces)) &&
         dice.Select(d => d.PoolId).Distinct(StringComparer.Ordinal).Count() == dice.Count;
+
+    // A bounded ordinary limited-use entitlement. Spell-slot and other
+    // specialized resource owners still determine their own entitlements.
+    private static bool ValidResources(IReadOnlyList<NativeResource>? resources) =>
+        resources is null || resources.Count is > 0 and <= 100 &&
+        resources.All(r => r is not null && Id(r.Id) &&
+            r.Id.StartsWith("resource.creature-advancement.", StringComparison.Ordinal) &&
+            r.Maximum is >= 0 and <= 1000000 && r.Current is null && r.SpellLevel is null &&
+            r.Recovery is "long-rest" or "short-or-long-rest" or "unsupported") &&
+        resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() == resources.Count;
 
     private static bool ValidEligibility(IReadOnlyList<NativeCreatureAdvancementEligibility>? rules)
     {
@@ -130,7 +141,7 @@ internal static class NativeCreatureAdvancement
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
                 r.AdditionalHitPoints is < -1000000 or > 1000000 || !Dice(r.AdditionalHitDice) ||
-                !NativeCreatureCapabilities.ValidRules(r.CapabilityRules) ||
+                !NativeCreatureCapabilities.ValidRules(r.CapabilityRules) || !ValidResources(r.Resources) ||
                 r.Foundation is { } f && (!Dice(f.HitDice) || !AbilityMap(f.AbilityScores, 0) ||
                     f.BaseAttackBonus is < 0 or > 1000000 || f.ProficiencyBonus is < 0 or > 1000000 ||
                     f.HitDice is null && f.AbilityScores is null && f.BaseAttackBonus is null && f.ProficiencyBonus is null)) ||
@@ -307,9 +318,9 @@ internal static class NativeCreatureAdvancement
             if (row.AdditionalHitDice is not null && additional is null)
                 return Fail("Authored or unambiguously inherited additional die type and gains required.");
             if (row.AbilityAdditions is not null || row.AbilityMinimums is not null ||
-                row.AdditionalHitPoints != 0 || additional is not null)
+                row.AdditionalHitPoints != 0 || additional is not null || row.Resources is not null)
                 layers.Add(new(AbilityAdditions: row.AbilityAdditions, AbilityMinimums: row.AbilityMinimums,
-                    AdditionalHitPoints: row.AdditionalHitPoints, AdditionalHitDice: additional,
+                    AdditionalHitPoints: row.AdditionalHitPoints, AdditionalHitDice: additional, Resources: row.Resources,
                     SourceOccurrenceKeys: [key]));
         }
 

@@ -1,0 +1,13 @@
+# Generalized creature advancement — independent entitlement receiving
+
+Date: 2026-12-10. Phase 2 increment, not completion.
+
+The existing health receiver now permits an exact explicitly authorized increment to a retained growing Hit Die pool when its ID, source and die type are unchanged. The increment is bounded by newly earned capacity; previously spent dice are never refilled. Ordinary callers still cannot resize a retained growing pool without that evidence. Decreased/removed pools and maximum HP continue to require the existing explicit loss dispositions. Changes to die type/source remain unresolved rather than inventing conversion policy.
+
+NativeCreatureEntitlementSettlement extracts the previous companion health/resource matching and settlement adapter so independent and companion receiving use the same arithmetic. NativeCreatureAdvancementReceiving.PlanOwnerLoaded stages same-individual independent progression transitions against actual prior applied evidence, health and resources; the existing individual/acquisition transaction owner verifies authorization, receipt uniqueness, actual source/milestones and atomic receiving. The plan never commits or stores anything, and both before and after are canonical projections. State revision advances even for non-numeric progression changes. Established identity, foundation mode, base request, conditions and other individual inputs stay fixed. No new service or authentication.
+
+Native advancement rows may also declare bounded ordinary resource.creature-advancement.* entitlements, with explicit maximum/recovery and no current value; special spell and other resource owners are not replaced. Growing resource maxima retain the existing current value; new and removed entitlements require existing explicit dispositions.
+
+Independent receiving is deliberately restricted to independent creature sources and an individual with no relationship-dependent entitlements requiring roster settlement (existing owner verifies this). Character-driven and synchronized advancement mutation, active companion lifecycle, governed creation, explicit transformation, suspension/regrant policy and cross-owner dependencies are not yet integrated. Prior/prospective read eligibility is validated; the owner must separately authorize changes to the established foundation.
+
+Tests demonstrate progression from 1 to 2 dice in the same earned pool, explicit balance increment, rejection of refilling old spent dice, HP and temporary HP preservation, resource maximum change without replenishment, explicit loss, duplicate receipts, unauthorized and unavailable transaction gates. All fixtures synthetic. No class or consumer changes.

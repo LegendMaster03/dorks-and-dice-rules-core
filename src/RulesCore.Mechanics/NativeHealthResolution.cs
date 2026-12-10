@@ -184,7 +184,8 @@ public static class NativeHealthResolution
     // decreasing/removed pool. No default clamp or resurrection.
     internal static NativeHealthResult ReceiveEntitlementChange(NativeHealthState state,
         int maximum, IReadOnlyList<NativeHitDieEntitlement> entitlements,
-        IReadOnlyDictionary<string, int> newPoolBalances, EntitlementLoss? loss)
+        IReadOnlyDictionary<string, int> newPoolBalances, EntitlementLoss? loss,
+        IReadOnlyDictionary<string, int>? increasedPoolBalances = null)
     {
         const string unresolved = "entitlement-transition-unresolved";
         if (!Valid(state) || maximum is < 1 or > Bound ||
@@ -196,9 +197,19 @@ public static class NativeHealthResolution
         var affected = previous.Values.Where(p => !proposed.TryGetValue(p.Entitlement.OccurrenceId, out var next) ||
             next.Maximum < p.Entitlement.Maximum).ToArray();
         if (previous.Values.Any(p => proposed.TryGetValue(p.Entitlement.OccurrenceId, out var next) &&
-            (next.SourceId != p.Entitlement.SourceId || next.Faces != p.Entitlement.Faces ||
-             next.Maximum > p.Entitlement.Maximum)))
-            return Fail(unresolved, "Changing an existing pool's identity, die faces or increasing its size requires its owning rule.");
+            (next.SourceId != p.Entitlement.SourceId || next.Faces != p.Entitlement.Faces)))
+            return Fail(unresolved, "Changing an existing pool's identity or die faces requires its owning rule.");
+        var increased = previous.Values.Where(p => proposed.TryGetValue(p.Entitlement.OccurrenceId, out var next) &&
+            next.Maximum > p.Entitlement.Maximum).ToArray();
+        // Ordinary callers do not supply this evidence. A verified
+        // progression receiver must specify the balance increment for
+        // each retained growing pool, bounded by newly earned dice.
+        // Never refill previously spent dice or infer a default.
+        if ((increasedPoolBalances?.Count ?? 0) != increased.Length ||
+            increased.Any(p => increasedPoolBalances is null ||
+                !increasedPoolBalances.TryGetValue(p.Entitlement.OccurrenceId, out var add) ||
+                add < 0 || add > proposed[p.Entitlement.OccurrenceId].Maximum - p.Entitlement.Maximum))
+            return Fail(unresolved, "Every increased retained pool needs its exact authorized balance increment.");
         bool hpDecrease = maximum < state.MaximumHitPoints;
         if (hpDecrease || affected.Length != 0)
         {
@@ -221,14 +232,14 @@ public static class NativeHealthResolution
             newPools.Any(p => !newPoolBalances.TryGetValue(p.OccurrenceId, out var balance) ||
                 balance < 0 || balance > p.Maximum))
             return Fail("initial-balance-required", "Each actual new pool needs an explicitly authorized initial balance.");
-        if (maximum == state.MaximumHitPoints && newPools.Length == 0 && affected.Length == 0)
+        if (maximum == state.MaximumHitPoints && newPools.Length == 0 && affected.Length == 0 && increased.Length == 0)
             return new("resolved", state);
         var nextState = state with
         {
             Revision = state.Revision + 1, MaximumHitPoints = maximum, CurrentHitPoints = current,
             HitDice = entitlements.Select(p => previous.TryGetValue(p.OccurrenceId, out var old)
                 ? new NativeHitDiePool(p, loss is not null && loss.HitDice.TryGetValue(p.OccurrenceId, out var remaining)
-                    ? remaining!.Value : old.Remaining)
+                    ? remaining!.Value : old.Remaining + (increasedPoolBalances?.GetValueOrDefault(p.OccurrenceId) ?? 0))
                 : new NativeHitDiePool(p, newPoolBalances[p.OccurrenceId])).ToArray()
         };
         return Valid(nextState) ? new("resolved", nextState) :

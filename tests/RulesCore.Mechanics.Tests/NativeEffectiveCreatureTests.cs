@@ -245,8 +245,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                   "abilityMinimums":{"strength":12}}]}},
               {"id":"creature-advancement.independent-fixture","kind":"creature-advancement","name":"Independent fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.independent-fixture","progression":[
-                 {"milestone":1,"abilityAdditions":{"constitution":2},"additionalHitDice":[{"poolId":"practice","count":1,"faces":6,"baseHitPointGain":3}]},
-                 {"milestone":2,"abilityAdditions":{"constitution":4},"additionalHitDice":[{"poolId":"practice","count":2,"faces":6,"baseHitPointGain":3}]}]}},
+                 {"milestone":1,"abilityAdditions":{"constitution":2},"additionalHitDice":[{"poolId":"practice","count":1,"faces":6,"baseHitPointGain":3}],
+                  "resources":[{"id":"resource.creature-advancement.practice","maximum":2,"recovery":"long-rest"}]},
+                 {"milestone":2,"abilityAdditions":{"constitution":4},"additionalHitDice":[{"poolId":"practice","count":2,"faces":6,"baseHitPointGain":3}],
+                  "resources":[{"id":"resource.creature-advancement.practice","maximum":3,"recovery":"long-rest"}]}]}},
               {"id":"creature-advancement.feat-fixture","kind":"creature-advancement","name":"Feature fixture",
                "definition":{"authority":"characterFeature","authoritySourceId":"feat.advancement-fixture","progression":[
                  {"milestone":1,"abilityMinimums":{"dexterity":15},"additionalHitPoints":2}]}},
@@ -389,6 +391,86 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
         projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
             request, sources, characters ?? [])));
+
+    private sealed class AdvancementTransitionOwner(NativeCreatureAdvancementTransitionEvidence evidence)
+        : INativeCreatureAdvancementReceivingAuthority
+    {
+        internal NativeCreatureAdvancementTransitionEvidence Current = evidence;
+        internal bool Allow = true, Claim = true, Atomic = true;
+        public NativeCreatureAdvancementTransitionEvidence? Load(NativeCreatureAdvancementTransitionScope scope) =>
+            Current.Scope == scope ? Current : null;
+        public bool AuthorizesTransition(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence) => Allow;
+        public bool CanClaimReceipt(NativeCreatureAdvancementTransitionEvidence evidence, string eventId) => Claim;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence,
+            NativeCreatureAdvancementTransitionPlan candidate) => Atomic;
+    }
+
+    [Fact]
+    public void IndependentAdvancementSettlementRetainsSpentDiceAndBalancesAndRequiresExplicitDisposition()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        var id = "creature-advancement.independent-fixture";
+        NativeCreatureAdvancementEvidence Evidence(NativeCreatureFoundationScope individual, int milestone) =>
+            new(individual, NativeCreatureFoundationEstablishment.Ordinary, request,
+                milestone == 0 ? [] : [new(id, "practice-binding", Milestone: new(id,
+                    request.OccurrenceId, individual.StateRevision, milestone))], []);
+        var prior = Evidence(scope, 1);
+        var next = Evidence(scope with { StateRevision = scope.StateRevision + 1 }, 2);
+        var projected = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(prior)).Creature!;
+        var pool = Assert.Single(projected.HitDice, p => p.SourceId == id);
+        var health = new NativeHealthState(request.OccurrenceId, 3,
+            projected.Values["hit-points.maximum"].Value!.Value, 5, new("temp", 2), false, false,
+            projected.HitDice.Select(p => new NativeHitDiePool(p, p.SourceId == id ? 0 : 1)).ToArray());
+        var resources = projected.Resources.Select(r => r with { Current = 1 }).ToArray();
+        var command = new NativeCreatureAdvancementTransitionScope(scope, health.Revision, "earned-practice");
+        var initial = new NativeCreatureAdvancementTransitionEvidence(command, prior, next, health, resources);
+        var owner = new AdvancementTransitionOwner(initial);
+        NativeCreatureAdvancementTransitionPlan Plan() => NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, command, owner);
+        Assert.Equal("entitlement-transition-unresolved", Plan().Status);
+        owner.Current = initial with { IncreasedHitDice = new Dictionary<string, int> { [pool.OccurrenceId] = 2 } };
+        Assert.Equal("entitlement-transition-unresolved", Plan().Status);
+        owner.Current = initial with { IncreasedHitDice = new Dictionary<string, int> { [pool.OccurrenceId] = 1 } };
+        var accepted = Plan();
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.False(accepted.Committed);
+        Assert.Equal(5, accepted.Health!.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, accepted.Health.TemporaryHitPoints);
+        Assert.Equal(27, accepted.Health.MaximumHitPoints);
+        var retained = Assert.Single(accepted.Health.HitDice, d => d.Entitlement.OccurrenceId == pool.OccurrenceId);
+        Assert.Equal(2, retained.Entitlement.Maximum);
+        Assert.Equal(1, retained.Remaining);
+        Assert.Equal(1, Assert.Single(accepted.Resources!, r => r.Id == "resource.creature-advancement.practice").Current);
+        Assert.Equal(3, Assert.Single(accepted.Resources!, r => r.Id == "resource.creature-advancement.practice").Maximum);
+        Assert.Equal(scope.StateRevision + 1, accepted.Next!.Scope.StateRevision);
+        Assert.Equal("earned-practice", accepted.NewReceiptId);
+        owner.Claim = false;
+        Assert.Equal("duplicate-event", Plan().Status);
+        owner.Claim = true;
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        owner.Atomic = true;
+        owner.Allow = false;
+        Assert.Equal("unauthorized", Plan().Status);
+        owner.Allow = true;
+        // Losing the source requires explicit HP/pool/resource disposition.
+        owner.Current = initial with { Next = Evidence(next.Scope, 0) };
+        Assert.Equal("entitlement-transition-unresolved", Plan().Status);
+        owner.Current = owner.Current with
+        {
+            HealthLoss = new(5, new Dictionary<string, int?> { [pool.OccurrenceId] = null }),
+            ResourceLoss = new Dictionary<string, int?> { ["resource.creature-advancement.practice"] = null }
+        };
+        var loss = Plan();
+        Assert.Equal("ready-for-owner-commit", loss.Status);
+        Assert.Equal(5, loss.Health!.CurrentHitPoints);
+        Assert.Equal(11, loss.Health.MaximumHitPoints);
+        Assert.DoesNotContain(loss.Health.HitDice, d => d.Entitlement.OccurrenceId == pool.OccurrenceId);
+        Assert.DoesNotContain(loss.Resources!, r => r.Id == "resource.creature-advancement.practice");
+        Assert.Equal(1, Assert.Single(loss.Resources!).Current);
+        // The input snapshot has not been mutated.
+        Assert.Equal(0, Assert.Single(health.HitDice, d => d.Entitlement.OccurrenceId == pool.OccurrenceId).Remaining);
+    }
 
     [Fact]
     public void AdvancementEligibilityKeepsDefinitionFoundationAndEffectiveFactsDistinct()
