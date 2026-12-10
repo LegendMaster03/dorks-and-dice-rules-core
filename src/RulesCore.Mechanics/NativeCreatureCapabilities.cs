@@ -15,7 +15,8 @@ public sealed record NativeCreatureCapabilityState(NativeCreatureCapabilityKind 
 /// <summary>A rule gates a typed possessed capability; it does not grant it,
 /// authorize an activity, pay its costs, or bypass native dependencies.</summary>
 internal sealed record NativeCreatureCapabilityRule(NativeCreatureCapabilityKind? Kind,
-    string TargetId, bool? Available);
+    string TargetId, bool? Available, int? MovementSpeed = null, int? SenseRange = null,
+    NativeCreatureNaturalDamageProfile? DamageProfile = null);
 internal sealed record NativeCreatureCapabilityContribution(NativeCreatureCapabilityRule Rule,
     IReadOnlyList<string> SourceOccurrenceIds);
 
@@ -27,8 +28,71 @@ internal static class NativeCreatureCapabilities
         rules.All(r => r is not null && r.Kind is { } kind && Enum.IsDefined(kind) &&
             r.TargetId is { Length: > 0 and <= 160 } && r.TargetId == r.TargetId.Trim() &&
             !r.TargetId.Any(char.IsControl) && r.Available is not null &&
-            (kind != NativeCreatureCapabilityKind.Movement || Modes.Contains(r.TargetId, StringComparer.Ordinal))) &&
+            (kind != NativeCreatureCapabilityKind.Movement || Modes.Contains(r.TargetId, StringComparer.Ordinal)) &&
+            (r.MovementSpeed is null || kind == NativeCreatureCapabilityKind.Movement &&
+                r.MovementSpeed is >= 0 and <= 1000000) &&
+            (r.SenseRange is null || kind == NativeCreatureCapabilityKind.Sense &&
+                r.SenseRange is >= 0 and <= 1000000) &&
+            (r.DamageProfile is null || kind == NativeCreatureCapabilityKind.NaturalAttack &&
+                r.DamageProfile.DamageDice is { Count: > 0 } &&
+                NativeContextualAttackProfiles.ValidDamageDice(r.DamageProfile.DamageDice) &&
+                (r.DamageProfile.GoverningAbilityDamageGroupIndex is not int index ||
+                    index >= 0 && index < r.DamageProfile.DamageDice.Count))) &&
         rules.Select(r => (r.Kind, r.TargetId)).Distinct().Count() == rules.Count;
+
+    private static bool SameDamage(NativeCreatureNaturalDamageProfile x, NativeCreatureNaturalDamageProfile y) =>
+        x.ReachFeet == y.ReachFeet && x.NormalRangeFeet == y.NormalRangeFeet &&
+        x.MaximumRangeFeet == y.MaximumRangeFeet &&
+        x.GoverningAbilityDamageGroupIndex == y.GoverningAbilityDamageGroupIndex &&
+        x.DamageDice.SequenceEqual(y.DamageDice);
+
+    // Apply typed effectiveness inputs before the ordinary arithmetic. A
+    // replacement must address an existing authored capability; it cannot
+    // invent a new sense, anatomical attack or movement mode.
+    internal static NativeCreatureInnateProfile? Prepare(NativeCreatureInnateProfile innate,
+        IReadOnlyList<NativeCreatureCapabilityContribution> contributions,
+        out IReadOnlyDictionary<string, int>? speedReplacements)
+    {
+        speedReplacements = null;
+        var speeds = new Dictionary<string, int>(StringComparer.Ordinal);
+        var senses = innate.Senses is null ? null : new Dictionary<string, int>(innate.Senses, StringComparer.Ordinal);
+        var attacks = innate.NaturalAttacks?.ToArray();
+        foreach (var group in contributions.GroupBy(c => (c.Rule.Kind, c.Rule.TargetId)))
+        {
+            if (group.Select(c => c.Rule.Available).Distinct().Count() != 1) return null;
+            var target = group.Key.TargetId;
+            var rules = group.Select(c => c.Rule).ToArray();
+            var replacements = rules.Select(r => r.MovementSpeed).OfType<int>().Distinct().ToArray();
+            if (replacements.Length > 1) return null;
+            if (replacements.Length == 1)
+            {
+                if (innate.MovementSpeeds?.ContainsKey(target) != true) return null;
+                speeds.Add(target, replacements[0]);
+            }
+            var ranges = rules.Select(r => r.SenseRange).OfType<int>().Distinct().ToArray();
+            if (ranges.Length > 1) return null;
+            if (ranges.Length == 1)
+            {
+                if (senses?.ContainsKey(target) != true) return null;
+                senses[target] = ranges[0];
+            }
+            var damage = rules.Select(r => r.DamageProfile).OfType<NativeCreatureNaturalDamageProfile>().ToArray();
+            if (damage.Length > 0)
+            {
+                if (damage.Skip(1).Any(p => !SameDamage(damage[0], p)) || attacks is null) return null;
+                var matches = Enumerable.Range(0, attacks.Length)
+                    .Where(i => attacks[i] is { } attack && attack.Id == target).ToArray();
+                if (matches.Length != 1) return null;
+                var i = matches[0];
+                var profile = damage[0];
+                if (!NativeContextualAttackProfiles.ValidDeliveryRanges(attacks[i].Delivery,
+                        profile.ReachFeet, profile.NormalRangeFeet, profile.MaximumRangeFeet)) return null;
+                attacks[i] = attacks[i] with { DamageProfile = profile };
+            }
+        }
+        speedReplacements = speeds.Count == 0 ? null : speeds.ToFrozenDictionary(StringComparer.Ordinal);
+        return innate with { Senses = senses, NaturalAttacks = attacks };
+    }
 
     /// <summary>Withhold gated outputs from the ordinary projection, not merely
     /// a parallel companion permission list. A true gate is only a prerequisite:
@@ -57,7 +121,8 @@ internal static class NativeCreatureCapabilities
             {
                 case NativeCreatureCapabilityKind.NaturalAttack:
                     // Source prose and anatomy alone never establish a native attack.
-                    possessed = innate.NaturalAttacks?.Any(a => a.Id == target);
+                    possessed = innate.NaturalAttacks is { } authored && authored.All(a => a is not null)
+                        ? authored.Any(a => a.Id == target) : null;
                     executable = accuracy.Any(a => a.ProfileId == target) &&
                         profiles.Any(a => a.ProfileId == target) ? true : null;
                     break;
@@ -104,13 +169,17 @@ internal static class NativeCreatureCapabilities
                         profiles.RemoveAll(a => a.ProfileId == target);
                         break;
                     case NativeCreatureCapabilityKind.Movement:
-                        // Both pre-condition and effective speeds are consumed
-                        // by existing movement owners. Never expose a gated base.
-                        var key = "movement." + target;
-                        if (values.ContainsKey(key + ".base") || possessed == true)
-                            values[key + ".base"] = new("resolved", 0);
-                        if (values.ContainsKey(key) || possessed == true)
-                            values[key] = new("resolved", 0);
+                        // Only a closed progression gate suppresses the base.
+                        // An open gate preserves native condition/composition
+                        // results, including unresolved or temporarily zero speed.
+                        if (!gate)
+                        {
+                            var key = "movement." + target;
+                            if (values.ContainsKey(key + ".base") || possessed == true)
+                                values[key + ".base"] = new("resolved", 0);
+                            if (values.ContainsKey(key) || possessed == true)
+                                values[key] = new("resolved", 0);
+                        }
                         break;
                     case NativeCreatureCapabilityKind.Sense:
                         senses?.Remove(target);

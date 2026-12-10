@@ -280,13 +280,7 @@ internal static class NativeCreatureAdvancement
         }
 
         var foundation = new NativeCreatureFoundationEvidence(scope, evidence.Establishment, request, foundations);
-        var effective = NativeEffectiveCreature.Resolve(catalog, request, layers, foundation);
-        if (effective.Status == "partial" && capabilityRules.Count > 0)
-        {
-            var gated = NativeCreatureCapabilities.Apply(innate, effective, capabilityRules);
-            if (gated is null) return Fail("Conflicting or unsupported capability composition.");
-            effective = gated;
-        }
+        var effective = NativeEffectiveCreature.Resolve(catalog, request, layers, foundation, capabilityRules);
         return effective.Status == "partial"
             ? new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
                 .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()))

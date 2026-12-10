@@ -211,6 +211,15 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-fixture","progression":[
                  {"milestone":1,"capabilityRules":[{"kind":"movement","targetId":"walk","available":false},{"kind":"sense","targetId":"sense.darkvision","available":false},{"kind":"naturalAttack","targetId":"bite","available":false}]},
                  {"milestone":2,"capabilityRules":[{"kind":"movement","targetId":"walk","available":true},{"kind":"sense","targetId":"sense.darkvision","available":true},{"kind":"naturalAttack","targetId":"bite","available":true},{"kind":"movement","targetId":"fly","available":true}]}]}},
+              {"id":"creature-advancement.effectiveness-fixture","kind":"creature-advancement","name":"Effectiveness fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.effectiveness-fixture","progression":[
+                 {"milestone":1,"capabilityRules":[{"kind":"movement","targetId":"walk","available":true,"movementSpeed":20},{"kind":"sense","targetId":"sense.darkvision","available":true,"senseRange":30},
+                   {"kind":"naturalAttack","targetId":"bite","available":true,"damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":2}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}]},
+                 {"milestone":2,"capabilityRules":[{"kind":"movement","targetId":"walk","available":true,"movementSpeed":50},{"kind":"sense","targetId":"sense.darkvision","available":true,"senseRange":90},
+                   {"kind":"naturalAttack","targetId":"bite","available":true,"damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":2,"faces":6}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}]}]}},
+              {"id":"creature-advancement.effectiveness-peer","kind":"creature-advancement","name":"Effectiveness peer",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.effectiveness-peer","progression":[
+                 {"milestone":1,"capabilityRules":[{"kind":"sense","targetId":"sense.darkvision","available":true,"senseRange":15}]}]}},
               {"id":"creature-advancement.capability-peer","kind":"creature-advancement","name":"Capability peer",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-peer","progression":[
                  {"milestone":1,"capabilityRules":[{"kind":"naturalAttack","targetId":"bite","available":false}]}]}},
@@ -432,6 +441,42 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             [Source("capability-invalid", 1)]);
         Assert.Equal("unresolved", unsupported.Status);
         Assert.Null(unsupported.Creature);
+    }
+
+    [Fact]
+    public void CapabilityEffectivenessUsesNativeDamageAndMovementComposition()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        NativeCreatureAdvancementSource Source(string name, int milestone) =>
+            new("creature-advancement." + name, name, Milestone: new("creature-advancement." + name,
+                request.OccurrenceId, scope.StateRevision, milestone));
+        var first = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("effectiveness-fixture", 1)]);
+        var second = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("effectiveness-fixture", 2)]);
+        Assert.Equal("partial", first.Status);
+        Assert.Equal("partial", second.Status);
+        Assert.Equal(20, first.Creature!.Values["movement.walk"].Value);
+        Assert.Equal(50, second.Creature!.Values["movement.walk"].Value);
+        Assert.Equal(30, first.Creature.Senses!["sense.darkvision"]);
+        Assert.Equal(90, second.Creature.Senses!["sense.darkvision"]);
+        Assert.Equal(new NativeContextualDamageDice("piercing", 1, 2, 2),
+            Assert.Single(Assert.Single(first.Creature.NaturalAttackProfiles!).DamageDice));
+        Assert.Equal(new NativeContextualDamageDice("piercing", 2, 6, 2),
+            Assert.Single(Assert.Single(second.Creature.NaturalAttackProfiles!).DamageDice));
+        Assert.Equal(Assert.Single(first.Creature.NaturalAttackAccuracy), Assert.Single(second.Creature.NaturalAttackAccuracy));
+        var conflict = Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [Source("effectiveness-fixture", 1), Source("effectiveness-peer", 1)]);
+        Assert.Equal("unresolved", conflict.Status);
+        var conflictingSpeed = Advance(scope, request with
+        {
+            Permanent = new(MovementSpeeds: new Dictionary<string, int> { ["walk"] = 25 })
+        }, NativeCreatureFoundationEstablishment.Ordinary, [Source("effectiveness-fixture", 1)]);
+        Assert.Equal("partial", conflictingSpeed.Status);
+        Assert.Equal("unsupported", conflictingSpeed.Creature!.Values["movement.walk"].Status);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unresolved,
+            Assert.Single(conflictingSpeed.Creature.CapabilityStates!, s => s.TargetId == "walk").Availability);
     }
 
     [Fact]

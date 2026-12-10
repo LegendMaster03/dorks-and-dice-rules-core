@@ -255,7 +255,8 @@ internal static class NativeEffectiveCreature
 
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
         NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
-        NativeCreatureFoundationEvidence? foundation = null)
+        NativeCreatureFoundationEvidence? foundation = null,
+        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -346,6 +347,17 @@ internal static class NativeEffectiveCreature
                 return Result("invalid");
             }
         }
+        IReadOnlyDictionary<string, int>? capabilitySpeeds = null;
+        if (capabilityRules is { Count: > 0 })
+        {
+            innate = NativeCreatureCapabilities.Prepare(innate, capabilityRules, out capabilitySpeeds);
+            if (innate is null)
+            {
+                Issue("creature-capability-composition-unresolved", request.OccurrenceId,
+                    "Conflicting or unsupported typed capability effectiveness.");
+                return Result("invalid");
+            }
+        }
         var ordinaryLayers = new[] { request.Permanent, request.Applicable, request.Equipment, request.Temporary }
             .OfType<NativeCreatureStatisticInputs>().ToArray();
         var materialized = (request.PermanentOccurrences ?? []).Concat(request.TemporaryOccurrences ?? []).ToArray();
@@ -366,7 +378,8 @@ internal static class NativeEffectiveCreature
             return Result("invalid");
         }
         var layers = ordinaryLayers.Concat(materialized).Concat(recipientLayers.Where(r =>
-            !materialized.Any(m => Equivalent(m, r)))).ToArray();
+            !materialized.Any(m => Equivalent(m, r)))).Concat(capabilitySpeeds is null
+                ? Array.Empty<NativeCreatureStatisticInputs>() : [new(MovementSpeeds: capabilitySpeeds)]).ToArray();
         static bool DefenseMap(IReadOnlyDictionary<string, int>? map) => map is null ||
             map.Count <= 20 && map.All(p => p.Key != "dexterity" &&
                 NativeDefenses.IsRecognizedContribution(p.Key) && p.Value is >= -1000000 and <= 1000000);
@@ -733,6 +746,9 @@ internal static class NativeEffectiveCreature
         if (innate.Senses is null) Issue("senses-unresolved", "senses", "No native sensory facts authored.");
         Issue("creature-capability-coverage-partial", request.DefinitionId,
             "Any unresolved damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
-        return Result("partial");
+        var result = Result("partial");
+        return capabilityRules is { Count: > 0 }
+            ? NativeCreatureCapabilities.Apply(innate, result, capabilityRules) ?? Result("invalid")
+            : result;
     }
 }
