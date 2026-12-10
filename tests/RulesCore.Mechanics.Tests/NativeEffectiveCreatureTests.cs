@@ -209,6 +209,9 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """);
         File.WriteAllText(Path.Combine(native, "creature-advancement.json"), """
             [
+              {"id":"creature-advancement.establishment-fixture","kind":"creature-advancement","name":"Establishment fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.establishment-fixture",
+                 "progression":[{"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}}]}},
               {"id":"creature-advancement.eligibility-definition","kind":"creature-advancement","name":"Definition eligibility",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.eligibility-definition",
                  "eligibility":[{"referencePoint":"definition","predicate":{"maximumHitDice":1}}],
@@ -277,6 +280,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"milestone":3,"abilityMinimums":{"strength":18}}]}}
             ]
             """);
+        DirectoryInfo? sourceDir = new(AppContext.BaseDirectory);
+        while (sourceDir is not null && !File.Exists(Path.Combine(sourceDir.FullName, "data", "rulesets", "first-party-001", "native", "bestiary", "owl.json")))
+            sourceDir = sourceDir.Parent;
+        if (sourceDir is null) throw new InvalidOperationException("Native Bestiary fixture source unavailable.");
+        var sourceRoot = Path.Combine(sourceDir.FullName, "data", "rulesets", "first-party-001", "native");
+        foreach (var species in new[] { "owl", "wolf" })
+            File.Copy(Path.Combine(sourceRoot, "bestiary", species + ".json"), Path.Combine(native, "establishment-" + species + ".json"));
+        File.Copy(Path.Combine(sourceRoot, "creature-types.json"), Path.Combine(native, "establishment-types.json"));
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         projector = new(catalog);
     }
@@ -408,6 +419,114 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
         projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
             request, sources, characters ?? [])));
+
+    private sealed class EstablishmentOwner(NativeCreatureEstablishmentEvidence evidence) : INativeCreatureEstablishmentAuthority
+    {
+        internal NativeCreatureEstablishmentEvidence Current = evidence;
+        internal bool Unused = true, Allow = true, Claim = true, Atomic = true;
+        public NativeCreatureEstablishmentEvidence? Load(NativeCreatureEstablishmentScope scope) =>
+            Current.Scope == scope ? Current : null;
+        public bool IsUnusedOccurrence(NativeCreatureFoundationScope individual) => Unused;
+        public bool AuthorizesEstablishment(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence) => Allow;
+        public bool CanClaimReceipt(NativeCreatureEstablishmentEvidence evidence, string eventId) => Claim;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence,
+            NativeCreatureEstablishmentPlan candidate) => Atomic;
+    }
+
+    [Theory]
+    [InlineData("monster.owl", 1, 4, 1, "fly", 60)]
+    [InlineData("monster.wolf", 2, 8, 3, "walk", 40)]
+    public void GovernedCreationUsesOrdinaryBestiaryAndRequiresUnusedOccurrenceAndBalances(
+        string definition, int originalDice, int faces, int maximum, string mode, int speed)
+    {
+        var request = Request(definition: definition);
+        var scope = FoundationScope(request) with { StateRevision = 0 };
+        const string id = "creature-advancement.establishment-fixture";
+        var next = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            request, [new(id, "establish", Milestone: new(id, request.OccurrenceId, 0, 1))], []);
+        var projected = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(next)).Creature!;
+        var ordinary = projector.ProjectEffective(request);
+        Assert.Equal(originalDice, ordinary.Values["hit-dice.maximum"].Value);
+        var pool = Assert.Single(projected.HitDice);
+        var command = new NativeCreatureEstablishmentScope(scope, "create-event", NativeCreatureEstablishmentOperation.Create);
+        var evidence = new NativeCreatureEstablishmentEvidence(command, next, InitialHitPoints: maximum,
+            NewHitDice: new Dictionary<string, int> { [pool.OccurrenceId] = 1 });
+        var owner = new EstablishmentOwner(evidence);
+        NativeCreatureEstablishmentPlan Plan() => NativeCreatureEstablishmentReceiving.PlanOwnerLoaded(catalog, command, owner);
+        owner.Unused = false;
+        Assert.Equal("occurrence-already-established", Plan().Status);
+        owner.Unused = true;
+        owner.Current = evidence with { NewHitDice = null };
+        Assert.Equal("initial-balance-required", Plan().Status);
+        owner.Current = evidence;
+        owner.Allow = false;
+        Assert.Equal("unauthorized", Plan().Status);
+        owner.Allow = true;
+        owner.Claim = false;
+        Assert.Equal("duplicate-event", Plan().Status);
+        owner.Claim = true;
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        owner.Atomic = true;
+        var plan = Plan();
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.True(plan.RequiresUnusedOccurrence);
+        Assert.False(plan.Committed);
+        Assert.Equal(0, plan.Health!.Revision);
+        Assert.Equal(maximum, plan.Health.CurrentHitPoints);
+        Assert.Equal(faces, Assert.Single(plan.Health.HitDice).Entitlement.Faces);
+        Assert.Equal(1, Assert.Single(plan.Health.HitDice).Entitlement.Maximum);
+        Assert.Equal(ordinary.SizeId, plan.Creature!.SizeId);
+        Assert.Equal(ordinary.CreatureTypeId, plan.Creature.CreatureTypeId);
+        Assert.Equal(ordinary.ChallengeRating, plan.Creature.ChallengeRating);
+        Assert.Equal(speed, plan.Creature.Values["movement." + mode].Value);
+        Assert.Equal(ordinary.Values["ability.strength.score"], plan.Creature.Values["ability.strength.score"]);
+        Assert.Empty(plan.Resources!);
+    }
+
+    [Fact]
+    public void ExplicitTransformationOfExistingWolfPreservesIdentityHealthAndSpentDice()
+    {
+        var request = Request(definition: "monster.wolf");
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.establishment-fixture";
+        var prior = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary, request, [], []);
+        var basis = projector.ProjectEffective(request);
+        var oldPool = Assert.Single(basis.HitDice);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 2, new("temp", 2), false, false,
+            [new(oldPool, 1)]);
+        var nextScope = scope with { StateRevision = 8 };
+        var next = prior with { Scope = nextScope, Establishment = NativeCreatureFoundationEstablishment.ProgressionGovernedTransformation,
+            Sources = [new(id, "transform", Milestone: new(id, request.OccurrenceId, 8, 1))] };
+        var projected = projector.ProjectOwnerLoadedAdvancement(nextScope, new AdvancementAuthority(next)).Creature!;
+        var newPool = Assert.Single(projected.HitDice);
+        var command = new NativeCreatureEstablishmentScope(scope, "transform-event", NativeCreatureEstablishmentOperation.Transform, 3);
+        var evidence = new NativeCreatureEstablishmentEvidence(command, next, prior, health, [],
+            NewHitDice: new Dictionary<string, int> { [newPool.OccurrenceId] = 0 });
+        var owner = new EstablishmentOwner(evidence);
+        NativeCreatureEstablishmentPlan Plan() => NativeCreatureEstablishmentReceiving.PlanOwnerLoaded(catalog, command, owner);
+        Assert.Equal("entitlement-transition-unresolved", Plan().Status);
+        var loss = new NativeHealthResolution.EntitlementLoss(2,
+            new Dictionary<string, int?> { [oldPool.OccurrenceId] = null });
+        owner.Current = evidence with { HealthLoss = loss,
+            NewHitDice = new Dictionary<string, int> { [newPool.OccurrenceId] = 1 } };
+        Assert.Equal("retained-balance-required", Plan().Status);
+        owner.Current = evidence with { HealthLoss = loss };
+        var plan = Plan();
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.False(plan.RequiresUnusedOccurrence);
+        Assert.Equal(request.OccurrenceId, plan.Individual!.Scope.OccurrenceId);
+        Assert.Equal(NativeCreatureFoundationEstablishment.ProgressionGovernedTransformation, plan.Individual.Establishment);
+        Assert.Equal(3, plan.Health!.MaximumHitPoints);
+        Assert.Equal(2, plan.Health.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, plan.Health.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(plan.Health.HitDice).Remaining);
+        Assert.Equal(8, plan.Individual.Scope.StateRevision);
+        Assert.Equal(11, health.MaximumHitPoints);
+        Assert.Equal(1, Assert.Single(health.HitDice).Remaining);
+        Assert.Equal("unresolved", Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+            [new(id, "transform", Milestone: new(id, request.OccurrenceId, 7, 1))]).Status);
+    }
 
     private sealed class AdvancementTransitionOwner(NativeCreatureAdvancementTransitionEvidence evidence)
         : INativeCreatureAdvancementReceivingAuthority

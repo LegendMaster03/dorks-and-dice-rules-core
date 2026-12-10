@@ -439,7 +439,7 @@ internal static class NativeEffectiveCreature
                 // An aggregate source total is not a derived current value
                 // if the effective Dexterity differs or other inputs change.
                 if (layers.Length == 0 && request.ConditionIds.Count == 0 &&
-                    foundation?.Establishment != NativeCreatureFoundationEstablishment.ProgressionGovernedCreation)
+                    (foundation is null || foundation.Establishment == NativeCreatureFoundationEstablishment.Ordinary))
                     values["initiative"] = new("resolved", explicitBonus);
                 else Unknown("initiative", "Explicit source initiative requires current typed contributions.");
             else Unknown("initiative", "Declared source initiative progression unresolved.");

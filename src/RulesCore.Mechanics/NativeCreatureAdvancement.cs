@@ -348,7 +348,7 @@ internal static class NativeCreatureAdvancement
                     .Order(StringComparer.Ordinal).ToArray())));
             if (row.Foundation is { } f)
             {
-                if (evidence.Establishment != NativeCreatureFoundationEstablishment.ProgressionGovernedCreation)
+                if (evidence.Establishment == NativeCreatureFoundationEstablishment.Ordinary)
                     return Fail("An existing ordinary individual cannot receive a replacement foundation.");
                 var pools = f.HitDice is null ? null : Pools(id, f.HitDice, inheritedFaces, "foundation:");
                 if (f.HitDice is not null && pools is null)

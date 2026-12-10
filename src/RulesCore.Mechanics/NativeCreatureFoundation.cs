@@ -4,7 +4,7 @@ namespace RulesCore.Mechanics;
 
 /// <summary>How the individual was established, not its relationship or creature type.
 /// A projection can never authorize changing an ordinary foundation into a governed one.</summary>
-public enum NativeCreatureFoundationEstablishment { Ordinary, ProgressionGovernedCreation }
+public enum NativeCreatureFoundationEstablishment { Ordinary, ProgressionGovernedCreation, ProgressionGovernedTransformation }
 
 public sealed record NativeCreatureFoundationScope(Guid OwnerId, string RulesetId, string Fingerprint,
     string DefinitionId, string OccurrenceId, long StateRevision);
