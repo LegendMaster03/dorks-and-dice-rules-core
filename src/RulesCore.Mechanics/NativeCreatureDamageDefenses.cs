@@ -210,7 +210,7 @@ internal static class NativeCreatureDamageDefenses
         return Compose(groups, defenses, reads.ToArray());
     }
 
-    private static NativeCreatureDamageDefenseReceivingResult Compose(
+    internal static NativeCreatureDamageDefenseReceivingResult Compose(
         IReadOnlyList<NativeCombatDamageGroup> groups, IReadOnlyList<NativeCreatureDamageDefense> defenses,
         IReadOnlyList<NativeCombatExecutionRevision> revisions)
     {

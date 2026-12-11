@@ -1,0 +1,96 @@
+using RulesCore.Content;
+
+namespace RulesCore.Mechanics;
+
+/// <summary>Existing actual target-local magic snapshot and its read
+/// dependencies. No grant is written into permanent acquisition state.</summary>
+public sealed record NativeMagicTraitDamageRead(NativeVerifiedDamageRequest Request,
+    NativeHealthState Health, NativeMagicLifecycleSnapshot Magic,
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
+
+public interface INativeMagicTraitDamageAuthority : INativeGroupedCombatDamageAuthority
+{
+    // Independently determine whether the actual mapped target has a
+    // magical trait lifecycle scope, including verified empty coverage.
+    // Load the complete current snapshot, exact target mapping, committed
+    // spell payment/delivery and establishment receipts, actual duration,
+    // current applicability and all source/owner read dependencies. No
+    // submitted effect occurrence or uncommitted casting plan is authority.
+    bool RequiresMagicTraitDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeVerifiedDamageRequest request);
+    NativeMagicTraitDamageRead? LoadMagicTraitDamage(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeVerifiedDamageRequest request);
+}
+
+internal static class NativeMagicTraitDamageReceiving
+{
+    // A direct trait grant on a spell source is merely authoring. Only an
+    // established occurrence with EffectId equal to that canonical trait,
+    // explicitly delivered to this recipient by the actual lifecycle
+    // owner, contributes. Other spell components keep their own receivers.
+    // This bounded grammar handles fixed non-additive damage defenses only.
+    internal static NativeCreatureDamageDefenseReceivingResult Receive(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeVerifiedDamageRequest request, IReadOnlyList<NativeCombatDamageGroup>? groups,
+        IReadOnlyList<NativeCombatExecutionRevision>? existingReads, INativeCombatDamageAuthority authority)
+    {
+        NativeCreatureDamageDefenseReceivingResult Fail(string reason) =>
+            new("magic-trait-defense-required", Reason: reason);
+        if (authority is not INativeMagicTraitDamageAuthority owner ||
+            !owner.RequiresMagicTraitDamage(catalog, health, request))
+            return new("resolved", groups, existingReads);
+        if (groups is null || owner.LoadMagicTraitDamage(catalog, health, request) is not { } read ||
+            read.Request != request || read.Health != health ||
+            read.Magic is not { } magic || !NativeMagicalPersistence.Valid(magic) ||
+            magic.RulesetId != catalog.RulesetId || magic.Fingerprint != catalog.Fingerprint ||
+            magic.ScopeId != request.TargetId ||
+            read.ReadRevisions is not { Count: > 0 and <= 100 } dependencies ||
+            dependencies.Any(r => r is null || !NativeCreatureAdvancement.Id(r.Domain) ||
+                !NativeCreatureAdvancement.Id(r.OwnerId) || r.ExpectedRevision < 0 ||
+                r.ExpectedRevision != r.CandidateRevision) ||
+            dependencies.Select(r => (r.Domain, r.OwnerId)).Distinct().Count() != dependencies.Count ||
+            !dependencies.Any(r => r.Domain == "magic" && r.OwnerId == magic.ScopeId &&
+                r.ExpectedRevision == magic.Revision))
+            return Fail("Exact target-local current magical lifecycle and read dependencies required.");
+
+        var defenses = new Dictionary<string, NativeCreatureDamageDefense>(StringComparer.Ordinal);
+        foreach (var occurrence in magic.Occurrences.Where(o => o.Phase == NativeMagicEffectPhase.Active &&
+            o.RecipientIds.Contains(request.TargetId, StringComparer.Ordinal) &&
+            o.EffectId.StartsWith("trait.", StringComparison.Ordinal)))
+        {
+            if (occurrence.RecipientIds.Count != 1 || occurrence.ExpiresAt is null ||
+                occurrence.PaidTier is not int tier ||
+                !magic.Receipts.Any(r => r.EventId == occurrence.CreationEventId) ||
+                !catalog.TryGetById(occurrence.SourceId, out var source) || source.Category != "spell" ||
+                NativeSpellCompatibility.Read(catalog, occurrence.SourceId).Facts is not { } facts ||
+                tier < facts.Level || (facts.Level == 0 && tier != 0) ||
+                occurrence.EffectiveMagicalLevel < tier ||
+                !NativeTraitGrantCatalog.TryReadGrants(source.Definition, out var grants) ||
+                grants.Count(g => g.TraitId == occurrence.EffectId) != 1 ||
+                !grants.Any(g => g.TraitId == occurrence.EffectId && g.RequiredTrainingLevel == 0 &&
+                    g.RequiredFactIds is not { Count: > 0 }) ||
+                !catalog.TryGetById(occurrence.EffectId, out var trait) ||
+                !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(trait) ||
+                !NativeAcquiredPassiveTraits.TryDecode(catalog, occurrence.EffectId, out _, out _, out _,
+                    out _, out _, out var defense) ||
+                defense is not { RequiredCharacterLevel: null, Defense: { Kind: "resistance" or "immunity" or "vulnerability" } term })
+                return Fail("Exact authored fixed magical trait source and committed occurrence required.");
+            // Percentages and immunity already compose non-additively in
+            // ordinary grouped damage. Independent occurrences remain in
+            // their lifecycle; one canonical effect contributes only once.
+            if (!defenses.TryAdd(occurrence.EffectId, term) && defenses[occurrence.EffectId] != term)
+                return Fail("Conflicting canonical magical trait terms.");
+        }
+        if (!NativeCreatureDamageDefenses.Valid(defenses.Values.ToArray()))
+            return Fail("Canonical magical defense coverage invalid.");
+        var reads = (existingReads ?? []).ToList();
+        foreach (var dependency in dependencies)
+        {
+            var prior = reads.SingleOrDefault(r => r.Domain == dependency.Domain && r.OwnerId == dependency.OwnerId);
+            if (prior is null) reads.Add(dependency);
+            else if (prior.ExpectedRevision != dependency.ExpectedRevision ||
+                prior.CandidateRevision != dependency.CandidateRevision)
+                return Fail("Magical and other defense dependencies conflict.");
+        }
+        return NativeCreatureDamageDefenses.Compose(groups, defenses.Values.ToArray(), reads.AsReadOnly());
+    }
+}
