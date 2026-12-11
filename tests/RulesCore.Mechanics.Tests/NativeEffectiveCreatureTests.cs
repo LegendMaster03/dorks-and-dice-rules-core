@@ -402,6 +402,22 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                    {"id":"reserves","contribution":{"milestone":1,
                      "additionalHitDice":[{"poolId":"development","count":2,"faces":6,"baseHitPointGain":3}],
                      "resources":[{"id":"resource.creature-advancement.elective-reserve","maximum":3,"recovery":"long-rest"}]}}]}},
+              {"id":"class.retained-fixture","kind":"class","name":"Retained fixture","definition":{
+                "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":8},
+                "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.retained-fixture.access"]}]}},
+              {"id":"class-feature.retained-fixture.access","kind":"classFeature","name":"Retained access",
+               "parentClass":"class.retained-fixture","classLevel":1,
+               "creatureAdvancementIds":["creature-advancement.retained-fixture"],
+               "companionInvocation":{"integration":"specialized","establishesAccess":true,
+                 "eligibility":{"sizes":["size.medium"]},"procedureIds":["bond","dismiss","return","release"]}},
+              {"id":"creature-advancement.retained-fixture","kind":"creature-advancement","name":"Retained progression fixture",
+               "definition":{"authority":"characterClass","authoritySourceId":"class.retained-fixture",
+                 "progression":[{"milestone":1,
+                   "foundation":{"hitDice":[{"poolId":"foundation","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1},
+                   "additionalHitDice":[{"poolId":"practice","count":2,"faces":6,"baseHitPointGain":3}],
+                   "resources":[{"id":"resource.creature-advancement.retained","maximum":3,"recovery":"long-rest"}],
+                   "capabilityRules":[{"kind":"movement","targetId":"walk","available":false},
+                     {"kind":"naturalAttack","targetId":"bite","available":false}]}]}},
               {"id":"creature-advancement.class-fixture","kind":"creature-advancement","name":"Class fixture",
                "definition":{"authority":"characterClass","authoritySourceId":"class.f","progression":[
                  {"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}},
@@ -445,7 +461,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             sourceDir = sourceDir.Parent;
         if (sourceDir is null) throw new InvalidOperationException("Native Bestiary fixture source unavailable.");
         var sourceRoot = Path.Combine(sourceDir.FullName, "data", "rulesets", "first-party-001", "native");
-        foreach (var species in new[] { "owl", "wolf" })
+        foreach (var species in new[] { "owl", "wolf", "imp" })
             File.Copy(Path.Combine(sourceRoot, "bestiary", species + ".json"), Path.Combine(native, "establishment-" + species + ".json"));
         File.Copy(Path.Combine(sourceRoot, "creature-types.json"), Path.Combine(native, "establishment-types.json"));
         return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -1040,6 +1056,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     [Theory]
     [InlineData("monster.owl", 1, 4, 1, "fly", 60)]
     [InlineData("monster.wolf", 2, 8, 3, "walk", 40)]
+    [InlineData("monster.imp", 6, 4, 3, "fly", 40)]
     public void GovernedCreationUsesOrdinaryBestiaryAndRequiresUnusedOccurrenceAndBalances(
         string definition, int originalDice, int faces, int maximum, string mode, int speed)
     {
@@ -1795,6 +1812,97 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(5, released.EntitlementHealth.CurrentHitPoints);
         Assert.Equal(2, released.EntitlementHealth.HitDice.Sum(d => d.Entitlement.Maximum));
         Assert.Equal(removed, Assert.Single(released.NextAdvancements!));
+    }
+
+    [Fact]
+    public void GovernedSourceSuspensionRetainsExactFoundationAndCapabilityRulesWithoutRefillingBalances()
+    {
+        var request = Request();
+        var owner = Guid.NewGuid();
+        var character = Guid.NewGuid();
+        const string id = "creature-advancement.retained-fixture";
+        const string resource = "resource.creature-advancement.retained";
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.retained-fixture.access",
+            "class.retained-fixture", "track", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 5, catalog.RulesetId, catalog.Fingerprint,
+            identity.SourceId, identity.ClassOccurrenceId, 1, [acquired]);
+        var history = new NativeCreatureAdvancementCharacterEvidence(character, 5, [track]);
+        var scope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+            request.DefinitionId, request.OccurrenceId, 7);
+        var source = new NativeCreatureAdvancementSource(id, "retained-binding", character, identity);
+        var evidence = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            request, [source], [history]);
+        var basis = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(evidence)).Creature!;
+        var foundation = Assert.Single(basis.HitDice, p => p.Faces == 8);
+        var development = Assert.Single(basis.HitDice, p => p.Faces == 6);
+        var health = new NativeHealthState(request.OccurrenceId, 3, basis.Values["hit-points.maximum"].Value!.Value,
+            2, new("temp", 2), false, false, basis.HitDice.Select(p => new NativeHitDiePool(p, p == development ? 1 : 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 7, health,
+            basis.Resources.Select(r => r with { Current = 1 }).ToArray(), evidence);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired]));
+        var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship", request.DefinitionId,
+            request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Dismissed, [invocation.OccurrenceId]);
+        var state = new NativeCompanionLifecycleReceivingState(character, 5,
+            new(character.ToString("D"), 1, [relationship]), [track], [], individual);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionAdvancementBindingRequest Command(NativeCompanionAdvancementBindingOperation op, string receipt) =>
+            new(catalog.RulesetId, catalog.Fingerprint, receipt, 5, 1,
+                new(request.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision),
+                op, source.OccurrenceId, history);
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionAdvancementBindingRequest command)
+        {
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                5, 1, command.Individual, command.EventId, NativeCompanionOwnerOperation.AdvancementBinding);
+            authority.Loaded = new(selector, state, AdvancementBinding: command);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        var suspend = Command(NativeCompanionAdvancementBindingOperation.Suspend, "suspend-governed");
+        Assert.Equal("unsupported-advancement-binding", Plan(suspend).Status);
+        authority.AllowAdvancement = true;
+        suspend = suspend with { RetainFoundationAndCapabilities = true };
+        Assert.Equal("entitlement-transition-unresolved", Plan(suspend).Status);
+        var loss = new NativeCompanionEntitlementLoss(
+            new(2, new Dictionary<string, int?> { [development.OccurrenceId] = null }),
+            new Dictionary<string, int?> { [resource] = null });
+        suspend = suspend with { Loss = loss };
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(suspend).Status);
+        authority.AllowReceive = true;
+        var suspended = Plan(suspend);
+        Assert.Equal("ready-for-owner-commit", suspended.Status);
+        var next = Assert.Single(suspended.NextAdvancements!);
+        Assert.Equal(evidence.Establishment, next.Establishment);
+        var retained = Assert.Single(next.Sources).Suspension!;
+        Assert.Equal(1, retained.RetainedMilestone);
+        Assert.Equal(1, Assert.Single(retained.HitDice).Remaining);
+        Assert.Equal(1, Assert.Single(retained.Resources).Current);
+        Assert.Equal(foundation, Assert.Single(suspended.EntitlementHealth!.HitDice).Entitlement);
+        Assert.Equal(0, Assert.Single(suspended.EntitlementHealth.HitDice).Remaining);
+        Assert.Equal(2, suspended.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, suspended.EntitlementHealth.TemporaryHitPoints);
+        var read = projector.ProjectOwnerLoadedAdvancement(next.Scope, new AdvancementAuthority(next));
+        Assert.Equal("partial", read.Status);
+        Assert.True(Assert.Single(read.Sources!).Suspended);
+        Assert.Equal(0, Assert.Single(read.Sources!).AppliedMilestone);
+        Assert.Equal(1, Assert.Single(read.Sources!).RetainedMilestone);
+        Assert.Equal(0, read.Creature!.Values["movement.walk"].Value);
+        Assert.Equal(1, read.Creature.Values["attack.base"].Value);
+        Assert.Empty(read.Creature.NaturalAttackAccuracy);
+        state = state with { Individual = individual with { StateRevision = next.Scope.StateRevision, Advancement = next,
+            Health = suspended.EntitlementHealth, Resources = suspended.EntitlementResources! } };
+        var restore = Command(NativeCompanionAdvancementBindingOperation.Restore, "restore-governed");
+        Assert.Equal("retained-balance-required", Plan(restore).Status);
+        var restored = Plan(restore with { NewBalances = new(
+            new Dictionary<string, int> { [development.OccurrenceId] = 1 },
+            new Dictionary<string, int> { [resource] = 1 }) });
+        Assert.Equal("ready-for-owner-commit", restored.Status);
+        Assert.Null(Assert.Single(Assert.Single(restored.NextAdvancements!).Sources).Suspension);
+        Assert.Equal(0, Assert.Single(restored.EntitlementHealth!.HitDice, p => p.Entitlement == foundation).Remaining);
+        Assert.Equal(1, Assert.Single(restored.EntitlementHealth.HitDice, p => p.Entitlement == development).Remaining);
+        Assert.Equal(2, restored.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(1, Assert.Single(restored.EntitlementResources!, r => r.Id == resource).Current);
+        Assert.Equal(0, restored.EffectiveCreature!.Values["movement.walk"].Value);
     }
 
     [Fact]

@@ -34,7 +34,8 @@ public sealed record NativeCreatureAdvancementSource(string DefinitionId, string
 // binding. The existing individual owner persists this with the source.
 // Not an active pool, spendable resource, or new storage owner.
 public sealed record NativeCreatureAdvancementSuspension(string ReceiptId,
-    IReadOnlyList<NativeHitDiePool> HitDice, IReadOnlyList<NativeResource> Resources);
+    IReadOnlyList<NativeHitDiePool> HitDice, IReadOnlyList<NativeResource> Resources,
+    int? RetainedMilestone = null);
 
 public sealed record NativeCreatureAdvancementEvidence(NativeCreatureFoundationScope Scope,
     NativeCreatureFoundationEstablishment Establishment, NativeEffectiveCreatureRequest Projection,
@@ -52,7 +53,7 @@ public interface INativeCreatureAdvancementReadAuthority
 public sealed record NativeCreatureResolvedAdvancement(string DefinitionId, string OccurrenceId,
     NativeCreatureAdvancementAuthorityKind Authority, string SubjectId, long Revision,
     int CurrentMilestone, int AppliedMilestone, NativeFeatureAcquisitionIdentity? Acquisition = null,
-    bool Suspended = false);
+    bool Suspended = false, int? RetainedMilestone = null);
 
 public sealed record NativeCreatureAdvancementReadResult(string Status,
     NativeEffectiveCreatureProjection? Creature = null,
@@ -219,9 +220,19 @@ internal static class NativeCreatureAdvancement
         definition.Progression.All(row => row.Foundation is null && row.CapabilityRules is null) &&
         (definition.ElectiveOptions ?? []).All(option => option.Contribution.CapabilityRules is null);
 
+    // Explicit retention freezes the exact applied authored foundation and inherent
+    // capability rules, not the additive benefits or the earned progression itself.
+    // Elective capability retention needs a separate historical receipt disposition.
+    internal static bool SupportsRetainedSuspension(NativeCreatureAdvancementDefinition definition) =>
+        definition.Authority is NativeCreatureAdvancementAuthorityKind.CharacterClass or
+            NativeCreatureAdvancementAuthorityKind.CharacterFeature &&
+        !SupportsAdditiveBinding(definition) &&
+        (definition.ElectiveOptions ?? []).All(option => option.Contribution.CapabilityRules is null);
+
     internal static bool SameSuspension(NativeCreatureAdvancementSuspension? a,
         NativeCreatureAdvancementSuspension? b) => a is null ? b is null :
-        b is not null && a.ReceiptId == b.ReceiptId && a.HitDice is not null && b.HitDice is not null &&
+        b is not null && a.ReceiptId == b.ReceiptId && a.RetainedMilestone == b.RetainedMilestone &&
+        a.HitDice is not null && b.HitDice is not null &&
         a.Resources is not null && b.Resources is not null &&
         a.HitDice.ToHashSet().SetEquals(b.HitDice) && a.Resources.ToHashSet().SetEquals(b.Resources);
 
@@ -229,7 +240,9 @@ internal static class NativeCreatureAdvancement
         NativeCreatureAdvancementDefinition definition)
     {
         if (source.Suspension is not { } s) return true;
-        return SupportsAdditiveBinding(definition) && Id(s.ReceiptId) &&
+        return (s.RetainedMilestone is int milestone
+                ? SupportsRetainedSuspension(definition) && definition.Progression.Any(r => r.Milestone == milestone)
+                : SupportsAdditiveBinding(definition)) && Id(s.ReceiptId) &&
             s.HitDice is { Count: <= 100 } && s.Resources is { Count: <= 100 } &&
             s.HitDice.All(p => p is not null && p.Entitlement is { } e &&
                 Id(e.OccurrenceId) && e.SourceId == source.DefinitionId &&
@@ -369,7 +382,8 @@ internal static class NativeCreatureAdvancement
             if (!suspended) eligibility.AddRange(definition.Eligibility ?? []);
             var row = definition.Progression.Last(r => r.Milestone <= value);
             selected.Add((new(s.DefinitionId, s.OccurrenceId, definition.Authority, subject,
-                revision, value, suspended ? 0 : row.Milestone, s.CharacterAcquisition, suspended), row));
+                revision, value, suspended ? 0 : row.Milestone, s.CharacterAcquisition, suspended,
+                s.Suspension?.RetainedMilestone), row));
         }
         if (selected.GroupBy(s => (s.Source.DefinitionId, s.Source.SubjectId, s.Source.Acquisition))
             .Any(g => g.Count() > 1))
@@ -397,6 +411,19 @@ internal static class NativeCreatureAdvancement
                 return Fail("Conflicting milestones for the same nonrepeatable advancement.");
             contributions.Add((group.Key, Key("advancement:", group.Key, scope.OccurrenceId), group.First().Row,
                 group.Select(s => s.Source.OccurrenceId).Order(StringComparer.Ordinal).ToArray()));
+        }
+        foreach (var retained in selected.Where(s => s.Source.RetainedMilestone is not null))
+        {
+            // No precedence or duplicate contributions when the same benefit has
+            // other bindings. Their joint retention requires an explicit policy.
+            if (selected.Count(s => s.Source.DefinitionId == retained.Source.DefinitionId) != 1)
+                return Fail("Retained nonadditive source requires an unambiguous binding.");
+            var row = Read(catalog, retained.Source.DefinitionId)!.Progression.Single(r =>
+                r.Milestone == retained.Source.RetainedMilestone);
+            contributions.Add((retained.Source.DefinitionId,
+                Key("advancement:", retained.Source.DefinitionId, scope.OccurrenceId),
+                new NativeCreatureAdvancementRow(row.Milestone, Foundation: row.Foundation,
+                    CapabilityRules: row.CapabilityRules), [retained.Source.OccurrenceId]));
         }
         foreach (var choice in elective.Contributions)
             contributions.Add((choice.DefinitionId, Key("adv-elective:", choice.Receipt.EventId, scope.OccurrenceId),

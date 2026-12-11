@@ -15,4 +15,5 @@ public sealed record NativeCompanionAdvancementBindingRequest(string RulesetId, 
     NativeCompanionNewEntitlementBalances? NewBalances = null,
     NativeCompanionEntitlementLoss? Loss = null,
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
-    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
+    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null,
+    bool RetainFoundationAndCapabilities = false);
